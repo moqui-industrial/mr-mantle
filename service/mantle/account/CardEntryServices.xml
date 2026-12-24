@@ -85,7 +85,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>The finish_CardEntries job: asks the gateways about the entries nobody waits for any more (a window closed, a time
             that is over, an answer that was lost) and keeps the cards they have, and removes, here and at the gateway, the cards that
             were for one order: once its payments are done, a day after they were added when none names them, or 30 days after when the
-            order is not placed and no payment is promised or authorized with them.</description>
+            order is not placed and no payment is authorized with them.</description>
         <in-parameters><parameter name="limit" type="Integer" default="100"/></in-parameters>
         <out-parameters>
             <parameter name="added" type="Integer"/>

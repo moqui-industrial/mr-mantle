@@ -1860,6 +1860,9 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <entity-find-one entity-name="mantle.order.OrderHeader" value-field="orderHeader"/>
             <if condition="orderHeader == null"><return error="true" message="Order ${orderId} not found"/></if>
+            <!-- a payment whose card was for this order only and is removed since: said, also for an order of no store, and not sent -->
+            <set field="removedCardIds" from="ec.resource.script('component://mr-mantle/service/mantle/account/CardEntries.js')
+                .removedCards(orderId)"/>
             <!-- don't auto-authorize if there is no store for the order -->
             <if condition="!orderHeader.productStoreId"><return/></if>
 
@@ -1874,6 +1877,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <set field="totalAuthorized" from="totalAuthorized.add(offer.orderAmount ?? 0)"/>
                     <continue/>
                 </if>
+                <if condition="removedCardIds.includes(payment.paymentId)"><set field="authFailed" from="true"/><continue/></if>
                 <!-- one the others leave nothing of the total to pay has nothing to authorize -->
                 <if condition="toDecimal(payment.amount ?? 0).isZero()"><continue/></if>
                 <!-- Only the lead can start the authorization. Other sellers can use its share. -->

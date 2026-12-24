@@ -527,8 +527,11 @@ feature("a card of one order pays for that order alone, and leaves the gateway w
                 statusId
             }).paymentId
         const [paid, unused, fresh, declined, waiting] = [added(), added(), added(), added(), added()]
-        // of orders that are not placed: 31 days old with a payment declined, with one promised, and 29 days old
-        const [never, promised, young] = [added({}, "OrderOpen"), added({}, "OrderProposed"), added({}, "OrderOpen")]
+        // of orders that are not placed: 31 days old with a payment declined, with one promised, with one authorized and with one
+        // whose answer the gateway owes; and 29 days old
+        const [never, promised, held, owed, young] = ["OrderOpen", "OrderProposed", "OrderOpen", "OrderOpen", "OrderOpen"].map(
+            statusId => added({}, statusId)
+        )
         // and one the customer keeps themselves meanwhile
         const theirs = added()
         const authorize = paymentId =>
@@ -546,11 +549,21 @@ feature("a card of one order pays for that order alone, and leaves the gateway w
         find("mantle.order.OrderHeader", {orderId: declined.orderId}).updateAll({statusId: "OrderCancelled"})
         for (const {paymentCardEntryId} of [unused, declined, waiting, theirs]) set(paymentCardEntryId, {finishedDate: ago(1500)})
         pay(never, "PmntDeclined")
-        pay(promised)
+        const promisedId = pay(promised)
+        const heldAnswer = authorize(pay(held))
+        call("create#mantle.account.method.PaymentGatewayResponse", {
+            paymentGatewayConfigId: FIELDS,
+            paymentOperationEnumId: "PgoAuthorize",
+            paymentId: pay(owed),
+            transactionDate: ago(60),
+            resultUnknown: "Y"
+        })
         pay(young, "PmntDeclined")
         for (const [{paymentCardEntryId}, days] of [
             [never, 31],
             [promised, 31],
+            [held, 31],
+            [owed, 31],
             [young, 29]
         ])
             set(paymentCardEntryId, {openedDate: ago(days * 1440), finishedDate: ago(days * 1440)})
@@ -559,6 +572,22 @@ feature("a card of one order pays for that order alone, and leaves the gateway w
         const kept = as("john.doe", () => gatewayLib.keptMethod(partyId, FIELDS, {gatewayCimId, gatewayCustomerId}))
         const onAnother = authorize(pay({orderId: fresh.orderId, paymentMethodId: theirs.paymentMethodId}))
         const out = job()
+        // the order is placed all the same, and says what its payment needs; a person's authorization is refused with it
+        const placed = () => {
+            find("mantle.order.OrderHeader", {orderId: promised.orderId}).updateAll({statusId: "OrderProposed", grandTotal: 5})
+            return as("john.doe", () => {
+                ec.message.clearAll()
+                call("update#mantle.order.OrderHeader", {orderId: promised.orderId, statusId: "OrderPlaced"})
+                const said = Array.from(ec.message.messages || [])
+                ec.message.clearAll()
+                return said.map(String).join()
+            })
+        }
+        const placing = [placed(), one("mantle.order.OrderHeader", {orderId: promised.orderId}).statusId]
+        const charged = authorize(promisedId)
+        // with another payment for the order's total none is asked for
+        pay({orderId: promised.orderId, paymentMethodId: theirs.paymentMethodId})
+        placing.push(placed())
         const state = ({paymentCardEntryId, paymentMethodId}) => {
             const method = methodOf(paymentMethodId)
             return [
@@ -571,7 +600,12 @@ feature("a card of one order pays for that order alone, and leaves the gateway w
             elsewhere,
             own,
             out,
-            unplaced: [never, promised, young].map(state),
+            unplaced: [never, promised, held, owed, young].map(state),
+            heldAnswer,
+            placing,
+            promisedId,
+            charged,
+            promisedStatus: one("mantle.account.payment.Payment", {paymentId: promisedId}).statusId,
             kept: kept.paymentMethodId === theirs.paymentMethodId && state(theirs),
             onAnother,
             states: [paid, unused, fresh, declined, waiting].map(state),
@@ -583,10 +617,16 @@ feature("a card of one order pays for that order alone, and leaves the gateway w
         !r.own.error
         r.out.failed === 0
         r.states == ["ended removed true", "ended removed true", "current kept false", "ended removed true", "current kept false"]
-        r.unplaced == ["ended removed true", "current kept false", "current kept false"]
+        !r.heldAnswer.error
+        r.unplaced ==
+            ["ended removed true", "ended removed true", "current kept false", "current kept false", "current kept false"]
+        r.placing[0].includes("Payment " + r.promisedId + ": The card the customer gave for this order only was removed")
+        r.placing[1] === "OrderPlaced" && !r.placing[2].includes("was removed")
+        code(r.charged) === "CARD_REMOVED" && r.charged.error.includes("Add a card again")
+        r.promisedStatus === "PmntPromised"
         // the customer's own from then on: for any order, and no job removes it
         r.kept === "current kept false" && !r.onAnother.error
-        r.vault === 5
+        r.vault === 6
     }
 })
 

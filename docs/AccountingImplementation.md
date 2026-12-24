@@ -228,7 +228,8 @@ is for opens the entry (`PaymentCardEntry`), which keeps what the customer agree
 takes cards through, or for an order of no store at the organization's only one that takes them. Its page is BOSS's
 (mr-boss `OrderCards.js`). A card for one order alone pays for nothing else and is removed at the gateway once the
 order's payments are done, a day after it was added when none names it, or 30 days after when the order is not placed
-and no payment is promised or authorized with it. The job `finish_CardEntries` (every five minutes) does that and looks
+and no payment is authorized with it. A payment promised with a removed card stays: placing the order says to add a card
+again and does not send it, and authorizing it is refused (`CARD_REMOVED`). The job `finish_CardEntries` (every five minutes) does that and looks
 for a card whose answer was lost or whose window was closed early.
 
 A gateway's own page goes on taking a card until its time is over, also when this server was told that its window is

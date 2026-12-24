@@ -29,6 +29,7 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {blank, rowsIn, textOrNull: text, yes} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const G = ec.resource.script("component://mr-mantle/service/mantle/ext/account/gateway/GatewayLib.js")
+const gatewaySends = () => ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js")
 const testGateways = () => ec.resource.script("component://mr-mantle/service/mantle/account/TestGateways.js")
 const {find, one, rows, call, denied, ms, active} = lib
 const L = value => ec.l10n.localize(value)
@@ -56,6 +57,7 @@ const UNUSED = DAY
 // and one of an order that is not placed after this
 const NOT_PLACED = 30 * DAY
 const unplacedOrders = ["OrderOpen", "OrderRequested", "OrderProposed"]
+const waitingPayments = ["PmntProposed", "PmntPromised", "PmntDeclined"]
 const activePayments = ["PmntProposed", "PmntPromised", "PmntAuthorized", "PmntDeclined"]
 const finishedOrders = ["OrderCompleted", "OrderCancelled", "OrderRejected"]
 
@@ -500,14 +502,37 @@ function orderOnly(paymentMethodIds) {
         (ids.length ? rowsIn(ENTRY, "paymentMethodId", ids, {keepCard: "N"}) : []).map(row => [row.paymentMethodId, row.orderId])
     )
 }
-// Refuses a method whose card the customer gave for another order.
+const removedText = "The card the customer gave for this order only was removed. Add a card again"
+const isRemoved = paymentMethodId => {
+    const method = one(METHOD, {paymentMethodId})
+    return !!method && (!active(method) || !method.gatewayCimId)
+}
+// The order's payments that wait for a card of it that was removed, for its placing: each is said, and not sent. One that the others
+// leave no room for, as when another card took its place, needs none.
+function removedCards(orderId) {
+    const waiting = rows(PAYMENT, {orderId}).filter(row => row.paymentMethodId && waitingPayments.includes(row.statusId))
+    const only = orderOnly(waiting.map(row => row.paymentMethodId))
+    if (!only.size) return []
+    const {exceedsOrder} = ec.resource.script("component://mr-mantle/service/mantle/order/OrderFacts.js")
+    const {displayPayments} = ec.resource.script("component://mr-mantle/service/mantle/order/OrderGroups.js")
+    const order = one("mantle.order.OrderHeader", {orderId})
+    const payments = displayPayments(orderId)
+    const removed = waiting.filter(
+        row => only.has(row.paymentMethodId) && isRemoved(row.paymentMethodId) && !exceedsOrder(order, payments, row.paymentId)
+    )
+    for (const {paymentId} of removed) ec.message.addMessage("Payment " + paymentId + ": " + L(removedText), "warning")
+    return removed.map(row => row.paymentId)
+}
+// Refuses a method whose card the customer gave for another order, or for this one and that was removed since.
 function requireFor(paymentMethodId, orderId) {
     const only = paymentMethodId ? orderOnly([paymentMethodId]) : new Map()
     if (only.size && only.get(paymentMethodId) !== orderId)
         denied("CARD_OF_ONE_ORDER", "The customer gave this card for order " + only.get(paymentMethodId) + " only")
+    if (only.size && isRemoved(paymentMethodId)) denied("CARD_REMOVED", removedText)
 }
-// A card of one order whose payments are done, that no payment names a day after it was added, or whose order was not placed in 30 days
-// while no payment is promised or authorized with it, removed here and at the gateway.
+// A card of one order whose payments are done, that no payment names a day after it was added, or whose order was not placed in 30
+// days, removed here and at the gateway. One that is not placed keeps it while a payment is authorized with it, or may be at the
+// gateway; a payment only promised with it waits for another card (requireFor, removedCards).
 // Its payment method keeps the gateway's reference until the gateway confirmed it is gone (each gateway's rule after
 // delete#PaymentMethod), and is asked again until then. True once it is gone.
 function removeDone(paymentCardEntryId) {
@@ -519,10 +544,13 @@ function removeDone(paymentCardEntryId) {
     if (kept?.gatewayCimId) {
         const waiting = rows(PAYMENT, {paymentMethodId}).filter(row => activePayments.includes(row.statusId))
         const {statusId} = one("mantle.order.OrderHeader", {orderId: entry.orderId}) || {}
-        const taking = (...statusIds) => waiting.some(row => statusIds.includes(row.statusId))
-        const orderDone = finishedOrders.includes(statusId) && !taking("PmntAuthorized")
+        const authorized = waiting.some(row => row.statusId === "PmntAuthorized")
+        const orderDone = finishedOrders.includes(statusId) && !authorized
         const neverPlaced =
-            unplacedOrders.includes(statusId) && past(entry.openedDate, NOT_PLACED) && !taking("PmntAuthorized", "PmntPromised")
+            unplacedOrders.includes(statusId) &&
+            past(entry.openedDate, NOT_PLACED) &&
+            !authorized &&
+            !waiting.some(row => gatewaySends().standing(row) || gatewaySends().unanswered(row))
         if (waiting.length ? !orderDone && !neverPlaced : active(kept) && !past(entry.finishedDate, UNUSED)) return false
         // delete#PaymentMethod waits for every payment that is not done, which a declined one of such an order never is: the
         // method is ended before it, and the gateway's rule after it removes the card of an ended method
@@ -746,6 +774,7 @@ const operations = {page, cameBack, store, status, finishAll, addTestCard}
     orderOnly,
     ordinary,
     requireFor,
+    removedCards,
     customerPage,
     customerReturned,
     payerCard,
