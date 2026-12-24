@@ -105,7 +105,7 @@ function product(productId, fields = {}) {
     )
 }
 // a sales order of the organization at the warehouse, placed (reserved without stock) and, unless asked not to, approved
-function salesOrder(productId, quantity, approve = true, cancelQuantity = null) {
+function salesOrder(productId, quantity, approve = true, cancelQuantity = null, quantityUomId = null) {
     login("john.doe")
     const created = call(O + "create#Order", {vendorPartyId: org, customerPartyId: customer, currencyUomId: "USD"})
     const orderId = created.orderId
@@ -124,6 +124,8 @@ function salesOrder(productId, quantity, approve = true, cancelQuantity = null) 
         quantity,
         unitAmount: 20
     })
+    if (quantityUomId)
+        call("update#mantle.order.OrderItem", {orderId, orderItemSeqId: item.orderItemSeqId || "01", quantityUomId})
     run("john.doe", O + "place#Order", {orderId})
     if (cancelQuantity)
         run("john.doe", O + "cancel#OrderItem", {orderId, orderItemSeqId: item.orderItemSeqId || "01", cancelQuantity})
@@ -237,8 +239,10 @@ spec({
         state.reqSale = salesOrder(prefix + "_REQ", 2)
         state.dropSale = salesOrder(prefix + "_DROP", 3)
         state.dropPending = salesOrder(prefix + "_DROP", 1, false)
-        // 6 ordered and 2 cancelled: 4 wait for stock
-        state.pegSale = salesOrder(prefix + "_PEG", 6, true, 2)
+        // 3 pairs ordered and 1 cancelled: 4 wait for stock
+        call("create#moqui.basic.Uom", {uomId: prefix + "_pr", abbreviation: "pr", uomTypeEnumId: "UT_OTHER_MEASURE"})
+        call("create#moqui.basic.UomConversion", {uomId: prefix + "_pr", toUomId: "OTH_ea", conversionFactor: 2})
+        state.pegSale = salesOrder(prefix + "_PEG", 3, true, 1, prefix + "_pr")
         state.otherSale = salesOrder(prefix + "_PEG", 1)
         ec.artifactExecution.enableAuthz()
     },

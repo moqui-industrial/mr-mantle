@@ -133,6 +133,21 @@ function requestedState(p) {
     changeState({invoiceId, organizationPartyId: scope.organizationPartyId, action: "finalize", sourceVersion: lib.fingerprint(scope.record)})
     return {}
 }
+// Before a person's call bills a shipment: locks the organizations of its orders, as each finance operation does before it
+// locks an invoice or an order line. requestedState locks them too, but once the lines are locked and billed, when a match of
+// one of them (apply#InvoiceMatch) may have the organization and wait for the line.
+function lockBilled({shipmentId}) {
+    if (!lib.entityLib.personCall()) return {}
+    const partyIds = new Set()
+    for (const orderId of new Set(rows("mantle.shipment.ShipmentItemSource", {shipmentId}).map(row => row.orderId))) {
+        if (!orderId) continue
+        for (const {vendorPartyId, customerPartyId} of rows("mantle.order.OrderPart", {orderId})) partyIds.add(vendorPartyId).add(customerPartyId)
+        for (const {partyId} of rows("mantle.order.OrderPartParty", {orderId, roleTypeId: "CustomerBillTo"})) partyIds.add(partyId)
+    }
+    for (const partyId of [...partyIds].filter(id => id && one("mantle.party.PartyRole", {partyId: id, roleTypeId: "OrgInternal"})).sort())
+        find("mantle.party.Party", {partyId}).forNoKeyUpdate(true).one()
+    return {}
+}
 
 // adjust#Invoice as a person calls it (Edit Invoice's Adjust, REST): amount and quantity of an adjustment line of an issued
 // invoice or approved bill. The side's edit permission in an organization the user works in; a type of the adjustment group;
@@ -201,15 +216,15 @@ function period(scope, record = scope.record) {
     const locks = guard.postingLocks(transaction, ["all", scope.receivable ? "sales" : "purchases"], true, day)
     if (locks.findings.length) denied(locks.findings[0].code, "Invoice date is protected by an accounting lock")
 }
-// The credits linked to an invoice, cancelled ones aside, cannot exceed its total.
+// The credits of an invoice, cancelled ones aside, cannot exceed its total: of the one a credit is linked to, or of each that
+// a return's credit is over.
 function creditCap(record) {
-    if (!record.creditForInvoiceId) return
-    const source = one(I, {invoiceId: record.creditForInvoiceId})
-    const credited = rows(I, {creditForInvoiceId: record.creditForInvoiceId})
-        .filter(row => row.statusId !== "InvoiceCancelled")
-        .reduce((sum, row) => sum.add(row.invoiceTotal ?? 0), toDecimal(0))
-    if (credited.compare(source?.invoiceTotal ?? 0) > 0)
-        denied("CREDIT_EXCEEDS_INVOICE", "Credits cannot exceed the original invoice total")
+    const invoiceIds = record.creditForInvoiceId
+        ? [record.creditForInvoiceId]
+        : rows("mantle.order.return.ReturnItemBilling", {invoiceId: record.invoiceId}).map(row => row.originalInvoiceId)
+    for (const invoiceId of new Set(invoiceIds.filter(Boolean)))
+        if (lib.creditedTotal(invoiceId).compare(one(I, {invoiceId})?.invoiceTotal ?? 0) > 0)
+            denied("CREDIT_EXCEEDS_INVOICE", "Credits cannot exceed the original invoice total")
 }
 
 // The invoice and its organization for a read, a write or an approval: the side's permission, the organization the user
@@ -800,11 +815,8 @@ function creditLines(p) {
     const record = one(I, {invoiceId: p.invoiceId})
     const scope = {organizationPartyId: p.organizationPartyId, receivable: p.receivable, partyId: p.partyId}
     const amount = ec.l10n.roundCurrency(toDecimal(p.amount), record.currencyUomId)
-    const credited = rows(I, {creditForInvoiceId: p.invoiceId})
-        .filter(row => row.statusId !== "InvoiceCancelled")
-        .reduce((sum, row) => sum.add(row.invoiceTotal ?? 0), toDecimal(0))
     const originalTotal = toDecimal(record.invoiceTotal ?? 0)
-    if (credited.add(amount).compare(originalTotal) > 0)
+    if (lib.creditedTotal(p.invoiceId).add(amount).compare(originalTotal) > 0)
         denied("CREDIT_EXCEEDS_INVOICE", "Credits cannot exceed the original invoice total")
     const lines = Array.from(
         find("mantle.account.invoice.InvoiceItem", {invoiceId: p.invoiceId}).orderBy("invoiceItemSeqId").list()
@@ -1163,6 +1175,7 @@ const operations = {
     serviceKept,
     application,
     requestedState,
+    lockBilled,
     adjustment,
     adjustmentChange,
     // whether an invoice is a draft with no posting that stands (get#InvoiceBasicInfo's invoiceEditable)

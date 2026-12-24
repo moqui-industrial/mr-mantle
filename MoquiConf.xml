@@ -113,9 +113,13 @@
     <!-- Marketing P22 (mr-boss impl-marketing P22, F72): Mantle's answer to the framework's sms-consent hook, from its consent
         records and SMS suppressions, asked for every sender of a promotional text, a campaign's dispatch running as the system
         included (MessageSms.js consent; mr-moqui docs/tools/Comms.md "Provider hooks") -->
-    <screen-facade><shell-providers>
-        <sms-consent name="mantle.consent" service="mantle.party.MessageSmsServices.check#SmsConsent"/>
-    </shell-providers></screen-facade>
+    <screen-facade>
+        <!-- what a custom field of a party is a record of (mr-moqui docs/data/Custom-Fields.md) -->
+        <custom-field-record type="CftParty" entity-name="mantle.party.PartyDetail" text="PartyNameTemplate"/>
+        <shell-providers>
+            <sms-consent name="mantle.consent" service="mantle.party.MessageSmsServices.check#SmsConsent"/>
+        </shell-providers>
+    </screen-facade>
     <webapp-list><webapp name="webroot">
         <!-- an anonymous caller reaches this servlet, so its multipart bodies are held to the PASS media limit (10 MiB,
             PortalMedia.js maxBytes) plus the form's envelope, not the 2 GiB of webapp-list/webapp[webroot]/web-protection/requests@max-upload (SEC-PSA-07) -->

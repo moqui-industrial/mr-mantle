@@ -307,8 +307,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="PTY"/>
         <!-- without what is private for an employee (service/mantle/party/PersonPrivacy.js), as every view of a party's detail but the
             employment ones, since a view is offered to more than HR (the sales spreadsheets' in 10-seed/Sales.xml): a reader takes
-            them from Person, by that rule -->
-        <alias-all entity-alias="PER"><exclude field="birthDate"/><exclude field="gender"/></alias-all>
+            them from Person, by that rule; and without the maiden name, which nobody is answered (docs/security/Data-Classes.md) -->
+        <alias-all entity-alias="PER"><exclude field="mothersMaidenName"/><exclude field="birthDate"/><exclude field="gender"/></alias-all>
         <alias-all entity-alias="ORG"/>
     </view-entity>
 

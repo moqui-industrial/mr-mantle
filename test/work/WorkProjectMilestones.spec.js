@@ -96,8 +96,10 @@ feature("a client project in planning with a work breakdown, its client rate, an
         made.orderId = call("mantle.order.OrderServices.create#Order", { customerPartyId: CLIENT, vendorPartyId: "ORG_ZIZI_SERVICES", currencyUomId: "USD",
             orderName: "Milestone walk" }).orderId
         made.partSeq = one("mantle.order.OrderPart", { orderId: made.orderId }).orderPartSeqId
+        // work counted by the hour and sold by the day
+        call("create#mantle.product.Product", { productId: "TMS_WORK", productTypeEnumId: "PtService", amountUomId: "TF_hr" })
         made.lineSeq = call("mantle.order.OrderServices.create#OrderItem", { orderId: made.orderId, orderPartSeqId: made.partSeq, itemTypeEnumId: "ItemServiceProduct",
-            itemDescription: "Milestone walk, fixed fee", quantity: 1, unitAmount: 10000 }).orderItemSeqId
+            productId: "TMS_WORK", quantityUomId: "TF_day", itemDescription: "Milestone walk, fixed fee", quantity: 1, unitAmount: 10000 }).orderItemSeqId
         call(`${PROJECT}.link#ProjectOrderItem`, { workEffortId: "TMS", orderId: made.orderId, orderItemSeqId: made.lineSeq })
         // a recurring base of the client (impl-sales P16 review) is never a project's: its generated orders are
         const baseId = call("mantle.order.OrderServices.create#Order", { customerPartyId: CLIENT, vendorPartyId: "ORG_ZIZI_SERVICES", currencyUomId: "USD",
@@ -315,6 +317,8 @@ feature("Unbilled lists the project for its share due even with no time; create#
         items[0].description == "Design sign-off: 30% of Milestone walk, fixed fee"
         dec(web.percentage) == "30.00"
         String(toDecimal(oib.quantity).setScale(2, "HALF_UP")) == "0.30" && oib.orderItemSeqId == made.lineSeq
+        // what the share came to, which the rest of the line is counted from
+        dec(oib.partAmount) == "3000.00"
         link != null
         again.includes("is billed on invoice")
         share.billed == true && share.invoiceId == made.invoiceId && share.due == false

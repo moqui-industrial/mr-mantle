@@ -428,7 +428,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="receivedByUserId" type="id"/>
         <field name="receivedDate" type="date-time"/>
         <field name="itemDescription" type="text-medium"/>
-        <field name="quantityAccepted" type="number-decimal"/>
+        <field name="quantityAccepted" type="number-decimal"><description>In the product's stock unit, as quantityRejected
+            is</description></field>
         <!-- hemp: mr-mantle:data-statement/Asset#dx79g -->
         <field name="quantityRejected" type="number-decimal"/>
         <field name="rejectionReasonEnumId" type="id"/>
