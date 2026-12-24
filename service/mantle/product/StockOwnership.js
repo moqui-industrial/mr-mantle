@@ -1,6 +1,6 @@
 // Freeze the operating organization before a serialized issue changes the current owner.
 // The parent locks keep a simultaneous transfer or facility change on one side of the event.
-const {find, one, denied, call} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {find, one, denied, call, personCall} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const locked = (entity, key) => find(entity, key).useCache(false).forNoKeyUpdate(true).one()
 const internal = partyId => partyId && one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
 const conflict = () => denied("OWNER_MISMATCH", "The stock record does not belong to that organization or source")
@@ -81,4 +81,22 @@ function issue(verb, organizationPartyId, fields) {
     if (verb === "update") fields = {...fields, quantity_changeReason: "Changed by user " + userId}
     return ec.artifactExecution.runAsSystem(write)
 }
-;({receipt, movement, detail, inventory, count, issue})
+// The posting of stock issued with no reservation (issue#Asset, issue#AssetToWorkEffort): the issuance, a new one with the fields
+// given or more on the existing one, and the asset's change of quantity, both of what base names. Beneath a Mantle service, which
+// answers for whose stock it takes, the issuance is written for the stock's owner as a reservation's is (issue) and the detail
+// follows it (change#AssetQuantity); by a call of one's own, within the filters of the user's grant. Returns the assetIssuanceId.
+function issueUnreserved(existing, base, {quantity, issuedDate, ...fields}) {
+    const own = personCall()
+    const put = (verb, organizationPartyId, values) =>
+        own ? call(verb + "#mantle.product.issuance.AssetIssuance", values) : issue(verb, organizationPartyId, values)
+    let assetIssuanceId = existing?.assetIssuanceId
+    if (existing) put("update", existing.organizationPartyId, {assetIssuanceId, quantity: toDecimal(existing.quantity).add(quantity)})
+    else {
+        const created = {...fields, ...base, issuedDate, issuedByUserId: ec.user.userId, quantity}
+        assetIssuanceId = put("create", movement(base), created).assetIssuanceId
+    }
+    const quantityDiff = toDecimal(quantity).negate()
+    call("mantle.product.AssetServices.change#AssetQuantity", {...base, effectiveDate: issuedDate, quantityDiff, assetIssuanceId})
+    return assetIssuanceId
+}
+;({receipt, movement, detail, inventory, count, issue, issueUnreserved})

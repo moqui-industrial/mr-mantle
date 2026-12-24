@@ -607,9 +607,12 @@ keys, app passwords, SSH keys and phones end. `EmploymentChange` has a new field
 adds; a caller of `mantle.humanres.PeopleServices.apply#EmploymentChange` who does not give it closes the account, so
 send `N` to keep it open. Load the seed data for the step's new state, `UlstScheduled`
 (`data/10-seed/PartyAndIdentity.xml`). For a later date the job `apply_EmploymentDueAssignments` finishes it: keep it
-running. Somebody who works for another internal organization on the date keeps the account, without the group memberships
-that ended; of two employers' separations the last to take effect closes it. Separations made before the upgrade, those waiting for approval too, end the group memberships only, as they did;
-disable such an account in Admin. A person hired again after their account closed needs it restored by an identity operator:
+running. Somebody who works for another internal organization on the date keeps the account. A group membership that ended with
+the separation goes on only when the hire there gives that group; the identity operators there are told of the others. Of two
+employers' separations the last to take effect closes the account; the end of a fixed term, with no separation, does not. An
+account closed already for another reason stays closed, and the operators where the person works are told. An account restored before the date is not closed on it by itself: an identity operator is told, and decides. So are they of a step
+that fails on the date. Separations made before the upgrade, those waiting for approval too, end the group memberships only, as
+they did; disable such an account in Admin. A person hired again after their account closed needs it restored by an identity operator:
 the hire's account request waits for that and says so.
 
 ## A draft of release notes leaves out Restricted items (December 2026)
@@ -623,6 +626,13 @@ left out; a line about one is added by hand. Notes that are already kept stay as
 `create#Label` takes the project the label is for (`rootWorkEffortId`). For one who manages it the label is the project owner's,
 whichever organization that is, by hand and by the work item import; they also find that owner's labels and put them on the
 project's items (`service/mantle/work/WorkLabels.js`). Anyone else makes labels of their own organizations, as before.
+
+## An asset named to pack is stock the order may take (December 2026)
+
+A pack, or the move of a reservation, that names or scans an asset of another internal organization is refused (`OTHER_OWNER`)
+unless the asset's facility has "Asset Allow Other Owner", the owner is a parent company of the seller, or the asset is reserved
+for the line: turn the setting on for a facility whose stock the companies share. `issue#AssetToWorkEffort` with a quantity of
+zero issues nothing; leave the quantity out for all that is available.
 
 ## The text of a calendar's titles and links (December 2026)
 
