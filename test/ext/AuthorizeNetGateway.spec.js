@@ -290,6 +290,46 @@ feature("a release voids the authorization", {
     }
 })
 
+feature("an authorization that expired, held or approved, ends: promised again without its reference, and it may be sent again", {
+    when() {
+        const authorize = paymentId => call(P + "authorize#SinglePayment", {paymentId, paymentToken: token()})
+        const ended = paymentId => {
+            call(P + "get#SinglePaymentGatewayDetails", {paymentId})
+            const {statusId, paymentRefNum, paymentAuthCode} = payment(paymentId)
+            return [statusId, paymentRefNum, paymentAuthCode]
+        }
+        const heldId = cardPayment(25),
+            approvedId = cardPayment(26),
+            captureId = cardPayment(27)
+        answer("authOnlyTransaction", transaction("4", "60021", "252"))
+        authorize(heldId)
+        answer('"transId":"60021"', details("60021", "expired"))
+        const held = ended(heldId)
+        answer("authOnlyTransaction", transaction("1", "60022"))
+        authorize(approvedId)
+        answer('"transId":"60022"', details("60022", "expired"))
+        const approved = ended(approvedId)
+        // a capture whose answer was lost, of an authorization that had expired
+        answer("authOnlyTransaction", transaction("1", "60023"))
+        authorize(captureId)
+        answer('"transId":"60023"', details("60023", "authorizedPendingCapture"))
+        lostRequest("priorAuthCaptureTransaction")
+        const capture = call(P + "capture#SinglePayment", {paymentId: captureId})
+        answer('"transId":"60023"', details("60023", "expired"))
+        const captured = ended(captureId)
+        answer("authOnlyTransaction", transaction("1", "60024"))
+        authorize(heldId)
+        return {held, approved, captured, capture: response(capture.paymentGatewayResponseId), again: payment(heldId)}
+    },
+    then({held, approved, captured, capture, again}) {
+        held == ["PmntPromised", null, null]
+        approved == ["PmntPromised", null, null]
+        captured == ["PmntPromised", null, null]
+        capture.resultUnknown == "Y" && capture.outcomeFound == "N"
+        again.statusId == "PmntAuthorized" && again.paymentRefNum == "60024"
+    }
+})
+
 feature("a settled sale refunds linked to its transaction; before settlement the whole amount is voided and a part refused", {
     when() {
         const settledId = cardPayment(40, "ANET_SPEC_SALE")

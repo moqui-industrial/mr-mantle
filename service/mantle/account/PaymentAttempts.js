@@ -82,8 +82,8 @@ const latestAuthorization = paymentId =>
             .limit(1)
             .list()
     )[0] || null
-// The attempt's state from its payment: approved, declined, cancelled, unknown (a lost answer not looked up yet) or
-// pending (at the provider: a hosted page or a review).
+// The attempt's state from its payment: approved, declined, cancelled, unknown (a lost answer not looked up yet), failed (an
+// error, or the provider has nothing of it: not done there, or expired) or pending (at the provider: a hosted page or a review).
 function stateOf(payment) {
     if (!payment) return "cancelled"
     if (approvedStatuses.includes(payment.statusId)) return "approved"
@@ -92,7 +92,7 @@ function stateOf(payment) {
     // an answer lost and not looked up yet: the provider may have charged it
     if (gatewaySends().unrecorded(payment.paymentId)) return "unknown"
     const auth = latestAuthorization(payment.paymentId)
-    if (auth && auth.resultError === "Y") return "failed"
+    if (auth && (auth.resultError === "Y" || auth.outcomeFound === "N")) return "failed"
     return "pending"
 }
 // Where the payer completes a pending hosted payment: a provider page to go to (redirectUrl) or a form the frontend posts

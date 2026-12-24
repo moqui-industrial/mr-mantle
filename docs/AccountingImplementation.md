@@ -1107,7 +1107,8 @@ Accounting's customer and supplier pages are the PASS Billing and Supplier apps 
   capture only portal attempts; the invoice page and the `resolve_PortalPayments` job (unsettled attempts only) ask the
   gateway; an attempt the gateway has nothing of after five minutes is cancelled. One it may have (authorized, held for review,
   its answer lost, its page open) ends only by the gateway's answer, however old: until then the invoice takes no other
-  payment from the page. Accounting settles one the gateway cannot tell about on the payment's Gateway tab (Record the
+  payment from the page. An authorization the gateway says expired, held or approved, ends: its payment is promised again
+  without its references (`apply#PaymentGatewayDetails`), and an attempt's is cancelled. Accounting settles one the gateway cannot tell about on the payment's Gateway tab (Record the
   outcome, or Release for an authorization that cannot be captured). The return reference reads its attempt while pending and for a day after it settles, while the invoice is issued. A hosted gateway answers
   pending with its page (`PaymentGatewayResponse.redirectUrl`); `get#PaymentResult` asks the gateway
   (`get#SinglePaymentGatewayDetails`) and captures an authorization, and `PaymentApplyForInvoice` applies a delivered

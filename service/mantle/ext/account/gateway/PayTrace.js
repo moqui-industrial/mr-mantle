@@ -817,6 +817,8 @@ function resolve(gw, payment, p) {
             return detailsOut(gw, payment, got.transaction, "PmntDelivered", {operationFound: true})
         }
         if (state === "authorized") return {operationFound: false, gatewayStatusId: payment.statusId}
+        // the authorization ended without the capture
+        if (state === "voided") return {operationFound: false, gatewayStatusId: statusFor(payment, got.transaction)}
         return {}
     }
     const lost = G.lostResponse(p.idempotencyKey)

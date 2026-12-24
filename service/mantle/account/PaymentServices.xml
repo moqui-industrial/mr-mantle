@@ -2740,17 +2740,21 @@ along with this software (see the LICENSE.md file). If not, see
                 <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
             </if>
             <set field="gatewayStatusId" from="groupCapture.partly(payment) ? null : detailOut.gatewayStatusId"/>
+            <!-- promised is said of an authorization, held or approved, that expired there: the payment is promised again without
+                its references, as after a void, and may be authorized again; a declined one stays declined -->
+            <if condition="gatewayStatusId == 'PmntPromised' &amp;&amp; payment.statusId == 'PmntDeclined'">
+                <set field="gatewayStatusId" from="null"/></if>
+            <if condition="gatewayStatusId == 'PmntPromised' &amp;&amp; payment.paymentTypeEnumId != 'PtRefund'
+                    &amp;&amp; !payment.refundForPaymentId &amp;&amp; (payment.statusId == 'PmntAuthorized'
+                        || (payment.statusId == 'PmntPromised' &amp;&amp; operationFound))">
+                <set field="released" from="true"/></if>
             <if condition="unknownResponse != null &amp;&amp; operationFound != null &amp;&amp; !underReview">
                 <service-call name="update#mantle.account.method.PaymentGatewayResponse"
                         in-map="{paymentGatewayResponseId:unknownResponse.paymentGatewayResponseId,
                             outcomeResolvedDate:ec.user.nowTimestamp, outcomeFound:(operationFound ? 'Y' : 'N')}"/>
-                <!-- a found void is what an approved release does: promised again, without the authorization's
-                    references -->
+                <!-- a found void is what an approved release does -->
                 <if condition="operationFound &amp;&amp; unknownResponse.paymentOperationEnumId == 'PgoRelease'
                         &amp;&amp; payment.statusId == 'PmntAuthorized'">
-                    <service-call name="update#mantle.account.payment.Payment"
-                            in-map="{paymentId:paymentId, statusId:'PmntPromised', paymentAuthCode:null, paymentRefNum:null}"/>
-                    <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
                     <set field="released" from="true"/>
                 </if>
                 <if condition="operationFound &amp;&amp; ['PgoAuthorize', 'PgoAuthAndCapture'].includes(unknownResponse.paymentOperationEnumId)
@@ -2763,6 +2767,11 @@ along with this software (see the LICENSE.md file). If not, see
                                 organizationPartyId:organizationPartyId, direction:direction}"/>
                     <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
                 </if>
+            </if>
+            <if condition="released">
+                <service-call name="update#mantle.account.payment.Payment"
+                        in-map="{paymentId:paymentId, statusId:'PmntPromised', paymentAuthCode:null, paymentRefNum:null}"/>
+                <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
             </if>
             <!-- the reference of one under review takes the place of an earlier authorization's, as in authorize#SinglePayment -->
             <if condition="detailOut.referenceNum &amp;&amp; !released &amp;&amp; (!payment.paymentRefNum

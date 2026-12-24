@@ -568,6 +568,9 @@ function resolve(gw, payment, p) {
         // a found void: get#SinglePaymentGatewayDetails makes the payment promised again, without its references
         if (done && op === "PgoRelease") return {operationFound: true, gatewayStatusId: "PmntPromised"}
         if (done) return detailsOut(gw, payment, got.transaction, paymentStatus[status], {operationFound: true})
+        // the authorization ended without it
+        if (status === "expired" || status === "voided")
+            return {operationFound: false, gatewayStatusId: statusFor(payment, got.transaction)}
         if (status === "authorizedPendingCapture") return {operationFound: false, gatewayStatusId: payment.statusId}
         return {}
     }

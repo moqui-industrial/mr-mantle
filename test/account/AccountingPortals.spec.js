@@ -95,6 +95,7 @@ spec({
         gateway("ACCT_PORTAL_CONFLICT", "alwaysConflict", "alwaysApprove")
         gateway("ACCT_PORTAL_LEFT", "hostedPending", "pageLeft")
         gateway("ACCT_PORTAL_GONE", "hostedPending", "alwaysPending")
+        gateway("ACCT_PORTAL_EXPIRED", "hostedPending", "expired")
         capture.enable()
     },
     setup() {
@@ -874,6 +875,43 @@ feature("no age ends a payment the gateway may have: held, or authorized at a ga
         job.checked == open
         goneView.attempt.state == "pending"
         leftView.attempt == null && leftView.capabilities.canPay
+    }
+})
+
+feature("an authorization that expired at the gateway ends its payment, held or approved, and the customer can pay again", {
+    when() {
+        const start = statusId => {
+            login("john.doe")
+            ec.artifactExecution.disableAuthz()
+            const invoiceId = invoice("28")
+            login(f.users.ar)
+            const {token} = access("create#AccessCapability", {recordType: "Invoice", recordId: invoiceId, scopes: "InvoicePay"})
+            login("john.doe")
+            payThrough("ACCT_PORTAL_EXPIRED")
+            logout()
+            const pay = n => portal("start#InvoicePayment", {siteId: site, token, operationId: "portal-exp-" + n + invoiceId, confirm: true})
+            const {attemptId} = pay(1).attempt
+            login("john.doe")
+            ec.artifactExecution.disableAuthz()
+            if (statusId) {
+                ec.entity.find("mantle.account.method.PaymentGatewayResponse").condition({paymentId: attemptId}).updateAll({resultSuccess: "Y"})
+                settlement().call("update#mantle.account.payment.Payment", {paymentId: attemptId, statusId})
+            }
+            logout()
+            const view = portal("get#Invoice", {siteId: site, token})
+            return {attemptId, view, again: pay(2).attempt.attemptId}
+        }
+        const held = start(),
+            approved = start("PmntAuthorized")
+        login("john.doe")
+        ec.artifactExecution.disableAuthz()
+        const statusOf = ({attemptId}) => one("mantle.account.payment.Payment", {paymentId: attemptId}).statusId
+        return {held, approved, statuses: [held, approved].map(statusOf).join()}
+    },
+    then({held, approved, statuses}) {
+        statuses == "PmntCancelled,PmntCancelled"
+        held.view.attempt == null && held.view.capabilities.canPay && held.again != held.attemptId
+        approved.view.attempt == null && approved.view.capabilities.canPay && approved.again != approved.attemptId
     }
 })
 

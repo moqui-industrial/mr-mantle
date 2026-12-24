@@ -478,6 +478,33 @@ feature("a release voids the authorization, and a void PayTrace refuses as alrea
     }
 })
 
+feature("an authorization PayTrace voided ends its payment, also when the answer of its capture was lost", {
+    when() {
+        const authorized = (amount, transactionId) => {
+            const paymentId = cardPayment(amount)
+            reply("POST", "/v3/card/authorize/pt-protect", approved(transactionId))
+            call(P + "authorize#SinglePayment", {paymentId, paymentToken: protectToken()})
+            return paymentId
+        }
+        const voided = (paymentId, transactionId) => {
+            readTx(transactionId, transaction(transactionId, "V", "auth_only"))
+            call(P + "get#SinglePaymentGatewayDetails", {paymentId})
+            return payment(paymentId).statusId
+        }
+        const statusId = voided(authorized(26, "70022"), "70022")
+        const captureId = authorized(27, "70023")
+        readTx("70023", transaction("70023", "A", "auth_only"))
+        lost("/v3/card/batch/capture")
+        const capture = call(P + "capture#SinglePayment", {paymentId: captureId})
+        return {statusId, captured: voided(captureId, "70023"), capture: response(capture.paymentGatewayResponseId)}
+    },
+    then({statusId, captured, capture}) {
+        statusId == "PmntVoid"
+        captured == "PmntVoid"
+        capture.resultUnknown == "Y" && capture.outcomeFound == "N"
+    }
+})
+
 feature("a settled sale refunds linked by a refund authorization; before settlement the whole is voided and a part refused", {
     when() {
         const settledId = cardPayment(40, "PT_SPEC_SALE")

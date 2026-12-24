@@ -191,6 +191,9 @@ function refresh(paymentId) {
         if (one(P, {paymentId}).statusId === "PmntAuthorized")
             call("mantle.account.PaymentServices.capture#SinglePayment", {paymentId, operationKey: "pay-capture-" + paymentId})
     })
+    // the gateway says it has nothing of it any more (it expired there)
+    const after = one(P, {paymentId})
+    if (pending(after) && !atGateway(after)) call("update#" + P, {paymentId, statusId: "PmntCancelled"})
     return settle(paymentId)
 }
 // refresh for a page, in a transaction of its own: a payment whose gateway cannot be asked, or whose capture fails, stays as it

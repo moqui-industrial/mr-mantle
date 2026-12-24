@@ -496,7 +496,9 @@ function recordLostOf(paymentId) {
 function settleUndecided(payment, {operationFound, gatewayStatusId, paymentGatewayResponseId}) {
     const answer = undecided(payment)
     if (!answer) return
-    const refused = operationFound === false || ["PmntDeclined", "PmntCancelled", "PmntVoid"].includes(gatewayStatusId)
+    // promised again: it expired there
+    const refused =
+        operationFound === false || ["PmntPromised", "PmntDeclined", "PmntCancelled", "PmntVoid"].includes(gatewayStatusId)
     const decided =
         operationFound === false ||
         (!!gatewayStatusId &&
