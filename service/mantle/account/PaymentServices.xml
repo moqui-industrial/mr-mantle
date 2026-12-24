@@ -1447,7 +1447,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="void" noun="Payment">
         <description>Set to Void status if not already in Cancelled, Void or Declined. Un-apply from
             invoice if applied. May be called directly or through SECA rule on any of these statuses. Refuses a payment whose
-            money a gateway took and has not given back in full: it is refunded (GATEWAY_MONEY_TAKEN).</description>
+            money a gateway took and has not given back in full: it is refunded (GATEWAY_MONEY_TAKEN). One with a completed
+            refund stays with it (REFUND_FUNDING_IMMUTABLE).</description>
         <in-parameters><parameter name="paymentId" required="true"/></in-parameters>
         <actions>
             <!-- a person's call (REST): who may change the payment, and undo its posting (PaymentRuns.js) -->
