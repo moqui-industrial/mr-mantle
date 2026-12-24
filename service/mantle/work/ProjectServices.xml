@@ -2657,7 +2657,8 @@ along with this software (see the LICENSE.md file). If not, see
             Closed) and cancelled stay in it; the rest are carried over, their membership ending at the completion: to
             carryToSprintId (a planned or active sprint of the project), else by carryTo: next (the default: the next planned
             sprint by its start, a new one when there is none), new (a new sprint, newSprintName or the default name) or
-            backlog (no sprint).</description>
+            backlog (no sprint). carriedIds: the items carried over that the user sees; otherCarriedCount: how many more
+            there are.</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="carryTo" default-value="next"/>
@@ -2669,13 +2670,14 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="notDoneCount" type="Integer"/>
             <parameter name="carriedToSprintId"/>
             <parameter name="carriedIds" type="List"/>
+            <parameter name="otherCarriedCount" type="Integer"/>
         </out-parameters>
         <actions>
             <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireChange(workEffortId)"><return/></if>
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
             <script><![CDATA[
-            doneCount = 0; notDoneCount = 0; carriedToSprintId = null; carriedIds = []
+            doneCount = 0; notDoneCount = 0; carriedToSprintId = null; carriedIds = []; otherCarriedCount = 0
             const sprint = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', workEffortId).one()
             if (sprint == null || sprint.workEffortTypeEnumId !== 'WetSprint') { ec.message.addError(ec.resource.expand('Sprint ${workEffortId} not found', '', {workEffortId})); return }
             if (sprint.statusId !== 'WeInProgress') { ec.message.addError(ec.resource.expand('${name} is not in progress, so it cannot complete', '', {name: sprint.workEffortName || workEffortId})); return }
@@ -2731,6 +2733,9 @@ along with this software (see the LICENSE.md file). If not, see
                     }
                 }
             })
+            const seen = ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').seenWork(carriedIds)
+            otherCarriedCount = carriedIds.filter((id) => !seen.has(id)).length
+            carriedIds = carriedIds.filter((id) => seen.has(id))
         ]]></script></actions>
     </service>
 

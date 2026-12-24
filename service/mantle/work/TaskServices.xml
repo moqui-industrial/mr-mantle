@@ -842,7 +842,8 @@ along with this software (see the LICENSE.md file). If not, see
               holidays of the project's organization, ownerPartyId, skipped). An item is only moved later, never earlier, and
               an item done (Complete, Closed, Cancelled) is not moved. Each dependent is moved on its own: one that fails is
               logged and named in failedList, the rest go on.
-            movedList: every item whose dates changed, {workEffortId, startDay, dueDay}.
+            movedList: every item whose dates changed, {workEffortId, startDay, dueDay}; of those the user does not see, and of
+            the ones that failed, only the count (otherMovedCount, otherFailedCount).
         </description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
@@ -855,6 +856,8 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters>
             <parameter name="movedList" type="List"/>
             <parameter name="failedList" type="List"/>
+            <parameter name="otherMovedCount" type="Integer"/>
+            <parameter name="otherFailedCount" type="Integer"/>
         </out-parameters>
         <actions>
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
@@ -866,6 +869,18 @@ along with this software (see the LICENSE.md file). If not, see
             <script><![CDATA[
             movedList = []
             failedList = []
+            otherMovedCount = 0
+            otherFailedCount = 0
+            // named to the user are the items they see, the others are counted
+            const answer = () => {
+                const all = [...movedList, ...failedList]
+                const seen = ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').seenWork(all.map((row) => row.workEffortId))
+                const shown = (row) => row.workEffortId === workEffortId || seen.has(row.workEffortId)
+                otherMovedCount = movedList.filter((row) => !shown(row)).length
+                otherFailedCount = failedList.filter((row) => !shown(row)).length
+                movedList = movedList.filter(shown)
+                failedList = failedList.filter(shown)
+            }
             const L = (text, values) => ec.resource.expand(ec.l10n.localize(text), '', values || {})
             // past the user's filters: requireChange above has answered for the item, and what is under it or waits for it moves with it,
             // whoever finds it
@@ -933,7 +948,7 @@ along with this software (see the LICENSE.md file). If not, see
                     }
                 }
             }
-            if (!autoSchedule || item.workEffortTypeEnumId !== 'WetTask') return
+            if (!autoSchedule || item.workEffortTypeEnumId !== 'WetTask') { answer(); return }
 
             // the dependents, moved forward by business days
             const project = item.rootWorkEffortId ? one(item.rootWorkEffortId) : null
@@ -1000,6 +1015,7 @@ along with this software (see the LICENSE.md file). If not, see
                     }
                 }
             }
+            answer()
         ]]></script></actions>
     </service>
 
