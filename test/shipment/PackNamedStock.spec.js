@@ -63,8 +63,8 @@ const receive = (id, ownerPartyId, facilityId, quantity = 2) =>
         acquireCost: 2,
         acquireCostUomId: "USD"
     }).assetId
-// an order of one; an approved one is reserved as its line is made, from the earliest stock its seller may take
-function order(vendorPartyId, id, facilityId, statusId = "OrderApproved") {
+// an order of one on each line; an approved one is reserved as its line is made, from the earliest stock its seller may take
+function order(vendorPartyId, id, facilityId, statusId = "OrderApproved", lines = ["01"]) {
     const key = {orderId: "PNS_ORDER_" + ++sequence, orderPartSeqId: "01"}
     call("create#mantle.order.OrderHeader", {
         orderId: key.orderId,
@@ -79,18 +79,19 @@ function order(vendorPartyId, id, facilityId, statusId = "OrderApproved") {
         facilityId,
         statusId
     })
-    call("create#mantle.order.OrderItem", {
-        ...key,
-        orderItemSeqId: "01",
-        itemTypeEnumId: "ItemProduct",
-        productId: id,
-        quantity: 1,
-        unitAmount: 5
-    })
+    for (const orderItemSeqId of lines)
+        call("create#mantle.order.OrderItem", {
+            ...key,
+            orderItemSeqId,
+            itemTypeEnumId: "ItemProduct",
+            productId: id,
+            quantity: 1,
+            unitAmount: 5
+        })
     return key
 }
-const shipment = (vendorPartyId, id, facilityId) =>
-    call(SHIPMENTS + "create#OrderPartShipment", {...order(vendorPartyId, id, facilityId), createPackage: true}).shipmentId
+const shipment = (vendorPartyId, id, facilityId, lines) =>
+    call(SHIPMENTS + "create#OrderPartShipment", {...order(vendorPartyId, id, facilityId, "OrderApproved", lines), createPackage: true}).shipmentId
 // each beside an earlier receipt of the seller's own, which a pack without a named asset would take: [named, issued]
 function packed(vendorPartyId, ownerPartyId, facilityId, pack) {
     receive(productId, vendorPartyId, facilityId, 1)
@@ -245,6 +246,29 @@ feature("a kit is packed with the component named for it, our parent company's",
     then({assetId, components, kits}) {
         components == [assetId]
         kits == [kitId]
+    }
+})
+
+feature("a component named for a kit on two lines, packed for one kit at a time, is issued by what is packed", {
+    when() {
+        receive(componentId, org, shop, 2)
+        const assetId = receive(componentId, org, shop, 5)
+        const shipmentId = shipment(org, kitId, shop, ["01", "02"])
+        const left = [1, 2].map(() => {
+            as(WAREHOUSE + "pack#ShipmentAssembly", {
+                operationKey: "pns-" + ++sequence,
+                shipmentId,
+                productId: componentId,
+                quantity: 1,
+                assetId
+            })
+            return one("mantle.product.asset.Asset", {assetId}).quantityOnHandTotal.toNumber()
+        })
+        return {left, kits: rows("mantle.product.issuance.AssetIssuance", {shipmentId}).map(row => row.quantity.toNumber())}
+    },
+    then({left, kits}) {
+        left == [4, 3]
+        kits == [1, 1]
     }
 })
 

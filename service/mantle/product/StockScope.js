@@ -308,6 +308,7 @@ function requirePersonCountDate(physicalInventoryId, date) {
     requirePersonIssue,
     issuable,
     orderMayTake,
+    sellerOf,
     requireTakes,
     requirePackTakes,
     requirePersonCorrection,

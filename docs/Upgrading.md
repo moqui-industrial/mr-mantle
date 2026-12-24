@@ -627,6 +627,13 @@ left out; a line about one is added by hand. Notes that are already kept stay as
 whichever organization that is, by hand and by the work item import; they also find that owner's labels and put them on the
 project's items (`service/mantle/work/WorkLabels.js`). Anyone else makes labels of their own organizations, as before.
 
+## An asset named to pack is stock the order may take (December 2026)
+
+A pack, or the move of a reservation, that names or scans an asset of another internal organization is refused (`OTHER_OWNER`)
+unless the asset's facility has "Asset Allow Other Owner", the owner is a parent company of the seller, or the asset is reserved
+for the line: turn the setting on for a facility whose stock the companies share. `issue#AssetToWorkEffort` with a quantity of
+zero issues nothing; leave the quantity out for all that is available.
+
 ## The text of a calendar's titles and links (December 2026)
 
 `get#FullCalendarData` of EventServices and TaskServices fills two places in `titleGString` and `urlGString`,

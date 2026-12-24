@@ -2289,13 +2289,10 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="baseMap" from="{productId:productId, orderId:orderId, orderItemSeqId:orderItemSeqId,
                     invoiceId:invoiceId, invoiceItemSeqId:invoiceItemSeqId, shipmentId:shipmentId, shipmentItemSourceId:shipmentItemSourceId}"/>
 
-            <set field="ownerPartyId" from="productStore?.organizationPartyId"/>
-            <!-- no ProductStore organizationPartyId? try OrderPart.vendorPartyId (for sales orders should be an internal org) -->
-            <if condition="!ownerPartyId &amp;&amp; orderItem != null">
-                <if condition="orderPart == null"><set field="orderPart" from="orderItem['mantle.order.OrderPart']"/></if>
-                <set field="ownerPartyId" from="orderPart.vendorPartyId"/>
-                <!-- if still not found, ignore -->
-            </if>
+            <!-- the seller, as for an asset named to pack (StockScope.js); for an order its own stock is looked for -->
+            <set field="stockScope" from="ec.resource.script('component://mr-mantle/service/mantle/product/StockScope.js')"/>
+            <set field="sellerPartyId" from="stockScope.sellerOf({orderId, orderItemSeqId, shipmentId})"/>
+            <set field="ownerPartyId" from="orderItem != null ? sellerPartyId || orderItem['mantle.order.OrderPart']?.vendorPartyId : null"/>
 
             <entity-find entity-name="mantle.product.asset.Asset" list="assetList">
                 <econdition field-name="productId"/>
@@ -2307,8 +2304,9 @@ along with this software (see the LICENSE.md file). If not, see
                 <!-- TODO: this may be configurable in the future -->
                 <order-by field-name="receivedDate"/>
             </entity-find>
-            <!-- if assetId specified add it to the list -->
-            <if condition="passedAsset != null"><set field="assetList" from="[passedAsset].concat(Array.from(assetList))"/></if>
+            <!-- stock found beside the asset specified is stock the seller may take, whoever calls; the asset specified goes first, once -->
+            <set field="assetList" from="Array.from(assetList).filter(found =&gt; found.assetId !== assetId &amp;&amp; stockScope.orderMayTake(found, sellerPartyId))"/>
+            <if condition="passedAsset != null"><set field="assetList" from="[passedAsset].concat(assetList)"/></if>
 
             <if condition="(assetList?.length > 0)"><then>
                 <!-- reserve by availableToPromiseTotal (no reservation here, but respect others) -->
@@ -2404,7 +2402,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="asset" type="EntityValue"/>
             <parameter name="defaultAssetId"/>
             <parameter name="workEffortId" required="true"/>
-            <parameter name="quantity" type="BigDecimal"><description>If not specified entire quantity of given Asset record will be used.</description></parameter>
+            <parameter name="quantity" type="BigDecimal"><description>If not specified the entire quantity available of the given Asset record will be used; zero issues nothing.</description></parameter>
             <parameter name="quantityUomId"><description>If not specified product Uom Id will be used.</description></parameter>
             <parameter name="issuedDate" type="Timestamp" default="ec.user.nowTimestamp"/>
             <parameter name="noConsumeProduct" default-value="error"><description>If the asset has a productId that is
@@ -2424,6 +2422,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.resource.script('component://mr-mantle/service/mantle/product/StockScope.js').requirePersonIssue({assetId, workEffortId})</script>
             <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
                 <set field="issuanceFields" from="null"/></if>
+            <if condition="quantity != null &amp;&amp; toDecimal(quantity).isZero()"><return message="Not issuing zero quantity of asset ${assetId} to work effort ${workEffortId}"/></if>
             <if condition="asset == null">
                 <entity-find-one entity-name="mantle.product.asset.Asset" value-field="asset" for-update="true">
                     <field-map field-name="assetId"/></entity-find-one>
@@ -2433,11 +2432,11 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="mantle.facility.WarehousePolicyServices.check#AssetExpiryGate" disable-authz="true"
                     in-map="{assetId:asset.assetId, asset:asset}"/>
 
-            <if condition="quantity != null &amp;&amp; !toDecimal(quantity).isZero() &amp;&amp; quantityUomId"><then>
+            <if condition="quantity != null &amp;&amp; quantityUomId"><then>
                 <service-call name="mantle.shipment.ShipmentServices.convert#ProductBoxQuantity" out-map="cvtQty"
                         in-map="{productId:asset.productId, originalQuantity:quantity, originalQuantityUomId:quantityUomId}"/>
                 <set field="quantity" from="cvtQty.convertedQuantity"/>
-            </then><else-if condition="quantity == null || toDecimal(quantity).isZero()">
+            </then><else-if condition="quantity == null">
                 <set field="quantity" from="asset.availableToPromiseTotal"/>
             </else-if></if>
 
@@ -2599,6 +2598,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <entity-find-one entity-name="mantle.product.store.ProductStore" value-field="productStore"/>
                 <set field="vendorPartyId" from="productStore?.organizationPartyId"/>
             </if>
+            <!-- the seller of the source's order when it has one, as for an asset named to pack (StockScope.js) -->
+            <set field="vendorPartyId" from="ec.resource.script('component://mr-mantle/service/mantle/product/StockScope.js').sellerOf(shipmentItemSource) || vendorPartyId"/>
 
             <!-- compile set of ownerPartyId values -->
             <set field="ownerPartyIdSet" from="[]"/>

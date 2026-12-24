@@ -1703,6 +1703,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <iterate list="sisList" entry="shipmentItemSource">
                         <set field="quantityToIssue" from="toDecimal(shipmentItemSource.quantity ?? 0).compare(assetQuantityRemaining) &gt; 0 ?
                             assetQuantityRemaining : toDecimal(shipmentItemSource.quantity ?? 0)"/>
+                        <if condition="quantityToIssue.compare(0) &lt;= 0"><continue/></if>
                         <set field="assetQuantityRemaining" from="assetQuantityRemaining.compare(quantityToIssue) &gt; 0 ? assetQuantityRemaining.subtract(quantityToIssue) : toDecimal(0)"/>
                         <set field="quantityRemaining" from="quantityRemaining.compare(quantityToIssue) &gt; 0 ? quantityRemaining.subtract(quantityToIssue) : toDecimal(0)"/>
 
