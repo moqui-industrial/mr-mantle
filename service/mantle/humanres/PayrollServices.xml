@@ -54,6 +54,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="totalNetPayAmount" type="BigDecimal"/>
         </out-parameters>
         <actions>
+            <!-- the employer's payroll editor, for a person's call; the time below is then read whole, past the user's filters -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/humanres/PayPeriodAccess.js').requireEmployer({timePeriodId, edit: true})</script>
             <!-- lock the TimePeriod, will close later -->
             <entity-find-one entity-name="mantle.party.time.TimePeriod" value-field="timePeriod" for-update="true"/>
 
@@ -206,6 +208,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="reopen" noun="PayrollPeriod">
         <in-parameters><parameter name="timePeriodId" required="true"/></in-parameters>
         <actions>
+            <!-- the employer's payroll editor, as process#TimePeriodPay -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/humanres/PayPeriodAccess.js').requireEmployer({timePeriodId, edit: true})</script>
             <entity-find-one entity-name="mantle.party.time.TimePeriod" value-field="timePeriod" for-update="true"/>
             <if condition="timePeriod.isClosed != 'Y'">
                 <return message="Period ${ec.resource.expand('TimePeriodNameTemplate','',timePeriod)} is not closed"/></if>
@@ -443,6 +447,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="amountByPayrollAdjustmentId" type="Map"/>
         </out-parameters>
         <actions>
+            <!-- the employer's payroll editor, as process#TimePeriodPay -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/humanres/PayPeriodAccess.js').requireEmployer({timePeriodId, partyRelationshipId, edit: true})</script>
             <!-- Serialize even the first payment for this employment. A pay date may span multiple periods. -->
             <entity-find-one entity-name="mantle.party.PartyRelationship" value-field="payRelationship" for-update="true"/>
             <entity-find entity-name="mantle.humanres.employment.EmploymentPayHistory" list="existingPayHistoryList">
@@ -450,6 +456,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="(existingPayHistoryList?.length > 0)"><return message="Employment pay already processed for employment ${partyRelationshipId}, time period ${timePeriodId}"/></if>
 
             <entity-find-one entity-name="mantle.humanres.employment.EmploymentAndRelationship" value-field="employment"/>
+            <if condition="employment == null"><return error="true" message="Employment ${partyRelationshipId} is not available"/></if>
             <service-call name="mantle.party.TimeServices.get#TimePeriodInfo" in-map="{timePeriodId:timePeriodId}" out-map="periodInfo"/>
             <set field="fromTimestamp" from="periodInfo.fromTimestamp"/>
             <set field="thruTimestamp" from="periodInfo.thruTimestamp"/>
@@ -591,6 +598,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="thruTimestamp" type="Timestamp"/>
         </out-parameters>
         <actions>
+            <!-- the employer's payroll reader, for a person's call -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/humanres/PayPeriodAccess.js').requireEmployer({timePeriodId, partyRelationshipId, employment})</script>
             <if condition="!employment"><then>
                 <if condition="partyRelationshipId"><then>
                     <entity-find-one entity-name="mantle.humanres.employment.EmploymentAndRelationship" value-field="employment"/>
@@ -685,6 +694,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="payAmountByCurrencyUomId" type="Map"/>
         </out-parameters>
         <actions>
+            <!-- the employer's payroll reader, for a person's call -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/humanres/PayPeriodAccess.js').requireEmployer({timePeriodId})</script>
             <!-- find all employees active in the time period -->
             <service-call name="mantle.humanres.PayrollServices.get#TimePeriodEmployments" in-map="context" out-map="context"/>
 
@@ -733,6 +744,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="medicalTaxableYtdIncome" type="BigDecimal"/>
         </out-parameters>
         <actions>
+            <!-- the employer's payroll reader, for a person's call -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/humanres/PayPeriodAccess.js').requireEmployer({timePeriodId, partyRelationshipId, employment})</script>
             <!-- get the pay amount and employment, emplPosition, timePeriod, fromTimestamp, thruTimestamp -->
             <service-call name="mantle.humanres.PayrollServices.get#EmploymentPayAmount" in-map="context" out-map="context"/>
 

@@ -678,6 +678,10 @@ What some people notice:
   whether or not the user finds each item. A time entry named in `timeEntryIdList` that cannot be billed (on an invoice already, not
   approved, of another vendor, with no rate in a line of several) is refused with its reason (`TIME_NOT_BILLED`); before, it was left
   out.
+- Called by a person, `process#TimePeriodPay`, `process#EmploymentPay` and `reopen#PayrollPeriod` ask for `PAYROLL_VIEW` and
+  `PAYROLL_EDIT` with the employer in the user's People scope, and `get#EmploymentPayAmount`, `get#EmploymentPayDetail` and
+  `get#TimePeriodTotalPayAmount` for `PAYROLL_VIEW` there. The scope takes a permission that reads People
+  (`PEOPLE_DIRECTORY_VIEW` is enough), as in the rest of payroll; Marble's payroll groups hold none, and Marble has no page for these.
 - `delete#WorkEffort` has no `deleteTimeEntries` any more: work with time on it stays until each entry is deleted.
 - `set#TaskDates` and `complete#Sprint` name the items the user sees and count the others (`otherMovedCount`, `otherFailedCount`,
   `otherCarriedCount`).
