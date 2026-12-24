@@ -231,7 +231,8 @@ function leftOf(orderItem, links, currencyUomId) {
     return {share: one, quantity: one, amount: left, price: left}
 }
 // The unitAmount of a discount, charge or tax under a line, for a total and not for each of the line, once the line is cut to a
-// quantity of `left`: with exactly that much of the line billed what was billed of it, else its share, rounded as an invoice rounds it.
+// quantity of `left`: its share, rounded as an invoice rounds it, or, with exactly that much of the line billed, what was billed of
+// it, unless its amount was changed since.
 function cutAmount(under, line, left, currencyUomId) {
     const linksOf = ({orderId, orderItemSeqId}) =>
         Array.from(ec.entity.find("mantle.order.OrderItemBilling").condition({orderId, orderItemSeqId}).disableAuthz().list())
@@ -243,12 +244,12 @@ function cutAmount(under, line, left, currencyUomId) {
         links = linksOf(under)
     if (rest.quantity.isZero()) return zero()
     const all = links.length > 0 && !rest.exceeds(billed, rest.quantity) && !rest.exceeds(rest.quantity, billed)
-    const total = all
-        ? standingOf(links, currencyUomId).money
-        : ec.l10n.roundCurrency(
-              count.multiply(price).multiply(rest.quantity).divide(of(line).quantity, 12, "HALF_UP"),
-              currencyUomId || null
-          )
+    const share = ec.l10n.roundCurrency(
+        count.multiply(price).multiply(rest.quantity).divide(of(line).quantity, 12, "HALF_UP"),
+        currencyUomId || null
+    )
+    const money = all ? standingOf(links, currencyUomId).money : share
+    const total = money.subtract(share).abs().compare(smallest(currencyUomId).multiply(links.length || 1)) <= 0 ? money : share
     return count.eq(1) ? total : total.divide(count, AMOUNT_SCALE, "HALF_UP")
 }
 // Whether an invoice line's quantity bills the same as the billing links' (see part): they differ by less than the

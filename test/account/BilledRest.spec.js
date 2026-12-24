@@ -60,6 +60,22 @@ feature("a charge added under a line billed in full goes on the invoice of the p
         less == [20, 4]
     }
 })
+feature("a charge added under a charge of a line is billed by the next shipment, once, and no shipment makes an invoice of nothing", {
+    when() {
+        const o = fx.order([[0, 3, 10, [["ItemMiscCharge", 1, 3]]]])
+        fx.whole(o)
+        add(o, {parentItemSeqId: "02", itemTypeEnumId: "ItemMiscCharge", unitAmount: 2})
+        // an invoice of nothing has no link to the order
+        const invoices = () => rows(INVOICE, {toPartyId: fx.state.customer}).length
+        const before = invoices()
+        for (let i = 0; i < 2; i++) fx.ship(o, {"01": 1})
+        return {made: invoices() - before, totals: fx.totals(o)}
+    },
+    then({made, totals}) {
+        made == 1
+        totals == [33, 2]
+    }
+})
 feature("a line cut to what is billed of it leaves its discount at what was billed, so nothing is left to bill and all of it comes back", {
     when() {
         const cut = (o, cancelQuantity) => {
@@ -81,10 +97,15 @@ feature("a line cut to what is billed of it leaves its discount at what was bill
         const twice = fx.order([[0, 7, 10, [["ItemDiscount", 1, -1]]]])
         fx.ship(twice, {"01": 3})
         for (const quantity of [2, 2]) cut(twice, quantity)
-        return {under: [under(o), under(twice)], totals: [fx.totals(o), fx.totals(twice)], rest, back: fx.back(o, {"01": 1})}
+        // the discount was raised after half of it was billed: the rest is left to bill
+        const raised = fx.order([[0, 2, 59.99, [["ItemDiscount", 1, -1]]]])
+        fx.ship(raised, {"01": 1})
+        svc("update#" + ORDER_ITEM, {orderId: raised.orderId, orderItemSeqId: "02", unitAmount: -4})
+        cut(raised, 1)
+        return {under: [under(o), under(twice), under(raised)], totals: [fx.totals(o), fx.totals(twice)], rest, back: fx.back(o, {"01": 1})}
     },
     then({under, totals, rest, back}) {
-        under == [-0.49, -0.43]
+        under == [-0.49, -0.43, -2]
         totals == [[59.5], [29.57]]
         rest == null
         back == 59.5

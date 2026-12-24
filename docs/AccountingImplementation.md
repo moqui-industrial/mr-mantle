@@ -439,7 +439,8 @@ quantity and the `partAmount` it had before.
 A line in the product's own unit, or in a unit with no conversion to it, is billed as moved.
 
 A discount, charge or tax under a line that is cut (`cancel#OrderItem`, `reject#OrderItem`) keeps the share an invoice of what is
-left would have, or what was billed of it where just that much of the line is billed (`cutAmount`), so nothing is left to bill then.
+left would have, or what was billed of it where just that much of the line is billed (`cutAmount`), so nothing
+is left to bill then, unless its amount was changed after it was billed.
 
 Whatever bills an order line, in any unit, locks the `OrderItem` of all the lines it bills before it reads what stands
 billed of them (`LineUnits.js` `lock`), so two invoices of a line made at the same moment are made one after the other, and

@@ -52,7 +52,7 @@ function late(shipmentId, invoiceIds) {
         for (const orderPartSeqId of [...parts].sort()) {
             const ofPart = open.filter(item => item.orderPartSeqId === orderPartSeqId)
             const lineOf = item => lines.find(line => line.orderItemSeqId === item.parentItemSeqId)
-            const own = ofPart.filter(item => !item.parentItemSeqId || isCharge(lineOf(item)))
+            const own = ofPart.filter(item => !item.parentItemSeqId || (isCharge(lineOf(item)) && !lineOf(item).parentItemSeqId))
             const billedInFull = line => linksOf(line).length > 0 && !lineUnits.leftOf(line, linksOf(line), currencyUomId)
             const items = ofPart.filter(item => !own.includes(item) && billedInFull(lineOf(item)))
             const key = orderId + ":" + orderPartSeqId,
