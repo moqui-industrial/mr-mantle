@@ -339,6 +339,16 @@ function activeReason(organizationPartyId, reasonCode, at = ec.user.nowTimestamp
     const when = ms(at)
     return rows(REASON, {organizationPartyId, reasonCode}).find(row => current(row, when)) || null
 }
+// The lowest approval threshold of the organization's reasons in effect in a category (and of those of none), else null: what an
+// event with a written reason and no code is held to.
+function strictestThreshold(organizationPartyId, reasonCategoryEnumId, at = ec.user.nowTimestamp) {
+    const when = ms(at)
+    const thresholds = (organizationPartyId ? rows(REASON, {organizationPartyId}) : [])
+        .filter(row => current(row, when) && row.approvalThreshold != null)
+        .filter(row => !row.reasonCategoryEnumId || row.reasonCategoryEnumId === reasonCategoryEnumId)
+        .map(row => toDecimal(row.approvalThreshold))
+    return thresholds.length ? thresholds.reduce((lowest, value) => (value.compare(lowest) < 0 ? value : lowest)) : null
+}
 function reasonRow(row, inEffect, at, historyCount, scheduleRevision) {
     return Object.assign(map(row), {
         active: !!inEffect,
@@ -523,6 +533,7 @@ const operations = {resolve, store, findReasons, storeReasons}
     selfApprovalAllowed,
     overConsumeAllowance,
     activeReason,
+    strictestThreshold,
     execute: (op, parameters) => {
         if (!operations[op]) throw new Error("Unknown production policy operation " + op)
         return operations[op](parameters)

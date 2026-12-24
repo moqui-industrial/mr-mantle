@@ -683,6 +683,7 @@ feature("output beyond the overproduction tolerance waits for a supervisor, then
 feature("a loss above its reason's threshold waits for a supervisor, who approves it; another is refused", {
     when() {
         const r = runningRun(10)
+        const r2 = runningRun(10)
         const big = loss("ppq_operator", r.workEffortId, {lossTypeEnumId: "PltOutputScrap", quantity: 2, reasonCode: "PPQ_BIG"})
         const small = loss("ppq_operator", r.workEffortId, {lossTypeEnumId: "PltOutputScrap", quantity: 1, reasonCode: "PPQ_BIG"})
         const pendingRead = quantities("ppq_reader", r.workEffortId)
@@ -721,6 +722,10 @@ feature("a loss above its reason's threshold waits for a supervisor, who approve
             operationKey: key(),
             productionLossId: supervisor.result?.productionLossId
         })
+        // a written reason is held to the category's threshold, with what the line lost before it with no approval
+        const written = ["first", "second"].map(
+            () => loss("ppq_operator", r2.workEffortId, {lossTypeEnumId: "PltOutputScrap", quantity: 1, reason: "Dropped"}).result
+        )
         return {
             r,
             big,
@@ -736,6 +741,7 @@ feature("a loss above its reason's threshold waits for a supervisor, who approve
             refusedApproval: approvalOf("WakProductionLoss", LOSS, bigAgain.result?.productionLossId),
             smallApproval: approvalOf("WakProductionLoss", LOSS, small.result?.productionLossId),
             read: quantities("ppq_reader", r.workEffortId),
+            written,
             found: run("ppq_reader", P + "find#ProductionLosses", {workEffortId: r.workEffortId}),
             pendingFound: run("ppq_reader", P + "find#ProductionLosses", {statusId: "PlsRefused", workEffortId: r.workEffortId}),
             outsiderFound: run("ppq_outsider", P + "find#ProductionLosses", {workEffortId: r.workEffortId})
@@ -753,6 +759,7 @@ feature("a loss above its reason's threshold waits for a supervisor, who approve
         x.refusedNoReason.error.includes("REASON_REQUIRED")
         x.refused.result.resultCode == "REFUSED"
         x.supervisor.result.statusId == "PlsPending"
+        x.written.map(result => result?.resultCode) == ["RECORDED", "APPROVAL_REQUESTED"]
         x.ownApproval.error.includes("SELF_APPROVAL_DENIED")
         x.otherApproval.result.resultCode == "APPROVED"
         // each exceptional loss is an approval of the one model; one under the threshold asks none

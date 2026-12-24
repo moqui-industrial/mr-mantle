@@ -1518,8 +1518,10 @@ along with this software (see the LICENSE.md file). If not, see
             hook posts it into WIP so the loss reaches production variance at the cost close, never a Warehouse adjustment;
             needs STOCK_ISSUE), or of output scrapped before it was stock (no asset); PltProcessLoss, a quantity only; and
             PltRework, units sent to rework (reworkWorkEffortId). A loss in output units writes its quantity event. The reason
-            is an active production reason of the run's owner in the loss's category, or a reason's text; above the reason's
-            approval threshold (a percent of the line's quantity) the loss waits for a supervisor (PlsPending, the
+            is an active production reason of the run's owner in the loss's category, or a reason's text, which is held to the
+            lowest approval threshold of the category's reasons. When it and the line's losses of the category recorded with no
+            approval are together above the reason's approval threshold (a percent of the line's quantity) the loss waits for a
+            supervisor (PlsPending, the
             ProductionLossApproval notice) with no effect until approve#ProductionException, unless a supervisor records it.
             Free stock outside a run is scrapped in Warehouse (scrap#Asset). A retry with the same operation key answers the
             first. Requires PRODUCTION_OPERATE; refuses a run outside the user's organizations (RECORD_UNAVAILABLE), one not
