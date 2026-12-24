@@ -1392,6 +1392,8 @@ function run(op, p) {
     execute: run,
     // for Employment.js's pay change and People.js's readiness: the salary writer, checks and revision, the texts, the counts
     writeSalary,
+    // for PayInputs.js: a decided adjustment withdrawn
+    notOwnPay,
     checkSalaryDate,
     checkPayTerms,
     salariesOf,

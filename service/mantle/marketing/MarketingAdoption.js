@@ -121,11 +121,19 @@ function adoptOne(userScope, assignment) {
                 "REVISION_CHANGED",
                 kind.name + " " + recordId + " changed since it was read; its revision is now " + row.lastUpdatedStamp
             )
-        lib.call("update#" + kind.entity, {
-            [kind.key]: recordId,
-            [kind.ownerField]: organizationPartyId,
-            [kind.ownerField + "_changeReason"]: "Adopted by " + (ec.user.username || ec.user.userId)
-        })
+        // A record of no organization is in no user's entity filters. configurer and requireOrganization have admitted the
+        // user for the organization, so the one write runs with authorization off.
+        ec.service
+            .sync()
+            .name("update#" + kind.entity)
+            .parameters({
+                [kind.key]: recordId,
+                [kind.ownerField]: organizationPartyId,
+                [kind.ownerField + "_changeReason"]: "Adopted by " + (ec.user.username || ec.user.userId)
+            })
+            .disableAuthz()
+            .throwOnError(true)
+            .call()
         // a campaign's organization is the field alone, its history in the audit log (plans/archive/Data-Model-Review.md 12 #48)
     })
 }

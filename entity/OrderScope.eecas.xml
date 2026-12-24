@@ -29,6 +29,12 @@ along with this software (see the LICENSE.md file). If not, see
             run-before="true" get-entire-entity="true" get-original-value="true">
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderScope.js').child(entityValue, originalValue)</script></actions>
     </eeca>
+    <!-- a file that shows what was sent or received (a confirmation, an issued quote or purchase order, a supplier's
+        acknowledgement and the like) is not changed or removed by a person's own write (OrderFiles.js) -->
+    <eeca id="OrderContentKept" entity="mantle.order.OrderContent" on-update="true" on-delete="true"
+            run-before="true" run-on-error="false" get-entire-entity="true" get-original-value="true">
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderFiles.js').keepRow(eecaOperation, entityValue, originalValue)</script></actions>
+    </eeca>
     <eeca id="OrderCommunicationEventScope" entity="mantle.order.OrderCommunicationEvent" on-create="true" on-update="true"
             run-before="true" get-entire-entity="true" get-original-value="true">
         <actions><script>

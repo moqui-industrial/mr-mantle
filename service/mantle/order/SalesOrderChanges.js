@@ -245,6 +245,7 @@ const emptyFacts = (item, productId) => ({
     billedInProcess: 0,
     short: 0,
     open: 0,
+    inLineUnit: stock => stock,
     sources: [],
     shipments: new Map()
 })
@@ -292,7 +293,7 @@ function checkLines(ch, lineRows, strict, tools) {
                     "Line " +
                         orderItemSeqId +
                         " has " +
-                        quantityText(picking) +
+                        quantityText(facts.inLineUnit(picking)) +
                         " picked for a shipment; it waits until Warehouse packs or puts it back"
                 )
         }
@@ -304,7 +305,7 @@ function checkLines(ch, lineRows, strict, tools) {
                     "Line " +
                         orderItemSeqId +
                         " has " +
-                        quantityText(facts.shipped) +
+                        quantityText(facts.inLineUnit(facts.shipped)) +
                         " shipped; a credit memo or a return corrects its price"
                 )
             if (facts.billedFinal > 0)
@@ -330,7 +331,7 @@ function checkLines(ch, lineRows, strict, tools) {
             const packBilled = rows("mantle.order.OrderItemBilling", {orderId: facts.item.orderId, orderItemSeqId})
                 .filter(row => packInvoiceIds.has(row.invoiceId))
                 .reduce((sum, row) => sum + Number(String(row.quantity ?? 0)), 0)
-            if (facts.billedInProcess > packBilled)
+            if (facts.units.exceeds(facts.billedInProcess, packBilled))
                 conflict(
                     "BILLING_CONFLICT",
                     "Line " +

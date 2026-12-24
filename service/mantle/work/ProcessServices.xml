@@ -28,7 +28,7 @@ along with this software (see the LICENSE.md file). If not, see
             next), and the steps of the same tree it waits for (dependsOnIds; a cycle or another tree's step is refused,
             DEPENDENCY_INVALID). With end, the step's policy ends now: the step is left out of new executions. Needs the
             permission of the policy using the process (PERMISSION_DENIED; PROCESS_UNAVAILABLE for a template with no policy in
-            effect). A maintenance procedure (impl-maintenance P6) takes its checked path: WORK_PROCESS_EDIT in its organization,
+            effect), and a People checklist one of an employer in the caller's People scope (RECORD_UNAVAILABLE). A maintenance procedure (impl-maintenance P6) takes its checked path: WORK_PROCESS_EDIT in its organization,
             not retired (PROCESS_RETIRED), an approved one back to Draft, and the step's response policy (responseKindEnumId,
             measurementTypeId, measurementUomId, minimumValue, maximumValue, evidenceRequired, commentRequired, waiverAllowed;
             VALUE_INVALID).</description>

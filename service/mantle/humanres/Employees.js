@@ -370,13 +370,16 @@ function sortEmployments(rows, asOf) {
     const rank = row => ({current: 0, future: 1, ended: 2})[stateOf(row, asOf).state]
     return rows.slice().sort((a, b) => rank(a) - rank(b) || (lib.ms(b.fromDate) || 0) - (lib.ms(a.fromDate) || 0))
 }
-// What the caller may do with the person: their access kinds, and whether they read or change the HR and private regions.
+// What the caller may do with the person: their access kinds, whether HR reads the employment (hr) and changes it (hrEdit), and
+// whether it reads and changes the private data (hrPrivate, hrPrivateEdit: not once the person left for another employer,
+// People.js keepsPrivateData).
 function personAccess(partyId, asOf, checkOnly = false) {
     const userScope = people.scopeOf()
     const admitted = people.checkedAccess(userScope, partyId, asOf, checkOnly)
     const caps = userScope.capabilities
     const self = admitted.kinds.includes("self")
     const hr = admitted.kinds.includes("staff") && !!caps.hrView
+    const hrPrivate = hr && people.keepsPrivateData(userScope, partyId)
     return {
         userScope,
         kinds: admitted.kinds,
@@ -384,13 +387,15 @@ function personAccess(partyId, asOf, checkOnly = false) {
         self,
         hr,
         hrEdit: hr && !!caps.hrEdit,
+        hrPrivate,
+        hrPrivateEdit: hrPrivate && !!caps.hrEdit,
         // the employments HR reads (by the employers in scope), for the history and the employment host
         hrEmployments: hr
             ? admitted.employments.filter(row => userScope.organizationPartyIds.includes(row.organizationPartyId))
             : []
     }
 }
-// The private person data, for the person and an HR reader of an employer of theirs; identifications (not tax ones, values
+// The private person data, for the person and an HR reader of an employer that keeps it (hrPrivate); identifications (not tax ones, values
 // masked) for HR only. revision is what store#PersonalInfo checks.
 function personalOf(partyId, hr) {
     const person = one("mantle.party.Person", {partyId}) || {}
@@ -483,9 +488,10 @@ function employee360(p) {
     }
     const regions = ["overview"]
     const out = {partyId: p.partyId, access: access.kinds, overview}
-    if (access.hr || access.self) {
-        regions.push("employmentHistory", "personalInfo")
-        out.personalInfo = personalOf(p.partyId, access.hr)
+    if (access.hr || access.self) regions.push("employmentHistory")
+    if (access.hrPrivate || access.self) {
+        regions.push("personalInfo")
+        out.personalInfo = personalOf(p.partyId, access.hrPrivate)
     }
     // the employment host's files and activity: an HR reader of its employer
     const hostId = access.hrEmployments.some(row => row.partyRelationshipId === selectedId) ? selectedId : null
@@ -497,9 +503,9 @@ function employee360(p) {
     out.partyRelationshipId = selected && idShown(selected) ? selectedId : null
     out.hostEmploymentId = hostId
     out.capabilities = {
-        editPersonal: access.self || access.hrEdit,
-        editHr: access.hrEdit,
-        selfFields: access.hrEdit ? selfFields.concat(hrFields) : access.self ? selfFields : [],
+        editPersonal: access.self || access.hrPrivateEdit,
+        editHr: access.hrPrivateEdit,
+        selfFields: access.hrPrivateEdit ? selfFields.concat(hrFields) : access.self ? selfFields : [],
         files: !!hostId,
         // P6: an HR editor of the opened employment's employer changes it (apply#EmploymentChange checks again)
         changeEmployment: !!hostId && access.hrEdit,
@@ -537,16 +543,16 @@ function employmentHistory(p) {
 
 // ===== store#PersonalInfo =====
 // A correction of the person's private data (design §4 PersonalInfo): the person themselves may change their preferred name
-// and private phones; an HR editor of an employer of theirs these and their legal names, birth date, gender and home address.
+// and private phones; an HR editor of an employer that keeps it (hrPrivateEdit) these and their legal names, birth date, gender and home address.
 // A field left out (null) is unchanged, an empty one is cleared (a legal name cannot be). Refused: a person outside the scope
 // (RECORD_UNAVAILABLE), a caller who may change nothing of them (PERMISSION_DENIED), a field they may not change
 // (FIELD_NOT_PERMITTED, naming it), and a revision other than the one read (REVISION_CHANGED). Contacts change by date: the
 // one in effect ends and a new one starts (mantle.party.ContactServices store#PartyContactInfo).
 function storePersonalInfo(p) {
     const access = personAccess(p.partyId, people.asOfMillis(null))
-    if (!access.self && !access.hrEdit)
+    if (!access.self && !access.hrPrivateEdit)
         denied("PERMISSION_DENIED", "Personal information of " + p.partyId + " may not be changed")
-    const allowed = access.hrEdit ? selfFields.concat(hrFields) : selfFields
+    const allowed = access.hrPrivateEdit ? selfFields.concat(hrFields) : selfFields
     const current = personalOf(p.partyId, false)
     if (String(p.expectedRevision || "") !== current.revision)
         denied(
@@ -742,13 +748,13 @@ function emergencyContactsOf(partyId) {
         return row
     })
 }
-// Add, change or end one of the person's emergency contacts: the person themselves (PEOPLE_SELF_SERVICE) or an HR editor of an
-// employer of theirs, as store#PersonalInfo. A change or an end names the contact's revision read (REVISION_CHANGED); a contact
+// Add, change or end one of the person's emergency contacts: the person themselves (PEOPLE_SELF_SERVICE) or an HR editor, as
+// store#PersonalInfo. A change or an end names the contact's revision read (REVISION_CHANGED); a contact
 // needs a name (NAME_REQUIRED) and a phone (PHONE_REQUIRED); a contact that is not one of the person's is refused as missing
 // (RECORD_UNAVAILABLE); more than emergencyContactCap is CONTACT_LIMIT.
 function storeEmergencyContact(p) {
     const access = personAccess(p.partyId, people.asOfMillis(null))
-    if (!access.self && !access.hrEdit) denied("PERMISSION_DENIED", "Emergency contacts of " + p.partyId + " may not be changed")
+    if (!access.self && !access.hrPrivateEdit) denied("PERMISSION_DENIED", "Emergency contacts of " + p.partyId + " may not be changed")
     const contactPartyId = text(p.contactPartyId)
     const now = ec.user.nowTimestamp
     let link = null
@@ -776,11 +782,15 @@ function storeEmergencyContact(p) {
     if (!link) {
         if (emergencyLinks(p.partyId).length >= emergencyContactCap)
             denied("CONTACT_LIMIT", "A person keeps at most " + emergencyContactCap + " emergency contacts; end one first")
-        partyId = call("create#mantle.party.Party", {
-            partyTypeEnumId: "PtyPerson",
-            privateOwnerUserId: privateHolderId(),
-            ownerPartyId: p.partyId
-        }).partyId
+        // The contact is private to a holder no user is, so the entity filters of whoever stores it would refuse the row:
+        // personAccess above has admitted the person themselves or HR.
+        partyId = ec.service
+            .sync()
+            .name("create#mantle.party.Party")
+            .parameters({partyTypeEnumId: "PtyPerson", privateOwnerUserId: privateHolderId(), ownerPartyId: p.partyId})
+            .disableAuthz()
+            .throwOnError(true)
+            .call().partyId
         call("create#mantle.party.Person", {partyId, firstName: firstName || null, lastName: lastName || null})
         call("create#mantle.party.PartyRelationship", {
             relationshipTypeEnumId: EMERGENCY,

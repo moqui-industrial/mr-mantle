@@ -1025,6 +1025,10 @@ function paymentDetailRead(p) {
     scope.hasPriorFinancialHistory = apps.length > 0 || transactions.length > 0
     const visible = visibleApplications(scope, apps),
         capabilities = paymentCapabilities(scope, apps, posted),
+        // one above the organization's amount waits for a second person's approval
+        paymentApproval = ec.resource
+            .script("component://mr-mantle/service/mantle/account/PaymentApprovals.js")
+            .summary(record, scope.organizationPartyId),
         out = {
             payment: paymentProjection(scope, record, apps, names),
             sourceVersion: paymentVersion(record),
@@ -1050,11 +1054,13 @@ function paymentDetailRead(p) {
             contentRows: [],
             sourceRows: [],
             capabilities,
+            paymentApproval,
             reasons: capabilities.reasons,
             complete: transactions.length <= 500,
             errors: []
         }
     out.totals.availableAmount = out.totals.unappliedTotal
+    if (paymentApproval?.waiting) capabilities.canDeliver = capabilities.canManualDeliver = false
     if (visible.restricted) {
         out.complete = false
         out.errors.push({reasonCode: "APPLICATIONS_RESTRICTED", message: "Some application links are unavailable"})

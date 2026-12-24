@@ -545,7 +545,18 @@ feature("a party row does not show a confidential issue's task to a non-Owner: n
             stored: ec.entity.find("mantle.work.effort.WorkEffortParty").condition("workEffortPartyId", past).disableAuthz().useCache(false).one()?.thruDate}
         const assignees = Array.from(ec.entity.find("mantle.work.effort.WorkEffortParty").condition({workEffortId: task, roleTypeId: "Assignee"})
             .conditionDate("fromDate", "thruDate", null).disableAuthz().list()).map(one => one.partyId).sort()
+        // of a list, the tasks each sees, as the look-ups and time entries ask it (beneath a service the user may call)
+        const seen = username =>
+            lib.as(username, () => {
+                const was = ec.artifactExecution.disableAuthz()
+                try {
+                    return Array.from(ec.resource.script("component://mr-mantle/service/mantle/work/WorkAccess.js").seenByUser(["SMC_PLAIN", task]))
+                } finally {
+                    if (!was) ec.artifactExecution.enableAuthz()
+                }
+            })
         return {
+            seen: {manager: seen("SMC_PM"), owner: seen("SMC_STAFF_OWNER").includes(task)},
             refusal,
             opened,
             assignees,
@@ -560,7 +571,8 @@ feature("a party row does not show a confidential issue's task to a non-Owner: n
             task
         }
     },
-    then({mine, dav, assigned, reminded, sent, name, row, refusal, opened, assignees, plain, task}) {
+    then({seen, mine, dav, assigned, reminded, sent, name, row, refusal, opened, assignees, plain, task}) {
+        seen == {manager: ["SMC_PLAIN"], owner: true}
         refusal.replace.includes("may not be on")
         refusal.add.includes("may not be on")
         refusal.owner == ""

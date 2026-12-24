@@ -162,7 +162,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="get" noun="Response" allow-remote="false" read-only="true">
         <description>One response submitted to a Marketing publication of the caller's scope, for a reader of its purpose, with the form
             as of its submission (each answer with its question and option text then), its publication, respondent (as find#Responses
-            names one), how it came and score. Any other response (a case's feedback, one of no Marketing publication, another
+            names one), how it came and score. What was typed in a lead form or registration questions shows to an audience reader
+            (MARKETING_AUDIENCE_VIEW), as the respondent does; another reader sees that it was answered. Any other response (a case's feedback, one of no Marketing publication, another
             organization's) is RECORD_UNAVAILABLE.</description>
         <in-parameters><parameter name="formResponseId" required="true"/></in-parameters>
         <out-parameters><parameter name="response" type="Map"/></out-parameters>

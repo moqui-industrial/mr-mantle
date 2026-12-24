@@ -8,7 +8,7 @@
 // never undoes what was posted before it. Labels are PDF only (ZPL is later, impl-warehouse §4).
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
-const {find, one, rows, denied, call, probe, access} = lib
+const {find, one, rows, denied, call, probe, uncheckedProbe, access} = lib
 
 const BINDING = "mantle.facility.FacilityPrinter",
     PRINTER = "moqui.basic.print.NetworkPrinter",
@@ -316,7 +316,7 @@ function dispatch(p) {
                 printJobId: out.printJobId || null
             })
             if (document.routeSeg)
-                probe("update#" + ROUTE_SEG, {
+                uncheckedProbe("update#" + ROUTE_SEG, {
                     shipmentId: document.routeSeg.shipmentId,
                     shipmentPackageSeqId: document.routeSeg.shipmentPackageSeqId,
                     shipmentRouteSegmentSeqId: document.routeSeg.shipmentRouteSegmentSeqId,

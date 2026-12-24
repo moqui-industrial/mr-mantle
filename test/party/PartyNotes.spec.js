@@ -100,6 +100,40 @@ feature("same-time notes have distinct IDs and exact links, and the audience mus
     }
 })
 
+feature("a customer's class and identification are set, corrected and ended by the holder of the customer's permission", {
+    when() {
+        const {call} = settle()
+        const current = () =>
+            ec.entity
+                .find("mantle.party.PartyClassificationAppl")
+                .condition("partyId", PARTY)
+                .conditionDate("fromDate", "thruDate", ec.user.nowTimestamp)
+                .useCache(false)
+                .list()
+                .map(row => row.partyClassificationId)
+        const {partyIdentificationId} = call("create#mantle.party.PartyIdentification", {
+            partyId: PARTY,
+            partyIdTypeEnumId: "PtidFein",
+            idValue: "11-1111111"
+        })
+        login(sales)
+        const {partyClassificationApplId} = call(P + "set#PartyClassification", {partyId: PARTY, partyClassificationId: "CustConsumer"})
+        const set = current()
+        call(P + "update#PartyIdentification", {partyId: PARTY, partyIdentificationId, idValue: "22-2222222"})
+        const idValue = rows("mantle.party.PartyIdentification", {partyIdentificationId})[0].idValue
+        login(directory)
+        call(P + "end#ClassificationPeriod", {partyId: PARTY, partyClassificationApplId})
+        call(P + "delete#PartyIdentification", {partyId: PARTY, partyIdentificationId})
+        return {set, idValue, ended: current(), left: rows("mantle.party.PartyIdentification", {partyIdentificationId}).length}
+    },
+    then({set, idValue, ended, left}) {
+        set == ["CustConsumer"]
+        idValue == "22-2222222"
+        ended.length == 0
+        left == 0
+    }
+})
+
 feature("a role is removed by its kind's permission; an internal organization's role is protected", {
     when() {
         login(sales)
@@ -126,6 +160,43 @@ feature("a role is removed by its kind's permission; an internal organization's 
         otherOrg.includes("PARTY_UNAVAILABLE")
         clerkRefused.includes("PERMISSION_DENIED")
         roles.join(",") == "Supplier"
+    }
+})
+
+feature("the name and details of a shared customer or supplier are corrected by its role's editor, its contact information by a contact administrator", {
+    when() {
+        const call = settle().call
+        const party = (partyId, organizationName, roles) => {
+            call("create#mantle.party.Party", {partyId, partyTypeEnumId: "PtyOrganization"})
+            call("create#mantle.party.Organization", {partyId, organizationName})
+            for (const roleTypeId of roles) call("create#mantle.party.PartyRole", {partyId, roleTypeId})
+            return partyId
+        }
+        const customer = party("SPEC_PNT_SHARED", "Spec Pnt Shard Goods", ["Customer", "CustomerBillTo"])
+        const both = party("SPEC_PNT_BOTH", "Spec Pnt Both Ways", ["Customer", "Supplier"])
+        const partner = party("SPEC_PNT_PARTNER", "Spec Pnt Partners", ["Customer", "Partner"])
+        const rename = (partyId, organizationName) =>
+            settle().rejected(P + "update#PartyDetail", {partyId, organizationName, comments: "Name corrected"})
+        login(sales)
+        const out = {
+            customer: rename(customer, "Spec Pnt Shared Goods"),
+            both: rename(both, "Spec Pnt Both"),
+            partner: rename(partner, "Spec Pnt Partner"),
+            kind: settle().rejected(P + "convert#PartyToPerson", {partyId: customer})
+        }
+        login(clerk)
+        out.clerk = rename(customer, "Spec Pnt Clerk")
+        login(directory)
+        out.directory = rename(partner, "Spec Pnt Partner")
+        login("john.doe")
+        const nameOf = partyId => rows("mantle.party.Organization", {partyId})[0].organizationName
+        return Object.assign(out, {names: [customer, both, partner].map(nameOf)})
+    },
+    then({customer, both, partner, kind, clerk, directory, names}) {
+        !customer && !directory
+        both.includes("PERMISSION_DENIED") && partner.includes("PERMISSION_DENIED") && clerk.includes("PERMISSION_DENIED")
+        kind.includes("PERMISSION_DENIED")
+        names.join(",") == "Spec Pnt Shared Goods,Spec Pnt Both Ways,Spec Pnt Partner"
     }
 })
 

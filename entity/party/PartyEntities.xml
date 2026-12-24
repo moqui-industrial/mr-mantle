@@ -470,7 +470,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="ownerApp" type="text-short"/>
         <field name="title" type="text-medium"/>
         <field name="resourceKind" type="text-short"/>
-        <field name="resourceId" type="text-medium"/>
+        <field name="resourceId" type="text-medium"><description>A participant step's resource; a provisioning's grants step's
+            bundles; an endDate step's earlier end date of the account (epoch millis), given back when the separation is
+            withdrawn or the person works for an internal organization on its date.</description></field>
         <field name="resourceName" type="text-medium"/>
         <field name="actionService" type="text-medium"><description>A participant step's service (the owner's pause or
             transfer).</description></field>
@@ -478,15 +480,15 @@ along with this software (see the LICENSE.md file). If not, see
             transfer service's parameters.</description></field>
         <field name="toUserId" type="id"><description>The new owner a transfer went to.</description></field>
         <field name="statusId" type="id" enable-audit-log="true"><description>UlstDone, UlstFailed, UlstWaiting (for a new
-            owner) or UlstSkipped.</description></field>
+            owner, or an identity operator), UlstSkipped or UlstScheduled (run on the operation's date).</description></field>
         <field name="attemptCount" type="number-integer"/>
         <field name="reasonCode" type="text-short"/>
         <field name="reason" type="text-long"/>
         <field name="lastAttemptDate" type="date-time"/>
         <field name="lastAttemptByUserId" type="id"/>
         <field name="completedDate" type="date-time"/>
-        <field name="membershipEndsJson" type="text-very-long"><description>For a scheduled separation, the IDs and original
-            dates of the memberships this step shortened. Withdrawal can restore only those periods.</description></field>
+        <field name="membershipEndsJson" type="text-very-long"><description>The IDs and original dates of the memberships
+            a separation ends. A withdrawal restores only the periods this step shortened (shortened true).</description></field>
         <relationship type="one" related="mantle.party.UserLifecycleOperation"/>
         <relationship type="one" related="moqui.basic.StatusItem"/>
         <relationship type="one" title="NewOwner" related="moqui.security.UserAccount">
@@ -1116,7 +1118,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- hemp: mr-mantle:data-statement/Party#dzl4a -->
     <entity entity-name="Organization" package="mantle.party">
         <field name="partyId" type="id" is-pk="true"/>
-        <field name="organizationName" type="text-medium"/>
+        <field name="organizationName" type="text-medium" enable-audit-log="update"/>
         <field name="officeSiteName" type="text-medium"/>
         <field name="annualRevenue" type="currency-amount"/>
         <field name="numEmployees" type="number-integer"/>
@@ -1130,7 +1132,7 @@ along with this software (see the LICENSE.md file). If not, see
     <entity entity-name="Person" package="mantle.party">
         <field name="partyId" type="id" is-pk="true"/>
         <field name="salutation" type="text-medium"/>
-        <field name="firstName" type="text-medium"/>
+        <field name="firstName" type="text-medium" enable-audit-log="update"/>
         <field name="middleName" type="text-medium"/>
         <field name="lastName" type="text-medium" enable-audit-log="update"/>
         <field name="personalTitle" type="text-medium"/>

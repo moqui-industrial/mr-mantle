@@ -16,13 +16,14 @@ along with this software (see the LICENSE.md file). If not, see
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-entity-definition.xsd">
 <!-- Purchase requests (design-purchasing §4 RequestDetail; impl-purchasing P10, F3, F18, F57): a request line's unit and cost
     centre (the cost centre is carried to OrderItem.costCenterId when the line is sourced), and the audit log on its product,
-    quantity, unit, required date, supplier and cost centre, logged on create and update ("true", F57), so a request's
+    description, quantity, unit, required date, maximum amount, supplier and cost centre, logged on create and update ("true", F57), so a request's
     revision is the time of the last change to them and a decision made before it is refused
     (mantle.request.RequestServices, PurchaseRequests.js). The request's organization is its organizationPartyId. -->
     <extend-entity entity-name="RequestItem" package="mantle.request">
         <field name="productId" type="id" enable-audit-log="true"/>
         <field name="quantity" type="number-decimal" enable-audit-log="true"/>
         <field name="requiredByDate" type="date-time" enable-audit-log="true"/>
+        <field name="maximumAmount" type="currency-amount" enable-audit-log="true"/>
         <field name="supplierPartyId" type="id" enable-audit-log="true"/>
         <field name="quantityUomId" type="id" enable-audit-log="true"><description>The unit of the quantity (the product's
             unit by default)</description></field>
@@ -134,7 +135,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- the separation of a return exception's approval, by the organization's ServicePolicy row (SEC-BAP-112 review) -->
     <extend-entity entity-name="ServicePolicy" package="mantle.request.support">
         <field name="returnExceptionSelfApproval" type="text-indicator" enable-audit-log="true"><description>Y: who asked
-            for a return's exception or entered the return may also approve it (a team of one manager). Empty or N (the
+            for a return's exception, entered the return or changed its lines may also approve it (a team of one manager). Empty or N (the
             default): another holder of RETURN_EXCEPTION_APPROVE decides (SELF_APPROVAL).</description></field>
         <!-- and of a warranty exception's (plans/archive/Data-Model-Review.md §12 #36) -->
         <field name="warrantyExceptionSelfApproval" type="text-indicator" enable-audit-log="true"><description>Y: the assessor who

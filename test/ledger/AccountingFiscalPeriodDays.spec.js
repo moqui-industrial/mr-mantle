@@ -114,6 +114,14 @@ spec({
             currentPassword: "16ac58bbfa332c1c55bd98b53e60720bfa90d394",
             passwordHashType: "SHA"
         })
+        // enters transactions in this organization's books
+        call("create#mantle.party.PartyRelationship", {
+            relationshipTypeEnumId: "PrtAgent",
+            fromPartyId: "FPD_CHICAGO",
+            toPartyId: closedYear,
+            toRoleTypeId: "OrgInternal",
+            fromDate: 0
+        })
         login("fpd_chicago")
     },
     setup() {

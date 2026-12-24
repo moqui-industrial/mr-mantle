@@ -230,4 +230,15 @@
         <out-parameters><parameter name="issueNumber" type="Integer"/><parameter name="rootCommEventId"/><parameter name="state"/></out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script("component://mr-mantle/service/mantle/smithy/Smithy.js").fileMailReport({routeId, username, title, body, spam, spamReason, operationId}))</script></actions>
     </service>
+    <service verb="file" noun="SenderReport" authenticate="anonymous-all" allow-remote="false">
+        <description>Not an operation: the part of file#MailReport that runs signed in as the sender's account, a service so that the task services it calls have its grant, as an issue made on a page has its operation's. Files the report as the signed-in account.</description>
+        <in-parameters>
+            <parameter name="routeId" required="true"/>
+            <parameter name="title"/><parameter name="body" allow-html="any"/>
+            <parameter name="spam" type="Boolean"/><parameter name="spamReason"/>
+            <parameter name="operationId" required="true"/>
+        </in-parameters>
+        <out-parameters><parameter name="issueNumber" type="Integer"/><parameter name="rootCommEventId"/><parameter name="state"/></out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script("component://mr-mantle/service/mantle/smithy/Smithy.js").fileSenderReport({routeId, title, body, spam, spamReason, operationId}))</script></actions>
+    </service>
 </services>

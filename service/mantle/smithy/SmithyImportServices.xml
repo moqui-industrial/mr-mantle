@@ -93,8 +93,10 @@
     </service>
 
     <!-- Not operations -->
+    <!-- anonymous-all: the job calls it in a scope of the owner's login, which has no grant of the job's; the services it
+         calls have this one's, as those of the operations above -->
     <!-- hemp: mr-mantle:interface/GithubImport mr-mantle:process/ImportRepository -->
-    <service verb="run" noun="Import" authenticate="false" allow-remote="false" transaction="ignore">
+    <service verb="run" noun="Import" authenticate="anonymous-all" allow-remote="false" transaction="ignore">
         <description>A step of an import, as the account that started it (another account's call does nothing): at most
             budget API requests (10) from where its cursor is, each source item written in a transaction of its own, and
             the cursor saved. Nothing while GitHub's rate limit holds the run (waitingUntil) or while another step runs.
@@ -153,8 +155,8 @@
     </service>
     <service verb="handle" noun="MirrorFailure" authenticate="false" allow-remote="false">
         <description>For the SmithyMirrorFailure rule (entity/Smithy.eecas.xml): the framework told the account that stored
-            a push mirror of its first failure after a success (a NotificationMessage of topic GitMirrorFailure, with no
-            record); the other Maintainers and Owners of a repository Smithy keeps are told on the same
+            a push mirror of its first failure after a success, or that the mirror is paused (a NotificationMessage of
+            topic GitMirrorFailure, with no record); the other Maintainers and Owners of a repository Smithy keeps are told on the same
             topic, with the repository as its record, the error without any credential in it. Never fails the write: a
             failure is logged.</description>
         <in-parameters>

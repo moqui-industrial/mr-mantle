@@ -151,13 +151,15 @@ along with this software (see the LICENSE.md file). If not, see
             </iterate>
 
             <if condition="fulfilledOrderItemList.length > 0">
-                <!-- create invoice for items in fulfilledOrderItemList -->
+                <!-- create invoice for items in fulfilledOrderItemList, none when they are invoiced already -->
+                <set field="invoiceId" from="null"/>
                 <service-call name="mantle.account.InvoiceServices.create#EntireOrderPartInvoice" out-map="context"
                         in-map="Object.assign({}, context, {statusId:'InvoiceFinalized', partialOrderItemList:fulfilledOrderItemList})"/>
 
                 <!-- if there are Payment(s) associated with the order, apply them to the invoice (this captures them, etc too) -->
-                <service-call name="mantle.account.PaymentServices.apply#OrderPaymentsToInvoice"
-                        in-map="{orderId:orderId, orderPartSeqId:orderPartSeqId, invoiceId:invoiceId, direction:'receivable'}"/>
+                <if condition="invoiceId">
+                    <service-call name="mantle.account.PaymentServices.apply#OrderPaymentsToInvoice"
+                            in-map="{orderId:orderId, orderPartSeqId:orderPartSeqId, invoiceId:invoiceId, direction:'receivable'}"/></if>
 
                 <!-- complete order part if all items in it are fulfilled -->
                 <service-call name="mantle.order.OrderServices.checkComplete#OrderPart"
@@ -228,7 +230,9 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- determine thruDate (fromDate + psr.availableTime given psr.availableTimeUomId) -->
             <script>
-            const thruOffset = Math.trunc(toDecimal(orderItem.quantity || 1).multiply(psr.availableTime || 1).toNumber())
+            // the product's time is for one of its own unit, whatever unit the line is sold in
+            const units = ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js').of(orderItem)
+            const thruOffset = Math.trunc(toDecimal(units.converted ? units.stockQuantity : orderItem.quantity || 1).multiply(psr.availableTime || 1).toNumber())
             // the from date and the time: exact below a day, on the calendar from a day up (a month keeps the day of the month,
             // the last of a shorter one) in the zone of the product's owner organization (TimeZones.plusPeriod)
             const zones = ec.resource.script('component://mr-mantle/service/mantle/party/TimeZones.js')

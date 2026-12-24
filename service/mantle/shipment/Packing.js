@@ -103,17 +103,21 @@ function requireNotHeld(source, sh) {
         }
 }
 // A named asset (the form's or the scan's): locked and scoped by the posting guard (posting.stock: the user's
-// organizations, stock, on hand, the quantity), in the shipment's facility (OTHER_FACILITY), available (HELD_STOCK) and of the
-// line's product (PRODUCT_MISMATCH). Mantle's pack is given only this asset (F285).
-function packAsset(userScope, sh, assetId, quantity, productIds) {
+// organizations, stock, on hand, the quantity), in the shipment's facility (OTHER_FACILITY), available (HELD_STOCK), of the
+// line's product (PRODUCT_MISMATCH) and stock the line, or each line that takes the product, may take (OTHER_OWNER: StockScope.js
+// requirePackTakes). Mantle's pack is given only this asset (F285).
+function packAsset(userScope, sh, assetId, quantity, productId, shipmentItemSourceId = null) {
     if (blank(assetId)) return null
     const asset = posting.stock(userScope, assetId, quantity)
     if (asset.facilityId !== sh.facilityId)
         denied("OTHER_FACILITY", "Asset " + assetId + " is not in facility " + sh.facilityId + " of shipment " + sh.shipmentId)
     if (asset.statusId !== "AstAvailable")
         denied("HELD_STOCK", "Asset " + assetId + " is " + asset.statusId + "; only available stock is packed")
-    if (productIds && !productIds.includes(asset.productId))
-        denied("PRODUCT_MISMATCH", "Asset " + assetId + " is " + asset.productId + ", not " + productIds.join(" or "))
+    if (asset.productId !== productId)
+        denied("PRODUCT_MISMATCH", "Asset " + assetId + " is " + asset.productId + ", not " + productId)
+    ec.resource
+        .script("component://mr-mantle/service/mantle/product/StockScope.js")
+        .requirePackTakes({assetId, shipmentId: sh.shipmentId, shipmentItemSourceId, productId})
     return asset
 }
 // A scan: a product (or its asset or serial) on the shipment (Mantle's get#ShipmentProductByScan), else a component of a pick

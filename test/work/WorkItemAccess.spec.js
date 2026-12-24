@@ -1,7 +1,8 @@
 // What a user may do with a work item they name by its number, and which they are told of (WorkItems.js openable,
 // RecordReaders.js; WorkAccess.js requireView): a comment is of one who sees the task or the project; what a user may open, and
 // what of it completing an item changes, is asked with what their sign-in has, not with what an access token or an agent's run
-// is without; and an app that opens work items with no organization filter tells of none. New spec, no Groovy original.
+// is without; an app that opens work items with no organization filter tells of none; and a project's managers make the labels of
+// its owner. New spec, no Groovy original.
 // Run: ./moq test mr-mantle --spec WorkItemAccess
 const ADD = "mantle.work.TaskServices.add#TaskComment"
 const state = {}
@@ -154,6 +155,60 @@ feature("an item completed with a token leaves a duplicate that the token may no
         !told.includes("Secret")
     }
 })
+
+// the labels of a project's owner (WorkLabels.js): made and used by the project's managers, whichever organization owns it
+feature(
+    "one who manages another organization's project makes its owner's labels, by hand and by import, and puts them on its items",
+    {
+        when() {
+            const TASK = "mantle.work.TaskServices."
+            const IMPORT = "mantle.work.WorkItemImportServices.import#WorkItems"
+            const lena = employee("wia.lena", "Lena", "WIA_ORG")
+            call("create#moqui.security.UserGroup", {userGroupId: "WIA_LABELS", description: "Spec project managers"})
+            call("create#moqui.security.UserGroupMember", {userGroupId: "WIA_LABELS", userId: lena.userId, fromDate: 0})
+            grants.services("WIA_LABELS", [TASK + "create#Label", TASK + "add#TaskLabel", IMPORT])
+            call("mantle.work.ProjectServices.create#Project", {
+                workEffortId: "WIALB",
+                workEffortName: "A sister company's project",
+                visibilityEnumId: "WevWorkGroup",
+                ownerPartyId: "WIA_ORG2",
+                statusId: "WeInProgress",
+                assignToPartyId: lena.partyId,
+                assignRoleTypeId: "ProjectManager"
+            })
+            call(TASK + "create#Task", {rootWorkEffortId: "WIALB", workEffortId: "WIALB-1", workEffortName: "Label this"})
+            const label = {description: "WIA blue", rootWorkEffortId: "WIALB"}
+            const fileText = "Summary,Labels\nImported,WIA blue\nImported too,WIA red\n"
+            const {made, again, added, imported} = as("wia.lena", () => {
+                const made = call(TASK + "create#Label", label).workEffortCategoryId
+                return {
+                    made,
+                    again: errorOf(TASK + "create#Label", label),
+                    added: errorOf(TASK + "add#TaskLabel", {workEffortId: "WIALB-1", workEffortCategoryId: made}),
+                    imported: call(IMPORT, {fileText, rootWorkEffortId: "WIALB"})
+                }
+            })
+            const rows = (entity, fields) => Array.from(ec.entity.find("mantle.work.effort." + entity).condition(fields).list())
+            const labels = rows("WorkEffortCategory", {ownerPartyId: "WIA_ORG2", categoryTypeEnumId: "WcatLabel"})
+            const nameOf = id => labels.find(row => row.workEffortCategoryId === id)?.description
+            const labelsOf = workEffortId =>
+                rows("WorkEffortCategoryAppl", {workEffortId}).map(appl => nameOf(appl.workEffortCategoryId))
+            const on = rows("WorkEffort", {rootWorkEffortId: "WIALB", workEffortTypeEnumId: "WetTask"}).map(
+                row => `${row.workEffortName}: ${labelsOf(row.workEffortId).join()}`
+            )
+            return {made, again, added, imported, names: labels.map(row => row.description).sort(), on: on.sort()}
+        },
+        then({made, again, added, imported, names, on}) {
+            !!made
+            again.includes("There is a label WIA blue already")
+            added == null
+            imported.createdCount == 2
+            imported.warningList.length == 0
+            names == ["WIA blue", "WIA red"]
+            on == ["Imported too: WIA red", "Imported: WIA blue", "Label this: WIA blue"]
+        }
+    }
+)
 
 feature("an app whose grant has no organization filter tells of no work item, and is reported unless a filter set stands in", {
     when() {

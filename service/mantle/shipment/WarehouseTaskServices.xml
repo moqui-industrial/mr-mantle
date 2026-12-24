@@ -2759,8 +2759,10 @@ along with this software (see the LICENSE.md file). If not, see
             a scanned product, asset, serial or identification); a scanned component of a pick assembly on the shipment
             packs through pack#ShipmentAssemblyComponent, whose kit produce#AvailableAssemblies costs (F41) and packs into
             the same package. A named or scanned asset is locked and checked first (F285): in the user's organizations and
-            the shipment's facility (OTHER_FACILITY), available (HELD_STOCK), of the line's product (PRODUCT_MISMATCH), with
-            the quantity on hand; without one, the reservations Mantle issues by must be on available stock of the facility.
+            the shipment's facility (OTHER_FACILITY), available (HELD_STOCK), of the line's product (PRODUCT_MISMATCH), stock its
+            order may take (OTHER_OWNER: the seller's, a parent company's, an outside owner's, another company's of ours where the
+            facility allows other owners, or what is reserved for it), with the quantity on hand; without one, the reservations
+            Mantle issues by must be on available stock of the facility.
             The package is the one given, else the shipment's newest, else a new one. A retry with the same operation key
             answers the first. Requires SHIPMENT_PACK (PERMISSION_DENIED); refuses a shipment outside the user's
             facilities, an incoming or drop shipment, a line of another shipment (RECORD_UNAVAILABLE), a shipment that
@@ -2831,7 +2833,7 @@ along with this software (see the LICENSE.md file). If not, see
             </else-if><else>
                 <return error="true" message="RECORD_REQUIRED: Scan or choose what to pack"/>
             </else></if>
-            <script>packing.packAsset(userScope, sh, packAssetId, packQuantity, [packProductId])</script>
+            <script>packing.packAsset(userScope, sh, packAssetId, packQuantity, packProductId, shipmentItemSourceId)</script>
             <set field="result" from="posting.settled(begun.op)"/>
             <if condition="result"><return/></if>
             <!-- 3-4. the package, and the period of the issue's cost of goods sold -->
@@ -2903,7 +2905,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="sh" from="picking.shipmentOf(userScope, shipmentId)"/>
             <script>packing.requirePackable(sh)</script>
             <set field="packQuantity" from="packing.quantityToPack(Number.MAX_VALUE, quantity, productId)"/>
-            <script>packing.packAsset(userScope, sh, assetId || null, packQuantity, [productId])</script>
+            <script>packing.packAsset(userScope, sh, assetId || null, packQuantity, productId)</script>
             <set field="result" from="posting.settled(begun.op)"/>
             <if condition="result"><return/></if>
             <set field="packageSeqId" from="packing.activePackage(sh, shipmentPackageSeqId)"/>

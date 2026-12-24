@@ -26,6 +26,8 @@ const defaultPolicy = {
 }
 const dec = value => toDecimal(value ?? 0)
 const zero = () => toDecimal(0)
+// receipts, and what left them again, are in stock units; the order line, the bill and its links are in the line's unit
+const lineUnits = ec.resource.script("component://mr-mantle/service/mantle/order/LineUnits.js")
 const min = (a, b) => (a.compare(b) <= 0 ? a : b)
 const max = (a, b) => (a.compare(b) >= 0 ? a : b)
 const text = value => ec.l10n.format(dec(value), "#,##0.######")
@@ -175,7 +177,8 @@ function orderLine(scope, orderId, orderItemSeqId) {
 }
 // The receipts of an order line, with the part of each still held for inspection (D21): CX-QUALITY's
 // get#SourceInspectionStatus (impl-warehouse P8, F31), which replaced the quarantine reading used before inspections existed.
-function receiptsOf(orderId, orderItemSeqId) {
+// The quantities are in stock units (units: the order line's, LineUnits.of).
+function receiptsOf({orderId, orderItemSeqId}, units) {
     const receipts = rows("mantle.product.receipt.AssetReceipt", {orderId, orderItemSeqId})
     const status = receipts.length
         ? call("mantle.product.QualityServices.get#SourceInspectionStatus", {orderId, orderItemSeqId})
@@ -183,7 +186,7 @@ function receiptsOf(orderId, orderItemSeqId) {
     const byReceipt = Object.fromEntries(Array.from(status.receiptRows || []).map(row => [row.assetReceiptId, row]))
     const quantityOf = (row, field) =>
         byReceipt[row.assetReceiptId]?.[field] != null ? dec(byReceipt[row.assetReceiptId][field]) : zero()
-    const returned = supplierReturnedOf(receipts, receiptId =>
+    const returned = supplierReturnedOf(receipts, units, receiptId =>
         byReceipt[receiptId]?.returnedToSupplierQuantity != null ? dec(byReceipt[receiptId].returnedToSupplierQuantity) : zero()
     )
     return receipts.map(row => ({
@@ -208,7 +211,7 @@ function receiptsOf(orderId, orderItemSeqId) {
 // to the receipt are billed-then-credited and stay in the base (the original bill stays matched, credited or not); the rest
 // went back unbilled and leaves the base, so a later bill cannot match it. One indexed read when no supplier return names
 // the receipts.
-function supplierReturnedOf(receipts, dispositionReturnedOf) {
+function supplierReturnedOf(receipts, units, dispositionReturnedOf) {
     const out = {}
     const receiptIds = receipts.map(row => row.assetReceiptId)
     if (!receiptIds.length) return out
@@ -253,7 +256,7 @@ function supplierReturnedOf(receipts, dispositionReturnedOf) {
         const unbilled = (totals.issued[receiptId] || zero())
             .subtract(dispositionReturnedOf(receiptId))
             .subtract(totals.replaced[receiptId] || zero())
-            .subtract(totals.billed[receiptId] || zero())
+            .subtract(units.stock(totals.billed[receiptId]))
         if (unbilled.compare(0) > 0) out[receiptId] = unbilled
     }
     return out
@@ -291,11 +294,13 @@ function checkAllocation(scope, line, allocation, policy, taken = newTaken()) {
     const item = orderLine(scope, allocation.orderId, allocation.orderItemSeqId)
     if (line.productId && item.productId && line.productId !== item.productId)
         denied("SOURCE_INVALID", "Order line " + allocation.orderId + ":" + allocation.orderItemSeqId + " is another product")
-    const receipts = receiptsOf(item.orderId, item.orderItemSeqId)
-    const accepted = receipts.reduce((sum, row) => sum.add(row.accepted), zero())
-    const held = receipts.reduce((sum, row) => sum.add(row.held), zero())
-    const inspectionRejected = receipts.reduce((sum, row) => sum.add(row.inspectionRejected), zero())
-    const supplierReturned = receipts.reduce((sum, row) => sum.add(row.supplierReturned), zero())
+    const units = lineUnits.of(item)
+    const receipts = receiptsOf(item, units)
+    // in stock units, each in the line's where it is compared or shown
+    const total = field => receipts.reduce((sum, row) => sum.add(row[field]), zero())
+    const eligible = row => row.accepted.subtract(row.held).subtract(row.inspectionRejected).subtract(row.supplierReturned)
+    const accepted = units.line(total("accepted"))
+    const held = units.line(total("held"))
     const orderKey = {orderId: item.orderId, orderItemSeqId: item.orderItemSeqId}
     const priorBilled = billedByOthers(scope.invoiceId, orderKey)
     const thisBill = takenOf(taken, "order", orderKeyText(orderKey))
@@ -312,29 +317,26 @@ function checkAllocation(scope, line, allocation, policy, taken = newTaken()) {
         : delivered != null && basis === "ImbReceived"
           ? delivered
           : basis === "ImbReceived"
-            ? accepted.subtract(held).subtract(inspectionRejected).subtract(supplierReturned)
+            ? units.line(receipts.reduce((sum, row) => sum.add(eligible(row)), zero()))
             : orderQuantity
     const used = priorBilled.add(thisBill)
     const quantity = dec(allocation.quantity)
     const baseAllowance = allowance(base, policy.quantityTolerancePercent, policy.quantityToleranceQuantity)
     let remaining = base.subtract(used)
-    let over = used.add(quantity).compare(base.add(baseAllowance)) > 0
-    let usedUp = used.compare(0) > 0 && used.compare(base) >= 0
+    let over = units.exceeds(used.add(quantity), base.add(baseAllowance))
+    let usedUp = used.compare(0) > 0 && !units.exceeds(base, used)
     let receipt = null
     if (allocation.assetReceiptId) {
         receipt = receipts.find(row => row.assetReceiptId === allocation.assetReceiptId)
         if (!receipt) denied("SOURCE_INVALID", "Receipt " + allocation.assetReceiptId + " is not of this order line")
-        const receiptBase = receipt.accepted
-            .subtract(receipt.held)
-            .subtract(receipt.inspectionRejected)
-            .subtract(receipt.supplierReturned)
+        const receiptBase = units.line(eligible(receipt))
         const receiptUsed = billedByOthers(scope.invoiceId, {assetReceiptId: receipt.assetReceiptId}).add(
             takenOf(taken, "receipt", receipt.assetReceiptId)
         )
         const receiptAllowance = allowance(receiptBase, policy.quantityTolerancePercent, policy.quantityToleranceQuantity)
         remaining = min(remaining, receiptBase.subtract(receiptUsed))
-        over = over || receiptUsed.add(quantity).compare(receiptBase.add(receiptAllowance)) > 0
-        usedUp = usedUp || (receiptUsed.compare(0) > 0 && receiptUsed.compare(receiptBase) >= 0)
+        over = over || units.exceeds(receiptUsed.add(quantity), receiptBase.add(receiptAllowance))
+        usedUp = usedUp || (receiptUsed.compare(0) > 0 && !units.exceeds(receiptBase, receiptUsed))
     }
     remaining = max(remaining, zero())
     let refusal = null
@@ -434,13 +436,20 @@ function checkAllocation(scope, line, allocation, policy, taken = newTaken()) {
         shipmentId: receipt?.shipmentId || null,
         receivedDateText: receipt ? lib.policy.dateText(receipt.receivedDate) : "",
         quantity,
+        converted: units.converted,
         invoiceQuantity: dec(line.quantity ?? 1),
         invoiceUnitAmount: invoiceUnit,
         orderQuantity,
         orderUnitAmount: orderUnit,
-        acceptedQuantity: receipt ? receipt.accepted : service ? serviceAccepted : delivered != null ? delivered : accepted,
-        heldQuantity: receipt ? receipt.held : held,
-        supplierReturnedQuantity: receipt ? receipt.supplierReturned : supplierReturned,
+        acceptedQuantity: receipt
+            ? units.line(receipt.accepted)
+            : service
+              ? serviceAccepted
+              : delivered != null
+                ? delivered
+                : accepted,
+        heldQuantity: receipt ? units.line(receipt.held) : held,
+        supplierReturnedQuantity: units.line(receipt ? receipt.supplierReturned : total("supplierReturned")),
         priorBilledQuantity: priorBilled,
         remainingQuantity: remaining,
         priceVariance,
@@ -450,11 +459,19 @@ function checkAllocation(scope, line, allocation, policy, taken = newTaken()) {
         exceptions
     }
 }
+// What of a bill line its sources leave unmatched (negative: more than it has). The line of a part of a box has its quantity
+// rounded to its money (LineUnits.js), so what is worth less than the currency's smallest amount is nothing.
+function unmatchedOf(scope, line, sources) {
+    const quantity = dec(line.quantity ?? 1)
+    const allocated = sources.reduce((sum, row) => sum.add(row.quantity), zero())
+    return sources.some(row => row.converted) && lineUnits.billsSame(quantity, allocated, line.amount, scope.currencyUomId)
+        ? zero()
+        : quantity.subtract(allocated)
+}
 // The line's own check: the part of a product line's quantity no source explains, beyond the quantity tolerance.
-function lineExceptions(scope, line, allocated, policy) {
+function lineExceptions(scope, line, allocated, unmatched, policy) {
     if (!isProductLine(line)) return []
     const quantity = dec(line.quantity ?? 1)
-    const unmatched = quantity.subtract(allocated)
     const tolerance = allowance(quantity, policy.quantityTolerancePercent, policy.quantityToleranceQuantity)
     if (allocated.isZero())
         return [
@@ -553,24 +570,28 @@ function propose(scope, line, policy, orderId, taken = newTaken()) {
         else if (delivered != null && (policy.billBasisEnumId || "ImbReceived") === "ImbReceived")
             add(delivered.subtract(used), Object.assign({assetReceiptId: null}, orderKey))
         else if ((policy.billBasisEnumId || "ImbReceived") === "ImbReceived") {
-            const receipts = receiptsOf(item.orderId, item.orderItemSeqId).sort(
-                (a, b) => Number(a.receivedDate || 0) - Number(b.receivedDate || 0)
-            )
+            const units = lineUnits.of(item)
+            const receipts = receiptsOf(item, units).sort((a, b) => Number(a.receivedDate || 0) - Number(b.receivedDate || 0))
+            // counted in stock units, each part taken in the line's from where the last one ended
+            let position = used
             let orderLeft = receipts
                 .reduce(
                     (sum, receipt) => sum.add(receipt.accepted).subtract(receipt.held).subtract(receipt.supplierReturned),
                     zero()
                 )
-                .subtract(used)
+                .subtract(units.stock(used))
             for (const receipt of receipts) {
                 if (remaining.compare(0) <= 0 || orderLeft.compare(0) <= 0) break
                 const receiptLeft = receipt.accepted
                     .subtract(receipt.held)
                     .subtract(receipt.supplierReturned)
-                    .subtract(billedByOthers(scope.invoiceId, {assetReceiptId: receipt.assetReceiptId}))
-                    .subtract(takenOf(taken, "receipt", receipt.assetReceiptId))
+                    .subtract(units.stock(billedByOthers(scope.invoiceId, {assetReceiptId: receipt.assetReceiptId})))
+                    .subtract(units.stock(takenOf(taken, "receipt", receipt.assetReceiptId)))
+                const left = min(orderLeft, receiptLeft)
+                if (left.compare(0) <= 0) continue
                 const allocation = Object.assign({assetReceiptId: receipt.assetReceiptId}, orderKey)
-                orderLeft = orderLeft.subtract(add(min(orderLeft, receiptLeft), allocation))
+                position = position.add(add(units.after(position, left).subtract(position), allocation))
+                orderLeft = orderLeft.subtract(left)
             }
         } else add(dec(item.quantity ?? 1).subtract(used), Object.assign({assetReceiptId: null}, orderKey))
     }
@@ -626,9 +647,14 @@ function evaluateAllocations(scope, allocations, policyOf) {
             for (const exception of checked.exceptions)
                 exceptions.push(Object.assign({invoiceItemSeqId: line.invoiceItemSeqId}, exception))
         }
-        const own = lineExceptions(scope, line, allocated, policy)
+        const unmatched = unmatchedOf(
+            scope,
+            line,
+            sources.filter(row => row.invoiceItemSeqId === line.invoiceItemSeqId)
+        )
+        const own = lineExceptions(scope, line, allocated, unmatched, policy)
         for (const exception of own) exceptions.push(Object.assign({invoiceItemSeqId: line.invoiceItemSeqId}, exception))
-        if (isProductLine(line) && !own.length && allocated.compare(dec(line.quantity ?? 1)) < 0) partial = true
+        if (isProductLine(line) && !own.length && unmatched.compare(0) > 0) partial = true
         lineRows.push({
             invoiceItemSeqId: line.invoiceItemSeqId,
             productId: line.productId,
@@ -645,7 +671,7 @@ function evaluateAllocations(scope, allocations, policyOf) {
                     ? "Not matched (no order line)"
                     : own.length
                       ? own.map(row => row.text).join("; ")
-                      : allocated.compare(dec(line.quantity ?? 1)) >= 0
+                      : unmatched.compare(0) <= 0
                         ? "Matched"
                         : "Matched within tolerance"
         })
@@ -777,9 +803,20 @@ function evaluate(p) {
 function placeMatchHold(scope, comment) {
     return lib.placeHold(scope, "IhrMatchException", comment, {existingOk: true})
 }
-// A billing link for an allocation: the existing link of this bill line to the source is updated (its quantity before
-// kept), else one is created.
-function writeLink(scope, line, source) {
+// What each allocation of the bill's lines comes to, for the billing link of an order line that is converted (LineUnits.js):
+// the parts of a bill line come to its money. Null for any other.
+function partAmounts(scope, sources, lineOf) {
+    const allocated = {}
+    return sources.map(source => {
+        const line = lineOf(source),
+            before = allocated[line.invoiceItemSeqId] || zero()
+        allocated[line.invoiceItemSeqId] = before.add(source.quantity)
+        return source.converted ? lineUnits.amountOf(line, before, source.quantity, scope.currencyUomId) : null
+    })
+}
+// A billing link for an allocation: the existing link of this bill line to the source is updated (its quantity and
+// partAmount before kept), else one is created. A link at another price than the bill line keeps its own.
+function writeLink(scope, line, source, partAmount) {
     const key = {
         invoiceId: scope.invoiceId,
         invoiceItemSeqId: line.invoiceItemSeqId,
@@ -789,10 +826,17 @@ function writeLink(scope, line, source) {
     let link = Array.from(find(OIB, key).forUpdate(true).list()).find(
         row => (row.assetReceiptId || null) === (source.assetReceiptId || null)
     )
-    let previousQuantity = null
+    let previousQuantity = null,
+        previousPartAmount = null
     if (link) {
         previousQuantity = link.quantity ?? 0
-        call("update#" + OIB, {orderItemBillingId: link.orderItemBillingId, quantity: source.quantity})
+        previousPartAmount = link.partAmount
+        const own = dec(previousQuantity).eq(source.quantity) ? link.partAmount : null
+        call("update#" + OIB, {
+            orderItemBillingId: link.orderItemBillingId,
+            quantity: source.quantity,
+            partAmount: dec(link.amount).eq(dec(line.amount)) ? partAmount : own
+        })
     } else
         link = call(
             "create#" + OIB,
@@ -800,10 +844,11 @@ function writeLink(scope, line, source) {
                 assetReceiptId: source.assetReceiptId,
                 shipmentId: source.shipmentId,
                 quantity: source.quantity,
-                amount: line.amount
+                amount: line.amount,
+                partAmount
             })
         )
-    return {orderItemBillingId: link.orderItemBillingId, previousQuantity}
+    return {orderItemBillingId: link.orderItemBillingId, previousQuantity, previousPartAmount}
 }
 // The billing links with a quantity of a receipt.
 function receiptLinks(assetReceiptId) {
@@ -815,7 +860,11 @@ function coverReceipt(assetReceiptId, invoiceId, invoiceItemSeqId) {
     const receipt = find("mantle.product.receipt.AssetReceipt", {assetReceiptId}).forUpdate(true).one()
     if (!receipt || receipt.invoiceId) return "N"
     const linked = receiptLinks(assetReceiptId).reduce((sum, row) => sum.add(row.quantity ?? 0), zero())
-    if (linked.isZero() || linked.compare(dec(receipt.quantityAccepted)) < 0) return "N"
+    if (linked.isZero()) return "N"
+    const units = lineUnits.of(
+        one("mantle.order.OrderItem", {orderId: receipt.orderId, orderItemSeqId: receipt.orderItemSeqId})
+    )
+    if (!units.covers(units.stock(linked), receipt.quantityAccepted)) return "N"
     call("update#mantle.product.receipt.AssetReceipt", {assetReceiptId, invoiceId, invoiceItemSeqId})
     return "Y"
 }
@@ -916,12 +965,9 @@ function apply(p) {
         })
     }
     if (!allocations.length) denied("NOTHING_TO_MATCH", "Give a quantity to match for at least one line")
-    // lock the order lines in a fixed order, so two bills cannot both take the same remaining quantity
-    const orderKeys = [...new Set(allocations.map(row => row.orderId + "\u0000" + row.orderItemSeqId))].sort()
-    for (const key of orderKeys) {
-        const [orderId, orderItemSeqId] = key.split("\u0000")
-        find("mantle.order.OrderItem", {orderId, orderItemSeqId}).forUpdate(true).one()
-    }
+    // lock the order lines, so two bills cannot both take the same remaining quantity, and a receipt of a line that is recorded
+    // meanwhile is either counted here or marks this match stale
+    lineUnits.lock(allocations, {alone: true})
     const policies = {}
     const policyOf = line =>
         policies[line.invoiceItemSeqId] ||
@@ -932,13 +978,12 @@ function apply(p) {
         denied(first.refusal[0], first.refusal[1])
     }
     for (const line of Object.values(lines)) {
-        const allocated = evaluated.sources
-            .filter(row => row.invoiceItemSeqId === line.invoiceItemSeqId)
-            .reduce((sum, row) => sum.add(row.quantity), zero())
+        const mine = evaluated.sources.filter(row => row.invoiceItemSeqId === line.invoiceItemSeqId)
+        const allocated = mine.reduce((sum, row) => sum.add(row.quantity), zero())
         const policy = policyOf(line)
         const lineQuantity = dec(line.quantity ?? 1)
         const lineAllowance = allowance(lineQuantity, policy.quantityTolerancePercent, policy.quantityToleranceQuantity)
-        if (allocated.compare(lineQuantity.add(lineAllowance)) > 0)
+        if (unmatchedOf(scope, line, mine).add(lineAllowance).compare(0) < 0)
             denied(
                 "QUANTITY_EXCESS",
                 text(allocated) + " is more than the " + text(lineQuantity) + " of line " + line.invoiceItemSeqId
@@ -959,14 +1004,17 @@ function apply(p) {
     let seq = 0
     const nextSeq = () => String(++seq).padStart(5, "0")
     // the links first, then the receipts they cover, then the lines
-    const written = evaluated.sources.map(source => writeLink(scope, lines[source.invoiceItemSeqId], source))
+    const amounts = partAmounts(scope, evaluated.sources, source => lines[source.invoiceItemSeqId])
+    const written = evaluated.sources.map((source, index) =>
+        writeLink(scope, lines[source.invoiceItemSeqId], source, amounts[index])
+    )
     // a link of a matched line that the match leaves out is set to zero, kept on a line so unapply restores it
     const matchedKeys = new Set(evaluated.sources.map(row => row.key))
     const zeroed = []
     for (const link of Array.from(find(OIB, {invoiceId: scope.invoiceId}).condition("quantity", "greater", 0).list())) {
         if (!evaluated.sources.some(row => row.invoiceItemSeqId === link.invoiceItemSeqId)) continue
         if (matchedKeys.has(sourceKey(link))) continue
-        call("update#" + OIB, {orderItemBillingId: link.orderItemBillingId, quantity: 0})
+        call("update#" + OIB, {orderItemBillingId: link.orderItemBillingId, quantity: 0, partAmount: null})
         zeroed.push(link)
     }
     const covered = {}
@@ -1000,6 +1048,7 @@ function apply(p) {
             quantity: 0,
             orderItemBillingId: link.orderItemBillingId,
             previousQuantity: link.quantity,
+            previousPartAmount: link.partAmount,
             receiptLinked: "N"
         })
     // the bill lines' own exceptions (no source, unmatched quantity)
@@ -1043,13 +1092,17 @@ function apply(p) {
 }
 const lineExceptionCodes = ["MeNoSource", "MeQuantityVariance"]
 // Reverse a match's billing links: a link it created goes to zero (as Mantle's unapply#InvoiceItemFromOrder does), one it
-// updated or zeroed gets its quantity back; then each receipt it touched names a bill still linked to it, or none, and
-// one that is covered again by a restored link names this bill.
+// updated or zeroed gets its quantity and partAmount back; then each receipt it touched names a bill still linked to it, or
+// none, and one that is covered again by a restored link names this bill.
 function reverseLinks(invoiceId, lines) {
     const receipts = {}
     for (const line of lines) {
         if (line.orderItemBillingId)
-            call("update#" + OIB, {orderItemBillingId: line.orderItemBillingId, quantity: line.previousQuantity ?? 0})
+            call("update#" + OIB, {
+                orderItemBillingId: line.orderItemBillingId,
+                quantity: line.previousQuantity ?? 0,
+                partAmount: line.previousPartAmount
+            })
         if (line.assetReceiptId && line.orderItemBillingId) {
             const restored = dec(line.previousQuantity).compare(0) > 0
             if (!receipts[line.assetReceiptId] || restored) receipts[line.assetReceiptId] = restored ? line : null
@@ -1348,6 +1401,7 @@ function lineEvidence(scope, line) {
                           ).assetReceiptId
                         : null),
                 quantity: dec(row.quantity),
+                partAmount: row.partAmount,
                 orderItemBillingId: row.orderItemBillingId
             })),
             unexplained: quantity.subtract(linked)
@@ -1364,15 +1418,21 @@ function lineEvidence(scope, line) {
         if (!first.orderId || !sourceOk(first.orderId, first.orderItemSeqId))
             return {result: "ambiguous", text: "Its receipts are not of an order line of this supplier and product"}
         let remaining = quantity
+        const units = lineUnits.of(
+            one("mantle.order.OrderItem", {orderId: first.orderId, orderItemSeqId: first.orderItemSeqId})
+        )
+        let position = zero()
         const proposed = []
         for (const receipt of receipts) {
-            const take = min(remaining, dec(receipt.quantityAccepted))
+            const take = min(remaining, units.after(position, receipt.quantityAccepted).subtract(position))
             if (take.compare(0) <= 0) continue
+            position = position.add(take)
             proposed.push({
                 orderId: receipt.orderId,
                 orderItemSeqId: receipt.orderItemSeqId,
                 assetReceiptId: receipt.assetReceiptId,
                 shipmentId: receipt.shipmentId,
+                converted: units.converted,
                 quantity: take
             })
             remaining = remaining.subtract(take)
@@ -1452,7 +1512,10 @@ function applyLegacyBill(p) {
     const scope = bill({invoiceId: p.invoiceId, organizationPartyId: p.organizationPartyId}, true)
     if (appliedMatch(scope.invoiceId, true)) return {invoiceId: scope.invoiceId, resultText: "Already matched", skipped: true}
     const lines = billLines(scope.invoiceId).filter(isProductLine)
-    const evidence = lines.map(line => [line, lineEvidence(scope, line)])
+    // the lines the evidence names are locked, as apply locks its own, and the evidence read again
+    const read = () => lines.map(line => [line, lineEvidence(scope, line)])
+    lineUnits.lock(read().flatMap(([, row]) => row.links || []), {alone: true})
+    const evidence = read()
     const linkCount = evidence.reduce((sum, [, row]) => sum + (row.result === "link" ? row.links.length : 0), 0)
     const ambiguous = evidence.filter(([, row]) => row.result === "ambiguous")
     if (!linkCount && !ambiguous.length) return {invoiceId: scope.invoiceId, resultText: "No evidence; not linked", skipped: true}
@@ -1498,10 +1561,15 @@ function applyLegacyBill(p) {
                 exceptionText: row.text
             })
         if (row.result !== "link") continue
-        for (const link of row.links) {
+        const amounts = partAmounts(scope, row.links, () => line)
+        for (const [index, link] of row.links.entries()) {
             const written = link.orderItemBillingId
-                ? {orderItemBillingId: link.orderItemBillingId, previousQuantity: link.quantity}
-                : writeLink(scope, line, link)
+                ? {
+                    orderItemBillingId: link.orderItemBillingId,
+                    previousQuantity: link.quantity,
+                    previousPartAmount: link.partAmount
+                }
+                : writeLink(scope, line, link, amounts[index])
             const receiptLinked = link.assetReceiptId
                 ? coverReceipt(link.assetReceiptId, scope.invoiceId, line.invoiceItemSeqId)
                 : "N"
@@ -1521,6 +1589,7 @@ function applyLegacyBill(p) {
                 invoiceMatchPolicyId,
                 orderItemBillingId: written.orderItemBillingId,
                 previousQuantity: written.previousQuantity,
+                previousPartAmount: written.previousPartAmount,
                 receiptLinked
             })
         }

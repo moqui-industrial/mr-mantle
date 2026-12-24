@@ -23,15 +23,10 @@ along with this software (see the LICENSE.md file). If not, see
                 consume/produce by estimatedStartDate, production estimate by readyDate. Allows requiredByDate
                 and estimatedStartDate to be null (missing).</description></parameter>
             <parameter name="maxResults" type="Integer" default="1000"/>
-            <parameter name="indexName" default-value="mantle_inventory"/>
             <parameter name="getAssetData" type="Boolean" default="true"/>
-            <parameter name="assetDocumentName" default-value="MantleInventoryAsset"/>
             <parameter name="getOrderItemData" type="Boolean" default="true"/>
-            <parameter name="orderItemDocumentName" default-value="MantleInventoryOrderItem"/>
             <parameter name="getRunConsumeData" type="Boolean" default="true"/>
-            <parameter name="runConsumeDocumentName" default-value="MantleInventoryRunConsume"/>
             <parameter name="getRunProduceData" type="Boolean" default="true"/>
-            <parameter name="runProduceDocumentName" default-value="MantleInventoryRunProduce"/>
         </in-parameters>
         <out-parameters>
             <parameter name="infoByProductId" type="Map"><description>A Map where the key is a productId and the value
@@ -98,27 +93,27 @@ along with this software (see the LICENSE.md file). If not, see
             if (getOrderItemData) {
                 const clauses = [notIn('partStatusId', ['OrderCompleted', 'OrderRejected', 'OrderCancelled'])]
                 if (estThruMillis != null) clauses.push(missingOrBefore('requiredByDate', estThruMillis))
-                sumsByProduct(orderItemDocumentName, clauses,
+                sumsByProduct('MantleInventoryOrderItem', clauses,
                         {orderQuantitySum:'orderQuantity', quantityReservedSum:'reservations.quantityReserved',
                          quantityNotAvailableSum:'reservations.quantityNotAvailable', quantityNotIssuedSum:'reservations.quantityNotIssued'})
             }
 
             if (getAssetData) {
-                sumsByProduct(assetDocumentName, [{field: {name: 'statusId', op: 'eq', value: 'AstAvailable'}}],
+                sumsByProduct('MantleInventoryAsset', [{field: {name: 'statusId', op: 'eq', value: 'AstAvailable'}}],
                         {availableToPromiseTotalSum:'availableToPromiseTotal', quantityOnHandTotalSum:'quantityOnHandTotal'})
             }
 
             if (getRunConsumeData) {
                 const clauses = [notIn('statusId', ['WeComplete', 'WeClosed', 'WeCancelled'])]
                 if (estThruMillis != null) clauses.push(missingOrBefore('estimatedStartDate', estThruMillis))
-                sumsByProduct(runConsumeDocumentName, clauses,
+                sumsByProduct('MantleInventoryRunConsume', clauses,
                         {estimatedConsumeQuantitySum:'estimatedConsumeQuantity', consumeQuantitySum:'issuances.consumeQuantity'})
             }
 
             if (getRunProduceData) {
                 const clauses = [notIn('statusId', ['WeComplete', 'WeClosed', 'WeCancelled'])]
                 if (estThruMillis != null) clauses.push(missingOrBefore('estimatedStartDate', estThruMillis))
-                sumsByProduct(runProduceDocumentName, clauses,
+                sumsByProduct('MantleInventoryRunProduce', clauses,
                         {estimatedProduceQuantitySum:'estimatedProduceQuantity', produceQuantitySum:'receipts.produceQuantity'})
             }
 
@@ -284,8 +279,6 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="fromDate" type="Timestamp"/>
             <parameter name="thruDate" type="Timestamp" default="ec.user.nowTimestamp"/>
             <parameter name="maxResults" type="Integer" default="1000"/>
-            <parameter name="indexName" default-value="mantle_inventory"/>
-            <parameter name="orderItemDocumentName" default-value="MantleInventoryOrderItem"/>
         </in-parameters>
         <out-parameters><parameter name="searchAvailable" type="Boolean"/>
             <parameter name="infoByProductId" type="Map"><description>A Map where the key is a productId and the value
@@ -312,7 +305,7 @@ along with this software (see the LICENSE.md file). If not, see
             if (fromDate) placedRange.gte = Number(fromDate)
             clauses.push({field: placedRange})
 
-            const result = ec.search.aggregate({documentType: orderItemDocumentName, filter: {bool: {all: clauses}},
+            const result = ec.search.aggregate({documentType: 'MantleInventoryOrderItem', filter: {bool: {all: clauses}},
                     aggs: {products: {terms: {field: 'productId', size: maxResults}, aggs: {
                         orderQuantitySum: {sum: {field: 'orderQuantity'}},
                         unitAmountMin: {min: {field: 'unitAmount'}},

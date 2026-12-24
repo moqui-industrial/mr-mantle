@@ -2043,8 +2043,8 @@ kit => {
         return {queued: true}
     }
     /* handle#MirrorFailure, for the SmithyMirrorFailure rule: the framework tells only the account that stored a mirror
-       of its first failure after a success (topic GitMirrorFailure); a repository Smithy keeps tells its other
-       Maintainers and Owners too, on the same topic, with the repository as the record (which the rule leaves alone).
+       of its first failure after a success, and of its pause (topic GitMirrorFailure); a repository Smithy keeps tells its
+       other Maintainers and Owners too, on the same topic, with the repository as the record (which the rule leaves alone).
        Each holder is counted as Smithy's rights count (an active row of the repository or its groups, its owner; not
        suspended), at most 100. How many were told. */
     function mirrorFailure(p) {
@@ -2054,9 +2054,11 @@ kit => {
         if (!repo) return {notified: 0}
         const mirror = message.mirrorId ? one("moqui.resource.GitRepositoryMirror", {mirrorId: text(message.mirrorId)}) : null
         if (!mirror || mirror.repositoryId !== repositoryId) return {notified: 0}
-        const userIds = core.maintainerUserIds(repositoryId, [mirror.createdByUserId])
+        // the framework tells the account that last gave the credential
+        const userIds = core.maintainerUserIds(repositoryId, [mirror.credentialUserId || mirror.createdByUserId])
         if (!userIds.length) return {notified: 0}
         const url = scrub(null, message.url || mirror.url)
+        const paused = message.paused === true
         ec.makeNotificationMessage()
             .topic("GitMirrorFailure")
             .subTopic(repositoryId)
@@ -2064,13 +2066,14 @@ kit => {
             .record(M + "SmithyRepository", repositoryId)
             // the title is a template expanded with the message's fields: values go in the message, never in the text,
             // where a path or URL holding ${...} would run as script (plans/archive/Security-Review.md SEC-SCR-05)
-            .title("The push mirror of ${where} to ${url} fails")
+            .title(paused ? "The push mirror of ${where} to ${url} is paused" : "The push mirror of ${where} to ${url} fails")
             .message({
                 where: repo.repositoryPath || repositoryId,
                 repositoryId,
                 repositoryPath: repo.repositoryPath || null,
                 mirrorId: mirror.mirrorId,
                 url,
+                paused,
                 error: scrub(null, message.error || "")
             })
             .type("warning")

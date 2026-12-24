@@ -926,6 +926,26 @@ feature("a person's payment update keeps its parties and status, its amount whil
     }
 })
 
+feature("an order's editor corrects the due date, type and amount of its promised payment", {
+    when() {
+        const result = as(buyer, "mantle.account.PaymentServices.update#Payment", {
+            paymentId: prefix + "_POPAY",
+            orderId: prefix + "_PO",
+            dueDate: "2031-03-15",
+            paymentTypeEnumId: "PtPrePayment",
+            amount: "14.00"
+        })
+        const payment = paymentOf(prefix + "_POPAY").getMap()
+        const policy = ec.resource.script("component://mr-mantle/service/mantle/ledger/AccountingPolicy.js")
+        return {result, payment, dueDate: policy.calendarDateText(payment.dueDate)}
+    },
+    then({result, payment, dueDate}) {
+        result.error == ""
+        dueDate == "2031-03-15" && payment.paymentTypeEnumId == "PtPrePayment"
+        toDecimal(payment.amount).toNumber() == 14
+    }
+})
+
 // Big-Reviews1 E:C1-9, the rest of NEW-1: a person's validate#PostalAddress naming neither a party nor a facility takes the
 // right to an owner of the address, and a gateway named is one their organizations use; refused, the gateway is not asked
 // and the address's trust is as it was

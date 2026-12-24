@@ -392,7 +392,9 @@ feature("no REST answer has a card's number or security code, an account's code 
             invoice: ["invoices/" + invoiceId + "/printInfo"],
             contact: ["shipments/" + shipmentId + "/contactInfo"],
             shipment: ["shipments/" + shipmentId + "/displayInfo"],
-            pickPack: ["shipments/" + shipmentId + "/pickPackInfo"]
+            pickPack: ["shipments/" + shipmentId + "/pickPackInfo"],
+            statement: ["financialAccounts/" + finAccountId + "/statement"],
+            check: ["payments/checkInfo", {paymentIdList: [paymentId], organizationPartyId: vendorPartyId}]
         }
         const withdraw = ["financialAccounts/" + finAccountId + "/withdraw", {amount: 1}, "post"]
         const answered = {}
@@ -421,13 +423,41 @@ feature("no REST answer has a card's number or security code, an account's code 
     then({answered, found, reasons, finAccountId, values}) {
         found == []
         // what each of them is answered, so that nothing found is not nothing asked
-        Object.keys(answered["john.doe"]) == ["order", "lookup", "invoice", "contact", "shipment", "pickPack", "withdraw"]
+        Object.keys(answered["john.doe"]) == ["order", "lookup", "invoice", "contact", "shipment", "pickPack", "statement", "check", "withdraw"]
         Object.keys(answered["SPEC_RSTR_CLERK"]) == ["order", "lookup", "invoice", "contact"]
         Object.keys(answered[PARTY]) == ["order", "lookup", "invoice", "contact"]
         Object.values(answered).every(({order}) => /"maskedCardNumber" : "[^"]*1111"/.test(order) && order.includes('"expireDate" : "12/2099"'))
+        // the account itself is in both
+        ["statement", "check"].every(name => answered["john.doe"][name].includes('"finAccountName" : "Gift"'))
         // a payment's record and a withdrawal's answer name the account by its id
         reasons.length == 2
         reasons.every(text => text.includes("account " + finAccountId + ": Gift") && !text.includes(values.code))
         answered["john.doe"].withdraw.includes("from account " + finAccountId + ": Gift")
+    }
+})
+
+// The badge answers a Person and the production run a view of one, both whole.
+feature("an answer with a person's whole record says only whether the maiden name is set", {
+    when() {
+        const maiden = "Maidenhead-7732"
+        call("update#mantle.party.Person", {partyId: PARTY, mothersMaidenName: maiden})
+        const partyBadgeId = call("create#mantle.party.PartyBadge", {partyId: PARTY}).partyBadgeId
+        const workEffortId = call("create#mantle.work.effort.WorkEffort", {workEffortName: "Restricted run"}).workEffortId
+        call("create#mantle.work.effort.WorkEffortParty", {workEffortId, partyId: PARTY, roleTypeId: "Assignee", fromDate: 0})
+        ec.artifactExecution.enableAuthz()
+        try {
+            const answers = ["parties/badges/" + partyBadgeId, "workEfforts/" + workEffortId + "/run/displayInfo"].map(path =>
+                screenTest("rest").render("s1/mantle/" + path, null, "get")
+            )
+            return {maiden, answers}
+        } finally {
+            ec.message.clearAll()
+            ec.artifactExecution.disableAuthz()
+        }
+    },
+    then({maiden, answers}) {
+        answers.map(({status}) => status) == [200, 200]
+        answers.every(({output}) => output.includes('"lastName" : "Stricted"') && output.includes('"mothersMaidenNameIsSet" : true'))
+        !answers.some(({output}) => output.includes(maiden))
     }
 })

@@ -401,6 +401,52 @@ feature("manual delivery refuses gateway instruments and legacy for-invoice auto
         view.capabilities.canDeliver == false
     }
 })
+// An ordinary promised payment made for a bill goes out in three steps: off its bill, delivered, applied to it. The bill's approval
+// comes first where it is still to be given.
+feature("a promised payment made for a bill is taken off it by its editor, delivered and applied to the bill", {
+    when() {
+        const h = helper()
+        const promised = invoiceId =>
+            h.native("create#Payment", {
+                fromPartyId: f.org,
+                toPartyId: f.customer,
+                forInvoiceId: invoiceId,
+                statusId: "PmntPromised",
+                paymentTypeEnumId: "PtInvoicePayment",
+                paymentInstrumentEnumId: "PiOther",
+                paymentMethodId: f.methodId,
+                toPaymentMethodId: f.customerMethodId,
+                amount: "40",
+                amountUomId: "USD",
+                effectiveDate: f.timestamp
+            }).paymentId
+        const billId = h.settlement.invoice(f, "40", "payable"),
+            waitingId = h.settlement.invoice(f, "40", "payable")
+        ec.resource
+            .script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js")
+            .set({invoiceId: waitingId, organizationPartyId: f.org, direction: "payable", statusId: "InvoiceReceived"})
+        const paymentId = promised(billId),
+            waitingPaymentId = promised(waitingId)
+        login(f.users.treasury)
+        const waits = h.rejected("update#Payment", {paymentId: waitingPaymentId, forInvoiceId: ""})
+        const before = h.detail(f, paymentId).capabilities.canDeliver
+        h.native("update#Payment", {paymentId, forInvoiceId: ""})
+        const after = h.detail(f, paymentId).capabilities.canDeliver
+        h.confirm(h.preview(f, paymentId, "deliver"))
+        const applied = h.native("apply#InvoicePayment", {paymentId, invoiceId: billId})
+        login("john.doe")
+        const row = id => h.lib.one("mantle.account.payment.Payment", {paymentId: id})
+        return {waits, before, after, applied, payment: row(paymentId), waiting: row(waitingPaymentId), waitingId,
+            bill: h.lib.one("mantle.account.invoice.Invoice", {invoiceId: billId})}
+    },
+    then({waits, before, after, applied, payment, waiting, waitingId, bill}) {
+        waits.includes("APPROVAL_REQUIRED") && waiting.forInvoiceId == waitingId
+        before == false && after == true
+        payment.statusId == "PmntDelivered" && payment.forInvoiceId == null
+        toDecimal(applied.amountApplied).eq(40)
+        toDecimal(bill.unpaidTotal).isZero()
+    }
+})
 feature("payment method choices search ignoring case before paging, keep selected rows and stay masked", {
     when() {
         const h = helper()
@@ -611,24 +657,38 @@ feature("a person's payment between two organizations starts promised, from thei
             paymentInstrumentEnumId: "PiCompanyCheck",
             statusId: "PmntDelivered"
         })
-        // a deposit from the sister organization the treasurer does not work for: the money has moved into their bank
-        const deposit = call("mantle.account.ReconciliationServices.create#TransPayment", {
-            paymentMethodId: f.methodId,
-            fitId: "LIFE_IN1",
-            fromPartyId: second,
-            toPartyId: f.org,
-            amount: "9",
-            amountUomId: "USD",
-            toPaymentMethodId: f.methodId,
-            effectiveDate: f.timestamp,
-            paymentInstrumentEnumId: "PiCompanyCheck",
-            statusId: "PmntDelivered"
-        }).paymentId
+        // a deposit from the sister organization the treasurer does not work for: the money has moved into their bank, and the
+        // sister's book says it has no ledger to post it in, by a grant whose filters hold the treasurer to their organization
+        const grants = ec.resource.script("component://mr-mantle/test/ServiceGrants.js")
+        const transPayment = "mantle.account.ReconciliationServices.create#TransPayment"
         login("john.doe")
-        return {between, promised, notMine, orderPayment, bankLine, deposit}
+        grants.services(f.users.treasury, [transPayment])
+        const deposit = grants.granted(f.users.treasury, () =>
+            call(transPayment, {
+                paymentMethodId: f.methodId,
+                fitId: "LIFE_IN1",
+                fromPartyId: second,
+                toPartyId: f.org,
+                amount: "9",
+                amountUomId: "USD",
+                toPaymentMethodId: f.methodId,
+                effectiveDate: f.timestamp,
+                paymentInstrumentEnumId: "PiCompanyCheck",
+                statusId: "PmntDelivered"
+            })
+        ).paymentId
+        login("john.doe")
+        const outcomes = Object.fromEntries(
+            h.settlement.lib
+                .rows("mantle.account.payment.PaymentOrganization", {paymentId: deposit})
+                .map(row => [row.organizationPartyId, row.acctgTransResultEnumId])
+        )
+        return {between, promised, notMine, orderPayment, bankLine, deposit, own: outcomes[f.org], sister: outcomes[second]}
     },
-    then({between, promised, notMine, orderPayment, bankLine, deposit}) {
+    then({between, promised, notMine, orderPayment, bankLine, deposit, own, sister}) {
         deposit != null
+        own == "AtrSuccess"
+        sister == "AtrNoAcctgPreference"
         between.includes("STATUS_FLOW")
         promised != null
         notMine.includes("ORGANIZATION_DENIED")
