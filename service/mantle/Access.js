@@ -94,6 +94,16 @@ function areaAdminFor(userId, area) {
         lib.rows("moqui.security.ArtifactGroupMember", {artifactGroupId: row.artifactGroupId, artifactTypeEnumId: "AT_XML_SCREEN"})
             .some(member => member.nameIsPattern !== "Y" && !member.filterMap))
 }
+// The user's own party when it is of an organization that is neither theirs nor the active one (get#PartyOrganizationInfo's
+// answer), or has no owner, else null: the Party filters name it beside the owners (filterOwnPartyId in the user context), so a
+// user always finds their own name, contact details and settings.
+function ownPartyApart({filterOrgIds, activeOrgId}) {
+    const partyId = ec.user.userAccount?.partyId
+    if (!partyId) return null
+    const owner = ec.entity.find("mantle.party.Party").condition({partyId}).useCache(true).disableAuthz().one()?.ownerPartyId
+    const found = owner === "_NA_" || (Array.from(filterOrgIds || []).includes(owner) && (!activeOrgId || activeOrgId === owner))
+    return found ? null : partyId
+}
 // The membership input to authorization is always the signed-in user's. Never forward a caller's partyId.
 function organizations() {
     const info = ec.service.sync().name("mantle.party.PartyServices.get#PartyOrganizationInfo").disableAuthz().call() || {}
@@ -101,12 +111,15 @@ function organizations() {
     // membership after a change in the same request. Queued calls already pinned the selection.
     const ctx = ec.user.context
     const ids = Array.from(info.filterOrgIds || [])
-    if (!ctx.filterFacilityIds || !ctx.thirdPartyFacilityIds ||
+    const activeOrgId = info.activeOrgId || null
+    if (!ctx.filterFacilityIds || !ctx.thirdPartyFacilityIds || !ctx.activeFacilityIds ||
+            (ctx.activeOrgId || null) !== activeOrgId ||
             JSON.stringify(Array.from(ctx.filterOrgIds || [])) !== JSON.stringify(ids))
-        ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js").setupFacilityFilters(ids)
+        ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js").setupFacilityFilters(ids, activeOrgId)
     ctx.filterOrgIds = ids
     ctx.userOrgIds = Array.from(info.userOrgIds || [])
-    ctx.activeOrgId = info.activeOrgId || null
+    ctx.activeOrgId = activeOrgId
+    ctx.filterOwnPartyId = ownPartyApart(info)
     return info
 }
 // A selection in another area must never change this area's record defaults.
@@ -116,4 +129,4 @@ function scope(area) {
     const active = all || Array.from(info.userOrgIds || []).includes(info.activeOrgId) ? info.activeOrgId || null : null
     return {active, all, ids: all ? (active ? [active] : null) : Array.from(info.filterOrgIds || [])}
 }
-;({scope, organizations, systemAdmin, has, managesMoney, heldBy, reach, areaAdmin, areaAdminFor})
+;({scope, organizations, ownPartyApart, systemAdmin, has, managesMoney, heldBy, reach, areaAdmin, areaAdminFor})

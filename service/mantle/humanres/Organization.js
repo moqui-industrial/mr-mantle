@@ -25,7 +25,8 @@ const people = ec.resource.script("component://mr-mantle/service/mantle/humanres
 const employees = ec.resource.script("component://mr-mantle/service/mantle/humanres/Employees.js")
 const employmentChanges = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Employment.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {find, one, rows, denied, call, dateText} = lib
+const {find, one, rows, denied, dateText} = lib
+const {call} = ec.resource.script("component://mr-mantle/service/mantle/humanres/PeopleRecords.js")
 
 const RELATIONSHIP = "mantle.party.PartyRelationship"
 const ROLLUP = "PrtOrgRollup"

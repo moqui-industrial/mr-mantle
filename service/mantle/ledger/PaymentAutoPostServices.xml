@@ -185,9 +185,10 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
 
             <!-- create balancing entry for PaymentMethod -->
-            <if condition="payment.paymentInstrumentEnumId == 'PiCreditCard'">
-                <entity-find-related-one value-field="payment" relationship-name="mantle.account.method.CreditCard"
-                        to-value-field="creditCard"/>
+            <if condition="payment.paymentInstrumentEnumId == 'PiCreditCard' &amp;&amp; payment.paymentMethodId">
+                <!-- its type chooses the account, whosever card it is -->
+                <entity-find-one entity-name="mantle.account.method.CreditCard" value-field="creditCard" disable-authz="true">
+                    <field-map field-name="paymentMethodId" from="payment.paymentMethodId"/></entity-find-one>
             </if>
             <if condition="payment.paymentInstrumentEnumId == 'PiFinancialAccount'">
                 <entity-find-related-one value-field="payment" relationship-name="mantle.account.financial.FinancialAccount"
@@ -321,16 +322,8 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="bookLookup" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/PaymentPosting.js')"/>
             <set field="fromBookId" from="bookLookup.movement(payment.paymentId, 'outgoing')?.organizationPartyId"/>
             <set field="toBookId" from="bookLookup.movement(payment.paymentId, 'incoming')?.organizationPartyId"/>
-            <if condition="fromBookId">
-                <service-call name="mantle.ledger.LedgerServices.find#PartyAcctgPreference" out-map="fromPapOut"
-                        in-map="{organizationPartyId:fromBookId}"/>
-                <set field="fromPartyAcctgPreference" from="fromPapOut.partyAcctgPreference"/>
-            </if>
-            <if condition="toBookId">
-                <service-call name="mantle.ledger.LedgerServices.find#PartyAcctgPreference" out-map="toPapOut"
-                        in-map="{organizationPartyId:toBookId}"/>
-                <set field="toPartyAcctgPreference" from="toPapOut.partyAcctgPreference"/>
-            </if>
+            <set field="fromPartyAcctgPreference" from="bookLookup.preference(fromBookId)"/>
+            <set field="toPartyAcctgPreference" from="bookLookup.preference(toBookId)"/>
             <!-- the books' posting guard, AccountingPolicy's in effect now (R42) -->
             <set field="organizationPolicies" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js')"/>
             <set field="fromPostingGuard" from="!!fromBookId &amp;&amp; organizationPolicies.accounting(fromBookId).postingGuardEnabled === 'Y'"/>
@@ -437,9 +430,10 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="mantle.ledger.LedgerServices.expand#ParentOrganizationList" out-map="context"
                     in-map="{organizationPartyId:organizationPartyId, asOfDate:asOfDate}"/>
 
+            <!-- the accounts of the organization, or of a parent whose books it posts by, whether or not the user has a part in it -->
             <!-- Credit Card specific mappings -->
             <if condition="!glAccountId &amp;&amp; paymentInstrumentEnumId == 'PiCreditCard'">
-                <entity-find entity-name="mantle.ledger.config.CreditCardTypeGlAccount" list="creditCardTypeGlAccountList" cache="true">
+                <entity-find entity-name="mantle.ledger.config.CreditCardTypeGlAccount" list="creditCardTypeGlAccountList" cache="true" disable-authz="true">
                     <econdition field-name="organizationPartyId" operator="in" from="orgPartyIdList"/>
                     <econdition field-name="creditCardTypeEnumId"/>
                 </entity-find>
@@ -448,14 +442,14 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- Financial Account specific mappings -->
             <if condition="!glAccountId">
                 <if condition="payment.paymentTypeEnumId == 'PtFinancialAccount'"><then>
-                    <entity-find entity-name="mantle.ledger.config.FinancialAccountTypeGlAccount" list="financialAccountTypeGlAccountList" cache="true">
+                    <entity-find entity-name="mantle.ledger.config.FinancialAccountTypeGlAccount" list="financialAccountTypeGlAccountList" cache="true" disable-authz="true">
                         <econdition field-name="organizationPartyId" operator="in" from="orgPartyIdList"/>
                         <econdition field-name="finAccountTypeId"/>
                     </entity-find>
                     <set field="glAccountId" from="financialAccountTypeGlAccountList[0]?.glAccountId"/>
                 </then><else-if condition="payment.paymentInstrumentEnumId == 'PiFinancialAccount'">
                     <!-- for non-FA type Payment paymentInstrumentEnumId == 'PiFinancialAccount' do based on FA transaction reason to run through FA deposit/withdraw clearing account -->
-                    <entity-find entity-name="mantle.ledger.config.FinancialAccountReasonGlAccount" list="accountReasonGlAccountList" cache="true">
+                    <entity-find entity-name="mantle.ledger.config.FinancialAccountReasonGlAccount" list="accountReasonGlAccountList" cache="true" disable-authz="true">
                         <econdition field-name="organizationPartyId" operator="in" from="orgPartyIdList"/>
                         <!-- if is payable (outgoing) payment to FA owner will be deposit with default reason FatrReplenish, otherwise is withdraw with default reason  -->
                         <econdition field-name="reasonEnumId" from="isPayable == 'Y' ? 'FatrReplenish' : 'FatrDisbursement'"/>

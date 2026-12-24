@@ -24,10 +24,12 @@
 // hemp: mr-mantle:interface/AuthorizeNet
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const G = ec.resource.script("component://mr-mantle/service/mantle/ext/account/gateway/GatewayLib.js")
+const {rowsIn} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const {one, rows, find, call, ms} = lib
 const {clip, record, refuse, describe, isRefund, authorizedTransaction} = G
 const P = "mantle.account.payment.Payment",
     PM = "mantle.account.method.PaymentMethod",
+    ENTRY = "mantle.account.method.PaymentCardEntry",
     R = "mantle.account.method.PaymentGatewayResponse",
     CONFIG = "mantle.account.method.PaymentGatewayConfig",
     OPTIONS = "mantle.account.method.PaymentGatewayAuthorizeNet",
@@ -62,6 +64,8 @@ const refundStatus = {
     declined: "PmntDeclined",
     voided: "PmntVoid"
 }
+// Those that hold and took nothing any more.
+const endedStatuses = ["voided", "expired", "declined", "failedReview"]
 const capturedStatuses = [
     "capturedPendingSettlement",
     "pendingSettlement",
@@ -118,9 +122,17 @@ function send(gw, requestName, body) {
             body
         )
     }
+    // what is read within a time of its own (find#EnteredCards withinSeconds) shares it among its requests
+    const seconds = gw.until == null ? 40 : Math.min(40, Math.ceil((gw.until - Date.now()) / 1000))
+    if (seconds <= 0) return {unknown: "Authorize.Net was not asked: the time to read it was over"}
     let response
     try {
-        const client = ec.service.rest().method("POST").uri(gw.remote.sendUrl).timeout(40).jsonObject(JSON.stringify(request))
+        const client = ec.service
+            .rest()
+            .method("POST")
+            .uri(gw.remote.sendUrl)
+            .timeout(seconds)
+            .jsonObject(JSON.stringify(request))
         // the gateway's credentials reach an internal address only when its connection allows the private network (Y),
         // on any instance (SEC-BAP-03)
         if (gw.remote.allowPrivateNetwork === "Y") client.allowInternal()
@@ -206,7 +218,7 @@ function transact(base, body) {
 // ---- Payment operations ----
 
 function start(p, operationEnumId, amount) {
-    return G.start(p, gateway(p.paymentGatewayConfigId), operationEnumId, amount)
+    return G.start(p, gateway, operationEnumId, amount)
 }
 
 // authorize#Payment and authorizeAndCapture#Payment (sale): a single-use browser token, else the payment method's
@@ -312,10 +324,13 @@ function refund(p) {
             "Could not read transaction " + transId + " before the refund: " + (original.problem || "not found")
         )
     const tx = original.transaction
+    // the transaction goes on naming a card of the vault that is removed since, as one of a single order is once it is paid
+    const method = payment.paymentMethodId && one(PM, {paymentMethodId: payment.paymentMethodId})
+    const removed = !!method && !method.gatewayCimId
     const refId = reference(p.idempotencyKey)
     if (tx.transactionStatus === "settledSuccessfully") {
         const request = {transactionType: "refundTransaction", amount, currencyCode: payment.amountUomId}
-        if (tx.profile?.customerProfileId && tx.profile?.customerPaymentProfileId) {
+        if (!removed && tx.profile?.customerProfileId && tx.profile?.customerPaymentProfileId) {
             request.profile = {
                 customerProfileId: tx.profile.customerProfileId,
                 paymentProfile: {paymentProfileId: tx.profile.customerPaymentProfileId}
@@ -538,6 +553,7 @@ function detailsOut(gw, payment, tx, gatewayStatusId, extra = {}) {
             gatewayStatusId,
             referenceNum: String(tx.transId),
             approvalCode: tx.authCode || null,
+            operationEnded: endedStatuses.includes(tx.transactionStatus),
             settlementDate: settlementDate(tx)
         },
         extra
@@ -570,11 +586,16 @@ function resolve(gw, payment, p) {
         // a found void: get#SinglePaymentGatewayDetails makes the payment promised again, without its references
         if (done && op === "PgoRelease") return {operationFound: true, gatewayStatusId: "PmntPromised"}
         if (done) return detailsOut(gw, payment, got.transaction, paymentStatus[status], {operationFound: true})
+        // the authorization ended without it
+        if (status === "expired" || status === "voided")
+            return {operationFound: false, gatewayStatusId: statusFor(payment, got.transaction)}
         if (status === "authorizedPendingCapture") return {operationFound: false, gatewayStatusId: payment.statusId}
         return {}
     }
     const lost = G.lostResponse(p.idempotencyKey)
-    const found = findByReference(gw, reference(p.idempotencyKey), lost?.transactionDate)
+    const found = p.referenceNum
+        ? transactionDetails(gw, {transId: p.referenceNum})
+        : findByReference(gw, reference(p.idempotencyKey), lost?.transactionDate)
     if (found.transaction) {
         const tx = found.transaction
         return detailsOut(gw, payment, tx, statusFor(payment, tx), {operationFound: true})
@@ -611,62 +632,56 @@ function billTo(method, partyId) {
     for (const [key, value] of Object.entries(values)) if (value) out[key] = clip(value, 50)
     return {customerType: contact.person ? "individual" : "business", billTo: Object.keys(out).length ? out : null}
 }
-// The customer profile of a party at this gateway: kept on its payment methods (gatewayCustomerId), else the one this
-// instance made for it (Shop P8, F97: recorded when made, so a profile is never found by merchantCustomerId alone).
-function customerProfileOf(partyId, gatewayId) {
-    const methods = Array.from(
-        find(PM, {ownerPartyId: partyId, paymentGatewayConfigId: gatewayId})
+// The customer profiles of a party at this gateway, the one new cards go to first: {ids, problem, waiting}. A profile is the party's
+// only when a method of the party keeps it or this instance made it, which is recorded with the party (subReference) and the
+// profile's merchantCustomerId (altReference): a gateway account may be shared with another system, and a reloaded database uses
+// party ids again. Each profile is made under a merchantCustomerId of its own, written down when its answer is lost, so it is
+// asked for by that one id, which nobody else has. The profile a card entry has for itself is not among them (entryProfile). problem:
+// that could not be asked; waiting: the gateway may still be making one.
+const PROFILE_MADE = "CUSTOMER_PROFILE_MADE"
+const PROFILE_ASKED = "CUSTOMER_PROFILE_ASKED"
+function customerProfilesOf(gw, partyId) {
+    const recorded = {paymentGatewayConfigId: gw.id, subReference: clip(partyId, 60)}
+    const lost = Array.from(
+        find(R, Object.assign({reasonCode: PROFILE_ASKED, resultUnknown: "Y"}, recorded))
+            .condition("outcomeResolvedDate", "is-null", null)
+            .list()
+    )
+    let waiting = false
+    for (const row of lost) {
+        const sent = send(gw, "getCustomerProfileRequest", {merchantCustomerId: row.altReference})
+        const result = sent.data ? resultOf(sent.data) : {}
+        const customerProfileId = result.ok && sent.data.profile?.customerProfileId
+        // E00040: no such profile
+        if (!customerProfileId && result.code !== "E00040")
+            return {ids: [], problem: sent.unknown || sent.refused || result.text || "not read"}
+        if (!customerProfileId && !G.pastGrace(row, graceSeconds(gw))) {
+            waiting = true
+            continue
+        }
+        if (customerProfileId) recordProfile(gw, partyId, String(customerProfileId), row.altReference)
+        find(R, {paymentGatewayResponseId: row.paymentGatewayResponseId}).updateAll({
+            outcomeResolvedDate: ec.user.nowTimestamp,
+            outcomeFound: customerProfileId ? "Y" : "N"
+        })
+    }
+    const kept = Array.from(
+        find(PM, {ownerPartyId: partyId, paymentGatewayConfigId: gw.id})
             .condition("gatewayCustomerId", "is-not-null", null)
             .list()
     )
-    if (methods.length) return methods[0].gatewayCustomerId
     const made = Array.from(
-        find(R, {paymentGatewayConfigId: gatewayId, subReference: partyId, reasonCode: PROFILE_MADE})
+        find(R, Object.assign({reasonCode: PROFILE_MADE}, recorded))
             .orderBy("-transactionDate")
-            .limit(1)
             .list()
-    )[0]
-    return made ? made.referenceNum : null
-}
-const duplicateId = text => (/ID (\d+)/.exec(String(text || "")) || [])[1] || null
-// Shop P8 (impl-shop F97): a customer profile this instance made, recorded once with the party (subReference) and its
-// merchantCustomerId (altReference). A profile is the party's here only when this instance made it or a method of the
-// party keeps it, so a gateway account shared with another system, or a reloaded database reusing party ids, never hands
-// over another person's profile and cards.
-const PROFILE_MADE = "CUSTOMER_PROFILE_MADE"
-function ownProfile(gw, partyId, customerProfileId) {
-    if (!customerProfileId) return false
-    return (
-        find(PM, {ownerPartyId: partyId, paymentGatewayConfigId: gw.id, gatewayCustomerId: customerProfileId}).count() > 0 ||
-        find(R, {paymentGatewayConfigId: gw.id, subReference: partyId, reasonCode: PROFILE_MADE, referenceNum: customerProfileId})
-            .count() > 0
     )
+    const ids = [...new Set([...kept.map(row => row.gatewayCustomerId), ...made.map(row => row.referenceNum)])]
+    const ofEntries = rowsIn(ENTRY, "gatewayCustomerId", ids, {paymentGatewayConfigId: gw.id}).map(row => row.gatewayCustomerId)
+    return {ids: ids.filter(id => !ofEntries.includes(id)), waiting}
 }
-// A new customer profile of the party (with a first payment profile when given): the party id as merchantCustomerId; when
-// the gateway already has a profile of that id (E00039) that is not the party's here, a new one under a merchantCustomerId
-// of its own (the party id and a random suffix), never the existing one. Recorded as this instance's.
-// {customerProfileId, paymentProfileId, sent}.
-function makeCustomerProfile(gw, partyId, extra, validationMode) {
-    const attempt = merchantCustomerId => {
-        const profile = Object.assign(
-            {merchantCustomerId, description: clip("Party " + partyId + (merchantCustomerId === clip(partyId, REF_LENGTH) ? "" : " " + merchantCustomerId), 255)},
-            extra || {}
-        )
-        return send(gw, "createCustomerProfileRequest", Object.assign({profile}, validationMode ? {validationMode} : {}))
-    }
-    let merchantCustomerId = clip(partyId, REF_LENGTH)
-    let sent = attempt(merchantCustomerId)
-    let result = sent.data ? resultOf(sent.data) : {}
-    if (result.code === "E00039") {
-        const existing = duplicateId(result.text)
-        if (ownProfile(gw, partyId, existing)) return {customerProfileId: existing, paymentProfileId: null, sent}
-        merchantCustomerId = clip(partyId, REF_LENGTH - 7) + "-" + ec.user.randomString(6).replace(/[^A-Za-z0-9]/g, "x")
-        sent = attempt(merchantCustomerId)
-        result = sent.data ? resultOf(sent.data) : {}
-    }
-    if (!result.ok) return {customerProfileId: null, paymentProfileId: null, sent}
-    const customerProfileId = String(sent.data.customerProfileId)
-    record(
+// The profile is there whatever becomes of the caller's transaction.
+const recordProfile = (gw, partyId, customerProfileId, merchantCustomerId) =>
+    G.recordApart(
         {gw, operationEnumId: "PgoStoreCim"},
         {
             resultSuccess: "Y",
@@ -678,6 +693,19 @@ function makeCustomerProfile(gw, partyId, extra, validationMode) {
             subReference: clip(partyId, 60)
         }
     )
+function sendProfile(gw, partyId, merchantCustomerId, extra, validationMode) {
+    const profile = Object.assign({merchantCustomerId, description: clip("Party " + partyId, 255)}, extra || {})
+    return send(gw, "createCustomerProfileRequest", Object.assign({profile}, validationMode ? {validationMode} : {}))
+}
+// A new customer profile of the party, with a first payment profile when given: {customerProfileId, paymentProfileId, sent}, or
+// asked, the fields of the response that says it was asked for (G.notStored).
+function makeCustomerProfile(gw, partyId, extra, validationMode) {
+    const merchantCustomerId = clip(partyId, REF_LENGTH - 7) + "-" + ec.user.randomString(6).replace(/[^A-Za-z0-9]/g, "x")
+    const sent = sendProfile(gw, partyId, merchantCustomerId, extra, validationMode)
+    const asked = {reasonCode: PROFILE_ASKED, altReference: merchantCustomerId, subReference: clip(partyId, 60)}
+    if (!sent.data || !resultOf(sent.data).ok) return {customerProfileId: null, paymentProfileId: null, sent, asked}
+    const customerProfileId = String(sent.data.customerProfileId)
+    recordProfile(gw, partyId, customerProfileId, merchantCustomerId)
     return {
         customerProfileId,
         paymentProfileId: String([].concat(sent.data.customerPaymentProfileIdList || [])[0] || "") || null,
@@ -710,14 +738,17 @@ function storeProfile(p) {
     if (bill.billTo) paymentProfile.billTo = bill.billTo
     paymentProfile.payment = payment
     const validationMode = gw.options.validationMode || "none"
-    let customerProfileId = customerProfileOf(partyId, gw.id)
+    const there = customerProfilesOf(gw, partyId)
+    if (there.problem) return G.notStored(base, there.problem, false)
+    let customerProfileId = there.ids[0] || null
     let paymentProfileId = null
     let sent
+    let asked
     if (!customerProfileId) {
         const email = p.emailAddress ? {email: clip(p.emailAddress)} : {}
-        // Shop P8 (F97): a profile the gateway already has under the party's id is adopted only when it is the party's here
         const made = makeCustomerProfile(gw, partyId, Object.assign(email, {paymentProfiles: paymentProfile}), validationMode)
         sent = made.sent
+        asked = made.asked
         customerProfileId = made.customerProfileId
         paymentProfileId = made.paymentProfileId
     }
@@ -730,24 +761,36 @@ function storeProfile(p) {
     const result = sent?.data ? resultOf(sent.data) : {}
     if (!customerProfileId || !paymentProfileId) {
         const message = sent?.unknown || sent?.refused || result.text || "The payment profile was not made"
-        record(base, {
-            resultError: "Y",
-            responseCode: result.ok ? "Ok" : "Error",
-            reasonCode: result.code,
-            reasonMessage: message
-        })
-        throw new Error("PROFILE_NOT_STORED: " + clip(message, 200))
+        const fields = {responseCode: result.ok ? "Ok" : "Error", reasonCode: result.code}
+        return G.notStored(base, message, !!sent?.unknown, sent?.unknown ? asked : fields)
     }
+    // a card the customer profile has already is the party's method there is
+    const references = {gatewayCimId: paymentProfileId, gatewayCustomerId: customerProfileId}
+    const kept = method ? null : G.keptMethod(partyId, gw.id, references)
+    if (kept) return Object.assign({paymentMethodId: kept.paymentMethodId, before: true}, references)
     // the masked card for display (failure tolerant: the profile is kept either way)
-    const shown = send(gw, "getCustomerPaymentProfileRequest", {customerProfileId, customerPaymentProfileId: paymentProfileId})
+    const shown = send(gw, "getCustomerPaymentProfileRequest", {
+        customerProfileId,
+        customerPaymentProfileId: paymentProfileId,
+        unmaskExpirationDate: true
+    })
     const card = shown.data && resultOf(shown.data).ok ? shown.data.paymentProfile?.payment?.creditCard || {} : {}
-    let paymentMethodId = method?.paymentMethodId
-    const references = {paymentGatewayConfigId: gw.id, gatewayCimId: paymentProfileId, gatewayCustomerId: customerProfileId}
-    if (method) {
-        call("update#" + PM, Object.assign({paymentMethodId}, references))
-    } else {
-        paymentMethodId = G.createCardMethod(partyId, references, G.last4Of(card.cardNumber), cardTypes[card.cardType])
-    }
+    if (method)
+        call("update#" + PM, Object.assign({paymentMethodId: method.paymentMethodId, paymentGatewayConfigId: gw.id}, references))
+    const {paymentMethodId} =
+        method ||
+        G.keepCard(
+            partyId,
+            gw.id,
+            Object.assign(
+                {
+                    lastFour: G.last4Of(card.cardNumber),
+                    creditCardTypeEnumId: cardTypes[card.cardType],
+                    expireDate: expiryOf(card.expirationDate)
+                },
+                references
+            )
+        )
     const paymentGatewayResponseId = record(Object.assign(base, {paymentMethodId}), {
         resultSuccess: "Y",
         responseCode: "Ok",
@@ -856,6 +899,14 @@ function consumeWebhook(p) {
         )
         for (const response of lost) paymentIds.add(response.refundPaymentId || response.paymentId)
     }
+    // a transaction a response keeps and its payment does not: one recorded as not done by hand, or sent again since
+    if (!paymentIds.size)
+        for (const response of Array.from(
+            find(R, {referenceNum: String(payload.id)})
+                .condition("paymentGatewayConfigId", "in", gatewayIds)
+                .list()
+        ))
+            paymentIds.add(response.refundPaymentId || response.paymentId)
     // Accept Hosted (F39): a payment still waiting at its hosted page has no transaction id yet; it is matched by its
     // reference, the payload's merchantReferenceId or else the transaction's invoice number (getTransactionDetails)
     if (!paymentIds.size) {
@@ -877,6 +928,8 @@ function consumeWebhook(p) {
     for (const paymentId of paymentIds) {
         try {
             lib.probe("mantle.account.PaymentServices.get#SinglePaymentGatewayDetails", {paymentId})
+            // and what a person recorded as not done, of which the notice may be
+            ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js").askEachNotDone(paymentId)
         } catch (error) {
             ec.logger.error(
                 "Authorize.Net " + event.eventType + ": lookup of payment " + paymentId + " failed: " + clip(error.message, 200)
@@ -1091,7 +1144,8 @@ const DUPLICATES_CHECKED = "DUPLICATES_CHECKED"
 // store#HostedPaymentProfile (F40): after an approved hosted payment a signed-in buyer asked to keep, the transaction's
 // customer payment profile (when the page made one), else one made from the transaction
 // (createCustomerProfileFromTransactionRequest, onto the party's customer profile when it has one); the method keeps the
-// references and the masked card, and the payment names it.
+// references and the masked card, and the payment names it. A card kept here already is the method there is (GatewayLib.js
+// keepCard).
 function hostedProfile(p) {
     const payment = one(P, {paymentId: p.paymentId})
     if (!payment || !["PmntAuthorized", "PmntDelivered", "PmntConfirmed"].includes(payment.statusId) || !payment.paymentRefNum)
@@ -1105,52 +1159,57 @@ function hostedProfile(p) {
     let customerProfileId = tx.profile?.customerProfileId ? String(tx.profile.customerProfileId) : null
     let paymentProfileId = tx.profile?.customerPaymentProfileId ? String(tx.profile.customerPaymentProfileId) : null
     if (!customerProfileId || !paymentProfileId) {
-        const existing = customerProfileOf(payment.fromPartyId, gw.id)
+        const existing = customerProfilesOf(gw, payment.fromPartyId).ids[0]
         const body = Object.assign({transId: payment.paymentRefNum}, existing ? {customerProfileId: existing} : {})
         const sent = send(gw, "createCustomerProfileFromTransactionRequest", body)
         const result = sent.data ? resultOf(sent.data) : {}
-        if (!result.ok)
+        // E00039: the customer profile has the card already, and the answer names it
+        if (!result.ok && result.code !== "E00039")
             throw new Error("PROFILE_NOT_STORED: " + clip(sent.unknown || sent.refused || result.text || "not stored", 200))
         customerProfileId = String(sent.data.customerProfileId || existing || "") || null
         paymentProfileId = String([].concat(sent.data.customerPaymentProfileIdList || [])[0] || "") || null
     }
     if (!customerProfileId || !paymentProfileId) throw new Error("PROFILE_NOT_STORED: No payment profile was made")
     const card = tx.payment?.creditCard || {}
-    const paymentMethodId = G.createCardMethod(
-        payment.fromPartyId,
-        {paymentGatewayConfigId: gw.id, gatewayCimId: paymentProfileId, gatewayCustomerId: customerProfileId},
-        G.last4Of(card.cardNumber),
-        cardTypes[card.cardType]
-    )
+    const {paymentMethodId} = G.keepCard(payment.fromPartyId, gw.id, {
+        gatewayCimId: paymentProfileId,
+        gatewayCustomerId: customerProfileId,
+        lastFour: G.last4Of(card.cardNumber),
+        creditCardTypeEnumId: cardTypes[card.cardType]
+    })
     call("update#" + P, {paymentId: payment.paymentId, paymentMethodId})
     return {paymentMethodId}
 }
 
 // ---- The hosted profile page (Shop P6, F40) ----
+// how long a form token of the page can be used
+const PROFILE_PAGE_MINUTES = 15
 const PROFILE_PAGE = {
     sandbox: "https://test.authorize.net/customer/addPayment",
     production: "https://accept.authorize.net/customer/addPayment"
 }
-// The party's customer profile at the gateway: its methods' reference or the one this instance made, else one made now (F97)
-// with the party as its merchantCustomerId.
+// The party's customer profile at the gateway, one made now when it has none.
 function ensureCustomerProfile(gw, partyId) {
-    const kept = customerProfileOf(partyId, gw.id)
-    if (kept) return kept
-    // Shop P8 (F97): an existing profile under the party's id is the party's only when this instance made it
+    const {ids, problem} = customerProfilesOf(gw, partyId)
+    if (ids.length) return ids[0]
+    if (problem) throw new Error("PROFILE_NOT_STORED: " + clip(problem, 200))
     const made = makeCustomerProfile(gw, partyId, null, null)
     if (made.customerProfileId) return made.customerProfileId
-    const result = made.sent.data ? resultOf(made.sent.data) : {}
-    throw new Error(
-        "PROFILE_NOT_STORED: " + clip(made.sent.unknown || made.sent.refused || result.text || "No customer profile", 200)
-    )
+    const {unknown, refused, data} = made.sent
+    const result = data ? resultOf(data) : {}
+    const message = unknown || refused || result.text || "No customer profile"
+    return G.notStored({gw, operationEnumId: "PgoStoreCim"}, message, !!unknown, unknown ? made.asked : {reasonCode: result.code})
 }
+const isHttps = url => /^https:\/\//.test(String(url || ""))
 // get#HostedProfileForm: a form token of the hosted profile page (getHostedProfilePageRequest) where the payer adds a card
 // to their customer profile, returning to returnUrl; never stored. {formUrl, fields: {token}}.
-function hostedProfileForm(p) {
+const hostedProfileForm = p => profilePageForm(p, gw => ensureCustomerProfile(gw, p.partyId))
+// The page's form for the customer profile that profileOf(gw) answers, once the gateway and the return address are right.
+function profilePageForm(p, profileOf, settings = []) {
     const gw = gateway(p.paymentGatewayConfigId)
     if (gw.problem) throw new Error("GATEWAY_NOT_AVAILABLE: " + gw.problem)
-    if (!/^https:\/\//.test(String(p.returnUrl || ""))) throw new Error("RETURN_URL_REQUIRED: The return address is https")
-    const customerProfileId = ensureCustomerProfile(gw, p.partyId)
+    if (!isHttps(p.returnUrl)) throw new Error("RETURN_URL_REQUIRED: The return address is https")
+    const customerProfileId = profileOf(gw)
     const sent = send(gw, "getHostedProfilePageRequest", {
         customerProfileId,
         hostedProfileSettings: {
@@ -1158,7 +1217,7 @@ function hostedProfileForm(p) {
                 {settingName: "hostedProfileReturnUrl", settingValue: String(p.returnUrl)},
                 {settingName: "hostedProfileReturnUrlText", settingValue: "Continue"},
                 {settingName: "hostedProfileCardCodeRequired", settingValue: "true"}
-            ]
+            ].concat(settings)
         }
     })
     const result = sent.data ? resultOf(sent.data) : {}
@@ -1169,38 +1228,127 @@ function hostedProfileForm(p) {
         fields: {token: String(sent.data.token)}
     }
 }
-// sync#CustomerProfile: the party's customer profile read (getCustomerProfileRequest, by its kept reference or the party
-// as merchantCustomerId), each payment profile not kept yet kept as a masked card method. {added}.
+// sync#CustomerProfile: the party's customer profile read, each payment profile not kept yet kept as a masked card method. {added}.
 function syncCustomerProfile(p) {
     const gw = gateway(p.paymentGatewayConfigId)
     if (gw.problem) throw new Error("GATEWAY_NOT_AVAILABLE: " + gw.problem)
-    // Shop P8 (F97): only the party's own profile here (kept on its methods or made by this instance), never one found by
-    // merchantCustomerId, which another system or a reloaded database may share
-    const kept = customerProfileOf(p.partyId, gw.id)
-    if (!kept) return {added: 0}
-    const sent = send(gw, "getCustomerProfileRequest", {customerProfileId: kept})
+    const found = profileCards(gw, p.partyId)
+    if (found.problem) throw new Error("DETAILS_UNAVAILABLE: " + clip(found.problem, 200))
+    return {added: G.keepOwnCards(p.partyId, gw.id, found.cards)}
+}
+// The cards of the party's own customer profiles, as find#EnteredCards answers them, or the problem of reading them.
+function profileCards(gw, partyId) {
+    const {ids, problem, waiting} = customerProfilesOf(gw, partyId)
+    if (problem || waiting) return {problem: problem || "a customer profile may still be made"}
+    const cards = []
+    for (const customerProfileId of ids) {
+        const found = cardsIn(gw, {customerProfileId})
+        if (found.problem) return found
+        cards.push(...found.cards)
+    }
+    return {cards}
+}
+// The cards of the one customer profile that which names, by its customerProfileId or merchantCustomerId: {cards, customerProfileId}
+// or {problem}.
+function cardsIn(gw, which) {
+    const sent = send(gw, "getCustomerProfileRequest", Object.assign({}, which, {unmaskExpirationDate: true}))
     const result = sent.data ? resultOf(sent.data) : {}
-    if (!result.ok) {
-        if (result.code === "E00040") return {added: 0}
-        throw new Error("DETAILS_UNAVAILABLE: " + clip(sent.unknown || sent.refused || result.text || "not read", 200))
+    // E00040: there is no such profile, or not any more
+    if (result.code === "E00040") return {cards: []}
+    if (!result.ok) return {problem: sent.unknown || sent.refused || result.text || "not read"}
+    const {profile} = sent.data
+    const customerProfileId = String(profile?.customerProfileId || which.customerProfileId || "")
+    const cards = [].concat(profile?.paymentProfiles || []).flatMap(({customerPaymentProfileId, payment, billTo}) => {
+        const card = payment?.creditCard
+        if (!customerPaymentProfileId || !card) return []
+        return {
+            gatewayCimId: String(customerPaymentProfileId),
+            gatewayCustomerId: customerProfileId,
+            lastFour: G.last4Of(card.cardNumber),
+            expireDate: expiryOf(card.expirationDate),
+            creditCardTypeEnumId: cardTypes[card.cardType] || null,
+            firstNameOnAccount: billTo?.firstName || null,
+            lastNameOnAccount: billTo?.lastName || null,
+            companyNameOnAccount: billTo?.company || null
+        }
+    })
+    return {cards, customerProfileId}
+}
+// The API's 2030-12 as MM/yyyy; null for a masked one.
+function expiryOf(expirationDate) {
+    const [, year, month] = /^(\d{4})-(\d{2})$/.exec(String(expirationDate || "")) || []
+    return year ? month + "/" + year : null
+}
+
+// ---- A new card staff add (CardEntries.js) ----
+
+// An entry has a customer profile of its own, with the entry's label as its merchantCustomerId, so it is found by the label when its id
+// was not answered or not kept.
+const recordOf = p => (p.gatewayCustomerId ? {customerProfileId: p.gatewayCustomerId} : {merchantCustomerId: p.entryLabel})
+function entryProfile(gw, p) {
+    if (p.gatewayCustomerId) return p.gatewayCustomerId
+    if (!p.entryLabel) throw new Error("LABEL_REQUIRED: A card entry has a customer profile of its own")
+    const sent = sendProfile(gw, p.partyId, p.entryLabel)
+    const result = sent.data ? resultOf(sent.data) : {}
+    if (result.ok) return String(sent.data.customerProfileId)
+    // made by an earlier try
+    const there = result.code === "E00039" ? cardsIn(gw, recordOf(p)) : {}
+    if (there.customerProfileId) return there.customerProfileId
+    throw new Error(
+        "PROFILE_NOT_STORED: " + clip(sent.unknown || sent.refused || there.problem || result.text || "No customer profile", 200)
+    )
+}
+// prepare#CardEntry: the hosted profile page (above) of the entry's own profile, for cards alone. Its check of a card is the gateway's own validation mode
+// when that is one the page has, else testMode.
+function prepareCard(p) {
+    const gw = gateway(p.paymentGatewayConfigId)
+    const page = {kind: "page", minutes: PROFILE_PAGE_MINUTES}
+    if (gw.problem) return {reasonCode: "NOT_SET_UP", reasonText: gw.problem}
+    if (!isHttps(p.checkOnly ? p.siteUrl : p.returnUrl))
+        return {reasonCode: "NOT_HTTPS", reasonText: "Authorize.Net sends the user back to an https address only"}
+    if (p.checkOnly) return page
+    const setting = (settingName, settingValue) => ({settingName, settingValue})
+    let form
+    let gatewayCustomerId
+    try {
+        form = profilePageForm(p, () => (gatewayCustomerId = entryProfile(gw, p)), [
+            setting("hostedProfileValidationMode", gw.options.validationMode === "liveMode" ? "liveMode" : "testMode"),
+            setting("hostedProfilePaymentOptions", "showCreditCard")
+        ])
+    } catch (error) {
+        return {reasonCode: "UNAVAILABLE", reasonText: clip(error.message, 200)}
     }
-    const profile = sent.data.profile || {}
-    const customerProfileId = String(profile.customerProfileId || kept || "")
-    let added = 0
-    for (const paymentProfile of [].concat(profile.paymentProfiles || [])) {
-        const paymentProfileId = String(paymentProfile.customerPaymentProfileId || "")
-        if (!paymentProfileId || one(PM, {paymentGatewayConfigId: gw.id, gatewayCimId: paymentProfileId})) continue
-        const card = paymentProfile.payment?.creditCard
-        if (!card) continue
-        G.createCardMethod(
-            p.partyId,
-            {paymentGatewayConfigId: gw.id, gatewayCimId: paymentProfileId, gatewayCustomerId: customerProfileId},
-            G.last4Of(card.cardNumber),
-            cardTypes[card.cardType]
-        )
-        added++
-    }
-    return {added}
+    return Object.assign(page, {
+        gatewayCustomerId,
+        pageUrl: form.formUrl,
+        pageFields: form.fields,
+        hosts: [form.formUrl.replace(/^(https:\/\/[^/]+).*$/, "$1")]
+    })
+}
+// find#EnteredCards: the cards of the entry's profile, or without a label those of the customer's own.
+function findCards(p) {
+    const gw = gateway(p.paymentGatewayConfigId)
+    if (p.withinSeconds != null) gw.until = Date.now() + p.withinSeconds * 1000
+    const found = gw.problem ? {problem: gw.problem} : p.entryLabel ? cardsIn(gw, recordOf(p)) : profileCards(gw, p.partyId)
+    if (!found.problem) return {known: true, cards: found.cards}
+    ec.logger.warn("Authorize.Net customer profile of party " + p.partyId + " not read: " + clip(found.problem, 200))
+    return {cards: []}
+}
+// remove#EnteredCards: the entry's profile deleted, with every card in it.
+function removeCards(p) {
+    const gw = gateway(p.paymentGatewayConfigId)
+    const found = gw.problem
+        ? {problem: gw.problem}
+        : p.gatewayCustomerId
+          ? {customerProfileId: p.gatewayCustomerId}
+          : cardsIn(gw, recordOf(p))
+    if (!found.problem && !found.customerProfileId) return {removed: true}
+    const sent = found.problem ? {} : send(gw, "deleteCustomerProfileRequest", {customerProfileId: found.customerProfileId})
+    const result = sent.data ? resultOf(sent.data) : {}
+    if (result.ok || result.code === "E00040") return {removed: true}
+    const why = found.problem || sent.unknown || sent.refused || result.text || "not deleted"
+    ec.logger.warn("Authorize.Net customer profile of card entry " + p.entryLabel + " not deleted: " + clip(why, 200))
+    return {removed: false}
 }
 
 // ---- Browser tokenization ----
@@ -1224,13 +1372,13 @@ function browserConfig(p) {
 // submit#BrowserPaymentToken: authorize the payment with the browser's single-use opaque data (GatewayLib's
 // submitBrowserToken: the lock and recheck, begin# before a profile, the payer's consent to keep the card).
 function submitToken(p) {
-    if (!p.dataDescriptor || !p.dataValue) throw new Error("TOKEN_REQUIRED: No card details were tokenized")
+    if (!p.paymentToken?.dataDescriptor || !p.paymentToken.dataValue) throw new Error("TOKEN_REQUIRED: No card details were tokenized")
     return G.submitBrowserToken({
         paymentId: p.paymentId,
         gatewayOf: gateway,
         operationPrefix: "anet",
         operationId: p.operationId,
-        paymentToken: {dataDescriptor: p.dataDescriptor, dataValue: p.dataValue},
+        paymentToken: p.paymentToken,
         savePaymentMethod: p.savePaymentMethod,
         storeProfile: (paymentToken, payment, gw) =>
             storeProfile({partyId: payment.fromPartyId, paymentGatewayConfigId: gw.id, paymentToken}),
@@ -1247,6 +1395,9 @@ const operations = {
     hostedProfile,
     hostedProfileForm,
     syncCustomerProfile,
+    prepareCard,
+    findCards,
+    removeCards,
     checkHostedDuplicates,
     capture,
     release,

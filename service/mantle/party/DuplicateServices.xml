@@ -1057,6 +1057,8 @@ along with this software (see the LICENSE.md file). If not, see
                 // PaymentMethod
                 methodCount = moveAll("mantle.account.method.PaymentMethod", "ownerPartyId", "ownerPartyId")
                 if (methodCount) ec.message.addMessage(`Moved ${methodCount} Payment Methods from Party ${fromPartyId} to ${toPartyId}`)
+                // a card still being added becomes the kept party's
+                moveAll("mantle.account.method.PaymentCardEntry", "partyId", "partyId")
 
                 // OrderPart
                 orderCount = moveAll("mantle.order.OrderPart", "vendorPartyId", "vendorPartyId")

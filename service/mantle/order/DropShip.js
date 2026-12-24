@@ -16,14 +16,16 @@
 // Unreceived Inventory) and completes a purchase order delivered in full; a retry changes nothing. "Drop-ship from supplier"
 // (route#OrderItemToDropShip) moves a customer line to a supplier's drop-ship facility, reserves it there and, on an
 // approved order, makes the purchase order at once. An organization with no drop-ship facility sees no change.
+// What follows an approval runs as the system: whoever approves a sales order sells, and need not find a purchase order.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
 const policy = ec.resource.script("component://mr-mantle/service/mantle/order/PurchasePolicy.js")
 const orders = () => ec.resource.script("component://mr-mantle/service/mantle/order/PurchaseOrders.js")
 const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/order/PurchaseApprovals.js")
 const documents = () => ec.resource.script("component://mr-mantle/service/mantle/order/PurchaseOrderDocuments.js")
+const orderParts = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderParts.js")
 const orderScope = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderScope.js")
-const {find, one, rows, call, denied, access} = lib
+const {find, one, rows, call, uncheckedCall, denied, access} = lib
 
 const ORDER = "mantle.order.OrderHeader",
     PART = "mantle.order.OrderPart",
@@ -121,6 +123,7 @@ function supplierPrice(supplierPartyId, organizationPartyId, item, currencyUomId
 // internal owner (INTERNAL_OWNER), a supplier the buying policy stops (its reason code, as SUPPLIER_BLOCKED); a line with
 // no current price from the supplier is named in unpricedItems and its order stays Open for the buyer to price and place. No
 // permission check: it runs after the sales order's approval commits (DropShip.secas.xml) or in route#OrderItemToDropShip.
+// Entered by the caller, or, when the system makes it, by who approved the sales order (enteredByPartyId).
 function create(p) {
     const salesOrderId = text(p.salesOrderId)
     const result = {purchaseOrderIds: [], createdOrderIds: [], skippedItems: [], unpricedItems: []}
@@ -128,8 +131,9 @@ function create(p) {
     const header = salesOrderId ? find(ORDER, {orderId: salesOrderId}).forUpdate(true).one() : null
     if (!header) return result
     const groups = plan(header, result)
+    const enteredByPartyId = ec.user.userId ? ec.user.userAccount?.partyId || null : text(p.enteredByPartyId)
     for (const group of groups) {
-        const made = makeOrder(header, group, result)
+        const made = makeOrder(header, group, result, enteredByPartyId)
         result.createdOrderIds.push(made.orderId)
         result.purchaseOrderIds.push(made.orderId)
     }
@@ -216,7 +220,7 @@ function plan(header, result) {
 }
 // The purchase order of one sales part's lines at one drop-ship facility, placed, then approved (gate off) or sent to its
 // approvers (gate on); left Open for the buyer when a line has no supplier price.
-function makeOrder(header, group, result) {
+function makeOrder(header, group, result, enteredByPartyId) {
     const {part, facility, items} = group
     const supplierPartyId = facility.ownerPartyId,
         organizationPartyId = part.vendorPartyId
@@ -224,6 +228,7 @@ function makeOrder(header, group, result) {
         parentOrderId: header.orderId,
         orderName: "Drop-ship for order " + header.orderId,
         entryDate: now(),
+        enteredByPartyId,
         statusId: "OrderOpen",
         currencyUomId: header.currencyUomId,
         orderRevision: 1,
@@ -330,7 +335,13 @@ function makeOrder(header, group, result) {
 // nothing here can undo the approval): a drop-ship purchase order goes to its supplier (send); a sales order with lines
 // reserved at a drop-ship facility gets its purchase orders (create) in a transaction of their own, a failure logged with
 // the order and the lines it leaves for the buyer. An organization with no drop-ship facility costs one count of them.
+// As the system: the purchase is the organization's own follow-up of the approval, whatever records the approver finds. The
+// order names the approver as who entered it, for the rules on approving one's own purchase.
 function approved(p) {
+    const enteredByPartyId = ec.user.userAccount?.partyId || null
+    return ec.artifactExecution.runAsSystem(() => followApproval(p, enteredByPartyId))
+}
+function followApproval(p, enteredByPartyId) {
     const orderId = text(p.orderId)
     const order = orderId ? one(ORDER, {orderId}) : null
     if (!order || order.statusId !== "OrderApproved") return {}
@@ -345,7 +356,7 @@ function approved(p) {
             ec.service
                 .sync()
                 .name("mantle.order.OrderServices.create#DropShipPurchaseOrder")
-                .parameters({salesOrderId: orderId})
+                .parameters({salesOrderId: orderId, enteredByPartyId})
                 .disableAuthz()
                 .requireNewTransaction(true)
                 .call() || {}
@@ -378,7 +389,7 @@ function approved(p) {
 // An approved drop-ship purchase order to its supplier, run once the approval commits: the drop-ship facility's remote's
 // send service (send#DropShipPurchaseOrderPart) when the facility names one, else by email to the supplier's order address
 // (send#PurchaseOrder's path). A send that fails is logged and the order stays approved for the buyer to send; no
-// permission check (the approver's or the sales approver's commit runs it).
+// permission check (the commit of the approval runs it, as the system).
 function send(p) {
     const orderId = text(p.orderId)
     const order = orderId ? one(ORDER, {orderId}) : null
@@ -644,7 +655,10 @@ function salesShipments(po, moved, lines, p) {
 // organization's error journal.
 function postDeliveryCost(po, shipmentId, confirmed, lines, shipDate) {
     const organizationPartyId = po.organizationPartyId
-    const preference = call("mantle.ledger.LedgerServices.find#PartyAcctgPreference", {organizationPartyId}).partyAcctgPreference
+    // the buyer's own books, which may be a parent organization's the user has no part in
+    const preference = ec.resource
+        .script("component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js")
+        .postingPreference(organizationPartyId)
     if (!preference) return null
     const currencyUomId = po.order.currencyUomId
     const amounts = lines
@@ -655,7 +669,7 @@ function postDeliveryCost(po, shipmentId, confirmed, lines, shipDate) {
         .filter(row => !row.amount.isZero())
     if (!amounts.length) return null
     const account = glAccountTypeEnumId =>
-        call("mantle.ledger.LedgerServices.get#DefaultGlAccountByType", {
+        uncheckedCall("mantle.ledger.LedgerServices.get#DefaultGlAccountByType", {
             glAccountTypeEnumId,
             acctgTransTypeEnumId: "AttDropShipDelivery",
             organizationPartyId,
@@ -827,31 +841,16 @@ function route(p) {
                     row.customerPartyId === part.customerPartyId &&
                     row.statusId === part.statusId
             )
-            targetSeqId = sibling ? sibling.orderPartSeqId : newPart(header, part, facility)
+            targetSeqId = sibling ? sibling.orderPartSeqId : orderParts().newPart(part, {facilityId: facility.facilityId})
             // the part's one promised payment, which update#OrderPartTotal lowers to what stays on the part (F-P7-4)
             const promised = partPayments(orderId, part.orderPartSeqId)
-            // the line with its child items (its discounts, tax and other adjustments), so each part totals its own lines
-            const moving = [item.orderItemSeqId]
-            for (let i = 0; i < moving.length; i++)
-                for (const child of rows(ITEM, {orderId, parentItemSeqId: moving[i]})) moving.push(child.orderItemSeqId)
-            for (const orderItemSeqId of moving) call("update#" + ITEM, {orderId, orderItemSeqId, orderPartSeqId: targetSeqId})
+            orderParts().moveLines(orderId, [item.orderItemSeqId], targetSeqId)
             call("mantle.order.OrderServices.update#OrderPartTotal", {orderId, orderPartSeqId: part.orderPartSeqId})
             call("mantle.order.OrderServices.update#OrderPartTotal", {orderId, orderPartSeqId: targetSeqId})
             // ...so the moved line's part gets a payment of its own by the same method for its total, and the order still
             // collects in full; an authorized payment (it cannot be split) stays on the original part for the order to settle
-            if (promised.length === 1 && !partPayments(orderId, targetSeqId).length) {
-                const from = promised[0]
-                call("mantle.order.OrderServices.add#OrderPartPayment", {
-                    orderId,
-                    orderPartSeqId: targetSeqId,
-                    paymentTypeEnumId: from.paymentTypeEnumId || "PtInvoicePayment",
-                    paymentInstrumentEnumId: from.paymentInstrumentEnumId,
-                    paymentMethodId: from.paymentMethodId,
-                    paymentGatewayConfigId: from.paymentGatewayConfigId,
-                    finAccountId: from.finAccountId,
-                    statusId: from.statusId
-                })
-            }
+            if (promised.length === 1 && !partPayments(orderId, targetSeqId).length)
+                orderParts().payLike(promised[0], targetSeqId)
         }
     }
     // the reservation made again at the drop-ship facility (its stock, else Mantle's shell asset)
@@ -876,29 +875,6 @@ function route(p) {
 const partPayments = (orderId, orderPartSeqId) =>
     ec.resource.script("component://mr-mantle/service/mantle/order/OrderGroups.js").payments(orderId, orderPartSeqId)
         .filter(row => row.orderPartSeqId === orderPartSeqId && ["PmntProposed", "PmntPromised"].includes(row.statusId))
-// A new part of the sales order at the drop-ship facility, with the part's customer, ship-to, shipping and status.
-function newPart(header, part, facility) {
-    const existing = rows(PART, {orderId: header.orderId}).map(row => Number(row.orderPartSeqId) || 0)
-    const orderPartSeqId = String(Math.max(0, ...existing) + 1).padStart(2, "0")
-    const values = Object.assign(lib.map(part), {
-        orderPartSeqId,
-        facilityId: facility.facilityId,
-        partTotal: 0,
-        lastUpdatedStamp: null
-    })
-    call("create#" + PART, values)
-    for (const party of rows("mantle.order.OrderPartParty", {orderId: header.orderId, orderPartSeqId: part.orderPartSeqId}))
-        call("create#mantle.order.OrderPartParty", Object.assign(lib.map(party), {orderPartSeqId, lastUpdatedStamp: null}))
-    for (const contact of rows("mantle.order.OrderPartContactMech", {
-        orderId: header.orderId,
-        orderPartSeqId: part.orderPartSeqId
-    }))
-        call(
-            "create#mantle.order.OrderPartContactMech",
-            Object.assign(lib.map(contact), {orderPartSeqId, lastUpdatedStamp: null})
-        )
-    return orderPartSeqId
-}
 
 // ===== reads =====
 // A postal address as one line.
@@ -1168,6 +1144,7 @@ const operations = {create, approved, send, finalize, route, orderView, storeFac
 ;({
     shipToOf,
     deliveredQuantity,
+    linkedLines,
     execute: (op, parameters) => {
         if (!operations[op]) throw new Error("Unknown drop-ship operation " + op)
         return operations[op](parameters)

@@ -150,7 +150,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="roleTypeId" type="id" not-null="true" create-only="true" audit-identity="true"/>
         <field name="fromDate" type="date-time" not-null="true" audit-identity="true" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
-        <relationship type="one" related="mantle.sales.opportunity.SalesOpportunity">
+        <relationship type="one" related="mantle.sales.opportunity.SalesOpportunity" filter-through="all">
             <key-map field-name="salesOpportunityId"/></relationship>
         <relationship type="one" related="mantle.party.Party"/>
         <relationship type="one" related="mantle.party.RoleType"/>
@@ -192,7 +192,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="folded" type="text-indicator"/>
         <field name="fromDate" type="date-time"/>
         <field name="thruDate" type="date-time" enable-audit-log="update"/>
-        <relationship type="one" related="mantle.sales.opportunity.SalesPipeline"/>
+        <relationship type="one" related="mantle.sales.opportunity.SalesPipeline" filter-through="all"/>
     </entity>
 
     <!-- impl-sales P2 (design-sales §9 LeadSources): a lead source is a moqui.basic.DataSource of a LEAD_SOURCE type, shared by
@@ -214,7 +214,7 @@ along with this software (see the LICENSE.md file). If not, see
     <entity entity-name="SalesOpportunityWorkEffort" package="mantle.sales.opportunity">
         <field name="salesOpportunityId" type="id" is-pk="true"/>
         <field name="workEffortId" type="id" is-pk="true"/>
-        <relationship type="one" related="mantle.sales.opportunity.SalesOpportunity"/>
+        <relationship type="one" related="mantle.sales.opportunity.SalesOpportunity" filter-through="all"/>
         <relationship type="one" related="mantle.work.effort.WorkEffort"/>
     </entity>
 
@@ -222,7 +222,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Associate orders (including proposed/quote orders) with an opportunity</description>
         <field name="salesOpportunityId" type="id" is-pk="true"/>
         <field name="orderId" type="id" is-pk="true"/>
-        <relationship type="one" related="mantle.sales.opportunity.SalesOpportunity"/>
+        <relationship type="one" related="mantle.sales.opportunity.SalesOpportunity" filter-through="all"/>
         <relationship type="one" related="mantle.order.OrderHeader"/>
     </entity>
 
@@ -233,7 +233,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="positionEnumId" type="id"/>
         <field name="strengths" type="text-long"/>
         <field name="weaknesses" type="text-long"/>
-        <relationship type="one" related="mantle.sales.opportunity.SalesOpportunity"/>
+        <relationship type="one" related="mantle.sales.opportunity.SalesOpportunity" filter-through="all"/>
         <relationship type="one" title="Position" related="moqui.basic.Enumeration">
             <key-map field-name="positionEnumId" related="enumId"/></relationship>
     </entity>
@@ -242,7 +242,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="salesOpportunityId" type="id" is-pk="true"/>
         <field name="trackingCodeId" type="id" is-pk="true"/>
         <field name="receivedDate" type="date-time"/>
-        <relationship type="one" related="mantle.sales.opportunity.SalesOpportunity"/>
+        <relationship type="one" related="mantle.sales.opportunity.SalesOpportunity" filter-through="all"/>
         <relationship type="one" related="mantle.marketing.tracking.TrackingCode"/>
     </entity>
 
@@ -404,7 +404,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="salesPolicyId" type="id" is-pk="true"/>
         <field name="currencyUomId" type="id" is-pk="true"/>
         <field name="thresholdAmount" type="currency-amount" enable-audit-log="true"/>
-        <relationship type="one" related="mantle.sales.policy.SalesPolicy" short-alias="policy"/>
+        <relationship type="one" related="mantle.sales.policy.SalesPolicy" filter-through="all" short-alias="policy"/>
         <relationship type="one" title="Currency" related="moqui.basic.Uom" short-alias="currencyUom">
             <key-map field-name="currencyUomId" related="uomId"/></relationship>
     </entity>
@@ -430,7 +430,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="floorMarginPercent" type="number-decimal" enable-audit-log="true"><description>SarPriceFloor: the margin over
             the product's cost the price may not go under (0 when empty); a line whose cost is not known needs approval</description>
         </field>
-        <relationship type="one" related="mantle.approval.ApprovalPolicy" short-alias="policy"/>
+        <relationship type="one" related="mantle.approval.ApprovalPolicy" filter-through="all" short-alias="policy"/>
         <relationship type="one-nofk" title="SalesApprovalRule" related="moqui.basic.Enumeration" short-alias="ruleType">
             <key-map field-name="ruleTypeEnumId" related="enumId"/></relationship>
         <seed-data>
@@ -500,6 +500,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="orderContentId" type="id"/>
         <field name="contentLocation" type="text-medium"><description>The stored PDF's location (read through ec.resource, never
             its storage entities)</description></field>
+        <field name="grandTotal" type="currency-amount"><description>The quote's total as issued: one that is declined or withdrawn has
+            its lines cancelled</description></field>
         <field name="contentUseId" type="id"><description>The protected use of the PDF's exact bytes as issued, which every send
             reads (#53); empty on an issue made before it was kept.</description></field>
         <field name="contentHash" type="text-medium"><description>SHA-256 of the issued PDF, lowercase hex.</description></field>

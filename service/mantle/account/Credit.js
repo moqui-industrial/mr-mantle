@@ -15,7 +15,8 @@ const orderFacts = () => ec.resource.script("component://mr-mantle/service/mantl
 const I = lib.invoiceEntity
 const aging = () => ec.resource.script("component://mr-mantle/service/mantle/ledger/Aging.js")
 const HOLD = "mantle.order.OrderHoldReason"
-const OPEN_INVOICE_STATUSES = ec.resource.script("component://mr-mantle/service/mantle/ledger/InvoiceBalances.js").openStatuses
+const balances = ec.resource.script("component://mr-mantle/service/mantle/ledger/InvoiceBalances.js")
+const OPEN_INVOICE_STATUSES = balances.openStatuses
 const OPEN_ORDER_STATUSES = ["OrderPlaced", "OrderProcessing", "OrderApproved", "OrderHold", "OrderSent"]
 const cf = () => ec.entity.conditionFactory
 const today = organizationPartyId => lib.entityLib.todayOf(organizationPartyId)
@@ -52,7 +53,11 @@ function exposure(organizationPartyId, customerPartyId, currencyUomId, overdue =
         "mantle.account.invoice.CollectionOverdueSummary",
         {organizationPartyId, direction: "receivable", toPartyId: customerPartyId, currencyUomId},
         "overdueTotal",
-        query => query.condition("statusId", "in", OPEN_INVOICE_STATUSES).condition("unpaidTotal", "greater", toDecimal(0))
+        query =>
+            query
+                .condition(balances.creditCondition(false))
+                .condition("statusId", "in", OPEN_INVOICE_STATUSES)
+                .condition("unpaidTotal", "greater", toDecimal(0))
     )
     const parts = {vendorPartyId: organizationPartyId, customerPartyId, currencyUomId}
     const openParts = query => query.condition("partStatusId", "in", OPEN_ORDER_STATUSES)

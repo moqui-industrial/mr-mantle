@@ -19,21 +19,41 @@ function atOnce(calls) {
         return ""
     }, {calls}, {timeout: 30, transaction: false})
 }
-// The first [service, parameters] holds its transaction open while the second starts and waits for it; their errors.
+// The first [service, parameters] holds its transaction open while the second starts and waits for it; their errors. One with
+// a third element runs as the system, as an applied change of an approved order does.
 function during(first, second) {
     return parallel(2, (threadNum, args) => {
         login("john.doe")
         try {
             ec.transaction.runRequireNew(30, "Not done", () => {
+                const [service, parameters, asSystem] = args.calls[threadNum]
+                if (asSystem) logout()
                 ec.artifactExecution.disableAuthz()
                 if (threadNum) sleep(200)
-                call(...args.calls[threadNum])
+                call(service, parameters)
                 if (!threadNum) sleep(500)
                 return 1
             })
         } catch (e) { ec.message.clearErrors(); return String(e.message) }
         return ""
     }, {calls: [first, second]}, {timeout: 30, transaction: false})
+}
+// The calls started one after the other while the order's row of the entity is locked, so that the first of them gets it first
+function queued(entity, {orderId}, calls) {
+    return parallel(calls.length + 1, (threadNum, args) => {
+        login("john.doe")
+        try {
+            ec.transaction.runRequireNew(30, "Not done", () => {
+                ec.artifactExecution.disableAuthz()
+                sleep(threadNum * 250)
+                if (threadNum) return call(...args.calls[threadNum - 1])
+                ec.entity.find(args.entity).condition("orderId", args.orderId).forUpdate(true).list()
+                sleep(900)
+                return 1
+            })
+        } catch (e) { ec.message.clearErrors(); return String(e.message) }
+        return ""
+    }, {calls, entity, orderId}, {timeout: 30, transaction: false})
 }
 // an approved order with `lines` lines of two at 5.00, their stock received in `lots` lots, and a charge of 4.00
 function sold({lines = 1, lots = 1} = {}) {
@@ -75,6 +95,55 @@ feature("a line and its order's charge are billed once by a shipment and an invo
     then({errors, key}) {
         errors.every(error => !error)
         total(key) == 14
+    }
+})
+// the invoice comes first, and waits for an edit that has the order's header
+feature("an order is invoiced from its page while its shipment is packed: the pack waits, and it is billed once", {
+    when() {
+        const key = sold()
+        const errors = queued("mantle.order.OrderHeader", key, [[invoicing + "create#InvoiceFromSource", key], pack(picked([key]))])
+        return {errors, total: total(key)}
+    },
+    then({errors, total}) {
+        errors == ["", "", ""]
+        total == 14
+    }
+})
+feature("a part shipped at once while an invoice of it waits for the same part: the shipping waits, and it is billed once", {
+    when() {
+        const key = sold()
+        return {errors: queued("mantle.order.OrderPart", key, [whole(key), [shipping + "ship#OrderPart", key]]), total: total(key)}
+    },
+    then({errors, total}) {
+        errors == ["", "", ""]
+        total == 14
+    }
+})
+// Warehouse's Complete pack has the shipment locked, for its own checks, before it packs it
+feature("a person invoices an order whole while Warehouse has its shipment and packs it: the invoice waits", {
+    when() {
+        const key = sold()
+        const errors = parallel(2, (threadNum, args) => {
+            login("john.doe")
+            try {
+                ec.transaction.runRequireNew(30, "Not done", () => {
+                    ec.artifactExecution.disableAuthz()
+                    if (threadNum) {
+                        sleep(300)
+                        return call(...args.whole)
+                    }
+                    ec.entity.find("mantle.shipment.Shipment").condition("shipmentId", args.pack[1].shipmentId).forUpdate(true).one()
+                    sleep(800)
+                    return call(...args.pack)
+                })
+            } catch (e) { ec.message.clearErrors(); return String(e.message) }
+            return ""
+        }, {pack: pack(picked([key])), whole: whole(key)}, {timeout: 30, transaction: false})
+        return {errors, total: total(key)}
+    },
+    then({errors, total}) {
+        errors == ["", ""]
+        total == 14
     }
 })
 feature("a shipment of many orders and an invoice of one of them bill each order once", {
@@ -201,7 +270,7 @@ feature("a person bills a shipment, sold or bought, while a finance operation ha
 feature("a line cut while an invoice waits for it is billed for what is left of it", {
     when() {
         const [invoiced, applied] = [sold(), sold()]
-        const cut = ({orderId}) => [order + "cancel#OrderItem", {orderId, orderItemSeqId: "01", cancelQuantity: 1}]
+        const cut = ({orderId}) => [order + "cancel#OrderItem", {orderId, orderItemSeqId: "01", cancelQuantity: 1}, true]
         const {invoiceId} = call(invoicing + "create#Invoice", {fromPartyId: seller, toPartyId: customer, invoiceTypeEnumId: "InvoiceSales", currencyUomId: "USD"})
         const {invoiceItemSeqId} = call(invoicing + "create#InvoiceItem", {invoiceId, itemTypeEnumId: "ItemProduct", productId, quantity: 2, amount: 5})
         return {

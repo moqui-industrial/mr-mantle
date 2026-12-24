@@ -117,7 +117,7 @@ spec({
                 [ids.other, orgB]
             ])
                 make(S + "ProductStore", {productStoreId: storeId, storeName: "Publication " + storeId, organizationPartyId: org})
-            make("mantle.public.PublicSite", {siteId: ids.site, name: "Publication site", statusId: "PsiPublished", generation: 0})
+            make("mantle.public.PublicSite", {siteId: ids.site, ownerPartyId: orgA, name: "Publication site", statusId: "PsiPublished", generation: 0})
             make("mantle.public.PublicSiteApp", {
                 siteId: ids.site,
                 appMountId: "shop",

@@ -176,7 +176,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="shipmentId" required="true"/>
             <parameter name="productId" required="true"/>
             <auto-parameters entity-name="mantle.shipment.ShipmentItem" include="nonpk"/>
-            <auto-parameters entity-name="mantle.shipment.ShipmentItemSource" include="nonpk"/>
+            <auto-parameters entity-name="mantle.shipment.ShipmentItemSource" include="nonpk">
+                <!-- a return's items go on a shipment by add#ReturnToShipment, which checks the return -->
+                <exclude field-name="returnId"/><exclude field-name="returnItemSeqId"/></auto-parameters>
             <!-- Java's default="SisPending" is a Groovy expression naming an unset field, so it is null: the
                 ShipmentItemSource gets no status unless one is passed, as on Java. -->
             <parameter name="statusId"/>
@@ -189,6 +191,9 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonItems(shipmentId)</script>
             <entity-find-one entity-name="mantle.shipment.ShipmentItem" value-field="shipmentItem">
                 <field-map field-name="shipmentId"/><field-map field-name="productId"/></entity-find-one>
+            <!-- a product put on a shipment by a person is one they find; what is on it is then read as its own -->
+            <if condition="shipmentItem == null &amp;&amp; ec.resource.script('component://mr-mantle/service/mantle/product/ProductReads.js').named(productId) == null">
+                <return error="true" message="Product ${productId} not found"/></if>
             <if condition="shipmentItem != null"><then>
                 <set field="shipmentItem.quantity" from="toDecimal(shipmentItem.quantity ?? 0).add(quantity)"/>
                 <entity-update value-field="shipmentItem"/>
@@ -207,7 +212,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="shipmentId" required="true"/>
             <parameter name="productId" required="true"/>
             <auto-parameters entity-name="mantle.shipment.ShipmentItem" include="nonpk"/>
-            <auto-parameters entity-name="mantle.shipment.ShipmentItemSource"/>
+            <auto-parameters entity-name="mantle.shipment.ShipmentItemSource">
+                <!-- as create#ShipmentItem: a return's items go on a shipment by add#ReturnToShipment -->
+                <exclude field-name="returnId"/><exclude field-name="returnItemSeqId"/></auto-parameters>
             <parameter name="quantity" type="BigDecimal" required="true"/>
         </in-parameters>
         <out-parameters><parameter name="shipmentItemSourceId"/></out-parameters>
@@ -224,7 +231,7 @@ along with this software (see the LICENSE.md file). If not, see
             </entity-find>
             <if condition="(issuanceSummaryList?.length > 0) &amp;&amp; toDecimal(issuanceSummaryList[0].quantity ?? 0).compare(quantity) &gt; 0">
                 <return error="true" message="Quantity cannot be reduced below packed/issued quantity ${issuanceSummaryList[0].quantity}"/></if>
-            <entity-find entity-name="mantle.product.receipt.AssetReceiptSummary" list="receiptSummaryList">
+            <entity-find entity-name="mantle.product.receipt.AssetReceiptSummary" list="receiptSummaryList" disable-authz="true">
                 <econdition field-name="shipmentId"/>
                 <econdition field-name="productId"/>
                 <select-field field-name="quantityAccepted,quantityRejected"/>
@@ -276,8 +283,8 @@ along with this software (see the LICENSE.md file). If not, see
                     <set field="increaseRemaining" from="quantityChange"/>
 
                     <iterate list="orderSisList" entry="sis">
-                        <!-- get quantity for all ShipmentItemSource records for the order item -->
-                        <entity-find entity-name="mantle.shipment.ShipmentItemSource" list="itemSisList">
+                        <!-- get quantity for all ShipmentItemSource records for the order item, whoever shipped them -->
+                        <entity-find entity-name="mantle.shipment.ShipmentItemSource" list="itemSisList" disable-authz="true">
                             <econdition field-name="orderId" from="sis.orderId"/>
                             <econdition field-name="orderItemSeqId" from="sis.orderItemSeqId"/>
                             <select-field field-name="quantity"/>
@@ -286,7 +293,7 @@ along with this software (see the LICENSE.md file). If not, see
                         <iterate list="itemSisList" entry="itemSis"><set field="itemShipmentQuantity"
                                 from="itemShipmentQuantity.add(itemSis.quantity ?? 0)"/></iterate>
 
-                        <entity-find-one entity-name="mantle.order.OrderItem" value-field="orderItem">
+                        <entity-find-one entity-name="mantle.order.OrderItem" value-field="orderItem" disable-authz="true">
                             <field-map field-name="orderId" from="sis.orderId"/>
                             <field-map field-name="orderItemSeqId" from="sis.orderItemSeqId"/>
                         </entity-find-one>
@@ -354,7 +361,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- if product is a PtPickAssembly update produce qty for itself and consume quantities for its components on Assembly Task -->
             <if condition="shipment.assemblyWorkEffortId">
-                <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true"/>
+                <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true" disable-authz="true"/>
                 <if condition="product.productTypeEnumId == 'PtPickAssembly'">
                     <service-call name="mantle.work.ManufacturingServices.set#ProducedProductQuantity"
                             in-map="{workEffortId:shipment.assemblyWorkEffortId, productId:productId, estimatedQuantity:quantity}"/>
@@ -370,7 +377,8 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <entity-find-one entity-name="mantle.shipment.ShipmentItem" value-field="shipmentItem"/>
             <if condition="shipmentItem"><then>
-                <entity-find-one entity-name="mantle.shipment.ShipmentItemDetail" value-field="shipmentItemDetail">
+                <!-- what counts is all of it, whoever may see it: the caller has the shipment item -->
+                <entity-find-one entity-name="mantle.shipment.ShipmentItemDetail" value-field="shipmentItemDetail" disable-authz="true">
                     <field-map field-name="shipmentId"/><field-map field-name="productId"/>
                 </entity-find-one>
                 <set field="quantityRemaining" from="toDecimal(shipmentItem.quantity ?? 0).subtract(shipmentItemDetail?.quantityAcceptedTotal ?? 0).subtract(shipmentItemDetail?.quantityRejectedTotal ?? 0)"/>
@@ -581,6 +589,10 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <!-- a person's call: SHIPMENT_PACK, SHIPMENT_SHIP and an order of the user's organizations (OrderNotes.js) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonShipPart(orderId, orderPartSeqId)</script>
+            <!-- the order's shipments and parts locked before its lines, as an invoice of it locks them (Payables.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderChanges.js').lockShipmentsOf(orderId)</script>
+            <entity-find-one entity-name="mantle.order.OrderPart" value-field="orderPart"/>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentSources.js').requireOutgoing(orderPart)</script>
             <!-- create#OrderPartShipment has transaction=cache so make it not init the tx cache with transaction=use-or-begin -->
             <service-call name="mantle.shipment.ShipmentServices.create#OrderPartShipment" out-map="context"
                     in-map="{orderId:orderId, orderPartSeqId:orderPartSeqId, entryDate:shipDate, tryAutoPackage:tryAutoPackage}"/>
@@ -665,7 +677,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="!orderItem.productId || !productItemTypes.includes(orderItem.itemTypeEnumId)"><continue/></if>
 
                 <!-- see if Product is a physical item -->
-                <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true">
+                <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true" disable-authz="true">
                     <field-map field-name="productId" from="orderItem.productId"/></entity-find-one>
                 <if condition="!(['PtAsset', 'PtDigitalAsset', 'PtAssetUse', 'PtPickAssembly'].includes(product.productTypeEnumId))"><continue/></if>
 
@@ -677,7 +689,8 @@ along with this software (see the LICENSE.md file). If not, see
                         (orderItem.selectedAmount == null || toDecimal(orderItem.selectedAmount).isZero())
                             ? 1 : orderItem.selectedAmount)
                         .multiply(stockUnit.stockFactor)"/>
-                <entity-find entity-name="mantle.shipment.ShipmentAndItemSource" list="existingSisList">
+                <!-- on every shipment, whoever sent it: another organization may have shipped part of the line -->
+                <entity-find entity-name="mantle.shipment.ShipmentAndItemSource" list="existingSisList" disable-authz="true">
                     <econdition field-name="orderId"/><econdition field-name="orderItemSeqId" from="orderItem.orderItemSeqId"/>
                     <econdition field-name="shipmentStatusId" operator="not-in" value="ShipRejected,ShipCancelled"/>
                     <econdition field-name="statusId" operator="not-equals" value="SisCancelled"/>
@@ -693,7 +706,15 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="totalQtyToShip" from="totalQtyToShip.add(quantityNotShipped)"/>
             </iterate>
             <if condition="totalQtyToShip.isZero()">
-                <return type="warning" message="Order ${orderId} part ${orderPartSeqId} is already on shipments [${activeShipmentIds.slice().sort().join(', ')}]"/></if>
+                <!-- names the shipments the caller finds, and says when there are others -->
+                <entity-find entity-name="mantle.shipment.Shipment" list="ownShipmentList">
+                    <econdition field-name="shipmentId" operator="in" from="activeShipmentIds"/>
+                    <select-field field-name="shipmentId"/><order-by field-name="shipmentId"/></entity-find>
+                <set field="shipmentsText" from="'shipments [' + Array.from(ownShipmentList, (it) =&gt; it.shipmentId).join(', ') + ']'"/>
+                <if condition="ownShipmentList.length &lt; activeShipmentIds.length">
+                    <set field="shipmentsText" from="ownShipmentList.length ? shipmentsText + ' and on others you do not have access to'
+                            : 'shipments you do not have access to'"/></if>
+                <return type="warning" message="Order ${orderId} part ${orderPartSeqId} is already on ${shipmentsText}"/></if>
 
             <!-- is this an outgoing Shipment (use ShpTpSales) or incoming (use ShpTpPurchase) order based on internal org? -->
             <!-- TODO: what to do if both are internal orgs? need a flag or something for which side we're dealing with... -->
@@ -830,7 +851,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="!orderItem.productId || !productItemTypes.includes(orderItem.itemTypeEnumId)"><continue/></if>
 
                 <!-- see if Product is a physical item -->
-                <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true">
+                <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true" disable-authz="true">
                     <field-map field-name="productId" from="orderItem.productId"/></entity-find-one>
                 <if condition="!(['PtAsset', 'PtDigitalAsset', 'PtAssetUse', 'PtPickAssembly'].includes(product.productTypeEnumId))"><continue/></if>
 
@@ -842,7 +863,8 @@ along with this software (see the LICENSE.md file). If not, see
                         (orderItem.selectedAmount == null || toDecimal(orderItem.selectedAmount).isZero())
                             ? 1 : orderItem.selectedAmount)
                         .multiply(stockUnit.stockFactor)"/>
-                <entity-find entity-name="mantle.shipment.ShipmentAndItemSource" list="existingSisList">
+                <!-- on every shipment, whoever sent it: another organization may have shipped part of the line -->
+                <entity-find entity-name="mantle.shipment.ShipmentAndItemSource" list="existingSisList" disable-authz="true">
                     <econdition field-name="orderId"/><econdition field-name="orderItemSeqId" from="orderItem.orderItemSeqId"/>
                     <econdition field-name="shipmentStatusId" operator="not-in" value="ShipRejected,ShipCancelled"/>
                     <econdition field-name="statusId" operator="not-equals" value="SisCancelled"/>
@@ -1046,7 +1068,7 @@ along with this software (see the LICENSE.md file). If not, see
 
                 <!-- use AssetServices.move#Asset using reserved Asset(s), or AssetServices.move#Product if no reservation
                     - actually, only support reservations, simplifies Asset handling a lot to require reservation -->
-                <entity-find entity-name="mantle.product.issuance.AssetReservation" list="assetReservationList">
+                <entity-find entity-name="mantle.product.issuance.AssetReservation" list="assetReservationList" disable-authz="true">
                     <econdition field-name="orderId" from="sis.orderId"/>
                     <econdition field-name="orderItemSeqId" from="sis.orderItemSeqId"/>
                     <econdition field-name="productId" from="sis.productId"/>
@@ -1063,7 +1085,7 @@ along with this software (see the LICENSE.md file). If not, see
                             <entity-find-one entity-name="mantle.product.asset.Asset" value-field="curAsset" for-update="true">
                                 <field-map field-name="assetId" from="curAssetId"/></entity-find-one>
                             <!-- exclude Assets that are not in the specified from container or from location -->
-                            <if condition="(containerId &amp;&amp; containerId != curAsset.containerId) || (locationSeqId &amp;&amp; locationSeqId != curAsset.locationSeqId)">
+                            <if condition="curAsset == null || (containerId &amp;&amp; containerId != curAsset.containerId) || (locationSeqId &amp;&amp; locationSeqId != curAsset.locationSeqId)">
                                 <!-- <log level="warn" message="pickmove skip Asset ${curAssetId} shipment ${shipmentId} product ${productId} containerId ${containerId} curAsset.containerId ${curAsset.containerId} locationSeqId ${locationSeqId} curAsset.locationSeqId ${curAsset.locationSeqId}"/> -->
                                 <continue/>
                             </if>
@@ -1145,7 +1167,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="productIdList.includes(scanInput)"><set field="productId" from="scanInput"/></if>
             <!-- Product.pseudoId -->
             <if condition="!productId">
-                <entity-find entity-name="mantle.product.Product" list="pseudoProductList">
+                <entity-find entity-name="mantle.product.Product" list="pseudoProductList" disable-authz="true">
                     <econdition field-name="productId" operator="in" from="productIdList"/>
                     <econdition field-name="pseudoId" from="scanInput"/>
                 </entity-find>
@@ -1177,7 +1199,8 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- ProductIdentification.idValue with check for multiples -->
             <if condition="!productId">
-                <entity-find entity-name="mantle.product.ProductIdentification" list="prodIdentList">
+                <!-- of the products in the shipment, whichever organization has it -->
+                <entity-find entity-name="mantle.product.ProductIdentification" list="prodIdentList" disable-authz="true">
                     <econdition field-name="idValue" from="scanInput"/>
                     <econdition field-name="productId" operator="in" from="productIdList"/>
                 </entity-find>
@@ -1227,14 +1250,15 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="productIdList" from="Array.from(shipmentItemList ?? [], (it) =&gt; it.productId)"/>
                 <set field="pickAssemblyIdList" from="[]"/>
                 <iterate list="productIdList" entry="paProductId">
-                    <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true">
+                    <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true" disable-authz="true">
                         <field-map field-name="productId" from="paProductId"/></entity-find-one>
                     <if condition="product.productTypeEnumId == 'PtPickAssembly'">
                         <script>pickAssemblyIdList.push(paProductId)</script></if>
                 </iterate>
 
                 <if condition="pickAssemblyIdList.length &gt; 0">
-                    <entity-find entity-name="mantle.product.ProductAssoc" list="bomAssocList">
+                    <!-- of the document's own product, whichever organization has it -->
+                    <entity-find entity-name="mantle.product.ProductAssoc" list="bomAssocList" disable-authz="true">
                         <date-filter/>
                         <econdition field-name="productId" operator="in" from="pickAssemblyIdList"/>
                         <econdition field-name="productAssocTypeEnumId" value="PatMfgBom"/>
@@ -1246,7 +1270,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <if condition="componentProductIds.includes(scanInput)"><set field="productId" from="scanInput"/></if>
                     <!-- Product.pseudoId -->
                     <if condition="!productId">
-                        <entity-find entity-name="mantle.product.Product" list="pseudoProductList">
+                        <entity-find entity-name="mantle.product.Product" list="pseudoProductList" disable-authz="true">
                             <econdition field-name="productId" operator="in" from="componentProductIds"/>
                             <econdition field-name="pseudoId" from="scanInput"/>
                         </entity-find>
@@ -1278,7 +1302,8 @@ along with this software (see the LICENSE.md file). If not, see
 
                     <!-- ProductIdentification.idValue with check for multiples -->
                     <if condition="!productId">
-                        <entity-find entity-name="mantle.product.ProductIdentification" list="prodIdentList">
+                        <!-- of the products in the shipment, whichever organization has it -->
+                        <entity-find entity-name="mantle.product.ProductIdentification" list="prodIdentList" disable-authz="true">
                             <econdition field-name="idValue" from="scanInput"/>
                             <econdition field-name="productId" operator="in" from="componentProductIds"/>
                         </entity-find>
@@ -1330,7 +1355,11 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonPack(shipmentId)</script>
             <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js')
                 .requirePersonPackAsset({assetId, shipmentId, productId})</script>
-            <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true"/>
+            <!-- the shipment's own whichever organization has it, else one the user finds -->
+            <entity-find-count entity-name="mantle.shipment.ShipmentItem" count-field="onShipmentCount" disable-authz="true">
+                <econdition field-name="shipmentId"/><econdition field-name="productId"/></entity-find-count>
+            <set field="product" from="ec.resource.script('component://mr-mantle/service/mantle/product/ProductReads.js').held(productId, onShipmentCount &gt; 0)"/>
+            <if condition="product == null"><return error="true" message="Product ${productId} is not on shipment ${shipmentId}"/></if>
             <if condition="!(['PtAsset', 'PtDigitalAsset', 'PtAssetUse', 'PtPickAssembly'].includes(product.productTypeEnumId))">
                 <return message="Not packing Product ${productId}, type ${product.type?.description || product.productTypeEnumId} is not a physical product type"/></if>
 
@@ -1426,7 +1455,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="assetReservationList" from="[assetReservation]"/>
             </then><else-if condition="!assetReservationList?.length">
                 <!-- get these by order of assetId so that different threads behave consistently for locking (avoid deadlocks!) -->
-                <entity-find entity-name="mantle.product.issuance.AssetReservation" list="assetReservationList">
+                <entity-find entity-name="mantle.product.issuance.AssetReservation" list="assetReservationList" disable-authz="true">
                     <econdition field-name="orderId" from="shipmentItemSource.orderId"/>
                     <econdition field-name="orderItemSeqId" from="shipmentItemSource.orderItemSeqId"/>
                     <econdition field-name="productId" from="shipmentItemSource.productId"/>
@@ -1450,6 +1479,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <!-- issue based on reservations -->
                 <iterate list="assetReservationList" entry="assetReservation">
                     <set field="curAsset" from="resAssetMap[assetReservation.assetId]"/>
+                    <!-- reserved in another company's facility, not this shipment's -->
+                    <if condition="curAsset == null"><continue/></if>
                     <entity-find-one entity-name="mantle.facility.Facility" value-field="facility" cache="true">
                         <field-map field-name="facilityId" from="curAsset?.facilityId"/></entity-find-one>
                     <if condition="facility?.assetAllowIssueOverQoh != 'Y'">
@@ -1573,7 +1604,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <service-call name="update#mantle.shipment.Shipment" in-map="{shipmentId:shipmentId, statusId:'ShipPicked'}"/>
             </if>
 
-            <entity-find entity-name="mantle.shipment.ShipmentItemAssocView" list="componentItemList">
+            <!-- the parts of the shipment's own kits, whichever organization has it -->
+            <entity-find entity-name="mantle.shipment.ShipmentItemAssocView" list="componentItemList" disable-authz="true">
                 <!-- NOTE: this may need more constraint or further preprocessing to ensure there are not multiple records for the same assembly AND component (in this case one record per assembly) -->
                 <date-filter/>
                 <econdition field-name="shipmentId"/>
@@ -1583,8 +1615,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <order-by field-name="productId"/>
             </entity-find>
 
-            <entity-find-one entity-name="mantle.product.Product" value-field="componentProduct" cache="true">
-                <field-map field-name="productId"/></entity-find-one>
+            <set field="productReads" from="ec.resource.script('component://mr-mantle/service/mantle/product/ProductReads.js')"/>
+            <set field="componentProduct" from="productReads.held(productId, componentItemList.length &gt; 0) || {productId:productId}"/>
 
             <if condition="!assemblyProductId"><then>
                 <!-- if no assemblyProductId find one (for validation, for issue to work effort doesn't matter which at this point) -->
@@ -1594,13 +1626,12 @@ along with this software (see the LICENSE.md file). If not, see
                     <return error="true" message="No assembly product found for component ${ec.resource.expand('ProductNameTemplate', null, componentProduct)} on Shipment ${shipmentId}"/>
                 </else></if>
             </then><else>
-                <entity-find-one entity-name="mantle.product.Product" value-field="assemblyProduct" cache="true">
-                    <field-map field-name="productId" from="assemblyProductId"/></entity-find-one>
                 <!-- make sure assemblyProductId is on Shipment -->
                 <entity-find-one entity-name="mantle.shipment.ShipmentItem" value-field="shipmentItem">
                     <field-map field-name="shipmentId"/>
                     <field-map field-name="productId" from="assemblyProductId"/>
                 </entity-find-one>
+                <set field="assemblyProduct" from="productReads.held(assemblyProductId, shipmentItem != null) || {productId:assemblyProductId}"/>
                 <if condition="shipmentItem == null"><return error="true"
                         message="Assembly product ${ec.resource.expand('ProductNameTemplate', null, assemblyProduct)} not found on Shipment ${shipmentId}"/></if>
                 <!-- make sure productId is a component of the assemblyProductId and assemblyProductId is on the Shipment -->
@@ -1672,7 +1703,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <!-- NOTE: don't displace#AssetReservations here even if assetId specified, was doing this and was incorrect because in this block we are only using reservations -->
 
                     <!-- look up AssetReservation for ShipmentItem and component productId -->
-                    <entity-find entity-name="mantle.product.issuance.AssetReservation" list="assetReservationList">
+                    <entity-find entity-name="mantle.product.issuance.AssetReservation" list="assetReservationList" disable-authz="true">
                         <econdition field-name="orderId" from="shipmentItemSource.orderId"/>
                         <econdition field-name="orderItemSeqId" from="shipmentItemSource.orderItemSeqId"/>
                         <econdition field-name="quantityNotIssued" operator="not-equals" from="toDecimal(0)"/>
@@ -1804,7 +1835,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- if product unpacked is a PtPickAssembly and was produced by the Shipment's Assembly Task then
                 also un-produce so component quantities are not used, and if unpackAssemblyComponents unpack/unissue the components as well -->
-            <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true">
+            <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true" disable-authz="true">
                 <field-map field-name="productId" from="assetIssuance.productId"/></entity-find-one>
             <if condition="product.productTypeEnumId == 'PtPickAssembly'">
                 <entity-find-one entity-name="mantle.product.asset.Asset" value-field="asset">
@@ -1893,7 +1924,8 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- a person's call: STOCK_RECEIVE, an incoming shipment without a guarded receipt of its own, its destination in
                 the user's organizations (ShipmentRecords.js requirePersonReceive); the lines' receive#ShipmentProduct beneath passes -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonReceive(shipmentId, facilityId, null)</script>
-            <entity-find entity-name="mantle.shipment.ShipmentItemDetail" list="shipmentItemDetailList">
+            <!-- what counts is all of it, whoever may see it: the caller has the shipment -->
+            <entity-find entity-name="mantle.shipment.ShipmentItemDetail" list="shipmentItemDetailList" disable-authz="true">
                 <econdition field-name="shipmentId"/><order-by field-name="productId"/></entity-find>
             <iterate list="shipmentItemDetailList" entry="sid">
                 <set field="quantityRemaining" from="toDecimal(sid.quantity ?? 0).subtract(sid.quantityAcceptedTotal ?? 0).subtract(sid.quantityRejectedTotal ?? 0)"/>
@@ -1955,7 +1987,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="updateQuantityNotHandled" from="toDecimal(shipmentItemSource.quantityNotHandled ?? 0).compare(0) &gt; 0"/>
                 <!-- to handle transfer shipments with issuance before receipt and generally more flexible calc quantityNotHandled instead of getting from SIS -->
                 <set field="quantityNotHandled" from="toDecimal(shipmentItemSource.quantity ?? 0)"/>
-                <entity-find entity-name="mantle.product.receipt.AssetReceipt" list="assetReceiptList">
+                <entity-find entity-name="mantle.product.receipt.AssetReceipt" list="assetReceiptList" disable-authz="true">
                     <econdition field-name="shipmentItemSourceId" from="shipmentItemSource.shipmentItemSourceId"/></entity-find>
                 <iterate list="assetReceiptList" entry="assetReceipt">
                     <set field="quantityNotHandled" from="quantityNotHandled.subtract(assetReceipt.quantityAccepted ?? 0).subtract(assetReceipt.quantityRejected ?? 0)"/>
@@ -1983,12 +2015,13 @@ along with this software (see the LICENSE.md file). If not, see
 
                 <!-- on Shipment Item Received mark Order as Completed (IF all order part items are completed) -->
                 <if condition="shipmentItemSource.orderId &amp;&amp; shipmentItemSource.orderItemSeqId">
-                    <entity-find-one entity-name="mantle.order.OrderItem" value-field="orderItem">
+                    <!-- whatever organization's the order is: the caller has the shipment -->
+                    <entity-find-one entity-name="mantle.order.OrderItem" value-field="orderItem" disable-authz="true">
                         <field-map field-name="orderId" from="shipmentItemSource.orderId"/>
                         <field-map field-name="orderItemSeqId" from="shipmentItemSource.orderItemSeqId"/>
                     </entity-find-one>
-                    <service-call name="mantle.order.OrderServices.checkComplete#OrderPart"
-                            in-map="{orderId:orderItem.orderId, orderPartSeqId:orderItem.orderPartSeqId}"/>
+                    <script>ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js')
+                        .callForOrder(shipmentItemSource.orderId, 'mantle.order.OrderServices.checkComplete#OrderPart', {orderId:orderItem.orderId, orderPartSeqId:orderItem.orderPartSeqId})</script>
                 </if>
             </iterate>
 
@@ -2029,7 +2062,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="originalQuantityUomId" from="shipmentBoxType.capacityUomId"/>
             </if>
 
-            <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true"/>
+            <set field="product" from="ec.resource.script('component://mr-mantle/service/mantle/product/ProductReads.js').named(productId)"/>
             <if condition="!product?.amountUomId"><return error="true" message="Cannot convert quantity for product [${productId}], no amountUomId found."/></if>
 
             <service-call name="org.moqui.impl.BasicServices.convert#Uom" out-map="convertQuantityOut"
@@ -2205,7 +2238,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <select-field field-name="invoiceId"/>
             </entity-find>
             <if condition="(sisInvoiceList?.length > 0)">
-                <entity-find entity-name="mantle.account.invoice.Invoice" list="invoiceList">
+                <!-- what is owed and paid is counted whole: the invoices are the seller's, who may be another company of ours -->
+                <entity-find entity-name="mantle.account.invoice.Invoice" list="invoiceList" disable-authz="true">
                     <econdition field-name="invoiceId" operator="in" from="Array.from(sisInvoiceList, (it) =&gt; it.invoiceId)"/>
                     <econdition field-name="statusId" operator="not-equals" value="InvoiceCancelled"/>
                     <select-field field-name="invoiceTotal"/>
@@ -2213,7 +2247,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="invoiceTotal" from="Array.from(invoiceList).reduce((sum, it) =&gt; sum.add(it.invoiceTotal ?? 0), toDecimal(0))"/>
 
                 <if condition="!invoiceTotal.isZero()">
-                    <entity-find entity-name="mantle.shipment.ShipmentOrderPayment" list="shipmentPaymentList" distinct="true">
+                    <entity-find entity-name="mantle.shipment.ShipmentOrderPayment" list="shipmentPaymentList" distinct="true" disable-authz="true">
                         <econdition field-name="shipmentId"/>
                         <select-field field-name="paymentId,paymentInstrumentEnumId,statusId,amount"/>
                     </entity-find>
@@ -2229,7 +2263,7 @@ along with this software (see the LICENSE.md file). If not, see
                     </iterate>
 
                     <if condition="paymentTotal.compare(invoiceTotal) &lt; 0">
-                        <return type="warning" message="Captured credit card and other payments total ${paymentTotal} is less than shipment invoice total ${invoiceTotal} so not automatically getting labels"/>
+                        <return type="warning" message="Captured credit card and other payments are less than the invoices of shipment ${shipmentId}, so not automatically getting labels"/>
                     </if>
                 </if>
             </if>
@@ -2300,7 +2334,8 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <!-- a person's call: SHIPMENT_PACK and a shipment of the user's organizations (ShipmentRecords.js) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonWork(shipmentId, 'SHIPMENT_PACK')</script>
-            <entity-find-one entity-name="mantle.shipment.Shipment" value-field="shipment"/>
+            <!-- locked before its lines and its orders: who invoices or changes one of them locks its shipments first too (OrderChanges.js lockShipmentsOf) -->
+            <set field="shipment" from="ec.entity.find('mantle.shipment.Shipment').condition('shipmentId', shipmentId).forNoKeyUpdate(true).one()"/>
             <if condition="shipment == null"><return error="true" message="Shipment not found with ID ${shipmentId}"/></if>
             <set field="shipmentTypeEnum" from="shipment['ShipmentType#moqui.basic.Enumeration']"/>
             <set field="isIncoming" from="shipmentTypeEnum?.enumId == 'ShpTpIncoming' || shipmentTypeEnum?.parentEnumId == 'ShpTpIncoming'"/>
@@ -2333,12 +2368,13 @@ along with this software (see the LICENSE.md file). If not, see
             </entity-find>
             <iterate list="sisOrderList" entry="shipmentItemSource">
                 <if condition="shipmentItemSource.orderId &amp;&amp; shipmentItemSource.orderItemSeqId">
-                    <entity-find-one entity-name="mantle.order.OrderItem" value-field="orderItem">
+                    <!-- whatever organization's the order is: the caller has the shipment -->
+                    <entity-find-one entity-name="mantle.order.OrderItem" value-field="orderItem" disable-authz="true">
                         <field-map field-name="orderId" from="shipmentItemSource.orderId"/>
                         <field-map field-name="orderItemSeqId" from="shipmentItemSource.orderItemSeqId"/>
                     </entity-find-one>
-                    <service-call name="mantle.order.OrderServices.checkComplete#OrderPart"
-                            in-map="{orderId:orderItem.orderId, orderPartSeqId:orderItem.orderPartSeqId}"/>
+                    <script>ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js')
+                        .callForOrder(shipmentItemSource.orderId, 'mantle.order.OrderServices.checkComplete#OrderPart', {orderId:orderItem.orderId, orderPartSeqId:orderItem.orderPartSeqId})</script>
                 </if>
             </iterate>
         </actions>
@@ -2454,12 +2490,13 @@ along with this software (see the LICENSE.md file). If not, see
                     <select-field field-name="invoiceId"/>
                 </entity-find>
                 <set field="invoiceIdList" from="Array.from(sisInvoiceList, (it) =&gt; it.invoiceId)"/>
+                <!-- the invoices and orders of the shipment follow it, whatever organization's they are -->
                 <iterate list="invoiceIdList" entry="invoiceId">
-                    <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice"/>
+                    <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice" disable-authz="true"/>
                     <if condition="invoice.statusId == 'InvoiceCancelled'"><then>
                         <message type="info">Invoice ${invoiceId} already cancelled</message>
                     </then><else>
-                        <service-call name="update#mantle.account.invoice.Invoice" in-map="{invoiceId:invoiceId, statusId:'InvoiceCancelled'}"/>
+                        <script>ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js').cancelInvoice(invoice)</script>
                     </else></if>
                 </iterate>
             </if>
@@ -2501,7 +2538,8 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- validations to make sure nothing left hanging -->
             <!-- NOTE: due to an old bug setting the wrong shipmentItemSourceId on AssetIssuance records this needs to work on a sum of quantity and quantityNotHandled -->
             <!-- old approach was count on ShipmentItemSource where quantity > quantityNotHandled and if record count greater than 0 blow up -->
-            <entity-find entity-name="mantle.shipment.ShipmentItemSourceSummary" list="sisAfterList">
+            <!-- what counts is all of it, whoever may see it: the caller has the shipment -->
+            <entity-find entity-name="mantle.shipment.ShipmentItemSourceSummary" list="sisAfterList" disable-authz="true">
                 <econdition field-name="shipmentId"/>
                 <select-field field-name="quantity,quantityNotHandled"/>
             </entity-find>
@@ -2510,7 +2548,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <return error="true" message="Shipment ${shipmentId} has items already handled, cannot cancel."/></if>
 
             <if condition="isIncoming || isTransfer">
-                <entity-find-count entity-name="mantle.product.receipt.AssetReceipt" count-field="assetReceiptCount">
+                <entity-find-count entity-name="mantle.product.receipt.AssetReceipt" count-field="assetReceiptCount" disable-authz="true">
                     <econdition field-name="shipmentId"/><econdition field-name="quantityAccepted" operator="greater" from="toDecimal(0)"/></entity-find-count>
                 <if condition="assetReceiptCount">
                     <return error="true" message="Incoming shipment ${shipmentId} has items already received, cannot cancel."/></if>
@@ -2524,11 +2562,14 @@ along with this software (see the LICENSE.md file). If not, see
 
             <service-call name="mantle.shipment.ShipmentServices.reduce#QuantitiesToHandled" in-map="{shipmentId:shipmentId}"/>
 
-            <service-call name="update#mantle.shipment.Shipment" in-map="{shipmentId:shipmentId, statusId:'ShipCancelled'}" out-map="context"/>
+            <service-call name="update#mantle.shipment.Shipment" out-map="context"
+                    in-map="{shipmentId:shipmentId, statusId:'ShipCancelled',
+                        statusId_changeReason:ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js').reason()}"/>
 
             <!-- if any orders are Completed they may not still be, see if order needs to be moved back to Approved -->
             <iterate list="orderIdList" entry="orderId">
-                <service-call name="mantle.order.OrderServices.checkStillComplete#Order" in-map="{orderId:orderId}"/>
+                <script>ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js')
+                    .callForOrder(orderId, 'mantle.order.OrderServices.checkStillComplete#Order', {orderId:orderId})</script>
             </iterate>
         </actions>
     </service>
@@ -2601,7 +2642,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="invoiceIdSet" from="Array.from(new Set(Array.from(shipmentItemSourceList, (it) =&gt; it.invoiceId))).filter((id) =&gt; id != null)"/>
             <if condition="orderIdSet.length === 0"><return/></if>
 
-            <entity-find entity-name="mantle.order.OrderHeader" list="orderHeaderList">
+            <entity-find entity-name="mantle.order.OrderHeader" list="orderHeaderList" disable-authz="true">
                 <econdition field-name="orderId" operator="in" from="orderIdSet"/></entity-find>
             <set field="productStoreIdSet" from="Array.from(new Set(Array.from(orderHeaderList, (it) =&gt; it.productStoreId))).filter((id) =&gt; id != null)"/>
             <if condition="productStoreIdSet.length === 0"><return/></if>

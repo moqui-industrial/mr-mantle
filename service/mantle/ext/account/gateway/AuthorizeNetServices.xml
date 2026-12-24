@@ -64,9 +64,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="get" noun="HostedProfileForm" allow-remote="false">
         <description>Shop P6 (F40): a form token of the hosted profile page (getHostedProfilePageRequest) where a payer adds a
-            card to their customer profile (made now, with the party as its merchantCustomerId, when the party has none),
-            returning to returnUrl (https); never stored. Answers the page's address and its form fields, which the caller's
-            relay posts at once.</description>
+            card to their customer profile (made now when the party has none), returning to returnUrl (https); never stored.
+            Answers the page's address and its form fields, which the caller's relay posts at once.</description>
         <in-parameters>
             <parameter name="partyId" required="true"/>
             <parameter name="paymentGatewayConfigId" required="true"/>
@@ -86,9 +85,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="sync" noun="CustomerProfile" allow-remote="false">
         <description>Shop P6 (F40): the party's customer profile read after the hosted profile page (getCustomerProfileRequest,
-            by its kept reference, or the profile this instance made for the party: Shop P8, F97, never one found by
-            merchantCustomerId alone); each payment profile not kept yet is kept as a masked card method. A party with no
-            profile here adds none.</description>
+            by its kept reference, or the profile this instance made for the party); each payment profile not kept yet is kept as a masked card
+            method. A party with no profile here adds none; the profile of a card staff added is not the party's (CardEntries.js).</description>
         <in-parameters>
             <parameter name="partyId" required="true"/>
             <parameter name="paymentGatewayConfigId" required="true"/>
@@ -142,8 +140,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="store" noun="HostedPaymentProfile" allow-remote="false">
         <description>After an approved Accept Hosted payment its payer asked to keep (F40): the transaction's customer payment
             profile, else one made from it (createCustomerProfileFromTransactionRequest, onto the party's customer profile
-            when it has one), kept on a new payment method (references and masked card only) that the payment then
-            names.</description>
+            when it has one), kept on a payment method (references and masked card only) that the payment then names:
+            the payer's own when that card is kept here already, else a new one.</description>
         <in-parameters>
             <parameter name="paymentId" required="true"/>
         </in-parameters>
@@ -199,6 +197,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="referenceNum" from="detailsOut.referenceNum"/>
             <set field="approvalCode" from="detailsOut.approvalCode"/>
             <set field="operationFound" from="detailsOut.operationFound"/>
+            <set field="operationEnded" from="detailsOut.operationEnded"/>
             <set field="gatewayStatusId" from="detailsOut.gatewayStatusId"/>
             <set field="settlementDate" from="detailsOut.settlementDate"/>
         </actions>
@@ -250,6 +249,32 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="paymentGatewayResponseId" from="deleteOut.paymentGatewayResponseId"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:interface/AuthorizeNet -->
+    <service verb="prepare" noun="CardEntry" allow-remote="false">
+        <description>Authorize.Net's own page to add a card to a customer profile made for the entry alone (Accept Customer), for a
+            card staff add (mantle.account.CardEntryServices). It sends the user back to an https address only.</description>
+        <implements service="mantle.account.PaymentServices.prepare#CardEntry"/>
+        <actions><script>ec.context.putAll(ec.resource
+            .script('component://mr-mantle/service/mantle/ext/account/gateway/AuthorizeNet.js')
+            .execute('prepareCard', {paymentGatewayConfigId, checkOnly, siteUrl, returnUrl, partyId, entryLabel, gatewayCustomerId}))</script></actions>
+    </service>
+    <!-- hemp: mr-mantle:interface/AuthorizeNet -->
+    <service verb="find" noun="EnteredCards" allow-remote="false">
+        <description>The cards of an entry's own customer profile at Authorize.Net, or of the customer's, each masked and with its expiry.</description>
+        <implements service="mantle.account.PaymentServices.find#EnteredCards"/>
+        <actions><script>ec.context.putAll(ec.resource
+            .script('component://mr-mantle/service/mantle/ext/account/gateway/AuthorizeNet.js')
+            .execute('findCards', {paymentGatewayConfigId, partyId, entryLabel, gatewayCustomerId, withinSeconds}))</script></actions>
+    </service>
+    <!-- hemp: mr-mantle:interface/AuthorizeNet -->
+    <service verb="remove" noun="EnteredCards" allow-remote="false">
+        <description>Deletes the customer profile made for one entry at Authorize.Net, with every card in it.</description>
+        <implements service="mantle.account.PaymentServices.remove#EnteredCards"/>
+        <actions><script>ec.context.putAll(ec.resource
+            .script('component://mr-mantle/service/mantle/ext/account/gateway/AuthorizeNet.js')
+            .execute('removeCards', {paymentGatewayConfigId, partyId, entryLabel, gatewayCustomerId}))</script></actions>
+    </service>
+
     <!-- ========== Webhooks (SystemMessageType AuthorizeNetWebhook) ========== -->
     <!-- hemp: mr-mantle:interface/AuthorizeNet -->
     <service verb="receive" noun="Webhook" allow-remote="false">
@@ -322,8 +347,8 @@ along with this software (see the LICENSE.md file). If not, see
             error. Access as get#BrowserPaymentConfig.</description>
         <in-parameters>
             <parameter name="paymentId" required="true"/>
-            <parameter name="dataDescriptor" required="true"/>
-            <parameter name="dataValue" required="true"/>
+            <parameter name="paymentToken" type="Map" required="true"><description>Accept.js's opaqueData as it came:
+                dataDescriptor and dataValue. Named for a token, it is left out of what is logged of a request</description></parameter>
             <parameter name="savePaymentMethod" type="Boolean" default="false"/>
             <parameter name="operationId">
                 <description>8 to 40 letters, digits, - or _, made once per page</description>

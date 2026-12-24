@@ -328,7 +328,8 @@ function storeItem(p) {
     }
     const changes = {}
     const productId = given(p, "productId") ? text(p.productId) : (item?.productId ?? null)
-    const product = productId ? one("mantle.product.Product", {productId}) : null
+    const readProduct = productId === item?.productId ? one : lib.checkedOne
+    const product = productId ? readProduct("mantle.product.Product", {productId}) : null
     if (productId && !product) denied("PRODUCT_REQUIRED", "Choose a product")
     if (given(p, "productId") && productId !== (item?.productId ?? null)) changes.productId = productId
     const quantity = given(p, "quantity") && !blank(p.quantity) ? decimal(p.quantity, "quantity") : item ? null : dec(1)
@@ -913,7 +914,7 @@ function storeQuoteItem(p) {
         ec.context.putAll(Object.fromEntries(Object.keys(values).map(field => [field + "_changeReason", String(p.changeReason)])))
     if (blank(p.orderItemSeqId)) {
         const productId = text(p.productId)
-        if (!productId || !one("mantle.product.Product", {productId})) denied("PRODUCT_REQUIRED", "Choose a product")
+        if (!productId || !lib.checkedOne("mantle.product.Product", {productId})) denied("PRODUCT_REQUIRED", "Choose a product")
         productUsable(productId, values.quantity, po.part.facilityId, po.supplierPartyId, po.organizationPartyId)
         const created = call(
             "mantle.order.OrderServices.create#OrderItem",

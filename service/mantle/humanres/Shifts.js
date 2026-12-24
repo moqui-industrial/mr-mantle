@@ -23,7 +23,8 @@
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
-const {checkedFind, find, one, oneWith, denied, call} = lib
+const {checkedFind, find, one, oneWith, denied} = lib
+const {call} = ec.resource.script("component://mr-mantle/service/mantle/humanres/PeopleRecords.js")
 const schedules = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Schedules.js")
 const leave = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Leave.js")
 

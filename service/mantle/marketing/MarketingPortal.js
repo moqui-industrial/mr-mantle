@@ -49,7 +49,7 @@ const audiences = () => ec.resource.script("component://mr-mantle/service/mantle
 const apps = () => ec.resource.script("component://mr-mantle/service/mantle/public/PublicApps.js")
 const templates = () => ec.resource.script("component://mr-mantle/service/mantle/party/MessageTemplates.js")
 const profiles = () => ec.resource.script("component://mr-mantle/service/mantle/party/MessageSendingProfiles.js")
-const {find, one, rows, ms, call} = lib
+const {find, one, rows, ms, call, uncheckedCall} = lib
 
 const LIST = "mantle.marketing.contact.ContactList"
 const CLP = "mantle.marketing.contact.ContactListParty"
@@ -343,7 +343,8 @@ function buildVerification(p) {
         .map(row => one(LIST, {contactListId: row.contactListId})?.contactListName || row.contactListId)
     const rendered = templates().render(content, {listName: names.join(", ")})
     const token = ec.user.randomString(40).replace(/[^A-Za-z0-9_-]/g, "")
-    call("create#" + TOKEN, {
+    // of the request being delivered, whoever's call this is
+    uncheckedCall("create#" + TOKEN, {
         tokenHash: ec.user.singleUseCodeHash(token),
         requestGroupId: group,
         createdDate: ec.user.nowTimestamp,

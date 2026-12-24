@@ -10,7 +10,7 @@
 // left of its budget commitments (release#ClosedSourceCommitments). Each refusal is denied(reason, message).
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
-const {find, one, rows, call, denied, access} = lib
+const {find, one, rows, call, uncheckedCall, denied, access} = lib
 
 const ORDER = "mantle.order.OrderHeader",
     ITEM = "mantle.order.OrderItem",
@@ -74,7 +74,8 @@ function openLines(orderId, orderItemSeqIds) {
             return {item, product, factor, received, receivedLine, quantity, remainder}
         })
 }
-// Lowers the order item's Requirement allocations by the cancelled quantity, the latest first.
+// Lowers the order item's Requirement allocations by the cancelled quantity, the latest first. Whoever may close the order's
+// remainder (the buyer, or the warehouse that receives it for a sister organization) need not find the requirement it covers.
 function releaseAllocations(orderId, orderItemSeqId, cancelled) {
     let left = dec(cancelled)
     const allocations = rows("mantle.request.requirement.RequirementOrderItem", {orderId, orderItemSeqId}).sort((a, b) =>
@@ -86,7 +87,7 @@ function releaseAllocations(orderId, orderItemSeqId, cancelled) {
         const held = dec(row.quantity)
         if (held.compare(0) <= 0) continue
         const take = held.compare(left) > 0 ? left : held
-        call("update#mantle.request.requirement.RequirementOrderItem", {
+        uncheckedCall("update#mantle.request.requirement.RequirementOrderItem", {
             requirementId: row.requirementId,
             orderId,
             orderItemSeqId,

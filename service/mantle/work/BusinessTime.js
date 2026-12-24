@@ -141,7 +141,8 @@ function calendarOf(ctx, schedule, fromMs, thruMs) {
           })()
         : []
     if (efforts.length) {
-        const out = lib.call("mantle.work.EventServices.get#EventInstances", {
+        // its hours are the schedule's, whoever asks: a calendar's work efforts name no organization
+        const out = lib.uncheckedCall("mantle.work.EventServices.get#EventInstances", {
             workEffortList: efforts.map(row => lib.map(row)),
             rangeStart: new Date(fromMs - dayMs),
             rangeEnd: new Date(thruMs + dayMs)
@@ -345,6 +346,9 @@ function storeWorkingHours(p) {
         calendar.set("timeZone", zone)
         calendar.update()
     }
+    // The rows are written past the user's filters: the hours are the user's own, or requireHoursAccess has answered for the party,
+    // whose schedule calendar's hours are of no organization.
+    const {save} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkRows.js")
     const target = own
         ? {partyId: me, sourceReferenceId: p.sourceReferenceId || "WorkingHours"}
         : {calendarId: calendar.calendarId, partyId: ownerPartyId}
@@ -365,16 +369,16 @@ function storeWorkingHours(p) {
     const inPlace = series && (fromMs == null || fromMs <= Number(ms(series.effort.estimatedStartDate)))
     if (inPlace) {
         for (const [field, value] of Object.entries(fields)) series.effort.set(field, value)
-        series.effort.update()
+        save(series.effort)
         workEffortId = series.effort.workEffortId
     } else {
         if (series?.recurrence) {
             // the series in effect ends before the new one starts (UNTIL is inclusive, in UTC)
             const until = ec.l10n.format(new Date(fromMs - 1000), "yyyyMMdd'T'HHmmss'Z'", null, "UTC")
             series.recurrence.set("rrule", series.recurrence.rrule + ";UNTIL=" + until)
-            series.recurrence.update()
+            save(series.recurrence)
         }
-        workEffortId = lib.call(
+        workEffortId = lib.uncheckedCall(
             "create#" + WORK,
             Object.assign(
                 {
@@ -390,21 +394,21 @@ function storeWorkingHours(p) {
             )
         ).workEffortId
         if (own)
-            lib.call("create#mantle.work.effort.WorkEffortParty", {
+            lib.uncheckedCall("create#mantle.work.effort.WorkEffortParty", {
                 workEffortId,
                 partyId: me,
                 roleTypeId: "Assignee",
                 fromDate: ec.user.nowTimestamp,
                 statusId: "WeptAssigned"
             })
-        else lib.call("create#" + MEMBER, {calendarId: calendar.calendarId, workEffortId, addedDate: ec.user.nowTimestamp})
+        else lib.uncheckedCall("create#" + MEMBER, {calendarId: calendar.calendarId, workEffortId, addedDate: ec.user.nowTimestamp})
     }
     const recurrence = one(RECURRENCE, {workEffortId})
-    if (recurrence == null) lib.call("create#" + RECURRENCE, {workEffortId, rrule: rule, timeZone: zone})
+    if (recurrence == null) lib.uncheckedCall("create#" + RECURRENCE, {workEffortId, rrule: rule, timeZone: zone})
     else {
         recurrence.set("rrule", rule)
         recurrence.set("timeZone", zone)
-        recurrence.update()
+        save(recurrence)
     }
     return {workEffortId, calendarId: own ? null : calendar.calendarId, timeZone: zone}
 }

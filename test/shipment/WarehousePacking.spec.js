@@ -493,12 +493,15 @@ feature("a package reopened while its invoice is in process leaves the invoice, 
             contents2: contentOf(shipmentId, state.box2),
             box2: packagesOf(shipmentId).find(row => row.shipmentPackageSeqId === state.box2)
         }
-        // the order drops one of the three: the line is flagged, and Pick's put back returns it to the shelf
+        // the order drops one of the three, as an applied change does (no person cancels an approved order's line): the line is
+        // flagged, and Pick's put back returns it to the shelf
+        ec.user.logoutUser()
         call("mantle.order.OrderServices.cancel#OrderItem", {
             orderId: lineB.orderId,
             orderItemSeqId: lineB.orderItemSeqId,
             cancelQuantity: 1
         })
+        login("john.doe")
         const flagged = one("mantle.shipment.ShipmentItemSource", {shipmentItemSourceId: lineB.shipmentItemSourceId})
         const shelfBefore = onHandAt("WPN_B", "PICK2")
         const putBack = run("wpn_picker", T + "reverse#Pick", {

@@ -72,9 +72,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="endMileage" type="number-decimal"/>
         <field name="fuelUsed" type="number-decimal"/>
         <relationship type="one" related="mantle.product.asset.Asset"/>
-        <relationship type="one" title="Origin" related="mantle.facility.Facility">
+        <relationship type="one" title="Origin" related="mantle.facility.Facility" filter-through="any">
             <key-map field-name="originFacilityId"/></relationship>
-        <relationship type="one" title="Dest" related="mantle.facility.Facility">
+        <relationship type="one" title="Dest" related="mantle.facility.Facility" filter-through="any">
             <key-map field-name="destFacilityId"/></relationship>
     </entity>
 

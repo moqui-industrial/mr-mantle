@@ -7,8 +7,10 @@
 // (finalize#DropShipPurchaseOrder, PURCHASE_ORDER_EDIT in the buying organization) ships the order's own delivery and the
 // sales shipment with the tracking code, invoices the customer once, moves the cost from Unreceived Inventory to the cost
 // of goods sold, and a retry changes nothing; the supplier's bill matches against the delivery; "Drop-ship from supplier"
-// moves a warehouse line to the supplier with its share of the order's promised payment and buys it. ORG_ZIZI_RETAIL (its ledger and ZIRET_WH) with a supplier, drop-ship
-// facility, customer and products of the spec's own; a spec organization with the gate on. Run:
+// moves a warehouse line to the supplier with its share of the order's promised payment and buys it; the approval of a sales
+// representative, who finds no purchase orders, makes and sends the purchase order as anyone's does, entered by them.
+// ORG_ZIZI_RETAIL (its ledger and ZIRET_WH) with a supplier, drop-ship facility, customer and products of the spec's own;
+// a spec organization with the gate on. Run:
 // ./moq test mr-mantle --spec DropShip
 const prefix = "DROPSHIP_SPEC"
 const org = "ORG_ZIZI_RETAIL",
@@ -309,12 +311,15 @@ spec({
         state.none = user("NONE", ["PURCHASE_APPROVE"], org)
         state.gateApprover = user("GATE_APPROVER", ["PURCHASE_APPROVE", "PURCHASE_ORDER_APPROVE"], gateOrg)
         state.gateBuyer = user("GATE_BUYER", ["PURCHASE_ORDER_EDIT"], gateOrg)
+        state.rep = user("REP", ["SALES_VIEW", "SALES_ORDER_EDIT", "SALES_ORDER_APPROVE"], org)
         // Order approval dispatches this internal handler as the approver, on a separate worker.
         const userGroupId = prefix + "_DISPATCH"
         call("create#moqui.security.UserGroup", {userGroupId, description: "Drop-ship order commit handler"})
         for (const userId of [ec.user.userId, state.buyer, state.gateApprover])
             call("create#moqui.security.UserGroupMember", {userGroupId, userId, fromDate: since})
-        ec.resource.script("component://mr-mantle/test/ServiceGrants.js").services(userGroupId, [D + "handle#OrderApprovedDropShip"], [])
+        const grants = ec.resource.script("component://mr-mantle/test/ServiceGrants.js")
+        grants.services(userGroupId, [D + "handle#OrderApprovedDropShip"], [])
+        grants.services(state.rep, [O + "approve#Order", D + "handle#OrderApprovedDropShip"], ["MANTLE_USER_ORG", "MANTLE_SALES"])
         capture.enable()
     },
     cleanupSpec() {
@@ -398,7 +403,9 @@ feature(
             const confirm = {purchaseOrderId: poId, trackingCode: "1ZDROPSHIP01"}
             const noPermission = run(state.none, O + "finalize#DropShipPurchaseOrder", confirm)
             const otherOrg = run(state.gateBuyer, O + "finalize#DropShipPurchaseOrder", confirm)
-            const done = run(state.buyer, O + "finalize#DropShipPurchaseOrder", confirm)
+            // under the filters of the buyer's organization, whose books are its parent's
+            const {held} = ec.resource.script("component://mr-mantle/test/ServiceGrants.js")
+            const done = held(state.buyer, O + "finalize#DropShipPurchaseOrder", confirm)
             const retry = run(state.buyer, O + "finalize#DropShipPurchaseOrder", confirm)
             const delivery = one("mantle.shipment.Shipment", {shipmentId: done.shipmentId})
             const deliverySources = rows("mantle.shipment.ShipmentItemSource", {shipmentId: done.shipmentId})
@@ -670,7 +677,20 @@ feature(
                 cancelQuantity: 1
             })
             const partly = run(state.buyer, D + "get#OrderDropShip", {orderId: line.orderId})
+            // a copy of the supplier's order is for no customer's order, and has no number of the supplier's yet
+            const reference = {otherPartyOrderId: "SUP-77", otherPartyOrderDate: ec.user.nowTimestamp}
+            call("update#mantle.order.OrderPart", Object.assign({orderId: line.orderId, orderPartSeqId: "01"}, reference))
+            const said = Array.from(ec.message.getMessages()).length
+            const copied = run(state.buyer, "mantle.order.PurchaseServices.clone#PurchaseOrder", {orderId: line.orderId})
+            const copy = {
+                error: copied.error,
+                notice: Array.from(ec.message.getMessages()).slice(said).join(" "),
+                part: rows("mantle.order.OrderPart", {orderId: copied.orderId})[0],
+                line: rows("mantle.order.OrderItem", {orderId: copied.orderId})[0],
+                linkedOnce: rows("mantle.order.OrderItem", {salesOrderId: sales.orderId, salesOrderItemSeqId: stockSeq}).length
+            }
             return {
+                copy,
                 partly,
                 setup,
                 otherSetup,
@@ -703,8 +723,13 @@ feature(
             grandTotal,
             setup,
             otherSetup,
-            partly
+            partly,
+            copy
         }) {
+            copy.error == "" && copy.linkedOnce == 1
+            copy.line.productId == stockProduct && copy.line.salesOrderId == null && copy.line.salesOrderItemSeqId == null
+            copy.part.otherPartyOrderId == null && copy.part.otherPartyOrderDate == null
+            copy.notice.includes("not linked to customer order " + sales.orderId)
             partly.dropShip.lines[0].orderedText == "3"
             partly.dropShip.lines[0].remainingText == "3"
             sales.error == ""
@@ -728,3 +753,33 @@ feature(
         }
     }
 )
+
+feature("a sales representative's approval of their order makes and sends the drop-ship purchase order, entered by them", {
+    when() {
+        const sales = salesOrder(org, [[dropProduct, 1, facility]], false)
+        call("create#mantle.order.OrderPartParty", {
+            orderId: sales.orderId,
+            orderPartSeqId: "01",
+            partyId: state.rep,
+            roleTypeId: "SalesRepresentative"
+        })
+        // approved within the entity filters of Sales
+        const made = ec.resource.script("component://mr-mantle/test/ServiceGrants.js").granted(state.rep, () => {
+            ec.service.sync().name(O + "approve#Order").parameters({orderId: sales.orderId}).requireNewTransaction(true).call()
+            const error = ec.message.hasError() ? ec.message.getErrorsString() : ""
+            ec.message.clearErrors()
+            const purchaseOrders = error ? [] : purchaseOrdersAfter(sales.orderId)
+            return {error, purchaseOrders, status: purchaseOrders.length ? statusAfterSend(purchaseOrders[0].orderId) : null}
+        })
+        login("john.doe")
+        ec.artifactExecution.disableAuthz()
+        return {sales, ...made}
+    },
+    then({sales, error, purchaseOrders, status}) {
+        sales.error == ""
+        error == ""
+        purchaseOrders.length == 1
+        purchaseOrders[0].enteredByPartyId == state.rep
+        status == "OrderSent"
+    }
+})

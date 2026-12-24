@@ -13,4 +13,15 @@ function adminForPerson(partyId) {
     const user = scope()
     return user.all || (!!user.selection && Array.from(info(partyId).userOrgIds || []).includes(user.selection))
 }
-;({scope, adminForPerson})
+// Whether the organizations are all the internal ones there are, so that what every organization shares is no other's.
+const isEvery = orgIds =>
+    Array.from(ec.entity.find("mantle.party.PartyRole").condition("roleTypeId", "OrgInternal").useCache(false).disableAuthz().list())
+        .every(row => orgIds.includes(row.partyId))
+/* Whether the user makes, changes and removes what every organization's work shares (labels with no owner, work statuses, status
+ * flows), beside who may at all: an administrator of Projects limited to no organization, or one whose organizations are all
+ * there are. */
+function changesShared() {
+    const user = scope()
+    return user.all || isEvery(user.orgIds)
+}
+;({scope, adminForPerson, isEvery, changesShared})

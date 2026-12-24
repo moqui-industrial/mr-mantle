@@ -5,6 +5,8 @@ const facilities = ec.resource.script("component://mr-mantle/service/mantle/faci
 const {find, one, rows, denied} = lib
 const SHIPMENT = "mantle.shipment.Shipment"
 const SOURCE = SHIPMENT + "ItemSource"
+const OUTGOING = ["ShpTpSales", "ShpTpOutgoing", "ShpTpTransfer", "ShpTpPurchaseReturn"]
+const INCOMING = ["ShpTpIncoming", "ShpTpSalesReturn"]
 const SEGMENT = SHIPMENT + "RouteSegment"
 const PACKAGE = SHIPMENT + "PackageRouteSeg"
 const REQUEST = "mantle.shipment.carrier.ShippingGatewayRequest"
@@ -62,8 +64,29 @@ const placed = ["OrderPlaced", "OrderProcessing", "OrderApproved", "OrderSent", 
 const approved = ["OrderApproved", "OrderSent"]
 const shippable = (header, part) =>
     placed.includes(header?.statusId) && (approved.includes(part?.statusId) || approved.includes(header.statusId))
+// A purchase order, whose buyer is one of our organizations and its seller is not, is received: no outgoing shipment, picklist or load
+// takes a part of it. One between two of our organizations ships.
+const isReceived = part => lib.isInternalParty(part?.customerPartyId) && !lib.isInternalParty(part.vendorPartyId)
+const receivedText = part => "Order " + part.orderId + " is a purchase order: it is received, not shipped"
+function requireOutgoing(part) {
+    if (isReceived(part)) denied("IS_PURCHASE", receivedText(part))
+}
+// A shipment put on a picklist: not one that comes in. Its type alone does not say so for one of type Purchase, which an order between
+// two of our organizations has too.
+function requireOutgoingShipment(shipment) {
+    const received = () =>
+        active(shipment.shipmentId).some(
+            line =>
+                line.orderId &&
+                line.orderPartSeqId &&
+                isReceived(one(PART, {orderId: line.orderId, orderPartSeqId: line.orderPartSeqId}))
+        )
+    if (shipment && (INCOMING.includes(shipment.shipmentTypeEnumId) || received()))
+        denied("SHIPMENT_INCOMING", "Shipment " + shipment.shipmentId + " is received, not shipped")
+}
 function checkPart(shipmentId, part) {
     const shipment = lock(shipmentId)
+    if (OUTGOING.includes(shipment.shipmentTypeEnumId)) requireOutgoing(part)
     if (!["ShipInput", "ShipScheduled", "ShipPicked"].includes(shipment.statusId))
         denied("SHIPMENT_CLOSED", "The shipment is no longer open")
     const path = route(shipmentId)
@@ -116,7 +139,13 @@ function source(row, original) {
         if (!part || (row.orderPartSeqId && part.orderPartSeqId !== row.orderPartSeqId)) conflict()
         compatible(shipment, part, path, active(row.shipmentId))
     }
+    if (row.returnItemSeqId) {
+        const {returnId, returnItemSeqId} = row
+        const item = returnId && one("mantle.order.return.ReturnItem", {returnId, returnItemSeqId})
+        if (!item || (item.productId && item.productId !== row.productId)) conflict()
+    }
     const returned = row.returnId && one("mantle.order.return.ReturnHeader", {returnId: row.returnId})
+    if (row.returnId && !returned) conflict()
     row.orderPartSeqId = part?.orderPartSeqId || null
     row.vendorPartyId = part?.vendorPartyId || returned?.vendorPartyId || null
     row.stockOwnerPartyId = stock(row, part, ops)
@@ -202,4 +231,19 @@ function movement(row, original) {
 function content(row, original) {
     if (original && (row.shipmentId || null) !== (original.shipmentId || null)) unavailable()
 }
-;({content, source, evidence, exception, refreshEvidence, refreshRoute, movement, checkPart, requireAll, shippable})
+;({
+    content,
+    source,
+    evidence,
+    exception,
+    refreshEvidence,
+    refreshRoute,
+    movement,
+    checkPart,
+    requireAll,
+    shippable,
+    isReceived,
+    receivedText,
+    requireOutgoing,
+    requireOutgoingShipment
+})

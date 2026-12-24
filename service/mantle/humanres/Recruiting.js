@@ -33,7 +33,10 @@ const forms = () => ec.resource.script("component://mr-mantle/service/mantle/par
 // the interview's room and equipment bookings kept right when it moves or is cancelled (impl-maintenance F356)
 const bookings = () => ec.resource.script("component://mr-mantle/service/mantle/work/ResourceBookingDecisions.js")
 const rooms = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/EventRooms.js")
-const {find, one, oneWith, rows, denied, call, dateText, ms} = lib
+// The rows of the work a page here keeps are written past the user's filters (uncheckedCall): it is of no organization, so none
+// of the organization's people find it, and each service answers for the opening or its panel first.
+const {find, one, oneWith, rows, denied, uncheckedCall, dateText, ms} = lib
+const {call} = ec.resource.script("component://mr-mantle/service/mantle/humanres/PeopleRecords.js")
 
 const OPENING = "mantle.humanres.recruitment.JobOpening",
     OPENING_POSITION = "mantle.humanres.recruitment.JobOpeningPosition",
@@ -1056,7 +1059,7 @@ function scheduleInterview(p) {
         description: text(p.note) || null
     }).workEffortId
     const now = ec.user.nowTimestamp
-    call("create#" + WORK_PARTY, {
+    uncheckedCall("create#" + WORK_PARTY, {
         workEffortId,
         partyId: ownerPartyId,
         roleTypeId: "Assignee",
@@ -1066,7 +1069,7 @@ function scheduleInterview(p) {
     const attendees = panel.filter(partyId => partyId !== ownerPartyId)
     if (inviteCandidate) attendees.push(application.applyingPartyId)
     for (const partyId of attendees)
-        call("create#" + WORK_PARTY, {
+        uncheckedCall("create#" + WORK_PARTY, {
             workEffortId,
             partyId,
             roleTypeId: "Assignee",
@@ -1211,7 +1214,7 @@ function changeInterview(p) {
         else if (currentRoom) changes.location = null
     }
     if (p.note != null) changes.description = text(p.note) || null
-    call("update#" + WORK, changes)
+    uncheckedCall("update#" + WORK, changes)
     // the room chosen, and on a move every booking rechecked (keptEventMoved, through place)
     rooms().place(workEffortId, facilityId, startMs !== oldStartMs || endMs !== oldEndMs)
     if (interview.callLinkId) {
@@ -1227,7 +1230,7 @@ function changeInterview(p) {
 function cancelInterview(p) {
     const {interview} = interviewToChange(p)
     const workEffortId = interview.workEffortId
-    call("update#" + WORK, {
+    uncheckedCall("update#" + WORK, {
         workEffortId,
         statusId: "WeCancelled",
         statusId_changeReason: text(p.reason) || "Interview cancelled"
@@ -1277,7 +1280,8 @@ function submitScorecard(p) {
     if (invitation.formResponseId) denied("ALREADY_ANSWERED", "You submitted this scorecard " + dateText(invitation.responseDate))
     const values = typeof p.values === "string" ? lib.json(p.values, {}) : Object.assign({}, p.values || {})
     const formResponseId = forms().recordAnswer(invitation.formId, values)
-    call("update#" + INVITATION, {
+    // a panel member may work for another organization than the opening's
+    uncheckedCall("update#" + INVITATION, {
         formInvitationId: invitation.formInvitationId,
         formResponseId,
         responseDate: ec.user.nowTimestamp,

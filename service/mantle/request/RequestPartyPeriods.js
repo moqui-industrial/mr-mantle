@@ -81,7 +81,8 @@ function visible(requestId) {
 // Seeing a request is not the right to change it. A support case has its own rule, and so has an organization's purchase request
 // (PurchaseRequests.js requirePeople: its requester or a buyer). Another one is changed as Projects' triage changes it: in its
 // project by one who may work there (get#ProjectAccess), and with no project by ADMIN or a holder of PROJECT_MANAGE in its
-// organization, the rule of a task of no project (WorkAccess.js). With authorization off the caller decided.
+// organization, the rule of a task of no project (WorkAccess.js), or by any of them while it has none yet (intake). With
+// authorization off the caller decided.
 function requireChange(requestId, roleTypeId) {
     const {isCase} = ec.resource
         .script("component://mr-mantle/service/mantle/request/SupportCases.js")
@@ -91,13 +92,16 @@ function requireChange(requestId, roleTypeId) {
     if (purchase.governs(requestId)) return purchase.requirePeople({requestId, roleTypeId})
     if (ec.artifactExecution.authzDisabled()) return
     const {rootWorkEffortId, organizationPartyId} = find(REQUEST, {requestId}).one()
+    const work = ec.resource.script("component://mr-mantle/service/mantle/work/WorkAccess.js")
     const allowed = rootWorkEffortId
         ? ec.service
               .sync()
               .name("mantle.work.ProjectServices.get#ProjectAccess")
               .parameters({workEffortId: rootWorkEffortId, need: "none"})
               .call()?.canUpdate
-        : ec.resource.script("component://mr-mantle/service/mantle/work/WorkAccess.js").managesUnprojected(organizationPartyId)
+        : organizationPartyId
+          ? work.managesUnprojected(organizationPartyId)
+          : work.managesProjects()
     if (!allowed) denied("PERMISSION_DENIED", "You may not change the parties of request " + requestId)
 }
 function list({requestId, partyId, roleTypeId, requestPartyId, fromDate}) {
@@ -158,6 +162,8 @@ function replace({requestId, roleTypeId, newPartyId}) {
         .sync()
         .name("create#" + PARTY)
         .parameters({requestId, roleTypeId, partyId: newPartyId, fromDate: at, thruDate})
+        // lock found the request for the user, who may no longer see it now that their own role has ended
+        .disableAuthz()
         .call()
     return added?.requestPartyId
 }

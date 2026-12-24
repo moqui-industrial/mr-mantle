@@ -136,6 +136,18 @@ along with this software (see the LICENSE.md file). If not, see
                         resultBadCardNumber:'N'}"/>
         </actions>
     </service>
+    <service verb="alwaysError" noun="PaymentCapture">
+        <description>Answers a capture with an error: the gateway did not do it, and it may be asked again.</description>
+        <implements service="mantle.account.PaymentServices.capture#Payment"/>
+        <actions>
+            <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
+            <service-call name="create#mantle.account.method.PaymentGatewayResponse" out-map="context"
+                    in-map="{paymentGatewayConfigId:paymentGatewayConfigId, paymentOperationEnumId:'PgoCapture',
+                        paymentId:payment.paymentId, paymentMethodId:payment.paymentMethodId, amount:(amount || payment.amount),
+                        amountUomId:payment.amountUomId, transactionDate:ec.user.nowTimestamp, idempotencyKey:idempotencyKey,
+                        reasonMessage:'Try again later', resultSuccess:'N', resultDeclined:'N', resultError:'Y'}"/>
+        </actions>
+    </service>
     <service verb="alwaysPending" noun="PaymentCapture">
         <description>Answers that the gateway has the request but has not decided it yet: neither approved nor declined,
             with a reference get#PaymentGatewayDetails can look up (alwaysApprove#PaymentDetails approves it).</description>
@@ -194,6 +206,11 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><return error="true" message="deadlock detected"/></actions>
     </service>
 
+    <service verb="broken" noun="PaymentAuthorization">
+        <description>An adapter that throws, with no word of whether the gateway was asked.</description>
+        <implements service="mantle.account.PaymentServices.authorize#Payment"/>
+        <actions><script>throw new Error('The adapter of the test gateway broke')</script></actions>
+    </service>
     <service verb="unsent" noun="PaymentAuthorization">
         <description>An adapter that says it prepares its request (GatewayLib.js start) and fails before it goes out: the
             gateway has nothing.</description>
@@ -202,6 +219,11 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.resource.script('component://mr-mantle/service/mantle/account/GatewaySends.js').say('preparing')</script>
             <return error="true" message="The test gateway failed the request before it was sent"/>
         </actions>
+    </service>
+    <service verb="silent" noun="PaymentOperation">
+        <description>An adapter that asks its gateway and answers nothing: no response of its own, and no error.</description>
+        <implements service="mantle.account.PaymentServices.authorize#Payment"/>
+        <actions><log message="The test gateway was asked about payment ${paymentId} and answers nothing"/></actions>
     </service>
     <service verb="alwaysUnknown" noun="PaymentAuthorization">
         <description>The answer is lost after the request went out (a timeout): resultUnknown, no reference, so only a details
@@ -212,7 +234,7 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
             <service-call name="create#mantle.account.method.PaymentGatewayResponse" out-map="context"
                     in-map="{paymentGatewayConfigId:paymentGatewayConfigId, paymentOperationEnumId:'PgoAuthorize',
-                        paymentId:payment.paymentId, paymentMethodId:payment.paymentMethodId, amount:payment.amount,
+                        paymentId:payment.paymentId, paymentMethodId:payment.paymentMethodId, amount:(amount ?? payment.amount),
                         amountUomId:payment.amountUomId, transactionDate:ec.user.nowTimestamp, idempotencyKey:idempotencyKey,
                         reasonCode:'TIMEOUT', reasonMessage:'The test gateway did not answer', resultSuccess:'N',
                         resultDeclined:'N', resultError:'N', resultUnknown:'Y', resultNsf:'N', resultBadExpire:'N',
@@ -416,6 +438,21 @@ along with this software (see the LICENSE.md file). If not, see
                         resultSuccess:'N', resultDeclined:'N', resultNsf:'N', resultBadExpire:'N', resultBadCardNumber:'N'}"/>
         </actions>
     </service>
+    <service verb="pageLeft" noun="PaymentDetails">
+        <description>Answers that nobody paid on the hosted page, which nobody can use any more.</description>
+        <implements service="mantle.account.PaymentServices.get#PaymentGatewayDetails"/>
+        <actions><set field="gatewayStatusId" value="PmntCancelled"/></actions>
+    </service>
+    <service verb="expired" noun="PaymentDetails">
+        <description>Answers that the payment's authorization, held or approved, expired at the gateway.</description>
+        <implements service="mantle.account.PaymentServices.get#PaymentGatewayDetails"/>
+        <actions>
+            <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
+            <set field="gatewayStatusId" value="PmntPromised"/>
+            <set field="operationFound" from="true"/>
+            <set field="referenceNum" from="payment.paymentRefNum"/>
+        </actions>
+    </service>
     <service verb="alwaysDecline" noun="PaymentDetails">
         <description>Answers that the gateway declined the payment.</description>
         <implements service="mantle.account.PaymentServices.get#PaymentGatewayDetails"/>
@@ -480,5 +517,74 @@ along with this software (see the LICENSE.md file). If not, see
                     gatewayCustomerId:'TEST-' + payment.fromPartyId}, '1111', 'CctVisa')"/>
             <service-call name="update#mantle.account.payment.Payment" in-map="{paymentId:paymentId, paymentMethodId:paymentMethodId}"/>
         </actions>
+    </service>
+
+    <!-- The test gateway's vault for new cards staff add (PaymentTestCards.js, CardEntries.js): buttons in place of a card number -->
+    <service verb="prepare" noun="TestCardEntry" allow-remote="false">
+        <implements service="mantle.account.PaymentServices.prepare#CardEntry"/>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/account/PaymentTestCards.js')
+            .execute('prepare', {paymentGatewayConfigId, returnUrl, checkOnly}))</script></actions>
+    </service>
+    <service verb="store" noun="TestEnteredCard" allow-remote="false">
+        <implements service="mantle.account.PaymentServices.store#EnteredCard"/>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/account/PaymentTestCards.js')
+            .execute('store', {paymentGatewayConfigId, partyId, entryLabel, paymentToken}))</script></actions>
+    </service>
+    <service verb="find" noun="TestEnteredCards" allow-remote="false">
+        <implements service="mantle.account.PaymentServices.find#EnteredCards"/>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/account/PaymentTestCards.js')
+            .execute('find', {paymentGatewayConfigId, partyId, entryLabel}))</script></actions>
+    </service>
+    <service verb="remove" noun="TestEnteredCards" allow-remote="false">
+        <implements service="mantle.account.PaymentServices.remove#EnteredCards"/>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/account/PaymentTestCards.js')
+            .execute('removeCards', {paymentGatewayConfigId, entryLabel}))</script></actions>
+    </service>
+    <service verb="add" noun="EnteredTestCard" allow-remote="false">
+        <description>A test card chosen on the test gateway's page, for the caller's own card entry there (CardEntries.js).</description>
+        <in-parameters>
+            <parameter name="paymentCardEntryId" required="true"/>
+            <parameter name="choice" required="true"><description>visa or mastercard</description></parameter>
+        </in-parameters>
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/account/CardEntries.js')
+            .execute('addTestCard', {paymentCardEntryId, choice})</script></actions>
+    </service>
+    <service verb="remove" noun="TestCard" allow-remote="false">
+        <description>Removes the card of an ended payment method from the test gateway's vault, and its reference here.</description>
+        <in-parameters><parameter name="paymentMethodId" required="true"/></in-parameters>
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentTestCards.js')
+            .execute('remove', {paymentMethodId})</script></actions>
+    </service>
+
+    <!-- The gateway with transactions of its own (PaymentTestGateway.js), which a spec compares with the books. -->
+    <service verb="ledger" noun="PaymentAuthorization">
+        <implements service="mantle.account.PaymentServices.authorize#Payment"/>
+        <actions><script>ec.context.putAll(ec.resource
+            .script('component://mr-mantle/service/mantle/account/PaymentTestGateway.js')
+            .run('authorize', {paymentId, paymentGatewayConfigId, idempotencyKey, operationKey}) || {})</script></actions>
+    </service>
+    <service verb="ledger" noun="PaymentCapture">
+        <implements service="mantle.account.PaymentServices.capture#Payment"/>
+        <actions><script>ec.context.putAll(ec.resource
+            .script('component://mr-mantle/service/mantle/account/PaymentTestGateway.js')
+            .run('capture', {paymentId, paymentGatewayConfigId, idempotencyKey, operationKey, amount}) || {})</script></actions>
+    </service>
+    <service verb="ledger" noun="PaymentRelease">
+        <implements service="mantle.account.PaymentServices.release#Payment"/>
+        <actions><script>ec.context.putAll(ec.resource
+            .script('component://mr-mantle/service/mantle/account/PaymentTestGateway.js')
+            .run('release', {paymentId, paymentGatewayConfigId, idempotencyKey, operationKey}) || {})</script></actions>
+    </service>
+    <service verb="ledger" noun="PaymentRefund">
+        <implements service="mantle.account.PaymentServices.refund#Payment"/>
+        <actions><script>ec.context.putAll(ec.resource
+            .script('component://mr-mantle/service/mantle/account/PaymentTestGateway.js')
+            .run('refund', {paymentId, paymentGatewayConfigId, idempotencyKey, operationKey, amount, refundPaymentId}) || {})</script></actions>
+    </service>
+    <service verb="ledger" noun="PaymentDetails">
+        <implements service="mantle.account.PaymentServices.get#PaymentGatewayDetails"/>
+        <actions><script>ec.context.putAll(ec.resource
+            .script('component://mr-mantle/service/mantle/account/PaymentTestGateway.js')
+            .details({paymentId, paymentGatewayConfigId, idempotencyKey, paymentOperationEnumId, referenceNum}) || {})</script></actions>
     </service>
 </services>

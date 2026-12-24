@@ -123,11 +123,12 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.order.OrderHeader" value-field="orderHeader"/>
             <set field="fulfilledOrderItemList" from="[]"/>
             <iterate list="orderItemList" entry="orderItem">
-                <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true">
+                <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true" disable-authz="true">
                     <field-map field-name="productId" from="orderItem.productId"/></entity-find-one>
                 <if condition="['PtDigital', 'PtDigitalAsset'].includes(product?.productTypeEnumId)">
+                    <!-- what the ordered product gives, whichever organization has it -->
                     <entity-find entity-name="mantle.product.subscription.ProductSubscriptionResource"
-                            list="productSubscriptionResourceList">
+                            list="productSubscriptionResourceList" disable-authz="true">
                         <date-filter valid-date="orderHeader.placedDate ?? ec.user.nowTimestamp"/>
                         <econdition field-name="productId" from="product.productId"/></entity-find>
                     <iterate list="productSubscriptionResourceList" entry="productSubscriptionResource">
@@ -195,7 +196,8 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.order.OrderItem" value-field="orderItem"/>
             <entity-find-one entity-name="mantle.order.OrderHeader" value-field="orderHeader"/>
             <!-- Approval and settlement can be delayed. Use the term at purchase, never today's successor. -->
-            <entity-find entity-name="mantle.product.subscription.ProductSubscriptionResource" list="psrList">
+            <!-- what the ordered product gives, whichever organization has it -->
+            <entity-find entity-name="mantle.product.subscription.ProductSubscriptionResource" list="psrList" disable-authz="true">
                 <econdition field-name="productId"/><econdition field-name="subscriptionResourceId"/>
                 <econdition field-name="productSubscriptionResourceId" ignore-if-empty="true"/>
                 <econdition field-name="fromDate" from="psrFromDate" ignore-if-empty="true"/>

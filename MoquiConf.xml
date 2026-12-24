@@ -46,6 +46,11 @@
     <!-- calendar-feed-max-bytes: the largest answer a subscribed calendar feed (fetch#CalendarSubscription) is read from, in
         bytes, 0 for no limit below the HTTP client's own; a larger feed is not parsed and the subscription records why
         (SEC-FIL-82). -->
+    <!-- payment-approval-days: for how many days a card authorization that the gateway approved, and whose change then failed, is
+        taken for its payment from the answer kept here; an older one is looked up at the gateway first (account/GatewaySends.js).
+        payment-not-done-days: for how many days after a person recorded a card authorization as not done its gateway is still
+        asked about it, and an approval that comes late is taken or shown on its order.
+        A whole number, 0 for no limit. -->
     <!-- rate-provider: the exchange rate provider the daily fetch job asks (fetch_ExchangeRates, run#RateFetch; Big-Reviews1
         C1-11), the service of an ExchangeRateProvider enumeration (mantle.ledger.CurrencyServices.get#EcbRates, the European
         Central Bank's reference rates). Empty, the job asks nothing; the job is also seeded paused. It proposes the day's
@@ -61,7 +66,8 @@
             mail-provider-authserv-ids="" forum-inbound-accounts="" forum-inbound-addressed-only="true"
             forum-drafts-per-member="50" forum-draft-days="90" forum-report-exports-per-day="20"
             forum-owner-invitations-per-day="2000" forum-archive-reads-per-day="20" forum-sender-sites="" allow-test-gateways="false"
-            calendar-feed-max-bytes="2097152" rate-provider=""/>
+            calendar-feed-max-bytes="2097152" rate-provider="" payment-approval-days="7"
+            payment-not-done-days="30"/>
     <!-- the framework's CalDAV and CardDAV servers serve Mantle's calendars, tasks and contact books (mr-moqui docs/interfaces/Sync.md) -->
     <dav-server calendar-services="mantle.work.CalendarDavServices" contact-services="mantle.party.ContactDavServices"/>
     <!-- an internal organization's own Constitution for agent runs and readers (service/mantle/party/ConstitutionServices.xml) -->

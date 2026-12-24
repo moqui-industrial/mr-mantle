@@ -31,12 +31,18 @@ const me = () =>
               .one()?.partyId
         : null) ||
     null
-const find = (entity, fields) => ec.entity.find(entity).condition(fields || {})
+/* A find of a site's, a forum's or a Smithy entity never takes the organization filters: who reads and writes one is decided
+   here, by role, and a reader is often of another organization than the site's owner, or of none. */
+const query = (entity) =>
+    /^mantle\.(public|forum|smithy)\./.test(entity)
+        ? ec.entity.find(entity).disableAuthz()
+        : ec.entity.find(entity)
+const find = (entity, fields) => query(entity).condition(fields || {})
 /* The row of the fields, every one of them: each is set on its own (condition(field, value)), which one() keeps beside a
    whole key, where it leaves out a map's other fields (a draft's or a category's site and owner, Big-Reviews1 1.3). A
    null or undefined value is IS NULL; every name must be a field. */
 const one = (entity, fields, lock) => {
-    let f = ec.entity.find(entity)
+    let f = query(entity)
     for (const [name, value] of Object.entries(fields || {})) f = f.condition(name, value ?? null)
     return (lock ? f.forUpdate(true) : f).one()
 }
@@ -232,30 +238,72 @@ function joinedMember(siteId, partyId = me()) {
     const m = member(siteId, partyId)
     return active(m) && m.statusId === 'PspActive' && !sanctioned(siteId, partyId, null, 'suspend') ? m : null
 }
-// the operator of every site: PUBLIC_SITE_OPERATE (ADMIN's by seed), as Mantle's has() reads it
-const isOperator = () =>
-    ec.resource.script('component://mr-mantle/service/mantle/Access.js').has('PUBLIC_SITE_OPERATE')
+/* A site's Owner: a current, active membership with that role, whatever organization the person is of. It gives nothing on
+   another site. */
+const isSiteOwner = (siteId, partyId = me()) =>
+    joinedMember(siteId, partyId)?.roleEnumId === 'PsroOwner'
+const Access = () => ec.resource.script('component://mr-mantle/service/mantle/Access.js')
+/* The organizations whose sites the user may operate: every one (all) for an administrator not limited to organizations,
+   else those they work in, whichever is selected. */
+function administration() {
+    const key = 'administration|' + ec.user.userId
+    if (accessMemo?.has(key)) return accessMemo.get(key)
+    const partyId = me(),
+        all = Access().areaAdmin('ADMIN')
+    const out = {
+        all,
+        organizationIds:
+            all || !partyId
+                ? []
+                : Array.from(
+                      ec.service
+                          .sync()
+                          .name('mantle.party.PartyServices.get#PartyInternalOrgIds')
+                          .parameters({ partyId })
+                          .disableAuthz()
+                          .call()?.userOrgIds || [],
+                  ),
+    }
+    accessMemo?.set(key, out)
+    return out
+}
+/* Whether a record's organization (ownerPartyId) is one whose sites the user may operate; of a record with none, only for
+   who is limited to no organization. */
+function administers(record) {
+    const by = administration()
+    return by.all || (!!record?.ownerPartyId && by.organizationIds.includes(record.ownerPartyId))
+}
+// who operates sites at all: PUBLIC_SITE_OPERATE (ADMIN's by seed), as Mantle's has() reads it
+const operatesSites = () => Access().has('PUBLIC_SITE_OPERATE')
+/* The operator of a site (its id or its row): with the permission, and of the organization that owns the site or limited to
+   none. With no site, an operator limited to no organization. */
+const isOperator = (site = null) =>
+    operatesSites() &&
+    administers(typeof site === 'string' ? one(S + 'PublicSite', { siteId: site }) : site)
+/* The ids of the sites the user operates. */
+function operatedSites(limit = 200) {
+    if (!operatesSites()) return []
+    const by = administration()
+    if (!by.all && !by.organizationIds.length) return []
+    let sites = find(S + 'PublicSite')
+    if (!by.all) sites = sites.condition('ownerPartyId', 'in', by.organizationIds)
+    return Array.from(sites.selectField('siteId').orderBy('siteId').limit(limit).list()).map((s) => s.siteId)
+}
 function site(id, staff = false) {
     // read without a lock first: a staff call locks the row only once the caller is found to be its owner or an operator,
     // so a refused call holds no lock on the site (SEC-PFS-105)
     let v = one(S + 'PublicSite', { siteId: id })
     if (!v) missing()
-    const m = member(id),
-        owner =
-            active(m) &&
-            m.statusId === 'PspActive' &&
-            m.roleEnumId === 'PsroOwner' &&
-            !sanctioned(id, m.partyId, null, 'suspend')
+    const administrator = isSiteOwner(id) || isOperator(v)
     // An unpublished site is Not Found, as an id of none is, before anything else is said of it. Internal staff keep using
     // bound mailboxes through Comms before publication; category access still decides what they can read there.
     if (
         v.statusId !== 'PsiPublished' &&
-        !owner &&
-        !isOperator() &&
+        !administrator &&
         !internalParty(me())
     )
         missing()
-    if (staff && !owner && !isOperator())
+    if (staff && !administrator)
         fail('Unauthorized', 'Site owner access required')
     if (staff) {
         v = one(S + 'PublicSite', { siteId: id }, true)
@@ -446,9 +494,10 @@ function evaluateCategoryAccess(contactListId, actor, seen) {
         !!lm &&
         ['ListOwner', 'ListModerator'].includes(lm.roleTypeId) &&
         !sanctioned(c.siteId, actor, contactListId, 'suspend')
+    const operator = actor === me() && isOperator(s)
     // An Owner of the group or repository a category is bound to moderates the scope they own (the app's scope module).
     const staffModerate =
-        staff || categoryStaff || (actor === me() && isOperator())
+        staff || categoryStaff || operator
     let moderate =
         staffModerate ||
         (!!actor &&
@@ -544,7 +593,7 @@ function evaluateCategoryAccess(contactListId, actor, seen) {
         // so what is the site's (a member's activity across it) is not theirs to read
         scopeOwnerOnly: moderate && !staffModerate,
         // moderates as the site's staff (an owner or moderator of the site, or the operator), not only the category's
-        siteStaff: moderate && (staff || (actor === me() && isOperator())),
+        siteStaff: moderate && (staff || operator),
         canInvite: owner || categoryStaff,
     }
 }
@@ -917,7 +966,7 @@ function refreshReviews(siteId, postId, targetRevision) {
 }
 /* Whether the caller is staff of the whole site: an owner, a moderator or the operator. */
 const isSiteStaff = (siteId) =>
-    isOperator() || ['PsroOwner', 'PsroModerator'].includes(joinedMember(siteId)?.roleEnumId)
+    isOperator(siteId) || ['PsroOwner', 'PsroModerator'].includes(joinedMember(siteId)?.roleEnumId)
 function staff(siteId, contactListId) {
     if (contactListId) {
         const a = category(contactListId, siteId)
@@ -2315,7 +2364,11 @@ function privateTopic(t) {
     member,
     joinedMember,
     heldOut,
+    isSiteOwner,
+    administers,
+    operatesSites,
     isOperator,
+    operatedSites,
     isSiteStaff,
     site,
     revision,

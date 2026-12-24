@@ -136,7 +136,7 @@ along with this software (see the LICENSE.md file). If not, see
                         <if condition="asset.assetTypeEnumId">
                             <entity-find-one entity-name="moqui.basic.Enumeration" value-field="assetTypeEnum">
                                 <field-map field-name="enumId" from="asset.assetTypeEnumId"/></entity-find-one>
-                            <service-call name="mantle.ledger.AssetAutoPostServices.get#AssetTypeGlAccount" out-map="context"
+                            <service-call name="mantle.ledger.AssetAutoPostServices.get#AssetTypeGlAccount" disable-authz="true" out-map="context"
                                     in-map="{organizationPartyId:fromPartyAcctgPreference.organizationPartyId,
                                         assetTypeEnumId:asset.assetTypeEnumId, classEnumId:asset.classEnumId,
                                         asOfDate:invoice.invoiceDate}"/>
@@ -162,7 +162,7 @@ along with this software (see the LICENSE.md file). If not, see
                         <set field="issuanceGlAccountId" from="assetTypeGlAccount.issuanceGlAccountId"/>
                         <if condition="!issuanceGlAccountId">
                             <!-- look up default Unissued Fixed Asset account -->
-                            <service-call name="mantle.ledger.LedgerServices.get#DefaultGlAccountByType"
+                            <service-call name="mantle.ledger.LedgerServices.get#DefaultGlAccountByType" disable-authz="true"
                                     out-map="issuanceGlAccountOut" out-map-add-to-existing="false"
                                     in-map="{glAccountTypeEnumId:issuanceGlAccountTypeEnumId, acctgTransTypeEnumId:fromAcctgTrans.acctgTransTypeEnumId,
                                         organizationPartyId:fromAcctgTrans.organizationPartyId, otherPartyId:fromAcctgTrans.otherPartyId,
@@ -181,7 +181,7 @@ along with this software (see the LICENSE.md file). If not, see
                             <set field="accDepreciationGlAccountId" from="assetTypeGlAccount.accDepreciationGlAccountId"/>
                             <if condition="!accDepreciationGlAccountId">
                                 <!-- look up default Accumulated Depreciation account -->
-                                <service-call name="mantle.ledger.LedgerServices.get#DefaultGlAccountByType"
+                                <service-call name="mantle.ledger.LedgerServices.get#DefaultGlAccountByType" disable-authz="true"
                                         out-map="accDepreciationGlAccountOut" out-map-add-to-existing="false"
                                         in-map="{glAccountTypeEnumId:accDepGlAccountTypeEnumId, acctgTransTypeEnumId:fromAcctgTrans.acctgTransTypeEnumId,
                                             organizationPartyId:fromAcctgTrans.organizationPartyId, otherPartyId:fromAcctgTrans.otherPartyId,
@@ -638,7 +638,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <if condition="!glAccountId">
                 <set field="glAccountTypeEnumId" from="isPayable == 'Y' ? 'GatAccountsPayable' : 'GatAccountsReceivable'"/>
-                <service-call name="mantle.ledger.LedgerServices.get#DefaultGlAccountByType" out-map="invoiceBalanceGlAccountOut"
+                <service-call name="mantle.ledger.LedgerServices.get#DefaultGlAccountByType" disable-authz="true" out-map="invoiceBalanceGlAccountOut"
                         in-map="{glAccountTypeEnumId:glAccountTypeEnumId, organizationPartyId:organizationPartyId,
                             asOfDate:asOfDate}"/>
                 <set field="glAccountId" from="invoiceBalanceGlAccountOut.glAccountId"/>
@@ -694,7 +694,8 @@ along with this software (see the LICENSE.md file). If not, see
                             orgLevels, {outputs:['glAccountId', 'contraGlAccountId']})"/>
                     <set field="glAccountId" from="mappingRow ? (direction == 'O' ? mappingRow.glAccountId : mappingRow.contraGlAccountId) : null"/>
                     <if condition="!glAccountId">
-                        <entity-find entity-name="mantle.product.category.ProductCategoryMember" list="productCategoryMemberList">
+                        <!-- the invoice item's own product, whichever organization has it -->
+                        <entity-find entity-name="mantle.product.category.ProductCategoryMember" list="productCategoryMemberList" disable-authz="true">
                             <date-filter valid-date="asOfDate"/><econdition field-name="productId"/></entity-find>
                         <if condition="productCategoryMemberList">
                             <entity-find entity-name="mantle.ledger.config.ProductCategoryGlAccount" list="productCategoryGlAccountList">
@@ -713,11 +714,11 @@ along with this software (see the LICENSE.md file). If not, see
                 </if>
 
                 <if condition="!glAccountId">
-                    <entity-find-one entity-name="mantle.product.Product" value-field="product">
+                    <entity-find-one entity-name="mantle.product.Product" value-field="product" disable-authz="true">
                         <field-map field-name="productId"/></entity-find-one>
                     <if condition="product?.assetTypeEnumId">
                         <set field="assetTypeGlAccount" from="null"/>
-                        <service-call name="mantle.ledger.AssetAutoPostServices.get#AssetTypeGlAccount" out-map="context"
+                        <service-call name="mantle.ledger.AssetAutoPostServices.get#AssetTypeGlAccount" disable-authz="true" out-map="context"
                                 in-map="{organizationPartyId:organizationPartyId,
                                     assetTypeEnumId:product.assetTypeEnumId, classEnumId:product.assetClassEnumId,
                                     asOfDate:asOfDate}"/>

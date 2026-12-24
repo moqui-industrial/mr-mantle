@@ -61,15 +61,21 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- the StatusFlow its status follows (Data-Model-Review M9; create-only): a support case's workflow when the request is
                 a case from its start, else none (the Default flow); never the caller's -->
             <set field="statusFlowId" from="ec.resource.script('component://mr-mantle/service/mantle/request/SupportCases.js').caseFlowOf(context)"/>
-            <service-call name="create#mantle.request.Request" out-map="context" in-map="context"/>
-            <if condition="filedByPartyId"><service-call name="create#mantle.request.RequestParty"
+            <!-- a case split off or following up another may be in a queue the user does not see: its caller checked the queue -->
+            <if condition="ec.resource.script('component://mr-mantle/service/mantle/request/SupportCases.js').queueChecked(requestCategoryId)">
+                <service-call name="create#mantle.request.Request" out-map="context" in-map="context" disable-authz="true"/>
+                <else><service-call name="create#mantle.request.Request" out-map="context" in-map="context"/></else>
+            </if>
+            <!-- the people the new request starts with, past the user's filters: its own create was held to them, and one who sees
+                a request only as one of its people (a seller an RFQ, a handler a report) sees it from these rows on -->
+            <if condition="filedByPartyId"><service-call name="create#mantle.request.RequestParty" disable-authz="true"
                     in-map="{requestId:requestId, partyId:filedByPartyId, roleTypeId:'Reporter', fromDate:ec.user.nowTimestamp}"/></if>
-            <if condition="assignToPartyId"><service-call name="create#mantle.request.RequestParty"
+            <if condition="assignToPartyId"><service-call name="create#mantle.request.RequestParty" disable-authz="true"
                     in-map="{requestId:requestId, partyId:assignToPartyId, roleTypeId:'Assignee', fromDate:ec.user.nowTimestamp}"/></if>
-            <if condition="customerPartyId"><service-call name="create#mantle.request.RequestParty"
+            <if condition="customerPartyId"><service-call name="create#mantle.request.RequestParty" disable-authz="true"
                     in-map="{requestId:requestId, partyId:customerPartyId, roleTypeId:'Customer', fromDate:ec.user.nowTimestamp}"/></if>
             <!-- the client is a Customer too: one row when it is the customer (plans/archive/Data-Model-Review.md, fault B5) -->
-            <if condition="clientPartyId &amp;&amp; clientPartyId != customerPartyId"><service-call name="create#mantle.request.RequestParty"
+            <if condition="clientPartyId &amp;&amp; clientPartyId != customerPartyId"><service-call name="create#mantle.request.RequestParty" disable-authz="true"
                     in-map="{requestId:requestId, partyId:clientPartyId, roleTypeId:'Customer', fromDate:ec.user.nowTimestamp}"/></if>
             <if condition="createOperation"><script>ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
                 .complete(createOperation, 'mantle.request.Request', requestId, {requestId:requestId})</script></if>
@@ -321,9 +327,10 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
 
             <service-call name="create#mantle.request.Request" out-map="context" in-map="context"/>
-            <service-call name="create#mantle.request.RequestParty"
+            <!-- as in create#Request: past the filters of the user, if there is one -->
+            <service-call name="create#mantle.request.RequestParty" disable-authz="true"
                     in-map="{requestId:requestId, partyId:filedByPartyId, roleTypeId:'Reporter', fromDate:ec.user.nowTimestamp}"/>
-            <service-call name="create#mantle.request.RequestParty"
+            <service-call name="create#mantle.request.RequestParty" disable-authz="true"
                     in-map="{requestId:requestId, partyId:customerPartyId, roleTypeId:'Customer', fromDate:ec.user.nowTimestamp}"/>
 
             <message public="true" type="success">Thank you, we have received your request. Your request number is ${requestId}</message>
@@ -571,7 +578,8 @@ along with this software (see the LICENSE.md file). If not, see
                     ec.message.addError('You may delete only your own comments'); return }
                 // a support case's comment a merge or split referenced on another case is evidence on both: deleting it here
                 // would delete it there too (impl-customer-service P8, F-P8-4)
-                const item = Array.from(ec.entity.find('mantle.request.support.CaseRelationItem')
+                // (asked past the user's filters: also when the other case is one they do not see)
+                const item = Array.from(ec.entity.find('mantle.request.support.CaseRelationItem').disableAuthz()
                         .condition('communicationEventId', communicationEventId).limit(1).list())[0]
                 if (item) { ec.message.addError(`Comment ${communicationEventId} is on case ${item.toRequestId} too, by a merge or split; it stays`); return }
             } else if (!isAuthor) { ec.message.addError('You may change only your own comments'); return }
@@ -1073,7 +1081,7 @@ along with this software (see the LICENSE.md file). If not, see
                     salesChannelEnumId: 'ScWeb', senderVerified: 'N'}).call()
                 if (org) ec.service.sync().name('mantle.request.RequestServices.add#RequestComment').parameters({requestId: requestId, body: ec.resource.expand('Organization (as the requester gave it): ${org}', '', {org})}).call()
                 if (settings.triagePartyId) ec.service.sync().name('create#mantle.request.RequestParty').parameters({requestId: requestId,
-                    partyId: settings.triagePartyId, roleTypeId: 'Assignee', fromDate: ec.user.nowTimestamp}).call()
+                    partyId: settings.triagePartyId, roleTypeId: 'Assignee', fromDate: ec.user.nowTimestamp}).disableAuthz().call()
                 // each file on its own: one that cannot be kept is logged and the request stands
                 files.forEach((file, index) => {
                     try {
@@ -1208,7 +1216,8 @@ along with this software (see the LICENSE.md file). If not, see
             trusted mail gateway: Channels.js senderTrust, SEC-BAP-84) becomes a work item of the project
             (the action's value, or the plus tag's, as create#RequestFromEmail finds it): Task type, the subject its title, the
             text its description, the sender its owner and Reporter; its files and the message on the item
-            (WorkEffortCommEvent). From anyone else, or with no project, it is a request (create#RequestFromEmail). A message
+            (WorkEffortCommEvent); one that lacks a field its flow requires has a note of it, which its project's triagers are told of.
+            From anyone else, or with no project, it is a request (create#RequestFromEmail). A message
             already on a work item or request is left.
         </description>
         <in-parameters>
@@ -1251,17 +1260,26 @@ along with this software (see the LICENSE.md file). If not, see
                         .condition('partyId', account.partyId).conditionDate('fromDate', 'thruDate', null).count() > 0
                 if (!member) return asRequest()
                 const text = String(message.bodyText || StringUtilities.stripTags(String(message.body || ''), ' ')).trim()
-                const out = ec.service.sync().name('mantle.work.TaskServices.create#Task').parameters({rootWorkEffortId: project.workEffortId,
+                const fields = {rootWorkEffortId: project.workEffortId,
                     workEffortName: String(message.subject || '').trim().substring(0, 255) || ec.l10n.localize('(no subject)'), description: text.substring(0, 20000),
-                    purposeEnumId: 'WepTask', ownerPartyId: account.partyId, statusFlowId: project.statusFlowId || null}).call()
+                    purposeEnumId: 'WepTask', ownerPartyId: account.partyId}
+                workEffortId = ec.service.sync().name('mantle.work.TaskServices.create#Task').parameters(fields).call()?.workEffortId
                 if (ec.message.hasError()) return
-                workEffortId = out.workEffortId
                 ec.service.sync().name('create#mantle.work.effort.WorkEffortParty').parameters({workEffortId: workEffortId, partyId: account.partyId,
                     roleTypeId: 'Reporter', fromDate: ec.user.nowTimestamp}).call()
                 const comm = ec.service.sync().name('mantle.party.CommunicationServices.create#EmailCommunicationEvent').parameters({emailMessageId: emailMessageId,
                     contactOwnerUserIdList: [], audienceEnumId: 'RecExternal'}).disableAuthz().call()
                 if (comm?.communicationEventId) ec.service.sync().name('create#mantle.work.effort.WorkEffortCommEvent').parameters({workEffortId: workEffortId,
                     communicationEventId: comm.communicationEventId}).call()
+                // the mail is here, so the item is made without what its flow requires of one made by hand: a note tells who triages
+                const lacks = ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js').newLacks(fields)
+                if (lacks.length) {
+                    const settings = ec.service.sync().name('mantle.request.RequestServices.get#IntakeSettings').parameters({workEffortId: project.workEffortId}).call()?.settings || {}
+                    const managers = () => Array.from(ec.entity.find('mantle.work.effort.WorkEffortParty').condition('workEffortId', project.workEffortId)
+                            .condition('roleTypeId', 'in', ['ProjectManager', 'Manager']).conditionDate('fromDate', 'thruDate', null).list()).map((row) => row.partyId)
+                    ec.service.sync().name('mantle.party.CommunicationServices.log#RecordNote').parameters({recordEntityName: 'mantle.work.effort.WorkEffort', recordId: workEffortId,
+                        body: ec.resource.expand('Made from an email. ${lacks}', '', {lacks: lacks.join('; ')}), mentionPartyIds: settings.triagePartyId ? [settings.triagePartyId] : managers()}).call()
+                }
                 for (const file of ec.entity.find('moqui.basic.email.EmailMessageAttachment').condition('emailMessageId', emailMessageId).list()) {
                     if (!file.attachmentLocation || file.isInline === 'Y') continue
                     try {
@@ -1454,10 +1472,12 @@ along with this software (see the LICENSE.md file). If not, see
                 // the reporter in effect now, not any that ever was (plans/archive/Data-Model-Review.md, fault S7)
                 const sender = Array.from(ec.entity.find('mantle.request.RequestParty').condition('requestId', requestId).condition('roleTypeId', 'Reporter')
                     .conditionDate('fromDate', 'thruDate', null).orderBy('-fromDate').limit(1).list())[0] || null
+                // the links are past the user's filters: this service is internal and its callers chose the request (a mail rule, a
+                // case's reply, an agent's follow-up), which the mailbox's user need not see
                 step('link', () => {
                     if (ec.entity.find('mantle.request.RequestEmailMessage').condition('requestId', requestId).condition('emailMessageId', emailMessageId).count() > 0) return
                     ec.service.sync().name('create#mantle.request.RequestEmailMessage').parameters({requestId: requestId, emailMessageId: emailMessageId,
-                        partyId: sender?.partyId || null}).call()
+                        partyId: sender?.partyId || null}).disableAuthz().call()
                 })
                 step('conversation', () => {
                     const out = ec.service.sync().name('mantle.party.CommunicationServices.create#EmailCommunicationEvent').parameters({emailMessageId: emailMessageId,
@@ -1469,7 +1489,7 @@ along with this software (see the LICENSE.md file). If not, see
                             communicationEventId: communicationEventId, purposeEnumId: 'CpAcknowledgement'}).call()
                     if (communicationEventId && ec.entity.find('mantle.request.RequestCommEvent').condition('requestId', requestId)
                             .condition('communicationEventId', communicationEventId).count() === 0)
-                        ec.service.sync().name('create#mantle.request.RequestCommEvent').parameters({requestId: requestId, communicationEventId: communicationEventId}).call()
+                        ec.service.sync().name('create#mantle.request.RequestCommEvent').parameters({requestId: requestId, communicationEventId: communicationEventId}).disableAuthz().call()
                 })
                 for (const file of ec.entity.find('moqui.basic.email.EmailMessageAttachment').condition('emailMessageId', emailMessageId).list()) {
                     if (!file.attachmentLocation || file.isInline === 'Y') continue
@@ -1563,7 +1583,7 @@ along with this software (see the LICENSE.md file). If not, see
                     hasAttachment: 'N'}, true, null, null)
                 draft.create()
                 emailMessageId = draft.emailMessageId
-                ec.service.sync().name('create#mantle.request.RequestEmailMessage').parameters({requestId: requestId, emailMessageId: emailMessageId}).call()
+                ec.service.sync().name('create#mantle.request.RequestEmailMessage').parameters({requestId: requestId, emailMessageId: emailMessageId}).disableAuthz().call()
                 // Only the acknowledgement just generated by the intake flow can be delivered for this account.
                 const sent = ec.service.sync().name('org.moqui.mail.EmailClientServices.deliver#DraftMessage').parameters({emailMessageId: emailMessageId,
                     fromStatusIdList: ['ES_DRAFT']}).disableAuthz().call()
@@ -1709,17 +1729,17 @@ along with this software (see the LICENSE.md file). If not, see
             const project = projectId ? ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', projectId).one() : null
             if (project == null || project.workEffortTypeEnumId !== 'WetProject') { ec.message.addError(ec.l10n.localize('Choose the project of the work item')); return }
             const purpose = purposeEnumId || ({RqtBugFix: 'WepFix', RqtNewFeature: 'WepNewFeature'}[request.requestTypeEnumId] || 'WepTask')
-            const out = ec.service.sync().name('mantle.work.TaskServices.create#Task').parameters({rootWorkEffortId: projectId,
+            const fields = {rootWorkEffortId: projectId,
                 parentWorkEffortId: parentWorkEffortId || null, milestoneWorkEffortId: milestoneWorkEffortId || null,
                 workEffortName: String(workEffortName || request.requestName || requestId).trim().substring(0, 255), purposeEnumId: purpose,
                 priority: priority ?? request.priority ?? 5, estimatedCompletionDate: estimatedCompletionDate ?? request.responseRequiredDate ?? null,
-                estimatedWorkTime: estimatedWorkTime ?? null, description: description ?? request.description ?? null, statusFlowId: project.statusFlowId || null,
-                assignToPartyId: assignToPartyId || null, requestId: requestId}).call()
+                estimatedWorkTime: estimatedWorkTime ?? null, description: description ?? request.description ?? null,
+                assignToPartyId: assignToPartyId || null, requestId: requestId}
+            const refusal = ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js').newRefusal(fields)
+            if (refusal) { ec.message.addError(refusal); return }
+            workEffortId = ec.service.sync().name('mantle.work.TaskServices.create#Task').parameters(fields).call()?.workEffortId
             if (ec.message.hasError()) return
-            workEffortId = out.workEffortId
-            const fields = {requestId: requestId}
-            if (!request.rootWorkEffortId) fields.rootWorkEffortId = projectId
-            if (Object.keys(fields).length > 1) ec.service.sync().name('mantle.request.RequestServices.update#Request').parameters(fields).call()
+            if (!request.rootWorkEffortId) ec.service.sync().name('mantle.request.RequestServices.update#Request').parameters({requestId, rootWorkEffortId: projectId}).call()
             if (ec.message.hasError()) return
             // the work item accepts the request (accept#RequestWork: a support case's move written on it)
             ec.service.sync().name('mantle.request.RequestServices.accept#RequestWork').parameters({requestId: requestId}).call()
@@ -1745,8 +1765,8 @@ along with this software (see the LICENSE.md file). If not, see
             A request follows its work (design-projects.md §6 RequestDetail Actions), when the item and the request are a project's
             and the request's project has the setting WstRequestFromWork Y, or has not set it and has the Requests module; a
             request of no project, a task with no project (Commons' tasks on a request) or a project outside Projects moves
-            nothing: when a linked work item (RequestWorkEffort, a task) starts (In Progress, In Review or
-            In Testing) an open request not yet in progress moves to In Progress; when every linked item is done (Complete or
+            nothing: when a linked work item (RequestWorkEffort, a task) starts (In Progress, or an open
+            status after it such as In Review) an open request not yet in progress moves to In Progress; when every linked item is done (Complete or
             Closed; a Cancelled one counts as neither, and at least one must be done) it moves to Completed with the resolution
             Fixed for a bug, else Completed. The followers of the request and its Reporter's and Assignee's users are told on the
             topic RequestUpdate. Run by the WorkEffort status rule of entity/Work.eecas.xml for the item whose status changed;
@@ -1762,7 +1782,9 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters><parameter name="changedList" type="List"/></out-parameters>
         <actions><script><![CDATA[
             changedList = []
-            const STARTED = ['WeInProgress', 'WeInReview', 'WeInTesting']
+            // work has started in In Progress and in the open statuses after it (In Review, one made in Projects' settings), but On Hold
+            const place = (id) => Number(String(ec.entity.find('moqui.basic.StatusItem').condition('statusId', id).useCache(true).one()?.sequenceNum ?? 0))
+            const isStarted = (id) => !!id && !['WeOnHold', 'WeCancelled'].includes(id) && place(id) >= place('WeInProgress')
             const DONE = ['WeComplete', 'WeClosed']
             const wasDisabled = ec.artifactExecution.disableAuthz()
             try {
@@ -1816,7 +1838,7 @@ along with this software (see the LICENSE.md file). If not, see
                         const live = items.filter((row) => row.statusId !== 'WeCancelled')
                         let toStatusId = null
                         if (live.length && live.every((row) => DONE.includes(row.statusId))) toStatusId = 'ReqCompleted'
-                        else if (request.statusId !== 'ReqInProgress' && items.some((row) => STARTED.includes(row.statusId) || DONE.includes(row.statusId))) toStatusId = 'ReqInProgress'
+                        else if (request.statusId !== 'ReqInProgress' && items.some((row) => isStarted(row.statusId))) toStatusId = 'ReqInProgress'
                         if (!toStatusId || toStatusId === request.statusId) continue
                         const fields = {requestId: request.requestId, statusId: toStatusId}
                         if (toStatusId === 'ReqCompleted') fields.requestResolutionEnumId = request.requestTypeEnumId === 'RqtBugFix' ? 'RrFixed' : 'RrCompleted'
@@ -1825,7 +1847,7 @@ along with this software (see the LICENSE.md file). If not, see
                         changedList.push({requestId: request.requestId, statusId: toStatusId})
                         // the request's people are told
                         const userIds = new Set(Array.from(ec.entity.find('mantle.record.RecordFollower').condition('recordEntityName', 'mantle.request.Request')
-                                .condition('recordId', request.requestId).list()).map((row) => row.userId))
+                                .condition('recordId', request.requestId).disableAuthz().list()).map((row) => row.userId))
                         const partyIds = Array.from(ec.entity.find('mantle.request.RequestParty').condition('requestId', request.requestId)
                                 .condition('roleTypeId', 'in', ['Reporter', 'Assignee']).conditionDate('fromDate', 'thruDate', null).list()).map((row) => row.partyId)
                         if (partyIds.length) for (const account of ec.entity.find('moqui.security.UserAccount').condition('partyId', 'in', partyIds).selectField('userId').list())

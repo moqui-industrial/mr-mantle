@@ -240,7 +240,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="shipmentId" type="id" is-pk="true"/>
         <field name="contactMechPurposeId" type="id" is-pk="true"/>
         <field name="contactMechId" type="id"/>
-        <relationship type="one" related="mantle.shipment.Shipment"/>
+        <relationship type="one" related="mantle.shipment.Shipment" filter-through="all"/>
         <relationship type="one" related="mantle.party.contact.ContactMechPurpose"/>
         <relationship type="one" related="mantle.party.contact.ContactMech"/>
     </entity>
@@ -258,7 +258,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="userId" type="id" default="ec.user.userId"/>
         <relationship type="one" title="ShipmentContentType" related="moqui.basic.Enumeration">
             <key-map field-name="shipmentContentTypeEnumId"/></relationship>
-        <relationship type="one" related="mantle.shipment.Shipment"/>
+        <relationship type="one" related="mantle.shipment.Shipment" filter-through="all"/>
         <relationship type="one" related="mantle.product.Product"/>
         <relationship type="one-nofk" related="mantle.shipment.ShipmentPackage">
             <key-map field-name="shipmentId"/><key-map field-name="shipmentPackageSeqId"/></relationship>
@@ -270,7 +270,7 @@ along with this software (see the LICENSE.md file). If not, see
     <entity entity-name="ShipmentEmailMessage" package="mantle.shipment" cache="never">
         <field name="shipmentId" type="id" is-pk="true"/>
         <field name="emailMessageId" type="id" is-pk="true"/>
-        <relationship type="one" related="mantle.shipment.Shipment"/>
+        <relationship type="one" related="mantle.shipment.Shipment" filter-through="all"/>
         <relationship type="one" related="moqui.basic.email.EmailMessage"/>
     </entity>
 
@@ -280,7 +280,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="productId" type="id" is-pk="true"/>
         <field name="quantity" type="number-decimal" enable-audit-log="update"><description>In the product's stock
             unit</description></field>
-        <relationship type="one" related="mantle.shipment.Shipment" short-alias="shipment"/>
+        <relationship type="one" related="mantle.shipment.Shipment" short-alias="shipment" filter-through="all"/>
         <relationship type="one" related="mantle.product.Product" short-alias="product"/>
         <relationship type="many" related="mantle.shipment.ShipmentItemSource" short-alias="sources">
             <key-map field-name="shipmentId"/><key-map field-name="productId"/></relationship>
@@ -368,7 +368,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="weight" type="number-decimal" enable-audit-log="update"/>
         <field name="weightUomId" type="id" enable-audit-log="update"/>
         <field name="gatewayPackageId" type="text-medium"/>
-        <relationship type="one" related="mantle.shipment.Shipment" short-alias="shipment"/>
+        <relationship type="one" related="mantle.shipment.Shipment" short-alias="shipment" filter-through="all"/>
         <relationship type="one" related="mantle.shipment.ShipmentBoxType" short-alias="boxType"/>
         <relationship type="one" title="Weight" related="moqui.basic.Uom" short-alias="weightUom">
             <key-map field-name="weightUomId"/></relationship>
@@ -385,7 +385,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="shipmentPackageSeqId" type="id" is-pk="true"/>
         <field name="productId" type="id" is-pk="true"/>
         <field name="quantity" type="number-decimal"/>
-        <relationship type="one-nofk" related="mantle.shipment.Shipment" short-alias="shipment"/>
+        <relationship type="one-nofk" related="mantle.shipment.Shipment" short-alias="shipment" filter-through="all"/>
         <relationship type="one" related="mantle.shipment.ShipmentPackage" short-alias="package">
             <key-map field-name="shipmentId"/><key-map field-name="shipmentPackageSeqId"/></relationship>
         <relationship type="one" related="mantle.shipment.ShipmentItem" short-alias="item">
@@ -568,7 +568,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="shipmentId" type="id" is-pk="true"/>
         <field name="partyId" type="id" is-pk="true"/>
         <field name="roleTypeId" type="id" is-pk="true"/>
-        <relationship type="one" related="mantle.shipment.Shipment" short-alias="shipment"/>
+        <relationship type="one" related="mantle.shipment.Shipment" short-alias="shipment" filter-through="all"/>
         <relationship type="one" related="mantle.party.Party" short-alias="party"/>
         <relationship type="one" related="mantle.party.RoleType" short-alias="roleType"/>
         <seed-data>
@@ -637,7 +637,7 @@ along with this software (see the LICENSE.md file). If not, see
 
         <field name="highValueReport" type="binary-very-long"/>
 
-        <relationship type="one" related="mantle.shipment.Shipment" short-alias="shipment"/>
+        <relationship type="one" related="mantle.shipment.Shipment" short-alias="shipment" filter-through="all"/>
         <relationship type="one" related="mantle.shipment.carrier.Delivery" short-alias="delivery"/>
         <relationship type="one" related="mantle.shipment.carrier.ShippingGatewayConfig" short-alias="shippingGatewayConfig"/>
         <relationship type="one" title="Carrier" related="mantle.party.Party" short-alias="carrierParty">

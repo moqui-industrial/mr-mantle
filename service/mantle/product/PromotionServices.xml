@@ -63,15 +63,22 @@ along with this software (see the LICENSE.md file). If not, see
                 limits too, so that place#Order's locked recount (StorePromotionServices.check#OrderPromotionLimits) passes a
                 multi-part order once repriced (impl-commerce P7 review) -->
             <set field="otherPartPromoUses" from="{}"/>
+            <!-- the uses in all of the order's other live parts, by storePromotionId: the limit of one order is of all its parts -->
+            <set field="orderPromoUses" from="{}"/>
             <script><![CDATA[
             if (orderPartSeqId) {
-                const skipParts = new Set(Array.from(ec.entity.find('mantle.order.OrderPart').condition('orderId', orderId).list())
+                const partList = Array.from(ec.entity.find('mantle.order.OrderPart').condition('orderId', orderId).list())
+                const liveParts = new Set(partList.filter(part => part.orderPartSeqId !== orderPartSeqId &&
+                    !['OrderCancelled', 'OrderRejected'].includes(part.statusId)).map(part => part.orderPartSeqId))
+                const skipParts = new Set(partList
                     .filter(part => part.orderPartSeqId === orderPartSeqId || openStatusIdList.includes(part.statusId) ||
                         ['OrderCancelled', 'OrderRejected'].includes(part.statusId))
                     .map(part => part.orderPartSeqId))
                 const otherItems = ec.entity.find('mantle.order.OrderItem').condition('orderId', orderId)
                     .condition('isPromo', 'Y').condition('storePromotionId', 'is-not-null', null).list()
                 for (const item of Array.from(otherItems)) {
+                    if (liveParts.has(item.orderPartSeqId)) orderPromoUses[item.storePromotionId] =
+                        toDecimal(orderPromoUses[item.storePromotionId] ?? 0).add(toDecimal(item.promoTimesUsed ?? 0))
                     if (skipParts.has(item.orderPartSeqId) || item.promoTimesUsed == null) continue
                     for (const key of ['P:' + item.storePromotionId, item.promoCodeId ? 'C:' + item.promoCodeId : null]) {
                         if (key) otherPartPromoUses[key] = toDecimal(otherPartPromoUses[key] ?? 0).add(toDecimal(item.promoTimesUsed))
@@ -173,8 +180,9 @@ along with this software (see the LICENSE.md file). If not, see
                 </if>
 
                 <!-- check useLimitPerOrder -->
-                <if condition="storePromo.useLimitPerOrder &amp;&amp; useLimitMin.compare(storePromo.useLimitPerOrder) &gt; 0">
-                    <set field="useLimitMin" from="toDecimal(storePromo.useLimitPerOrder)"/></if>
+                <if condition="storePromo.useLimitPerOrder">
+                    <set field="curUseLimit" from="toDecimal(storePromo.useLimitPerOrder).subtract(orderPromoUses[storePromo.storePromotionId] ?? 0)"/>
+                    <if condition="curUseLimit.compare(useLimitMin) &lt; 0"><set field="useLimitMin" from="curUseLimit"/></if></if>
                 <!-- check useLimitPerPromotion -->
                 <if condition="storePromo.useLimitPerPromotion">
                     <entity-find entity-name="mantle.order.OrderItemAndPartSummary" list="itemSummaryList">
@@ -481,7 +489,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- does the customer have a classification other than consumer? -->
             <if condition="!includeNonConsumer">
-                <entity-find entity-name="mantle.party.PartyClassificationAndAppl" list="classApplList">
+                <entity-find entity-name="mantle.party.PartyClassificationAndAppl" list="classApplList" disable-authz="true">
                     <date-filter/><econdition field-name="partyId" from="customerPartyId"/>
                     <econdition field-name="classificationTypeEnumId" value="PcltCustomer"/>
                 </entity-find>
@@ -567,7 +575,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- does the customer have a classification other than consumer? -->
             <if condition="customerPartyId &amp;&amp; !includeNonConsumer">
-                <entity-find entity-name="mantle.party.PartyClassificationAndAppl" list="classApplList">
+                <entity-find entity-name="mantle.party.PartyClassificationAndAppl" list="classApplList" disable-authz="true">
                     <date-filter/><econdition field-name="partyId" from="customerPartyId"/>
                     <econdition field-name="classificationTypeEnumId" value="PcltCustomer"/>
                 </entity-find>
@@ -676,7 +684,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- does the customer have a classification other than consumer? -->
             <if condition="customerPartyId &amp;&amp; !includeNonConsumer">
-                <entity-find entity-name="mantle.party.PartyClassificationAndAppl" list="classApplList">
+                <entity-find entity-name="mantle.party.PartyClassificationAndAppl" list="classApplList" disable-authz="true">
                     <date-filter/><econdition field-name="partyId" from="customerPartyId"/>
                     <econdition field-name="classificationTypeEnumId" value="PcltCustomer"/>
                 </entity-find>

@@ -332,7 +332,7 @@ feature("readiness for purchase needs the support queue, each site's Support mou
         const queue = finding("supportQueue")
         const noSite = {mount: finding("supportMount"), terms: finding("terms")}
         system(() => {
-            make("mantle.public.PublicSite", {siteId: prefix + "_SITE", name: "Checkout site", statusId: "PsiDisabled"})
+            make("mantle.public.PublicSite", {siteId: prefix + "_SITE", ownerPartyId: orgA, name: "Checkout site", statusId: "PsiDisabled"})
             make("mantle.public.PublicSiteApp", {
                 siteId: prefix + "_SITE",
                 appMountId: "shop",

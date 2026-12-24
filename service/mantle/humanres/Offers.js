@@ -28,7 +28,8 @@ const approvals = () => ec.resource.script("component://mr-mantle/service/mantle
 const employment = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Employment.js")
 const letters = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Letters.js")
 const schedules = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Schedules.js")
-const {find, one, rows, denied, call, dateText, ms} = lib
+const {find, one, rows, denied, uncheckedCall, dateText, ms} = lib
+const {call} = ec.resource.script("component://mr-mantle/service/mantle/humanres/PeopleRecords.js")
 
 const OFFER = "mantle.humanres.recruitment.EmploymentOffer",
     APPLICATION = "mantle.humanres.employment.EmploymentApplication",
@@ -364,8 +365,9 @@ function storeOffer(p) {
             Object.assign({}, merged, {statusId: "OfrDraft", createdDate: ec.user.nowTimestamp, createdByUserId: ec.user.userId})
         ).employmentOfferId
         approvals().contribute(OFFER, employmentOfferId, {creator: true})
+        // past the entity filters: an HR officer who is no recruiter drafts one too, their employer checked above
         if (application.statusId === "EaInterview")
-            call("update#" + APPLICATION, {
+            uncheckedCall("update#" + APPLICATION, {
                 employmentApplicationId: application.employmentApplicationId,
                 statusId: "EaOffer",
                 statusId_changeReason: "Offer drafted"
@@ -870,9 +872,11 @@ function consumeOffer(offer, hired) {
         partyRelationshipId: hired.partyRelationshipId,
         employmentChangeId: hired.employmentChangeId
     })
+    // Past the entity filters, as an HR officer who hires need not see the recruiting: hireEmployee has checked that they edit the
+    // employer's people, and offerForHire that the offer is of an employer of theirs.
     const application = one(APPLICATION, {employmentApplicationId: offer.employmentApplicationId})
     if (application?.statusId === "EaOffer")
-        call("update#" + APPLICATION, {
+        uncheckedCall("update#" + APPLICATION, {
             employmentApplicationId: application.employmentApplicationId,
             statusId: "EaHired",
             statusId_changeReason: "Hired from offer " + offer.employmentOfferId

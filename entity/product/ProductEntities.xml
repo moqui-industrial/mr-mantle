@@ -68,7 +68,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="featureHash" type="id-long" is-pk="true"><description>ec.resource.digestText(featureKey)</description></field>
         <field name="featureKey" type="text-long"/>
         <field name="productId" type="id"/>
-        <relationship type="one" title="Base" related="mantle.product.Product"><key-map field-name="baseProductId" related="productId"/></relationship>
+        <relationship type="one" title="Base" related="mantle.product.Product" filter-through="all"><key-map field-name="baseProductId" related="productId"/></relationship>
         <relationship type="one" related="mantle.product.Product"/>
     </entity>
 
@@ -101,7 +101,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="resultProductId" type="id"/><field name="resultRecordId" type="id"/><field name="resultRecordEntityName" type="text-medium"/>
         <field name="errorMessage" type="text-long"/>
         <field name="completedDate" type="date-time"/>
-        <relationship type="one" related="mantle.product.ProductCatalogOperation"/>
+        <relationship type="one" related="mantle.product.ProductCatalogOperation" filter-through="all"/>
         <relationship type="one-nofk" title="Result" related="mantle.product.Product">
             <key-map field-name="resultProductId" related="productId"/></relationship>
     </entity>
@@ -323,7 +323,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="routingWorkEffortId" type="id"/>
         <relationship type="one" title="ProductAssocType" related="moqui.basic.Enumeration" short-alias="type">
             <key-map field-name="productAssocTypeEnumId"/></relationship>
-        <relationship type="one" related="mantle.product.Product" short-alias="product"/>
+        <relationship type="one" related="mantle.product.Product" short-alias="product" filter-through="all"/>
         <relationship type="one" title="To" related="mantle.product.Product" short-alias="toProduct">
             <key-map field-name="toProductId"/></relationship>
         <relationship type="one" title="Routing" related="mantle.work.effort.WorkEffort" short-alias="routing">
@@ -448,7 +448,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="description" enable-audit-log="update" type="text-long"/>
         <field name="sequenceNum" enable-audit-log="update" type="number-integer"/>
         <field name="userId" type="id" default="ec.user.userId"/>
-        <relationship type="one" related="mantle.product.Product"/>
+        <relationship type="one" related="mantle.product.Product" filter-through="all"/>
         <relationship type="one" title="ProductContentType" related="moqui.basic.Enumeration">
             <key-map field-name="productContentTypeEnumId"/></relationship>
         <relationship type="one" related="mantle.product.feature.ProductFeature" short-alias="feature"/>
@@ -569,7 +569,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="marketSegmentId" type="id"/>
         <field name="value" type="number-decimal"/>
         <field name="uomId" type="id"/>
-        <relationship type="one" related="mantle.product.Product" short-alias="product"/>
+        <relationship type="one" related="mantle.product.Product" short-alias="product" filter-through="all"/>
         <relationship type="one" related="moqui.basic.UomDimensionType" short-alias="type"/>
         <relationship type="one" related="mantle.marketing.segment.MarketSegment" short-alias="marketSegment"/>
         <relationship type="one" related="moqui.basic.Uom" short-alias="uom"/>
@@ -600,7 +600,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Used to specify relevant GL Accounts for a Product (expense, revenue, etc); not related to posting conf</description>
         <field name="productId" type="id" is-pk="true"/>
         <field name="glAccountId" type="id" is-pk="true"/>
-        <relationship type="one" related="mantle.product.Product" short-alias="product"/>
+        <relationship type="one" related="mantle.product.Product" short-alias="product" filter-through="all"/>
         <relationship type="one" related="mantle.ledger.account.GlAccount" short-alias="glAccount"/>
     </entity>
 
@@ -624,7 +624,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="parentProductId" type="id"/>
         <relationship type="one" title="ProductIdentificationType" related="moqui.basic.Enumeration" short-alias="type">
             <key-map field-name="productIdTypeEnumId"/></relationship>
-        <relationship type="one" related="mantle.product.Product" short-alias="product"/>
+        <relationship type="one" related="mantle.product.Product" short-alias="product" filter-through="all"/>
         <relationship type="one" related="mantle.product.store.ProductStore" short-alias="productStore"/>
         <relationship type="one" related="mantle.marketing.segment.MarketSegment" short-alias="marketSegment"/>
         <relationship type="one" title="Parent" related="mantle.product.Product" short-alias="parentProduct">
@@ -742,7 +742,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="comments" type="text-medium"/>
         <field name="otherPartyItemName" type="text-medium"/>
         <field name="otherPartyItemId" type="text-short"/>
-        <relationship type="one" related="mantle.product.Product" short-alias="product"/>
+        <relationship type="one" related="mantle.product.Product" short-alias="product" filter-through="all"/>
         <relationship type="one" related="mantle.party.Party" short-alias="party"/>
         <relationship type="one" related="mantle.party.RoleType" short-alias="role"/>
         <index name="PRD_PARTY_PERIOD">
@@ -1017,7 +1017,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="partyId" type="id" is-pk="true" enable-audit-log="true"/>
         <field name="roleTypeId" type="id" is-pk="true" enable-audit-log="true"/>
         <field name="changeReason" type="text-long" enable-audit-log="true"/>
-        <relationship type="one" related="mantle.product.ProductPriceList"/>
+        <relationship type="one" related="mantle.product.ProductPriceList" filter-through="all"/>
         <relationship type="one" related="mantle.party.Party"/>
         <relationship type="one" related="mantle.party.RoleType"/>
         <index name="PRICE_LIST_ROLE" unique="true">
@@ -1055,7 +1055,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="minimumPrice" type="currency-precise" enable-audit-log="true"/>
         <field name="maximumPrice" type="currency-precise" enable-audit-log="true"/>
         <field name="changeReason" type="text-long" enable-audit-log="true"/>
-        <relationship type="one" related="mantle.product.ProductPriceList"/>
+        <relationship type="one" related="mantle.product.ProductPriceList" filter-through="all"/>
         <relationship type="one" related="mantle.product.Product"/>
         <relationship type="one" related="mantle.product.category.ProductCategory"/>
         <relationship type="one" related="mantle.product.feature.ProductFeature"/>
@@ -1105,7 +1105,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="contentType" type="text-short"/>
     <field name="byteSize" type="number-integer"/>
     <field name="createdDate" type="date-time"/>
-    <relationship type="one" related="mantle.product.ProductReview"/>
+    <relationship type="one" related="mantle.product.ProductReview" filter-through="all"/>
     <index name="PRODUCT_REVIEW_IMG_DIGEST" unique="true">
       <index-field name="digest"/>
     </index>

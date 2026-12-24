@@ -55,4 +55,30 @@ function granted(username, action, password) {
         ec.artifactExecution.disableAuthz()
     }
 }
-;({services, workItemScreen, grantEmployment, granted})
+// One call of a service as granted runs it, in a transaction of its own, for a spec whose other calls have authorization off:
+// its results with error, its errors in one text. The caller is signed in as the administrator again after it.
+function held(username, service, parameters) {
+    login("john.doe")
+    ec.artifactExecution.disableAuthz()
+    const {userId} = ec.entity.find("moqui.security.UserAccount").condition({username}).disableAuthz().one()
+    const userGroupId = "SPEC_HELD_" + ec.user.randomString(12)
+    const make = (entity, fields) => ec.service.sync().name("create#moqui.security." + entity).parameters(fields).disableAuthz().call()
+    ec.transaction.runRequireNew(null, "The grant of the held call was not made", () => {
+        make("UserGroup", {userGroupId, description: "Spec held call"})
+        make("UserGroupMember", {userGroupId, userId, fromDate: 0})
+        services(userGroupId, [service])
+    })
+    ec.message.pushErrors()
+    try {
+        const out = granted(username, () => ec.service.sync().name(service).parameters(parameters).requireNewTransaction(true).call()) || {}
+        return Object.assign({}, out, {error: ec.message.hasError() ? ec.message.getErrorsString() : ""})
+    } catch (error) {
+        return {error: String(error.message || error)}
+    } finally {
+        ec.message.clearErrors()
+        ec.message.popErrors()
+        login("john.doe")
+        ec.artifactExecution.disableAuthz()
+    }
+}
+;({services, workItemScreen, grantEmployment, granted, held})

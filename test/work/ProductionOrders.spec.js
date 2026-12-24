@@ -683,16 +683,22 @@ feature("an unposted draft is cancelled and an unposted release unreleased; comp
     }
 })
 
-feature("the seeded transitions carry their permission: a task takes them only with it", {
+feature("the seeded transitions carry their permission: a run's work takes them only with it", {
     when() {
         login("john.doe")
         ec.artifactExecution.disableAuthz()
         const task = call("create#mantle.work.effort.WorkEffort", {
             workEffortTypeEnumId: "WetTask",
+            purposeEnumId: "WepProductionRun",
             statusId: "WeApproved",
-            workEffortName: "Spec task",
+            workEffortName: "Spec operation",
             ownerPartyId: org
         }).workEffortId
+        // a flow of the projects' own has the moves with no permission: it opens them to no run's work
+        call("create#moqui.basic.StatusFlow", {statusFlowId: "PO5_PROJECTS", statusTypeId: "WorkEffort"})
+        call("create#mantle.work.effort.WorkFlow", {statusFlowId: "PO5_PROJECTS"})
+        for (const toStatusId of ["WeOnHold", "WeInPlanning"])
+            call("create#moqui.basic.StatusFlowTransition", {statusFlowId: "PO5_PROJECTS", statusId: "WeApproved", toStatusId})
         const update = (username, statusId) =>
             run(username, "update#mantle.work.effort.WorkEffort", {workEffortId: task, statusId})
         return {

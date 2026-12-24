@@ -90,11 +90,15 @@ along with this software (see the LICENSE.md file). If not, see
                 </if>
                 <if condition="!partyId">
                     <!-- general lookup on PartyIdentification -->
-                    <entity-find entity-name="mantle.party.PartyIdentification" list="partyIdentList">
+                    <!-- the caller gave the number, so it is matched whether or not they read numbers of its type, among the parties
+                        they see -->
+                    <entity-find entity-name="mantle.party.PartyIdentification" list="partyIdentList" disable-authz="true">
                         <econdition field-name="partyIdTypeEnumId" from="party.partyIdTypeEnumId"/>
                         <econdition field-name="idValue" from="party.idValue"/>
+                        <order-by field-name="partyIdentificationId"/>
                     </entity-find>
-                    <set field="partyId" from="partyIdentList?.[0]?.partyId"/>
+                    <set field="partyId" from="partyIdentList.map((row) =&gt; row.partyId)
+                            .find((id) =&gt; ec.entity.find('mantle.party.Party').condition('partyId', id).one())"/>
                     <!-- TODO: what if the ID is not issued by us and is not unique? use issuedBy something or other? -->
                 </if>
 
@@ -107,7 +111,7 @@ along with this software (see the LICENSE.md file). If not, see
                                 in-map="{organizationName:party.organizationName, roleTypeId:roleTypeId}"/>
                         <set field="partyId" from="createOrgOut.partyId"/>
                         <!-- add the PartyIdentification -->
-                        <service-call name="create#mantle.party.PartyIdentification"
+                        <service-call name="create#mantle.party.PartyIdentification" disable-authz="true"
                                 in-map="{partyId:partyId, partyIdTypeEnumId:party.partyIdTypeEnumId, idValue:party.idValue}"/>
                     </then>
                     <else>
@@ -342,7 +346,13 @@ along with this software (see the LICENSE.md file). If not, see
                 <!-- a person's call: the order's organization and the edit permission of its direction (OrderNotes.js) -->
                 <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonEdit(orderPart.orderId, orderPart.orderPartSeqId)
                     if (toStatusId === 'OrderPlaced' &amp;&amp; ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())
-                        ec.resource.script('component://mr-mantle/service/mantle/order/Awards.js').requirePlaceable(orderPart.orderId)</script>
+                        ec.resource.script('component://mr-mantle/service/mantle/order/Awards.js').requirePlaceable(orderPart.orderId)
+                    // nor does a person take a sales order's approval back (ApprovedOrders.js), or place one on hold (OrderBatch.js)
+                    if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()) {
+                        ec.resource.script('component://mr-mantle/service/mantle/order/ApprovedOrders.js').requireStatus(orderPart.orderId, orderPart.orderPartSeqId, toStatusId)
+                        if (toStatusId === 'OrderPlaced')
+                            ec.resource.script('component://mr-mantle/service/mantle/order/OrderBatch.js').requireNoHold(orderPart.orderId, orderPart.orderPartSeqId)
+                    }</script>
                 <if condition="toStatusId == 'OrderPlaced'"><then>
                     <service-call name="mantle.order.OrderServices.place#Order"
                             in-map="{orderId:orderPart.orderId, orderPartSeqId:orderPart.orderPartSeqId, requireInventory:false}"/>
@@ -353,6 +363,10 @@ along with this software (see the LICENSE.md file). If not, see
                     <service-call name="mantle.order.OrderServices.complete#OrderPart"
                             in-map="{orderId:orderPart.orderId, orderPartSeqId:orderPart.orderPartSeqId}"/>
                 </else-if><else-if condition="toStatusId == 'OrderCancelled'">
+                    <!-- a person's cancel of some parts of an approved order is lines cancelled (ApprovedOrders.js) -->
+                    <script>if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())
+                        ec.resource.script('component://mr-mantle/service/mantle/order/ApprovedOrders.js').requirePartCancel(orderPart.orderId, orderPart.orderPartSeqId,
+                            Array.from(orderPartList).filter(row =&gt; row.orderId === orderPart.orderId).map(row =&gt; row.orderPartSeqId))</script>
                     <service-call name="mantle.order.OrderServices.cancel#OrderPart"
                             in-map="{orderId:orderPart.orderId, orderPartSeqId:orderPart.orderPartSeqId}"/>
                 </else-if><else>

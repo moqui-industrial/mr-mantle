@@ -1,6 +1,7 @@
 // Lists of finance records of every kind, paged in the database, and the display values of document rows. The other
 // record services (get#Access, get#Record, create#DraftDocument) are inline XML Actions in AccountingServices.xml.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/AccountingPolicy.js")
+const balances = ec.resource.script("component://mr-mantle/service/mantle/ledger/InvoiceBalances.js")
 const {displayName} = ec.resource.script("component://mr-mantle/service/mantle/party/PartyNames.js")
 const {call, display} = lib
 // Names of the parties a user may see, by party id, read in one query. The name is PartyNames.displayName; a party another
@@ -39,7 +40,7 @@ function nameDocuments(rows, organizationPartyIds) {
         row.toPartyName = parties[row.toPartyId] || null
         row.statusText = statuses[row.statusId] || row.statusId || ""
         const from = row.legRole ? row.legRole === "outgoing"
-            : row.direction ? (row.direction === "receivable") !== (row.invoiceTypeEnumId === "InvoiceCreditMemo")
+            : row.direction ? (row.direction === "receivable") !== balances.isCredit(row)
             : organizationPartyIds.includes(row.fromPartyId)
         row.counterpartyName = from ? row.toPartyName : row.fromPartyName
         row.documentDateText = row.invoiceDateText || row.effectiveDateText || ""

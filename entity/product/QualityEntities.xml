@@ -81,7 +81,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="fromDate" type="date-time" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="changeReason" type="text-long" enable-audit-log="true"/>
-        <relationship type="one" related="mantle.product.quality.InspectionTemplate"/>
+        <relationship type="one" related="mantle.product.quality.InspectionTemplate" filter-through="all"/>
         <relationship type="one" title="InspectionReadingType" related="moqui.basic.Enumeration">
             <key-map field-name="readingTypeEnumId"/></relationship>
         <relationship type="one" related="moqui.basic.Uom"/>
@@ -206,7 +206,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="comments" type="text-long" enable-audit-log="true"/>
         <field name="readDate" type="date-time"/>
         <field name="readByUserId" type="id"/>
-        <relationship type="one" related="mantle.product.quality.QualityInspection"/>
+        <relationship type="one" related="mantle.product.quality.QualityInspection" filter-through="all"/>
         <relationship type="one" related="mantle.product.quality.InspectionTemplateItem"/>
         <relationship type="one" related="moqui.basic.Uom"/>
         <relationship type="one-nofk" title="ReadBy" related="moqui.security.UserAccount">
@@ -236,7 +236,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="reason" type="text-long"/>
         <field name="disposedDate" type="date-time"/>
         <field name="disposedByUserId" type="id"/>
-        <relationship type="one" related="mantle.product.quality.QualityInspection"/>
+        <relationship type="one" related="mantle.product.quality.QualityInspection" filter-through="all"/>
         <relationship type="one" title="InspectionDisposition" related="moqui.basic.Enumeration">
             <key-map field-name="dispositionEnumId"/></relationship>
         <relationship type="one-nofk" related="mantle.product.asset.Asset"/>

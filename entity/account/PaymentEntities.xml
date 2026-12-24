@@ -390,6 +390,9 @@ along with this software (see the LICENSE.md file). If not, see
         <!-- hemp: mr-mantle:data-statement/Payment#dk6e2 -->
         <field name="amountApplied" type="currency-amount" enable-audit-log="update"/>
         <field name="amountOriginallyApplied" type="currency-amount"/>
+        <field name="takenOffByUserId" type="id"><description>Who took the payment off the invoice by hand (unapply#PaymentApplication); an
+            order's own payment then stays off its invoices until a person applies it again (OrderSettlement.js). Empty when it came off by
+            another change, and once the payment is applied again.</description></field>
         <field name="appliedDate" type="date-time" enable-audit-log="update"/>
         <field name="acctgTransResultEnumId" type="id"/>
         <relationship type="one" related="mantle.account.payment.Payment" short-alias="payment">
@@ -633,7 +636,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="phase" type="text-short"><description>Where the attempt is: authorizing, pending (at the provider),
             authorized, placed, failed.</description></field>
         <field name="outcome" type="text-short"><description>The safe outcome a customer may see: approved, declined,
-            unknown, cancelled, mismatch.</description></field>
+            unknown, cancelled, mismatch, notNeeded (its invoice was paid another way before the card was charged).</description></field>
         <field name="checkCount" type="number-integer"/>
         <field name="lastCheckDate" type="date-time"/>
         <field name="nextCheckDate" type="date-time"><description>When its worker looks it up next (bounded backoff).</description></field>

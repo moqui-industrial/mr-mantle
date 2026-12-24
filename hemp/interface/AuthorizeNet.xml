@@ -34,6 +34,9 @@ along with this software (see the LICENSE.md file). If not, see
     <link type="implements" artifact="service:mantle.ext.account.gateway.AuthorizeNetServices.receive#Webhook"/>
     <link type="implements" artifact="service:mantle.ext.account.gateway.AuthorizeNetServices.consume#Webhook"/>
     <link type="implements" artifact="service:mantle.ext.account.gateway.AuthorizeNetServices.submit#BrowserPaymentToken"/>
+    <link type="implements" artifact="service:mantle.ext.account.gateway.AuthorizeNetServices.prepare#CardEntry"/>
+    <link type="implements" artifact="service:mantle.ext.account.gateway.AuthorizeNetServices.find#EnteredCards"/>
+    <link type="implements" artifact="service:mantle.ext.account.gateway.AuthorizeNetServices.remove#EnteredCards"/>
     <link type="code" file="service/mantle/ext/account/gateway/AuthorizeNet.js"/>
     <format>Authorize.Net's JSON API: a request to authorize, capture, void or refund a transaction, to look one up,
         and to keep a card in a customer profile. Its notices are JSON as well, and are only a sign to look the payment
@@ -47,7 +50,7 @@ along with this software (see the LICENSE.md file). If not, see
         <link type="maps" artifact="field:mantle.account.method.PaymentGatewayResponse.idempotencyKey"/>
     </field>
     <field id="f55pp" label="opaqueData">
-        <description>the single use token the browser got for the card</description>
+        <description>the single use token the browser got for the card, sent to Mantle as paymentToken</description>
     </field>
     <field id="f86k8" label="customerPaymentProfileId">
         <description>a card the customer agreed to keep, by its reference at Authorize.Net</description>

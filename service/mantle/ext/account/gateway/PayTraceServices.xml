@@ -87,6 +87,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="referenceNum" from="detailsOut.referenceNum"/>
             <set field="approvalCode" from="detailsOut.approvalCode"/>
             <set field="operationFound" from="detailsOut.operationFound"/>
+            <set field="operationEnded" from="detailsOut.operationEnded"/>
             <set field="gatewayStatusId" from="detailsOut.gatewayStatusId"/>
             <set field="settlementDate" from="detailsOut.settlementDate"/>
         </actions>
@@ -155,7 +156,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- hemp: mr-mantle:interface/PayTrace -->
     <service verb="store" noun="CustomerPaymentProfile" allow-remote="false">
         <description>Make a PayTrace vault customer from a single-use Protect.js token (POST /v3/customer/create/pt-protect,
-            customer_label "mantle-" and the payment method id). The payment method (the given one, else a new credit card
+            customer_label "mantle-" and the payment method id, or a payer's card entry's label). The payment method (the given one, else a new credit card
             method) keeps gatewayCimId (the vault customer id), gatewayCustomerId (its label), the gateway and only the
             masked card and expiry; the token is not kept. Refuses a method of another party and a call without a
             token.</description>
@@ -198,6 +199,32 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="paymentGatewayResponseId" from="deleteOut.paymentGatewayResponseId"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:interface/PayTrace -->
+    <service verb="prepare" noun="CardEntry" allow-remote="false">
+        <description>PayTrace's fields (Protect.js) for a card staff add (mantle.account.CardEntryServices), with a client key valid 20
+            minutes. A new gateway is started without this service: nobody has checked it against PayTrace yet, and an
+            administrator turns it on at the connection.</description>
+        <implements service="mantle.account.PaymentServices.prepare#CardEntry"/>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/ext/account/gateway/PayTrace.js')
+            .execute('prepareCard', {paymentGatewayConfigId, checkOnly, siteUrl}))</script></actions>
+    </service>
+    <!-- hemp: mr-mantle:interface/PayTrace -->
+    <service verb="store" noun="EnteredCard" allow-remote="false">
+        <description>A vault customer from a Protect.js token, under the card entry's label, and its masked card as PayTrace has
+            it.</description>
+        <implements service="mantle.account.PaymentServices.store#EnteredCard"/>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/ext/account/gateway/PayTrace.js')
+            .execute('storeCard', {paymentGatewayConfigId, partyId, entryLabel, paymentToken, postalContactMechId}))</script></actions>
+    </service>
+    <!-- hemp: mr-mantle:interface/PayTrace -->
+    <service verb="find" noun="EnteredCards" allow-remote="false">
+        <description>The vault customer of a card entry's label (POST /v3/customer/export says whether there is one, GET /v3/customer
+            which). None is certain only after the gateway's lookup grace.</description>
+        <implements service="mantle.account.PaymentServices.find#EnteredCards"/>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/ext/account/gateway/PayTrace.js')
+            .execute('findCard', {paymentGatewayConfigId, entryLabel, sentDate}))</script></actions>
+    </service>
+
     <!-- ========== Browser tokenization (Protect.js) ========== -->
     <service verb="get" noun="BrowserPaymentConfig">
         <description>What a browser needs to tokenize a card for this payment with Protect.js: the script address of the
@@ -226,7 +253,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <!-- hemp: mr-mantle:interface/PayTrace -->
     <service verb="submit" noun="BrowserPaymentToken">
-        <description>Authorize the payment with the browser's single-use Protect.js token (hpfToken, encKey); with
+        <description>Authorize the payment with the browser's single-use Protect.js token; with
             savePaymentMethod (the payer's consent to keep the card; ignored for anyone but the payer), first make a vault
             customer from it, put that method on the payment and authorize with it, and delete it again when the card is
             declined. The payment is locked and checked again; a replay, or an earlier authorization still pending or
@@ -236,8 +263,8 @@ along with this software (see the LICENSE.md file). If not, see
             response's state: approved, declined, pending, unknown or error. Access as get#BrowserPaymentConfig.</description>
         <in-parameters>
             <parameter name="paymentId" required="true"/>
-            <parameter name="hpfToken" required="true"/>
-            <parameter name="encKey" required="true"/>
+            <parameter name="paymentToken" type="Map" required="true"><description>What Protect.js answered: hpf_token and
+                enc_key. Named for a token, it is left out of what is logged of a request</description></parameter>
             <parameter name="savePaymentMethod" type="Boolean" default="false"/>
             <parameter name="operationId">
                 <description>8 to 40 letters, digits, - or _, made once per attempt</description>

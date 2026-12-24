@@ -261,7 +261,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="criterionFromDate" type="date-time"/>
         <field name="missingText" type="text-medium"/>
         <relationship type="one" related="mantle.party.supplier.SupplierScorecardCriterion"/>
-        <relationship type="one" related="mantle.party.supplier.SupplierScorecard"/>
+        <relationship type="one" related="mantle.party.supplier.SupplierScorecard" filter-through="all"/>
         <relationship type="one" title="ScorecardMetric" related="moqui.basic.Enumeration" short-alias="metricEnum">
             <key-map field-name="metricEnumId" related="enumId"/></relationship>
     </entity>
@@ -289,7 +289,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="denominator" type="number-decimal"/>
         <field name="exceptionText" type="text-medium"/>
         <field name="excludedReason" type="text-medium"/>
-        <relationship type="one" related="mantle.party.supplier.SupplierScorecard"/>
+        <relationship type="one" related="mantle.party.supplier.SupplierScorecard" filter-through="all"/>
         <relationship type="one-nofk" related="mantle.product.receipt.AssetReceipt"/>
         <relationship type="one-nofk" related="mantle.account.invoice.Invoice"/>
         <relationship type="one" title="Metric" related="moqui.basic.Enumeration">

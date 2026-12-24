@@ -28,10 +28,12 @@ along with this software (see the LICENSE.md file). If not, see
     <step id="tcnkt"><text>For each item take the match policy of its product, category or organization; without
         one, a bill is compared with what was received and nothing may differ.</text></step>
     <step id="t7qwq"><text>Propose the order items the bill already names, or else the oldest approved order items
-        of the same product from this supplier.</text></step>
+        of the same product from this supplier, and for a charge those orders' charge of its kind.</text></step>
     <step id="t3e2j"><text>Compare the quantity, in the unit of the order item, with what was accepted, or
         ordered if the policy says so, less what other bills took and what went back to the supplier; compare
         the price with the order's; goods still held for inspection are an exception.</text></step>
+    <step id="tc4rg"><text>Compare a charge of the order (shipping, a fee) by its money alone: all that is billed of it with its
+        amount on the order, whatever quantity the bill gives.</text></step>
     <step id="tz23w"><text>A difference within the policy's percent or amount passes.</text></step>
     <step id="t5god"><text>A larger one puts the bill on hold or warns, as the policy says; a hold goes to Buyer to
         settle, and someone else than who placed it releases it.</text></step>

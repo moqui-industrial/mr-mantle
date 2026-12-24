@@ -281,3 +281,32 @@ feature("process then reopen a PayrollPeriod", {
         history == 0
     },
 })
+
+feature("pay amounts are for a payroll reader of the employer, processing for its payroll editor", {
+    when() {
+        const reader = "PSV_READER"
+        call("create#mantle.party.Party", { partyId: reader, partyTypeEnumId: "PtyPerson" })
+        call("create#mantle.party.Person", { partyId: reader, firstName: "Pay", lastName: "Reader" })
+        call("create#mantle.party.PartyRelationship", { fromPartyId: reader, toPartyId: organizationPartyId, relationshipTypeEnumId: "PrtAgent",
+                toRoleTypeId: "OrgInternal", fromDate: 0 })
+        call("create#moqui.security.UserGroup", { userGroupId: reader, description: "Payroll reader" })
+        // as the payroll groups: pay, and the employers of who reads People's directory
+        for (const userPermissionId of ["PAYROLL_VIEW", "PEOPLE_DIRECTORY_VIEW"])
+            call("create#moqui.security.UserGroupPermission", { userGroupId: reader, userPermissionId, fromDate: 0 })
+        call("create#moqui.security.UserAccount", { userId: reader, username: reader, partyId: reader })
+        call("create#moqui.security.UserGroupMember", { userId: reader, userGroupId: reader, fromDate: 0 })
+        ec.user.internalLoginUser(reader)
+        try {
+            return {
+                pay: call("mantle.humanres.PayrollServices.get#EmploymentPayAmount", { partyRelationshipId: salaryRelId, timePeriodId }).payAmount,
+                reopen: errorOf("mantle.humanres.PayrollServices.reopen#PayrollPeriod", { timePeriodId }),
+            }
+        } finally {
+            ec.user.internalLoginUser("john.doe")
+        }
+    },
+    then({ pay, reopen }) {
+        dec(pay) == "5000"
+        reopen.includes("PERMISSION_DENIED")
+    },
+})

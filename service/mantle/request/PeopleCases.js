@@ -23,7 +23,8 @@
 // lookup#ById, the record notices, a note's edit, delete, reply and link) and leave a case out of every other app's lists and
 // screens.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {find, one, rows, denied, call, dateText, calendarDateText, ms} = lib
+const {find, one, rows, denied, uncheckedCall, dateText, calendarDateText, ms} = lib
+const {call} = ec.resource.script("component://mr-mantle/service/mantle/humanres/PeopleRecords.js")
 
 const CASE_TYPE = "RqtHrCase"
 const REQUEST = "mantle.request.Request"
@@ -287,7 +288,7 @@ function follow(requestId, partyIds) {
         for (const userId of userIds) {
             const keys = {recordEntityName: REQUEST, recordId: requestId, userId}
             if (one(FOLLOWER, keys)) continue
-            call("create#" + FOLLOWER, {
+            uncheckedCall("create#" + FOLLOWER, {
                 ...keys,
                 fromDate: now(),
                 notifyMessages: "Y",
@@ -379,10 +380,12 @@ function rerouteCases(organizationPartyId, leaverPartyIds = []) {
     }
     return found
 }
+// The people of a case are written past the user's filters, after the check of the service that calls (the case's filer,
+// a handler, or a separation): the filters let one see a case only by these rows, so they cannot decide on them.
 function releaseHandler(requestId, partyId) {
     const active = currentOf(find(PARTY).condition({requestId, partyId, roleTypeId: "Assignee"})).list()
     if (active.length !== 1) denied("HANDLER_INVALID", "Choose a current handler")
-    call("update#" + PARTY, {requestPartyId: active[0].requestPartyId, thruDate: now()})
+    uncheckedCall("update#" + PARTY, {requestPartyId: active[0].requestPartyId, thruDate: now()})
 }
 function rerouteCase(requestId, organizationPartyId, leavers, intakeOf, found) {
     const people = peopleOf(requestId)
@@ -404,7 +407,7 @@ function rerouteCase(requestId, organizationPartyId, leavers, intakeOf, found) {
         ec.logger.error(`Case ${requestId} of ${organizationPartyId} has no handler and the employer no intake handler`)
         return
     }
-    for (const partyId of handlers) call("create#" + PARTY, {requestId, partyId, roleTypeId: "Assignee", fromDate: now()})
+    for (const partyId of handlers) uncheckedCall("create#" + PARTY, {requestId, partyId, roleTypeId: "Assignee", fromDate: now()})
     follow(requestId, handlers)
     tell(requestId, "assigned", handlers)
     found.rerouted++
@@ -510,9 +513,9 @@ function createCase(p) {
         contactPreference: text(p.contactPreference) || null,
         operationKey
     })
-    call("create#" + PARTY, {requestId, partyId, roleTypeId: "Reporter", fromDate: now()})
+    uncheckedCall("create#" + PARTY, {requestId, partyId, roleTypeId: "Reporter", fromDate: now()})
     for (const handler of handlers)
-        call("create#" + PARTY, {requestId, partyId: handler, roleTypeId: "Assignee", fromDate: now()})
+        uncheckedCall("create#" + PARTY, {requestId, partyId: handler, roleTypeId: "Assignee", fromDate: now()})
     follow(requestId, [partyId].concat(handlers))
     tell(requestId, "filed", handlers)
     return {requestId, created: true}
@@ -729,7 +732,7 @@ function assignHandler(p) {
     const facts = found.facts
     if (partyId === people.filerPartyId || !eligibleHandler(partyId, facts.organizationPartyId))
         denied("HANDLER_INVALID", "Choose a case handler of the employer")
-    call("create#" + PARTY, {requestId: found.requestId, partyId, roleTypeId: "Assignee", fromDate: now()})
+    uncheckedCall("create#" + PARTY, {requestId: found.requestId, partyId, roleTypeId: "Assignee", fromDate: now()})
     follow(found.requestId, [partyId])
     tell(found.requestId, "assigned", [partyId])
     return {added: true}

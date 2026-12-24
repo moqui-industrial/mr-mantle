@@ -11,7 +11,7 @@ const gatewaySends = () => ec.resource.script("component://mr-mantle/service/man
 const approvals = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceApprovals.js")
 const I = lib.invoiceEntity
 const T = "mantle.ledger.transaction.AcctgTrans"
-const draftStatuses = ["InvoiceInProcess", "InvoiceIncoming", "InvoiceReceived"]
+const {draftStatuses} = lib
 const changeableStatuses = [...draftStatuses, "InvoiceFinalized", "InvoiceApproved", "InvoiceSent"]
 const stateActions = {
     InvoiceFinalized: "finalize",
@@ -219,10 +219,7 @@ function period(scope, record = scope.record) {
 // The credits of an invoice, cancelled ones aside, cannot exceed its total: of the one a credit is linked to, or of each that
 // a return's credit is over.
 function creditCap(record) {
-    const invoiceIds = record.creditForInvoiceId
-        ? [record.creditForInvoiceId]
-        : rows("mantle.order.return.ReturnItemBilling", {invoiceId: record.invoiceId}).map(row => row.originalInvoiceId)
-    for (const invoiceId of new Set(invoiceIds.filter(Boolean)))
+    for (const invoiceId of lib.creditedIds(record))
         if (lib.creditedTotal(invoiceId).compare(one(I, {invoiceId})?.invoiceTotal ?? 0) > 0)
             denied("CREDIT_EXCEEDS_INVOICE", "Credits cannot exceed the original invoice total")
 }
@@ -268,6 +265,27 @@ function scope(p) {
     if (p.capabilities) result.capabilities = capabilities(found, result.totals)
     return result
 }
+// What issuing a draft of a sales order charges, in words, "" when nothing (GroupPayment.js issueCharges).
+function issueChargeText(invoiceId) {
+    const charges = ec.resource.script("component://mr-mantle/service/mantle/account/GroupPayment.js").issueCharges(invoiceId)
+    if (!charges.length) return ""
+    const methods = ec.resource
+        .script("component://mr-mantle/service/mantle/order/OrderFacts.js")
+        .methodTexts(charges.map(row => row.paymentMethodId))
+    return charges
+        .map(({amount, amountUomId, paymentMethodId}) => {
+            const card = paymentMethodId && one("mantle.account.method.CreditCard", {paymentMethodId})
+            const last4 = lib.entityLib.lastFour(card?.cardNumber)
+            const values = {
+                amountText: ec.l10n.formatCurrency(amount, amountUomId),
+                methodText: last4 || methods.get(paymentMethodId) || ec.l10n.localize("the payment's method")
+            }
+            return last4
+                ? ec.resource.expand("This charges ${amountText} to the card ending ${methodText}.", "", values)
+                : ec.resource.expand("This charges ${amountText} to ${methodText}.", "", values)
+        })
+        .join(" ")
+}
 // What the user may do with an invoice, by the same rules the services apply.
 function capabilities(found, totals) {
     const record = found.record
@@ -297,13 +315,18 @@ function capabilities(found, totals) {
         // why the user may not approve the draft, in their words, for the action shown disabled
         approveRefusal,
         canFinalize,
+        // what the draft's issue charges, for its confirmation
+        issueChargeText:
+            found.receivable && draft && (canFinalize || (approvalRequired && !approveRefusal))
+                ? issueChargeText(record.invoiceId)
+                : "",
         canSend:
             canEdit &&
             (!draft || canFinalize) &&
             found.receivable &&
             ["InvoiceInProcess", "InvoiceFinalized", "InvoiceSent", "InvoiceAcked"].includes(record.statusId),
         canCredit: canEdit && issued,
-        canApply: canEdit && issued && record.invoiceTypeEnumId !== "InvoiceCreditMemo" && totals.unpaidTotal.compare(0) > 0,
+        canApply: canEdit && issued && !balances.isCredit(record) && totals.unpaidTotal.compare(0) > 0,
         canCancel: canChangeExistingState,
         canResume: canChangeExistingState && !draft,
         // the guarded cancel with payments, where Cancel is refused (applied or posted): reversing postings needs
@@ -312,7 +335,9 @@ function capabilities(found, totals) {
             canEdit &&
             record.statusId !== "InvoiceCancelled" &&
             !canChangeExistingState &&
-            (!(posted || !totals.appliedPayments.isZero()) || has("ACCOUNTING_POSTED_EDIT")),
+            (!(posted || !totals.appliedPayments.isZero()) || has("ACCOUNTING_POSTED_EDIT")) &&
+            // money a gateway took is refunded first
+            !ownPayments(record.invoiceId).some(({paymentId}) => gatewaySends().staysPaid(paymentId)),
         canReinstate: canEdit && record.statusId === "InvoiceCancelled",
         canReverse:
             canEdit &&
@@ -452,7 +477,7 @@ function approveByPayer(p) {
 // whichever it is applied to, so the same holds for it, with no tolerance.
 function creditNeedsApprover(scope) {
     const record = scope.record
-    if (!scope.receivable || !(record.creditForInvoiceId || record.invoiceTypeEnumId === "InvoiceCreditMemo")) return false
+    if (!scope.receivable || !(record.creditForInvoiceId || balances.isCredit(record))) return false
     if (find("mantle.order.return.ReturnItemBilling", {invoiceId: record.invoiceId}).count()) return false
     if (!record.creditForInvoiceId) return true
     if (record.workflowSourceKey === lib.promptDiscountKey(record.creditForInvoiceId)) return false
@@ -519,26 +544,31 @@ function cancelWithPayments(scope, p) {
     if (record.statusId === "InvoiceCancelled") denied("STATE_TRANSITION_INVALID", "This invoice is already cancelled")
     if (!String(p.changeReason || "").trim()) denied("REASON_REQUIRED", "Give a reason for this invoice change")
     const paymentIds = invoicePaymentIds(record.invoiceId)
-    // one its gateway has not answered is not ended
-    for (const payment of endedPayments(paymentIds)) gatewaySends().requireAnswered(payment)
     const paymentPosted = paymentIds.some(paymentId => find(T, {paymentId, isPosted: "Y"}).count() > 0)
     if (isPosted(record.invoiceId) || paymentPosted) guard.requirePostedEdit("Cancelling a posted invoice with its payments")
+    clearPayments(record)
     return "InvoiceCancelled"
 }
-// After the invoice is cancelled: each of its payments is cancelled, or voided once authorized or delivered. A payment
-// shared by a seller group (isGroupPayment) stays: the cancel's own rule (cancel#Invoice) has unapplied it from this
-// invoice, and the other sellers' orders and applications still stand on it.
-const endedPayments = paymentIds =>
-    paymentIds
+// The payments of an invoice that a cancel with its payments concerns. A payment shared by a seller group (isGroupPayment)
+// stays: the cancel's own rule (cancel#Invoice) has unapplied it from this invoice, and the other sellers' orders and
+// applications still stand on it. So does one given back in full, with its refund.
+const ownPayments = invoiceId =>
+    invoicePaymentIds(invoiceId)
         .map(paymentId => one("mantle.account.payment.Payment", {paymentId}))
         .filter(
             payment =>
                 payment &&
-                !["PmntCancelled", "PmntVoid", "PmntDeclined"].includes(payment.statusId) &&
-                payment.isGroupPayment !== "Y"
+                !["PmntCancelled", "PmntVoid"].includes(payment.statusId) &&
+                payment.isGroupPayment !== "Y" &&
+                !gatewaySends().givenBack(payment)
         )
+// Before anything is cancelled: a payment its gateway has not answered, or whose money it took, stops it, and what the gateways
+// hold for the others is released there.
+const clearPayments = ({invoiceId}) => gatewaySends().releaseToEnd(ownPayments(invoiceId))
+// After the invoice is cancelled: each of its payments is cancelled, or voided once authorized or delivered; a declined one
+// stays.
 function endPayments(invoiceId, reason) {
-    for (const {paymentId, statusId} of endedPayments(invoicePaymentIds(invoiceId)))
+    for (const {paymentId, statusId} of ownPayments(invoiceId).filter(row => row.statusId !== "PmntDeclined"))
         call("update#mantle.account.payment.Payment", {
             paymentId,
             statusId: ["PmntProposed", "PmntPromised"].includes(statusId) ? "PmntCancelled" : "PmntVoid",
@@ -729,6 +759,7 @@ function cancelPaymentWithInvoices(p) {
     // gateway's instruction, a reconciled one
     if (record.refundForPaymentId || record.paymentTypeEnumId !== "PtInvoicePayment" || payment.tradeExcluded)
         denied("PAYMENT_SLICE_UNAVAILABLE", "This payment uses a later lifecycle workflow")
+    gatewaySends().requireMoneyBack(record)
     if (gatewaySends().everSent(record.paymentId))
         denied("GATEWAY_PAYMENT_MANAGED", "Existing provider instructions require the gateway workflow")
     if (ec.resource.script("component://mr-mantle/service/mantle/account/PaymentOrganizations.js").hasMatch(record.paymentId))
@@ -856,22 +887,41 @@ function creditLines(p) {
     return {creditLineList}
 }
 // apply#InvoiceToInvoice as a person calls it (Edit Invoice, REST): the side's edit permission on both invoices in the user's
-// organization, and for a customer credit issued with no approver the approver's, as applyCredit asks it.
+// organization, and for a customer credit issued with no approver the approver's, as applyCredit asks it. A credit of named
+// invoices is applied to those, to each for what it credits of it, as applyCredit does.
 function application(p) {
     if (!lib.entityLib.personCall()) return {}
-    for (const invoiceId of [p.invoiceId, p.toInvoiceId]) {
+    const records = [p.invoiceId, p.toInvoiceId].map(invoiceId => {
         const scope = lib.writeInvoice({invoiceId})
         if (creditNeedsApprover(scope) && !scope.record.approvedByUserId) lib.requirePermission("INVOICE_APPROVE")
-    }
+        return scope.record
+    })
+    const balancesOf = records.map(record => lib.totals(record).unpaidTotal)
+    const within = [p.amount, ...balancesOf].filter(value => value != null && !toDecimal(value).isZero()).map(value => toDecimal(value))
+    const amount = within.reduce((least, value) => (value.compare(least) < 0 ? value : least), within[0] ?? toDecimal(0))
+    records.forEach((record, index) => {
+        if (!balances.isCredit(record) || !lib.creditedIds(record).length) return
+        const {invoiceId} = records[1 - index]
+        if (amount.compare(lib.creditUnapplied(creditOf(record, invoiceId), invoiceId)) > 0) overCredit()
+    })
     return {}
 }
-// Apply a linked credit to its invoice through apply#InvoiceToInvoice, under both invoices' locks: the same parties and
-// currency, both issued, the amount within both balances, and the period of the later document's date open.
+// What the credit is of the invoice (creditsOf), refused when it is no credit of it.
+const creditOf = (credit, invoiceId) =>
+    lib.creditsOf(invoiceId).find(row => row.record.invoiceId === credit.invoiceId) ||
+    denied("CREDIT_SOURCE_INVALID", "Choose a credit of this invoice")
+const overCredit = () =>
+    denied(
+        "SETTLEMENT_AMOUNT_INVALID",
+        "The amount must be positive, within both remaining balances and no more than is left of the credit for this invoice"
+    )
+// Apply a credit to an invoice it credits through apply#InvoiceToInvoice, under both invoices' locks: the same parties and
+// currency, both issued, the amount within both balances and what the credit has left for that invoice (creditsOf), and the
+// period of the later document's date open.
 function applyCredit(p) {
     const credit = lib.writeInvoice(p)
     const target = lib.writeInvoice({invoiceId: p.toInvoiceId, organizationPartyId: credit.organizationPartyId})
-    if (credit.record.creditForInvoiceId !== target.record.invoiceId)
-        denied("CREDIT_SOURCE_INVALID", "Choose a credit linked to this invoice")
+    const linked = creditOf(credit.record, target.record.invoiceId)
     if (
         credit.record.currencyUomId !== target.record.currencyUomId ||
         credit.record.fromPartyId !== target.record.toPartyId ||
@@ -883,7 +933,7 @@ function applyCredit(p) {
     // a linked customer credit issued with no approver is applied only by one (SEC-BOS-127)
     if (creditNeedsApprover(credit) && !credit.record.approvedByUserId) lib.requirePermission("INVOICE_APPROVE")
     creditCap(credit.record)
-    const creditBalance = lib.totals(credit.record).unpaidTotal
+    const creditBalance = lib.creditLeft(linked, target.record.invoiceId)
     const invoiceBalance = lib.totals(target.record).unpaidTotal
     const requested =
         p.amount == null ? (creditBalance.compare(invoiceBalance) < 0 ? creditBalance : invoiceBalance) : toDecimal(p.amount)
@@ -898,8 +948,7 @@ function applyCredit(p) {
     // The application posts on the later document's date: a closed period of the original does not close the credit.
     const dated = lib.ms(credit.record.invoiceDate) >= lib.ms(target.record.invoiceDate) ? credit.record : target.record
     period(credit, dated)
-    if (amount.compare(0) <= 0 || amount.compare(creditBalance) > 0 || amount.compare(invoiceBalance) > 0)
-        denied("SETTLEMENT_AMOUNT_INVALID", "The amount must be positive and within both remaining balances")
+    if (amount.compare(0) <= 0 || amount.compare(creditBalance) > 0 || amount.compare(invoiceBalance) > 0) overCredit()
     const result = call("mantle.account.PaymentServices.apply#InvoiceToInvoice", {
         invoiceId: p.invoiceId,
         toInvoiceId: p.toInvoiceId,
@@ -969,7 +1018,7 @@ function receivableQuery(p, overdue = null) {
         if (p[input]) query = query.condition(field, op, field === "dueDate" ? lib.entityLib.rangeDay(p[input]) : p[input])
     const queue = p.queue || "all"
     if (queue === "draft") query = query.condition("statusId", "InvoiceInProcess")
-    else if (queue === "credits") query = query.condition("invoiceTypeEnumId", "InvoiceCreditMemo")
+    else if (queue === "credits") query = query.condition(balances.creditCondition())
     else if (["unpaid", "overdue"].includes(queue)) {
         query = query.condition("statusId", "in", balances.openStatuses)
         query = query.condition("unpaidTotal", "greater", 0)
@@ -1046,7 +1095,7 @@ function summary(p) {
                 invoiceTotal: toDecimal(0),
                 unpaidTotal: toDecimal(0)
             })
-        const sign = record.invoiceTypeEnumId === "InvoiceCreditMemo" ? -1 : 1
+        const sign = balances.isCredit(record) ? -1 : 1
         item.invoiceCount++
         item.invoiceTotal = item.invoiceTotal.add(record.invoiceTotal.multiply(sign))
         item.unpaidTotal = item.unpaidTotal.add(record.unpaidTotal.multiply(sign))
@@ -1188,6 +1237,7 @@ const operations = {
     approveBill,
     approveByPayer,
     cancelPaymentWithInvoices,
+    clearPayments,
     creditLines,
     applyCredit,
     receivables,

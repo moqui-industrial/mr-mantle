@@ -27,7 +27,9 @@ const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/Enti
 const maintenanceAccess = ec.resource.script("component://mr-mantle/service/mantle/work/MaintenanceAccess.js")
 const workProcesses = ec.resource.script("component://mr-mantle/service/mantle/work/WorkProcesses.js")
 const procedures = () => ec.resource.script("component://mr-mantle/service/mantle/work/MaintenanceProcedures.js")
-const {find, one, oneWith, rows, denied, call, ms} = lib
+// The rows of managed work are written past the user's filters (uncheckedCall): People's checklists are of no organization, and
+// each service here answers for the step first.
+const {find, one, oneWith, rows, denied, call, uncheckedCall, ms} = lib
 
 const WORK = "mantle.work.effort.WorkEffort"
 const ASSOC = "mantle.work.effort.WorkEffortAssoc"
@@ -156,7 +158,7 @@ function requireExecuting(userScope, node) {
 }
 function setStatus(workEffortId, statusId) {
     const row = one(WORK, {workEffortId})
-    if (row && row.statusId !== statusId) call("update#" + WORK, {workEffortId, statusId})
+    if (row && row.statusId !== statusId) uncheckedCall("update#" + WORK, {workEffortId, statusId})
 }
 // A group's state from its children: complete when each child is done (and one is complete), in progress when one has started.
 function rollUp(rootId, fromId) {
@@ -399,15 +401,15 @@ function recordStep(p) {
         operationHash: operationKey ? hash : null
     })
     for (const row of evidence)
-        call("create#" + EVIDENCE, Object.assign({workEffortCheckId: checkId, fromDate: ec.user.nowTimestamp}, row))
-    if (superseded) call("update#" + CHECK, {workEffortCheckId: superseded.workEffortCheckId, statusId: "WcsSuperseded"})
+        uncheckedCall("create#" + EVIDENCE, Object.assign({workEffortCheckId: checkId, fromDate: ec.user.nowTimestamp}, row))
+    if (superseded) uncheckedCall("update#" + CHECK, {workEffortCheckId: superseded.workEffortCheckId, statusId: "WcsSuperseded"})
     // an accepted check completes the step; anything else leaves it open (a correction that fails reopens it)
     setStatus(node.workEffortId, accepted ? "WeComplete" : "WeInProgress")
     rollUp(root.workEffortId, node.workEffortId)
     return Object.assign(answerOf(one(CHECK, {workEffortCheckId: checkId}), false), {voiceContentId})
 }
 function writeCheck(node, root, fields) {
-    return call(
+    return uncheckedCall(
         "create#" + CHECK,
         Object.assign(
             {
@@ -484,7 +486,7 @@ function transcribeVoiceNote(p) {
     }
     if (!text(out.text)) return {transcribed: false, reasonCode: out.reasonCode || "failed"}
     const transcript = [check.transcript, String(out.text).trim()].filter(Boolean).join("\n")
-    call("update#" + CHECK, {workEffortCheckId: check.workEffortCheckId, transcript})
+    uncheckedCall("update#" + CHECK, {workEffortCheckId: check.workEffortCheckId, transcript})
     return {transcribed: true, reasonCode: null, transcript}
 }
 
@@ -515,7 +517,7 @@ function waiveStep(p) {
         checkId =
             Array.from(find(CHECK, {workEffortId: node.workEffortId, statusId: "WcsUnresolved"}).orderBy("-recordedDate").limit(1).list())[0]
                 ?.workEffortCheckId || null
-    const waiverId = call("create#" + WAIVER, {
+    const waiverId = uncheckedCall("create#" + WAIVER, {
         workEffortId: node.workEffortId,
         rootWorkEffortId: root.workEffortId,
         workEffortCheckId: checkId,
@@ -725,7 +727,7 @@ function amendExecution(p) {
     }
     if (preview) return Object.assign(answer, {preview: true})
 
-    const amendmentId = call("create#" + AMENDMENT, {
+    const amendmentId = uncheckedCall("create#" + AMENDMENT, {
         rootWorkEffortId: root.workEffortId,
         reason,
         effectiveDate: stamp(at),
@@ -738,28 +740,41 @@ function amendExecution(p) {
     for (const plan of planned) {
         if (plan.changed.length) {
             const before = workProcesses.stepPolicyOf(plan.stepId, at)
-            if (before) call("update#" + STEP, {workEffortStepPolicyId: before.workEffortStepPolicyId, thruDate: stamp(at)})
+            if (before)
+                uncheckedCall("update#" + STEP, {
+                    workEffortStepPolicyId: before.workEffortStepPolicyId,
+                    thruDate: stamp(at)
+                })
             const next = {workEffortId: plan.stepId, fromDate: stamp(at), thruDate: before?.thruDate || null, changeReason: reason}
             for (const field of ["isRequired", "roleTypeId", "dueOffsetDays"].concat(policyFields)) next[field] = plan.after[field] ?? null
             if (next.isRequired == null) next.isRequired = "Y"
-            call("create#" + STEP, next)
+            uncheckedCall("create#" + STEP, next)
         }
         if (plan.dependsOn) {
             const current = rows(ASSOC, {workEffortId: plan.stepId, workEffortAssocTypeEnumId: "WeatDependsOn"}).filter(row => openAt(row, at))
             for (const row of current)
                 if (!plan.dependsOn.includes(row.toWorkEffortId))
-                    call("update#" + ASSOC, {workEffortAssocId: row.workEffortAssocId, thruDate: stamp(at)})
+                    uncheckedCall("update#" + ASSOC, {workEffortAssocId: row.workEffortAssocId, thruDate: stamp(at)})
             for (const id of plan.dependsOn)
                 if (!current.some(row => row.toWorkEffortId === id))
-                    call("create#" + ASSOC, {workEffortId: plan.stepId, toWorkEffortId: id, workEffortAssocTypeEnumId: "WeatDependsOn", fromDate: stamp(at)})
+                    uncheckedCall("create#" + ASSOC, {
+                        workEffortId: plan.stepId,
+                        toWorkEffortId: id,
+                        workEffortAssocTypeEnumId: "WeatDependsOn",
+                        fromDate: stamp(at)
+                    })
         }
     }
     for (const row of invalidated) {
         for (const checkId of row.checkIds)
-            call("update#" + CHECK, {workEffortCheckId: checkId, statusId: "WcsInvalidated", invalidatedDate: stamp(at),
+            uncheckedCall("update#" + CHECK, {workEffortCheckId: checkId, statusId: "WcsInvalidated", invalidatedDate: stamp(at),
                 workEffortExecutionAmendmentId: amendmentId})
         for (const waiverId of row.waiverIds)
-            call("update#" + WAIVER, {workEffortWaiverId: waiverId, thruDate: stamp(at), workEffortExecutionAmendmentId: amendmentId})
+            uncheckedCall("update#" + WAIVER, {
+                workEffortWaiverId: waiverId,
+                thruDate: stamp(at),
+                workEffortExecutionAmendmentId: amendmentId
+            })
         if (!added.some(item => item.parentId === row.workEffortId)) {
             setStatus(row.workEffortId, "WeInProgress")
             rollUp(root.workEffortId, row.workEffortId)
@@ -769,7 +784,7 @@ function amendExecution(p) {
     const sample = ex.nodes.find(node => node.workEffortId !== root.workEffortId) || root
     const addedIds = []
     for (const row of added) {
-        const id = call("create#" + WORK, {
+        const id = uncheckedCall("create#" + WORK, {
             workEffortTypeEnumId: "WetTask",
             purposeEnumId: sample.purposeEnumId || root.purposeEnumId || null,
             ownerPartyId: root.ownerPartyId || null,
@@ -789,9 +804,14 @@ function amendExecution(p) {
         const policy = {workEffortId: id, fromDate: stamp(at), changeReason: reason}
         for (const field of policyFields) policy[field] = row.policy[field] ?? null
         if (policy.isRequired == null) policy.isRequired = "Y"
-        call("create#" + STEP, policy)
+        uncheckedCall("create#" + STEP, policy)
         for (const dependsOnId of row.dependsOn)
-            call("create#" + ASSOC, {workEffortId: id, toWorkEffortId: dependsOnId, workEffortAssocTypeEnumId: "WeatDependsOn", fromDate: stamp(at)})
+            uncheckedCall("create#" + ASSOC, {
+                workEffortId: id,
+                toWorkEffortId: dependsOnId,
+                workEffortAssocTypeEnumId: "WeatDependsOn",
+                fromDate: stamp(at)
+            })
         rollUp(root.workEffortId, id)
         addedIds.push(id)
     }
@@ -807,7 +827,7 @@ function amendExecution(p) {
                 ))
                 .list()
         ).filter(edge => openAt(edge, at)))
-            call("update#" + ASSOC, {workEffortAssocId: edge.workEffortAssocId, thruDate: stamp(at)})
+            uncheckedCall("update#" + ASSOC, {workEffortAssocId: edge.workEffortAssocId, thruDate: stamp(at)})
         for (const id of row.ids.slice().reverse()) setStatus(id, "WeCancelled")
         rollUp(root.workEffortId, row.stepId)
     }
@@ -1108,7 +1128,7 @@ function storeChecklist(rootId) {
         return workProcesses.asManagedOwner(
             [rootId],
             () =>
-                call("create#" + CONTENT, {
+                uncheckedCall("create#" + CONTENT, {
                     workEffortId: rootId,
                     contentTypeEnumId: "WectCompletedChecklist",
                     contentLocation: location,

@@ -128,7 +128,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="description" type="text-medium"/>
         <relationship type="one" related="moqui.service.message.SystemMessageRemote" short-alias="remote"/>
         <relationship type="one" related="mantle.edi.EdiProfile" short-alias="profile"/>
-        <relationship type="one" related="mantle.product.store.ProductStore" short-alias="productStore"/>
+        <relationship type="one" related="mantle.product.store.ProductStore" short-alias="productStore"
+                filter-through="all"/>
         <relationship type="one" title="Partner" related="mantle.party.Party" short-alias="partner">
             <key-map field-name="partnerPartyId" related="partyId"/>
         </relationship>
@@ -144,7 +145,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="partyId" type="id"/>
         <field name="contactMechId" type="id"/>
         <field name="description" type="text-medium"/>
-        <relationship type="one" title="Partner" related="mantle.party.Party" short-alias="partner">
+        <relationship type="one" title="Partner" related="mantle.party.Party" short-alias="partner" filter-through="all">
             <key-map field-name="partnerPartyId" related="partyId"/>
         </relationship>
         <relationship type="one" related="mantle.party.Party" short-alias="party"/>
@@ -257,7 +258,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="ackCode" type="text-short"/>
         <field name="ackDocumentId" type="id"/>
         <field name="ackDate" type="date-time"/>
-        <relationship type="one" related="mantle.edi.EdiInterchange" short-alias="interchange"/>
+        <relationship type="one" related="mantle.edi.EdiInterchange" short-alias="interchange" filter-through="all"/>
         <relationship type="one" title="Ack" related="mantle.edi.EdiDocument" short-alias="ackDocument">
             <key-map field-name="ackDocumentId" related="ediDocumentId"/>
         </relationship>

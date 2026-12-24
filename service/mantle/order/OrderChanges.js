@@ -16,11 +16,14 @@ const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/Enti
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
 const cases = () => ec.resource.script("component://mr-mantle/service/mantle/request/SupportCases.js")
 const confirmations = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderConfirmations.js")
+const orderRecords = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderRecords.js")
 // impl-sales P14: the order owner's part of the commercial kinds
 const sales = () => ec.resource.script("component://mr-mantle/service/mantle/order/SalesOrderChanges.js")
 const engine = () => ec.resource.script("component://mr-mantle/service/mantle/approval/Approvals.js")
+const orderRules = () => ec.resource.script("component://mr-mantle/service/mantle/order/SalesApprovals.js")
 const records = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderChangeRecords.js")
 const {find, one, rows, call, denied, access, ms} = lib
+const {taxTypes} = ec.resource.script("component://mr-mantle/service/mantle/order/OrderItemKinds.js")
 
 const REQUEST = "mantle.request.Request",
     ITEM = "mantle.request.RequestItem",
@@ -53,7 +56,8 @@ const kindActions = {
     OckShipDate: ["OclShipDate"],
     OckAddress: [],
     OckShipMethod: [],
-    OckCarrier: []
+    OckCarrier: [],
+    OckCharge: ["OclCharge"]
 }
 const requestRevisionFields = [
     "orderChangeKindEnumId",
@@ -64,7 +68,9 @@ const requestRevisionFields = [
     "shipmentMethodEnumId",
     "carrierPartyId",
     // impl-sales P14: the part an address, ship method or carrier change applies to
-    "orderPartSeqId"
+    "orderPartSeqId",
+    // the total its approvers decide, once the change was tried
+    "foundTotal"
 ]
 const itemRevisionFields = [
     "statusId",
@@ -73,7 +79,7 @@ const itemRevisionFields = [
     "quantityUomId",
     "requiredByDate"
 ]
-const changeItemRevisionFields = ["changeActionEnumId", "proposedUnitAmount"]
+const changeItemRevisionFields = ["changeActionEnumId", "proposedUnitAmount", "itemTypeEnumId"]
 const readPermissions = [
     "ORDER_CHANGE_REQUEST",
     "ORDER_CHANGE_APPROVE",
@@ -86,15 +92,22 @@ const readPermissions = [
 const ownerListPermission = "SALES_TEAM_VIEW"
 const amountPermissions = ["PRICE_VIEW", "ACCOUNTING_VIEW", "RECEIVABLE_VIEW", "ORDER_APPROVE"]
 const financePermissions = ["ACCOUNTING_VIEW", "RECEIVABLE_VIEW"]
-// a completed order may still have a package not shipped (pack#Shipment completes the part); its shipped lines are refused
-const changeableOrderStatuses = ["OrderOpen", "OrderPlaced", "OrderProcessing", "OrderApproved", "OrderHold", "OrderCompleted"]
+const changeableOrderStatuses = ["OrderOpen", "OrderPlaced", "OrderProcessing", "OrderApproved", "OrderHold"]
 const shippedStatuses = ["ShipShipped", "ShipDelivered"]
+// Whether an order takes a change of the kind. Packing completes an order, and until the package ships it is opened again for a line
+// cancelled or substituted (the lines' own checks say what of them): a completed order takes no other change.
+const isChangeable = ({order}, kind) =>
+    changeableOrderStatuses.includes(order.statusId) || (order.statusId === "OrderCompleted" && appliedKinds.includes(kind))
 const substituteTypes = ["PatEquivalent", "PatReplacement"]
 const defaultApprovalDays = 7
 
-const {blank, textOrNull: text, yes: truthy, statusText, enumText} = ec.resource.script(
-    "component://framework/service/org/moqui/ScriptLib.js"
-)
+const {
+    blank,
+    textOrNull: text,
+    yes: truthy,
+    statusText,
+    enumText
+} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const number = value => (value == null || value === "" ? 0 : Number(String(value)))
 const quantityText = value => ec.l10n.format(toDecimal(value ?? 0), "#,##0.###")
 const has = permission => access.has(permission)
@@ -111,7 +124,7 @@ const revisionText = revision => (revision ? lib.dateText(revision) : "")
 // impl-sales P14: and a Sales reader who sees the order (Sales shows its own orders' prices), or its approver or change operator
 const amountRead = ch =>
     hasAny(amountPermissions) ||
-    (!!ch && !ch.applied && hasAny(["SALES_APPROVE", "SALES_ORDER_CHANGE"])) ||
+    (!!ch && !ch.applied && hasAny(["SALES_APPROVE", "SALES_ORDER_APPROVE", "SALES_ORDER_CHANGE"])) ||
     (!!ch && sales().seesOrder(ch.so.orderId))
 
 // ===== the order =====
@@ -133,8 +146,9 @@ function lockShipmentsOf(orderId) {
 }
 // A sales order: every part sold by an internal organization to an outside party. Scoped, one of the user's organizations
 // sells it; a missing order, a purchase order and another organization's are refused alike (RECORD_UNAVAILABLE).
+const orderUnavailable = orderId => denied("RECORD_UNAVAILABLE", "Order " + (orderId || "") + " is not available")
 function orderOf(orderId, options = {}) {
-    const unavailable = () => denied("RECORD_UNAVAILABLE", "Order " + (orderId || "") + " is not available")
+    const unavailable = () => orderUnavailable(orderId)
     if (blank(orderId)) unavailable()
     if (options.lock) lockShipmentsOf(orderId)
     const order = options.lock ? find(ORDER, {orderId}).forUpdate(true).one() : one(ORDER, {orderId})
@@ -185,10 +199,13 @@ function changeOf(requestId, options = {}) {
         if (lib.reasonCode(error) === "RECORD_UNAVAILABLE") unavailable()
         throw error
     }
+    return changeFrom(request, so)
+}
+function changeFrom(request, so) {
     const partyId = ec.user.userAccount?.partyId || null
     return {
         request,
-        requestId: String(requestId),
+        requestId: String(request.requestId),
         so,
         kind: request.orderChangeKindEnumId,
         applied: appliedKinds.includes(request.orderChangeKindEnumId),
@@ -197,11 +214,145 @@ function changeOf(requestId, options = {}) {
 }
 function requireRead(ch) {
     // impl-sales P14: a Sales reader who sees the order reads its changes (the order's owner, OrderDetail's Changes)
-    if (!ch.own && !hasAny(readPermissions) && !sales().seesOrder(ch.so.orderId))
+    if (!ch.own && !hasAny(readPermissions) && !sales().seesOrder(ch.so.orderId) && !isApprover(ch))
         denied("PERMISSION_DENIED", readPermissions.join(" or ") + " is required to read order changes")
 }
 // The permission that decides a kind: ORDER_CHANGE_APPROVE for cancel and substitute, Sales' SALES_APPROVE for the rest.
 const approvePermission = kind => (appliedKinds.includes(kind) ? "ORDER_CHANGE_APPROVE" : "SALES_APPROVE")
+
+// ===== the seller's order rules =====
+// The rules of the seller's sales orders (SalesApprovals.js: discount, price floor, amount, free line) that a change of an approved
+// order meets, as the order would be with it: {requirements, amount: the order's total then}. Who decides such a rule on an order
+// decides the change, in place of the kind's permission. An order not approved yet is judged when it is, and a cancel asks
+// nobody unless the order's total rises by it, as it may by the shipping it is then charged.
+// The total is an estimate, until the change was tried and the total it came to met a rule (judgeTotal): then it is that one.
+const noRules = {requirements: [], amount: null}
+function rulesFor(ch) {
+    const change = alteredBy(ch)
+    if (!change) return noRules
+    const requirements = orderRules()
+        .changeRequirements(ch.so.order, ch.so.parts[0], change)
+        .filter(row => !change.lowers || row.ruleTypeEnumId === "SarAmount")
+    if (change.lowers && !requirements.length) return noRules
+    return {
+        requirements,
+        amount: lib.money(change.after, ch.so.currencyUomId)
+    }
+}
+// The order as the change would make it (SalesOrderChanges.js altered), or null when no rule judges it
+function alteredBy(ch) {
+    if (!openStatuses.includes(ch.request.statusId) || !isApproved(ch.so)) return null
+    if (!orderRules().orderRuleTexts(ch.so.organizationPartyId, true).length) return null
+    const {lines} = checkLines(ch, linesOf(ch.requestId), false)
+    const change = sales().altered(
+        ch.so,
+        lines,
+        ({substitute, facts}) => resolverPrice(substitute.productId, substitute.quantity, ch.so, facts.item.orderPartSeqId),
+        ch.request.foundTotal
+    )
+    return Object.assign(change, {lowers: ch.kind === "OckCancel"})
+}
+// Whether an order is changed by a proposal alone, a part of it is, or either was before its hold (ApprovedOrders.js)
+function isApproved(so) {
+    const facts = factsOf(so.orderId)
+    const {settled} = ec.resource.script("component://mr-mantle/service/mantle/order/SalesOrderEdits.js")
+    return [null, ...facts.parts].some(part => {
+        const standing = standingStatus(facts, part)
+        return standing === "OrderCompleted" || settled(facts, standing)
+    })
+}
+// What the engine is asked with: the amount rules read the order's total as the change would make it
+const askedAmount = (ch, {amount}) => (amount == null ? {} : {amount, currencyUomId: ch.so.currencyUomId})
+// Whether an approval is of what the change comes to now: the price of a new line may have moved since it was asked
+const sameAmount = (approval, {requirements, amount}) =>
+    !requirements.length || (approval.amount != null && toDecimal(approval.amount).eq(amount))
+// The total an order comes to with a change, once its writes are done and its shipping and tax are worked out, judged by the seller's
+// amount rules: change is what alteredBy answered before them. When it meets one the change is not approved for, totalFound has the
+// total and the refusal undoes the change (apart): an approval stands for the total it was given, for one above an estimate only
+// by its tax, and for one above a total found before only by its shipping and tax, by no more than approvedRise.
+let totalFound = null
+// The most that shipping and tax may add to a found total that was approved, counted from the first one approved: 1 % of it or 1.00
+const approvedRise = approved => {
+    const share = toDecimal(approved).divide(100, 2, "DOWN")
+    return share.compare(1) < 0 ? share : toDecimal(1)
+}
+function judgeTotal(ch, change) {
+    if (!change) return
+    const total = toDecimal(one(ORDER, {orderId: ch.so.orderId}).grandTotal ?? 0)
+    const requirements = orderRules()
+        .changeRequirements(ch.so.order, ch.so.parts[0], Object.assign({}, change, {after: total}))
+        .filter(row => row.ruleTypeEnumId === "SarAmount")
+    if (!requirements.length) return
+    const approval = approvalsOf(ch.requestId)[0] || null
+    const taxNow = rows(ORDER_ITEM, {orderId: ch.so.orderId})
+        .filter(row => taxTypes.includes(row.itemTypeEnumId))
+        .reduce((sum, row) => sum.add(orderRules().amountOf(row)), toDecimal(0))
+    const taxOnly =
+        ch.request.foundTotal == null &&
+        total.subtract(taxNow).compare(change.after.subtract(change.taxTotal).subtract(change.taxDelta)) <= 0
+    const {foundTotal, foundCharges, approvedTotal} = ch.request
+    const charges = chargesOf(ch.so.orderId)
+    const slightRise =
+        approvedTotal != null &&
+        total.subtract(charges).compare(toDecimal(foundTotal).subtract(foundCharges ?? 0)) <= 0 &&
+        total.subtract(approvedTotal).compare(approvedRise(approvedTotal)) <= 0
+    const covered = approval?.amount != null && (taxOnly || slightRise || total.compare(approval.amount) <= 0)
+    // by the decisions themselves: the approval's state is of the order as it was before the writes
+    const approved = approval
+        ? rows(DECISION, {approvalId: approval.approvalId, decisionEnumId: "AdrApproved"}).map(row => row.approvalPolicyId)
+        : []
+    const open = requirements.filter(row => !covered || !approved.includes(row.approvalPolicyId))
+    if (!open.length) return
+    totalFound = {foundTotal: total, foundCharges: charges}
+    denied(
+        "NOT_APPROVED",
+        (amountRead(ch)
+            ? "With its shipping and tax worked out the order comes to " + money(total, ch.so.currencyUomId)
+            : "The order's total with its shipping and tax worked out") +
+            (amountRead(ch) ? ", which meets " : " meets ") +
+            rulesText(ch, {requirements: open}) +
+            ". Nothing was changed; the change waits for that approval"
+    )
+}
+// The shipping and tax of an order as it is now
+const chargesOf = orderId =>
+    rows(ORDER_ITEM, {orderId})
+        .filter(row => row.itemTypeEnumId === "ItemShipping" || taxTypes.includes(row.itemTypeEnumId))
+        .reduce((sum, row) => sum.add(orderRules().amountOf(row)), toDecimal(0))
+// Work that applies a change, in a transaction of its own, as everything of it is undone when its total is refused, also what would
+// have been sent once it was saved: {out}, or {found, message} of that refusal, found the total and its shipping and tax.
+function apart(work) {
+    totalFound = null
+    try {
+        return {out: ec.transaction.runRequireNew(null, "Error applying an order change", work)}
+    } catch (error) {
+        if (totalFound == null) throw error
+        ec.message.clearErrors()
+        return {found: totalFound, message: String(error.message || error).replace(/^(?:Error: )?(?:NOT_APPROVED: )?/, "")}
+    }
+}
+// Why the user may not decide a change that meets rules, {code, message}, as they decide one on an order: who wrote the change decides
+// only a rule that lets the author of an order decide it.
+function ruleRefusal(ch, {requirements}) {
+    const wrote = proposedBy(ch.request, ec.user.userAccount?.partyId || null)
+    const userScope = ec.resource.script("component://mr-mantle/service/mantle/sales/SalesAccess.js").scope()
+    const refusals = requirements.map(row =>
+        wrote && !row.selfApprovalAllowed ? ownChange : orderRules().orderDecideRefusal(userScope, ch.so.order, row)
+    )
+    return refusals.every(Boolean) ? refusals[0] : null
+}
+const ownChange = {code: "SELF_APPROVAL", message: "Another approver decides a change you proposed or changed"}
+// the rules for who reads the change, without their figures for one who does not see its amounts
+const rulesText = (ch, {requirements}) =>
+    requirements.map(row => (amountRead(ch) ? row.ruleText : row.plainRuleText) + ": " + row.approverText).join("; ")
+const decidedByUser = ch => decisionsOf(ch.requestId).some(row => row.decision.decidedByUserId === (ec.user.userId || "_NA_"))
+// Whether the user decides, or decided, the change by the seller's rules
+function isApprover(ch) {
+    if (decidedByUser(ch)) return true
+    const rules = rulesFor(ch)
+    return rules.requirements.length > 0 && !ruleRefusal(ch, rules)
+}
+
 const linesOf = requestId =>
     records()
         .itemsOf(requestId)
@@ -209,8 +360,21 @@ const linesOf = requestId =>
         .sort((a, b) => String(a.requestItemSeqId).localeCompare(String(b.requestItemSeqId)))
         .map(item => {
             const link = rows(ITEM_ORDER, {requestId, requestItemSeqId: item.requestItemSeqId})[0] || null
-            return {item, orderItemSeqId: link?.orderItemSeqId || null}
+            return {item, orderItemSeqId: link?.orderItemSeqId || item.orderItemSeqId || null}
         })
+// A line the order has no more, by the words its proposal kept
+const goneText = (item, orderItemSeqId, orderId) =>
+    "Line " +
+    [orderItemSeqId, item.description || productText(item.productId)].filter(Boolean).join(" · ") +
+    " is not on order " +
+    orderId
+// Why no change of a line is proposed: the order works it out from its others (SalesOrderEdits.js)
+const workedOut = (so, item) =>
+    ec.resource.script("component://mr-mantle/service/mantle/order/SalesOrderEdits.js").refusals.workedOut(
+        {order: so.order},
+        so.parts.find(part => part.orderPartSeqId === item.orderPartSeqId),
+        item
+    )
 // The proposal's revision: the time of the last change to its audit-logged key fields (0 before any).
 function revisionOf(requestId) {
     let latest = 0
@@ -267,8 +431,11 @@ function stateOf(request, so, revision) {
     if (number(request.expectedOrderRevision) !== so.revision) return "stale"
     if (request.statusId === "ReqWaitingCustomer") return "needsInfo"
     const {approval, expired} = approvalOf(request.requestId, revision)
-    return approval && !expired ? "approved" : "requested"
+    return approval && !expired && approvalStands(changeFrom(request, so), approval) ? "approved" : "requested"
 }
+// Whether an approval of the change is of all that is required of it now (a rule set since, a price moved)
+const approvalStands = (ch, approval) =>
+    sameAmount(approval, rulesFor(ch)) && engine().holds(kindId, ch.requestId, ch.so.organizationPartyId).holds
 const stateTexts = {
     requested: "Requested",
     needsInfo: "Needs information",
@@ -283,7 +450,9 @@ const openStatuses = ["ReqSubmitted", "ReqWaitingCustomer"]
 // ===== the facts of an order line =====
 // What a line has: its quantity, cancelled, reserved, picked, issued (packed on a shipment not shipped yet), shipped and
 // billed (on a finalized invoice, or one still in process from the pack), and the shipments it is on (OrderFacts.js).
-const {lineFacts, finishedRefusal} = ec.resource.script("component://mr-mantle/service/mantle/order/OrderFacts.js")
+const {lineFacts, finishedRefusal, factsOf, standingStatus, liveParts} = ec.resource.script(
+    "component://mr-mantle/service/mantle/order/OrderFacts.js"
+)
 // The fingerprint of the fulfillment facts a preview shows and apply compares (STOCK_CHANGED).
 const factsVersion = facts =>
     lib.hash(facts.map(f => [f.orderItemSeqId, f.quantity, f.cancelled, f.reserved, f.picked, f.issued, f.shipped, f.short]))
@@ -375,9 +544,11 @@ function checkLines(ch, lineRows, strict) {
     for (const {item, orderItemSeqId} of lineRows) {
         const facts = orderItemSeqId ? lineFacts(so.orderId, orderItemSeqId) : null
         if (!facts) {
-            conflict("LINE_UNAVAILABLE", "Line " + (orderItemSeqId || "") + " is not on order " + so.orderId)
+            conflict("LINE_UNAVAILABLE", goneText(item, orderItemSeqId, so.orderId))
             continue
         }
+        const refused = workedOut(so, facts.item)
+        if (refused) conflict(refused.code, refused.message)
         const quantity = number(item.quantity)
         const entry = {item, orderItemSeqId, facts, quantity, cancelQuantity: 0, reopen: [], substitute: null}
         const found = conflicts.length
@@ -508,7 +679,8 @@ function askApproval(ch) {
             recordEntityName: REQUEST,
             recordId: ch.requestId,
             organizationPartyId: ch.so.organizationPartyId,
-            justification: ch.request.description || null
+            justification: ch.request.description || null,
+            ...askedAmount(ch, rulesFor(ch))
         })
     } catch (error) {
         // one already waiting at this revision stands
@@ -526,10 +698,23 @@ function linesFrom(p, kind) {
     const actions = kindActions[kind]
     const lines = Array.from(p.lines || [])
     if (actions.length && !lines.length) denied("LINES_REQUIRED", "Choose the order lines the change is for")
+    const named = appliedKinds.includes(kind) ? [] : lines.map(line => text(line.orderItemSeqId)).filter(Boolean)
+    const twice = named.find((id, index) => named.indexOf(id) !== index)
+    if (twice) denied("LINE_REPEATED", "Give line " + twice + " once")
     return lines.map(line => {
         const action = text(line.changeActionEnumId) || actions[0]
         if (!actions.includes(action))
             denied("ACTION_INVALID", enumText(action) + " is not a line of a " + enumText(kind) + " change")
+        // a charge is a new line of its own: no order line or product, once
+        if (action === "OclCharge")
+            return {
+                orderItemSeqId: null,
+                changeActionEnumId: action,
+                itemTypeEnumId: text(line.itemTypeEnumId),
+                description: text(line.itemDescription),
+                quantity: 1,
+                proposedUnitAmount: blank(line.proposedUnitAmount) ? null : line.proposedUnitAmount
+            }
         const quantity = blank(line.quantity) ? null : number(line.quantity)
         if (["OclCancel", "OclSubstitute", "OclQuantity"].includes(action) && !(quantity > 0))
             denied("QUANTITY_INVALID", "Give a quantity above zero for line " + (line.orderItemSeqId || ""))
@@ -550,8 +735,9 @@ function linesFrom(p, kind) {
 const proposedBy = (request, partyId) =>
     (!!partyId && partyId === request.filedByPartyId) ||
     (!!ec.user.userId && engine().contributorsOf(REQUEST, request.requestId).includes(ec.user.userId))
-// ask: whether the approvers are asked now (propose asks them itself, only when the change is not applied at once).
-function save(p, ask = true) {
+// ask: whether the approvers are asked now (propose asks them itself, only when the change is not applied at once). found: the
+// total the change came to when it was tried (judgeTotal), {foundTotal, foundCharges}.
+function save(p, ask = true, found = null) {
     const existing = blank(p.requestId) ? null : changeOf(p.requestId, {lock: true, scoped: hasAny(readPermissions)})
     const orderId = existing ? existing.so.orderId : text(p.orderId)
     const staff = has("ORDER_CHANGE_REQUEST")
@@ -568,7 +754,14 @@ function save(p, ask = true) {
     else {
         // a customer contact's own order: unscoped, then checked as theirs
         so = orderOf(orderId, {lock: true, scoped: false})
-        if (!customerSide(so)) denied("PERMISSION_DENIED", "ORDER_CHANGE_REQUEST is required")
+        if (!customerSide(so)) {
+            // who does not see the order is told no more than for one that does not exist
+            if (!sales().seesOrder(orderId)) {
+                if (!hasAny(readPermissions)) orderUnavailable(orderId)
+                orderOf(orderId)
+            }
+            denied("PERMISSION_DENIED", "ORDER_CHANGE_REQUEST is required")
+        }
     }
     if (existing && !existing.own && !staff && !salesFiler) denied("PERMISSION_DENIED", "ORDER_CHANGE_REQUEST is required")
     const kind = text(p.orderChangeKindEnumId) || existing?.kind
@@ -580,13 +773,17 @@ function save(p, ask = true) {
               orderId,
               kind,
               lines: p.lines || [],
-              reason: p.reason || null
+              reason: p.reason || null,
+              part: Object.fromEntries(
+                  ["orderPartSeqId", "addressContactMechId", "shipmentMethodEnumId", "carrierPartyId"].map(name => [name, text(p[name])])
+              ),
+              customerConsentRef: text(p.customerConsentRef)
           })
         : null
     if (operation?.old) return lib.previous(operation)
     if (existing && !openStatuses.includes(existing.request.statusId))
         denied("CHANGE_CLOSED", "Order change " + existing.requestId + " is " + statusText(existing.request.statusId))
-    if (!changeableOrderStatuses.includes(so.order.statusId))
+    if (!isChangeable(so, kind))
         denied("ORDER_STATE", "Order " + so.orderId + " is " + statusText(so.order.statusId) + " and cannot be changed")
     // a quote not yet placed changes by its own verbs (SalesQuoteGuard.js), never an order change
     const quoteRefusal = ec.resource.script("component://mr-mantle/service/mantle/order/SalesQuoteGuard.js").refusalOf(so.orderId)
@@ -596,6 +793,11 @@ function save(p, ask = true) {
     const lines = linesFrom(p, kind)
     // impl-sales P14: a commercial kind's fields (a price, an increase or a new line, a date, the part and its new address, method or
     // carrier), checked by the order's owner; its conflicts with the order are the preview's
+    for (const {orderItemSeqId} of lines.filter(line => line.orderItemSeqId)) {
+        const item = one(ORDER_ITEM, {orderId: so.orderId, orderItemSeqId})
+        const refused = item && workedOut(so, item)
+        if (refused) denied(refused.code, refused.message)
+    }
     const ownerFields = appliedKinds.includes(kind) ? {orderPartSeqId: null} : sales().validateSave(so, kind, lines, p)
     if (kind === "OckSubstitute" && blank(p.customerConsentRef) && blank(existing?.request?.customerConsentRef))
         denied("CONSENT_REQUIRED", "Record the customer's consent to the substitute")
@@ -608,7 +810,11 @@ function save(p, ask = true) {
         addressContactMechId: text(p.addressContactMechId),
         shipmentMethodEnumId: text(p.shipmentMethodEnumId),
         carrierPartyId: text(p.carrierPartyId),
-        orderPartSeqId: ownerFields.orderPartSeqId
+        orderPartSeqId: ownerFields.orderPartSeqId,
+        foundTotal: null,
+        foundCharges: null,
+        approvedTotal: null,
+        ...found
     }
     const filer = ec.user.userAccount?.partyId || null
     let requestId
@@ -642,6 +848,20 @@ function save(p, ask = true) {
     const seqStart = rows(ITEM, {requestId}).length
     lines.forEach((line, index) => {
         const orderItem = line.orderItemSeqId ? one(ORDER_ITEM, {orderId: so.orderId, orderItemSeqId: line.orderItemSeqId}) : null
+        if (line.changeActionEnumId === "OclCharge") {
+            const {changeActionEnumId, itemTypeEnumId, description, quantity} = line
+            records().createItem({
+                requestId,
+                requestItemSeqId: String(seqStart + index + 1).padStart(2, "0"),
+                statusId: "ReqSubmitted",
+                changeActionEnumId,
+                itemTypeEnumId,
+                description,
+                quantity,
+                proposedUnitAmount: lib.money(line.proposedUnitAmount, so.currencyUomId)
+            })
+            return
+        }
         // impl-sales P14: a new line (a quantity increase with a product and no order line), linked to no order line yet
         if (!orderItem && line.changeActionEnumId === "OclQuantity" && !line.orderItemSeqId && line.productId) {
             const requestItemSeqId = String(seqStart + index + 1).padStart(2, "0")
@@ -667,6 +887,7 @@ function save(p, ask = true) {
             requestItemSeqId,
             statusId: "ReqSubmitted",
             changeActionEnumId: line.changeActionEnumId,
+            orderItemSeqId: line.orderItemSeqId,
             productId: product,
             quantity: line.quantity ?? orderItem.quantity,
             quantityUomId: line.quantityUomId || orderItem.quantityUomId || null,
@@ -762,7 +983,14 @@ function withdraw(p) {
 function decide(p) {
     const ch = changeOf(p.requestId, {lock: true})
     const permission = approvePermission(ch.kind)
-    if (!has(permission)) denied("PERMISSION_DENIED", permission + " is required to decide a " + enumText(ch.kind) + " change")
+    const rules = rulesFor(ch)
+    // of a change that meets the seller's rules their approvers decide, else a holder of the kind's permission
+    const refused = rules.requirements.length
+        ? ruleRefusal(ch, rules)
+        : has(permission) || (!openStatuses.includes(ch.request.statusId) && decidedByUser(ch))
+          ? null
+          : {code: "PERMISSION_DENIED", message: permission + " is required to decide a " + enumText(ch.kind) + " change"}
+    if (refused) denied(refused.code, refused.message)
     const decision = String(p.decision || "approve")
     if (!["approve", "refuse"].includes(decision)) denied("DECISION_INVALID", "Approve or refuse")
     const operation = !blank(p.operationKey)
@@ -794,9 +1022,10 @@ function decide(p) {
         )
     const policy = cases().policyOf(ch.so.organizationPartyId)
     const partyId = ec.user.userAccount?.partyId || null
-    // checked here first, so the refusal names the proposal; the engine checks it again with the rest of who may decide
-    if (policy?.orderChangeSelfApproval !== "Y" && proposedBy(ch.request, partyId))
-        denied("SELF_APPROVAL", "Another approver decides a change you proposed or changed")
+    // checked here first, so the refusal names the proposal; the engine checks it again with the rest of who may decide. A rule says
+    // itself whether an author decides it (ruleRefusal).
+    if (!rules.requirements.length && policy?.orderChangeSelfApproval !== "Y" && proposedBy(ch.request, partyId))
+        denied(ownChange.code, ownChange.message)
     if (decision === "refuse" && blank(p.reason)) denied("REASON_REQUIRED", "Give the reason for the refusal")
     const days = number(policy?.orderChangeApprovalDays) || defaultApprovalDays
     const now = ec.user.nowTimestamp
@@ -805,11 +1034,7 @@ function decide(p) {
     // waiting (voided when the order's revision moved, or approved but expired) is asked again, as the proposal's own request,
     // so the decider is not its requester
     let latest = approvalsOf(ch.requestId)[0] || null
-    if (
-        latest?.statusId === "ApvApproved" &&
-        String(latest.recordRevision) === String(revision) &&
-        engine().holds(kindId, ch.requestId, ch.so.organizationPartyId).holds
-    ) {
+    if (latest?.statusId === "ApvApproved" && String(latest.recordRevision) === String(revision) && approvalStands(ch, latest)) {
         if (decision !== "approve") denied("NOT_PENDING", "Order change " + ch.requestId + " is approved; withdraw it to stop it")
         const first = rows(DECISION, {approvalId: latest.approvalId}).find(row => row.decisionEnumId === "AdrApproved")
         return {
@@ -822,13 +1047,17 @@ function decide(p) {
             alreadyApplied: false
         }
     }
-    if (!latest || latest.statusId !== "ApvPending" || String(latest.recordRevision) !== String(revision))
+    const waits = latest?.statusId === "ApvPending" && String(latest.recordRevision) === String(revision)
+    if (waits && !sameAmount(latest, rules))
+        engine().recordChanged(kindId, ch.requestId, {always: true, reason: "What the change comes to moved"})
+    if (!waits || !sameAmount(latest, rules))
         engine().request({
             approvalKindEnumId: kindId,
             recordEntityName: REQUEST,
             recordId: ch.requestId,
             organizationPartyId: ch.so.organizationPartyId,
-            systemRequest: true
+            systemRequest: true,
+            ...askedAmount(ch, rules)
         })
     const decided = engine().decide({
         approvalKindEnumId: kindId,
@@ -849,6 +1078,9 @@ function decide(p) {
             servicePolicyId: policy?.servicePolicyId || null
         })
     let statusId = ch.request.statusId
+    const {foundTotal, approvedTotal} = ch.request
+    if (decision === "approve" && decided.complete && foundTotal != null && approvedTotal == null)
+        records().update({requestId: ch.requestId, approvedTotal: foundTotal})
     if (decision === "refuse") {
         call("update#" + REQUEST, {requestId: ch.requestId, statusId: "ReqCancelled", requestResolutionEnumId: "RrRejected"})
         statusId = "ReqCancelled"
@@ -874,7 +1106,32 @@ function decideMessage(p, decision) {
 }
 
 // ===== apply =====
+// One whose total meets a rule it is not approved for is undone and waits for that rule's approver, with the total it came to.
 function apply(p) {
+    const saved = !blank(p.requestId) && one(REQUEST, {requestId: p.requestId})
+    const {out, found, message} = apart(() => {
+        // a transaction of its own reads only what is saved
+        if (saved && !one(REQUEST, {requestId: p.requestId}))
+            denied("NOT_SAVED", "Order change " + p.requestId + " is not saved yet; apply it once the work that wrote it is done")
+        return applyOnce(p)
+    })
+    if (!found) return out
+    ec.transaction.runRequireNew(null, "Error asking for the approval of an order change", () => {
+        const ch = changeOf(p.requestId, {lock: true, lockOrder: true})
+        // changed or closed meanwhile, it is another proposal than the one tried
+        const same = openStatuses.includes(ch.request.statusId) && number(ch.request.expectedOrderRevision) === ch.so.revision
+        if (!same || (!blank(p.sourceRevision) && number(p.sourceRevision) !== revisionOf(ch.requestId))) return
+        records().update({requestId: ch.requestId, ...found})
+        engine().recordChanged(kindId, ch.requestId, {
+            always: true,
+            voidApproved: true,
+            reason: "The order's total with the change is another than the one approved"
+        })
+        askApproval(changeOf(ch.requestId))
+    })
+    return denied("NOT_APPROVED", message)
+}
+function applyOnce(p) {
     // impl-sales P14: a commercial kind is applied by the order's owner under SALES_ORDER_CHANGE (SalesOrderChanges.js)
     if (!has("ORDER_CHANGE_APPLY") && !has("SALES_ORDER_CHANGE"))
         denied("PERMISSION_DENIED", "ORDER_CHANGE_APPLY is required to apply an order change")
@@ -943,13 +1200,30 @@ function proposals(orderId) {
             : "Order " + so.orderId + " is " + statusText(so.order.statusId) + " and takes no change"
     }
 }
+// get#OrderChangeOptions: what may be proposed for an order (proposals) and what its part's delivery is chosen from, for who may
+// propose one.
+function changeOptions(p) {
+    const so = orderOf(text(p.orderId))
+    const {kinds, reason} = proposals(so.orderId)
+    if (!kinds.length) denied("PERMISSION_DENIED", "You may not propose a change of order " + so.orderId)
+    const approvalRules = isApproved(so)
+        ? orderRules().orderRuleTexts(so.organizationPartyId, amountRead({applied: false, so}))
+        : []
+    const [first] = liveParts(so.parts).concat(so.parts)
+    return Object.assign({kinds, reason, approvalRules}, sales().deliveryOptions(so, p.orderPartSeqId || first.orderPartSeqId))
+}
 // propose#OrderChange: a change filed from its order, and with applyNow also approved and applied, all in the one transaction and
 // by the same checks as the three steps. One that cannot go through at once (another approver decides, a conflict with the order as
-// it is) is filed and waits, with the reason; one refused while it is applied is not filed either.
+// it is) is filed and waits, with the reason; one refused while it is applied is not filed either, but one whose total then meets a
+// rule: that one is undone, and filed again with the total it came to, for the rule's approver.
 function propose(p) {
-    const now = truthy(p.applyNow)
-    if (now && blank(p.expectedOrderRevision)) denied("REVISION_REQUIRED", "Reload the order and try again")
-    const filed = save(Object.assign({}, p, {requestId: null}), !now)
+    if (!truthy(p.applyNow)) return proposeOnce(p, false)
+    if (blank(p.expectedOrderRevision)) denied("REVISION_REQUIRED", "Reload the order and try again")
+    const {out, found} = apart(() => proposeOnce(p, true))
+    return found ? proposeOnce(p, true, found) : out
+}
+function proposeOnce(p, now, found = null) {
+    const filed = save(Object.assign({}, p, {requestId: null}), !now, found)
     const ch = changeOf(filed.requestId, {scoped: false})
     const answer = extra =>
         Object.assign(
@@ -971,11 +1245,18 @@ function propose(p) {
     }
     const refused = oneStepRefusal(ch.so, ch.kind)
     if (refused) return waits(refused.message)
+    const rules = rulesFor(ch)
+    if (rules.requirements.length)
+        return waits(
+            (found && amountRead(ch)
+                ? "With its shipping and tax worked out the order comes to " + money(found.foundTotal, ch.so.currencyUomId) + ". "
+                : "") + rulesText(ch, rules)
+        )
     const seen = preview({requestId: ch.requestId}).preview
     if (seen.conflicts.length) return waits(seen.conflicts[0].message, seen.conflicts)
     if (!decide({requestId: ch.requestId, sourceRevision: filed.sourceRevision, decision: "approve"}).complete)
         return waits("Another approver decides it too")
-    apply({
+    applyOnce({
         requestId: ch.requestId,
         sourceRevision: filed.sourceRevision,
         previewVersion: seen.previewVersion,
@@ -984,8 +1265,14 @@ function propose(p) {
     })
     return answer({outcome: "applied"})
 }
-// The checks under the lock and the writes; a policy decision (a customer's immediate cancel) skips the user's preview.
+// A change applied, and what the order's payments have left over then given to its unpaid invoices.
 function applyChange(ch, p, options) {
+    const result = writeChange(ch, p, options)
+    ec.resource.script("component://mr-mantle/service/mantle/account/OrderSettlement.js").settleLater(ch.so.orderId)
+    return result
+}
+// The checks under the lock and the writes; a policy decision (a customer's immediate cancel) skips the user's preview.
+function writeChange(ch, p, options) {
     const so = ch.so
     if (ch.request.statusId === "ReqCompleted") denied("CHANGE_CLOSED", "Order change " + ch.requestId + " is already applied")
     if (!openStatuses.includes(ch.request.statusId))
@@ -1008,15 +1295,30 @@ function applyChange(ch, p, options) {
     if (!held.holds && !(options.policy && held.reason === "EXPIRED")) {
         if (held.reason === "EXPIRED" || (held.reason === "REQUIREMENT_UNMET" && approvalOf(ch.requestId, revision).expired))
             denied("APPROVAL_EXPIRED", "The approval of order change " + ch.requestId + " has expired")
-        denied("NOT_APPROVED", "Order change " + ch.requestId + " is not approved at its revision")
+        const rules = rulesFor(ch)
+        denied(
+            "NOT_APPROVED",
+            "Order change " +
+                ch.requestId +
+                " is not approved at its revision" +
+                (rules.requirements.length ? " (" + rulesText(ch, rules) + ")" : "")
+        )
     }
+    if (!options.policy && !sameAmount(approvalsOf(ch.requestId)[0], rulesFor(ch)))
+        denied(
+            "NOT_APPROVED",
+            "What order change " + ch.requestId + " comes to changed since it was approved; it is asked for again"
+        )
     const closed = ec.resource
         .script("component://mr-mantle/service/mantle/ledger/PostingGuard.js")
         .fiscal(so.organizationPartyId, ec.user.nowTimestamp, false)
         .findings.find(row => row.code === "PERIOD_CLOSED")
     if (closed) denied("CLOSED_PERIOD", "The fiscal period of today is closed for " + partyName(so.organizationPartyId))
+    // the order as it is before the writes, for the judgment of the total they make
+    const change = options.policy ? null : alteredBy(ch)
+    const judge = () => judgeTotal(ch, change)
     // impl-sales P14: a commercial kind's checks and writes are the order owner's (SalesOrderChanges.js)
-    if (!ch.applied) return sales().apply(ch, p, revision, salesTools)
+    if (!ch.applied) return sales().apply(ch, p, revision, Object.assign({judge}, salesTools))
     const lineRows = linesOf(ch.requestId)
     const checked = checkLines(ch, lineRows, true)
     if (!options.policy && String(p.previewVersion) !== factsVersion(checked.lines.map(line => line.facts)))
@@ -1079,6 +1381,7 @@ function applyChange(ch, p, options) {
             cancelled.push({orderItemSeqId: line.orderItemSeqId, quantity: line.cancelQuantity})
         }
     }
+    judge()
     // 4. the hold released; another open hold (a Credit hold) keeps the order held
     let stillHeld = false
     if (hold && !hold.alreadyHeld) {
@@ -1274,7 +1577,7 @@ function lineRowsOf(ch, checked) {
             changeActionEnumId: line.item.changeActionEnumId,
             actionText: enumText(line.item.changeActionEnumId),
             productId: f.productId,
-            productText: productText(f.productId),
+            productText: line.newLine?.itemDescription || productText(f.productId),
             quantityText: quantityText(f.quantity),
             cancelledText: quantityText(f.cancelled),
             reservedText: quantityText(f.inLineUnit(f.reserved)),
@@ -1287,7 +1590,7 @@ function lineRowsOf(ch, checked) {
             cancelQuantityText: quantityText(line.cancelQuantity),
             // impl-sales P14: a commercial line says what it becomes (a price, a quantity, a date, a new line)
             afterText:
-                line.afterText ??
+                (amounts ? line.afterText : (line.plainText ?? line.afterText)) ??
                 quantityText(f.quantity - line.cancelQuantity) +
                     (sub ? " + " + quantityText(sub.quantity) + " × " + productText(sub.productId) : ""),
             priceText: amounts ? money(f.item.unitAmount, currency) : null,
@@ -1317,18 +1620,20 @@ function actionsOf(ch, state, revision) {
     const partyId = ec.user.userAccount?.partyId || null
     const policy = cases().policyOf(ch.so.organizationPartyId)
     const selfBlocked = policy?.orderChangeSelfApproval !== "Y" && proposedBy(ch.request, partyId)
+    const rules = rulesFor(ch)
+    const refused = !rules.requirements.length
+        ? !has(kindPermission)
+            ? kindPermission + " is required"
+            : selfBlocked
+              ? "Another approver decides a change you proposed"
+              : null
+        : ruleRefusal(ch, rules)?.message || null
     const why = (ok, reason) => ({allowed: !!ok, reason: ok ? null : reason})
     return {
         save: why(open && has("ORDER_CHANGE_REQUEST"), open ? "ORDER_CHANGE_REQUEST is required" : "The change is closed"),
         decide: why(
-            open && has(kindPermission) && !selfBlocked && state !== "stale",
-            !open
-                ? "The change is closed"
-                : !has(kindPermission)
-                  ? kindPermission + " is required"
-                  : selfBlocked
-                    ? "Another approver decides a change you proposed"
-                    : "The order changed since the proposal"
+            open && !refused && state !== "stale",
+            !open ? "The change is closed" : refused || "The order changed since the proposal"
         ),
         // impl-sales P14: a commercial kind by the order's owner, SALES_ORDER_CHANGE in the seller's sales scope
         apply: ch.applied
@@ -1346,6 +1651,13 @@ function actionsOf(ch, state, revision) {
         ),
         confirm: why(ch.request.statusId === "ReqCompleted" && mayConfirm(ch), "Only an applied change is confirmed")
     }
+}
+function ruleRowsOf(ch, revision) {
+    const rules = rulesFor(ch)
+    if (!rules.requirements.length) return []
+    const latest = approvalsOf(ch.requestId)[0] || null
+    const asked = latest && String(latest.recordRevision) === String(revision) && sameAmount(latest, rules)
+    return orderRules().changeRuleRows(rules.requirements, asked ? latest : null, amountRead(ch))
 }
 function get(p) {
     const ch = changeOf(p.requestId)
@@ -1370,6 +1682,8 @@ function get(p) {
     }))
     const content = appliedContentOf(ch)
     const r = ch.request
+    const actions = actionsOf(ch, state, revision)
+    const {allowed: confirms} = actions.confirm
     return {
         change: {
             requestId: ch.requestId,
@@ -1409,7 +1723,12 @@ function get(p) {
             orderPartSeqId: checked.partChange?.part?.orderPartSeqId || r.orderPartSeqId || null,
             partBeforeText: checked.partChange?.beforeText || "",
             partAfterText: checked.partChange?.afterText || "",
-            actions: actionsOf(ch, state, revision)
+            // the seller's rules the change meets, each with who decides it and its state
+            rules: ruleRowsOf(ch, revision),
+            actions,
+            // the customer's addresses a confirmation may go to and the accounts the user sends from
+            confirmRecipients: confirms ? orderRecords().recipientOptions(ch.so.customerPartyIds) : [],
+            confirmSenders: confirms ? orderRecords().senderOptions() : []
         }
     }
 }
@@ -1461,6 +1780,7 @@ function preview(p) {
             effects,
             partBeforeText: checked.partChange?.beforeText || "",
             partAfterText: checked.partChange?.afterText || "",
+            rules: ruleRowsOf(ch, revision),
             previewVersion: ch.applied ? factsVersion(checked.lines.map(line => line.facts)) : checked.version
         }
     }
@@ -1554,9 +1874,9 @@ function findChanges(p) {
                     ({item, orderItemSeqId}) =>
                         enumText(item.changeActionEnumId) +
                         " " +
-                        quantityText(item.quantity) +
-                        " × " +
-                        productText(item.productId) +
+                        (item.itemTypeEnumId
+                            ? item.description
+                            : quantityText(item.quantity) + " × " + productText(item.productId)) +
                         (orderItemSeqId ? " (line " + orderItemSeqId + ")" : "")
                 )
                 .join("; "),
@@ -1578,17 +1898,21 @@ function findChanges(p) {
 // notice's words (OrderChangeApproval's message: the proposal, its order, revision, kind, customer, organization and filer, never
 // an amount), self-approval where the organization's ServicePolicy allows it (orderChangeSelfApproval), and the default step's
 // candidates: the holders of the kind's permission on the organization's staff (ORDER_CHANGE_APPROVE for cancel and substitute,
-// SALES_APPROVE for the commercial kinds). Who filed or re-saved it are the record's contributors (ApprovalContributor).
+// SALES_APPROVE for the commercial kinds). Who filed or re-saved it are the record's contributors (ApprovalContributor). A change
+// that meets the seller's order rules (rulesFor) has a step for each instead, decided by who decides the rule on an order.
 function answerKind(p) {
     const requestId = p.recordId == null ? null : String(p.recordId)
     const request = records().read(requestId)
     switch (p.hookOperation) {
         case "kind":
             return {
-                decidePermissionIds: ["SALES_APPROVE"],
+                decidePermissionIds: ["SALES_APPROVE", "SALES_ORDER_APPROVE", "ORDER_APPROVE"],
                 readPermissionIds: [],
                 defaultRoleText: "Order change approver",
-                roleTexts: {}
+                roleTexts: {},
+                ruleKindEnumId: "SapOrder",
+                approvers: true,
+                holdsPermission: true
             }
         case "revision":
             return {revision: requestId ? String(revisionOf(requestId)) : "0"}
@@ -1612,12 +1936,26 @@ function answerKind(p) {
         case "facts": {
             const organizationPartyId = p.organizationPartyId || request?.organizationPartyId || null
             const policy = organizationPartyId ? cases().policyOf(organizationPartyId) : null
-            return {
-                matchedPolicies: null,
-                excludedPartyIds: [],
-                selfApprovalAllowed: policy?.orderChangeSelfApproval === "Y" ? "Y" : null
-            }
+            const selfApprovalAllowed = policy?.orderChangeSelfApproval === "Y" ? "Y" : null
+            const none = {matchedPolicies: [], excludedPartyIds: [], selfApprovalAllowed}
+            if (!request?.orderId) return none
+            const ch = changeOf(requestId, {scoped: false})
+            const {requirements} = rulesFor(ch)
+            if (!requirements.length) return none
+            // who wrote the change decides a rule it meets only where the rule lets an author of the order decide it
+            const filers = request.filedByPartyId
+                ? rows("moqui.security.UserAccount", {partyId: request.filedByPartyId}).map(row => row.userId)
+                : []
+            const writers = filers.concat(engine().contributorsOf(REQUEST, requestId))
+            return orderRules().changeRuleFacts(ch.so.order, requirements, writers)
         }
+        case "approvers":
+        case "mayDecide":
+        case "holdsPermission":
+            // the kind's own step goes to its candidates
+            if (p.hookOperation !== "holdsPermission" && !p.approvalPolicyId)
+                return p.hookOperation === "approvers" ? {candidateUserIds: null} : {mayDecide: false}
+            return orderRules().changeRuleHook(p)
         case "candidates": {
             if (!request) return {candidatePartyIds: []}
             const at = ms(p.at) ?? ms(ec.user.nowTimestamp)
@@ -1644,11 +1982,23 @@ const salesTools = {
     clearNotices: requestId => clearNotices(requestId),
     // the approvals of the order's other open proposals no longer hold once its revision moves
     voidApproval: (requestId, reason) => engine().recordChanged(kindId, requestId, {always: true, voidApproved: true, reason}),
-    linesOf: requestId => linesOf(requestId)
+    linesOf: requestId => linesOf(requestId),
+    goneText: (item, orderItemSeqId, orderId) => goneText(item, orderItemSeqId, orderId),
+    workedOut: (so, item) => workedOut(so, item)
+}
+// work with artifact authorization off
+function unfiltered(work) {
+    const wasDisabled = ec.artifactExecution.disableAuthz()
+    try {
+        return work()
+    } finally {
+        if (!wasDisabled) ec.artifactExecution.enableAuthz()
+    }
 }
 const operations = {
     save,
     propose,
+    changeOptions,
     withdraw,
     get,
     preview,
@@ -1668,18 +2018,35 @@ const operations = {
     linesOf,
     stateOf,
     changeOf,
+    // why no change of an order's line is proposed as the order works it out itself, or null, for the lines a form offers
+    workedOut: item => {
+        const {orderId, orderPartSeqId} = item
+        return workedOut({order: one(ORDER, {orderId}), parts: rows(PART, {orderId, orderPartSeqId})}, item)
+    },
+    // whether the user sees the amounts of an order's changes, for the files they are stored in
+    readsAmounts: orderId =>
+        unfiltered(() => {
+            const access = ec.resource.script("component://mr-mantle/service/mantle/sales/SalesAccess.js")
+            // or of a quote, who sees it in Sales
+            return amountRead({applied: false, so: {orderId}}) || !!access.quoteOf(access.scope(), orderId)
+        }),
     // the kinds an order's page offers to propose (OrderRecords.js)
     proposals,
     // a direct edit takes the same locks in the same order (SalesOrderEdits.js)
     lockShipmentsOf,
+    // whether the user decides, or decided, a change by the seller's order rules, for the link to it
+    isApprover: requestId =>
+        unfiltered(() => {
+            try {
+                return isApprover(changeOf(requestId))
+            } catch (error) {
+                if (lib.reasonCode(error) === "RECORD_UNAVAILABLE") return false
+                throw error
+            }
+        }),
     // each operation checks its own permission and organization, and reads and writes with artifact authorization off
     execute: (op, parameters) => {
         if (!operations[op]) throw new Error("Unknown order change operation " + op)
-        const wasDisabled = ec.artifactExecution.disableAuthz()
-        try {
-            return lib.refuseConflict(() => operations[op](parameters))
-        } finally {
-            if (!wasDisabled) ec.artifactExecution.enableAuthz()
-        }
+        return unfiltered(() => lib.refuseConflict(() => operations[op](parameters)))
     }
 })

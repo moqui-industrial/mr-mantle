@@ -259,6 +259,7 @@ function deliverRefund(p) {
         denied("GATEWAY_PAYMENT_MANAGED", "Use the gateway for this refund")
     if (workflow().paymentVersion(record) !== String(p.sourceVersion || "")) denied("STALE_REVISION", "The refund changed; read it again")
     requireApproved(record)
+    ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js").requireRefundLeft(record, record.amount)
     call("update#" + P, {
         paymentId,
         organizationPartyId,

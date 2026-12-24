@@ -90,8 +90,7 @@ session token in X-CSRF-Token for the POST), with ?paymentId= set by the app.
                     credentials: "same-origin",
                     headers: {"Content-Type": "application/json", Accept: "application/json", "X-CSRF-Token": sessionToken()},
                     body: JSON.stringify({
-                        hpfToken: tokenized.message.hpf_token,
-                        encKey: tokenized.message.enc_key,
+                        paymentToken: {hpf_token: tokenized.message.hpf_token, enc_key: tokenized.message.enc_key},
                         savePaymentMethod: document.getElementById("save").checked,
                         operationId
                     })

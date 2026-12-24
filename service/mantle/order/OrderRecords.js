@@ -18,7 +18,7 @@ const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/Enti
 const salesAccess = ec.resource.script("component://mr-mantle/service/mantle/sales/SalesAccess.js")
 const orderFacts = ec.resource.script("component://mr-mantle/service/mantle/order/OrderFacts.js")
 const salesOrders = ec.resource.script("component://mr-mantle/service/mantle/order/SalesOrders.js")
-const {refusals} = ec.resource.script("component://mr-mantle/service/mantle/order/SalesOrderEdits.js")
+const {refusals, remainingOf} = ec.resource.script("component://mr-mantle/service/mantle/order/SalesOrderEdits.js")
 const statusLabels = ec.resource.script("component://mr-mantle/service/mantle/other/StatusLabels.js")
 const itemKinds = ec.resource.script("component://mr-mantle/service/mantle/order/OrderItemKinds.js")
 const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/order/SalesApprovals.js")
@@ -28,8 +28,10 @@ const holdRules = () => ec.resource.script("component://mr-mantle/service/mantle
 const confirmations = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderConfirmations.js")
 const storeOperations = () => ec.resource.script("component://mr-mantle/service/mantle/order/StoreOperations.js")
 const gatewaySends = () => ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js")
-const {find, one, rows, denied, ms, access, dateText} = lib
-const {blank, enumText, statusText, rowsIn, unique, dayText, quantityText} = ec.resource.script(
+const personPrivacy = () => ec.resource.script("component://mr-mantle/service/mantle/party/PersonPrivacy.js")
+const delays = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderDelays.js")
+const {find, one, rows, denied, ms, access} = lib
+const {blank, text, enumText, statusText, rowsIn, unique, dayText, quantityText} = ec.resource.script(
     "component://framework/service/org/moqui/ScriptLib.js"
 )
 const L = value => ec.l10n.localize(value)
@@ -43,6 +45,8 @@ const authorizedStatuses = ["PmntAuthorized", "PmntDelivered", "PmntConfirmed"]
 const confirmPermissions = ["SUPPORT_CASE_EDIT", "ORDER_APPROVE", "SALES_ORDER_APPROVE"]
 const priceFields = ["unitAmount", "calculatedUnitAmount", "priceOverrideReason"]
 const linkCap = 50
+const duplicateCap = 20
+const usualPriority = 5
 
 // ===== values =====
 const byId = (list, field) => new Map(list.map(row => [row[field], row]))
@@ -50,6 +54,12 @@ const groupBy = (list, field) => {
     const groups = new Map()
     for (const row of list) groups.set(row[field], (groups.get(row[field]) || []).concat(row))
     return groups
+}
+// a moment as an order shows it, in the user's time zone: the day, with the time unless it is midnight
+function dateText(value) {
+    if (value == null || value === "") return ""
+    const shown = ec.l10n.format(new Date(ms(value)), "d MMM yyyy HH:mm")
+    return shown.endsWith(" 00:00") ? shown.slice(0, -6) : shown
 }
 // a quantity, "" for none
 const someText = value => (value == null || toDecimal(value).isZero() ? "" : quantityText(value))
@@ -80,8 +90,16 @@ function fulfillmentText(order, shipments, digital = []) {
     if (order.statusId === "OrderCompleted") return L("Completed")
     return openStatuses.includes(order.statusId) ? L("Not shipped") : ""
 }
-// The newest stored confirmation and the sends of any: each with its recipient, when, which one it was, and the result on its
-// message.
+// The email addresses of these people that the user is not shown (PersonPrivacy.js), in lower case.
+function privateAddresses(partyIds) {
+    const privacy = personPrivacy().contactPrivacy(partyIds)
+    const mechIds = partyIds.flatMap(partyId => Array.from(privacy.leftOutMechs(partyId)))
+    return rowsIn("mantle.party.contact.ContactMech", "contactMechId", unique(mechIds)).map(row =>
+        text(row.infoString).trim().toLowerCase()
+    )
+}
+// The newest stored confirmation and the sends of any: each with its recipient, by name alone where the address is private, when,
+// which one it was, and the result on its message.
 function confirmationOf(orderId, timeText = dateText) {
     const versions = confirmations().versionsOf(orderId)
     const stored = confirmations().storedOf(orderId)
@@ -94,13 +112,16 @@ function confirmationOf(orderId, timeText = dateText) {
         rowsIn("moqui.basic.email.EmailMessage", "emailMessageId", unique(sent.map(row => row.emailMessageId))),
         "emailMessageId"
     )
-    const names = lib.partyNames(unique(sent.map(row => row.partyId)))
+    const recipientIds = unique(sent.map(row => row.partyId))
+    const names = lib.partyNames(recipientIds)
+    const hidden = recipientIds.length ? privateAddresses(recipientIds) : []
     const sends = sent
         .map(row => {
             const message = messages.get(row.emailMessageId)
+            const address = text(message?.toAddresses).trim()
             return {
                 emailMessageId: row.emailMessageId,
-                recipient: message?.toAddresses || "",
+                recipient: hidden.includes(address.toLowerCase()) ? names[row.partyId] || "" : address,
                 recipientName: row.partyId ? names[row.partyId] || "" : "",
                 sentText: timeText(message?.sentDate || message?.messageDate),
                 sortDate: ms(message?.sentDate || message?.messageDate) || 0,
@@ -300,17 +321,22 @@ function lineRow(facts, line, names, audience, children, rights) {
                 description: child.itemDescription || enumText(child.itemTypeEnumId),
                 totalText: amount(orderFacts.lineTotal(child, currencyUomId))
             })),
+        // no change is proposed of a line worked out from the others
+        workedOut: !!refusals.workedOut(facts, part, item),
         can: {
             edit: partCan(refusals.line(facts, part, line)),
             // its description and required-by date alone
             details: partCan(refusals.lineDetails(facts, part, line)),
             delete: partCan(refusals.deleteLine(facts, part, line)),
+            // to another part or address (move#SalesOrderLines)
+            move: can(rights.editor, rights.moveRefused || refusals.moveLine(facts, part, line)),
             close: can(rights.editor && !rights.draft && !!item.productId, partRefused || refusals.closeLine(line))
         }
     })
 }
 
 // ===== parts =====
+const sumOf = (list, field) => list.reduce((total, row) => total.add(row[field] ?? 0), toDecimal(0))
 function totalsRow(items, currencyUomId, audience) {
     const totals = orderFacts.totalsOf(items, currencyUomId)
     const amount = value => (audience.amounts ? moneyText(value, currencyUomId) : withheld())
@@ -322,25 +348,38 @@ function phoneText(contactMechId) {
 }
 const termText = settlementTermId =>
     settlementTermId ? one("mantle.account.invoice.SettlementTerm", {settlementTermId})?.description || settlementTermId : ""
+// A part's place in line for short stock, "" for the usual one.
+function priorityText(priority) {
+    const place = Number(priority ?? usualPriority)
+    if (place === usualPriority) return ""
+    const words =
+        place === 1 ? "First in line for short stock" : place < usualPriority ? "Ahead for short stock" : "Behind for short stock"
+    return L(words) + " (" + L("priority") + " " + place + ")"
+}
 function partRow(facts, part, names, audience, children, order) {
     const {currencyUomId} = facts.order
     const {editor, so, salesRead} = order
     const items = facts.items.filter(item => item.orderPartSeqId === part.orderPartSeqId)
     const target = so ? Object.assign({}, so, {part}) : null
-    const rights = Object.assign({part, partRefused: refusals.lines(facts, part)}, order)
+    const moveRefused = refusals.movePart(facts, part)
+    const rights = Object.assign({part, moveRefused, partRefused: refusals.lines(facts, part)}, order)
     const partRefused = refusals.part(facts, part)
     const shipTo = orderFacts.shipToOf(part)
     const lines = items
         .filter(item => !item.parentItemSeqId && itemKinds.kindOf(item) !== "tax")
         .map(item => lineRow(facts, facts.lines.get(String(item.orderItemSeqId)), names, audience, children, rights))
-    const toShip = items.some(item => facts.lines.get(String(item.orderItemSeqId)).open > 0 && item.productId)
+    const productLines = items
+        .filter(item => delays().shipsLine(item, names.products.get(item.productId)))
+        .map(item => facts.lines.get(String(item.orderItemSeqId)))
+    const toShip = productLines.some(line => line.open > 0)
+    // a shipment that is not sent yet has its share of the part already
+    const toPlan = productLines.some(line => line.open > 0 && line.quantity > line.inLineUnit(sumOf(line.sources, "quantity")))
     const unbilled = items.some(item => facts.lines.get(String(item.orderItemSeqId)).notBilled)
     const partApproved = deliveredStatuses.includes(part.statusId)
         ? null
         : because(
               L("The order is not approved yet") + "; " + salesOrders.orderText(facts.order.statusId, {orderId: facts.orderId})
           )
-    const reserved = items.some(item => facts.lines.get(String(item.orderItemSeqId)).reserved > 0)
     const date = name => ({[name]: part[name] || null, [name.replace(/Date$/, "Text")]: dayText(part[name])})
     return Object.assign(
         {
@@ -366,6 +405,8 @@ function partRow(facts, part, names, audience, children, order) {
             maySplit: part.maySplit || null,
             signatureRequiredEnumId: part.signatureRequiredEnumId || null,
             signatureText: enumText(part.signatureRequiredEnumId),
+            priority: Number(part.priority ?? usualPriority),
+            priorityText: priorityText(part.priority),
             otherPartyOrderId: part.otherPartyOrderId || "",
             settlementTermId: part.settlementTermId || null,
             termText: termText(part.settlementTermId),
@@ -378,25 +419,27 @@ function partRow(facts, part, names, audience, children, order) {
                 edit: can(editor, partRefused),
                 // address, method and carrier
                 delivery: can(editor, refusals.delivery(facts, part)),
+                // lines of it to another part or address, and those of another part to it
+                moveLines: can(editor, moveRefused),
                 terms: can(editor, rights.partRefused),
                 addPayment: can(editor, partRefused || refusals.addPayment(facts)),
                 checkAddress: can(!!target && salesOrders.addressCheckable(target)),
                 confirmAddress: can(
-                    !!target && salesOrders.addressEditable(target) && !!shipTo?.correction && salesOrders.partEditable(part)
+                    !!target && salesOrders.addressEditable(target) && !!shipTo?.correction,
+                    refusals.part(facts, part)
                 ),
                 changeFacility: can(
                     salesRead && so.canEdit && salesOrders.salesOwned(facts.order),
-                    !order.draft && !salesOrders.openStatuses.includes(facts.order.statusId)
-                        ? because(L("The order is not open"))
-                        : reserved || facts.sources.length
-                          ? because(L("Stock is reserved or shipped; Warehouse moves it"))
-                          : null
+                    refusals.facility(facts, part)
                 ),
                 createShipment: can(
                     access.has("SHIPMENT_LOAD_EDIT"),
                     order.held
                         ? because(L("The order is on hold"))
-                        : partApproved || (toShip ? null : because(L("Nothing is left to ship")))
+                        : partApproved ||
+                              (toPlan
+                                  ? null
+                                  : because(L(toShip ? "What is left to ship is on a shipment" : "Nothing is left to ship")))
                 ),
                 createInvoice: can(
                     access.has("RECEIVABLE_EDIT"),
@@ -419,10 +462,23 @@ function partRow(facts, part, names, audience, children, order) {
 }
 
 // ===== holds, approval =====
+// Who releases a hold, for a reader who may not (PurchaseOrders.js releaseAllowed): of the type as they see it.
+function releaserText(facts, holdTypeEnumId) {
+    const approved = refusals.order(facts)?.code === "ORDER_APPROVED"
+    const texts = {
+        OhtManual: approved ? L("An order approver releases it") : L("An order approver or the order desk releases it"),
+        OhtChange: L("The order desk or who applies changes in Sales releases it"),
+        OhtCredit: L("A credit approver in Accounting releases it"),
+        OhtPayment: L("A payment operator in Accounting releases it"),
+        OhtPurchase: L("A buyer releases it")
+    }
+    return texts[holdTypeEnumId] || L("Whoever is responsible for the hold releases it")
+}
 function holdRows(facts, names, audience, so) {
     return orderFacts.openHolds(facts).map(row => {
         const seen = row.holdTypeEnumId !== "OhtCredit" || audience.credit
         const sales = salesOrders.salesHolds.includes(row.holdTypeEnumId)
+        const release = can(!!so && sales && holdRules().releaseAllowed(row))
         return {
             orderHoldReasonId: row.orderHoldReasonId,
             orderPartSeqId: row.orderPartSeqId || null,
@@ -431,7 +487,8 @@ function holdRows(facts, names, audience, so) {
             comment: seen ? row.holdComment || "" : withheld(),
             placedText: dateText(row.placedDate),
             placedByName: names.users.get(row.placedByUserId) || "",
-            can: {release: can(!!so && sales && holdRules().releaseAllowed(row))}
+            releaserText: release.allowed ? "" : releaserText(facts, seen ? row.holdTypeEnumId : null),
+            can: {release}
         }
     })
 }
@@ -494,8 +551,11 @@ function paymentRows(facts, audience, editor) {
             referenceNum: audience.finance ? row.referenceNum || "" : "",
             approvalCode: audience.finance ? row.approvalCode || "" : ""
         }))
-        const open = audience.finance || editor ? gatewaySends().openOperation(payment) : null
-        const actions = outcomeActions(payment.paymentId, open)
+        const operation = audience.finance || editor ? gatewaySends().openOperation(payment) : null
+        // an authorized payment its gateway no longer captures is settled in Accounting; nothing of it waits for an answer
+        const open = operation?.authorized ? null : operation
+        const late = audience.finance || editor ? gatewaySends().approvedLater(payment) : []
+        const actions = outcomeActions(payment.paymentId, open || late[0])
         const shown = editor && payment.isGroupPayment !== "Y"
         // promised again after its authorization expired or was released, refused without a decline, or changed since it was sent
         const waits = payment.statusId === "PmntPromised" && (audience.finance || editor)
@@ -516,6 +576,11 @@ function paymentRows(facts, audience, editor) {
             lastUpdated: payment.lastUpdatedStamp == null ? null : ms(payment.lastUpdatedStamp),
             outcomeUnknown: !!open && !open.held,
             gatewayHeld: !!open?.held && gatewaySends().held(payment),
+            approvalStands: (audience.finance || editor) && !!gatewaySends().standing(payment),
+            voidedThere: (audience.finance || editor) && !!gatewaySends().voidedThere(payment),
+            approvedLaterText: late
+                .map(row => [amount(row.amount, row.amountUomId), audience.finance ? row.referenceNum : ""].filter(Boolean).join(" · "))
+                .join("; "),
             gatewayText: open
                 ? L("No answer yet") + ": " + enumText(open.paymentOperationEnumId) + " · " + dateText(open.sentDate)
                 : gatewayHistory.length
@@ -535,39 +600,64 @@ function paymentRows(facts, audience, editor) {
     })
 }
 
+// How much the order's payments have taken, "" while none has and for a reader who does not see them.
+function paidText(facts, audience) {
+    const {captured} = orderFacts.paymentTotals(facts.payments)
+    return audience.payments && audience.amounts && captured.compare(0) > 0 ? moneyText(captured, facts.order.currencyUomId) : ""
+}
+
+// A change of the order as its other facts read: a quantity without the zeros it is stored with, a price with its currency's digits.
+function historyTexts({changedMs, fieldName, oldText, newText}, currencyUomId) {
+    const shown = value =>
+        value === ""
+            ? ""
+            : fieldName === "quantity"
+              ? quantityText(value)
+              : ["unitAmount", "calculatedUnitAmount"].includes(fieldName)
+                ? moneyText(value, currencyUomId)
+                : value
+    return {changedText: dateText(changedMs), oldText: shown(oldText), newText: shown(newText)}
+}
+
 // ===== alerts =====
 // What the page says above everything: {key, level (warning or info), text, action (a can key) and the record it is about}.
-function alertsOf(facts, record, audience) {
+function alertsOf(facts, record, audience, invoices) {
     const {order} = facts
     const {currencyUomId} = order
     const found = []
     const add = (key, level, text, extra) => found.push(Object.assign({key, level, text, action: null}, extra))
-    for (const hold of record.holds)
+    // nothing holds an order that ended, or goes to its address
+    const ended = endedStatuses.includes(order.statusId)
+    for (const hold of ended ? [] : record.holds)
         add("hold", "warning", [L("On hold") + ": " + hold.typeText, hold.comment].filter(Boolean).join(" · "), {
             action: hold.can.release.allowed ? "release" : null,
             orderHoldReasonId: hold.orderHoldReasonId
         })
     if (record.approval.waiting)
         add("approval", "info", L("Waiting for approval"), {action: record.can.approve.allowed ? "approve" : null})
-    for (const part of record.parts) {
+    // one alert an address, for all the parts that go there: its correction is confirmed for them together
+    const addAddress = (parts, text, action = null) => {
+        const orderPartSeqIds = parts.map(part => part.orderPartSeqId)
+        const first = action ? parts.find(part => part.can[action].allowed) : null
+        add("address", "warning", delays().partsSaid(record, orderPartSeqIds) + text, {
+            orderPartSeqId: (first || parts[0]).orderPartSeqId,
+            orderPartSeqIds,
+            action: first ? action : null
+        })
+    }
+    const addressed = new Map()
+    for (const part of ended ? [] : record.parts) {
         const {shipTo} = part
-        const extra = {orderPartSeqId: part.orderPartSeqId}
-        if (shipTo?.correction)
-            add("address", "warning", L("The carrier corrected the address to") + " " + shipTo.correction.text, {
-                ...extra,
-                action: part.can.confirmAddress.allowed ? "confirmAddress" : null
-            })
-        else if (shipTo?.validateMessage) add("address", "warning", L("Address") + ": " + shipTo.validateMessage, extra)
-        else if (
-            !shipTo &&
-            order.placedDate &&
-            !endedStatuses.includes(order.statusId) &&
-            part.lines.some(line => line.productId)
-        )
-            add("address", "warning", L("No ship-to address"), {
-                ...extra,
-                action: part.can.delivery.allowed ? "delivery" : null
-            })
+        if (shipTo) {
+            const key = shipTo.contactMechId + ":" + (shipTo.correction?.contactMechId || "")
+            addressed.set(key, (addressed.get(key) || []).concat(part))
+        } else if (order.placedDate && order.statusId !== "OrderCompleted" && part.lines.some(line => line.productId))
+            addAddress([part], L("No ship-to address"), "delivery")
+    }
+    for (const parts of addressed.values()) {
+        const {correction, validateMessage} = parts[0].shipTo
+        if (correction) addAddress(parts, L("The carrier corrected the address to") + " " + correction.text, "confirmAddress")
+        else if (validateMessage) addAddress(parts, L("Address") + ": " + validateMessage)
     }
     if (!audience.payments) return found
     const amount = value => (audience.amounts ? moneyText(value, currencyUomId) : "")
@@ -590,7 +680,24 @@ function alertsOf(facts, record, audience) {
                 paymentId: payment.paymentId
             }
         )
-    if (endedStatuses.includes(order.statusId)) {
+    for (const payment of record.payments.filter(row => row.approvedLaterText))
+        add(
+            "paymentApprovedLater",
+            "warning",
+            L("A gateway approved a payment that was recorded as not done, after it was sent again or ended; release it at the gateway") +
+                ": " +
+                payment.approvedLaterText,
+            {action: payment.can.lookup.allowed ? "lookup" : null, paymentId: payment.paymentId}
+        )
+    for (const payment of record.payments.filter(row => row.voidedThere))
+        add(
+            "paymentVoidedThere",
+            "warning",
+            [L("The gateway voided a payment that is recorded as taken; Accounting corrects it"), payment.amountText]
+                .filter(Boolean)
+                .join(": ")
+        )
+    if (ended) {
         if (secured.compare(0) > 0)
             add(
                 "paymentLeft",
@@ -601,10 +708,36 @@ function alertsOf(facts, record, audience) {
             )
         return found
     }
+    // authorized for a part that is cancelled: no invoice charges it (OrderSettlement.js)
+    const cancelledParts = facts.parts.filter(part => part.statusId === "OrderCancelled").map(part => part.orderPartSeqId)
+    const unused = facts.payments
+        .filter(row => row.statusId === "PmntAuthorized" && cancelledParts.includes(row.orderPartSeqId))
+        .reduce((total, row) => total.add(row.amount ?? 0), toDecimal(0))
+    if (unused.compare(0) > 0)
+        add(
+            "paymentOfCancelledPart",
+            "warning",
+            [L("A payment is authorized for a cancelled part and is not charged; Accounting releases it"), amount(unused)]
+                .filter(Boolean)
+                .join(": ")
+        )
     for (const payment of record.payments.filter(row => !row.outcomeUnknown && !row.gatewayHeld)) {
         const extra = {action: payment.can.authorize.allowed ? "authorize" : null, paymentId: payment.paymentId}
         if (payment.statusId === "PmntDeclined" || payment.authorizationResult === "refused")
-            add("paymentDeclined", "warning", [L("Payment declined"), payment.gatewayText].filter(Boolean).join(" · "), extra)
+            // the same card is seldom accepted the second time: another payment first, for as long as the order takes one
+            add(
+                "paymentDeclined",
+                "warning",
+                [
+                    L("Payment declined") + ": " + (payment.methodText || payment.instrumentText),
+                    payment.amountText,
+                    ...payment.gatewayHistory.slice(0, 1).map(row => row.message),
+                    payment.approvalStands ? L("The gateway may still hold its amount; Accounting releases it") : ""
+                ]
+                    .filter(Boolean)
+                    .join(" · "),
+                record.can.addPayment.allowed ? {...extra, action: "addPayment"} : extra
+            )
         else if (payment.authorizationResult === "approved")
             add("paymentLapsed", "warning", L("A payment's authorization expired or was released; authorize it again"), extra)
         else if (payment.authorizationResult === "changed")
@@ -621,8 +754,8 @@ function alertsOf(facts, record, audience) {
         const waiting = under ? null : record.payments.find(row => row.statusId === "PmntPromised")
         const text = under
             ? compared === secured
-                ? L("Less is authorized than the order's total")
-                : L("The payments come to less than the order's total")
+                ? L("Payment short, less is authorized than the order's total")
+                : L("Payment short, the payments come to less than the order's total")
             : waiting
               ? L("The payments come to more than the order's total; lower one not authorized yet")
               : L("The payments come to more than the order's total")
@@ -641,12 +774,92 @@ function alertsOf(facts, record, audience) {
             differenceText
         })
     }
+    // money taken that no invoice has, while one is unpaid or once nothing more is billed
+    const unposted = ec.resource
+        .script("component://mr-mantle/service/mantle/account/OrderSettlement.js")
+        .unposted(
+            facts.payments.filter(row => ["PmntDelivered", "PmntConfirmed"].includes(row.statusId)).map(row => row.paymentId)
+        )
+    const {unapplied: waiting} = orderFacts.openMoney(
+        invoices,
+        facts.payments.filter(row => unposted.has(row.paymentId))
+    )
+    if (waiting.compare(0) > 0)
+        add(
+            "paymentUnposted",
+            "warning",
+            [
+                L(
+                    "The posting of money taken is in the error journal, so it pays no invoice yet, and what it covers is charged to no other payment; Accounting posts it"
+                ),
+                amount(waiting)
+            ]
+                .filter(Boolean)
+                .join(": ")
+        )
+    const {unpaid, unapplied} = orderFacts.openMoney(
+        invoices,
+        facts.payments.filter(row => !unposted.has(row.paymentId))
+    )
+    if (unapplied.compare(0) > 0 && (unpaid.compare(0) > 0 || order.statusId === "OrderCompleted"))
+        add(
+            "paymentUnapplied",
+            unpaid.compare(0) > 0 ? "warning" : "info",
+            [
+                unpaid.compare(0) > 0
+                    ? L("Money taken is applied to no invoice while one is unpaid; Accounting applies it")
+                    : L("Money taken is left over; Accounting applies or refunds it"),
+                amount(unapplied)
+            ]
+                .filter(Boolean)
+                .join(": ")
+        )
     return found
 }
 
+// ===== other orders, the customer's email =====
+// The orders that may be this one entered twice: of the same seller and outside customer with the same customer reference, the newest
+// first and at most duplicateCap of them, as a customer may write the same reference on every order.
+function duplicatesOf(facts, audience) {
+    const parts = facts.parts.filter(
+        part => part.otherPartyOrderId && part.customerPartyId && !salesAccess.isInternal(part.customerPartyId)
+    )
+    if (!parts.length) return []
+    const found = find("mantle.order.OrderHeaderAndPart", {})
+        .condition("orderId", "!=", facts.orderId)
+        .condition("vendorPartyId", "in", unique(parts.map(part => part.vendorPartyId)))
+        .condition("otherPartyOrderId", "in", unique(parts.map(part => part.otherPartyOrderId)))
+        .condition("customerPartyId", "in", unique(parts.map(part => part.customerPartyId)))
+        .orderBy("-entryDate")
+        .limit(duplicateCap)
+        .list()
+    const same = row =>
+        parts.some(part => ["otherPartyOrderId", "customerPartyId", "vendorPartyId"].every(name => part[name] === row[name]))
+    const orders = byId(Array.from(found).filter(same), "orderId")
+    return Array.from(orders.values()).filter(row => audience.sees(row.orderId))
+}
+// Whether an order may still turn out to be a double: open, and not approved yet.
+const undecided = facts =>
+    openStatuses.includes(facts.order.statusId) && !orderFacts.approvedStatuses.includes(orderFacts.standingStatus(facts))
+// The email the order's confirmation goes to, as the user is shown it, and whose it is: {address, partyId}.
+function emailOf(facts) {
+    const part = facts.parts[0]
+    if (!part) return {address: "", partyId: null}
+    // a store's order writes to its customer's address for orders, any other one to its contact
+    const store = !!facts.order.productStoreId
+    const partyId = store ? part.customerPartyId : salesOrders.recipientOf(facts.orderId, part)
+    if (!partyId) return {address: "", partyId: null}
+    const {emailAddress} = lib.call(
+        "mantle.party.ContactServices.get#PrimaryEmailAddress",
+        Object.assign({partyId, shownOnly: true}, store ? {purposeIds: ["EmailOrder", "EmailPrimary"]} : {anyPurpose: true})
+    )
+    return {address: String(emailAddress || "").trim(), partyId}
+}
+
 // ===== the record =====
-// The order's record for an audience whose own access check passed.
-function record(orderId, audienceOf) {
+// The order's record for an audience whose own access check passed; with an orderItemSeqId that line's alone (lineRecord), and without
+// the approval's warnings (check#OrderPreApprove) where the reader does not show them (approvalWarnings false).
+function record(orderId, audienceOf, {orderItemSeqId = null, approvalWarnings = true} = {}) {
     const facts = orderFacts.factsOf(orderId)
     const {order, parts} = facts
     const salesScope = salesAccess.scope()
@@ -687,10 +900,25 @@ function record(orderId, audienceOf) {
     )
     const reservations = groupBy(facts.reservations, "orderItemSeqId")
     const context = {editor, so, draft, held, reservations, partyNames, salesRead: !!audience.sales}
-    const partRows = parts.map(part => partRow(facts, part, names, audience, children, context))
+    const allRows = parts.map(part => partRow(facts, part, names, audience, children, context))
+    // a part whose lines all moved to another is no part of the order any more
+    const liveRows = allRows.filter(row => row.statusId !== "OrderCancelled" || row.lines.length)
+    const partRows = liveRows.length ? liveRows : allRows
+    const proposals = changes().proposals(orderId)
+    const proposeChange = can(proposals.kinds.length > 0, because(proposals.reason), {kinds: proposals.kinds})
+    const shown = {
+        orderFound: true,
+        amountsShown: !!audience.amounts,
+        paymentsShown: !!audience.payments,
+        invoiceAmountsShown: !!audience.invoiceAmounts
+    }
+    if (orderItemSeqId) return Object.assign(shown, lineRecord(facts, partRows, proposeChange, held, orderItemSeqId))
     const invoices = receivablesOf(facts.invoiceIds, vendorIds)
     const digital = store ? rows("mantle.product.store.StoreItemFulfillment", {orderId}) : []
     const payment = orderFacts.paymentState(order, orderFacts.openHolds(facts), {invoices, payments: facts.payments})
+    // what the live payments leave open of the total, of an order that still takes one
+    const left = audience.payments && audience.amounts && !endedStatuses.includes(order.statusId) ? remainingOf(facts) : null
+    const unpaid = left && left.compare(0) > 0 ? left : null
     const tracking = orderFacts.trackingOf(facts.shipments.map(row => row.shipmentId))
     const shippedOf = shipmentId =>
         facts.sources
@@ -699,7 +927,10 @@ function record(orderId, audienceOf) {
     const urlOf = audience.urlOf || (() => null)
     const waiting = ["OrderPlaced", "OrderHold"].includes(order.statusId)
     const approval = waiting && audience.sales ? approvals().orderApprovalOf(salesScope, order, so.part) : null
-    const requirements = Array.from(approval?.requirements || [])
+    // the rules without their figures for who does not see the order's amounts
+    const requirements = Array.from(approval?.requirements || []).map(row =>
+        audience.amounts ? row : Object.assign({}, row, {ruleText: row.plainRuleText, inputs: [], inputsText: ""})
+    )
     const gated = waiting && salesOrders.gatedParts(parts).length > 0
     const returnIds = unique(facts.returnItems.map(row => row.returnId))
     const returns = audience.returns(rowsIn("mantle.order.return.ReturnHeader", "returnId", returnIds)).map(row => ({
@@ -727,18 +958,19 @@ function record(orderId, audienceOf) {
     const parent = order.parentOrderId && audience.sees(order.parentOrderId) ? one(ORDER, {orderId: order.parentOrderId}) : null
     const changeRows = audience.changes(orderId)
     const caseRows = audience.cases(orderId)
-    const proposals = changes().proposals(orderId)
+    const duplicates = duplicatesOf(facts, audience)
+    const email = audience.customerContact ? emailOf(facts) : {address: "", partyId: null}
     const mayConfirm = confirmPermissions.some(permission => access.has(permission))
     const recipients = mayConfirm && order.placedDate ? recipientOptions(customerIds) : []
     const productLines = partRows.flatMap(part => part.lines).filter(line => line.kind === "product")
     const types = holdTypes(facts, so)
+    // a draft is not placed with a product that is not sold now: said at the line and where it would be placed
+    const unsold = draft ? salesOrders.unsoldLines(orderId) : []
+    for (const line of partRows.flatMap(part => part.lines))
+        line.unsoldText = L(unsold.find(row => row.orderItemSeqId === line.orderItemSeqId)?.reason || "")
     const orderRefused = refusals.order(facts)
     const openLines = Array.from(facts.lines.values()).some(line => line.productId && line.open > 0)
-    const out = {
-        orderFound: true,
-        amountsShown: !!audience.amounts,
-        paymentsShown: !!audience.payments,
-        invoiceAmountsShown: !!audience.invoiceAmounts,
+    const out = Object.assign(shown, {
         order: {
             orderId,
             orderName: order.orderName || "",
@@ -759,6 +991,11 @@ function record(orderId, audienceOf) {
             customerName: customerIds.map(id => partyNames[id] || L("Customer")).join(", "),
             customerUrl: audience.customerPartyId ? urlOf("customer", audience.customerPartyId) : null,
             contactName: partyNames[people.contact] || "",
+            emailAddress: email.address,
+            // whose the email is, when it is not the customer's own
+            emailName:
+                email.address && !customerIds.includes(email.partyId) ? lib.partyNames([email.partyId])[email.partyId] || "" : "",
+            firstOrder: parts.some(part => part.isNewCustomer === "Y"),
             ownerName: partyNames[people.owner] || "",
             teamName: partyNames[people.team] || "",
             productStoreId: order.productStoreId || null,
@@ -774,6 +1011,9 @@ function record(orderId, audienceOf) {
             fulfillmentText: fulfillmentText(order, facts.shipments, digital),
             paymentKey: audience.payments ? payment.key : null,
             paymentText: audience.payments ? L(payment.text) : orderFacts.invoicedState(invoices),
+            unpaidAmount: unpaid ? String(unpaid) : null,
+            unpaidText: unpaid ? amount(unpaid) : "",
+            paidText: paidText(facts, audience),
             parentOrder: parent ? orderLink(parent) : null
         },
         // Sales' own facts of the order: its opportunity and the acceptance of its quote
@@ -788,7 +1028,7 @@ function record(orderId, audienceOf) {
             waiting: order.statusId === "OrderPlaced" && gated,
             gateOn: gated,
             requirements,
-            warnings: waiting && audience.sales ? salesOrders.warningsOf(orderId) : []
+            warnings: approvalWarnings && waiting && audience.sales ? salesOrders.warningsOf(orderId) : []
         },
         payments: paymentRows(facts, audience, editor),
         shipments: facts.shipments.map(shipment => {
@@ -832,21 +1072,30 @@ function record(orderId, audienceOf) {
         cases: caseRows,
         changes: changeRows,
         childOrders,
+        duplicates: duplicates.map(orderLink),
         confirmation: audience.confirmation || mayConfirm ? confirmationOf(orderId) : null,
         history: quotes()
             .history(orderId, "salesOrder")
             .filter(row => (audience.trail && audience.amounts) || !priceFields.includes(row.fieldName))
-            .map(row => (audience.trail ? row : Object.assign(row, {reason: "", userName: ""}))),
+            .map(row => Object.assign(row, historyTexts(row, currencyUomId), audience.trail ? null : {reason: "", userName: ""})),
         can: {
             edit: can(editor, orderRefused),
-            place: can(editor && draft, productLines.length ? null : because(L("Add a product first"))),
+            place: can(
+                editor && draft,
+                !productLines.length
+                    ? because(L("Add a product first"))
+                    : unsold.length
+                      ? because(L("Not everything on it is sold now"))
+                      : null
+            ),
             approve: can(
                 audience.sales &&
                     order.statusId === "OrderPlaced" &&
                     (salesScope.capabilities.orderApprove || (!gated && access.has("ORDER_APPROVE"))),
                 because(requirements.find(row => row.state !== "approved" && !row.canDecide)?.decideRefusal)
             ),
-            addPayment: can(editor, refusals.addPayment(facts)),
+            // unpaidAmount is what add#SalesOrderPayment compares, which its refusals tell an editor anyway
+            addPayment: can(editor, refusals.addPayment(facts), editor ? {unpaidAmount: String(remainingOf(facts))} : {}),
             promoCode: can(editor && !!order.productStoreId, refusals.promo(facts)),
             hold: can(types.length > 0, null, {types}),
             cancel: can(editor && !draft, refusals.cancel(facts)),
@@ -854,8 +1103,9 @@ function record(orderId, audienceOf) {
                 editor && !draft && openLines && salesOrders.openStatuses.includes(order.statusId),
                 refusals.remainder(facts, !!so?.orderDesk)
             ),
-            clone: can(audience.sales && editor),
-            proposeChange: can(proposals.kinds.length > 0, because(proposals.reason), {kinds: proposals.kinds}),
+            clone: can(editor),
+            proposeChange,
+            print: can(audience.amounts, order.placedDate ? null : because(L("The order has not been placed"))),
             resendConfirmation: can(
                 mayConfirm,
                 !order.placedDate
@@ -867,8 +1117,27 @@ function record(orderId, audienceOf) {
             ),
             newCase: can(audience.newCase)
         }
-    }
-    out.alerts = alertsOf(facts, out, audience)
+    })
+    out.alerts = alertsOf(facts, out, audience, invoices)
+    out.alerts.unshift(...delays().alertsOf(facts, out, names.products))
+    for (const line of partRows.flatMap(part => part.lines).filter(row => row.unsoldText))
+        out.alerts.push({
+            key: "unsold",
+            level: "warning",
+            text: `${L("Line")} ${line.orderItemSeqId}, ${line.description}: ${line.unsoldText}`,
+            action: null
+        })
+    const doubles = undecided(facts) ? duplicates.filter(row => !endedStatuses.includes(row.statusId)) : []
+    if (doubles.length)
+        out.alerts.push({
+            key: "duplicate",
+            level: "warning",
+            text:
+                L("Possible duplicate: the customer's reference is also on order") +
+                " " +
+                doubles.map(row => row.orderId).join(", "),
+            action: null
+        })
     out.counts = {
         lines: productLines.length,
         payments: out.payments.length,
@@ -878,9 +1147,39 @@ function record(orderId, audienceOf) {
         cases: caseRows.length,
         openCases: caseRows.filter(row => row.open).length,
         changes: changeRows.length,
-        childOrders: childOrders.length
+        childOrders: childOrders.length,
+        duplicates: duplicates.length
     }
     return out
+}
+// What a dialog of one line needs: the order's own facts, its part with that line alone, and what may be done with it.
+function lineRecord(facts, partRows, proposeChange, held, orderItemSeqId) {
+    const {order} = facts
+    const part = partRows.find(row => row.lines.some(line => line.orderItemSeqId === orderItemSeqId))
+    if (!part) return {orderFound: false}
+    return {
+        order: {
+            orderId: facts.orderId,
+            orderName: order.orderName || "",
+            orderRevision: salesOrders.revisionOf(order),
+            statusId: order.statusId,
+            statusText: salesOrders.orderText(order.statusId, {orderId: facts.orderId}),
+            held,
+            placed: !!order.placedDate,
+            currencyUomId: order.currencyUomId,
+            productStoreId: order.productStoreId || null
+        },
+        parts: [Object.assign({}, part, {lines: part.lines.filter(line => line.orderItemSeqId === orderItemSeqId)})],
+        can: {proposeChange}
+    }
+}
+// The order as it is now for a reader of its amounts, to print: its HTML and file name. Nothing is stored or sent.
+function printOf(orderId, audienceOf) {
+    const audience = audienceFor(orderId, audienceOf)
+    if (!audience) denied("RECORD_UNAVAILABLE", "Order " + (orderId || "") + " is not available")
+    if (!audience(orderFacts.factsOf(orderId)).amounts)
+        denied("PERMISSION_DENIED", "The order's prices are not shown to you, so you cannot print it")
+    return confirmations().printNow(orderId)
 }
 function promoCodesOf(orderId) {
     const ids = rows("mantle.order.OrderPromoCode", {orderId}).map(row => row.promoCodeId)
@@ -917,6 +1216,7 @@ function salesAudience(orderId) {
         invoiceAmounts: finance(),
         credit: true,
         customerPartyId,
+        customerContact: !!customerPartyId,
         sees: id => !!salesAccess.orderOf(userScope, id),
         returns: list => list,
         cases: () => [],
@@ -958,6 +1258,7 @@ function commerceAudience(orderId) {
         invoiceAmounts: true,
         credit: true,
         customerPartyId: facts.parts[0]?.customerPartyId || null,
+        customerContact: true,
         sees: id => {
             const order = one(ORDER, {orderId: id})
             return !!order && scope.storeIds.includes(order.productStoreId) && scope.owned(id) && order.statusId !== "OrderOpen"
@@ -973,28 +1274,40 @@ function commerceAudience(orderId) {
 }
 const audiences = {Sales: salesAudience, Commerce: commerceAudience}
 
-// The record behind an app's check (audienceOf: orderId => (facts => audience), or null or a refusal when the user may not see it):
-// one a user may not see is answered as a missing one.
-function read(orderId, audienceOf) {
-    if (blank(orderId)) return {orderFound: false}
-    let audience
+// An app's check of an order (audienceOf: orderId => (facts => audience), or null or a refusal when the user may not see it): the
+// audience's maker, or null for an order the user may not see and for a missing one alike.
+function audienceFor(orderId, audienceOf) {
+    if (blank(orderId)) return null
     try {
-        audience = audienceOf(String(orderId))
+        return audienceOf(String(orderId))
     } catch (error) {
         if (lib.reasonCode(error) !== "RECORD_UNAVAILABLE") throw error
         ec.message.clearErrors()
-        audience = null
+        return null
     }
-    return audience ? record(String(orderId), audience) : {orderFound: false}
 }
-function getOrderRecord(p) {
+// The record behind an app's check, as define#OrderRecord's parameters ask for it: whole or with one line alone (orderItemSeqId).
+function read(p, audienceOf) {
+    const audience = audienceFor(p.orderId, audienceOf)
+    if (!audience) return {orderFound: false}
+    return record(String(p.orderId), audience, {
+        orderItemSeqId: text(p.orderItemSeqId),
+        approvalWarnings: p.approvalWarnings !== false
+    })
+}
+function appOf(p) {
     const app = p.appRoot || "Sales"
     if (!Object.hasOwn(audiences, app)) denied("VALUE_INVALID", "Unknown app " + app)
-    return read(p.orderId, audiences[app])
+    return audiences[app]
+}
+const operations = {
+    getOrderRecord: p => read(p, appOf(p)),
+    getOrderPrint: p => printOf(p.orderId, appOf(p))
 }
 
 ;({
     read,
+    printOf,
     changesOf,
     fulfillmentText,
     confirmationOf,
@@ -1002,7 +1315,7 @@ function getOrderRecord(p) {
     senderOptions,
     receivablesOf,
     execute: (op, parameters) => {
-        if (op !== "getOrderRecord") throw new Error("Unknown order record operation " + op)
-        return getOrderRecord(parameters || {})
+        if (!Object.hasOwn(operations, op)) throw new Error("Unknown order record operation " + op)
+        return operations[op](parameters || {})
     }
 })

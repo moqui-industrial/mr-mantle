@@ -206,6 +206,8 @@ along with this software (see the LICENSE.md file). If not, see
             routing or operation template (Manufacturing), or a process template and its steps (ProcessServices: People's
             checklists, Maintenance's procedures, each with a WorkEffortProcessPolicy; a list of one kind filters on its type,
             purpose and policy too)</description></field>
+        <field name="createdDate" type="date-time" default="ec.user.nowTimestamp"><description>When it was entered; an import
+            gives the date it has elsewhere</description></field>
 
         <field name="workEffortName" type="text-medium"/>
         <field name="description" type="text-long"/>
@@ -448,7 +450,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- for the tasks of a software project (WorkEffort.statusFlowId of the project): work in progress goes to review and
                 testing before it is complete, with the moves back when a review or a test sends it back -->
             <moqui.basic.StatusFlow statusFlowId="WorkEffortDevelopment" statusTypeId="WorkEffort"
-                    description="Development: In Progress, In Review, In Testing, Complete"/>
+                    description="Development"/>
             <moqui.basic.StatusFlowTransition statusFlowId="WorkEffortDevelopment" statusId="WeInPlanning" toStatusId="WeApproved" transitionName="Approve"/>
             <moqui.basic.StatusFlowTransition statusFlowId="WorkEffortDevelopment" statusId="WeInPlanning" toStatusId="WeInProgress" transitionName="Begin"/>
             <moqui.basic.StatusFlowTransition statusFlowId="WorkEffortDevelopment" statusId="WeInPlanning" toStatusId="WeCancelled" transitionName="Cancel"/>
@@ -538,8 +540,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="decidedByUserId" type="id"><description>Who approved or denied a booking that waited for approval</description></field>
         <field name="decidedDate" type="date-time"/>
         <field name="comments" type="text-medium"/>
-        <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
-        <relationship type="one" related="mantle.product.asset.Asset" short-alias="asset"/>
+        <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort" filter-through="any"/>
+        <relationship type="one" related="mantle.product.asset.Asset" short-alias="asset" filter-through="any"/>
         <relationship type="one-nofk" title="DecidedBy" related="moqui.security.UserAccount" short-alias="decidedByUser">
             <key-map field-name="decidedByUserId"/></relationship>
         <relationship type="one" title="WorkEffortAssetAssign" related="moqui.basic.StatusItem" short-alias="status"/>
@@ -569,7 +571,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="estimatedQuantity" type="number-decimal"/>
         <field name="estimatedDuration" type="number-decimal"/>
         <field name="estimatedCost" type="currency-amount"/>
-        <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
+        <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort" filter-through="all"/>
         <relationship type="one" title="Asset" related="mantle.product.Product" short-alias="assetProduct">
             <key-map field-name="assetProductId"/></relationship>
     </entity>
@@ -586,8 +588,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="sequenceNum" type="number-integer"/>
         <field name="lagDays" type="number-decimal" enable-audit-log="update"><description>For WeatDependsOn (workEffortId depends on toWorkEffortId,
             finish to start): the working days between the end of toWorkEffortId and the start of workEffortId</description></field>
-        <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
-        <relationship type="one" title="To" related="mantle.work.effort.WorkEffort" short-alias="toWorkEffort">
+        <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort" filter-through="any"/>
+        <relationship type="one" title="To" related="mantle.work.effort.WorkEffort" short-alias="toWorkEffort" filter-through="any">
             <key-map field-name="toWorkEffortId"/></relationship>
         <relationship type="one" title="WorkEffortAssocType" related="moqui.basic.Enumeration" short-alias="type">
             <key-map field-name="workEffortAssocTypeEnumId"/></relationship>
@@ -624,7 +626,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="invoiceId" type="id" is-pk="true"/>
         <field name="invoiceItemSeqId" type="id" is-pk="true"/>
         <field name="percentage" type="number-decimal"/>
-        <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
+        <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort" filter-through="all"/>
         <relationship type="one" related="mantle.account.invoice.InvoiceItem" short-alias="invoiceItem">
             <key-map field-name="invoiceId"/><key-map field-name="invoiceItemSeqId"/></relationship>
     </entity>
@@ -634,7 +636,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="invoiceId" type="id" is-pk="true"/>
         <field name="workEffortId" type="id" is-pk="true"/>
         <relationship type="one" related="mantle.account.invoice.Invoice"/>
-        <relationship type="one" related="mantle.work.effort.WorkEffort"/>
+        <relationship type="one" related="mantle.work.effort.WorkEffort" filter-through="all"/>
     </entity>
 
     <entity entity-name="WorkEffortCategory" package="mantle.work.effort">
@@ -659,7 +661,7 @@ along with this software (see the LICENSE.md file). If not, see
     <entity entity-name="WorkEffortCategoryAppl" package="mantle.work.effort">
         <field name="workEffortId" type="id" is-pk="true"/>
         <field name="workEffortCategoryId" type="id" is-pk="true" enable-audit-log="true"/>
-        <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
+        <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort" filter-through="all"/>
         <relationship type="one" related="mantle.work.effort.WorkEffortCategory" short-alias="category"/>
     </entity>
 
@@ -668,7 +670,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="communicationEventId" type="id" is-pk="true"/>
         <field name="description" type="text-medium"/>
         <field name="sequenceNum" type="number-integer"/>
-        <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
+        <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort" filter-through="all"/>
         <relationship type="one" related="mantle.party.communication.CommunicationEvent" short-alias="communicationEvent"/>
     </entity>
 
@@ -681,7 +683,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="extension" type="text-short"/>
         <field name="comments" type="text-medium"/>
-        <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
+        <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort" filter-through="all"/>
         <relationship type="one" related="mantle.party.contact.ContactMech" short-alias="contactMech"/>
         <relationship type="one" related="mantle.party.contact.ContactMechPurpose" short-alias="purpose"/>
         <relationship type="one-nofk" related="mantle.party.contact.PostalAddress"/>
@@ -703,7 +705,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="contentHash" type="text-medium"><description>The SHA-256 of the file at contentLocation, taken when
             it was stored; the file is never written again</description></field>
-        <relationship type="one" related="mantle.work.effort.WorkEffort"/>
+        <relationship type="one" related="mantle.work.effort.WorkEffort" filter-through="all"/>
         <relationship type="one" title="WorkEffortContentType" related="moqui.basic.Enumeration" short-alias="type">
             <key-map field-name="contentTypeEnumId"/></relationship>
         <relationship type="one-nofk" related="moqui.security.UserAccount"/>
@@ -736,7 +738,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="sequenceNum" type="number-integer"/>
         <field name="acceptedDate" type="date-time"/>
         <field name="acceptedByUserId" type="id"/>
-        <relationship type="one" related="mantle.work.effort.WorkEffort"/>
+        <relationship type="one" related="mantle.work.effort.WorkEffort" filter-through="all"/>
         <relationship type="one" related="mantle.work.effort.Deliverable"/>
         <relationship type="one" title="AcceptedBy" related="moqui.security.UserAccount">
             <key-map field-name="acceptedByUserId" related="userId"/></relationship>
@@ -764,8 +766,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="decidedByUserId" type="id"><description>Who approved or denied a booking that waited for approval</description></field>
         <field name="decidedDate" type="date-time"/>
         <field name="comments" type="text-medium"/>
-        <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
-        <relationship type="one" related="mantle.facility.Facility" short-alias="facility"/>
+        <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort" filter-through="any"/>
+        <relationship type="one" related="mantle.facility.Facility" short-alias="facility" filter-through="any"/>
         <relationship type="one-nofk" title="DecidedBy" related="moqui.security.UserAccount" short-alias="decidedByUser">
             <key-map field-name="decidedByUserId"/></relationship>
         <relationship type="one" title="WorkEffortFacilityType" related="moqui.basic.Enumeration" short-alias="type">
@@ -819,7 +821,7 @@ along with this software (see the LICENSE.md file). If not, see
             attendee (mantle.work.EventServices.send#EventInvitations)</description></field>
         <field name="invitationHash" type="text-short"><description>A digest of the event's name, time, place and recurrence
             as that invitation had them: a different digest now means the attendee gets an updated invitation</description></field>
-        <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
+        <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort" filter-through="all"/>
         <relationship type="one" related="mantle.party.Party" short-alias="party"/>
         <relationship type="one-nofk" related="mantle.party.Person" short-alias="person"/>
         <relationship type="one-nofk" related="mantle.party.Organization" short-alias="organization"/>
@@ -946,7 +948,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="statusId" type="id"/>
         <field name="estimatedQuantity" type="number-decimal"/>
         <field name="estimatedCost" type="currency-amount"/>
-        <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
+        <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort" filter-through="all"/>
         <relationship type="one" related="mantle.product.Product" short-alias="product"/>
         <relationship type="one" title="WorkEffortProductType" related="moqui.basic.Enumeration" short-alias="type">
             <key-map field-name="typeEnumId"/></relationship>
@@ -984,7 +986,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="recordId" type="id" is-pk="true"/>
         <field name="linkedByUserId" type="id"/>
         <field name="linkedDate" type="date-time"/>
-        <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
+        <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort" filter-through="all"/>
         <relationship type="one-nofk" title="LinkedBy" related="moqui.security.UserAccount" short-alias="linkedByUser">
             <key-map field-name="linkedByUserId" related="userId"/></relationship>
         <index name="WORKEFF_REC_RECORD" unique="false"><index-field name="recordEntityName"/><index-field name="recordId"/></index>
@@ -1006,7 +1008,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="timeZone" type="text-short"/>
         <field name="recurFromCompletion" type="text-indicator"><description>Y for a recurring task whose next dates count
             from the day the last one was completed rather than from its due date</description></field>
-        <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
+        <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort" filter-through="all"/>
     </entity>
 
     <!-- hemp: mr-mantle:data-statement/Calendar#d18g5 -->
@@ -1019,7 +1021,7 @@ along with this software (see the LICENSE.md file). If not, see
             <description>The start generated by the rule (RECURRENCE-ID): for an all-day series its day, stored as that day's
                 midnight in UTC so every zone reads the same day (service/mantle/work/RecurrenceKeys.js); or the due date of a
                 generated task.</description></field>
-        <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
+        <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort" filter-through="all"/>
         <relationship type="one" title="Series" related="mantle.work.effort.WorkEffort" short-alias="series">
             <key-map field-name="seriesWorkEffortId" related="workEffortId"/></relationship>
         <index name="WE_RECURRENCE_SLOT" unique="true"><index-field name="seriesWorkEffortId"/><index-field name="recurrenceDate"/></index>
@@ -1039,7 +1041,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="methodEnumId" type="id"/>
         <field name="sentDate" type="date-time"/>
         <field name="snoozedThruDate" type="date-time"/>
-        <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
+        <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort" filter-through="all"/>
         <relationship type="one" related="mantle.party.Party" short-alias="party"/>
         <relationship type="one" title="WorkEffortReminderMethod" related="moqui.basic.Enumeration" short-alias="method">
             <key-map field-name="methodEnumId"/></relationship>
@@ -1063,7 +1065,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="thruDate" type="date-time"/>
         <field name="changeReason" type="text-long"/>
         <field name="createdByUserId" type="id" create-only="true"/>
-        <!-- ProjWorkItemTypes: the WorkEffortPurpose ids offered, in order (the icons: ProjectWorkItemTypeIcon) -->
+        <!-- ProjWorkItemTypes: the WorkEffortPurpose ids offered, in order (the icons and templates: ProjectWorkItemType) -->
         <field name="workItemTypesOffered" type="text-long"/>
         <!-- ProjTimesheetPolicy (TimesheetServices.get#TimesheetPolicy says each) -->
         <field name="timesheetWeekStart" type="number-integer"/>
@@ -1119,13 +1121,98 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.account.invoice.SettlementTerm"/>
         <index name="PROJECT_POLICY_ORG"><index-field name="organizationPartyId"/><index-field name="fromDate"/></index>
     </entity>
-    <!-- The icon an organization chose for a work item type, when it is not the standard one (ProjWorkItemTypes' icons). -->
-    <entity entity-name="ProjectWorkItemTypeIcon" package="mantle.work.effort" cache="never">
+    <!-- What an organization chose for a work item type (ProjWorkItemTypes' icons and templates): its icon, when it is not the
+        standard one, and the text the description of a new item of the type starts with, in Markdown. -->
+    <entity entity-name="ProjectWorkItemType" package="mantle.work.effort" cache="never">
         <field name="organizationPartyId" type="id" is-pk="true"/>
         <field name="workItemTypeEnumId" type="id" is-pk="true"/>
         <field name="iconName" type="text-medium"/>
+        <field name="descriptionTemplate" type="text-very-long"/>
         <relationship type="one" title="Organization" related="mantle.party.Party">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+    </entity>
+
+    <!-- The status flows of projects' work items (moqui.basic.StatusFlow has the moves; service/mantle/work/WorkRules.js holds an item
+        to its flow): which flows are theirs, the flow of a type in a project, and who may make a move -->
+    <entity entity-name="WorkFlow" package="mantle.work.effort" use="configuration" cache="true">
+        <description>A status flow that is the projects' own: made and changed in Projects' settings and chosen by a project. Its
+            moves are for work items, so a move that only such flows have is no move of other work (a run, a work order, a
+            shipment, a project itself).</description>
+        <field name="statusFlowId" type="id" is-pk="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"><description>When the flow ended: no project takes it
+            from then, and those that have it keep it.</description></field>
+        <relationship type="one" related="moqui.basic.StatusFlow" short-alias="flow"/>
+        <relationship type="many" related="mantle.work.effort.WorkFlowMoveRole" short-alias="moveRoles">
+            <key-map field-name="statusFlowId"/></relationship>
+        <seed-data>
+            <mantle.work.effort.WorkFlow statusFlowId="WorkEffortDevelopment"/>
+        </seed-data>
+    </entity>
+    <entity entity-name="WorkFlowMoveRole" package="mantle.work.effort" use="configuration" cache="true">
+        <description>A role whose holders make a move of a flow of WorkFlow. With no row for the move whoever may change the
+            item makes it. The managers of the item's project make every move of its flow.</description>
+        <field name="statusFlowId" type="id" is-pk="true"/>
+        <field name="statusId" type="id" is-pk="true"/>
+        <field name="toStatusId" type="id" is-pk="true"/>
+        <field name="roleOfEnumId" type="id" is-pk="true"><description>Where the role is held: on the project or on the
+            item.</description></field>
+        <field name="roleTypeId" type="id" is-pk="true" enable-audit-log="true"/>
+        <relationship type="one" related="mantle.work.effort.WorkFlow" short-alias="workFlow"/>
+        <relationship type="one" related="moqui.basic.StatusFlowTransition" short-alias="move"/>
+        <relationship type="one" title="WorkRuleRoleOf" related="moqui.basic.Enumeration" short-alias="roleOfEnum">
+            <key-map field-name="roleOfEnumId" related="enumId"/></relationship>
+        <relationship type="one" related="mantle.party.RoleType" short-alias="roleType"/>
+        <seed-data>
+            <moqui.basic.EnumerationType description="Role Of a Work Rule" enumTypeId="WorkRuleRoleOf"/>
+            <moqui.basic.Enumeration enumId="WrrProject" description="On the project" sequenceNum="1" enumTypeId="WorkRuleRoleOf"/>
+            <moqui.basic.Enumeration enumId="WrrItem" description="On the item" sequenceNum="2" enumTypeId="WorkRuleRoleOf"/>
+        </seed-data>
+    </entity>
+    <entity entity-name="WorkFieldRule" package="mantle.work.effort" use="configuration" cache="true">
+        <description>A field of work items that is required or read only in a flow of WorkFlow, for a status and a type or for all
+            (service/mantle/work/WorkFieldRules.js). It holds for everyone but the holders of its roles.</description>
+        <field name="workFieldRuleId" type="id" is-pk="true"/>
+        <field name="statusFlowId" type="id" not-null="true" enable-audit-log="true"/>
+        <field name="statusId" type="id" enable-audit-log="true"><description>Empty: every status of the flow</description></field>
+        <field name="purposeEnumId" type="id" enable-audit-log="true"><description>Empty: every type</description></field>
+        <field name="fieldName" type="text-medium" not-null="true" enable-audit-log="true"><description>A field by its name in
+            WorkFieldRules.js (estimate, component), or custom: and the key of a custom field</description></field>
+        <field name="ruleEnumId" type="id" not-null="true" enable-audit-log="true"/>
+        <relationship type="one" related="mantle.work.effort.WorkFlow" short-alias="workFlow"/>
+        <relationship type="one" title="WorkEffort" related="moqui.basic.StatusItem" short-alias="status"/>
+        <relationship type="one" title="WorkEffortPurpose" related="moqui.basic.Enumeration" short-alias="purpose">
+            <key-map field-name="purposeEnumId"/></relationship>
+        <relationship type="one" title="WorkFieldRule" related="moqui.basic.Enumeration" short-alias="rule">
+            <key-map field-name="ruleEnumId"/></relationship>
+        <relationship type="many" related="mantle.work.effort.WorkFieldRuleRole" short-alias="roles">
+            <key-map field-name="workFieldRuleId"/></relationship>
+        <seed-data>
+            <moqui.basic.EnumerationType description="Work Field Rule" enumTypeId="WorkFieldRule"/>
+            <moqui.basic.Enumeration enumId="WfrRequired" description="Required" sequenceNum="1" enumTypeId="WorkFieldRule"/>
+            <moqui.basic.Enumeration enumId="WfrReadOnly" description="Read only" sequenceNum="2" enumTypeId="WorkFieldRule"/>
+        </seed-data>
+    </entity>
+    <entity entity-name="WorkFieldRuleRole" package="mantle.work.effort" use="configuration" cache="true">
+        <description>A role whose holders a field rule does not hold for.</description>
+        <field name="workFieldRuleId" type="id" is-pk="true"/>
+        <field name="roleOfEnumId" type="id" is-pk="true"><description>Where the role is held: on the project or on the
+            item.</description></field>
+        <field name="roleTypeId" type="id" is-pk="true" enable-audit-log="true"/>
+        <relationship type="one" related="mantle.work.effort.WorkFieldRule" short-alias="fieldRule"/>
+        <relationship type="one" title="WorkRuleRoleOf" related="moqui.basic.Enumeration" short-alias="roleOfEnum">
+            <key-map field-name="roleOfEnumId" related="enumId"/></relationship>
+        <relationship type="one" related="mantle.party.RoleType" short-alias="roleType"/>
+    </entity>
+    <entity entity-name="WorkTypeFlow" package="mantle.work.effort" cache="true">
+        <description>The status flow of a project's work items of a type; without a row they have the project's own (its
+            statusFlowId, else Default). An item with a statusFlowId of its own keeps that.</description>
+        <field name="workEffortId" type="id" is-pk="true"><description>The project</description></field>
+        <field name="purposeEnumId" type="id" is-pk="true"/>
+        <field name="statusFlowId" type="id" not-null="true" enable-audit-log="true"/>
+        <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort" filter-through="all"/>
+        <relationship type="one" title="WorkEffortPurpose" related="moqui.basic.Enumeration" short-alias="purpose">
+            <key-map field-name="purposeEnumId"/></relationship>
+        <relationship type="one" related="moqui.basic.StatusFlow" short-alias="flow"/>
     </entity>
 
     <!-- A project's settings that are lists or name a record (plans/archive/Data-Model-Review.md M4, #29). ProjectPolicy is an
@@ -1151,7 +1238,7 @@ along with this software (see the LICENSE.md file). If not, see
             space</description></field>
         <field name="estimateMilestoneId" type="id" enable-audit-log="true"><description>The milestone whose gate approves its
             estimate (ProjectServices.send#EstimateForApproval)</description></field>
-        <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
+        <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort" filter-through="all"/>
         <relationship type="one-nofk" title="Intake" related="moqui.basic.email.EmailAccount" short-alias="intakeAccount">
             <key-map field-name="intakeEmailAccountId" related="emailAccountId"/></relationship>
         <relationship type="one" title="IntakeTriage" related="mantle.party.Party" short-alias="intakeTriageParty">
@@ -1174,7 +1261,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="workEffortId" type="id" is-pk="true"/>
         <field name="settingTypeEnumId" type="id" is-pk="true"/>
         <field name="settingValue" type="text-long"/>
-        <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
+        <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort" filter-through="all"/>
         <relationship type="one" title="WorkEffortSettingType" related="moqui.basic.Enumeration" short-alias="type">
             <key-map field-name="settingTypeEnumId"/></relationship>
         <seed-data>
@@ -1224,7 +1311,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="qualificationTypeEnumId" type="id"><description>A QualificationType a verified, valid qualification of which
             must prove the skill for this work (impl-maintenance P8, design-maintenance §4.1: a step's required qualification, as a
             job class requirement's): check#Qualifications reads it with the level</description></field>
-        <relationship type="one" related="mantle.work.effort.WorkEffort"/>
+        <relationship type="one" related="mantle.work.effort.WorkEffort" filter-through="all"/>
         <relationship type="one" title="QualificationType" related="moqui.basic.Enumeration">
             <key-map field-name="qualificationTypeEnumId"/></relationship>
         <relationship type="one" title="SkillType" related="moqui.basic.Enumeration">
@@ -1245,7 +1332,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="audienceEnumId" type="id" default="'RecInternal'"><description>The same audience as the associated status event.</description></field>
         <relationship type="one" title="Audience" related="moqui.basic.Enumeration" short-alias="audienceEnum">
             <key-map field-name="audienceEnumId"/></relationship>
-        <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
+        <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort" filter-through="all"/>
         <relationship type="one" related="mantle.party.communication.CommunicationEvent" short-alias="communicationEvent"/>
         <relationship type="one" title="WorkEffortHealth" related="moqui.basic.Enumeration" short-alias="health">
             <key-map field-name="healthEnumId"/></relationship>
@@ -1276,7 +1363,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="statusId" type="id" enable-audit-log="true"/>
         <!-- who asked for it and who decided it, when and why, are its approval's (the one approval model, kind WakAllocation) -->
         <field name="comments" type="text-medium"/>
-        <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
+        <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort" filter-through="all"/>
         <relationship type="one" title="Root" related="mantle.work.effort.WorkEffort" short-alias="project">
             <key-map field-name="rootWorkEffortId" related="workEffortId"/></relationship>
         <relationship type="one" related="mantle.party.Party" short-alias="party"/>
@@ -1360,7 +1447,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="wikiPageId" type="id" is-pk="true"/>
         <field name="workEffortId" type="id" is-pk="true"/>
         <relationship type="one" related="moqui.resource.wiki.WikiPage"/>
-        <relationship type="one" related="mantle.work.effort.WorkEffort"/>
+        <relationship type="one" related="mantle.work.effort.WorkEffort" filter-through="all"/>
     </entity>
 
     <!-- Git repositories of projects, and their commits, branches and tags on tasks (MR Moqui, no Java counterpart).
@@ -1374,7 +1461,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="repositoryId" type="id" not-null="true" create-only="true" audit-identity="true"/>
         <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp" audit-identity="true" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
-        <relationship type="one" related="mantle.work.effort.WorkEffort"/>
+        <relationship type="one" related="mantle.work.effort.WorkEffort" filter-through="all"/>
         <relationship type="one" related="moqui.resource.GitRepository"/>
         <index name="WORKEFF_GIT_REPO"><index-field name="repositoryId"/></index>
         <index name="WE_GIT_REPO_DATE"><index-field name="workEffortId"/><index-field name="repositoryId"/><index-field name="fromDate"/></index>
@@ -1390,12 +1477,16 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="summary" type="text-medium"/>
         <field name="authorName" type="text-medium"/>
         <field name="authorEmail" type="text-medium"/>
+        <field name="authorDate" type="date-time"><description>When it was first written: a rebase, an amend and a cherry-pick keep it
+            and make another commitId</description></field>
         <field name="commitDate" type="date-time"/>
+        <field name="keywordDate" type="date-time"><description>When its word for the item (Fixes PROJ-12) was acted on, once for all
+            commits of the same author and authorDate (WorkCommits.js)</description></field>
         <field name="refName" type="text-medium"><description>The branch or tag the commit came on</description></field>
         <field name="linkSourceEnumId" type="id"/>
         <field name="linkedByUserId" type="id"/>
         <field name="linkedDate" type="date-time"/>
-        <relationship type="one" related="mantle.work.effort.WorkEffort"/>
+        <relationship type="one" related="mantle.work.effort.WorkEffort" filter-through="all"/>
         <relationship type="one" related="moqui.resource.GitRepository"/>
         <relationship type="one" title="WorkEffortGitLinkSource" related="moqui.basic.Enumeration" short-alias="linkSource">
             <key-map field-name="linkSourceEnumId"/></relationship>
@@ -1429,7 +1520,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="completeOnMerge" type="text-indicator"/>
         <field name="linkedByUserId" type="id"/>
         <field name="linkedDate" type="date-time"/>
-        <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
+        <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort" filter-through="all"/>
         <relationship type="one" related="moqui.resource.GitMergeRequest" short-alias="mergeRequest"/>
         <relationship type="one" title="WorkEffortGitLinkSource" related="moqui.basic.Enumeration" short-alias="linkSource">
             <key-map field-name="linkSourceEnumId"/></relationship>
@@ -1453,7 +1544,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="linkedByUserId" type="id"/>
         <field name="linkedDate" type="date-time" not-null="true" default="ec.user.nowTimestamp" audit-identity="true" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
-        <relationship type="one" related="mantle.work.effort.WorkEffort"/>
+        <relationship type="one" related="mantle.work.effort.WorkEffort" filter-through="all"/>
         <relationship type="one" related="moqui.resource.GitRepository"/>
         <relationship type="one" title="WorkEffortGitLinkSource" related="moqui.basic.Enumeration" short-alias="linkSource">
             <key-map field-name="linkSourceEnumId"/></relationship>
@@ -1510,7 +1601,7 @@ along with this software (see the LICENSE.md file). If not, see
             approval is copied)</description></field>
         <field name="publishedContentId" type="id"><description>The stored PDF of the definition as last approved
             (WorkEffortContent WectPublishedProcedure)</description></field>
-        <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
+        <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort" filter-through="all"/>
         <relationship type="one" title="WorkProcessPolicy" related="moqui.basic.Enumeration" short-alias="policy">
             <key-map field-name="processPolicyEnumId" related="enumId"/></relationship>
         <relationship type="one" title="MaintenanceType" related="moqui.basic.Enumeration">
@@ -1574,7 +1665,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="waiverAllowed" type="text-indicator"/>
         <field name="changeReason" type="text-medium" enable-audit-log="update"/>
         <field name="createdByUserId" type="id" create-only="true"/>
-        <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
+        <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort" filter-through="all"/>
         <relationship type="one-nofk" related="mantle.party.RoleType" short-alias="roleType"/>
         <relationship type="one" title="WorkStepResponseKind" related="moqui.basic.Enumeration" short-alias="responseKind">
             <key-map field-name="responseKindEnumId" related="enumId"/></relationship>
@@ -1621,7 +1712,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="workEffortExecutionAmendmentId" type="id"><description>The amendment that invalidated it</description></field>
         <field name="operationKey" type="text-medium"/>
         <field name="operationHash" type="text-medium"/>
-        <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
+        <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort" filter-through="all"/>
         <relationship type="one" title="WorkCheckOutcome" related="moqui.basic.Enumeration" short-alias="outcome">
             <key-map field-name="outcomeEnumId" related="enumId"/></relationship>
         <relationship type="one" title="WorkCheckStatus" related="moqui.basic.StatusItem" short-alias="checkStatus"/>
@@ -1672,7 +1763,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="workEffortContentId" type="id" is-pk="true"/>
         <field name="evidenceKindEnumId" type="id"><description>WorkCheckEvidenceKind: a file or a voice note</description></field>
         <field name="fromDate" type="date-time"/>
-        <relationship type="one" related="mantle.work.effort.WorkEffortCheck" short-alias="check"/>
+        <relationship type="one" related="mantle.work.effort.WorkEffortCheck" short-alias="check" filter-through="all"/>
         <relationship type="one" related="mantle.work.effort.WorkEffortContent" short-alias="content"/>
         <relationship type="one" title="WorkCheckEvidenceKind" related="moqui.basic.Enumeration" short-alias="kind">
             <key-map field-name="evidenceKindEnumId" related="enumId"/></relationship>
@@ -1698,7 +1789,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="waivedDate" type="date-time"/>
         <field name="thruDate" type="date-time"/>
         <field name="workEffortExecutionAmendmentId" type="id"/>
-        <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
+        <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort" filter-through="all"/>
         <relationship type="one-nofk" related="mantle.work.effort.WorkEffortCheck" short-alias="check"/>
         <relationship type="one-nofk" title="Root" related="mantle.work.effort.WorkEffort">
             <key-map field-name="rootWorkEffortId" related="workEffortId"/></relationship>
@@ -1722,7 +1813,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="changeText" type="text-very-long"/>
         <field name="operationKey" type="text-medium"/>
         <field name="operationHash" type="text-medium"/>
-        <relationship type="one" title="Root" related="mantle.work.effort.WorkEffort" short-alias="root">
+        <relationship type="one" title="Root" related="mantle.work.effort.WorkEffort" short-alias="root" filter-through="all">
             <key-map field-name="rootWorkEffortId" related="workEffortId"/></relationship>
         <relationship type="one-nofk" related="moqui.security.UserAccount"/>
         <index name="WE_AMEND_ROOT"><index-field name="rootWorkEffortId"/></index>

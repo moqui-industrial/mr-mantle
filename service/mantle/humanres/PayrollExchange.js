@@ -20,7 +20,8 @@
 // hemp: mr-mantle:interface/PayrollExchange
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {find, one, rows, denied, call, calendarDateText, dateText} = lib
+const {find, one, rows, denied, calendarDateText, dateText} = lib
+const {call} = ec.resource.script("component://mr-mantle/service/mantle/humanres/PeopleRecords.js")
 const inputs = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/PayInputs.js")
 const obligations = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/PayrollObligations.js")
 const attendance = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Attendance.js")

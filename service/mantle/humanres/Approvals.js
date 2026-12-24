@@ -18,7 +18,8 @@ const people = ec.resource.script("component://mr-mantle/service/mantle/humanres
 const recruiting = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Recruiting.js")
 const reviews = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Reviews.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {find, one, rows, denied, call, dateText} = lib
+const {find, one, rows, denied, dateText} = lib
+const {call} = ec.resource.script("component://mr-mantle/service/mantle/humanres/PeopleRecords.js")
 const ms = lib.ms
 
 const POLICY = "mantle.approval.ApprovalPolicy"

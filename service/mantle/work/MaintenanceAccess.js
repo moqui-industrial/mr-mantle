@@ -26,6 +26,8 @@ const access = lib.access
 
 // a facility tree deeper than this is taken to be a cycle
 const facilityDepth = 12
+// the relationships that make a person one of an organization's people for assignment
+const memberRelationships = ["PrtEmployee", "PrtAgent"]
 
 // ===== capabilities =====
 const permissions = {
@@ -110,6 +112,18 @@ function requireCapability(userScope, capability) {
 }
 function requireOrganization(userScope, partyId) {
     if (!covers(userScope, partyId)) denied("ORGANIZATION_DENIED", "Organization " + (partyId || "") + " is not available")
+    return partyId
+}
+// One of the organization's people now: a person with a current employee or agent relationship to it.
+function requireMember(organizationPartyId, partyId) {
+    const member =
+        !!one("mantle.party.Person", {partyId}) &&
+        find("mantle.party.PartyRelationship")
+            .condition({fromPartyId: partyId, toPartyId: organizationPartyId})
+            .condition("relationshipTypeEnumId", "in", memberRelationships)
+            .conditionDate("fromDate", "thruDate", ec.user.nowTimestamp)
+            .count() > 0
+    if (!member) denied("ASSIGNEE_UNAVAILABLE", "Person " + partyId + " does not work for the organization")
     return partyId
 }
 const unavailable = (kind, id) => denied("RECORD_UNAVAILABLE", kind + " " + (id || "") + " is not available")
@@ -289,6 +303,7 @@ const workStatusLabels = () =>
     covers,
     requireCapability,
     requireOrganization,
+    requireMember,
     facilityOrganization,
     assetOrganization,
     rootOf,

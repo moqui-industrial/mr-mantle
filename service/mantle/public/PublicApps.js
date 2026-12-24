@@ -117,6 +117,15 @@ const targets = {
         return !!store?.organizationPartyId && targets.organization(store.organizationPartyId)
     },
 }
+/* The organization a target is of: the store's, or the organization itself. */
+const targetOrganization = (target, targetId) =>
+    target === 'productStore'
+        ? ec.entity
+              .find('mantle.product.store.ProductStore')
+              .condition({ productStoreId: targetId })
+              .disableAuthz()
+              .one()?.organizationPartyId || null
+        : targetId
 /* The enabled mount of an app on a site, with its base path ('' for '/'), or null. */
 function mount(siteId, app) {
     const m = ec.entity
@@ -209,6 +218,7 @@ function sitesFor(app, targetId) {
 ;({
     apps,
     targets,
+    targetOrganization,
     mount,
     pageUrl,
     accountSite,

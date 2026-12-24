@@ -18,15 +18,18 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="FAC" entity-name="mantle.facility.Facility"/>
         <member-entity entity-alias="PTY" entity-name="mantle.party.Party" join-from-alias="FAC" join-optional="true">
             <key-map field-name="ownerPartyId" related="partyId"/></member-entity>
-        <member-entity entity-alias="PER" entity-name="mantle.party.Person" join-from-alias="FAC" join-optional="true">
+        <member-entity entity-alias="PER" entity-name="mantle.party.Person" join-from-alias="FAC" join-optional="true"
+                filter-through="FAC">
             <key-map field-name="ownerPartyId" related="partyId"/></member-entity>
-        <member-entity entity-alias="ORG" entity-name="mantle.party.Organization" join-from-alias="FAC" join-optional="true">
+        <member-entity entity-alias="ORG" entity-name="mantle.party.Organization" join-from-alias="FAC" join-optional="true"
+                filter-through="FAC">
             <key-map field-name="ownerPartyId" related="partyId"/></member-entity>
         <alias-all entity-alias="FAC"/>
         <alias-all entity-alias="PTY"><exclude field="pseudoId"/><exclude field="ownerPartyId"/><exclude field="externalId"/></alias-all>
         <alias-all entity-alias="PER"><exclude field="birthDate"/><exclude field="gender"/></alias-all>
         <alias-all entity-alias="ORG"/>
         <alias name="partyPseudoId" entity-alias="PTY" field="pseudoId"/>
+        <alias entity-alias="PTY" name="ptyOwnerPartyId" field="ownerPartyId" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="FacilityAndOwnerRoleDetail" package="mantle.facility">
@@ -35,9 +38,11 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="ownerPartyId" related="partyId"/></member-entity>
         <member-entity entity-alias="PTRL" entity-name="mantle.party.PartyRole" join-from-alias="PTY" join-optional="true">
             <key-map field-name="partyId"/></member-entity>
-        <member-entity entity-alias="PER" entity-name="mantle.party.Person" join-from-alias="FAC" join-optional="true">
+        <member-entity entity-alias="PER" entity-name="mantle.party.Person" join-from-alias="FAC" join-optional="true"
+                filter-through="FAC">
             <key-map field-name="ownerPartyId" related="partyId"/></member-entity>
-        <member-entity entity-alias="ORG" entity-name="mantle.party.Organization" join-from-alias="FAC" join-optional="true">
+        <member-entity entity-alias="ORG" entity-name="mantle.party.Organization" join-from-alias="FAC" join-optional="true"
+                filter-through="FAC">
             <key-map field-name="ownerPartyId" related="partyId"/></member-entity>
         <alias-all entity-alias="FAC"/>
         <alias-all entity-alias="PTY"><exclude field="pseudoId"/><exclude field="ownerPartyId"/><exclude field="externalId"/></alias-all>
@@ -45,6 +50,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="ORG"/>
         <alias name="partyPseudoId" entity-alias="PTY" field="pseudoId"/>
         <alias name="roleTypeId" entity-alias="PTRL"/>
+        <alias entity-alias="PTY" name="ptyOwnerPartyId" field="ownerPartyId" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="FacilityAndGlAppl" package="mantle.facility">
@@ -89,7 +95,8 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="FAC" entity-name="mantle.facility.Facility"/>
         <member-entity entity-alias="FPTY" entity-name="mantle.facility.FacilityParty" join-from-alias="FAC" join-optional="true">
             <key-map field-name="facilityId"/></member-entity>
-        <member-entity entity-alias="ORG" entity-name="mantle.party.Organization" join-from-alias="FPTY" join-optional="true">
+        <member-entity entity-alias="ORG" entity-name="mantle.party.Organization" join-from-alias="FPTY" join-optional="true"
+                filter-through="FAC">
             <key-map field-name="partyId"/></member-entity>
         <alias-all entity-alias="FAC"/>
         <alias-all entity-alias="FPTY"/>

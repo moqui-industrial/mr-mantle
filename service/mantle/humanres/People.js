@@ -20,7 +20,8 @@
 //
 // Later phases extend the tables (capabilityPermissions, homeCounts, readinessChecks) rather than the functions.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {find, rows, denied, call} = lib
+const {find, rows, denied} = lib
+const {call} = ec.resource.script("component://mr-mantle/service/mantle/humanres/PeopleRecords.js")
 const access = lib.access
 
 const day = 24 * 60 * 60 * 1000

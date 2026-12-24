@@ -21,7 +21,7 @@
 //   quote is no longer a draft (QUOTE_NOT_DRAFT); issue, revise and the response are SalesQuoteIssues.js' (P10).
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const salesAccess = ec.resource.script("component://mr-mantle/service/mantle/sales/SalesAccess.js")
-const {find, one, rows, denied, call, ms} = lib
+const {find, one, rows, denied, call, uncheckedCall, ms} = lib
 // P9: the organization's defaults and approval rules (SalesApprovals.js), read when a quote is made, a free line entered and a quote shown
 const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/order/SalesApprovals.js")
 // P12: quote templates (SalesQuoteTemplates.js): a quote copied from one, and a template draft's lines through the line verbs here
@@ -427,7 +427,16 @@ function createQuote(p, kind = "quote") {
     }
     // P12: a template's copy (clone#Order; its parentOrderId names the template), else a new order
     const created = template
-        ? templates().cloneForQuote(template, Object.assign({enteredByPartyId: userScope.partyId}, values))
+        ? templates().cloneForQuote(
+              template,
+              Object.assign(
+                  {
+                      enteredByPartyId: userScope.partyId,
+                      partParties: desk || !userScope.partyId ? null : [{partyId: userScope.partyId, roleTypeId: roles.owner}]
+                  },
+                  values
+              )
+          )
         : call("mantle.order.OrderServices.create#Order", values)
     const assign = (partyId, roleTypeId) => {
         if (partyId && !one(PART_PARTY, {orderId: created.orderId, orderPartSeqId: created.orderPartSeqId, partyId, roleTypeId}))
@@ -446,7 +455,8 @@ function createQuote(p, kind = "quote") {
         roles.team
     )
     assign(contactPartyId, roles.contact)
-    if (salesOpportunityId) call("create#" + ORDER_LINK, {salesOpportunityId, orderId: created.orderId})
+    // the deal was checked above
+    if (salesOpportunityId) uncheckedCall("create#" + ORDER_LINK, {salesOpportunityId, orderId: created.orderId})
     // P12: the copy priced as of the quote's own date, then retaxed (X1) as one change
     let warnings = []
     if (template) {
@@ -611,8 +621,8 @@ const nounOf = quote => (quote.order.orderPurposeEnumId === purpose && !quote.or
 // status, revision and permission the caller has checked. A new line goes on the part given. A draft's line is priced again each
 // time; a placed order's (quote.placed) keeps the price agreed unless one is entered, its unit changes or the calculated one is
 // asked for (useCalculatedPrice), and is written by create#OrderItem and update#OrderItem, which check the store's stock rule and carry a
-// changed quantity to a shipment being planned.
-function writeLine(userScope, quote, p) {
+// changed quantity to a shipment being planned. cleared names the fields of a changed line that are emptied.
+function writeLine(userScope, quote, p, cleared = []) {
     const orderId = quote.order.orderId
     const orderItemSeqId = text(p.orderItemSeqId)
     const requiredByDate = p.requiredByDate == null ? undefined : dateOf(p.requiredByDate, "Required by")
@@ -621,6 +631,7 @@ function writeLine(userScope, quote, p) {
         const changes = {orderId, orderItemSeqId}
         if (p.itemDescription != null) changes.itemDescription = text(p.itemDescription)
         if (requiredByDate != null) changes.requiredByDate = requiredByDate
+        for (const name of cleared) changes[name] = null
         if (item.itemTypeEnumId === kinds.shipping) {
             if (!blank(p.unitAmount)) changes.unitAmount = decimal(p.unitAmount, "shipping amount", true)
         } else {
@@ -661,7 +672,7 @@ function writeLine(userScope, quote, p) {
     }
     if (itemTypeEnumId !== kinds.product) denied("ITEM_TYPE_INVALID", "A line is a product or a shipping charge")
     const productId = text(p.productId)
-    if (!productId || !one("mantle.product.Product", {productId})) denied("PRODUCT_REQUIRED", "Choose a product")
+    if (!productId || !lib.checkedOne("mantle.product.Product", {productId})) denied("PRODUCT_REQUIRED", "Choose a product")
     const quantity = decimal(blank(p.quantity) ? 1 : p.quantity, "quantity", false)
     const usable = call("mantle.product.ProductServices.check#ProductUsable", {
         productId,
@@ -746,6 +757,7 @@ function history(orderId, kind = "salesQuote") {
         users[userId] = account?.userFullName || account?.username || userId
     }
     return found.map(row => ({
+        changedMs: ms(row.changedDate),
         changedText: lib.dateText(row.changedDate),
         fieldName: row.changedFieldName,
         fieldText: L(historyFields[row.changedEntityName][row.changedFieldName]),

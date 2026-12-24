@@ -10,6 +10,9 @@
                 filterMap="ec.resource.script('component://mr-mantle/service/mantle/AreaFilters.js').booking('facility')"/>
         <filters entityFilterId="MA_MAINTENANCE_WorkEffortAssetAssign" entityName="mantle.work.effort.WorkEffortAssetAssign"
                 filterMap="ec.resource.script('component://mr-mantle/service/mantle/AreaFilters.js').booking('asset')"/>
+        <!-- no rule here of what is also found by another record than the work: a week, a room, an asset -->
+        <filters entityFilterId="MA_MAINTENANCE_TimeEntry" entityName="mantle.work.time.TimeEntry"/>
+        <filters entityFilterId="MA_MAINTENANCE_Measurement" entityName="mantle.work.measurement.Measurement"/>
         <filters entityFilterId="MA_MAINTENANCE_Request" entityName="mantle.request.Request"
                 filterMap="ec.resource.script('component://mr-mantle/service/mantle/AreaFilters.js').reports()"/>
     </moqui.security.EntityFilterSet>
@@ -36,6 +39,11 @@
         <filters entityFilterId="MA_PROJECT_STAFF_WorkEffort" entityName="mantle.work.effort.WorkEffort"
                 filterMap="ec.resource.script('component://mr-mantle/service/mantle/AreaFilters.js').projects()"
                 writeMap="ec.resource.script('component://mr-mantle/service/mantle/AreaFilters.js').projectsNew()"/>
+        <!-- no rule here of what is also found by another record than the work: a week, a room, an asset -->
+        <filters entityFilterId="MA_PROJECT_STAFF_TimeEntry" entityName="mantle.work.time.TimeEntry"/>
+        <filters entityFilterId="MA_PROJECT_STAFF_Measurement" entityName="mantle.work.measurement.Measurement"/>
+        <filters entityFilterId="MA_PROJECT_STAFF_WorkEffortFacility" entityName="mantle.work.effort.WorkEffortFacility"/>
+        <filters entityFilterId="MA_PROJECT_STAFF_WorkEffortAssetAssign" entityName="mantle.work.effort.WorkEffortAssetAssign"/>
     </moqui.security.EntityFilterSet>
     <moqui.security.EntityFilterSet entityFilterSetId="MANTLE_PRICES" description="Selling prices, supplier prices and costs" allowMissingAlias="N">
         <filters entityFilterId="MA_PRICES_ProductPrice" entityName="mantle.product.ProductPrice"

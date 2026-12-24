@@ -550,8 +550,9 @@ function usableTemplate(userScope, orderId, organizationPartyId) {
         denied("TEMPLATE_INVALID", "Quote template " + orderId + " is of another organization")
     return template
 }
-// The quote's order copied from the template with clone#Order (its header and part values given; no notes, files, parties or
-// payments; the template's description and validity cleared): {orderId, orderPartSeqId}.
+// The quote's order copied from the template with clone#Order (its header and part values and its representative given, who
+// reads the lines as they are made; no notes, files, parties or payments; the template's description and validity cleared):
+// {orderId, orderPartSeqId}.
 function cloneForQuote(template, values) {
     const cloned = call(
         "mantle.order.OrderServices.clone#Order",

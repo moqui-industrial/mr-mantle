@@ -37,7 +37,7 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const maintenanceAccess = ec.resource.script("component://mr-mantle/service/mantle/work/MaintenanceAccess.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
-const {find, one, oneWith, call, denied, ms} = lib
+const {find, one, oneWith, call, uncheckedCall, denied, ms} = lib
 const policies = () => ec.resource.script("component://mr-mantle/service/mantle/work/ResourcePolicy.js")
 const decisions = () => ec.resource.script("component://mr-mantle/service/mantle/work/ResourceBookingDecisions.js")
 
@@ -145,8 +145,8 @@ function productionAuthority(p, resource) {
         denied("SOURCE_INVALID", "A stop's outage is an equipment fault")
     if (!productionPermissions.some(lib.access.has) || !facilityScope.owns(facilityScope.scope(), stop.organizationPartyId))
         denied("PERMISSION_DENIED", "Downtime " + stop.productionDowntimeId + " is not one you may report")
-    const home = resource.asset.facilityId ? one(FACILITY, {facilityId: resource.asset.facilityId}) : null
-    return {organizationPartyId: home?.ownerPartyId || resource.asset.ownerPartyId || null, work: null}
+    const home = resource.asset.facilityId ? maintenanceAccess.facilityOrganization(resource.asset.facilityId) : null
+    return {organizationPartyId: home || resource.asset.ownerPartyId || null, work: null}
 }
 // A work order of the scope whose target is the resource, with the step named (in its tree).
 function workOf(userScope, p, resource) {
@@ -280,7 +280,8 @@ function record(p) {
         }
     } else if (!production) requireStaff(authority.userScope)
     const ended = thruDate != null
-    const created = call("create#" + OUTAGE, {
+    // a stop may be of equipment another organization owns, and tells it so
+    const created = (production ? uncheckedCall : call)("create#" + OUTAGE, {
         unavailabilityKindEnumId: "RukActual",
         assetId: resource.assetId,
         facilityId: resource.facilityId,

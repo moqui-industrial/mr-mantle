@@ -16,6 +16,7 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const posting = ec.resource.script("component://mr-mantle/service/mantle/shipment/StockPosting.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
+const stockOwnership = ec.resource.script("component://mr-mantle/service/mantle/product/StockOwnership.js")
 const {find, one, rows, call, denied} = lib
 
 const SHIPMENT = "mantle.shipment.Shipment",
@@ -54,7 +55,8 @@ function openFacility(userScope, facilityId) {
     return facility
 }
 function productOf(productId) {
-    const product = blank(productId) ? null : one("mantle.product.Product", {productId})
+    // a person names it (create#Transfer)
+    const product = blank(productId) ? null : lib.checkedOne("mantle.product.Product", {productId})
     if (!product) denied("PRODUCT_REQUIRED", "Choose a product")
     if (!stockProductTypes.includes(product.productTypeEnumId))
         denied("NOT_STOCK", "Product " + productId + " is not a stocked product")
@@ -521,7 +523,12 @@ function postPieces(tr, plan, p) {
                 rejectionReasonEnumId: p.rejectionReasonEnumId || null
             }).assetReceiptId
         if (receiptId) {
-            call("update#" + RECEIPT, {assetReceiptId: receiptId, sourceAssetIssuanceId: piece.issuance.assetIssuanceId})
+            // the stock may be another company's of ours, kept at both facilities (StockOwnership.js)
+            const {organizationPartyId} = one(RECEIPT, {assetReceiptId: receiptId})
+            stockOwnership.writeReceipt("update", organizationPartyId, {
+                assetReceiptId: receiptId,
+                sourceAssetIssuanceId: piece.issuance.assetIssuanceId
+            })
             receiptIds.push(receiptId)
         }
     }

@@ -84,7 +84,8 @@ along with this software (see the LICENSE.md file). If not, see
                 the base and a sequenced ID will be generated for the new ID</description></parameter>
             <parameter name="baseWorkEffortId" required="true" default="workEffortId"/>
             <auto-parameters entity-name="mantle.work.effort.WorkEffort" include="nonpk"/>
-            <parameter name="statusId" default-value="WeInPlanning"/>
+            <parameter name="statusId"><description>In Planning when none is given, and for a task the first of its status flow (WorkRules.js
+                firstStatus); a person gives a task one of the first ones</description></parameter>
             <parameter name="deepClone" type="Boolean" default="false"><description>If true recursively clone all children.</description></parameter>
             <parameter name="deepIdIsPrefix" type="Boolean" default="false">
                 <description>If true starting workEffortId is used as a prefix for all child IDs, for project/etc cloning.</description></parameter>
@@ -109,7 +110,8 @@ along with this software (see the LICENSE.md file). If not, see
                 store#WorkProcess; this service is also on the /mantle REST API. Projects' and Commons' copies are unchanged. -->
             <service-call name="mantle.work.ProcessServices.check#ManagedWork" in-map="{workEffortId:baseWorkEffortId}"/>
             <if condition="ec.message.hasError()"><return/></if>
-            <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="workEffort">
+            <!-- past the user's filters: requireCopy below answers for it (an event by its calendars) -->
+            <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="workEffort" disable-authz="true">
                 <field-map field-name="workEffortId" from="baseWorkEffortId"/></entity-find-one>
             <!-- a goal is People's, never copied as work (impl-people follow-up 2) -->
             <if condition="workEffort?.workEffortTypeEnumId == 'WetGoal' || workEffortTypeEnumId == 'WetGoal'">
@@ -118,12 +120,21 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!ec.resource.script(workAccess).requireCopy(baseWorkEffortId, context)"><return/></if>
 
             <entity-set value-field="workEffort" include="nonpk" set-if-empty="false"/>
+            <if condition="!statusId"><set field="workEffort.statusId" from="workEffort.workEffortTypeEnumId == 'WetTask'
+                    ? ec.resource.script('component://mr-mantle/service/mantle/work/WorkRules.js').firstStatus(workEffort) : 'WeInPlanning'"/></if>
+            <set field="workEffort.createdDate" from="ec.user.nowTimestamp"/>
             <if condition="clearDates">
                 <!-- set the fields even if null, don't do this for other fields -->
                 <set field="workEffort.estimatedStartDate" from="estimatedStartDate"/>
                 <set field="workEffort.estimatedCompletionDate" from="estimatedCompletionDate"/>
                 <set field="workEffort.actualStartDate" from="actualStartDate"/>
                 <set field="workEffort.actualCompletionDate" from="actualCompletionDate"/>
+            </if>
+            <!-- a person's copy of an item is a new item, with what its flow requires there -->
+            <if condition="workEffort.workEffortTypeEnumId == 'WetTask' &amp;&amp; !ec.resource.script(workAccess).systemCall()">
+                <set field="fieldRules" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js')"/>
+                <set field="refusal" from="fieldRules.newRefusal(workEffort, copyParty ? {assignees:fieldRules.assigneesOf(baseWorkEffortId)} : {})"/>
+                <if condition="refusal"><script>ec.message.addError(refusal)</script><return/></if>
             </if>
             <if condition="workEffortId &amp;&amp; workEffortId != baseWorkEffortId"><then>
                 <set field="workEffort.workEffortId" from="workEffortId"/>
@@ -295,18 +306,21 @@ along with this software (see the LICENSE.md file). If not, see
                 <return error="true" message="GOAL_NOT_WORK: A goal is changed in Goals, not as work"/></if>
             <!-- who may change it, and where it may go (WorkAccess.js; Mantle's own callers pass) -->
             <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireWorkUpdate(workEffort, context)"><return/></if>
+            <set field="refusal" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js').updateRefusal(workEffortId, name =&gt; context.containsKey(name) ? context[name] : undefined)"/>
+            <if condition="refusal"><script>ec.message.addError(refusal)</script><return/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').writeStatus(workEffortId, statusId)</script>
             <service-call name="update#mantle.work.effort.WorkEffort" in-map="context"/>
         </actions>
     </service>
 
     <service verb="delete" noun="WorkEffort">
-        <description>Delete a work effort if it has nothing related to it. Called by a person (not through another Mantle
-            service), one they may change, by the rule of its kind (WorkAccess.js requireChange).</description>
+        <description>Delete a work effort if it has nothing related to it; one with time on it stays (delete#TimeEntry asks for each
+            entry's). Called by a person (not through another Mantle service), one they may change, by the rule of its kind
+            (WorkAccess.js requireChange).</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="parentWorkEffortId"/>
             <parameter name="deleteChildWorkEfforts" type="Boolean" default-value="false"/>
-            <parameter name="deleteTimeEntries" type="Boolean" default-value="false"/>
             <parameter name="deleteWorkEffortParties" type="Boolean" default-value="false"/>
         </in-parameters>
         <actions>
@@ -320,7 +334,8 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- who may delete it (WorkAccess.js; Mantle's own callers pass) -->
             <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireChange(workEffortId)"><return/></if>
 
-            <entity-find entity-name="mantle.work.effort.WorkEffort" list="childWorkEfforts">
+            <!-- what keeps it, past the user's filters: whether or not they find it -->
+            <entity-find entity-name="mantle.work.effort.WorkEffort" list="childWorkEfforts" disable-authz="true">
                 <econditions combine="or">
                     <econdition field-name="rootWorkEffortId" from="workEffortId"/>
                     <econdition field-name="parentWorkEffortId" from="workEffortId"/>
@@ -328,18 +343,19 @@ along with this software (see the LICENSE.md file). If not, see
             </entity-find>
             <if condition="(childWorkEfforts?.length > 0) &amp;&amp; !deleteChildWorkEfforts">
                 <message error="true">Cannot delete work effort ${workEffortId}. Found child Work Efforts.</message></if>
-            <entity-find entity-name="mantle.work.time.TimeEntry" list="timeEntries">
+            <entity-find entity-name="mantle.work.time.TimeEntry" list="timeEntries" limit="1" disable-authz="true">
                 <econdition field-name="workEffortId"/></entity-find>
-            <if condition="(timeEntries?.length > 0) &amp;&amp; !deleteTimeEntries">
+            <if condition="timeEntries?.length > 0">
                 <message error="true">Cannot delete work effort ${workEffortId}. Found Time Entries.</message></if>
-            <entity-find entity-name="mantle.work.effort.WorkEffortParty" list="workEffortParties">
+            <entity-find entity-name="mantle.work.effort.WorkEffortParty" list="workEffortParties" disable-authz="true">
                 <econdition field-name="workEffortId"/></entity-find>
             <if condition="(workEffortParties?.length > 0) &amp;&amp; !deleteWorkEffortParties">
                 <message error="true">Cannot delete work effort ${workEffortId}. Found Work Efforty Parties.</message></if>
 
             <!-- a CommunicationEvent that names the item itself is a private note, which goes with it unsaid (PrivateNotes.js) -->
-            <set field="relatedValues" from="workEffort.findRelatedFk(['mantle.work.effort.WorkEffort', 'mantle.work.time.TimeEntry',
-                'mantle.work.effort.WorkEffortParty', 'mantle.party.communication.CommunicationEvent'])"/>
+            <set field="relatedValues" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkRows.js').past(() =>
+                workEffort.findRelatedFk(['mantle.work.effort.WorkEffort', 'mantle.work.time.TimeEntry',
+                    'mantle.work.effort.WorkEffortParty', 'mantle.party.communication.CommunicationEvent']))"/>
             <iterate list="relatedValues" entry="relatedValue">
                 <message error="true">Cannot delete work effort ${workEffortId}. Found ${relatedValue.getEntityNamePretty()}.</message></iterate>
             <check-errors/>
@@ -348,10 +364,6 @@ along with this software (see the LICENSE.md file). If not, see
             <iterate list="childWorkEfforts" entry="childWorkEffort">
                 <service-call name="mantle.work.WorkEffortServices.delete#WorkEffort" ignore-error="true"
                               in-map="Object.assign({}, context, {workEffortId:childWorkEffort.workEffortId, parentWorkEffortId:workEffortId})"/></iterate>
-
-            <iterate list="timeEntries" entry="timeEntry">
-                <service-call name="mantle.work.TimeServices.delete#TimeEntry" ignore-error="true"
-                              in-map="{timeEntryId:timeEntry.timeEntryId,deleteChildTimeEntries:true}"/></iterate>
 
             <iterate list="workEffortParties" entry="workEffortParty">
                 <service-call name="delete#mantle.work.effort.WorkEffortParty" ignore-error="true"
@@ -392,7 +404,8 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- the party before the work, as a party merge locks them -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/PeriodGuard.js').lockParties(partyId)</script>
             <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkPeriods.js').lockWork(workEffortId)</script>
-            <entity-find entity-name="mantle.work.effort.WorkEffortParty" list="wepList" limit="1">
+            <!-- past the user's filters: requireParty has answered for the work and the party -->
+            <entity-find entity-name="mantle.work.effort.WorkEffortParty" list="wepList" limit="1" disable-authz="true">
                 <date-filter valid-date="fromDate ?? ec.user.nowTimestamp"/>
                 <econdition field-name="workEffortId"/>
                 <econdition field-name="partyId"/>
@@ -403,8 +416,11 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="workEffortPartyId" from="wepList[0].workEffortPartyId"/>
                 <set field="fromDate" from="wepList[0].fromDate"/>
             </then><else>
+                <set field="refusal" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js')
+                        .assigneeRefusal(workEffortId, roleTypeId, ids =&gt; ids.concat(partyId))"/>
+                <if condition="refusal"><script>ec.message.addError(refusal)</script><return/></if>
                 <set field="fromDate" from="fromDate ?? ec.user.nowTimestamp"/>
-                <service-call name="create#mantle.work.effort.WorkEffortParty" in-map="context" out-map="context"/>
+                <service-call name="create#mantle.work.effort.WorkEffortParty" in-map="context" out-map="context" disable-authz="true"/>
             </else></if>
         </actions>
     </service>
@@ -445,12 +461,18 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requirePartyAdd(context)"><return/></if>
             <set field="assignments" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkPartyPeriods.js')"/>
             <set field="assignment" from="assignments.selected(context)"/>
+            <!-- an assignment that ended, or that was declined, is given again as a new one is -->
+            <if condition="(assignments.lengthens(assignment, context) || (statusId &amp;&amp; ['WeptDeclined', 'WeptUnassigned'].includes(assignment.statusId)))
+                    &amp;&amp; !ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireParty({workEffortId, partyId:assignment.partyId, roleTypeId:assignment.roleTypeId})"><return/></if>
             <if condition="assignments.lengthens(assignment, context)">
                 <service-call name="mantle.smithy.SmithyIssueServices.check#TaskParty" disable-authz="true"
                         in-map="{workEffortId:workEffortId, partyId:assignment.partyId}"/>
                 <if condition="ec.message.hasError()"><return/></if>
             </if>
-            <service-call name="update#mantle.work.effort.WorkEffortParty" in-map="context"/>
+            <set field="refusal" from="assignments.assigneeRefusal(assignment, context)"/>
+            <if condition="refusal"><script>ec.message.addError(refusal)</script><return/></if>
+            <!-- past the user's filters: requirePartyAdd has answered for the work, and the assignment is on it -->
+            <service-call name="update#mantle.work.effort.WorkEffortParty" in-map="context" disable-authz="true"/>
         </actions>
     </service>
     <service verb="remove" noun="WorkEffortParty">
@@ -495,21 +517,24 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- the party before the work, as a party merge locks them -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/PeriodGuard.js').lockParties(newPartyId)</script>
             <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkPeriods.js').lockWork(workEffortId)</script>
-            <entity-find entity-name="mantle.work.effort.WorkEffortParty" list="wepList">
+            <!-- past the user's filters: requireParty has answered for the work and the party -->
+            <entity-find entity-name="mantle.work.effort.WorkEffortParty" list="wepList" disable-authz="true">
                 <date-filter/><econdition field-name="workEffortId"/><econdition field-name="roleTypeId"/>
             </entity-find>
+            <set field="refusal" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js').assigneeRefusal(workEffortId, roleTypeId, () =&gt; [newPartyId])"/>
+            <if condition="refusal"><script>ec.message.addError(refusal)</script><return/></if>
             <set field="foundExisting" from="false"/>
             <iterate list="wepList" entry="wepValue">
                 <if condition="wepValue.partyId != newPartyId">
                     <set field="wepValue.thruDate" from="ec.user.nowTimestamp"/>
-                    <entity-update value-field="wepValue"/>
+                    <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkRows.js').save(wepValue)</script>
 
                     <else><set field="foundExisting" from="true"/></else>
                 </if>
             </iterate>
             <if condition="!foundExisting">
                 <service-call name="create#mantle.work.effort.WorkEffortParty" in-map="{workEffortId:workEffortId,
-                    partyId:newPartyId, roleTypeId:roleTypeId, fromDate:ec.user.nowTimestamp, statusId:statusId}"/>
+                    partyId:newPartyId, roleTypeId:roleTypeId, fromDate:ec.user.nowTimestamp, statusId:statusId}" disable-authz="true"/>
             </if>
         </actions>
     </service>
@@ -540,7 +565,8 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="ec.message.hasError()"><return/></if>
             <script><![CDATA[
             created = false
-            const workEffort = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', workEffortId).one()
+            // the work and its link past the user's filters: requireWork has answered for the work, get#RecordLinkInfo for the record
+            const workEffort = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', workEffortId).disableAuthz().one()
             if (workEffort == null) { ec.message.addError(`Work effort ${workEffortId} not found`); return }
             const info = ec.service.sync().name('mantle.party.CommunicationServices.get#RecordLinkInfo')
                     .parameters({recordEntityName: recordEntityName, recordId: recordId}).call()
@@ -555,9 +581,9 @@ along with this software (see the LICENSE.md file). If not, see
                 linkEntityName = 'mantle.work.effort.WorkEffortRecord'
                 keys = {workEffortId: workEffortId, recordEntityName: recordEntityName, recordId: recordId}
             }
-            if (ec.entity.find(linkEntityName).condition(keys).one() != null) return
+            if (ec.entity.find(linkEntityName).condition(keys).disableAuthz().one() != null) return
             const fields = info.workEffortJoin ? keys : Object.assign({linkedByUserId: ec.user.userId, linkedDate: ec.user.nowTimestamp}, keys)
-            ec.service.sync().name('create#' + linkEntityName).parameters(fields).call()
+            ec.service.sync().name('create#' + linkEntityName).parameters(fields).disableAuthz().call()
             if (ec.message.hasError()) return
             created = true
 
@@ -583,9 +609,10 @@ along with this software (see the LICENSE.md file). If not, see
             const info = ec.service.sync().name('mantle.party.CommunicationServices.get#RecordLinkInfo')
                     .parameters({recordEntityName: recordEntityName, recordId: recordId}).call()
             if (ec.message.hasError()) return
+            // past the user's filters: requireWork has answered for the work, get#RecordLinkInfo for the record
             const removeRows = (entityName, keys) => {
-                for (const row of ec.entity.find(entityName).condition(keys).list()) {
-                    ec.service.sync().name('delete#' + entityName).parameters(row.getPrimaryKeys()).call()
+                for (const row of ec.entity.find(entityName).condition(keys).disableAuthz().list()) {
+                    ec.service.sync().name('delete#' + entityName).parameters(row.getPrimaryKeys()).disableAuthz().call()
                     if (ec.message.hasError()) return
                     unlinked = true
                 }
@@ -1035,7 +1062,8 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="add" noun="WorkEffortProduct">
         <description>Add quantity to the current work product of this role, or start a new period when none is active. Called by a
-            person (not through another Mantle service), on a work effort they may change (WorkAccess.js requireChange).</description>
+            person (not through another Mantle service), on a work effort they may change (WorkAccess.js requireChange), for a
+            product they find (requireProduct).</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="productId" required="true"/>
@@ -1053,6 +1081,7 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="mantle.work.ProcessServices.check#ManagedWork" in-map="{workEffortId:workEffortId}"/>
             <if condition="ec.message.hasError()"><return/></if>
             <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireChange(workEffortId)"><return/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireProduct(productId)</script>
             <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkPeriods.js').lockWork(workEffortId)</script>
             <entity-find entity-name="mantle.work.effort.WorkEffortProduct" list="existingWepList">
                 <date-filter/><econdition field-name="workEffortId"/><econdition field-name="productId"/>
@@ -1192,7 +1221,8 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
             <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireContent(workEffortId)"><return/></if>
-            <service-call name="create#mantle.work.effort.WorkEffortContent" in-map="context" out-map="context"/>
+            <!-- past the user's filters: requireContent has answered for the work (an event by its calendar) -->
+            <service-call name="create#mantle.work.effort.WorkEffortContent" in-map="context" out-map="context" disable-authz="true"/>
             <if condition="contentFile != null &amp;&amp; contentFile.size &gt; 0">
                 <service-call name="mantle.work.WorkEffortServices.save#WorkEffortContentFile" in-map="context"/></if>
         </actions>
@@ -1210,7 +1240,8 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
-            <entity-find-one entity-name="mantle.work.effort.WorkEffortContent" value-field="workEffortContent"/>
+            <!-- past the user's filters: requireContentChange below answers for it -->
+            <entity-find-one entity-name="mantle.work.effort.WorkEffortContent" value-field="workEffortContent" disable-authz="true"/>
             <if condition="workEffortContent == null || (workEffortId &amp;&amp; workEffortId != workEffortContent.workEffortId)">
                 <return error="true" message="CONTENT_UNAVAILABLE: File is not on this record"/></if>
             <set field="workEffortId" from="workEffortContent.workEffortId"/>
@@ -1222,7 +1253,37 @@ along with this software (see the LICENSE.md file). If not, see
                 <service-call name="mantle.work.WorkEffortServices.save#WorkEffortContentFile" out-map="context"
                         in-map="Object.assign({}, context, {saveContentLocation:false})"/>
             </if>
-            <service-call name="update#mantle.work.effort.WorkEffortContent" in-map="context"/>
+            <service-call name="update#mantle.work.effort.WorkEffortContent" in-map="context" disable-authz="true"/>
+        </actions>
+    </service>
+    <service verb="copy" noun="WorkEffortContent">
+        <description>Copies a file of a work effort the user sees to another, by who may put files there (create#WorkEffortContent), with
+            its kind and description and as a file of its own, so that what is done to the one leaves the other as it is. fileMissing:
+            the file is no longer stored, and nothing was copied.</description>
+        <in-parameters>
+            <parameter name="workEffortContentId" required="true"/>
+            <parameter name="workEffortId" required="true"><description>The work effort it is copied to</description></parameter>
+        </in-parameters>
+        <out-parameters><parameter name="workEffortContentId"/><parameter name="fileMissing" type="Boolean"/></out-parameters>
+        <actions>
+            <entity-find-one entity-name="mantle.work.effort.WorkEffortContent" value-field="original"/>
+            <if condition="original?.contentLocation == null"><return error="true" message="CONTENT_UNAVAILABLE: File is not available"/></if>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireView(original.workEffortId)"><return/></if>
+            <set field="source" from="ec.resource.getLocationReference(original.contentLocation)"/>
+            <set field="fileMissing" from="!source?.getExists()"/>
+            <if condition="fileMissing"><return/></if>
+            <service-call name="mantle.work.WorkEffortServices.create#WorkEffortContent" out-map="copyOut" in-map="{workEffortId:workEffortId,
+                    contentTypeEnumId:original.contentTypeEnumId, description:original.description, contentDate:ec.user.nowTimestamp, userId:ec.user.userId}"/>
+            <if condition="ec.message.hasError()"><return/></if>
+            <set field="workEffortContentId" from="copyOut.workEffortContentId"/>
+            <script><![CDATA[
+                const filename = String(original.contentLocation).split('/').pop()
+                const root = ResourceReference.isTextFilename(filename) ? 'mantle@content-root' : 'mantle@content-large-root'
+                const contentLocation = `${ec.factory.getConfValue(root) || 'dbresource://mantle/content'}/work/${workEffortId}/content_${workEffortContentId}/${filename}`
+                const stream = source.openStream()
+                try { ec.resource.getLocationReference(contentLocation).putStream(stream) } finally { stream.close() }
+                ec.service.sync().name('update#mantle.work.effort.WorkEffortContent').parameters({workEffortContentId, contentLocation}).call()
+            ]]></script>
         </actions>
     </service>
     <service verb="save" noun="WorkEffortContentFile">
@@ -1238,7 +1299,8 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
-            <entity-find-one entity-name="mantle.work.effort.WorkEffortContent" value-field="workEffortContent"/>
+            <!-- past the user's filters: requireContentChange below answers for it -->
+            <entity-find-one entity-name="mantle.work.effort.WorkEffortContent" value-field="workEffortContent" disable-authz="true"/>
             <if condition="workEffortContent == null || workEffortId != workEffortContent.workEffortId">
                 <return error="true" message="CONTENT_UNAVAILABLE: File is not on this record"/></if>
             <!-- a check's evidence and a stored checklist get no new bytes (impl-maintenance P7 review, F69: EVIDENCE_PROTECTED) -->
@@ -1260,7 +1322,7 @@ along with this software (see the LICENSE.md file). If not, see
             </script>
 
             <if condition="saveContentLocation"><service-call name="update#mantle.work.effort.WorkEffortContent"
-                    in-map="{workEffortContentId:workEffortContentId, contentLocation:contentLocation}"/></if>
+                    in-map="{workEffortContentId:workEffortContentId, contentLocation:contentLocation}" disable-authz="true"/></if>
         </actions>
     </service>
 </services>

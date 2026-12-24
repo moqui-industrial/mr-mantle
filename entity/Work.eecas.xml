@@ -46,6 +46,14 @@ along with this software (see the LICENSE.md file). If not, see
         <condition><expression>rootWorkEffortId != null &amp;&amp; workEffortTypeEnumId == 'WetTask'</expression></condition>
         <actions><service-call name="mantle.work.TaskServices.update#ProjectTimeFromTask" disable-authz="true" in-map="context"/></actions>
     </eeca>
+    <!-- the field rules of a work item's flow, for a write that no service has asked for (WorkFieldRules.js); before the defaults, which
+        are no write of the user -->
+    <eeca id="WorkItemFieldRules" entity="mantle.work.effort.WorkEffort" on-create="true" on-update="true" run-before="true"
+            run-on-error="false" get-original-value="true">
+        <condition><expression>(originalValue || entityValue).workEffortTypeEnumId == 'WetTask'</expression></condition>
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js').guard(
+            entityValue, originalValue)</script></actions>
+    </eeca>
     <eeca id="WorkEffortTaskDefault" entity="mantle.work.effort.WorkEffort"
             on-create="true" on-update="true" on-delete="false" run-before="true" get-entire-entity="true">
         <condition><expression>workEffortTypeEnumId == 'WetTask'</expression></condition>
@@ -67,6 +75,17 @@ along with this software (see the LICENSE.md file). If not, see
     <eeca id="WorkEffortRequirementFromWork" entity="mantle.work.effort.WorkEffort" on-update="true" get-original-value="true">
         <condition><expression>originalValue != null &amp;&amp; statusId != null &amp;&amp; originalValue.statusId != statusId</expression></condition>
         <actions><service-call name="mantle.request.WorkRequirementServices.update#RequirementFromWork" in-map="{workEffortId:workEffortId}"/></actions>
+    </eeca>
+    <!-- the status of a work item goes along its own flow by who may make the move, and another type, project or flow of it is no
+        way round that; other work makes no move that only the
+        projects' own flows have, whatever writes it (WorkRules.js) -->
+    <eeca id="WorkItemFlow" entity="mantle.work.effort.WorkEffort" on-update="true" run-before="true" run-on-error="false"
+            get-entire-entity="true" get-original-value="true">
+        <condition><expression>originalValue != null &amp;&amp; ((statusId &amp;&amp; originalValue.statusId != statusId)
+            || (originalValue.workEffortTypeEnumId == 'WetTask' &amp;&amp; (originalValue.purposeEnumId != purposeEnumId
+                || originalValue.rootWorkEffortId != rootWorkEffortId || originalValue.statusFlowId != statusFlowId)))</expression></condition>
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkRules.js').guard(originalValue, {workEffortId, statusId,
+            purposeEnumId: purposeEnumId ?? null, rootWorkEffortId: rootWorkEffortId ?? null, statusFlowId: statusFlowId ?? null})</script></actions>
     </eeca>
     <!-- the closing rules of a work item, whatever writes its status (WorkClosing.js): not completed with an open sub-item or
         blocker, not cancelled with an open sub-item, and its duplicates completed once it is committed, or at the end of the

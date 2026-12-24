@@ -690,9 +690,12 @@ kit => {
                 draftId: p.draftId
             })
             const issue = one(M + "SmithyIssue", {repositoryId: r.repo.repositoryId, issueNumber: filed.issueNumber})
-            if (labelIds.length) applyLabels(r, issue, labelIds)
-            if (handles.length) applyAssignees(r, issue, handles)
-            if (p.milestoneId) applyMilestone(r, issue, p.milestoneId)
+            // a new issue is made whatever its project's field rules ask of an item
+            fieldRules().settled(issue.workEffortId, () => {
+                if (labelIds.length) applyLabels(r, issue, labelIds)
+                if (handles.length) applyAssignees(r, issue, handles)
+                if (p.milestoneId) applyMilestone(r, issue, p.milestoneId)
+            })
             return {issueNumber: filed.issueNumber, rootCommEventId: filed.rootCommEventId, state: filed.state}
         })
     }
@@ -875,11 +878,20 @@ kit => {
         name: label.description || "",
         color: label.colorName || "grey"
     })
+    const fieldRules = () => ec.resource.script("component://mr-mantle/service/mantle/work/WorkFieldRules.js")
+    // Refuses another value of a field of the issue's task, a list, than it has when the field rules of its flow do not allow it.
+    function allowField(issue, field, value, before) {
+        if (value.length === before.length && value.every(id => before.includes(id))) return
+        const refusal = fieldRules().refusalOf(issue.workEffortId, () => ({[field]: value}))
+        if (refusal) invalid(refusal)
+    }
     function applyLabels(r, issue, labelIds) {
         const known = new Set(labelRows(r).map(row => row.label.workEffortCategoryId))
         for (const labelId of labelIds) if (!known.has(labelId)) invalid("labelIds names a label this repository does not have")
         const key = {workEffortId: issue.workEffortId}
         const had = rows(WORK + "WorkEffortCategoryAppl", key, 200)
+        const before = had.map(appl => appl.workEffortCategoryId)
+        allowField(issue, "labels", before.filter(id => !known.has(id)).concat(labelIds), before)
         for (const appl of had)
             if (known.has(appl.workEffortCategoryId) && !labelIds.includes(appl.workEffortCategoryId)) appl.delete()
         for (const labelId of labelIds)
@@ -902,6 +914,7 @@ kit => {
                 .conditionDate("fromDate", "thruDate", null)
                 .list()
         )
+        allowField(issue, "assignees", partyIds, current.map(row => row.partyId))
         for (const row of current) if (!partyIds.includes(row.partyId)) update(row, {thruDate: now()})
         for (const partyId of partyIds)
             if (!current.some(row => row.partyId === partyId))
@@ -928,14 +941,7 @@ kit => {
                 workEffortId: issue.workEffortId,
                 milestoneWorkEffortId: milestoneId
             })
-        } else
-            for (const assoc of find(WORK + "WorkEffortAssoc", {
-                toWorkEffortId: issue.workEffortId,
-                workEffortAssocTypeEnumId: "WeatMilestone"
-            })
-                .conditionDate("fromDate", "thruDate", null)
-                .list())
-                update(assoc, {thruDate: now()})
+        } else call("mantle.work.TaskServices.set#TaskPlanItem", {workEffortId: issue.workEffortId, assocTypeEnumId: "WeatMilestone"})
     }
     const itemOf = issue => publicItems([issue.workEffortId], false).get(issue.workEffortId) || missing()
     methods.setIssueLabels = p => {
@@ -993,7 +999,9 @@ kit => {
                 // as it is: the task's visibility follows, the approved posts become public and a staff post stays staff
                 update(issue, {confidential: confidential ? "Y" : "N"})
                 // the task moves to the companion project, or back to the tracker's
-                moveTask(one(M + "SmithyRepository", {repositoryId: r.repo.repositoryId}, true), issue, confidential)
+                const repo = one(M + "SmithyRepository", {repositoryId: r.repo.repositoryId}, true)
+                // the project and the audience of the task follow the issue's, whatever its field rules say
+                fieldRules().settled(null, () => moveTask(repo, issue, confidential))
                 forum.audit(
                     p.siteId,
                     held.topic?.contactListId || null,
@@ -1334,8 +1342,8 @@ kit => {
     function taskHidden(workEffortId, userId) {
         const issue = workEffortId ? one(M + "SmithyIssue", {workEffortId}) : null
         if (!issue || issue.confidential !== "Y") return false
-        if (userId && userId === ec.user.userId && forum.isOperator()) return false
         const repo = one(M + "SmithyRepository", {repositoryId: issue.repositoryId})
+        if (repo && userId && userId === ec.user.userId && forum.isOperator(repo.siteId)) return false
         return !(userId && repo && core.repositoryRights(repo, core.actor(userId)).rank >= RANK.SmrOwner)
     }
     function hiddenTaskIds(userId, projectIds, workEffortIds) {
@@ -1551,7 +1559,7 @@ kit => {
         const repo = issue ? one(M + "SmithyRepository", {repositoryId: issue.repositoryId}) : null
         if (!repo) return {}
         const confidential = issue.confidential === "Y"
-        const operator = !!userId && userId === ec.user.userId && forum.isOperator()
+        const operator = !!userId && userId === ec.user.userId && forum.isOperator(repo.siteId)
         if (confidential && !operator && !(userId && core.repositoryRights(repo, core.actor(userId)).rank >= RANK.SmrOwner))
             return {}
         return {

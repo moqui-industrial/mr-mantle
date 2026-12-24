@@ -1117,14 +1117,18 @@ function requirePersonEdit(payment) {
 }
 const unsent = payment => ["PmntProposed", "PmntPromised"].includes(payment.statusId)
 // What the refunds of a payment take of it (except one of them): every one but a cancelled, void or declined one, a pending one too.
-// One with no amount above zero returns nothing, so it takes nothing and makes no room for another.
+// One with no amount above zero returns nothing, so it takes nothing and makes no room for another. One its gateway may have made
+// and that has no payment of its own yet counts too (GatewaySends.js).
 function refundTotal(paymentId, exceptPaymentId = null) {
     const query = find(P, {refundForPaymentId: paymentId})
         .condition("statusId", "not-in", ["PmntCancelled", "PmntVoid", "PmntDeclined"])
         .condition("amount", "greater", toDecimal(0))
     return Array.from(query.list())
         .filter(row => row.paymentId !== exceptPaymentId)
-        .reduce((total, row) => total.add(row.amount), toDecimal(0))
+        .reduce(
+            (total, row) => total.add(row.amount),
+            ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js").lostRefundTotal(paymentId)
+        )
 }
 // The amount a person gives a payment is not below zero: money the other way is a payment of its own. A refund's changed amount is
 // above zero and within what its original has left.
@@ -1306,8 +1310,10 @@ function personAuthorize(payment) {
     return ec.resource.script("component://mr-mantle/service/mantle/party/Identity.js").scope().all === true
 }
 // The check of capture# and release#SinglePayment and get#SinglePaymentGatewayDetails for a person's call, of the payment found as
-// the user: as authorize#'s, PAYMENT_EDIT, or for an order's payment who may edit the order.
+// the user: as authorize#'s, PAYMENT_EDIT, or for an order's payment who may edit the order. The payments an invoice takes as a person
+// issues it (GroupPayment.js invoiceChanged) are asked by its issue.
 function personGateway(payment) {
+    if (ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceSettlement.js").isIssuing()) return
     if (ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js").personCall()) requirePersonEdit(payment)
 }
 // A refund a person makes by hand, recorded (create#RefundPayment) or through the gateway (refund#SinglePayment), of the payment it

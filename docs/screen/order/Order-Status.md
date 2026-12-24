@@ -36,7 +36,9 @@ For purchase orders this means the order has been placed by a buyer but is await
 An order in this status has been approved by the vendor for fulfillment. In this status one or more shipments may be created for
 items on the order.
 
-An approved order may be modified with certain constraints. Fulfilled quantities may not be cancelled but may be returned.
+An approved sales order's lines, ship-to and terms change by a proposed change, and Warehouse moves it to another facility. How
+it is handled (its priority, dates and instructions) may be changed directly, and once some of it has shipped what is left may
+be cancelled. Fulfilled quantities may not be cancelled but may be returned.
 For partially fulfilled orders if unfulfilled quantities are cancelled or removed the order will go to the Completed status.
 
 More detailed information about partial fulfillment is tracked per item by quantity.

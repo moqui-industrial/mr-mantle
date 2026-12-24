@@ -139,7 +139,8 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="refresh" noun="PortalPayment" authenticate="anonymous-all" allow-remote="false">
-        <description>Internal to resolve#PortalPayments: one portal payment asked of its gateway, in its own transaction.
+        <description>Internal to resolve#PortalPayments and the payment pages: one portal payment asked of its gateway, in
+            its own transaction.
         </description>
         <in-parameters><parameter name="input" type="Map"/></in-parameters>
         <out-parameters><parameter name="result" type="Map"/></out-parameters>
@@ -150,14 +151,19 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <!-- hemp: mr-mantle:process/PayInvoiceOnline -->
     <service verb="resolve" noun="PortalPayments" authenticate="anonymous-all" allow-remote="false">
-        <description>The resolve_PortalPayments job: each portal payment still promised or authorized is asked of its
-            gateway in its own transaction (and captured when authorized, cancelled when there is nothing to ask);
-            one that fails is named and the rest go on.</description>
-        <in-parameters><parameter name="limit" type="Integer" default="200"/></in-parameters>
+        <description>The resolve_PortalPayments job: each portal payment still promised or authorized and due for a look, later
+            each time (PaymentAttempts.js), is asked of its gateway in its own transaction (and captured when authorized, or
+            released when its invoice was paid another way; cancelled when the gateway has nothing of it); one that fails is named and the rest go on. However old, one the
+            gateway may have ends only by its answer. It alone sends a capture again that the gateway answered with an
+            error.</description>
+        <in-parameters>
+            <parameter name="limit" type="Integer" default="200"><description>The most to ask, the longest due first</description></parameter>
+        </in-parameters>
         <out-parameters>
             <parameter name="checked" type="Integer"/>
             <parameter name="resolved" type="Integer"/>
-            <parameter name="failed" type="Integer"/>
+            <parameter name="failed" type="Integer"><description>Those whose look failed or whose capture the gateway
+                refused</description></parameter>
         </out-parameters>
         <actions>
             <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/account/Portal.js')

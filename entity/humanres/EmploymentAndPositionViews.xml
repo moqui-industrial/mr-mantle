@@ -110,6 +110,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="TXAU" prefix="txau"/>
         <alias-all entity-alias="PREL"><exclude field="comments"/></alias-all>
         <alias-all entity-alias="PTY"><exclude field="comments"/></alias-all>
+        <alias entity-alias="PTY" name="ptyPartyId" field="partyId" default-select="false" is-pk="false"/>
         <alias-all entity-alias="PER"/>
         <alias-all entity-alias="ORG"/>
     </view-entity>
@@ -174,6 +175,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="partyId"/></member-entity>
         <alias-all entity-alias="EPCP"/>
         <alias-all entity-alias="PTY"><exclude field="comments"/></alias-all>
+        <alias entity-alias="PTY" name="ptyPartyId" field="partyId" default-select="false" is-pk="false"/>
         <alias-all entity-alias="PER"><exclude field="birthDate"/><exclude field="gender"/></alias-all>
         <alias-all entity-alias="ORG"/>
     </view-entity>

@@ -80,21 +80,25 @@ along with this software (see the LICENSE.md file). If not, see
                 stay the base's); a
                 project made from a template is Based on it (WeatBasedOn), which the Projects templates count as uses -->
             <script><![CDATA[
+                // past the user's filters: requireCopy above has answered for the base and the copy
                 const skipped = ['WstIntakeToken', 'WstIntakePlusTag']
-                for (const row of ec.entity.find('mantle.work.effort.WorkEffortSetting').condition('workEffortId', baseWorkEffortId).list()) {
+                for (const row of ec.entity.find('mantle.work.effort.WorkEffortSetting').condition('workEffortId', baseWorkEffortId).disableAuthz().list()) {
                     if (skipped.includes(row.settingTypeEnumId) || row.settingValue == null || row.settingValue === '') continue
                     ec.service.sync().name('store#mantle.work.effort.WorkEffortSetting').parameters({workEffortId: workEffortId,
-                        settingTypeEnumId: row.settingTypeEnumId, settingValue: row.settingValue}).call()
+                        settingTypeEnumId: row.settingTypeEnumId, settingValue: row.settingValue}).disableAuthz().call()
                 }
-                const profile = ec.entity.find('mantle.work.effort.ProjectProfile').condition('workEffortId', baseWorkEffortId).one()
+                const profile = ec.entity.find('mantle.work.effort.ProjectProfile').condition('workEffortId', baseWorkEffortId).disableAuthz().one()
                 if (profile != null) ec.service.sync().name('store#mantle.work.effort.ProjectProfile').parameters({workEffortId: workEffortId,
                         modules: profile.modules, workItemTypesOffered: profile.workItemTypesOffered, intakeEmailAccountId: profile.intakeEmailAccountId,
                         intakeTriagePartyId: profile.intakeTriagePartyId, intakeTypesOffered: profile.intakeTypesOffered,
-                        intakeDefaultType: profile.intakeDefaultType}).call()
-                const base = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', baseWorkEffortId).one()
+                        intakeDefaultType: profile.intakeDefaultType}).disableAuthz().call()
+                for (const row of ec.entity.find('mantle.work.effort.WorkTypeFlow').condition('workEffortId', baseWorkEffortId).disableAuthz().list())
+                    ec.service.sync().name('store#mantle.work.effort.WorkTypeFlow').parameters({workEffortId: workEffortId,
+                        purposeEnumId: row.purposeEnumId, statusFlowId: row.statusFlowId}).disableAuthz().call()
+                const base = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', baseWorkEffortId).disableAuthz().one()
                 if (base?.isTemplate === 'Y' && isTemplate !== 'Y') ec.service.sync().name('create#mantle.work.effort.WorkEffortAssoc')
                         .parameters({workEffortId: workEffortId, toWorkEffortId: baseWorkEffortId, workEffortAssocTypeEnumId: 'WeatBasedOn',
-                            fromDate: ec.user.nowTimestamp}).call()
+                            fromDate: ec.user.nowTimestamp}).disableAuthz().call()
             ]]></script>
         </actions>
     </service>
@@ -148,37 +152,38 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- a project's tasks are numbered from 1 (KEY-1, KEY-2) -->
             <service-call name="mantle.work.ProjectServices.init#ProjectSequence" in-map="{workEffortId:workEffortId}"/>
 
+            <!-- the project's people, past the user's filters: a project kept to its people is not found until they are on it -->
             <!-- always assign the user who creates the project as a manager -->
             <if condition="!vendorManagerPartyId &amp;&amp; ec.user.userAccount?.partyId">
-                <service-call name="create#mantle.work.effort.WorkEffortParty"
+                <service-call name="create#mantle.work.effort.WorkEffortParty" disable-authz="true"
                         in-map="{workEffortId:workEffortId, partyId:ec.user.userAccount.partyId,
                             roleTypeId:'Manager', fromDate:ec.user.nowTimestamp, statusId:'WeptAssigned'}"/>
             </if>
 
             <if condition="clientPartyId">
-                <service-call name="create#mantle.work.effort.WorkEffortParty" in-map="{workEffortId:workEffortId,
+                <service-call name="create#mantle.work.effort.WorkEffortParty" disable-authz="true" in-map="{workEffortId:workEffortId,
                         partyId:clientPartyId, roleTypeId:'Customer', fromDate:ec.user.nowTimestamp}"/>
             </if>
             <if condition="clientBillingPartyId">
-                <service-call name="create#mantle.work.effort.WorkEffortParty" in-map="{workEffortId:workEffortId, partyId:clientBillingPartyId,
+                <service-call name="create#mantle.work.effort.WorkEffortParty" disable-authz="true" in-map="{workEffortId:workEffortId, partyId:clientBillingPartyId,
                         roleTypeId:'ClientBilling', fromDate:ec.user.nowTimestamp, statusId:'WeptAssigned'}"/>
             </if>
             <if condition="clientManagerPartyId">
-                <service-call name="create#mantle.work.effort.WorkEffortParty" in-map="{workEffortId:workEffortId, partyId:clientManagerPartyId,
+                <service-call name="create#mantle.work.effort.WorkEffortParty" disable-authz="true" in-map="{workEffortId:workEffortId, partyId:clientManagerPartyId,
                         roleTypeId:'ClientManager', fromDate:ec.user.nowTimestamp, statusId:'WeptAssigned'}"/>
             </if>
 
             <if condition="vendorPartyId">
-                <service-call name="create#mantle.work.effort.WorkEffortParty" in-map="{workEffortId:workEffortId, partyId:vendorPartyId,
+                <service-call name="create#mantle.work.effort.WorkEffortParty" disable-authz="true" in-map="{workEffortId:workEffortId, partyId:vendorPartyId,
                         roleTypeId:'Vendor', fromDate:ec.user.nowTimestamp}"/>
             </if>
             <if condition="vendorManagerPartyId &amp;&amp; vendorManagerPartyId != ec.user.userAccount.partyId">
-                <service-call name="create#mantle.work.effort.WorkEffortParty" in-map="{workEffortId:workEffortId, partyId:vendorManagerPartyId,
+                <service-call name="create#mantle.work.effort.WorkEffortParty" disable-authz="true" in-map="{workEffortId:workEffortId, partyId:vendorManagerPartyId,
                         roleTypeId:'Manager', fromDate:ec.user.nowTimestamp, statusId:'WeptAssigned'}"/>
             </if>
 
             <if condition="assignToPartyId">
-                <service-call name="create#mantle.work.effort.WorkEffortParty" in-map="{workEffortId:workEffortId, partyId:assignToPartyId,
+                <service-call name="create#mantle.work.effort.WorkEffortParty" disable-authz="true" in-map="{workEffortId:workEffortId, partyId:assignToPartyId,
                         roleTypeId:assignRoleTypeId, fromDate:ec.user.nowTimestamp, statusId:assignStatusId}"/>
             </if>
             <if condition="createOperation"><script>ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
@@ -766,6 +771,43 @@ along with this software (see the LICENSE.md file). If not, see
             ]]></script>
         </actions>
     </service>
+    <service verb="store" noun="ProjectTypeFlows">
+        <description>The status flow of the work items of a type in a project (WorkTypeFlow): typeFlows is a map of WorkEffortPurpose
+            ids to status flows, of those given alone (none only counts); an empty one has the type follow the project's flow again. By one who
+            manages the project. A flow is one that projects take (WorkRules.js choices) or the one the type has. An item keeps the
+            status it has; strandedCount says how many open ones are in a status that their flow has not, from which each goes to any
+            open one of the flow.</description>
+        <in-parameters>
+            <parameter name="workEffortId" required="true"/>
+            <parameter name="typeFlows" type="Map"/>
+        </in-parameters>
+        <out-parameters><parameter name="strandedCount" type="Integer"/></out-parameters>
+        <actions>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireProject(workEffortId, 'change')"><return/></if>
+            <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="{workEffortId:workEffortId}"/>
+            <if condition="ec.message.hasError()"><return/></if>
+            <script><![CDATA[
+                // past the user's filters: requireProject has answered for the project
+                const rules = ec.resource.script('component://mr-mantle/service/mantle/work/WorkRules.js')
+                const TYPE_FLOW = 'mantle.work.effort.WorkTypeFlow'
+                for (const [purposeEnumId, statusFlowId] of Object.entries(typeFlows || {})) {
+                    const purpose = ec.entity.find('moqui.basic.Enumeration').condition('enumId', purposeEnumId).useCache(true).one()
+                    if (purpose?.enumTypeId !== 'WorkEffortPurpose') {
+                        ec.message.addError(ec.resource.expand('${purposeEnumId} is not a type of work item', '', {purposeEnumId})); return }
+                    const key = {workEffortId, purposeEnumId}
+                    const stored = ec.entity.find(TYPE_FLOW).condition(key).disableAuthz().one()
+                    if (!statusFlowId) {
+                        if (stored) ec.service.sync().name('delete#' + TYPE_FLOW).parameters(key).disableAuthz().call()
+                        continue
+                    }
+                    if (!rules.isChoice(statusFlowId, stored?.statusFlowId)) {
+                        ec.message.addError(ec.resource.expand('${statusFlowId} is not a status flow that projects take', '', {statusFlowId})); return }
+                    ec.service.sync().name('store#' + TYPE_FLOW).parameters({...key, statusFlowId}).disableAuthz().call()
+                }
+                strandedCount = rules.strandedCount(workEffortId)
+            ]]></script>
+        </actions>
+    </service>
     <service verb="get" noun="ProjectSettings">
         <description>
             A project's settings, in one map: the fields of its ProjectProfile by their names (modules, docsWikiSpaceId) and its
@@ -1038,7 +1080,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>
             Work items (WetTask) as the work item tree shows them (design-projects.md §5 "The work item tree", style-guide §3.15),
             one level per call (impl-projects.md F13), each row with its subtree's roll-up:
-            - parentWorkEffortId: its children; topLevel with rootWorkEffortId: the project's items with no parent; or
+            - parentWorkEffortId: its children; topLevel with rootWorkEffortId: the project's items with no parent, or with
+              one the user may not see, which no row names; or
               workEffortIds (a list or comma text): those items, and with withAncestors each one's ancestors up to the top
               (first, from the top down), so the matches of a find sit in their place.
             - A level is in rank order (sequenceNum, then the number of the key); statusId (comma list) narrows it.
@@ -1050,7 +1093,8 @@ along with this software (see the LICENSE.md file). If not, see
             - totals: the same sums over the rows returned that are not an ancestor added for them.
             Only items the user may see (get#VisibleProjectInfo, impl-projects.md F1): of a project the user sees, a Restricted
             or Confidential one only for its parties and the project's managers; an item of no project for its owner and
-            parties. Items of a project are read once per project, so the roll-ups of a level cost one find of the project.
+            parties. With topLevel the items of the project are read once; else only the branches under the rows, one find
+            a level, so the roll-ups of a page of a large project do not read the project.
         </description>
         <in-parameters>
             <parameter name="rootWorkEffortId"/>
@@ -1093,8 +1137,8 @@ along with this software (see the LICENSE.md file). If not, see
             // the items of no project the user is on: owner or a current party
             const myLooseIds = new Set()
             const seen = (row) => {
-                if (all) return true
                 if (hiddenItems.has(row.workEffortId)) return false
+                if (all) return true
                 if (!row.rootWorkEffortId) return (!!me && row.ownerPartyId === me) || myLooseIds.has(row.workEffortId)
                 if (!visible.has(row.rootWorkEffortId)) return false
                 // a client sees the items shared with it only (impl-projects.md P10)
@@ -1119,11 +1163,12 @@ along with this software (see the LICENSE.md file). If not, see
                     byId.set(row.workEffortId, row)
                 }
                 for (const row of byId.values()) {
-                    const parent = row.parentWorkEffortId || ''
+                    // under a parent the user may not see it stands at the top
+                    const parent = byId.has(row.parentWorkEffortId) ? row.parentWorkEffortId : ''
                     if (!kids.has(parent)) kids.set(parent, [])
                     kids.get(parent).push(row)
                 }
-                const universe = {byId, kids, rollups: new Map()}
+                const universe = {byId, kids}
                 universes.set(root, universe)
                 return universe
             }
@@ -1133,11 +1178,47 @@ along with this software (see the LICENSE.md file). If not, see
                 if (!looseKids.has(id)) looseKids.set(id, Array.from(find().condition('parentWorkEffortId', id).list()).map(plain).filter(seen))
                 return looseKids.get(id)
             }
-            const childrenOf = (row) => row.rootWorkEffortId ? (universeOf(row.rootWorkEffortId).kids.get(row.workEffortId) || []) : looseKidsOf(row.workEffortId)
-            const looseRollups = new Map()
+            // the branches under the given items of projects, a level at a time: the children of each by its id
+            const branches = new Map()
+            const inSets = (ids, field, each) => { for (let i = 0; i < ids.length; i += 500) {
+                const level = find().condition(field, 'in', ids.slice(i, i + 500))
+                for (const name of fields) level.selectField(name)
+                // seen is the rule the entity filters have, which would read the user's projects again for each find
+                for (const row of level.disableAuthz().list()) if (seen(row)) each(plain(row))
+            } }
+            const readUnder = (tops) => {
+                let level = new Map(tops.filter((row) => row.rootWorkEffortId).map((row) => [row.workEffortId, row]))
+                while (level.size) {
+                    const above = level
+                    for (const id of above.keys()) branches.set(id, [])
+                    level = new Map()
+                    inSets(Array.from(above.keys()), 'parentWorkEffortId', (row) => {
+                        if (row.rootWorkEffortId !== above.get(row.parentWorkEffortId).rootWorkEffortId) return
+                        branches.get(row.parentWorkEffortId).push(row)
+                        if (row.statusId !== 'WeCancelled' && !branches.has(row.workEffortId)) level.set(row.workEffortId, row)
+                    })
+                }
+            }
+            const childrenOf = (row) => branches.get(row.workEffortId)
+                    || (row.rootWorkEffortId ? universeOf(row.rootWorkEffortId).kids.get(row.workEffortId) || [] : looseKidsOf(row.workEffortId))
+            // the parents the user sees, of the same project or of none, up to the top
+            const parents = new Map()
+            const readAbove = (rows) => {
+                const missing = (list) => Array.from(new Set(list.map((row) => row.parentWorkEffortId).filter((id) => id && !parents.has(id))))
+                for (let ids = missing(rows); ids.length;) {
+                    const found = []
+                    for (const id of ids) parents.set(id, null)
+                    inSets(ids, 'workEffortId', (row) => { parents.set(row.workEffortId, row); found.push(row) })
+                    ids = missing(found)
+                }
+            }
+            const parentOf = (row) => {
+                const parent = parents.get(row.parentWorkEffortId)
+                return parent && (parent.rootWorkEffortId || null) === (row.rootWorkEffortId || null) ? parent : null
+            }
+            const rollups = new Map()
             const rollupOf = (row, depth) => {
-                const cache = row.rootWorkEffortId ? universeOf(row.rootWorkEffortId).rollups : looseRollups
-                if (cache.has(row.workEffortId)) return cache.get(row.workEffortId)
+                if (rollups.has(row.workEffortId)) return rollups.get(row.workEffortId)
                 const sum = {estimated: num(row.estimatedWorkTime), remaining: num(row.remainingWorkTime), actual: num(row.actualWorkTime),
                     budget: num(row.totalTimeAllowed), points: num(row.estimatedPoints), items: 0, done: 0}
                 if ((depth || 0) < 200) for (const child of childrenOf(row)) {
@@ -1148,25 +1229,21 @@ along with this software (see the LICENSE.md file). If not, see
                     sum.items += 1 + under.items
                     sum.done += (['WeComplete', 'WeClosed'].includes(child.statusId) ? 1 : 0) + under.done
                 }
-                cache.set(row.workEffortId, sum)
+                rollups.set(row.workEffortId, sum)
                 return sum
             }
             const round = (value) => Math.round(value * 100) / 100
+            const parentSeen = (row) => !!parents.get(row.parentWorkEffortId) || !!universes.get(row.rootWorkEffortId)?.byId.has(row.parentWorkEffortId)
             const decorate = (row, depth) => {
                 const sum = rollupOf(row)
-                return Object.assign({}, row, {childCount: childrenOf(row).length, hasChildren: childrenOf(row).length > 0, depth: depth,
+                return Object.assign({}, row, {parentWorkEffortId: parentSeen(row) ? row.parentWorkEffortId : null, childCount: childrenOf(row).length, hasChildren: childrenOf(row).length > 0, depth: depth,
                     totalEstimatedWorkTime: round(sum.estimated), totalRemainingWorkTime: round(sum.remaining), totalActualWorkTime: round(sum.actual),
                     totalBudget: round(sum.budget), totalEstimatedPoints: round(sum.points), itemCount: sum.items, doneCount: sum.done,
                     percentDone: sum.estimated > 0 ? Math.max(0, Math.min(100, Math.round((sum.estimated - sum.remaining) / sum.estimated * 100))) : null})
             }
             const depthOf = (row) => {
                 let depth = 0
-                let at = row
-                const byId = row.rootWorkEffortId ? universeOf(row.rootWorkEffortId).byId : null
-                for (let guard = 0; at && at.parentWorkEffortId && guard < 500; guard++) {
-                    at = byId ? byId.get(at.parentWorkEffortId) : find().condition('workEffortId', at.parentWorkEffortId).one()
-                    depth++
-                }
+                for (let at = row; at && at.parentWorkEffortId && depth < 500; depth++) at = parentOf(at)
                 return depth
             }
             const statusIds = statusId ? String(statusId).split(',').map((id) => id.trim()).filter((id) => id) : []
@@ -1180,6 +1257,9 @@ along with this software (see the LICENSE.md file). If not, see
                 const parent = find().condition('workEffortId', parentWorkEffortId).one()
                 if (parent == null || !seen(parent)) return
                 const parentRow = plain(parent)
+                readUnder([parentRow])
+                readAbove([parentRow])
+                parents.set(parentRow.workEffortId, parentRow)
                 const depth = depthOf(parentRow) + 1
                 rows = childrenOf(parentRow).filter(statusOk).sort(byRank).map((row) => decorate(row, depth))
             } else if (topLevel && rootWorkEffortId) {
@@ -1188,22 +1268,14 @@ along with this software (see the LICENSE.md file). If not, see
             } else if (workEffortIds) {
                 const ids = (typeof workEffortIds === 'string' ? workEffortIds.split(',') : Array.from(workEffortIds)).map((id) => String(id).trim()).filter((id) => id)
                 if (!ids.length) return
-                const found = Array.from(find().condition('workEffortId', 'in', ids).list()).map(plain).filter(seen)
                 const wanted = []
-                for (const row of found) {
-                    const fromUniverse = row.rootWorkEffortId ? universeOf(row.rootWorkEffortId).byId.get(row.workEffortId) || row : row
-                    wanted.push(fromUniverse)
-                }
+                inSets(ids, 'workEffortId', (row) => wanted.push(row))
+                readAbove(wanted)
                 const ancestors = []
                 if (withAncestors) {
                     for (const row of wanted) {
                         const chain = []
-                        let at = row
-                        const byId = row.rootWorkEffortId ? universeOf(row.rootWorkEffortId).byId : null
-                        for (let guard = 0; at && at.parentWorkEffortId && guard < 500; guard++) {
-                            at = byId ? byId.get(at.parentWorkEffortId) : (() => { const one = find().condition('workEffortId', at.parentWorkEffortId).one(); return one && seen(one) ? plain(one) : null })()
-                            if (at) chain.unshift(at)
-                        }
+                        for (let at = parentOf(row); at && chain.length < 500; at = parentOf(at)) chain.unshift(at)
                         for (const ancestor of chain) if (!added.has(ancestor.workEffortId) && !ids.includes(ancestor.workEffortId)) {
                             added.add(ancestor.workEffortId)
                             ancestors.push(ancestor)
@@ -1212,6 +1284,7 @@ along with this software (see the LICENSE.md file). If not, see
                 }
                 const byOrder = new Map(ids.map((id, i) => [id, i]))
                 wanted.sort((left, right) => byOrder.get(left.workEffortId) - byOrder.get(right.workEffortId))
+                readUnder(ancestors.concat(wanted))
                 rows = ancestors.map((row) => decorate(row, depthOf(row))).concat(wanted.map((row) => decorate(row, depthOf(row))))
             }
             workItemList = rows
@@ -1687,7 +1760,7 @@ along with this software (see the LICENSE.md file). If not, see
                 if (match) highest = Math.max(highest, Number(match[1]))
             }
             number = highest + 1
-            while (ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', rootWorkEffortId + '-' + infix + '-' + number).count() > 0) number++
+            while (ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', rootWorkEffortId + '-' + infix + '-' + number).disableAuthz().count() > 0) number++
             workEffortId = rootWorkEffortId + '-' + infix + '-' + number
         ]]></script></actions>
     </service>
@@ -1719,7 +1792,7 @@ along with this software (see the LICENSE.md file). If not, see
             const name = String(workEffortName || '').trim()
             if (!name) { ec.message.addError(ec.l10n.localize(workEffortTypeEnumId === 'WetRelease' ? 'A release needs its version' : 'A plan item needs a name')); return }
             if (workEffortTypeEnumId === 'WetRelease' && ec.entity.find('mantle.work.effort.WorkEffort').condition('rootWorkEffortId', rootWorkEffortId)
-                    .condition('workEffortTypeEnumId', 'WetRelease').condition('workEffortName', name).count() > 0) {
+                    .condition('workEffortTypeEnumId', 'WetRelease').condition('workEffortName', name).disableAuthz().count() > 0) {
                 ec.message.addError(ec.resource.expand('The project has a release ${name} already', '', {name})); return
             }
             const millis = (value) => value == null || value === '' ? null : (/^-?\d+$/.test(String(value)) ? Number(String(value)) : Date.parse(String(value)))
@@ -1728,7 +1801,7 @@ along with this software (see the LICENSE.md file). If not, see
             }
             let id = String(workEffortId || '').trim()
             if (id) {
-                if (ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', id).count() > 0) {
+                if (ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', id).disableAuthz().count() > 0) {
                     ec.message.addError(ec.resource.expand('The id ${id} is taken', '', {id})); return
                 }
             } else {
@@ -1783,12 +1856,14 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="create" noun="Component">
-        <description>A component of a project (WetComponent), id KEY-CMP-n unless given (create#PlanItem).</description>
+        <description>A component of a project (WetComponent), id KEY-CMP-n unless given (create#PlanItem), and with leadPartyId who
+            leads it (WorkComponents.js), for one who manages the project.</description>
         <in-parameters>
             <parameter name="rootWorkEffortId" required="true"/>
             <parameter name="workEffortId"/>
             <parameter name="workEffortName" required="true"/>
             <parameter name="description"/>
+            <parameter name="leadPartyId"><description>One who works on the project</description></parameter>
         </in-parameters>
         <out-parameters><parameter name="workEffortId"/></out-parameters>
         <actions>
@@ -1796,12 +1871,15 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="mantle.work.ProjectServices.create#PlanItem" out-map="context" in-map="{rootWorkEffortId:rootWorkEffortId,
                     workEffortTypeEnumId:'WetComponent', workEffortId:workEffortId, workEffortName:workEffortName, description:description,
                     statusId:'WeInProgress'}"/>
+            <if condition="leadPartyId &amp;&amp; !ec.message.hasError()"><script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkComponents.js')
+                .setLead(workEffortId, rootWorkEffortId, leadPartyId)</script></if>
         </actions>
     </service>
     <service verb="update" noun="Milestone">
-        <description>A plan item's (a milestone, release or component) name, description, dates and status; a parameter not given
-            is left as it is, and clearFields (a list or comma text of description, estimatedStartDate, estimatedCompletionDate)
-            empties those. A release keeps a version no other release of its project has; the due date is not before the start.
+        <description>A plan item's (a milestone, release or component) name, description, dates and status, and a component's lead
+            (leadPartyId, WorkComponents.js), which those who manage the project change; a parameter not given
+            is left as it is, and clearFields (a list or comma text of description, estimatedStartDate, estimatedCompletionDate,
+            leadPartyId) empties those. A release keeps a version no other release of its project has; the due date is not before the start.
             A status moves by the Default flow. A milestone whose gate requires approval (WstApprovalRequired Y) is not reached
             (Complete or Closed) while its approval does not hold (approve#MilestoneApproval reaches it). Called by a person (not
             through another Mantle service), by the team of the item's own project (WorkAccess.js requireChange).</description>
@@ -1812,6 +1890,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="estimatedStartDate" type="Timestamp" format="yyyy-MM-dd"/>
             <parameter name="estimatedCompletionDate" type="Timestamp" format="yyyy-MM-dd"/>
             <parameter name="statusId"/>
+            <parameter name="leadPartyId"/>
             <parameter name="clearFields" type="Object"/>
         </in-parameters>
         <actions>
@@ -1829,7 +1908,7 @@ along with this software (see the LICENSE.md file). If not, see
                 if (!name) { ec.message.addError(ec.l10n.localize(plan.workEffortTypeEnumId === 'WetRelease' ? 'A release needs its version' : 'A plan item needs a name')); return }
                 if (plan.workEffortTypeEnumId === 'WetRelease' && name !== plan.workEffortName && ec.entity.find('mantle.work.effort.WorkEffort')
                         .condition('rootWorkEffortId', plan.rootWorkEffortId).condition('workEffortTypeEnumId', 'WetRelease').condition('workEffortName', name)
-                        .condition('workEffortId', 'not-equals', workEffortId).count() > 0) {
+                        .condition('workEffortId', 'not-equals', workEffortId).disableAuthz().count() > 0) {
                     ec.message.addError(ec.resource.expand('The project has a release ${name} already', '', {name})); return
                 }
                 fields.workEffortName = name
@@ -1855,6 +1934,10 @@ along with this software (see the LICENSE.md file). If not, see
                 fields.statusId = statusId
                 if (['WeComplete', 'WeClosed'].includes(statusId) && plan.actualCompletionDate == null) fields.actualCompletionDate = ec.user.nowTimestamp
                 if (['WeInPlanning', 'WeApproved', 'WeInProgress'].includes(statusId) && plan.actualCompletionDate != null) fields.actualCompletionDate = null
+            }
+            if (leadPartyId || clear.includes('leadPartyId')) {
+                if (plan.workEffortTypeEnumId !== 'WetComponent') { ec.message.addError(ec.l10n.localize('Only a component has a lead')); return }
+                if (!ec.resource.script('component://mr-mantle/service/mantle/work/WorkComponents.js').setLead(workEffortId, plan.rootWorkEffortId, leadPartyId || null)) return
             }
             if (Object.keys(fields).length > 1) ec.service.sync().name('update#mantle.work.effort.WorkEffort').parameters(fields).call()
         ]]></script></actions>
@@ -2289,18 +2372,21 @@ along with this software (see the LICENSE.md file). If not, see
                 }
                 movedToWorkEffortId = moveUnfinishedTo
             }
+            // its items past the user's filters: a restricted one not done goes to the next release as the others
             const assocs = Array.from(ec.entity.find('mantle.work.effort.WorkEffortAssoc').condition('workEffortId', workEffortId)
-                    .condition('workEffortAssocTypeEnumId', 'WeatRelease').conditionDate('fromDate', 'thruDate', null).list())
+                    .condition('workEffortAssocTypeEnumId', 'WeatRelease').conditionDate('fromDate', 'thruDate', null).disableAuthz().list())
             const ids = Array.from(new Set(assocs.map((assoc) => assoc.toWorkEffortId)))
             const open = ids.length ? Array.from(ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', 'in', ids)
-                    .condition('statusId', 'not-in', ['WeComplete', 'WeClosed', 'WeCancelled']).list()) : []
+                    .condition('statusId', 'not-in', ['WeComplete', 'WeClosed', 'WeCancelled']).disableAuthz().list()) : []
             // one notice a user for all the items
             ec.resource.script('component://mr-mantle/service/mantle/work/WorkNotices.js').together(() => {
                 for (const item of open) {
                     ec.message.pushErrors()
                     try {
-                        ec.service.sync().name('mantle.work.TaskServices.set#TaskPlanItem').parameters({workEffortId: item.workEffortId, assocTypeEnumId: 'WeatRelease',
-                            planWorkEffortId: movedToWorkEffortId}).call()
+                        // worked out by the release, so no field rule of the item holds it (WorkFieldRules.js)
+                        ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js').settled(item.workEffortId, () =>
+                            ec.service.sync().name('mantle.work.TaskServices.set#TaskPlanItem').parameters({workEffortId: item.workEffortId, assocTypeEnumId: 'WeatRelease',
+                                planWorkEffortId: movedToWorkEffortId}).call())
                         if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
                         movedCount++
                     } catch (err) {
@@ -2499,7 +2585,7 @@ along with this software (see the LICENSE.md file). If not, see
             for (const row of sprints) { const match = /-SP-(\d+)$/.exec(String(row.workEffortId)); if (match) highest = Math.max(highest, Number(match[1])) }
             sprintNumber = highest + 1
             // an id free of other records: the next number past any taken
-            while (ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', rootWorkEffortId + '-SP-' + sprintNumber).count() > 0) sprintNumber++
+            while (ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', rootWorkEffortId + '-SP-' + sprintNumber).disableAuthz().count() > 0) sprintNumber++
             workEffortId = rootWorkEffortId + '-SP-' + sprintNumber
             workEffortName = ec.resource.expand('Sprint ${sprintNumber}', '', {sprintNumber})
             const toMillis = (value) => {
@@ -2632,7 +2718,7 @@ along with this software (see the LICENSE.md file). If not, see
             const settings = ec.service.sync().name('mantle.work.ProjectServices.get#ProjectSettings').parameters({workEffortId: sprint.rootWorkEffortId}).call()?.settings || {}
             if (settings.WstSeveralSprints !== 'Y') {
                 const active = Array.from(ec.entity.find('mantle.work.effort.WorkEffort').condition('rootWorkEffortId', sprint.rootWorkEffortId)
-                        .condition('workEffortTypeEnumId', 'WetSprint').condition('statusId', 'WeInProgress').condition('workEffortId', 'not-equals', workEffortId).list())
+                        .condition('workEffortTypeEnumId', 'WetSprint').condition('statusId', 'WeInProgress').condition('workEffortId', 'not-equals', workEffortId).disableAuthz().list())
                 if (active.length) {
                     ec.message.addError(ec.resource.expand('${names} is in progress: complete it first, or let the project run several sprints at once', '',
                         {names: active.map((row) => row.workEffortName || row.workEffortId).join(', ')}))
@@ -2654,7 +2740,8 @@ along with this software (see the LICENSE.md file). If not, see
             Closed) and cancelled stay in it; the rest are carried over, their membership ending at the completion: to
             carryToSprintId (a planned or active sprint of the project), else by carryTo: next (the default: the next planned
             sprint by its start, a new one when there is none), new (a new sprint, newSprintName or the default name) or
-            backlog (no sprint).</description>
+            backlog (no sprint). carriedIds: the items carried over that the user sees; otherCarriedCount: how many more
+            there are.</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="carryTo" default-value="next"/>
@@ -2666,19 +2753,23 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="notDoneCount" type="Integer"/>
             <parameter name="carriedToSprintId"/>
             <parameter name="carriedIds" type="List"/>
+            <parameter name="otherCarriedCount" type="Integer"/>
         </out-parameters>
         <actions>
             <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireChange(workEffortId)"><return/></if>
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
             <script><![CDATA[
-            doneCount = 0; notDoneCount = 0; carriedToSprintId = null; carriedIds = []
+            doneCount = 0; notDoneCount = 0; carriedToSprintId = null; carriedIds = []; otherCarriedCount = 0
             const sprint = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', workEffortId).one()
             if (sprint == null || sprint.workEffortTypeEnumId !== 'WetSprint') { ec.message.addError(ec.resource.expand('Sprint ${workEffortId} not found', '', {workEffortId})); return }
             if (sprint.statusId !== 'WeInProgress') { ec.message.addError(ec.resource.expand('${name} is not in progress, so it cannot complete', '', {name: sprint.workEffortName || workEffortId})); return }
+            // the sprint's items past the user's filters: requireChange above has answered for the sprint, and a restricted item is
+            // counted and carried over as the others
+            const workRows = ec.resource.script('component://mr-mantle/service/mantle/work/WorkRows.js')
             const memberships = Array.from(ec.entity.find('mantle.work.effort.WorkEffortAssoc').condition('workEffortId', workEffortId)
-                    .condition('workEffortAssocTypeEnumId', 'WeatSprint').conditionDate('fromDate', 'thruDate', null).list())
-            const items = memberships.length ? Array.from(ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', 'in', memberships.map((assoc) => assoc.toWorkEffortId)).list()) : []
+                    .condition('workEffortAssocTypeEnumId', 'WeatSprint').conditionDate('fromDate', 'thruDate', null).disableAuthz().list())
+            const items = memberships.length ? Array.from(ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', 'in', memberships.map((assoc) => assoc.toWorkEffortId)).disableAuthz().list()) : []
             const open = items.filter((item) => !['WeComplete', 'WeClosed', 'WeCancelled'].includes(item.statusId))
             doneCount = items.filter((item) => ['WeComplete', 'WeClosed'].includes(item.statusId)).length
             notDoneCount = open.length
@@ -2714,10 +2805,10 @@ along with this software (see the LICENSE.md file). If not, see
                     try {
                         const assoc = memberships.find((row) => row.toWorkEffortId === item.workEffortId)
                         assoc.set('thruDate', now)
-                        assoc.update()
+                        workRows.save(assoc)
                         if (carriedToSprintId) {
                             ec.service.sync().name('create#mantle.work.effort.WorkEffortAssoc').parameters({workEffortId: carriedToSprintId, toWorkEffortId: item.workEffortId,
-                                workEffortAssocTypeEnumId: 'WeatSprint', fromDate: now}).call()
+                                workEffortAssocTypeEnumId: 'WeatSprint', fromDate: now}).disableAuthz().call()
                         }
                         carriedIds.push(item.workEffortId)
                     } catch (err) {
@@ -2725,6 +2816,9 @@ along with this software (see the LICENSE.md file). If not, see
                     }
                 }
             })
+            const seen = ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').seenWork(carriedIds)
+            otherCarriedCount = carriedIds.filter((id) => !seen.has(id)).length
+            carriedIds = carriedIds.filter((id) => seen.has(id))
         ]]></script></actions>
     </service>
 
@@ -2942,141 +3036,50 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="get" noun="ProjectActivity">
         <description>
-            What moved in a project (design-projects.md §15 Project activity), newest first and paged: the status changes of the
-            project and its work items from the entity audit log, the comments, messages and status updates on them
-            (WorkEffortCommEvent), and the commits linked to its items (WorkEffortGitCommit). A Restricted or Confidential item
-            is left out unless the user is one of its parties or manages the project (get#VisibleProjectInfo), and so is a
-            message that is also filed on a People case or a support case and that the user does not read there (PeopleCases.js,
-            CaseNotes.js hiddenEventIds). Each source stands alone: one that fails is logged, named in failedSources and left
-            out. The caller checks that the user may see the project. An entry is {kind (status, comment, update or commit),
-            date, workEffortId and workEffortName (the item, or the project), title (what changed, in words), text (a
-            comment's start, a commit's summary), authorName, userId, communicationEventId or commitId}.
+            What moved in a project the user sees, newest first (ProjectActivity.js): the changes of the project and its items
+            from the audit log, one entry for each item a save changed (WorkHistory.js); the comments, messages and status
+            updates on them; the commits linked to them; and the time on them that the user may see (find#TimeEntries). What is on
+            an item the user may not see is left out, and so are a message that is also filed on a People case or a support case and
+            that the user does not read there (PeopleCases.js, CaseNotes.js hiddenEventIds), and the project's own hours, the sums of
+            its items'; a client contact has the status changes of what is shared with it and the updates posted for it. Each source stands alone: one that fails is logged, named in failedSources and left out.
+
+            A page is pageSize entries and the others of its last one's time; nextBefore, given as before, has the page after it.
         </description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
-            <parameter name="kinds"><description>A comma list of status, comment, update, commit; empty is all</description></parameter>
-            <parameter name="pageIndex" type="Integer" default="0"/>
-            <parameter name="pageSize" type="Integer" default="20"/>
+            <parameter name="kinds"><description>A comma list of change, comment, update, commit and time; empty is all</description></parameter>
+            <parameter name="partyId"><description>Only what this person did</description></parameter>
+            <parameter name="before" type="Timestamp"><description>Only what is before this time</description></parameter>
+            <parameter name="pageSize" type="Integer" default="50"><description>200 at most</description></parameter>
         </in-parameters>
         <out-parameters>
-            <parameter name="activityList" type="List"/>
+            <parameter name="activityList" type="List"><parameter name="entry" type="Map">
+                <parameter name="kind"/>
+                <parameter name="date" type="Long"><description>In milliseconds; of time, when it was worked</description></parameter>
+                <parameter name="workEffortId"><description>The item, or the project</description></parameter>
+                <parameter name="workEffortName"/>
+                <parameter name="workEffortTypeEnumId"/>
+                <parameter name="title"><description>What was done, in words</description></parameter>
+                <parameter name="text"><description>The several changes of a save, the start of a comment, a commit's summary</description></parameter>
+                <parameter name="changeList" type="List"><description>Of a change, each with its label and text (get#RecordTimeline)</description></parameter>
+                <parameter name="authorName"/>
+                <parameter name="userId"/>
+                <parameter name="communicationEventId"/>
+                <parameter name="commitId"/>
+                <parameter name="repositoryId"/>
+                <parameter name="timeEntryId"/>
+                <parameter name="key"><description>Of this entry alone</description></parameter>
+            </parameter></parameter>
             <parameter name="hasMore" type="Boolean"/>
+            <parameter name="nextBefore" type="Timestamp"/>
             <parameter name="failedSources" type="List"/>
         </out-parameters>
-        <actions><script><![CDATA[
-            activityList = []; hasMore = false; failedSources = []
-            const size = Math.max(1, Math.min(Number(pageSize) || 20, 100))
-            const page = Math.max(0, Number(pageIndex) || 0)
-            const wanted = (page + 1) * size + 1
-            let want = kinds ? String(kinds).split(',').map((kind) => kind.trim()).filter((kind) => kind) : ['status', 'comment', 'update', 'commit']
-            const project = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', workEffortId).one()
-            if (project == null) return
-            const vis = ec.service.sync().name('mantle.work.ProjectServices.get#VisibleProjectInfo').call() || {}
-            // a client (impl-projects.md P10): of a project it sees, the status changes of its shared items and the status updates
-            // posted for it; never notes, messages or commits
-            const clientShared = vis.isClient ? new Set(Array.from(vis.itemVisibilityIds || [])) : null
-            if (clientShared) {
-                if (!Array.from(vis.visibleProjectIds || []).includes(workEffortId)) return
-                want = want.filter((kind) => kind === 'status' || kind === 'update')
-            }
-            const manages = !!vis.allProjects || Array.from(vis.managedProjectIds || []).includes(workEffortId)
-            const restrictedOk = new Set(Array.from(vis.restrictedItemIds || []))
-            const hiddenItems = new Set(Array.from(vis.hiddenItemIds || []))
-            // the project and its items, by id (an item it may not see is left out)
-            const items = new Map([[workEffortId, project.workEffortName || workEffortId]])
-            for (const row of ec.entity.find('mantle.work.effort.WorkEffort').condition('rootWorkEffortId', workEffortId).selectField('workEffortId')
-                    .selectField('workEffortName').selectField('visibilityEnumId').selectField('workEffortTypeEnumId').limit(5000).list()) {
-                if (clientShared && row.workEffortTypeEnumId === 'WetTask' && !clientShared.has(row.visibilityEnumId)) continue
-                if (clientShared && !['WetTask', 'WetMilestone', 'WetRelease'].includes(row.workEffortTypeEnumId)) continue
-                if (!manages && ['WevRestricted', 'WevConfidential'].includes(row.visibilityEnumId) && !restrictedOk.has(row.workEffortId)) continue
-                if (hiddenItems.has(row.workEffortId)) continue
-                items.set(row.workEffortId, row.workEffortName || row.workEffortId)
-            }
-            const ids = Array.from(items.keys())
-            const userNames = new Map()
-            const userName = (userId) => {
-                if (!userId) return ''
-                if (!userNames.has(userId)) {
-                    const account = ec.entity.find('moqui.security.UserAccount').condition('userId', userId).disableAuthz().one()
-                    userNames.set(userId, account ? (account.userFullName || account.username || userId) : userId)
-                }
-                return userNames.get(userId)
-            }
-            const partyNames = new Map()
-            const partyName = (partyId) => {
-                if (!partyId) return ''
-                if (!partyNames.has(partyId)) {
-                    const party = ec.entity.find('mantle.party.PartyDetail').condition('partyId', partyId).disableAuthz().one()
-                    partyNames.set(partyId, party ? (party.organizationName || [party.firstName, party.lastName].filter((part) => part).join(' ') || partyId) : partyId)
-                }
-                return partyNames.get(partyId)
-            }
-            const millis = (value) => value == null ? 0 : Number(String(value))
-            const entries = []
-            const source = (name, run) => {
-                try { run() } catch (err) {
-                    failedSources.push(name)
-                    ec.logger.error(`Activity of project ${workEffortId}: the ${name} source failed and is left out: ${err && err.message ? err.message : err}`)
-                }
-            }
-            const chunks = (list, n) => { const out = []; for (let i = 0; i < list.length; i += n) out.push(list.slice(i, i + n)); return out }
-
-            if (want.includes('status')) source('status', () => {
-                const statusText = (id) => id ? (ec.entity.find('moqui.basic.StatusItem').condition('statusId', id).useCache(true).one()?.description || id) : ''
-                for (const part of chunks(ids, 1000)) for (const row of ec.entity.find('moqui.entity.EntityAuditLog').condition('changedEntityName', 'mantle.work.effort.WorkEffort')
-                        .condition('changedFieldName', 'statusId').condition('pkPrimaryValue', 'in', part).orderBy('-changedDate').limit(wanted).disableAuthz().list()) {
-                    if (!row.oldValueText) continue
-                    entries.push({kind: 'status', date: millis(row.changedDate), workEffortId: row.pkPrimaryValue, workEffortName: items.get(row.pkPrimaryValue),
-                        title: ec.resource.expand('${from} to ${to}', '', {from: statusText(row.oldValueText), to: statusText(row.newValueText)}),
-                        text: '', userId: row.changedByUserId || null, authorName: userName(row.changedByUserId), key: 'audit-' + row.auditHistorySeqId})
-                }
-            })
-            // a client's status updates: those posted for the client (WorkEffortUpdate external audience)
-            const clientUpdateIds = new Set()
-            if (clientShared) for (const row of ec.entity.find('mantle.work.effort.WorkEffortUpdate').condition('workEffortId', workEffortId)
-                    .condition('audienceEnumId', 'in', ['RecExternal', 'RecPublic']).disableAuthz().list()) clientUpdateIds.add(row.communicationEventId)
-            if (want.includes('comment') || want.includes('update')) source('comment', () => {
-                const byEvent = new Map()
-                for (const part of chunks(ids, 1000)) for (const row of ec.entity.find('mantle.work.effort.WorkEffortCommEvent').condition('workEffortId', 'in', part)
-                        .selectField('workEffortId').selectField('communicationEventId').list()) byEvent.set(row.communicationEventId, row.workEffortId)
-                // a message also filed on a People case or a support case is left out for who may not read it there, before the limit
-                const peopleCases = ec.resource.script('component://mr-mantle/service/mantle/request/PeopleCases.js')
-                const caseNotes = ec.resource.script('component://mr-mantle/service/mantle/request/CaseNotes.js')
-                const eventIds = chunks(Array.from(byEvent.keys()), 1000).flatMap((part) => {
-                    const hidden = new Set([...peopleCases.hiddenEventIds(part), ...caseNotes.hiddenEventIds(part)])
-                    return part.filter((id) => !hidden.has(id))
-                })
-                for (const part of chunks(eventIds, 1000)) for (const event of ec.entity.find('mantle.party.communication.CommunicationEvent').condition('communicationEventId', 'in', part)
-                        .condition(ec.entity.conditionFactory.makeCondition('statusId', 'not-equals', 'CeCancelled', true)).orderBy('-entryDate').limit(wanted).list()) {
-                    const isUpdate = event.communicationEventTypeId === 'StatusUpdate'
-                    if (!want.includes(isUpdate ? 'update' : 'comment')) continue
-                    if (clientShared && (!isUpdate || !['RecExternal', 'RecPublic'].includes(event.audienceEnumId) ||
-                            !clientUpdateIds.has(event.communicationEventId) || !ec.resource.script('component://mr-mantle/service/mantle/request/CaseAudience.js')
-                                .allows(event, ec.user.userAccount?.partyId))) continue
-                    const plain = StringUtilities.stripTags(String(event.body || ''), ' ').replace(/\s+/g, ' ').trim()
-                    const itemId = byEvent.get(event.communicationEventId)
-                    entries.push({kind: isUpdate ? 'update' : 'comment', date: millis(event.entryDate), workEffortId: itemId, workEffortName: items.get(itemId),
-                        title: isUpdate ? (event.subject || ec.l10n.localize('Status update')) : (event.communicationEventTypeId === 'Comment' ? ec.l10n.localize('Note') : ec.l10n.localize('Message')),
-                        text: plain.length > 160 ? plain.substring(0, 157) + '...' : plain, userId: null, authorName: partyName(event.fromPartyId),
-                        communicationEventId: event.communicationEventId, key: 'comm-' + event.communicationEventId})
-                }
-            })
-            if (want.includes('commit')) source('commit', () => {
-                const seen = new Set()
-                for (const part of chunks(ids, 1000)) for (const row of ec.entity.find('mantle.work.effort.WorkEffortGitCommit').condition('workEffortId', 'in', part)
-                        .orderBy('-commitDate').limit(wanted).list()) {
-                    const key = row.repositoryId + '/' + row.commitId + '/' + row.workEffortId
-                    if (seen.has(key)) continue
-                    seen.add(key)
-                    entries.push({kind: 'commit', date: millis(row.commitDate || row.linkedDate), workEffortId: row.workEffortId, workEffortName: items.get(row.workEffortId),
-                        title: ec.resource.expand('Commit ${commit} in ${repositoryId}', '', {commit: String(row.commitId).substring(0, 8), repositoryId: row.repositoryId}),
-                        text: row.summary || '', userId: null, authorName: row.authorName || '', commitId: row.commitId, repositoryId: row.repositoryId, key: 'commit-' + key})
-                }
-            })
-            entries.sort((a, b) => b.date - a.date || String(a.key).localeCompare(String(b.key)))
-            hasMore = entries.length > (page + 1) * size
-            activityList = entries.slice(page * size, (page + 1) * size)
-        ]]></script></actions>
+        <actions>
+            <service-call name="mantle.work.ProjectServices.get#ProjectAccess" in-map="{workEffortId, need:'view'}" out-map="access"/>
+            <if condition="ec.message.hasError()"><return/></if>
+            <script>Object.assign(context, ec.resource.script('component://mr-mantle/service/mantle/work/ProjectActivity.js').activity({projectId: workEffortId,
+                kinds, partyId, before, limit: Math.max(1, Math.min(Number(pageSize) || 50, 200))}))</script>
+        </actions>
     </service>
 
     <service verb="get" noun="ProjectHomeCounts">
@@ -3307,7 +3310,7 @@ along with this software (see the LICENSE.md file). If not, see
                 const entries = Array.from(ec.entity.find('mantle.work.time.TimeEntryAndWorkEffort').condition(cf.makeCondition(conds, 'and'))
                         .selectField('timeEntryId').selectField('partyId').selectField('workEffortId').selectField('workEffortName').selectField('workEffortTypeEnumId')
                         .selectField('rootWorkEffortId').selectField('fromDate').selectField('thruDate').selectField('hours').selectField('clientHourRate')
-                        .selectField('rateAmountId').selectField('timesheetId').selectField('comments')
+                        .selectField('rateAmountId').selectField('timesheetId').selectField('comments').selectField('vendorPartyId')
                         .orderBy('fromDate').orderBy('timeEntryId').limit(50000).list())
                 // the projects of the entries
                 const byProject = {}
@@ -3354,7 +3357,7 @@ along with this software (see the LICENSE.md file). If not, see
                 const rates = {}
                 const rateOf = (id) => {
                     if (!id) return null
-                    if (!(id in rates)) rates[id] = ec.entity.find('mantle.humanres.rate.RateAmount').condition('rateAmountId', id).useCache(true).one()
+                    if (!(id in rates)) rates[id] = ec.entity.find('mantle.humanres.rate.RateAmount').condition('rateAmountId', id).useCache(true).disableAuthz().one()
                     return rates[id]
                 }
                 const orgCurrency = {}
@@ -3391,7 +3394,8 @@ along with this software (see the LICENSE.md file). If not, see
                         if (rateAmount?.rateCurrencyUomId && !row.currencyUomId) row.currencyUomId = rateAmount.rateCurrencyUomId
                         const amount = rate == null ? null : hours.multiply(rate).setScale(2, 'HALF_UP')
                         const status = entry.timesheetId ? (sheetStatus[entry.timesheetId] || 'TmshInProcess') : 'TmshInProcess'
-                        const ready = status === 'TmshApproved'
+                        // time that names another vendor is not the project's to invoice (create#TimeEntryInvoiceItems)
+                        const ready = status === 'TmshApproved' && (!entry.vendorPartyId || !parties.vendor || entry.vendorPartyId === parties.vendor)
                         row.entryCount++
                         row.hours = row.hours.add(hours)
                         if (amount != null) row.amount = row.amount.add(amount); else row.missingRateCount++
@@ -3399,7 +3403,7 @@ along with this software (see the LICENSE.md file). If not, see
                             row.readyCount++
                             row.readyHours = row.readyHours.add(hours)
                             if (amount != null) row.readyAmount = row.readyAmount.add(amount); else row.readyMissingRateCount++
-                        } else if (status === 'TmshCompleted') row.waitingHours = row.waitingHours.add(hours)
+                        } else if (status === 'TmshCompleted' || status === 'TmshApproved') row.waitingHours = row.waitingHours.add(hours)
                         else row.openHours = row.openHours.add(hours)
                         const from = entry.fromDate == null ? null : Number(String(entry.fromDate))
                         if (from != null && (row.firstDate == null || from < row.firstDate)) row.firstDate = from

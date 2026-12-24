@@ -40,9 +40,9 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="Measurement" related="moqui.basic.Enumeration">
             <!-- The title won't match the enumTypeId for this field -->
             <key-map field-name="measurementEnumId"/></relationship>
-        <relationship type="one" related="mantle.work.effort.WorkEffort"/>
-        <relationship type="one" related="mantle.product.asset.Asset"/>
-        <relationship type="one" related="mantle.facility.Facility"/>
+        <relationship type="one" related="mantle.work.effort.WorkEffort" filter-through="any"/>
+        <relationship type="one" related="mantle.product.asset.Asset" filter-through="any"/>
+        <relationship type="one" related="mantle.facility.Facility" filter-through="any"/>
         <relationship type="one" related="mantle.product.Product"/>
         <relationship type="one" title="MeasurementReason" related="moqui.basic.Enumeration">
             <key-map field-name="reasonEnumId"/></relationship>

@@ -7,7 +7,8 @@ const BOOK = "mantle.account.invoice.InvoiceOrganization"
 const ACCESS = "InvoiceOrganizationWrite"
 const SHARED = ["InvoiceInProcess", "InvoiceIncoming", "InvoiceFinalized", "InvoiceSent", "InvoiceAcked", "InvoiceCancelled"]
 // issued and not yet paid (InvoiceBalances openStatuses)
-const ISSUED = ec.resource.script("component://mr-mantle/service/mantle/ledger/InvoiceBalances.js").openStatuses
+const balances = ec.resource.script("component://mr-mantle/service/mantle/ledger/InvoiceBalances.js")
+const ISSUED = balances.openStatuses
 const PRIVATE = {
     receivable: ["InvoicePmtRecvd", "InvoiceWriteOff"],
     payable: ["InvoiceReceived", "InvoiceApproved", "InvoicePmtSent", "InvoiceBilledThrough"]
@@ -15,8 +16,11 @@ const PRIVATE = {
 const FIELDS = ["statusId", "paidDate", "acctgTransResultEnumId"]
 // a book's approval is on the one approval model (AakInvoice, AakPayable): who approved it and who drafted it are read there
 const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceApprovals.js")
+// the user the system works for, when it drafts an invoice of another company of ours
+const otherCompany = () => ec.resource.script("component://mr-mantle/service/mantle/party/OtherCompany.js")
 const keyOf = p => ({invoiceId: p.invoiceId, organizationPartyId: p.organizationPartyId, direction: p.direction})
 const internal = partyId => partyId && !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
+const isCredit = (header, book) => balances.isCredit({...map(header), ...keyOf(book)})
 const unavailable = () => denied("ORGANIZATION_DENIED", "Choose an available organization of the invoice")
 const invalid = () => denied("STATE_TRANSITION_INVALID", "This status does not belong to this side of the invoice")
 function forInvoice(invoiceId) {
@@ -139,7 +143,8 @@ function books(row) {
     if (!internal(overrideOrgPartyId) || wanted.length !== 1) return []
     return [{...wanted[0], organizationPartyId: overrideOrgPartyId}]
 }
-// A book of the invoice; the user who drafts it is the invoice's creator contributor (ApprovalContributor).
+// A book of the invoice; the user who drafts it, or whose work the system drafts it for, is the invoice's creator contributor
+// (ApprovalContributor).
 function insert(key, statusId, draftedByUserId) {
     const row = ec.entity.makeValue(BOOK).setAll({...key, statusId})
     authorized(key, () => row.create())
@@ -177,7 +182,7 @@ function syncBooks(row, original) {
                 insert(
                     key,
                     row.statusId,
-                    ["InvoiceInProcess", "InvoiceIncoming"].includes(row.statusId) ? ec.user.userId : null
+                    ["InvoiceInProcess", "InvoiceIncoming"].includes(row.statusId) ? ec.user.userId || otherCompany().worker() : null
                 )
         }
         if (!original) return
@@ -221,7 +226,7 @@ function mutate(p, importing) {
             (book.direction === "receivable" && book.statusId === "InvoicePmtRecvd" && statusId === header.statusId) ||
             (book.direction === "payable" &&
                 book.statusId === "InvoicePmtSent" &&
-                header.invoiceTypeEnumId === "InvoiceCreditMemo" &&
+                isCredit(header, book) &&
                 statusId === header.statusId)
         ))
             invalid()
@@ -243,7 +248,7 @@ function mutate(p, importing) {
         !importing &&
         statusId === "InvoicePmtSent" &&
         ISSUED.includes(book.statusId) &&
-        header.invoiceTypeEnumId !== "InvoiceCreditMemo"
+        !isCredit(header, book)
     )
         invalid()
     const values = pick(p, FIELDS)
@@ -315,7 +320,7 @@ function unpay(invoiceId, statusId) {
         if (row.statusId === "InvoicePmtRecvd") restore({...keyOf(row), statusId: header.statusId, paidDate: null})
         if (row.statusId === "InvoicePmtSent") {
             // A supplier credit may settle as issued. Reopening a payment must not manufacture an approval.
-            const credit = header.invoiceTypeEnumId === "InvoiceCreditMemo"
+            const credit = isCredit(header, row)
             const previous =
                 credit &&
                 find("moqui.entity.EntityAuditLog", {
