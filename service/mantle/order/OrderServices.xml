@@ -159,15 +159,21 @@ General Order Placement and eCommerce Usage
     </service>
 
     <service verb="update" noun="OrderHeader">
+        <description>The order's own fields. Who entered it (enteredByPartyId) stays as create#Order set it, since its approval does
+            not take them as its approver; its status, revision and totals have services of their own.</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>
             <auto-parameters entity-name="mantle.order.OrderHeader" include="nonpk"><exclude field-name="statusId"/>
+                <exclude field-name="enteredByPartyId"/>
                 <exclude field-name="orderRevision"/><exclude field-name="remainingSubTotal"/>
                 <exclude field-name="grandTotal"/><exclude field-name="holdReturnStatusId"/></auto-parameters>
         </in-parameters>
         <actions>
             <!-- a person's call: the order's organization and the edit permission of its direction (OrderNotes.js) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonEdit(orderId)</script>
+            <!-- a sales quote not yet placed is its own verbs' (SalesQuoteGuard.js) -->
+            <set field="quoteRefusal" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesQuoteGuard.js').refusalOf(orderId)"/>
+            <if condition="quoteRefusal"><return error="true" message="${quoteRefusal}"/></if>
             <!-- a person's change of an approved order waits for its revision, and of the terms of one with an approved part (ApprovedOrders.js) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/ApprovedOrders.js').requireHeaderChange(orderId, context)</script>
             <entity-find-one entity-name="mantle.order.OrderHeader" value-field="orderHeader"/>
