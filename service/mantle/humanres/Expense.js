@@ -31,7 +31,8 @@ const people = ec.resource.script("component://mr-mantle/service/mantle/humanres
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 // A claim's link to its project is written past the user's filters (uncheckedCall): checkProject answers for the project, which
 // may be another organization's.
-const {find, one, oneWith, rows, denied, call, uncheckedCall, dateText} = lib
+const {find, one, oneWith, rows, denied, uncheckedCall, dateText} = lib
+const {call} = ec.resource.script("component://mr-mantle/service/mantle/humanres/PeopleRecords.js")
 const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Approvals.js")
 const invoiceLib = () => ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js")
 const obligations = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/PayrollObligations.js")

@@ -202,7 +202,7 @@ function timesheet(row, original) {
 // with.
 function others(organizationIds) {
     const own = new Set(Array.from(organizationIds || []))
-    const roles = find("mantle.party.PartyRole", {roleTypeId: "OrgInternal"}).selectField("partyId").list()
+    const roles = find("mantle.party.PartyRole", {roleTypeId: "OrgInternal"}).useCache(true).list()
     return Array.from(roles, role => role.partyId).filter(partyId => !own.has(partyId)).sort()
 }
 

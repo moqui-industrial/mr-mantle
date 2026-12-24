@@ -23,7 +23,8 @@
 // lookup#ById, the record notices, a note's edit, delete, reply and link) and leave a case out of every other app's lists and
 // screens.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {find, one, rows, denied, call, uncheckedCall, dateText, calendarDateText, ms} = lib
+const {find, one, rows, denied, uncheckedCall, dateText, calendarDateText, ms} = lib
+const {call} = ec.resource.script("component://mr-mantle/service/mantle/humanres/PeopleRecords.js")
 
 const CASE_TYPE = "RqtHrCase"
 const REQUEST = "mantle.request.Request"

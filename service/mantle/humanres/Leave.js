@@ -42,7 +42,8 @@ const people = ec.resource.script("component://mr-mantle/service/mantle/humanres
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 // The rows of the work a page here keeps are written past the user's filters (uncheckedCall): it is of no organization, so none
 // of the organization's people find it, and the request's own check answers for it first.
-const {find, one, oneWith, rows, denied, call, uncheckedCall, dateText} = lib
+const {find, one, oneWith, rows, denied, uncheckedCall, dateText} = lib
+const {call} = ec.resource.script("component://mr-mantle/service/mantle/humanres/PeopleRecords.js")
 
 const POLICY = "mantle.humanres.leave.LeavePolicy"
 const RULE = "mantle.humanres.leave.LeaveAccrualRule"

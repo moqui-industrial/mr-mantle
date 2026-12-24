@@ -26,7 +26,8 @@ const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/Enti
 // The rows of the work a page here keeps are written past the user's filters (uncheckedCall): it is of no organization, so none
 // of the organization's people find it, and each service answers for the employer or the change first (hrScope, templateIn,
 // appliedChange).
-const {find, one, rows, denied, call, uncheckedCall, dateText} = lib
+const {find, one, rows, denied, uncheckedCall, dateText} = lib
+const {call} = ec.resource.script("component://mr-mantle/service/mantle/humanres/PeopleRecords.js")
 
 const WORK = "mantle.work.effort.WorkEffort"
 const TEMPLATE = "mantle.humanres.checklist.ChecklistTemplate"

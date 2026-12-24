@@ -35,7 +35,8 @@ const bookings = () => ec.resource.script("component://mr-mantle/service/mantle/
 const rooms = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/EventRooms.js")
 // The rows of the work a page here keeps are written past the user's filters (uncheckedCall): it is of no organization, so none
 // of the organization's people find it, and each service answers for the opening or its panel first.
-const {find, one, oneWith, rows, denied, call, uncheckedCall, dateText, ms} = lib
+const {find, one, oneWith, rows, denied, uncheckedCall, dateText, ms} = lib
+const {call} = ec.resource.script("component://mr-mantle/service/mantle/humanres/PeopleRecords.js")
 
 const OPENING = "mantle.humanres.recruitment.JobOpening",
     OPENING_POSITION = "mantle.humanres.recruitment.JobOpeningPosition",

@@ -30,7 +30,8 @@
 // hemp: mr-mantle:process/RecordPunches
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {find, one, oneWith, rows, denied, call, dateText} = lib
+const {find, one, oneWith, rows, denied, dateText} = lib
+const {call} = ec.resource.script("component://mr-mantle/service/mantle/humanres/PeopleRecords.js")
 
 const PUNCH = "mantle.humanres.attendance.AttendancePunch"
 const DAY = "mantle.humanres.attendance.AttendanceDay"

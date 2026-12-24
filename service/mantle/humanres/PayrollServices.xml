@@ -139,7 +139,7 @@ along with this software (see the LICENSE.md file). If not, see
                 </iterate>
 
                 <iterate list="amountByAdjustmentId" entry="totalAmount" key="payrollAdjustmentId">
-                    <entity-find-one entity-name="mantle.humanres.employment.PayrollAdjustment" value-field="payrollAdjustment"/>
+                    <entity-find-one entity-name="mantle.humanres.employment.PayrollAdjustment" disable-authz="true" value-field="payrollAdjustment"/>
                     <!-- create one InvoiceItem record for each adjustment -->
                     <service-call name="create#mantle.account.invoice.InvoiceItem"
                             in-map="{invoiceId:taxInvoiceId, itemTypeEnumId:payrollAdjustment.itemTypeEnumId,
@@ -451,7 +451,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.resource.script('component://mr-mantle/service/mantle/humanres/PayPeriodAccess.js').requireEmployer({timePeriodId, partyRelationshipId, edit: true})</script>
             <!-- Serialize even the first payment for this employment. A pay date may span multiple periods. -->
             <entity-find-one entity-name="mantle.party.PartyRelationship" value-field="payRelationship" for-update="true"/>
-            <entity-find entity-name="mantle.humanres.employment.EmploymentPayHistory" list="existingPayHistoryList">
+            <entity-find entity-name="mantle.humanres.employment.EmploymentPayHistory" disable-authz="true" list="existingPayHistoryList">
                 <econdition field-name="partyRelationshipId"/><econdition field-name="timePeriodId"/></entity-find>
             <if condition="(existingPayHistoryList?.length > 0)"><return message="Employment pay already processed for employment ${partyRelationshipId}, time period ${timePeriodId}"/></if>
 
@@ -475,28 +475,28 @@ along with this software (see the LICENSE.md file). If not, see
                 <!-- If the rates are defined by a rate amount ID, but the rate is not set, set it on the time entry. -->
                 <set field="updated" from="false" type="Boolean"/>
                 <if condition="timeEntry.clientHourRate == null &amp;&amp; timeEntry.rateAmountId != null">
-                    <entity-find-one entity-name="mantle.humanres.rate.RateAmount" value-field="clientHourRateMap" cache="true">
+                    <entity-find-one entity-name="mantle.humanres.rate.RateAmount" value-field="clientHourRateMap" cache="true" disable-authz="true">
                         <field-map field-name="rateAmountId" from="timeEntry.rateAmountId"/>
                     </entity-find-one>
                     <set field="timeEntry.clientHourRate" from="clientHourRateMap?.rateAmount"/>
                     <set field="updated" from="true" type="Boolean"/>
                 </if>
                 <if condition="timeEntry.clientPieceRate == null &amp;&amp; timeEntry.pieceRateAmountId != null">
-                    <entity-find-one entity-name="mantle.humanres.rate.RateAmount" value-field="clientPieceRateMap" cache="true">
+                    <entity-find-one entity-name="mantle.humanres.rate.RateAmount" value-field="clientPieceRateMap" cache="true" disable-authz="true">
                         <field-map field-name="rateAmountId" from="timeEntry.pieceRateAmountId"/>
                     </entity-find-one>
                     <set field="timeEntry.clientPieceRate" from="clientPieceRateMap?.rateAmount"/>
                     <set field="updated" from="true" type="Boolean"/>
                 </if>
                 <if condition="timeEntry.vendorHourRate == null &amp;&amp; timeEntry.vendorRateAmountId != null">
-                    <entity-find-one entity-name="mantle.humanres.rate.RateAmount" value-field="vendorHourRateMap" cache="true">
+                    <entity-find-one entity-name="mantle.humanres.rate.RateAmount" value-field="vendorHourRateMap" cache="true" disable-authz="true">
                         <field-map field-name="rateAmountId" from="timeEntry.vendorRateAmountId"/>
                     </entity-find-one>
                     <set field="timeEntry.vendorHourRate" from="vendorHourRateMap?.rateAmount"/>
                     <set field="updated" from="true" type="Boolean"/>
                 </if>
                 <if condition="timeEntry.vendorPieceRate == null &amp;&amp; timeEntry.vendorPieceRateAmountId != null">
-                    <entity-find-one entity-name="mantle.humanres.rate.RateAmount" value-field="vendorPieceRateMap" cache="true">
+                    <entity-find-one entity-name="mantle.humanres.rate.RateAmount" value-field="vendorPieceRateMap" cache="true" disable-authz="true">
                         <field-map field-name="rateAmountId" from="timeEntry.vendorPieceRateAmountId"/>
                     </entity-find-one>
                     <set field="timeEntry.vendorPieceRate" from="vendorPieceRateMap?.rateAmount"/>
@@ -598,20 +598,25 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="thruTimestamp" type="Timestamp"/>
         </out-parameters>
         <actions>
+            <!-- the employment is one the user finds, in a person's call the stored one and not one given; what its pay is calculated
+                from is read past the user's filters, so that nothing is left out of it -->
+            <if condition="employment &amp;&amp; ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
+                <set field="partyRelationshipId" from="employment.partyRelationshipId"/><set field="employment" from="null"/></if>
             <!-- the employer's payroll reader, for a person's call -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/humanres/PayPeriodAccess.js').requireEmployer({timePeriodId, partyRelationshipId, employment})</script>
             <if condition="!employment"><then>
                 <if condition="partyRelationshipId"><then>
                     <entity-find-one entity-name="mantle.humanres.employment.EmploymentAndRelationship" value-field="employment"/>
+                    <if condition="employment == null"><return error="true" message="Employment ${partyRelationshipId} is not available"/></if>
                 </then><else>
                     <return error="true" message="partyRelationshipId or employment is required."/>
                 </else></if>
             </then><else>
                 <set field="partyRelationshipId" from="employment.partyRelationshipId"/>
             </else></if>
-            <entity-find-one entity-name="mantle.humanres.employment.Employee" value-field="employee">
+            <entity-find-one entity-name="mantle.humanres.employment.Employee" disable-authz="true" value-field="employee">
                 <field-map field-name="partyId" from="employment.fromPartyId"/></entity-find-one>
-            <entity-find-one entity-name="mantle.humanres.position.EmplPosition" value-field="emplPosition">
+            <entity-find-one entity-name="mantle.humanres.position.EmplPosition" disable-authz="true" value-field="emplPosition">
                 <field-map field-name="emplPositionId" from="employment.emplPositionId"/></entity-find-one>
             <entity-find-one entity-name="mantle.party.time.TimePeriod" value-field="timePeriod"/>
 
@@ -635,7 +640,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <if condition="salaryFlag == 'Y'"><then>
                 <!-- NOTE: if salary changes mid-period, pro-rate the rate by applicable time? currently uses salary on period thruDate -->
-                <entity-find entity-name="mantle.humanres.employment.EmploymentSalary" list="employmentSalaryList">
+                <entity-find entity-name="mantle.humanres.employment.EmploymentSalary" disable-authz="true" list="employmentSalaryList">
                     <econdition field-name="fromDate" operator="less-equals" from="thruTimestamp"/>
                     <econdition field-name="thruDate" operator="greater" from="fromTimestamp" or-null="true"/>
                     <econdition field-name="thruDate" operator="greater" to-field-name="fromDate" or-null="true"/>
@@ -744,6 +749,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="medicalTaxableYtdIncome" type="BigDecimal"/>
         </out-parameters>
         <actions>
+            <!-- in a person's call the stored employment, not one given -->
+            <if condition="employment &amp;&amp; ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
+                <set field="partyRelationshipId" from="employment.partyRelationshipId"/><set field="employment" from="null"/></if>
             <!-- the employer's payroll reader, for a person's call -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/humanres/PayPeriodAccess.js').requireEmployer({timePeriodId, partyRelationshipId, employment})</script>
             <!-- get the pay amount and employment, emplPosition, timePeriod, fromTimestamp, thruTimestamp -->
@@ -769,7 +777,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="thisYearList" from="ec.user.getPeriodRange('year', '0')"/>
             <set field="yearStart" from="String(thisYearList[0])"/>
             <set field="yearEnd" from="String(thisYearList[1])"/>
-            <entity-find entity-name="mantle.humanres.employment.EmploymentPayHistory" list="payHistoryList">
+            <entity-find entity-name="mantle.humanres.employment.EmploymentPayHistory" disable-authz="true" list="payHistoryList">
                 <econdition field-name="partyRelationshipId"/>
                 <econdition field-name="payDate" operator="greater-equals" from="yearStart"/>
                 <econdition field-name="payDate" operator="less" from="yearEnd"/>
@@ -790,7 +798,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- calculate the adjustments -->
             <set field="adjustmentList" from="[]"/>
 
-            <entity-find entity-name="mantle.humanres.employment.PayrollAdjustment" list="allPayrollAdjustmentList">
+            <entity-find entity-name="mantle.humanres.employment.PayrollAdjustment" disable-authz="true" list="allPayrollAdjustmentList">
                 <!-- in effect [fromDate, thruDate) at noon of the pay date, as the calculation's parameters are read -->
                 <econdition field-name="fromDate" operator="less-equals" from="payTimestamp"/>
                 <econdition field-name="thruDate" operator="greater" from="payTimestamp" or-null="true"/>
@@ -896,7 +904,7 @@ along with this software (see the LICENSE.md file). If not, see
                 </iterate>
 
                 <!-- run any services configured for this phase -->
-                <entity-find entity-name="mantle.humanres.employment.PayrollAdjCalcService" list="adjCalcServiceList" cache="true">
+                <entity-find entity-name="mantle.humanres.employment.PayrollAdjCalcService" disable-authz="true" list="adjCalcServiceList" cache="true">
                     <econdition field-name="organizationPartyId" from="employment.toPartyId" or-null="true"/>
                     <econdition field-name="payrollPhaseEnumId"/>
                     <order-by field-name="sequenceNum"/>
@@ -932,12 +940,12 @@ along with this software (see the LICENSE.md file). If not, see
             </iterate>
 
             <!-- find applicable garnish minimum wage -->
-            <entity-find entity-name="mantle.humanres.employment.PayrollGarnishMinWage" list="garnishMinWageList">
+            <entity-find entity-name="mantle.humanres.employment.PayrollGarnishMinWage" disable-authz="true" list="garnishMinWageList">
                 <date-filter valid-date="payTimestamp"/><econdition field-name="stateOrCountryGeoId" from="homePostalAddress?.stateProvinceGeoId"/>
                 <econdition field-name="timePeriodTypeId" from="timePeriod.timePeriodTypeId"/>
             </entity-find>
             <if condition="!garnishMinWageList?.length">
-                <entity-find entity-name="mantle.humanres.employment.PayrollGarnishMinWage" list="garnishMinWageList">
+                <entity-find entity-name="mantle.humanres.employment.PayrollGarnishMinWage" disable-authz="true" list="garnishMinWageList">
                     <date-filter valid-date="payTimestamp"/><econdition field-name="stateOrCountryGeoId" from="homePostalAddress?.countryGeoId"/>
                     <econdition field-name="timePeriodTypeId" from="timePeriod.timePeriodTypeId"/>
                 </entity-find>
@@ -1068,8 +1076,16 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="allowanceDeductionAmount" from="toDecimal(0)"/>
             <set field="allowanceExemptionAmount" from="toDecimal(0)"/>
 
+            <!-- a person's own call calculates an adjustment, employment and position they find, not those given; the calculation of
+                an employment's pay gives them, and the rows of each are read past the user's filters -->
+            <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
+                <entity-find-one entity-name="mantle.humanres.employment.PayrollAdjustment" value-field="payrollAdjustment"/>
+                <entity-find-one entity-name="mantle.humanres.employment.EmploymentAndRelationship" value-field="employment"/>
+                <set field="emplPosition" from="null"/>
+                <if condition="payrollAdjustment == null || employment == null"><return error="true" message="The payroll adjustment or the employment is not available"/></if>
+            </if>
             <if condition="payrollAdjustment == null">
-                <entity-find-one entity-name="mantle.humanres.employment.PayrollAdjustment" value-field="payrollAdjustment" cache="true"/></if>
+                <entity-find-one entity-name="mantle.humanres.employment.PayrollAdjustment" disable-authz="true" value-field="payrollAdjustment" cache="true"/></if>
 
             <set field="isEmployerPaid" from="payrollAdjustment.isEmployerPaid"/>
             <set field="itemTypeEnumId" from="payrollAdjustment.itemTypeEnumId"/>
@@ -1086,13 +1102,13 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="employment == null">
                 <entity-find-one entity-name="mantle.humanres.employment.EmploymentAndRelationship" value-field="employment"/></if>
             <if condition="emplPosition == null">
-                <entity-find-one entity-name="mantle.humanres.position.EmplPosition" value-field="emplPosition">
+                <entity-find-one entity-name="mantle.humanres.position.EmplPosition" disable-authz="true" value-field="emplPosition">
                     <field-map field-name="emplPositionId" from="employment.emplPositionId"/></entity-find-one>
             </if>
 
             <!-- see if the employee is exempt from this adjustment -->
-            <entity-find-one entity-name="mantle.humanres.employment.PayrollAdjustmentExempt" value-field="paExempt" cache="true">
-                <field-map field-name="payrollAdjustmentId"/><field-map field-name="taxExemptEnumId" from="emplPosition.taxExemptEnumId"/></entity-find-one>
+            <entity-find-one entity-name="mantle.humanres.employment.PayrollAdjustmentExempt" disable-authz="true" value-field="paExempt" cache="true">
+                <field-map field-name="payrollAdjustmentId"/><field-map field-name="taxExemptEnumId" from="emplPosition?.taxExemptEnumId"/></entity-find-one>
             <if condition="paExempt != null">
                 <return/><!-- adjustmentApplies already set to false so adjustment won't be added by caller -->
             </if>
@@ -1198,14 +1214,14 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="adjustmentBasisAmount == null || toDecimal(adjustmentBasisAmount).isZero()"><return/></if>
 
             <!-- check state and federal filing status constraints, if any; if there are but none match skip the PayrollAdjustment -->
-            <entity-find entity-name="mantle.humanres.employment.PayrollAdjustmentFedStts" list="fedSttsList" cache="true">
+            <entity-find entity-name="mantle.humanres.employment.PayrollAdjustmentFedStts" disable-authz="true" list="fedSttsList" cache="true">
                 <econdition field-name="payrollAdjustmentId"/></entity-find>
             <if condition="(fedSttsList?.length > 0) &amp;&amp; employee.taxFederalStatusEnumId">
                 <filter-map-list list="fedSttsList" to-list="filteredFedSttsList">
                     <field-map field-name="taxFederalStatusEnumId" from="employee.taxFederalStatusEnumId"/></filter-map-list>
                 <if condition="!filteredFedSttsList?.length"><return/></if>
             </if>
-            <entity-find entity-name="mantle.humanres.employment.PayrollAdjustmentStateStts" list="stateSttsList" cache="true">
+            <entity-find entity-name="mantle.humanres.employment.PayrollAdjustmentStateStts" disable-authz="true" list="stateSttsList" cache="true">
                 <econdition field-name="payrollAdjustmentId"/></entity-find>
             <if condition="(stateSttsList?.length > 0) &amp;&amp; employee.taxStateStatusEnumId">
                 <filter-map-list list="stateSttsList" to-list="filteredStateSttsList">
@@ -1230,7 +1246,7 @@ along with this software (see the LICENSE.md file). If not, see
 
                 <!-- Find applicable PayrollStdDeduction, subtract from adjustmentBasisAmount -->
                 <if condition="payrollAdjustment.applyStdDeduction == 'Y'">
-                    <entity-find entity-name="mantle.humanres.employment.PayrollStdDeduction" list="stdDeductionList">
+                    <entity-find entity-name="mantle.humanres.employment.PayrollStdDeduction" disable-authz="true" list="stdDeductionList">
                         <date-filter valid-date="payTimestamp"/>
                         <econdition field-name="taxAuthorityId" from="payrollAdjustment.taxAuthorityId"/>
                         <econdition field-name="timePeriodTypeId"/>
@@ -1251,7 +1267,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <!-- Find applicable PayrollAllowance Deductions, multiply by (taxFederalAllowances or taxStateAllowances)
                     subtract from adjustmentBasisAmount -->
                 <if condition="payrollAdjustment.applyAllowanceDeduction == 'Y' &amp;&amp; taxAllowances != null &amp;&amp; !toDecimal(taxAllowances).isZero()">
-                    <entity-find entity-name="mantle.humanres.employment.PayrollAllowance" list="allowanceList">
+                    <entity-find entity-name="mantle.humanres.employment.PayrollAllowance" disable-authz="true" list="allowanceList">
                         <date-filter valid-date="payTimestamp"/>
                         <econdition field-name="taxAuthorityId" from="payrollAdjustment.taxAuthorityId"/>
                         <econdition field-name="timePeriodTypeId"/>
@@ -1267,7 +1283,7 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
 
             <!-- Find the applicable PayrollAdjustmentDetail record -->
-            <entity-find entity-name="mantle.humanres.employment.PayrollAdjustmentDetail" list="payrollAdjustmentDetailList">
+            <entity-find entity-name="mantle.humanres.employment.PayrollAdjustmentDetail" disable-authz="true" list="payrollAdjustmentDetailList">
                 <econdition field-name="payrollAdjustmentId"/>
                 <econdition field-name="ytdMin" operator="less-equals" from="adjustmentYtdAmount" or-null="true"/>
                 <econdition field-name="ytdMax" operator="greater" from="adjustmentYtdAmount" or-null="true"/>
@@ -1280,7 +1296,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <if condition="!currencyUomId">
                 <service-call name="mantle.ledger.LedgerServices.find#PartyAcctgPreference" out-map="context"
-                              in-map="{organizationPartyId:organizationPartyId}"/>
+                              in-map="{organizationPartyId:employment.toPartyId}"/>
                 <set field="currencyUomId" from="partyAcctgPreference?.baseCurrencyUomId"/>
             </if>
             <!-- calculate adjustment amount -->
@@ -1304,7 +1320,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- Find applicable PayrollAllowance Exemptions, multiply by (taxFederalAllowances or taxStateAllowances)
                 subtract from adjustment amount, make sure amount is at least zero -->
             <if condition="payrollAdjustment.applyAllowanceExemption == 'Y' &amp;&amp; taxAllowances != null &amp;&amp; !toDecimal(taxAllowances).isZero()">
-                <entity-find entity-name="mantle.humanres.employment.PayrollAllowance" list="allowanceExmList">
+                <entity-find entity-name="mantle.humanres.employment.PayrollAllowance" disable-authz="true" list="allowanceExmList">
                     <date-filter valid-date="payTimestamp"/>
                     <econdition field-name="taxAuthorityId" from="payrollAdjustment.taxAuthorityId"/>
                     <econdition field-name="timePeriodTypeId"/>

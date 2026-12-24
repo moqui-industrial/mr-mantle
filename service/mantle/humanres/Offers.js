@@ -28,7 +28,8 @@ const approvals = () => ec.resource.script("component://mr-mantle/service/mantle
 const employment = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Employment.js")
 const letters = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Letters.js")
 const schedules = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Schedules.js")
-const {find, one, rows, denied, call, uncheckedCall, dateText, ms} = lib
+const {find, one, rows, denied, uncheckedCall, dateText, ms} = lib
+const {call} = ec.resource.script("component://mr-mantle/service/mantle/humanres/PeopleRecords.js")
 
 const OFFER = "mantle.humanres.recruitment.EmploymentOffer",
     APPLICATION = "mantle.humanres.employment.EmploymentApplication",

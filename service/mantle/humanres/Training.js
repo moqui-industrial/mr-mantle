@@ -43,7 +43,8 @@ const rooms = () => ec.resource.script("component://mr-mantle/service/mantle/hum
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 // The rows of the work a page here keeps are written past the user's filters (uncheckedCall): it is of no organization, so none
 // of the organization's people find it, and each service answers for the course and the session first.
-const {find, one, rows, denied, call, uncheckedCall, dateText} = lib
+const {find, one, rows, denied, uncheckedCall, dateText} = lib
+const {call} = ec.resource.script("component://mr-mantle/service/mantle/humanres/PeopleRecords.js")
 
 const COURSE = "mantle.humanres.ability.TrainingClass"
 const SESSION = "mantle.humanres.ability.TrainingSession"

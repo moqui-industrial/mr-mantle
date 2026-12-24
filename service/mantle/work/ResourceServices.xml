@@ -1362,9 +1362,7 @@ candidateList = []
                     return party ? ([party.firstName, party.lastName].filter((part) => part).join(' ') || party.organizationName || partyId) : partyId
                 }
                 const nowStamp = ec.user.nowTimestamp
-                // an employee's cost rate is pay: only with PAYROLL_VIEW, asked once for the people
-                const payHidden = new Set(showRates ? Array.from(ec.service.sync().name('mantle.humanres.EmploymentServices.get#PayRateAccess')
-                        .parameters({partyIdList: people}).call()?.hiddenPartyIds || []) : [])
+                const costRates = new Map()
                 for (const person of people) {
                     try {
                         const capacity = capacities[person]
@@ -1419,17 +1417,21 @@ candidateList = []
                             entry.skillRating = held.length ? round(held.reduce((sum, one) => sum + one.level, 0) / held.length) : null
                             entry.skillSelfDeclared = held.some((one) => one.selfDeclared)
                         }
-                        if (showRates && !payHidden.has(person)) {
+                        if (showRates) {
                             const rate = Array.from(ec.entity.find('mantle.humanres.rate.RateAmount').condition('partyId', person).condition('ratePurposeEnumId', 'RaprVendor')
                                     .condition('workEffortId', 'is-null', null).conditionDate('fromDate', 'thruDate', nowStamp).orderBy('-fromDate').list())
                                     .find((row) => rateOrgs.all || !row.organizationPartyId || rateOrgs.orgIds.includes(row.organizationPartyId))
-                            if (rate) { entry.costRate = Number(String(rate.rateAmount)); entry.costCurrencyUomId = rate.rateCurrencyUomId || null }
+                            if (rate) costRates.set(entry, rate)
                         }
                         candidateList.push(entry)
                     } catch (err) {
                         ec.logger.error(`Staffing candidates: ${person} left out: ${err && err.message ? err.message : err}`)
                     }
                 }
+                // an employee's cost rate is pay: only with PAYROLL_VIEW, asked once for the rates
+                const pay = ec.resource.script('component://mr-mantle/service/mantle/humanres/RateAccess.js').payRates(costRates.values())
+                for (const [entry, rate] of costRates) if (!pay.hidden(rate)) {
+                    entry.costRate = Number(String(rate.rateAmount)); entry.costCurrencyUomId = rate.rateCurrencyUomId || null }
                 const scoreOf = (one) => (one.fits ? 1000 : 0) + (one.hasSkill ? 200 + 10 * (one.skillRating || 0) : 0) + (one.hasRole ? 100 : 0)
                         + 20 * (one.skillsMet || 0)
                 candidateList.sort((a, b) => scoreOf(b) - scoreOf(a) || b.freeHours - a.freeHours || a.name.localeCompare(b.name))

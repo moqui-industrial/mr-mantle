@@ -3365,7 +3365,7 @@ along with this software (see the LICENSE.md file). If not, see
                 const rates = {}
                 const rateOf = (id) => {
                     if (!id) return null
-                    if (!(id in rates)) rates[id] = ec.entity.find('mantle.humanres.rate.RateAmount').condition('rateAmountId', id).useCache(true).one()
+                    if (!(id in rates)) rates[id] = ec.entity.find('mantle.humanres.rate.RateAmount').condition('rateAmountId', id).useCache(true).disableAuthz().one()
                     return rates[id]
                 }
                 const orgCurrency = {}

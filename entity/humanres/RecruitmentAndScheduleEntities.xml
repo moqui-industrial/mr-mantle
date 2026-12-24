@@ -76,7 +76,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>A seat an opening fills: an approved active position (EmpsActive) of the opening's employer.</description>
         <field name="jobOpeningId" type="id" is-pk="true"/>
         <field name="emplPositionId" type="id" is-pk="true"/>
-        <relationship type="one" related="mantle.humanres.recruitment.JobOpening" short-alias="opening"/>
+        <relationship type="one" related="mantle.humanres.recruitment.JobOpening" short-alias="opening" filter-through="all"/>
         <relationship type="one" related="mantle.humanres.position.EmplPosition" short-alias="position"/>
     </entity>
 
@@ -351,7 +351,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="breakMinutes" type="number-integer"/>
         <field name="fromDate" type="date-time"/>
         <field name="thruDate" type="date-time" enable-audit-log="update"/>
-        <relationship type="one" related="mantle.humanres.schedule.WorkingSchedule" short-alias="schedule"/>
+        <relationship type="one" related="mantle.humanres.schedule.WorkingSchedule" short-alias="schedule" filter-through="all"/>
         <index name="WRK_SCHED_LINE"><index-field name="workingScheduleId"/></index>
     </entity>
 

@@ -46,9 +46,6 @@
         "the row names any kind of record and only the self-approval rule reads it": [
             "mantle.approval.ApprovalContributor"
         ],
-        "its service decides, as its area has no rule through a parent yet: its own organization or facility field": [
-            "mantle.request.PeopleCase"
-        ],
         ["it says what a party is and whom it works for, by which the filters and services find whose a record is; a relationship also " +
             "has its comment, its settings and the kind of relation (a job title, what an emergency contact is to a person)"]: [
             "mantle.party.PartyRelationship", "mantle.party.PartyRelationshipSetting", "mantle.party.PartyRole"
@@ -69,33 +66,6 @@
             "mantle.forum.ForumSanction", "mantle.forum.ForumTag", "mantle.forum.ForumTagAlias",
             "mantle.forum.ForumTagCategory", "mantle.forum.ForumTopic", "mantle.forum.ForumTopicTag",
             "mantle.forum.ForumTopicTimer", "mantle.forum.ForumTopicUser", "mantle.forum.ForumTrackingMode"
-        ],
-        "the grant to the payroll services decides, and MANTLE_HR_ORG's filter on the employment where the grant has it": [
-            "mantle.humanres.employment.EmploymentPayBasis", "mantle.humanres.employment.EmploymentPayDetail",
-            "mantle.humanres.employment.EmploymentPayHistory", "mantle.humanres.employment.EmploymentSalary",
-            "mantle.humanres.employment.PayrollAdjustmentDetail", "mantle.humanres.employment.PayrollAdjustmentExempt",
-            "mantle.humanres.employment.PayrollAdjustmentFedStts", "mantle.humanres.employment.PayrollAdjustmentStateStts"
-        ],
-        "its service decides, as its area has no rule through a parent yet: people": [
-            "mantle.humanres.ability.PartyQualification", "mantle.humanres.ability.PartyResume",
-            "mantle.humanres.ability.PartySkill", "mantle.humanres.ability.PartySkillEvaluation",
-            "mantle.humanres.ability.PerformanceNote", "mantle.humanres.ability.PerformanceReviewStep",
-            "mantle.humanres.ability.PersonTrainingResult", "mantle.humanres.attendance.AttendanceCorrectionInterval",
-            "mantle.humanres.attendance.AttendanceImportRow", "mantle.humanres.attendance.KioskAttempt",
-            "mantle.humanres.attendance.KioskBadgeState", "mantle.humanres.checklist.ChecklistStep",
-            "mantle.humanres.employment.Employee", "mantle.humanres.employment.Employment",
-            "mantle.humanres.employment.EmploymentBenefit", "mantle.humanres.employment.EmploymentChangePay",
-            "mantle.humanres.employment.EmploymentLeave", "mantle.humanres.expense.EmployeeAdvanceApplication",
-            "mantle.humanres.expense.ExpenseClaimItem", "mantle.humanres.expense.ExpenseClaimReceiptEvidence",
-            "mantle.humanres.leave.LeaveAccrualRule", "mantle.humanres.leave.LeaveRequestSegment",
-            "mantle.humanres.payroll.PayrollAssignmentComponent", "mantle.humanres.payroll.PayrollComponentExample",
-            "mantle.humanres.payroll.PayrollComponentTerm", "mantle.humanres.payroll.PayrollExchangeRow",
-            "mantle.humanres.payroll.PayrollGroupPeriod", "mantle.humanres.payroll.PayrollInputSource",
-            "mantle.humanres.payroll.PayrollRunEmployment", "mantle.humanres.payroll.PayrollRunResult",
-            "mantle.humanres.payroll.PayrollStructureComponent", "mantle.humanres.payroll.PayslipItem",
-            "mantle.humanres.position.EmplPositionClassParty", "mantle.humanres.position.EmplPositionParty",
-            "mantle.humanres.rate.PayGradeSalary", "mantle.humanres.recruitment.JobOpeningPosition",
-            "mantle.humanres.schedule.WorkingScheduleLine"
         ],
         "CommunicationEvent itself is held only for some kinds of message": [
             "mantle.party.communication.CommunicationEventGitAnchor", "mantle.party.communication.CommunicationEventProduct",
@@ -156,35 +126,6 @@
         ],
         "held in its area's set, with no rule in the general ones yet": [
             "mantle.product.ProductPrice"
-        ],
-        "a client's set closes it; for staff its service decides, by the project or the employer (RateAccess.js)": [
-            "mantle.humanres.rate.RateAmount"
-        ],
-        "MANTLE_HR_ORG holds it in People": [
-            "mantle.humanres.ability.PerformanceReview", "mantle.humanres.ability.PersonGoal",
-            "mantle.humanres.ability.PersonTraining", "mantle.humanres.ability.ReviewCycle",
-            "mantle.humanres.ability.ReviewTemplate", "mantle.humanres.ability.TrainingClass",
-            "mantle.humanres.ability.TrainingSession", "mantle.humanres.attendance.AttendanceCorrection",
-            "mantle.humanres.attendance.AttendanceDay", "mantle.humanres.attendance.AttendanceImport",
-            "mantle.humanres.attendance.AttendancePunch", "mantle.humanres.attendance.KioskBadge",
-            "mantle.humanres.checklist.ChecklistTemplate", "mantle.humanres.checklist.EmploymentChecklist",
-            "mantle.humanres.employment.EmploymentAssignment", "mantle.humanres.employment.EmploymentChange",
-            "mantle.humanres.employment.EmploymentDraft", "mantle.humanres.employment.EmploymentLetter",
-            "mantle.humanres.employment.PayrollAdjCalcService", "mantle.humanres.employment.PayrollAdjustment",
-            "mantle.humanres.employment.WorkTypeGlOverride", "mantle.humanres.expense.EmployeeAdvance",
-            "mantle.humanres.expense.ExpenseClaim", "mantle.humanres.leave.LeaveAllocation",
-            "mantle.humanres.leave.LeaveBlockedInterval", "mantle.humanres.leave.LeaveLedgerEntry",
-            "mantle.humanres.leave.LeavePolicy", "mantle.humanres.leave.LeavePolicyAssignment",
-            "mantle.humanres.leave.LeaveRequest", "mantle.humanres.payroll.PayrollAssignment",
-            "mantle.humanres.payroll.PayrollComponent", "mantle.humanres.payroll.PayrollExchangeBatch",
-            "mantle.humanres.payroll.PayrollGroup", "mantle.humanres.payroll.PayrollInput",
-            "mantle.humanres.payroll.PayrollObligation", "mantle.humanres.payroll.PayrollRecovery",
-            "mantle.humanres.payroll.PayrollRun", "mantle.humanres.payroll.PayrollStructure",
-            "mantle.humanres.payroll.PayrollTaxProfile", "mantle.humanres.payroll.Payslip",
-            "mantle.humanres.position.EmplPosition", "mantle.humanres.rate.PayGrade",
-            "mantle.humanres.recruitment.ApplicationInterview", "mantle.humanres.recruitment.EmploymentOffer",
-            "mantle.humanres.recruitment.JobOpening", "mantle.humanres.schedule.ShiftAssignment",
-            "mantle.humanres.schedule.WorkingSchedule"
         ],
         "its service decides, and an organization filter holds back some kinds of it": [
             "mantle.party.communication.CommunicationEvent"
