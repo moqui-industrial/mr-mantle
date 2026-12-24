@@ -470,3 +470,9 @@ A person's or a REST client's own call of these older services needs a permissio
   approved line's supplier, and an approved request's assignee may change until it is closed.
 - `EquipmentServices.create#AssetMaintenance` and `update#AssetMaintenance` (new, in place of the entity's own update):
   `MAINTENANCE_RESOURCE_EDIT`, and an asset of the user's maintenance scope.
+
+## The text of a calendar's titles and links (December 2026)
+
+`get#FullCalendarData` of EventServices and TaskServices fills two places in `titleGString` and `urlGString`,
+`${workEffort.workEffortName}` and `${workEffort.workEffortId}`, each with the other one or a quoted text after `||` for when it is
+empty. A caller that gave another expression there puts its titles together from the answer instead.
