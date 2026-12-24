@@ -235,23 +235,34 @@ function dependencyOrganizations(partyId) {
     return Array.from(ids)
 }
 
-// The guard merge#Parties runs before it changes anything: throws the refusal.
+// Whether one of the parties has a bank account it is paid to. A merge with one changes where a party is paid: the account is then
+// the kept party's, for the bills of both. A person confirms who they are for it, as for any change of bank details (mr-moqui
+// docs/security/Recent-Auth.md, "Money"). A user's own personal contact has no bills (personalOnly), so there only its own account
+// counts.
+const paidByBank = partyIds =>
+    unfiltered("mantle.account.method.PaymentMethod", {ownerPartyId: partyIds, paymentMethodTypeEnumId: "PmtBankAccount"})
+        .list()
+        .some(row => !row.thruDate || Number(row.thruDate) > Date.now())
+
+// The guard merge#Parties runs before it changes anything: throws the refusal. recentAuth: the merge asks for a recent sign-in.
 function guard(toPartyId, fromPartyId, options = {}) {
     const {to, from} = partiesOf(toPartyId, fromPartyId)
     const admitted = admits(to, from)
     rules(to, from, admitted, options)
-    return {admittedBy: admitted.by}
+    const own = from.privateOwnerUserId === ec.user.userId && personalOnly(from.partyId)
+    const paid = own ? [from.partyId] : [to.partyId, from.partyId]
+    return {admittedBy: admitted.by, recentAuth: admitted.by !== "system" && paidByBank(paid)}
 }
-// check#PartyMerge: whether the caller may merge fromPartyId into toPartyId, without failing: {allowed, admittedBy, reasonCode,
-// message}.
+// check#PartyMerge: whether the caller may merge fromPartyId into toPartyId, without failing: {allowed, admittedBy, recentAuth,
+// reasonCode, message}.
 function check(toPartyId, fromPartyId) {
     try {
         const found = guard(toPartyId, fromPartyId)
-        return {allowed: true, admittedBy: found.admittedBy, reasonCode: null, message: null}
+        return {allowed: true, admittedBy: found.admittedBy, recentAuth: found.recentAuth, reasonCode: null, message: null}
     } catch (error) {
         const reasonCode = lib.reasonCode(error)
         if (!reasonCode) throw error
-        return {allowed: false, admittedBy: null, reasonCode, message: String(error.message).replace(/^[A-Z0-9_]+: /, "")}
+        return {allowed: false, admittedBy: null, recentAuth: false, reasonCode, message: String(error.message).replace(/^[A-Z0-9_]+: /, "")}
     }
 }
 
@@ -300,4 +311,4 @@ function mayDecideNotDuplicate(partyId, otherPartyId) {
 const organizationsWith = partyId =>
     Array.from(new Set(counterparties(partyId).filter(isInternal).concat(dependencyOrganizations(partyId))))
 
-;({guard, check, guardNotDuplicate, mayDecideNotDuplicate, organizationsWith, membershipsOf})
+;({guard, check, guardNotDuplicate, mayDecideNotDuplicate, organizationsWith, membershipsOf, paidByBank})

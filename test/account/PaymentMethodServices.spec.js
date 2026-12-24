@@ -404,6 +404,8 @@ feature("making or changing a bank account asks for a recent sign-in, whoever's 
             old("update#" + BA, { paymentMethodId, accountNumber: "700800900" }),
             old("update#" + PM, { paymentMethodId, ownerPartyId: other }),
             old("update#" + PM, { paymentMethodId, purposeEnumId: "PmpPayroll" }),
+            // the account that started last is the one that is paid
+            old("update#" + PM, { paymentMethodId, fromDate: Date.now() + 86400000 }),
         ].map(asked)
         const kept = bank()
         const unasked = [
@@ -424,10 +426,88 @@ feature("making or changing a bank account asks for a recent sign-in, whoever's 
     then({ madeOld, none, made, refused, kept, unasked, ended, again, changed, after }) {
         madeOld && none == 0
         made == ""
-        refused == [true, true, true, true, true, true, true]
+        refused == [true, true, true, true, true, true, true, true]
         kept.routingNumber == "021000021" && kept.accountNumber == "0700800900"
         unasked == ["", "", "", "", ""]
         ended != null && again
         changed == "" && after.routingNumber == "111000025"
+    },
+})
+
+feature("finance's settings take a bank account up again, and two parties become one, only after a recent sign-in; other methods and parties do not ask", {
+    when() {
+        const { as, asked } = ec.resource.script("component://mr-mantle/test/RecentAuthCalls.js")
+        const PM = "mantle.account.method.PaymentMethod", store = "mantle.ledger.SetupServices.store#PaymentMethod"
+        const merge = "mantle.party.DuplicateServices.merge#Parties", create = "mantle.account.PaymentMethodServices.create#BankAccount"
+        const organizationPartyId = call("mantle.party.PartyServices.create#Organization", { organizationName: "Taken Up Co", roleTypeId: "OrgInternal" }).partyId
+        const account = { bankName: "Asked Bank", routingNumber: "021000021", accountNumber: "0700800900", typeEnumId: "BatChecking" }
+        const yesterday = Date.now() - 86400000, later = Date.now() + 86400000 * 365, fromDate = yesterday - 86400000 * 30
+        const { paymentMethodId } = call(create, Object.assign({ ownerPartyId: organizationPartyId, fromDate }, account))
+        const other = call("create#" + PM, { ownerPartyId: organizationPartyId, paymentMethodTypeEnumId: "PmtOther", description: "Clearing", fromDate }).paymentMethodId
+        const save = (minutes, id, fields) => {
+            const row = pm(id)
+            return as("john.doe", minutes, store, Object.assign({ organizationPartyId, paymentMethodId: id, description: "Account", fromDate: row.fromDate,
+                thruDate: row.thruDate, changeReason: "Spec", lastUpdatedStamp: row.lastUpdatedStamp }, fields))
+        }
+        const ended = save(6, paymentMethodId, { thruDate: yesterday, description: "Old account" }).error
+        const refused = [save(6, paymentMethodId, { thruDate: later }), save(6, paymentMethodId, { thruDate: null }), save(6, paymentMethodId, { fromDate: fromDate + 1000 })].map(asked)
+        const stillEnded = Number(pm(paymentMethodId).thruDate) == yesterday
+        const again = save(1, paymentMethodId, { thruDate: later }).error
+        const unasked = [save(6, other, { thruDate: yesterday }), save(6, other, { thruDate: later })].map(out => out.error)
+
+        const vendor = name => call("mantle.party.PartyServices.create#Organization", { organizationName: name, roleTypeId: "Supplier" }).partyId
+        const [toPartyId, fromPartyId, plain] = ["Kept Vendor", "Vendor With A Bank", "Plain Vendor"].map(vendor)
+        const theirs = call(create, Object.assign({ ownerPartyId: fromPartyId }, account)).paymentMethodId
+        const check = (to, from) => as("john.doe", 6, "mantle.party.DuplicateServices.check#PartyMerge", { toPartyId: to, fromPartyId: from })
+        const asks = [check(toPartyId, fromPartyId), check(fromPartyId, toPartyId), check(toPartyId, plain)].map(out => out.allowed + ":" + out.recentAuth)
+        // either way round: the bills of both are then paid at the account
+        const mergeRefused = [as("john.doe", 6, merge, { toPartyId, fromPartyId }), as("john.doe", 6, merge, { toPartyId: fromPartyId, fromPartyId: toPartyId })].map(asked)
+        const owner = pm(theirs).ownerPartyId == fromPartyId
+        const mergePlain = as("john.doe", 6, merge, { toPartyId, fromPartyId: plain }).error
+        const merged = as("john.doe", 1, merge, { toPartyId, fromPartyId }).error
+        return { ended, refused, stillEnded, again, unasked, taken: Number(pm(paymentMethodId).thruDate) == later,
+            asks, mergeRefused, owner, mergePlain, merged, moved: pm(theirs).ownerPartyId == toPartyId }
+    },
+    then({ ended, refused, stillEnded, again, unasked, taken, asks, mergeRefused, owner, mergePlain, merged, moved }) {
+        ended == "" && refused == [true, true, true] && stillEnded
+        again == "" && taken
+        unasked == ["", ""]
+        asks == ["true:true", "true:true", "true:false"]
+        mergeRefused == [true, true] && owner
+        mergePlain == "" && merged == "" && moved
+    },
+})
+
+feature("a payment run, a pay run and a pay adjustment set to approved by their row ask for a recent sign-in; another status, and an input that is no adjustment, do not", {
+    when() {
+        const { as, asked } = ec.resource.script("component://mr-mantle/test/RecentAuthCalls.js")
+        const rows = {
+            run: ["mantle.account.payment.PaymentRun", "paymentRunId", "PrunDraft", "PrunApproved", "PrunCancelled", {}],
+            pay: ["mantle.humanres.payroll.PayrollRun", "payrollRunId", "PrnReview", "PrnApproved", "PrnCancelled", {}],
+            adjustment: ["mantle.humanres.payroll.PayrollInput", "payrollInputId", "PinProposed", "PinApproved", "PinRefused", { isAdjustment: "Y" }],
+            hours: ["mantle.humanres.payroll.PayrollInput", "payrollInputId", "PinProposed", "PinApproved", "PinRefused", { isAdjustment: "N" }],
+        }
+        const tried = Object.fromEntries(Object.entries(rows).map(([name, [entity, key, waiting, approved, other, fields]]) => {
+            const id = "SPEC_RA_" + name.toUpperCase(), made = "SPEC_RA2_" + name.toUpperCase()
+            const status = () => ec.entity.find(entity).condition(key, id).useCache(false).disableAuthz().one().statusId
+            const store = (minutes, statusId) => as("john.doe", minutes, "update#" + entity, { [key]: id, statusId })
+            call("create#" + entity, Object.assign({ [key]: id, statusId: waiting }, fields))
+            const old = store(6, approved), kept = status()
+            const recent = store(1, approved).error
+            // a write of the row as it stands approves nothing
+            const same = store(6, approved).error, after = status()
+            const created = asked(as("john.doe", 6, "create#" + entity, Object.assign({ [key]: made, statusId: approved }, fields)))
+            const waits = as("john.doe", 6, "create#" + entity, Object.assign({ [key]: made + "_W", statusId: waiting }, fields)).error
+            const ended = as("john.doe", 6, "update#" + entity, { [key]: made + "_W", statusId: other }).error
+            for (const row of [id, made, made + "_W"]) ec.entity.find(entity).condition(key, row).disableAuthz().deleteAll()
+            return [name, { asked: [asked(old), created], kept: kept == waiting, unasked: [recent, same, waits, ended], approved: after == approved }]
+        }))
+        return { tried }
+    },
+    then({ tried }) {
+        Object.entries(tried).filter(([name, found]) => name != "hours" && !(found.asked[0] && found.asked[1] && found.kept)) == []
+        tried.hours.asked == [false, false]
+        Object.values(tried).flatMap((found) => found.unasked).join("") == ""
+        Object.values(tried).every((found) => found.approved)
     },
 })
