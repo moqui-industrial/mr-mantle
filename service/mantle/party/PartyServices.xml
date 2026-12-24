@@ -1073,8 +1073,9 @@ along with this software (see the LICENSE.md file). If not, see
                     context makes no account in a group the user may not give; work with authorization disabled answers for
                     itself -->
                 <if condition="ec.artifactExecution.authzDisabled()"><then>
-                    <service-call name="create#moqui.security.UserGroupMember"
-                            in-map="{userGroupId:userGroupId, userId:userId, fromDate:ec.user.nowTimestamp}"/>
+                    <!-- the caller's own rule: its user is not asked for a recent sign-in (mr-moqui docs/security/Recent-Auth.md) -->
+                    <script>UserSecurityChecks.recentAuthAnswered(() => ec.service.sync().name('create#moqui.security.UserGroupMember')
+                            .parameters({userGroupId, userId, fromDate: ec.user.nowTimestamp}).call())</script>
                 </then><else>
                     <service-call name="org.moqui.admin.AccessServices.store#Membership" out-map="membership"
                             in-map="{userGroupId:userGroupId, userId:userId, reason:'Given with the new account'}"/>

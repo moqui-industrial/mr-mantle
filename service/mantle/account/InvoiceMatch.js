@@ -270,10 +270,18 @@ function billedByOthers(invoiceId, key) {
     )
 }
 
+// The same of a charge of an order (freight, a fee), which is matched by its money.
+function moneyByOthers(invoiceId, key) {
+    return Array.from(find(OIB, key).condition("invoiceId", "not-equals", invoiceId).list()).reduce(
+        (sum, row) => sum.add(dec(row.quantity).multiply(dec(row.amount))),
+        zero()
+    )
+}
+
 // What this bill's allocations checked so far take of each order line and receipt, so two lines of one bill cannot
 // both bill the same source.
 function newTaken() {
-    return {order: {}, receipt: {}}
+    return {order: {}, receipt: {}, money: {}}
 }
 const orderKeyText = row => row.orderId + ":" + row.orderItemSeqId
 function takenOf(taken, kind, key) {
@@ -283,6 +291,7 @@ function takeSource(taken, row) {
     const key = orderKeyText(row)
     taken.order[key] = takenOf(taken, "order", key).add(row.quantity)
     if (row.assetReceiptId) taken.receipt[row.assetReceiptId] = takenOf(taken, "receipt", row.assetReceiptId).add(row.quantity)
+    if (row.money) taken.money[key] = takenOf(taken, "money", key).add(row.money)
 }
 
 // ---- checks
@@ -294,6 +303,14 @@ function checkAllocation(scope, line, allocation, policy, taken = newTaken()) {
     const item = orderLine(scope, allocation.orderId, allocation.orderItemSeqId)
     if (line.productId && item.productId && line.productId !== item.productId)
         denied("SOURCE_INVALID", "Order line " + allocation.orderId + ":" + allocation.orderItemSeqId + " is another product")
+    if (!isProductLine(item)) {
+        if (line.productId)
+            denied(
+                "SOURCE_INVALID",
+                "Order line " + allocation.orderId + ":" + allocation.orderItemSeqId + " is a charge, not a product"
+            )
+        return checkCharge(scope, line, item, allocation, policy, taken)
+    }
     const units = lineUnits.of(item)
     const receipts = receiptsOf(item, units)
     // in stock units, each in the line's where it is compared or shown
@@ -459,6 +476,65 @@ function checkAllocation(scope, line, allocation, policy, taken = newTaken()) {
         exceptions
     }
 }
+// A bill line of a charge of the order, a line without a product: it waits for no receipt, and what all bills take of it is held against
+// what was ordered, in money, within the price tolerance. More than that is an exception as a price is, also once it is billed in full.
+function checkCharge(scope, line, item, allocation, policy, taken) {
+    const orderKey = {orderId: item.orderId, orderItemSeqId: item.orderItemSeqId}
+    const where = "order line " + orderKeyText(orderKey) + (item.itemDescription ? " (" + item.itemDescription + ")" : "")
+    const shown = value => money(value, scope.currencyUomId)
+    const quantity = dec(allocation.quantity)
+    const orderQuantity = dec(item.quantity ?? 1)
+    const ordered = orderQuantity.multiply(dec(item.unitAmount))
+    const billing = quantity.multiply(dec(line.amount))
+    const before = moneyByOthers(scope.invoiceId, orderKey).add(takenOf(taken, "money", orderKeyText(orderKey)))
+    const allowed = allowance(ordered, policy.priceTolerancePercent, policy.priceToleranceAmount)
+    const variance = before.add(billing).subtract(ordered)
+    const over = variance.compare(allowed) > 0
+    const left = max(ordered.subtract(before), zero())
+    return {
+        ...orderKey,
+        assetReceiptId: null,
+        shipmentId: null,
+        receivedDateText: "",
+        quantity,
+        converted: false,
+        invoiceQuantity: dec(line.quantity ?? 1),
+        invoiceUnitAmount: dec(line.amount),
+        orderQuantity,
+        orderUnitAmount: dec(item.unitAmount),
+        acceptedQuantity: zero(),
+        heldQuantity: zero(),
+        supplierReturnedQuantity: zero(),
+        priorBilledQuantity: billedByOthers(scope.invoiceId, orderKey),
+        remainingQuantity: left.isZero() ? zero() : orderQuantity,
+        money: billing,
+        priceVariance: over ? variance : zero(),
+        billBasisEnumId: policy.billBasisEnumId || "ImbReceived",
+        invoiceMatchPolicyId: policy.invoiceMatchPolicyId,
+        refusal: null,
+        exceptions: over
+            ? [
+                  {
+                      exceptionEnumId: "MePriceVariance",
+                      holds: holds(policy),
+                      text:
+                          shown(before.add(billing)) +
+                          " is billed of the " +
+                          shown(ordered) +
+                          " of " +
+                          where +
+                          ", outside the price tolerance of " +
+                          policyName(policy) +
+                          " (" +
+                          text(policy.priceTolerancePercent) +
+                          "% or " +
+                          shown(policy.priceToleranceAmount) +
+                          ")"
+                  }
+              ]
+            : []
+    }
+}
 // What of a bill line its sources leave unmatched (negative: more than it has). The line of a part of a box has its quantity
 // rounded to its money (LineUnits.js), so what is worth less than the currency's smallest amount is nothing.
 function unmatchedOf(scope, line, sources) {
@@ -507,6 +583,24 @@ function billLines(invoiceId) {
 // Allocations for a bill line with no applied match: its existing billing links (Mantle's, from the order or receipt it
 // was billed from), else the organization's approved order lines of the product from the supplier, oldest first, on the
 // policy's basis, up to the line's quantity.
+function approvedOrderIds(scope, orderId) {
+    let parts = find("mantle.order.OrderPart", {
+        customerPartyId: scope.organizationPartyId,
+        vendorPartyId: scope.supplierPartyId
+    })
+    if (orderId) parts = parts.condition("orderId", orderId)
+    const orderIds = [...new Set(Array.from(parts.orderBy("orderId").limit(200).list()).map(row => row.orderId))]
+    if (!orderIds.length) return new Set()
+    return new Set(
+        Array.from(
+            find("mantle.order.OrderHeader")
+                .condition("orderId", "in", orderIds)
+                .condition("statusId", "in", sourceOrderStates)
+                .condition("currencyUomId", scope.currencyUomId)
+                .list()
+        ).map(row => row.orderId)
+    )
+}
 function propose(scope, line, policy, orderId, taken = newTaken()) {
     const existing = Array.from(
         find(OIB, {invoiceId: scope.invoiceId, invoiceItemSeqId: line.invoiceItemSeqId})
@@ -521,26 +615,12 @@ function propose(scope, line, policy, orderId, taken = newTaken()) {
                 assetReceiptId: row.assetReceiptId,
                 quantity: dec(row.quantity)
             }
-            takeSource(taken, allocation)
+            takeSource(taken, {...allocation, money: dec(row.quantity).multiply(dec(row.amount))})
             return allocation
         })
+    if (!isProductLine(line)) return proposeCharge(scope, line, orderId, taken)
     if (!line.productId) return []
-    let parts = find("mantle.order.OrderPart", {
-        customerPartyId: scope.organizationPartyId,
-        vendorPartyId: scope.supplierPartyId
-    })
-    if (orderId) parts = parts.condition("orderId", orderId)
-    const orderIds = [...new Set(Array.from(parts.orderBy("orderId").limit(200).list()).map(row => row.orderId))]
-    if (!orderIds.length) return []
-    const approved = new Set(
-        Array.from(
-            find("mantle.order.OrderHeader")
-                .condition("orderId", "in", orderIds)
-                .condition("statusId", "in", sourceOrderStates)
-                .condition("currencyUomId", scope.currencyUomId)
-                .list()
-        ).map(row => row.orderId)
-    )
+    const approved = approvedOrderIds(scope, orderId)
     if (!approved.size) return []
     const items = Array.from(
         find("mantle.order.OrderItem")
@@ -598,6 +678,31 @@ function propose(scope, line, policy, orderId, taken = newTaken()) {
     return proposals
 }
 
+// A bill line of a charge: the first charge of its type with money left to bill, on the order asked for or those the bill's products
+// are proposed from; else the last one, billed in full, so that a charge billed again is seen.
+function proposeCharge(scope, line, orderId, taken) {
+    if (!line.itemTypeEnumId) return []
+    const quantity = dec(line.quantity ?? 1)
+    let billed = null
+    const propose = orderKey => {
+        const proposal = {assetReceiptId: null, ...orderKey, quantity}
+        takeSource(taken, {...proposal, money: quantity.multiply(dec(line.amount))})
+        return [proposal]
+    }
+    const orderIds = orderId ? [orderId] : [...new Set(Object.keys(taken.order).map(key => key.split(":")[0]))]
+    for (const item of orderIds
+        .flatMap(id => [...approvedOrderIds(scope, id)])
+        .flatMap(id => rows("mantle.order.OrderItem", {orderId: id, itemTypeEnumId: line.itemTypeEnumId}))) {
+        if (item.productId || item.parentItemSeqId) continue
+        const orderKey = {orderId: item.orderId, orderItemSeqId: item.orderItemSeqId}
+        const before = moneyByOthers(scope.invoiceId, orderKey).add(takenOf(taken, "money", orderKeyText(orderKey)))
+        const ordered = dec(item.quantity ?? 1).multiply(dec(item.unitAmount))
+        if (ordered.compare(before) > 0) return propose(orderKey)
+        billed = orderKey
+    }
+    return billed ? propose(billed) : []
+}
+
 // ---- evaluation
 
 const resultNames = {ImrMatched: "Matched", ImrPartial: "Partly matched", ImrException: "Exception"}
@@ -620,7 +725,10 @@ function evaluateAllocations(scope, allocations, policyOf) {
     for (const line of lines) {
         const policy = policyOf(line)
         let allocated = zero()
-        for (const allocation of byLine[line.invoiceItemSeqId] || []) {
+        const asked = byLine[line.invoiceItemSeqId] || []
+        // a charge is matched by its money, all of the line's, whatever quantity is given
+        if (!isProductLine(line) && asked.length === 1) asked[0] = Object.assign({}, asked[0], {quantity: line.quantity ?? 1})
+        for (const allocation of asked) {
             let checked
             try {
                 checked = checkAllocation(scope, line, allocation, policy, taken)
@@ -742,10 +850,13 @@ function evaluate(p) {
     } else {
         policyOf = line => policyFor(scope.organizationPartyId, line.productId)
         const proposalTaken = newTaken()
+        // the products first: a charge is looked for on their orders
+        const lines = billLines(scope.invoiceId)
+        const ordered = [...lines.filter(isProductLine), ...lines.filter(line => !isProductLine(line))]
         allocations =
             Array.isArray(p.allocationList) && p.allocationList.length
                 ? Array.from(p.allocationList).map(row => Object.assign({}, row))
-                : billLines(scope.invoiceId).flatMap(line =>
+                : ordered.flatMap(line =>
                       propose(scope, line, policyOf(line), p.orderId, proposalTaken).map(row =>
                           Object.assign({invoiceItemSeqId: line.invoiceItemSeqId}, row)
                       )
@@ -1174,7 +1285,7 @@ function reevaluate(p) {
     for (const row of kept)
         for (const code of [row.exceptionEnumId, ...String(row.exceptionCodes || "").split(",")].filter(Boolean))
             recorded.add(row.invoiceItemSeqId + "|" + code)
-    const same = (a, b) => a != null && b != null && dec(a).compare(dec(b)) == 0
+    const same = (a, b) => a != null && b != null && dec(a).compare(dec(b)) === 0
     // An exception the lines recorded holds again when it got worse than their snapshot: a price variance whose bill or
     // order price changed or whose size grew, or a line quantity variance whose bill line grew. The snapshot is updated.
     const fresh = []

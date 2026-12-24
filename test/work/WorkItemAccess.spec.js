@@ -25,6 +25,15 @@ spec({
             ownerPartyId: "WIA_ORG",
             statusId: "WeInProgress"
         })
+        for (const [first, roleTypeId] of [
+            ["Tess", "Worker"],
+            ["Mara", "ProjectManager"],
+            ["Cleo", "ClientManager"]
+        ]) {
+            const {userId, partyId} = employee("wia." + first.toLowerCase(), first, "WIA_ORG")
+            Object.assign(state, {[first]: partyId, [first + "User"]: userId})
+            call("create#mantle.work.effort.WorkEffortParty", {workEffortId: "WIAWG", partyId, roleTypeId, fromDate: 0})
+        }
         call("mantle.work.TaskServices.create#Task", {
             rootWorkEffortId: "WIAWG",
             workEffortId: "WIAWG-1",
@@ -35,6 +44,17 @@ spec({
         state.rita = userId
         grants.workItemScreen("WIAN_SCREEN")
         grants.services("WIAN_SCREEN", [ADD])
+        const PS = "mantle.work.ProjectServices."
+        call("create#moqui.security.UserGroup", {userGroupId: "WIA_TEAM", description: "Spec team"})
+        for (const userId of [state.TessUser, state.MaraUser])
+            call("create#moqui.security.UserGroupMember", {userGroupId: "WIA_TEAM", userId, fromDate: 0})
+        grants.services("WIA_TEAM", [
+            PS + "create#Component",
+            PS + "update#Milestone",
+            "mantle.work.WorkEffortServices.add#WorkEffortParty",
+            "mantle.work.TaskServices.create#Task",
+            "mantle.work.TaskServices.get#TaskAccess"
+        ])
         for (const userId of [state.rita, "EX_JOHN_DOE"])
             call("create#moqui.security.UserGroupMember", {userGroupId: "WIAN_SCREEN", userId, fromDate: 0})
         call("mantle.work.TaskServices.create#Task", {workEffortId: "WIAN1", workEffortName: "Rita's own", ownerPartyId: partyId})
@@ -77,6 +97,86 @@ feature("a comment is added by one who sees the task or the project, not by anot
         unsaid == []
         errors == [null, null]
         left == [0, 0, 0, 0, 1, 1]
+    }
+})
+
+feature("who makes a restricted task of a project is its reporter and sees it; one who takes it themself, or makes another kind, has no such part", {
+    when() {
+        const make = fields => {
+            const made = {}
+            const error = errorOfAs("wia.tess", "mantle.work.TaskServices.create#Task", {
+                rootWorkEffortId: "WIAWG",
+                workEffortName: "Tess's own",
+                ...fields
+            })
+            made.workEffortId = ec.entity.find("mantle.work.effort.WorkEffort").condition({rootWorkEffortId: "WIAWG", workEffortName: "Tess's own"})
+                .orderBy("-lastUpdatedStamp,-workEffortId").list()[0]?.workEffortId
+            const roles = Array.from(ec.entity.find("mantle.work.effort.WorkEffortParty").condition("workEffortId", made.workEffortId).list(),
+                row => row.roleTypeId + " " + (row.partyId === state.Tess))
+            const {visible} = as("wia.tess", () => call("mantle.work.TaskServices.get#TaskAccess", {workEffortId: made.workEffortId, need: "check", app: "projects"}))
+            call("update#mantle.work.effort.WorkEffort", {workEffortId: made.workEffortId, workEffortName: "Made"})
+            return {error, roles, visible}
+        }
+        return {
+            made: make({visibilityEnumId: "WevRestricted"}),
+            taken: make({visibilityEnumId: "WevRestricted", assignToPartyId: state.Tess}),
+            open: make({visibilityEnumId: "WevWorkGroup"})
+        }
+    },
+    then({made, taken, open}) {
+        made == {error: null, roles: ["Reporter true"], visible: true}
+        taken == {error: null, roles: ["Assignee true"], visible: true}
+        open == {error: null, roles: [], visible: true}
+    }
+})
+
+feature("a component's lead is one of the project's team, chosen by those who manage it, one at a time", {
+    when() {
+        const PS = "mantle.work.ProjectServices."
+        const {leads, leadOf} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkComponents.js")
+        const {Tess, Mara, Cleo} = state
+        const make = (username, fields) => errorOfAs(username, PS + "create#Component", {rootWorkEffortId: "WIAWG", ...fields})
+        const byTeam = [
+            make("wia.tess", {workEffortId: "WIAWG-A", workEffortName: "Api"}),
+            make("wia.tess", {workEffortName: "Led", leadPartyId: Tess})
+        ]
+        const component = "WIAWG-A"
+        const change = (username, fields) => errorOfAs(username, PS + "update#Milestone", {workEffortId: component, ...fields})
+        const add = errorOfAs("wia.tess", "mantle.work.WorkEffortServices.add#WorkEffortParty", {
+            workEffortId: component,
+            partyId: Tess,
+            roleTypeId: "DefaultAssignee"
+        })
+        const refused = [change("wia.tess", {leadPartyId: Tess}), add, change("wia.mara", {leadPartyId: Cleo})]
+        const now = () => leads([component]).get(component) || null
+        const steps = [now()]
+        for (const fields of [{leadPartyId: Tess}, {leadPartyId: Mara}, {clearFields: "leadPartyId"}, {leadPartyId: Tess}])
+            steps.push(change("wia.mara", fields) || now())
+        const active = leadOf(component)
+        const [role] = ec.entity
+            .find("mantle.work.effort.WorkEffortParty")
+            .condition({workEffortId: "WIAWG", partyId: Tess})
+            .list()
+        role.thruDate = ec.user.nowTimestamp
+        role.update()
+        return {
+            byTeam,
+            refused,
+            steps,
+            active,
+            gone: [now(), leadOf(component)],
+            parties: [null, Tess, Mara, null, Tess],
+            tess: Tess
+        }
+    },
+    then({byTeam, refused, steps, active, gone, parties, tess}) {
+        ;[byTeam[0], byTeam[1].includes("Only the managers of WIAWG")] == [null, true]
+        refused.map((text, index) =>
+            String(text).includes(["Only the managers of WIAWG", "PERMISSION_DENIED", "does not work on project WIAWG"][index])
+        ) == [true, true, true]
+        steps == parties
+        active == tess
+        gone == [tess, null]
     }
 })
 
@@ -188,7 +288,13 @@ feature(
                     imported: call(IMPORT, {fileText, rootWorkEffortId: "WIALB"})
                 }
             })
-            const rows = (entity, fields) => Array.from(ec.entity.find("mantle.work.effort." + entity).condition(fields).list())
+            const rows = (entity, fields) =>
+                Array.from(
+                    ec.entity
+                        .find("mantle.work.effort." + entity)
+                        .condition(fields)
+                        .list()
+                )
             const labels = rows("WorkEffortCategory", {ownerPartyId: "WIA_ORG2", categoryTypeEnumId: "WcatLabel"})
             const nameOf = id => labels.find(row => row.workEffortCategoryId === id)?.description
             const labelsOf = workEffortId =>

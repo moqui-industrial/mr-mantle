@@ -910,6 +910,7 @@ function unapplyNormalized(p, lock = false, voidPayment = false) {
         denied("PAYMENT_STATE_INVALID", "Only a delivered trade payment can be unapplied or voided here")
     if (voidPayment && !statusPath(r.statusId, "PmntVoid"))
         denied("PAYMENT_STATE_INVALID", "The payment cannot be voided from its status")
+    if (voidPayment) gatewaySends().requireMoneyBack(r)
     const reason = String(p.reason || "").trim()
     if (!reason || reason.length > 4000) denied("PAYMENT_REASON_REQUIRED", "Enter a reason for the correction")
     const related = paymentApplications([r.paymentId]),
@@ -1140,7 +1141,8 @@ function executeCorrection(n, op) {
     // Applications first: a posting with positive applications keeps its evidence until they are unapplied.
     for (const application of n.applications)
         call("mantle.account.PaymentServices.unapply#PaymentApplication", {
-            paymentApplicationId: application.paymentApplicationId
+            paymentApplicationId: application.paymentApplicationId,
+            byHand: n.request.action === "unapply"
         })
     if (n.request.action === "void") updatePayment(paymentId, {statusId: "PmntVoid"})
     n.scope.record = find(P, {paymentId}).forUpdate(true).one()

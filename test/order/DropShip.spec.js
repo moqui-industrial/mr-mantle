@@ -403,7 +403,9 @@ feature(
             const confirm = {purchaseOrderId: poId, trackingCode: "1ZDROPSHIP01"}
             const noPermission = run(state.none, O + "finalize#DropShipPurchaseOrder", confirm)
             const otherOrg = run(state.gateBuyer, O + "finalize#DropShipPurchaseOrder", confirm)
-            const done = run(state.buyer, O + "finalize#DropShipPurchaseOrder", confirm)
+            // under the filters of the buyer's organization, whose books are its parent's
+            const {held} = ec.resource.script("component://mr-mantle/test/ServiceGrants.js")
+            const done = held(state.buyer, O + "finalize#DropShipPurchaseOrder", confirm)
             const retry = run(state.buyer, O + "finalize#DropShipPurchaseOrder", confirm)
             const delivery = one("mantle.shipment.Shipment", {shipmentId: done.shipmentId})
             const deliverySources = rows("mantle.shipment.ShipmentItemSource", {shipmentId: done.shipmentId})
@@ -675,7 +677,20 @@ feature(
                 cancelQuantity: 1
             })
             const partly = run(state.buyer, D + "get#OrderDropShip", {orderId: line.orderId})
+            // a copy of the supplier's order is for no customer's order, and has no number of the supplier's yet
+            const reference = {otherPartyOrderId: "SUP-77", otherPartyOrderDate: ec.user.nowTimestamp}
+            call("update#mantle.order.OrderPart", Object.assign({orderId: line.orderId, orderPartSeqId: "01"}, reference))
+            const said = Array.from(ec.message.getMessages()).length
+            const copied = run(state.buyer, "mantle.order.PurchaseServices.clone#PurchaseOrder", {orderId: line.orderId})
+            const copy = {
+                error: copied.error,
+                notice: Array.from(ec.message.getMessages()).slice(said).join(" "),
+                part: rows("mantle.order.OrderPart", {orderId: copied.orderId})[0],
+                line: rows("mantle.order.OrderItem", {orderId: copied.orderId})[0],
+                linkedOnce: rows("mantle.order.OrderItem", {salesOrderId: sales.orderId, salesOrderItemSeqId: stockSeq}).length
+            }
             return {
+                copy,
                 partly,
                 setup,
                 otherSetup,
@@ -708,8 +723,13 @@ feature(
             grandTotal,
             setup,
             otherSetup,
-            partly
+            partly,
+            copy
         }) {
+            copy.error == "" && copy.linkedOnce == 1
+            copy.line.productId == stockProduct && copy.line.salesOrderId == null && copy.line.salesOrderItemSeqId == null
+            copy.part.otherPartyOrderId == null && copy.part.otherPartyOrderDate == null
+            copy.notice.includes("not linked to customer order " + sales.orderId)
             partly.dropShip.lines[0].orderedText == "3"
             partly.dropShip.lines[0].remainingText == "3"
             sales.error == ""

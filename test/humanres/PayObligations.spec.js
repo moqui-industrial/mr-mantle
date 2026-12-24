@@ -486,8 +486,11 @@ feature("finalizing releases nothing until every employee and the payee's amount
         )
         const settlementPending = run(state.payroll, R + "get#Settlement", {payrollRunId: state.regular})
         // The invoice can be written again. A retry finishes and the next one creates no duplicates.
-        const done = run(state.payroll, R + "finalize#Run", {payrollRunId: state.regular})
-        const again = run(state.payroll, R + "finalize#Run", {payrollRunId: state.regular})
+        // a person who makes the pay due signed in a moment ago; what is final is only read
+        const {as, asked} = ec.resource.script("component://mr-mantle/test/RecentAuthCalls.js")
+        const unconfirmed = asked(as(state.payroll, 6, R + "finalize#Run", {payrollRunId: state.regular}))
+        const done = as(state.payroll, 1, R + "finalize#Run", {payrollRunId: state.regular})
+        const again = as(state.payroll, 6, R + "finalize#Run", {payrollRunId: state.regular})
         const hr = run(account("HR", ["PEOPLE_HR_VIEW", "PEOPLE_HR_EDIT"]), R + "finalize#Run", {payrollRunId: state.regular})
         const payee = obligationOf(state.regular, "PokPayee")
         const items = rows(ITEM, {invoiceId: net.invoiceId})
@@ -501,6 +504,7 @@ feature("finalizing releases nothing until every employee and the payee's amount
             settlementPending,
             done,
             again,
+            unconfirmed,
             hr: code(hr),
             payee,
             items,
@@ -520,6 +524,7 @@ feature("finalizing releases nothing until every employee and the payee's amount
         settlementPending,
         done,
         again,
+        unconfirmed,
         hr,
         payee,
         items,
@@ -538,6 +543,7 @@ feature("finalizing releases nothing until every employee and the payee's amount
         netStatus == "InvoiceIncoming"
         approveEarly == "PAYROLL_NOT_FINALIZED"
         settlementPending.pendingText.includes("payee")
+        unconfirmed
         done.statusId == "PrnFinalized"
         done.complete
         one("mantle.account.invoice.InvoiceAndOrganization", {invoiceId: net.invoiceId, direction: "payable"}).statusId == "InvoiceReceived"

@@ -67,6 +67,13 @@ function openHolds(orderId, orderPartSeqId, ordersOwn) {
             !row.releasedDate && (!orderPartSeqId || row.orderPartSeqId === orderPartSeqId || (!row.orderPartSeqId && ordersOwn))
     )
 }
+// A held part placed past its reasons, its own or the whole order's, would leave them open on a placed order: it is released instead.
+// Asked by the batch, and by place#Order and change#OrderPartsStatus on a person's call.
+function requireNoHold(orderId, orderPartSeqId) {
+    if (openHolds(orderId, orderPartSeqId, true).length)
+        denied("ORDER_HOLD_OPEN", "Order " + orderId + " is on hold; release its hold instead")
+}
+const approvedOrders = () => ec.resource.script("component://mr-mantle/service/mantle/order/ApprovedOrders.js")
 // The hold types a user places (hold#Order checks each one's permission): a Credit hold is the credit policy's and a Payment
 // hold the payment reconciliation's (CreditServices, ShopCheckoutServices), never a person's through the batch, whose
 // hold#Order call would skip the permission and the organization checks those owners make
@@ -122,10 +129,8 @@ const operations = {
         edit: true,
         run: (ctx, p) => {
             const {orderId, orderPartSeqId, order, whole, purchase} = ctx
-            // a held part placed past its reasons, its own or the whole order's, would leave them open on a placed order: release
-            // it instead
-            if (openHolds(orderId, orderPartSeqId, true).length)
-                denied("ORDER_HOLD_OPEN", "Order " + orderId + " is on hold; release its hold instead")
+            requireNoHold(orderId, orderPartSeqId)
+            approvedOrders().requireStatus(orderId, orderPartSeqId, "OrderPlaced")
             if (whole && order.statusId === "OrderOpen" && order.orderPurposeEnumId === "OrpSalesOrder") {
                 call(SALES_ORDERS + "place#SalesOrder", {
                     orderId,
@@ -142,11 +147,13 @@ const operations = {
             return {outcome: "placed"}
         }
     },
-    // back to Placed from Approved (Order Detail's Un-approve), by who may change the order
+    // a purchase order back to Placed from Approved (Order Detail's Un-approve), by who may change the order
     unapprove: {
         from: ["OrderApproved"],
         edit: true,
         run: ({orderId, orderPartSeqId}) => {
+            approvedOrders().requireStatus(orderId, orderPartSeqId, "OrderPlaced")
+            requireNoHold(orderId, orderPartSeqId)
             call(SERVICES + "place#Order", {orderId, orderPartSeqId, requireInventory: false})
             return {outcome: "placed"}
         }
@@ -215,8 +222,11 @@ const operations = {
         from: ["OrderOpen", "OrderProposed", "OrderPlaced", "OrderProcessing", "OrderApproved", "OrderHold"],
         edit: true,
         run: ({orderId, orderPartSeqId, whole}) => {
-            if (orderPartSeqId && !whole) call(SERVICES + "cancel#OrderPart", {orderId, orderPartSeqId})
-            else call(SERVICES + "cancel#Order", {orderId})
+            if (orderPartSeqId && !whole) {
+                // one part of several of an approved order is lines cancelled (ApprovedOrders.js)
+                approvedOrders().requirePartCancel(orderId, orderPartSeqId)
+                call(SERVICES + "cancel#OrderPart", {orderId, orderPartSeqId})
+            } else call(SERVICES + "cancel#Order", {orderId})
             return {outcome: "closed"}
         }
     }
@@ -346,6 +356,7 @@ const entry = {apply, item}
     operations,
     // the edit permission of an order's direction, for the order's other writes (OrderNotes.js)
     requireEdit,
+    requireNoHold,
     execute: (op, parameters) => {
         if (!entry[op]) throw new Error("Unknown order batch operation " + op)
         return entry[op](parameters)

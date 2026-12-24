@@ -16,6 +16,7 @@ const {find, one, unique, toMillis, blank, enumText, statusText} = ec.resource.s
 )
 const {WORK, itemOf, openable} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkItems.js")
 const {dateText} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {LEAD} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkComponents.js")
 const AUDIT = "moqui.entity.EntityAuditLog"
 const TIME = "mantle.work.time.TimeEntry"
 const ASSOC = WORK + "Assoc"
@@ -211,15 +212,40 @@ function wholeSaves(kinds, found) {
     const ids = unique(found.map(({row}) => row.changedInTransactionId))
     return ids.length ? rowsIn(kinds, ids).concat(found.filter(({row}) => blank(row.changedInTransactionId))) : found
 }
+// The rows of the log of the transactions, from a time on that is not after their first row.
+function transactionRows(transactionIds, from, thru) {
+    const select = find(AUDIT)
+        .condition("changedInTransactionId", "in", transactionIds)
+        .condition("changedDate", "greater-equals", new Date(toMillis(from)))
+        .condition("changedEntityName", "in", [WORK, ASSOC, PARTY, LABEL])
+    if (thru != null) select.condition("changedDate", "less-equals", new Date(toMillis(thru)))
+    return Array.from(select.list())
+}
 // What the transactions changed, from a time on that is not after their first row: each work effort's rows, oldest first.
-function changedIn(transactionIds, from) {
-    const rows = Array.from(
-        find(AUDIT)
-            .condition("changedInTransactionId", "in", transactionIds)
-            .condition("changedDate", "greater-equals", new Date(toMillis(from)))
-            .condition("changedEntityName", "in", [WORK, ASSOC, PARTY, LABEL])
-            .list()
-    )
+const changedIn = (transactionIds, from) => byWork(transactionRows(transactionIds, from))
+// What the saves that these rows of the log are of changed, each work effort's rows, oldest first. The others of a transaction
+// are looked for an hour before and after.
+const AROUND = 3600000
+function changedBy(found) {
+    const ids = unique(found.map(row => row.changedInTransactionId))
+    const times = found.map(row => toMillis(row.changedDate))
+    const others = ids.length ? transactionRows(ids, Math.min(...times) - AROUND, Math.max(...times) + AROUND) : []
+    const rows = new Map(others.concat(found).map(row => [row.auditHistorySeqId, row]))
+    return byWork(Array.from(rows.values()))
+}
+// The transactions, of saves, that logged time.
+function loggedTime(saves) {
+    const ids = unique(saves.map(({first}) => first.changedInTransactionId))
+    if (!ids.length) return new Set()
+    const times = saves.map(({at}) => at)
+    const rows = find(AUDIT, {changedEntityName: TIME, changedFieldName: "hours"})
+        .condition("changedInTransactionId", "in", ids)
+        .condition("changedDate", "greater-equals", new Date(Math.min(...times) - AROUND))
+        .condition("changedDate", "less-equals", new Date(Math.max(...times) + AROUND))
+    return new Set(Array.from(rows.list(), row => row.changedInTransactionId))
+}
+function byWork(logRows) {
+    const rows = logRows
         .filter(row => !READ[row.changedEntityName] || READ[row.changedEntityName].includes(row.changedFieldName))
         .map(row => itemOfRow(row))
         .sort(byTime)
@@ -314,7 +340,11 @@ function reader(visible) {
                 if (!row || (row.privateOwnerUserId && row.privateOwnerUserId !== ec.user.userId)) return L("Someone")
                 return row.organizationName || [row.firstName, row.lastName].filter(Boolean).join(" ") || id
             }),
-        role: id => known("role|" + id, () => L(one("mantle.party.RoleType", {roleTypeId: id})?.description || id)),
+        // who is on a component by default is its lead
+        role: id =>
+            known("role|" + id, () =>
+                L(id === LEAD ? "Lead" : one("mantle.party.RoleType", {roleTypeId: id})?.description || id)
+            ),
         label: id =>
             known(
                 "label|" + id,
@@ -494,4 +524,23 @@ function entries(workEffortId, before, limit, withTime) {
     }
 }
 
-;({record, entries, remainingOf, onlyRemaining, changedIn, madeIn, changesOf, reader, AUDIT, ASSOC, PARTY})
+;({
+    record,
+    entries,
+    remainingOf,
+    onlyRemaining,
+    leftBy,
+    loggedTime,
+    changedIn,
+    changedBy,
+    savesOf,
+    madeIn,
+    changesOf,
+    workIds,
+    reader,
+    WORK_FIELDS: READ[WORK],
+    AUDIT,
+    ASSOC,
+    PARTY,
+    LABEL
+})

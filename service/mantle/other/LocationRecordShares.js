@@ -110,8 +110,9 @@ function siteRoot() {
 
 /** The zone the customer reads the mail in: the customer's account's, else the organization's working time. */
 function zoneFor(customerPartyId, organizationPartyId) {
-    const account = find("moqui.security.UserAccount").condition("partyId", customerPartyId).selectField("timeZone").list()
-    const own = Array.from(account).map(row => text(row.timeZone)).find(Boolean)
+    const {zoneOf} = ec.resource.script("component://framework/service/org/moqui/impl/AccountFields.js")
+    const accounts = find("moqui.security.UserAccount").condition("partyId", customerPartyId).selectField("userId,timeZone").list()
+    const own = Array.from(accounts).map(zoneOf).find(Boolean)
     if (own) return own
     const time = ec.resource.script("component://mr-mantle/service/mantle/work/BusinessTime.js")
     return (organizationPartyId ? time.scheduleOf({partyId: organizationPartyId}).timeZone : null) || null

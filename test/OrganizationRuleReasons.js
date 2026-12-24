@@ -35,6 +35,8 @@
             "mantle.shipment.carrier.ShippingGatewayBoxType", "mantle.shipment.carrier.ShippingGatewayCarrier",
             "mantle.shipment.carrier.ShippingGatewayMethod", "mantle.shipment.carrier.ShippingGatewayOption",
             "mantle.work.calendar.CalendarProjection", "mantle.work.calendar.EventManager",
+            "mantle.work.effort.WorkFlow", "mantle.work.effort.WorkFlowMoveRole", "mantle.work.effort.WorkFieldRule",
+            "mantle.work.effort.WorkFieldRuleRole",
             "mantle.work.maintenance.MaintenanceLookupApplicability", "mantle.work.measurement.MeasurementType"
         ],
         "no page or service of a person finds it": [
@@ -115,6 +117,10 @@
         "held in its area's set, with no rule in the general ones yet": [
             "mantle.product.ProductPrice"
         ],
+        "only its own service reads it, for an order the user may change, and asks for the cards of all who use the gateway": [
+            "mantle.account.method.PaymentCardEntry", "mantle.account.method.PaymentGatewayCustomer",
+            "mantle.account.method.PaymentGatewayTestCard"
+        ],
         "its service decides, and an organization filter holds back some kinds of it": [
             "mantle.party.communication.CommunicationEvent"
         ]
@@ -134,10 +140,12 @@
     reached: {"mantle.product.asset.LotAndAsset": {entityName: "mantle.product.asset.Asset", alias: "astOwnerPartyId"}},
     sums: [
         "mantle.account.payment.PaymentAndApplicationSummary", "mantle.account.payment.PaymentOrgAndApplicationSummary",
-        "mantle.order.OrderItemShipBillSummary", "mantle.order.OrderPartFindView", "mantle.shipment.ShipmentItemDetail",
+        "mantle.order.OrderFindView", "mantle.order.OrderItemShipBillSummary", "mantle.order.OrderPartFindView",
+        "mantle.shipment.ShipmentItemDetail",
         "mantle.shipment.ShipmentMinOrder", "mantle.shipment.ShipmentMinReturn", "mantle.shipment.ShipmentPackageSummary",
         "marble.order.OrderItemDeliveryBilling", "marble.order.OrderItemReceiving"
     ],
+    // OrderFindView is read past the filters by OrderFinds.js alone, whose callers give their own scope: it counts all of a line
     // InvoiceProductSalesSummary totals the invoices of every organization for a product they share: nothing shipped reads it
     nested: [
         "mantle.account.invoice.CollectionOverdueSummary", "mantle.account.invoice.InvoiceDuePortionOpen",
@@ -153,7 +161,12 @@
         "mantle.account.payment.PaymentOrgFindView", "mantle.account.payment.PaymentOrgGlImpactSummary",
         "mantle.account.payment.PaymentOrgSummary", "mantle.account.payment.SettlementInvoiceBalance",
         "mantle.account.payment.SettlementPaymentBalance", "mantle.ledger.transaction.AcctgTransDebitCreditSummary",
-        "mantle.order.OrderItemSalesSummary",
-        "mantle.order.OrderPartFindView", "mantle.shipment.ShipmentPackageSummary"
-    ]
+        "mantle.order.OrderFindView", "mantle.order.OrderItemSalesSummary",
+        "mantle.order.OrderPartFindView", "mantle.shipment.ShipmentPackageSummary",
+        "mantle.work.effort.WorkItemFindView", "mantle.work.effort.WorkItemTotalsView"
+    ],
+    // the views that find nothing for a user under the filters; read by ClosedViews.spec.js
+    closed: {
+        "OrderFinds.js alone reads it, past the filters, with its callers' own scope": ["mantle.order.OrderFindView"]
+    }
 })

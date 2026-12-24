@@ -220,9 +220,11 @@ feature("cancel a payment and its invoices", {
         })
         call("mantle.account.PaymentServices.cancel#PaymentAndInvoices", { paymentId: newPayment })
         const refused = errorOf("mantle.account.PaymentServices.cancel#PaymentAndInvoices", { paymentId: newPayment })
-        // a delivered payment is voided instead
-        call("mantle.account.PaymentServices.cancel#PaymentAndInvoices", { paymentId: refundId })
-        return { refused, voided: payment(refundId), cancelled: payment(newPayment), invoice: ec.entity.find("mantle.account.invoice.Invoice").condition("invoiceId", otherInvoice).one() }
+        // a delivered payment is voided instead, when no gateway took it
+        const byHand = call("mantle.account.PaymentServices.create#Payment", { fromPartyId: customerId, toPartyId: vendorId,
+                amount: 15, amountUomId: "USD", paymentInstrumentEnumId: "PiPersonalCheck", statusId: "PmntDelivered", effectiveDate: effectiveTime }).paymentId
+        call("mantle.account.PaymentServices.cancel#PaymentAndInvoices", { paymentId: byHand })
+        return { refused, voided: payment(byHand), cancelled: payment(newPayment), invoice: ec.entity.find("mantle.account.invoice.Invoice").condition("invoiceId", otherInvoice).one() }
     },
     then({ refused, voided, cancelled, invoice }) {
         refused.includes("must be in Proposed or Promised status")

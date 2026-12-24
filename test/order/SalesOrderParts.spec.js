@@ -1,12 +1,12 @@
 // The parts of a sales order edited directly (mantle.order.SalesOrderServices, SalesOrderEdits.js): a second part's line and delivery,
-// and a part approved, on hold too, that takes no edit and comes back from every hold as it was. Also a new order of the order desk,
-// the order record (OrderRecords.js) of an order of two parts, and a proposed change approved and applied in one step
-// (OrderChanges.js propose), also of an order with finished parts, which a hold of the whole order leaves alone. Standalone:
+// a field left out or given empty, and a part approved, on hold too, that takes no edit and comes back from every hold as it was. Also
+// a new order of the order desk, and a proposed change approved and applied in one step (OrderChanges.js propose), also of an order
+// with finished parts, which a hold of the whole order leaves alone. SalesOrderRecords has the order's record. Standalone:
 // SalesOrderEditFixtures.
 // Run: ./moq test mr-mantle --spec SalesOrderParts
 const lib = ec.resource.script("component://mr-mantle/test/order/SalesOrderEditFixtures.js")
 const {S, O, since, find, one, rows, n, code, run, orderOf, partOf, itemOf, revisionOf, hold, release} = lib
-const fx = lib.fixtures("SOT")
+const fx = lib.fixtures("SOZ")
 const {org, otherOrg, customer, productA, productB, state, salesOrder, edit} = fx
 
 spec({
@@ -41,8 +41,10 @@ feature("the second part of an order takes its own line and delivery, to its cus
             carrierAndShipmentMethod: "_NA_:ShMthNextDay",
             shipBeforeDate: "2030-01-01 00:00:00",
             isGift: "Y",
-            giftMessage: "Enjoy"
+            giftMessage: "Enjoy",
+            priority: 1
         })
+        const priority = edit("update#SalesOrderPart", orderId, {orderPartSeqId: "02", priority: 12})
         const read = revisionOf(orderId)
         const typed = edit("update#SalesOrderPart", orderId, {
             orderPartSeqId: "02",
@@ -117,6 +119,7 @@ feature("the second part of an order takes its own line and delivery, to its cus
             unknown,
             cancelled,
             phone,
+            priority,
             partApproved,
             partHeld,
             partReleased,
@@ -151,6 +154,8 @@ feature("the second part of an order takes its own line and delivery, to its cus
         r.part1.postalContactMechId === state.address
         r.part1.shipmentMethodEnumId === "ShMthGround"
         code(r.phone) === "PHONE_INVALID"
+        n(r.part2.priority) === 1
+        code(r.priority) === "PRIORITY_INVALID"
         r.partApproved.statusId === "OrderPlaced"
         r.wholeHeld.statusId === "OrderHold"
         r.partApproved.refused.every(value => value === "PART_NOT_EDITABLE")
@@ -170,6 +175,74 @@ feature("the second part of an order takes its own line and delivery, to its cus
         r.byReason === "Processing Processing Processing"
         r.unknown === "Placed Placed Placed"
         r.cancelled == ["Placed Placed Cancelled"]
+    }
+})
+
+feature("a field an edit leaves out stays; one given empty is cleared where it may be empty, and else refused in words", {
+    when() {
+        const orderId = salesOrder([[productA, 2, 5]])
+        const due = "2030-01-01 00:00:00"
+        const part = parameters => edit("update#SalesOrderPart", orderId, Object.assign({orderPartSeqId: "01"}, parameters))
+        const line = parameters => edit("store#SalesOrderLine", orderId, Object.assign({orderItemSeqId: "01"}, parameters))
+        const now = () => {
+            const item = itemOf(orderId, "01")
+            const of = partOf(orderId)
+            return [of.shipAfterDate, of.shipBeforeDate, of.estimatedShipDate, item.requiredByDate].map(Boolean)
+        }
+        const set = [
+            part({shipAfterDate: due, shipBeforeDate: due, estimatedShipDate: due, giftMessage: "Enjoy"}),
+            line({requiredByDate: due, itemDescription: "Blue"})
+        ]
+        const filled = now()
+        const others = [part({priority: 2}), line({quantity: 3})]
+        const kept = {dates: now(), method: partOf(orderId).shipmentMethodEnumId, description: itemOf(orderId, "01").itemDescription}
+        const cleared = [
+            part({shipAfterDate: null, shipBeforeDate: "", estimatedShipDate: null, giftMessage: null, carrierAndShipmentMethod: ""}),
+            line({requiredByDate: null, itemDescription: null})
+        ]
+        const emptied = {dates: now(), part: partOf(orderId), item: itemOf(orderId, "01")}
+        const {paymentId} = edit("add#SalesOrderPayment", orderId, {paymentInstrumentEnumId: "PiPersonalCheck", amount: 4})
+        const payment = () => one("mantle.account.payment.Payment", {paymentId})
+        const pay = parameters =>
+            edit(
+                "update#SalesOrderPayment",
+                orderId,
+                Object.assign({paymentId, lastUpdated: payment().lastUpdatedStamp}, parameters)
+            )
+        return {
+            errors: set
+                .concat(others, cleared)
+                .map(out => out.error)
+                .join(""),
+            filled,
+            kept,
+            emptied,
+            refused: [
+                line({quantity: null}),
+                line({quantity: ""}),
+                part({postalContactMechId: ""}),
+                pay({amount: ""}),
+                pay({paymentMethodId: "", paymentInstrumentEnumId: null})
+            ].map(code),
+            quantity: n(itemOf(orderId, "01").quantity),
+            payment: payment()
+        }
+    },
+    then(r) {
+        r.errors === ""
+        r.filled == [true, true, true, true]
+        r.kept.dates == r.filled
+        r.kept.method === "ShMthGround"
+        r.kept.description === "Blue"
+        r.emptied.dates == [false, false, false, false]
+        r.emptied.part.giftMessage == null
+        r.emptied.part.shipmentMethodEnumId == null
+        r.emptied.part.carrierPartyId == null
+        r.emptied.item.itemDescription == null
+        r.refused == ["QUANTITY_REQUIRED", "QUANTITY_REQUIRED", "ADDRESS_REQUIRED", "AMOUNT_REQUIRED", "INSTRUMENT_INVALID"]
+        r.quantity === 3
+        n(r.payment.amount) === 4
+        r.payment.paymentInstrumentEnumId === "PiPersonalCheck"
     }
 })
 
@@ -201,77 +274,6 @@ feature("the order desk takes a new order for its own organization, and none for
         r.released.error === ""
         r.order.statusId === "OrderPlaced"
         n(r.order.grandTotal) === 14
-    }
-})
-
-feature("the order record has every part with its lines, totals, holds, payments and what may be done, and why not", {
-    when() {
-        const orderId = salesOrder([[productA, 4, 5]], {part2: [[productB, 2, 6]]})
-        edit("store#SalesOrderLine", orderId, {orderItemSeqId: "01", unitAmount: 4.5, overrideReason: "Agreed on the phone"})
-        edit("add#SalesOrderPayment", orderId, {orderPartSeqId: "01", paymentMethodId: state.method, amount: 10})
-        const record = (username, parameters = {}) =>
-            run(username, "mantle.order.OrderRecordServices.get#OrderRecord", Object.assign({orderId}, parameters))
-        const sales = record(state.sales)
-        const totals = call(O + "get#OrderTotals", {orderId})
-        hold(orderId)
-        call(O + "hold#Order", {orderId, holdTypeEnumId: "OhtChange", holdComment: "Asked to wait"})
-        const held = record(state.sales)
-        for (const row of rows("mantle.order.OrderHoldReason", {orderId}))
-            call("mantle.order.OrderServices.release#OrderHold", {
-                orderHoldReasonId: row.orderHoldReasonId,
-                releaseComment: "Spec"
-            })
-        call(O + "approve#Order", {orderId})
-        const approved = record(state.sales)
-        return {
-            sales,
-            totals,
-            held,
-            approved,
-            reader: record(state.reader),
-            desk: record(state.desk),
-            agent: record(state.agent),
-            commerce: record(state.sales, {appRoot: "Commerce"})
-        }
-    },
-    then(r) {
-        r.sales.error === ""
-        r.sales.orderFound === true
-        r.sales.parts.length === 2
-        r.sales.parts[1].lines[0].productId === productB
-        r.sales.parts[1].shipTo.text.includes("1 Edit Street")
-        r.sales.parts[0].methodText === "Ground Parcel"
-        r.sales.totals.grandText === ec.l10n.formatCurrency(r.totals.orderTotal ?? r.totals.grandTotal, "USD")
-        r.sales.totals.productText === ec.l10n.formatCurrency(r.totals.productTotal, "USD")
-        // the line's price with its source and its change, and its stock
-        r.sales.parts[0].lines[0].priceSourceText === "Entered price"
-        r.sales.parts[0].lines[0].calculatedText.includes("7.00")
-        r.sales.parts[0].lines[0].priceReason === "Agreed on the phone"
-        r.sales.parts[0].lines[0].priceHistory[0].fromText.includes("5.00")
-        r.sales.parts[0].lines[0].reservedText === "4"
-        r.sales.parts[0].lines[0].reservations[0].locationSeqId === "PICK1"
-        r.sales.payments[0].methodText.endsWith("1111")
-        r.sales.payments[0].can.authorize.allowed === true
-        r.sales.alerts.some(row => row.key === "paymentDifference" && row.under && row.differenceText.includes("20.00"))
-        r.sales.can.edit.allowed === true
-        r.sales.parts[0].lines[0].can.delete.reason.includes("close it instead")
-        r.sales.parts[0].can.createShipment.shown === false
-        // two holds open: each in the alerts, a Manual one for its approver
-        r.held.holds.length === 2
-        r.held.alerts.filter(row => row.key === "hold").length === 2
-        r.held.can.edit.allowed === true
-        r.approved.can.edit.shown === true
-        r.approved.can.edit.allowed === false
-        r.approved.can.edit.reason.includes("propose a change")
-        r.approved.parts[0].lines[0].can.edit.allowed === false
-        r.approved.can.proposeChange.allowed === true
-        // a reader sees the order without its payments and changes nothing; the desk's reach is no read of Sales
-        r.reader.orderFound === true
-        r.reader.payments.length === 0
-        r.reader.can.edit.shown === false
-        r.desk.orderFound === false
-        r.agent.orderFound === false
-        code(r.commerce) === "PERMISSION_DENIED"
     }
 })
 
@@ -307,6 +309,16 @@ feature(
             })
             const agent = propose(state.agent, 4)
             const outsider = propose(state.outsider, 4)
+            const missing = propose(state.outsider, 4, {orderId: "SOZ_MISSING", expectedOrderRevision: 1})
+            const keyed = kind =>
+                Object.assign({operationKey: "sot-propose-key", orderChangeKindEnumId: kind, lines: [], orderPartSeqId: "01"})
+            const asked = propose(state.agent, 4, Object.assign(keyed("OckShipMethod"), {shipmentMethodEnumId: "ShMthNextDay"}))
+            const askedAgain = propose(
+                state.agent,
+                4,
+                Object.assign(keyed("OckShipMethod"), {shipmentMethodEnumId: "ShMthSecondDay"})
+            )
+            const options = username => run(username, "mantle.order.OrderChangeServices.get#OrderChangeOptions", {orderId})
             const noRevision = propose(state.sales, 4, {expectedOrderRevision: null})
             const stale = propose(state.sales, 4, {expectedOrderRevision: 1})
             const beforeApplied = priceNow()
@@ -316,10 +328,16 @@ feature(
                 afterNoPolicy,
                 agent,
                 outsider,
+                missing,
+                orderId,
+                asked,
+                askedAgain,
                 noRevision,
                 stale,
                 beforeApplied,
                 applied,
+                agentOptions: options(state.agent),
+                outsiderOptions: options(state.outsider),
                 price: priceNow(),
                 request: one("mantle.request.Request", {requestId: applied.requestId}),
                 waiting: one("mantle.request.Request", {requestId: agent.requestId})
@@ -334,7 +352,12 @@ feature(
             r.agent.outcome === "waiting"
             r.agent.reason.includes("SALES_APPROVE")
             r.waiting.statusId === "ReqSubmitted"
-            code(r.outsider) === "PERMISSION_DENIED"
+            // an order that is not there for the user reads as one that does not exist
+            code(r.outsider) === "RECORD_UNAVAILABLE"
+            r.outsider.error.split(r.orderId).join("SOZ_MISSING") === r.missing.error
+            // the same key with another method is another request
+            r.asked.error === ""
+            code(r.askedAgain) === "OPERATION_KEY_CONFLICT"
             code(r.noRevision) === "REVISION_REQUIRED"
             code(r.stale) === "STALE_ORDER"
             r.beforeApplied === 5
@@ -342,6 +365,10 @@ feature(
             r.applied.outcome === "applied"
             r.price === 4
             r.request.statusId === "ReqCompleted"
+            r.agentOptions.kinds.length > 0 && r.agentOptions.addressOptions.length > 0 && r.agentOptions.methodOptions.length > 0
+            r.agentOptions.kinds.every(row => row.oneStep === false)
+            code(r.outsiderOptions) === "RECORD_UNAVAILABLE"
+            r.outsiderOptions.addressOptions == null
         }
     }
 )

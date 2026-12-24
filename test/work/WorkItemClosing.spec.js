@@ -79,7 +79,7 @@ feature("a work item is not completed over open sub-items or blockers nor cancel
         login("john.doe")
         ec.artifactExecution.disableAuthz()
         const direct = errorOf("update#mantle.work.effort.WorkEffort", { workEffortId: "PWC-1", statusId: "WeComplete" })
-        const byCommit = call("mantle.work.GitServices.complete#TaskFromCommit", { workEffortId: "PWC-1", commitId: "abc123" })
+        const byCommit = call("mantle.work.GitServices.move#TaskFromCommit", { workEffortId: "PWC-1" })
         const order = Array.from(ec.resource.script("component://mr-mantle/service/mantle/work/WorkClosing.js").order(["PWC-1", "PWC-3", "PWC-2"]))
         const before = we("PWC-1").statusId
         const inOrder = ["PWC-3", "PWC-2", "PCZ-1"].map((id) => set(id, "WeComplete"))
@@ -98,7 +98,7 @@ feature("a work item is not completed over open sub-items or blockers nor cancel
         // a mirror's commit has no user: its item's duplicate in another project stays open, and the notice has no author
         ec.user.logoutLocal()
         ec.artifactExecution.disableAuthz()
-        const mirrored = call("mantle.work.GitServices.complete#TaskFromCommit", { workEffortId: "PWC-8", commitId: "def456" })
+        const mirrored = call("mantle.work.GitServices.move#TaskFromCommit", { workEffortId: "PWC-8" })
         assert(ec.factory.waitWorkerPoolEmpty(50), "The notices were not sent")
         login("john.doe")
         const sent = Array.from(ec.entity.find("moqui.security.user.NotificationMessage").condition("topic", "WorkItemChanged").list(),
@@ -121,7 +121,7 @@ feature("a work item is not completed over open sub-items or blockers nor cancel
         cancel.includes("open sub-items: PWC-2 Part")
         !cancel.includes("blocked by")
         direct.includes("OPEN_WORK")
-        byCommit.completed == false
+        byCommit.moved == false
         before == "WeInPlanning"
         order == ["PWC-3", "PWC-2", "PWC-1"]
         inOrder == [null, null, null]
@@ -137,7 +137,7 @@ feature("a work item is not completed over open sub-items or blockers nor cancel
         // a series does not end with it
         weekly.statusId == "WeInPlanning"
         told.includes("PWC-7 Same, every week, a duplicate of PWC-1, stays open: it repeats")
-        mirrored.completed == true
+        mirrored.moved == true
         twins == ["WeComplete", "WeInPlanning"]
         // its assignee, who has both ends of the link, was told of it once, of the person John added, and once of the save of three
         // changes; not of the link to a project she does not see, whatever else is committed when that is asked

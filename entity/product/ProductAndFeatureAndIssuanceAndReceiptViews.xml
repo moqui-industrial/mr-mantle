@@ -268,6 +268,27 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="issuedDate" entity-alias="ASI" function="max"/>
     </view-entity>
 
+    <!-- What left of an order line: issued to a shipment that was sent, or to none (a sub-select of mantle.order.OrderFindView) -->
+    <view-entity entity-name="AssetIssuanceShipped" package="mantle.product.issuance">
+        <member-entity entity-alias="ASI" entity-name="mantle.product.issuance.AssetIssuance"/>
+        <member-entity entity-alias="SHMT" entity-name="mantle.shipment.Shipment" join-from-alias="ASI" join-optional="true"
+                filter-through="ASI">
+            <key-map field-name="shipmentId"/></member-entity>
+        <alias entity-alias="ASI" name="organizationPartyId" default-select="false"/>
+        <alias name="orderId" entity-alias="ASI"/>
+        <alias name="orderItemSeqId" entity-alias="ASI"/>
+        <alias name="shippedQuantity" entity-alias="ASI" field="quantity" function="sum"/>
+        <alias entity-alias="ASI" name="asiAssetIssuanceId" field="assetIssuanceId" default-select="false"/>
+        <entity-condition>
+            <econdition entity-alias="ASI" field-name="quantity" operator="greater" value="0"/>
+            <econditions combine="or">
+                <econdition entity-alias="SHMT" field-name="statusId" operator="is-null"/>
+                <econdition entity-alias="SHMT" field-name="statusId" value="ShipShipped"/>
+                <econdition entity-alias="SHMT" field-name="statusId" value="ShipDelivered"/>
+            </econditions>
+        </entity-condition>
+    </view-entity>
+
     <view-entity entity-name="AssetAndIssuance" package="mantle.product.issuance">
         <member-entity entity-alias="AST" entity-name="mantle.product.asset.Asset"/>
         <member-entity entity-alias="ASI" entity-name="mantle.product.issuance.AssetIssuance" join-from-alias="AST">

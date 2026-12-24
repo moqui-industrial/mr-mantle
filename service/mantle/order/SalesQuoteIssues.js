@@ -154,7 +154,7 @@ function issueState(issue, order) {
     return order.statusId === "OrderProposed" ? "current" : "ended"
 }
 const stateTexts = {
-    current: "Current",
+    current: "Current##Quote",
     accepted: "Accepted",
     declined: "Declined",
     withdrawn: "Withdrawn",
@@ -522,6 +522,7 @@ function issueOf(quote, operationKey) {
         issuedByUserId: ec.user.userId,
         validFromDate: quote.part.validFromDate || issuedDate,
         validThruDate: quote.part.validThruDate,
+        grandTotal: one(ORDER, {orderId: order.orderId}).grandTotal,
         orderContentId,
         contentLocation: location,
         contentUseId: kept.contentUseId,
@@ -1234,6 +1235,7 @@ function getIssues(p) {
             issueId: issue.salesQuoteIssueId,
             orderRevision: Number(issue.orderRevision),
             issuedText: lib.dateText(issue.issuedDate),
+            totalText: issue.grandTotal == null ? "" : moneyText(issue.grandTotal, order.currencyUomId),
             issuedByName: userName(issue.issuedByUserId),
             validThruText: dayText(issue.validThruDate),
             state,

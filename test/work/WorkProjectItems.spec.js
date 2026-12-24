@@ -2,7 +2,7 @@
 // impl-projects.md P2): the work item tree one level at a time with roll-ups and the ancestors of matches
 // (get#WorkItemTree), and only for users who see the project; moves in the tree (move#Task, set#TaskRank with gaps of
 // 1000); the status along the task's or the project's flow, the development flow included (set#TaskStatus,
-// get#TaskStatusFlow, complete#TaskFromCommit); plan items, labels; a task moved to another project with its subtree
+// get#TaskStatusFlow, move#TaskFromCommit); plan items, labels; a task moved to another project with its subtree
 // (update#Task); recurring tasks (set#TaskRecurrence, make#NextRecurringTask through the status rule); and the
 // WorkItemAssigned notification. New spec, no Groovy original.
 const effectiveTime = Date.UTC(2026, 10, 2, 15, 0, 0)
@@ -253,7 +253,7 @@ feature("the status follows the project's development flow: review and testing, 
         const reopened = we("PWI-6")
         // a commit naming a task in review completes it, the development flow allowing it
         call(`${TASK}.set#TaskStatus`, { workEffortId: "PWI-6", statusId: "WeInReview" })
-        const fromCommit = call("mantle.work.GitServices.complete#TaskFromCommit", { workEffortId: "PWI-6", commitId: "abc123" })
+        const fromCommit = call("mantle.work.GitServices.move#TaskFromCommit", { workEffortId: "PWI-6" })
         // a task of a Default project: no review
         const defaultFlow = call(`${TASK}.get#TaskStatusFlow`, { workEffortId: "PWX-1" })
         return { flow, skip, inReview, completed, reopened, fromCommit, afterCommit: we("PWI-6"), defaultFlow }
@@ -270,7 +270,7 @@ feature("the status follows the project's development flow: review and testing, 
         completed.actualCompletionDate != null
         reopened.resolutionEnumId == "WerUnresolved"
         reopened.actualCompletionDate == null
-        fromCommit.completed == true
+        fromCommit.moved == true
         afterCommit.statusId == "WeComplete"
         defaultFlow.statusFlowId == "Default"
         !defaultFlow.flowStatusIds.includes("WeInReview")
@@ -355,6 +355,7 @@ feature("a recurring task: the next is made when one completes, on the rule's ne
         const first = task("PWX", "Monthly report", { estimatedCompletionDate: due, estimatedStartDate: due - 2 * 3600000, assignToPartyId: parties.Wendy,
                 priority: 3, estimatedWorkTime: 2 })
         call(`${TASK}.add#TaskLabel`, { workEffortId: first, workEffortCategoryId: "PWI_LBL" })
+        call("update#mantle.work.effort.WorkEffort", { workEffortId: first, customFields: { pwiShift: "Early" } })
         call(`${TASK}.set#TaskRecurrence`, { workEffortId: first, rrule: "RRULE:FREQ=MONTHLY;BYMONTHDAY=2", timeZone: "UTC" })
         call(`${TASK}.set#TaskStatus`, { workEffortId: first, statusId: "WeComplete" })
         const link1 = Array.from(ec.entity.find("mantle.work.effort.WorkEffortRecurrenceInstance").condition("seriesWorkEffortId", first).list())
@@ -380,6 +381,7 @@ feature("a recurring task: the next is made when one completes, on the rule's ne
     },
     then({ secondRow, second, afterAgain, third, linkCount, finalCount, rule, assignees, labels }) {
         secondRow.workEffortName == "Monthly report"
+        secondRow.customFields.pwiShift == "Early"
         secondRow.statusId == "WeInPlanning"
         secondRow.rootWorkEffortId == "PWX"
         Number(String(secondRow.estimatedCompletionDate)) == Date.UTC(2026, 11, 2, 17, 0, 0)

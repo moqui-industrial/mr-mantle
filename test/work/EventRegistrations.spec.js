@@ -461,6 +461,8 @@ feature("a cancellation releases its seat once and hands its refund to Accountin
             eventRegistrationOfferId: ids.paid.eventRegistrationOfferId
         })[0]
         const place = places(reservation.eventReservationId)[0]
+        // the approval's invoice and capture run after it, on a worker
+        waitFor(() => row("mantle.account.payment.Payment", {paymentId: place.paymentId}).statusId === "PmntDelivered")
         const takenBefore = ec.resource
             .script("component://mr-mantle/service/mantle/work/EventRegistrations.js")
             .seatsTaken(ids.paid.eventRegistrationOfferId)

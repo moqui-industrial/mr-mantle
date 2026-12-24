@@ -32,7 +32,8 @@ const safeCopy = [
     "taxable",
     "returnable",
     "originGeoId",
-    "storageTypeEnumId"
+    "storageTypeEnumId",
+    "customFields"
 ]
 const ids = v => [
     ...new Set(

@@ -290,7 +290,7 @@ along with this software (see the LICENSE.md file). If not, see
 
                 <set field="isProductItemType" from="productItemTypes.includes(item.itemTypeEnumId)"/>
 
-                <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true">
+                <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true" disable-authz="true">
                     <field-map field-name="productId" from="item.productId"/></entity-find-one>
                 <set field="isShippable" from="isProductItemType &amp;&amp; product != null ? ['PtAsset', 'PtDigitalAsset', 'PtAssetUse', 'PtPickAssembly'].includes(product.productTypeEnumId) : false"/>
 
@@ -1254,9 +1254,9 @@ along with this software (see the LICENSE.md file). If not, see
                                 from="toDecimal(returnItem.replacedQuantity ?? 0).add(itemQuantity)"/>
                     </if>
 
-                    <service-call name="mantle.order.OrderServices.add#OrderProductQuantity"
-                            in-map="{orderId:replaceOrderId, productId:(returnItem.replacementProductId || returnItem.productId),
-                                quantity:itemQuantity, unitAmount:0}"/>
+                    <script>ec.resource.script('component://mr-mantle/service/mantle/product/ProductReads.js').replacing(returnItem, () =&gt;
+                        ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').call('mantle.order.OrderServices.add#OrderProductQuantity',
+                            {orderId:replaceOrderId, productId:(returnItem.replacementProductId || returnItem.productId), quantity:itemQuantity, unitAmount:0}))</script>
 
                     <set field="returnItem.replacementOrderId" from="replaceOrderId"/>
                     <set field="returnItem.responseDate" from="responseDate"/>
@@ -1435,6 +1435,16 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- a person's call: the return's side, its customer's own while open, or a receiver (ReturnHeaders.js requirePersonWrite) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').requirePersonWriteOf(returnId, {customerOwn: true})</script>
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').requirePersonQuantity(returnQuantity)</script>
+            <!-- a quantity is checked against the order line's other returns: the line is locked as add#OrderItemToReturn locks it,
+                so two returns changed at once cannot together exceed what is returnable; before the item, as there and in
+                ReturnPolicies.js, so neither waits for the other -->
+            <if condition="returnQuantity != null">
+                <entity-find-one entity-name="mantle.order.return.ReturnItem" value-field="itemOfLine"/>
+                <if condition="itemOfLine?.orderId &amp;&amp; itemOfLine.orderItemSeqId">
+                    <entity-find-one entity-name="mantle.order.OrderItem" value-field="lockedOrderItem" for-update="true">
+                        <field-map field-name="orderId" from="itemOfLine.orderId"/>
+                        <field-map field-name="orderItemSeqId" from="itemOfLine.orderItemSeqId"/></entity-find-one></if>
+            </if>
             <entity-find-one entity-name="mantle.order.return.ReturnItem" value-field="returnItem" for-update="true"/>
             <if condition="returnItem == null"><return error="true" message="Return item ${returnId}:${returnItemSeqId} not found"/></if>
             <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').asRead('mantle.order.return.ReturnItem',
@@ -1619,8 +1629,8 @@ along with this software (see the LICENSE.md file). If not, see
 
             <iterate list="returnItemList" entry="returnItem">
                 <if condition="returnItem.productId">
-                    <!-- see if Product is a physical item -->
-                    <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true">
+                    <!-- see if Product is a physical item; it may be a sister company's, which the user does not find -->
+                    <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true" disable-authz="true">
                         <field-map field-name="productId" from="returnItem.productId"/></entity-find-one>
 
                     <set field="isProductItemType" from="productItemTypes.includes(returnItem.itemTypeEnumId)"/>

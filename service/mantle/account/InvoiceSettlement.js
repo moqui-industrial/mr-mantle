@@ -1,21 +1,23 @@
 // The amount applied is commercial and counted once. Only an issued receivable and an
 // approved payable may settle. A shared finalized header alone never approves a bill.
 const organizations = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js")
-const {access, call, denied, errorsError, find, one} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {access, call, denied, errorsError, find, map, one} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 // issued and not yet paid (InvoiceBalances openStatuses)
-const issued = ec.resource.script("component://mr-mantle/service/mantle/ledger/InvoiceBalances.js").openStatuses
+const balances = ec.resource.script("component://mr-mantle/service/mantle/ledger/InvoiceBalances.js")
+const issued = balances.openStatuses
 const seller = invoiceId => organizations.forInvoice(invoiceId).some(side => side.direction === "receivable")
 const keys = side => ({invoiceId: side.invoiceId, organizationPartyId: side.organizationPartyId, direction: side.direction})
 // The organization can issue its own payable credit (a prompt discount or a recovered employee advance).
 // A supplier credit received through InvoiceIncoming waits for AP approval like any other supplier document.
-const credit = invoiceId => one("mantle.account.invoice.Invoice", {invoiceId})?.invoiceTypeEnumId === "InvoiceCreditMemo"
-const issue = (invoiceId, oldStatusId) => seller(invoiceId) || (oldStatusId === "InvoiceInProcess" && credit(invoiceId))
+const credit = book => balances.isCredit({...map(one("mantle.account.invoice.Invoice", {invoiceId: book.invoiceId})), ...keys(book)})
+const issue = (invoiceId, oldStatusId) =>
+    seller(invoiceId) || (oldStatusId === "InvoiceInProcess" && organizations.forInvoice(invoiceId).some(credit))
 function status(invoiceId) {
     const sides = organizations.forInvoice(invoiceId)
     const ar = sides.find(side => side.direction === "receivable")
     if (ar) return ar.statusId
     const ap = sides.find(side => side.direction === "payable")
-    return ap && issued.includes(ap.statusId) && !credit(invoiceId) ? "InvoiceReceived" : ap?.statusId
+    return ap && issued.includes(ap.statusId) && !credit(ap) ? "InvoiceReceived" : ap?.statusId
 }
 // ---- The buyer's approval a payment needs (R39) ----
 // Money about to move may be refused; money that has already moved is always recorded.
@@ -23,8 +25,8 @@ function status(invoiceId) {
 // shared status is the seller's, a draft too. An organization's own payable credit needs no approval.
 const awaitsApproval = book => book.direction === "payable" &&
     (["InvoiceIncoming", "InvoiceReceived"].includes(book.statusId) ||
-        (issued.includes(book.statusId) && !credit(book.invoiceId)) ||
-        (book.statusId === "InvoiceInProcess" && seller(book.invoiceId) && !credit(book.invoiceId)))
+        (issued.includes(book.statusId) && !credit(book)) ||
+        (book.statusId === "InvoiceInProcess" && seller(book.invoiceId) && !credit(book)))
 // Whether a payment of the book's invoice can be delivered by the user: approved, or approved by paying it (approveByPayer).
 const accountingPolicy = organizationPartyId =>
     call("mantle.ledger.LedgerServices.find#AccountingPolicy", {organizationPartyId}).accountingPolicy
@@ -67,6 +69,8 @@ function issuing(invoiceId, action) {
     const ar = organizations.forInvoice(invoiceId).find(side => side.direction === "receivable")
     return ar && worksFor(ar.organizationPartyId) ? within(ISSUE, invoiceId, action) : action()
 }
+// Whether the running work is that settlement: who may issue the invoice may have its payments taken
+const isIssuing = () => !!ec.context.sharedMap[ISSUE]
 const returning = (invoiceId, action) => within(RETURN, invoiceId, action)
 // The side of an invoice between two internal organizations a payment is made in: the caller names it (organizationPartyId or
 // direction), else it is the active organization's; null when neither tells it.
@@ -194,8 +198,9 @@ function waits({paymentId, organizationPartyId, direction}) {
     return doing(TAKEN, paymentId) && guard.cashFindings(paymentId, {invoiceId}).length ? unposted(paymentId, invoiceId) : null
 }
 const unposted = (paymentId, invoiceId) => "PAYMENT_UNPOSTED: Payment " + paymentId + " waits: its posting is in the error journal. Post it, " +
-    "then apply it to invoice " + invoiceId
-// Why an invoice's issue or approval leaves a delivered payment unapplied, or null: its own posting is still in the error journal,
+    "then apply it to " + (invoiceId ? "invoice " + invoiceId : "the order's invoices")
+// Why an invoice's issue or approval, or of no invoice given any, leaves a delivered payment unapplied, or null: its own posting is still
+// in the error journal,
 // or, at the buyer's approval of a sale between two internal organizations, the application would post in the book of an
 // organization the approver does not work in.
 function leaves(paymentId, invoiceId) {
@@ -205,6 +210,7 @@ function leaves(paymentId, invoiceId) {
         .condition("postingFailureCode", "is-not-null", null)
         .count()
     if (held) return unposted(paymentId, invoiceId)
+    if (!invoiceId) return null
     const sides = organizations.forInvoice(invoiceId)
     if (sides.length < 2 || doing(ISSUE, invoiceId)) return null
     return sides.some(side => !postsFor(side.organizationPartyId)) ? "PAYMENT_WAITS: Payment " + paymentId + " waits: a user of both organizations applies it to invoice " +
@@ -282,13 +288,16 @@ function checked(p, action) {
 }
 function paid(invoiceId, unpaidTotal, paidDate = null) {
     if (unpaidTotal == null || !toDecimal(unpaidTotal).isZero()) return
+    // the system's own application of an order's money says what set it off
+    const because = ec.resource.script("component://mr-mantle/service/mantle/account/OrderSettlement.js").because()
     for (const side of organizations.forInvoice(invoiceId)) {
         const receivable = side.direction === "receivable"
         const statusId = receivable ? "InvoicePmtRecvd" : "InvoicePmtSent"
         const ready = receivable ? issued.includes(side.statusId) : side.statusId === "InvoiceApproved" ||
-            (side.statusId === "InvoiceFinalized" && credit(invoiceId) && !seller(invoiceId))
+            (side.statusId === "InvoiceFinalized" && credit(side) && !seller(invoiceId))
         if (!ready && !(side.statusId === statusId && paidDate)) continue
-        organizations.set({...keys(side), statusId, paidDate: paidDate || side.paidDate || ec.user.nowTimestamp})
+        organizations.set({...keys(side), statusId, paidDate: paidDate || side.paidDate || ec.user.nowTimestamp,
+            ...(because ? {statusId_changeReason: because} : {})})
     }
 }
 // Removing one application must not invoke the unpay service, which removes all applications.
@@ -298,5 +307,5 @@ function check(invoiceId) {
     if (toDecimal(totals.invoiceTotal ?? 0).compare(0) < 0) throw new Error("Invoice total cannot be negative (less than zero)")
     paid(invoiceId, totals.unpaidTotal)
 }
-;({seller, issue, issuing, returning, status, payable, finalizes, approve, delivering, waits, leaves, recording, taken, charged, requireSide,
+;({seller, issue, issuing, isIssuing, returning, status, payable, finalizes, approve, delivering, waits, leaves, recording, taken, charged, requireSide,
     requireCash, requireApplicable, requireReleasable, requireChargeable, busyOrChargeable, incoming, checked, paid, reopened, check})

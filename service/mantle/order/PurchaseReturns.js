@@ -157,16 +157,19 @@ function replacement(p) {
         facilityId,
         orderName: "Replacement for return " + header.returnId
     })
+    const {replacing} = ec.resource.script("component://mr-mantle/service/mantle/product/ProductReads.js")
     for (const line of asked)
-        call("mantle.order.OrderServices.add#OrderProductQuantity", {
-            orderId: order.orderId,
-            orderPartSeqId: order.orderPartSeqId,
-            productId: line.item.replacementProductId || line.item.productId,
-            quantity: line.quantity,
-            unitAmount: 0,
-            itemTypeEnumId: line.item.itemTypeEnumId || "ItemInventory",
-            itemDescription: "Replacement for return " + header.returnId + " item " + line.item.returnItemSeqId
-        })
+        replacing(line.item, () =>
+            call("mantle.order.OrderServices.add#OrderProductQuantity", {
+                orderId: order.orderId,
+                orderPartSeqId: order.orderPartSeqId,
+                productId: line.item.replacementProductId || line.item.productId,
+                quantity: line.quantity,
+                unitAmount: 0,
+                itemTypeEnumId: line.item.itemTypeEnumId || "ItemInventory",
+                itemDescription: "Replacement for return " + header.returnId + " item " + line.item.returnItemSeqId
+            })
+        )
     call("mantle.order.OrderServices.place#Order", {orderId: order.orderId})
     // a replacement at no price commits no new spend, so it is approved with the return's authorization (not the purchase
     // approval, which a buyer cannot give), as Mantle's customer replacement is

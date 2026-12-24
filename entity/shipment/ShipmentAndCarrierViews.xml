@@ -176,6 +176,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="SIS" name="sisShipmentItemSourceId" field="shipmentItemSourceId"/>
         <alias name="shipmentStatusId" entity-alias="SHMT" field="statusId"/>
         <alias name="shipmentBinLocationNumber" entity-alias="SHMT" field="binLocationNumber"/>
+        <alias entity-alias="SHMT" name="shmtShipmentId" field="shipmentId" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="ShipmentItemSourceSummary" package="mantle.shipment">
@@ -329,6 +330,10 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="customerClassificationId" entity-alias="TPCLS" field="partyClassificationId"/>
         <alias name="customerClassFromDate" entity-alias="TPCLS" field="fromDate"/>
         <alias name="customerClassThruDate" entity-alias="TPCLS" field="thruDate"/>
+        <alias entity-alias="SHMT" name="shmtShipmentId" field="shipmentId" default-select="false"/>
+        <alias entity-alias="SRS" name="srsShipmentId" field="shipmentId" default-select="false"/>
+        <alias entity-alias="SRS" name="srsShipmentRouteSegmentSeqId" field="shipmentRouteSegmentSeqId" default-select="false"/>
+        <alias entity-alias="TPCLS" name="tpclsPartyClassificationApplId" field="partyClassificationApplId" default-select="false"/>
     </view-entity>
 
     <!-- aborted effort, for future reference (report on insured packages where associated order was refunded as a list of potential insurance claims)
@@ -421,6 +426,15 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="orderEntryDate" entity-alias="OHDR" function="min" field="entryDate"/>
         <alias name="orderPlacedDate" entity-alias="OHDR" function="min" field="placedDate"/>
         <alias name="orderPartSeqId" entity-alias="OPRT" function="min"/>
+        <alias entity-alias="OITM" name="oitmBuyerOrganizationPartyId" field="buyerOrganizationPartyId" default-select="false"/>
+        <alias entity-alias="OITM" name="oitmOrderItemSeqId" field="orderItemSeqId" default-select="false"/>
+        <alias entity-alias="OITM" name="oitmOrganizationPartyId" field="organizationPartyId" default-select="false"/>
+        <alias entity-alias="OPRT" name="oprtOrganizationPartyId" field="organizationPartyId" default-select="false"/>
+        <alias entity-alias="OPRT" name="oprtBuyerOrganizationPartyId" field="buyerOrganizationPartyId" default-select="false"/>
+        <alias entity-alias="OHDR" name="ohdrOrganizationPartyId" field="organizationPartyId" default-select="false"/>
+        <alias entity-alias="OHDR" name="ohdrBuyerOrganizationPartyId" field="buyerOrganizationPartyId" default-select="false"/>
+        <alias entity-alias="OHDR" name="ohdrOrderId" field="orderId" default-select="false"/>
+        <alias entity-alias="OPRT" name="oprtOrderPartSeqId" field="orderPartSeqId" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="ShipmentOrderProductQuantity" package="mantle.shipment">
@@ -485,6 +499,11 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="returnExternalId" entity-alias="RHDR" function="min" field="externalId"/>
         <alias name="returnOriginId" entity-alias="RHDR" function="min" field="originId"/>
         <alias name="returnEntryDate" entity-alias="RHDR" function="min" field="entryDate"/>
+        <alias entity-alias="RHDR" name="rhdrOrganizationPartyId" field="organizationPartyId" default-select="false"/>
+        <alias entity-alias="RHDR" name="rhdrVendorPartyId" field="vendorPartyId" default-select="false"/>
+        <alias entity-alias="RHDR" name="rhdrCustomerPartyId" field="customerPartyId" default-select="false"/>
+        <alias entity-alias="RHDR" name="rhdrIntercompany" field="intercompany" default-select="false"/>
+        <alias entity-alias="RHDR" name="rhdrReturnId" field="returnId" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="ShipmentPackageTracking" package="mantle.shipment">

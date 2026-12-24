@@ -16,7 +16,8 @@ const NOTICE = "mantle.account.invoice.DunningNotice"
 const ACTIVITY_INVOICE = ACTIVITY + "Invoice",
     PROMISE_INVOICE = PROMISE + "Invoice",
     NOTICE_INVOICE = NOTICE + "Invoice"
-const OPEN_STATUSES = ec.resource.script("component://mr-mantle/service/mantle/ledger/InvoiceBalances.js").openStatuses
+const balances = ec.resource.script("component://mr-mantle/service/mantle/ledger/InvoiceBalances.js")
+const OPEN_STATUSES = balances.openStatuses
 const PURPOSES = {call: "WepPhoneCall", email: "WepEmail", todo: "WepToDo"}
 const RUN_LIMIT = 2000
 const cf = () => ec.entity.conditionFactory
@@ -60,7 +61,7 @@ function customerInvoices(scope, ids) {
     const found = Array.from(find("mantle.account.invoice.InvoiceAndOrganization", {organizationPartyId: scope.organizationPartyId, direction: "receivable"}).condition("invoiceId", "in", list).list())
     if (
         found.length !== list.length ||
-        found.some(row => row.invoiceTypeEnumId === "InvoiceCreditMemo" || row.toPartyId !== scope.customerPartyId)
+        found.some(row => balances.isCredit(row) || row.toPartyId !== scope.customerPartyId)
     )
         denied("INVOICE_UNAVAILABLE", "An invoice is not one of the customer's")
     return found
@@ -355,15 +356,7 @@ function collectionWork(p) {
     const payroll = ec.resource.script("component://mr-mantle/service/mantle/account/PayrollOrigin.js").invoiceCondition()
     const open = () => {
         let query = find("mantle.account.invoice.InvoiceAndOrganization", {organizationPartyId, direction: "receivable"})
-            .condition(
-                cf().makeCondition(
-                    [
-                        cf().makeCondition("invoiceTypeEnumId", "not-equals", "InvoiceCreditMemo"),
-                        cf().makeCondition("invoiceTypeEnumId", "is-null", null)
-                    ],
-                    "or"
-                )
-            )
+            .condition(balances.creditCondition(false))
             .condition("statusId", "in", OPEN_STATUSES)
             .condition("unpaidTotal", "greater", toDecimal(0))
         if (payroll) query = query.condition(payroll)
@@ -622,6 +615,16 @@ function renewalsInRetry(invoiceIds) {
     }
     return out
 }
+// What is left of a customer's open credits: their balances less what is on its way back to the customer.
+const openCredits = (organizationPartyId, customerPartyId, currencyUomId) =>
+    Array.from(
+        find("mantle.account.invoice.InvoiceAndOrganization", {organizationPartyId, direction: "receivable"})
+            .condition({fromPartyId: customerPartyId, currencyUomId})
+            .condition(balances.creditCondition())
+            .condition("statusId", "in", OPEN_STATUSES)
+            .condition("unpaidTotal", "greater", toDecimal(0))
+            .list()
+    ).reduce((sum, row) => sum.add(row.unpaidTotal).subtract(lib.refunding(row.invoiceId)), toDecimal(0))
 // Preview a reminder run as of a day (default today): for each customer and currency with overdue invoices, the level of
 // its most overdue invoice that is not disputed, and a notice of its overdue invoices; left out, with the reason: disputed
 // invoices (unless the level includes them), a customer whose unapplied payments and credits cover what is overdue, one
@@ -636,10 +639,7 @@ function previewDunning(p) {
     const origin = ec.resource.script("component://mr-mantle/service/mantle/account/PayrollOrigin.js")
     // Credits reduce what the customer owes. Never send a collection notice to the issuer of a credit.
     let invoiceFind = find("mantle.account.invoice.InvoiceAndOrganization", {organizationPartyId, direction: "receivable"})
-        .condition(cf().makeCondition([
-            cf().makeCondition("invoiceTypeEnumId", "not-equals", "InvoiceCreditMemo"),
-            cf().makeCondition("invoiceTypeEnumId", "is-null", null)
-        ], "or"))
+        .condition(balances.creditCondition(false))
     if (origin.invoiceCondition()) invoiceFind = invoiceFind.condition(origin.invoiceCondition())
     const found = Array.from(
         invoiceFind
@@ -725,7 +725,9 @@ function previewDunning(p) {
                 .condition("statusId", "in", ["PmntDelivered", "PmntConfirmed"])
                 .condition("unappliedTotal", "greater", toDecimal(0))
                 .list()
-        ).reduce((sum, row) => sum.add(row.unappliedTotal ?? 0), toDecimal(0))
+        )
+            .reduce((sum, row) => sum.add(row.unappliedTotal ?? 0), toDecimal(0))
+            .add(openCredits(organizationPartyId, customerPartyId, currencyUomId))
         if (cover.compare(overdueAmount) >= 0) {
             excludedRow("COVERED", included)
             continue

@@ -46,8 +46,8 @@ function user(kind, permissions) {
         fromDate: 0
     })
 }
-// An approved purchase order of the product from a supplier.
-function purchase(vendorPartyId, quantity, unitAmount) {
+// An approved purchase order of the product from a supplier, with a shipping charge when one is given.
+function purchase(vendorPartyId, quantity, unitAmount, charge) {
     login("john.doe")
     const order = svc("mantle.order.OrderServices.create#Order", {
         customerPartyId: org,
@@ -63,9 +63,19 @@ function purchase(vendorPartyId, quantity, unitAmount) {
         unitAmount,
         itemTypeEnumId: "ItemInventory"
     })
+    const shipping =
+        charge &&
+        svc("mantle.order.OrderServices.create#OrderItem", {
+            orderId: order.orderId,
+            orderPartSeqId: order.orderPartSeqId,
+            itemTypeEnumId: "ItemShipping",
+            itemDescription: "Freight",
+            quantity: 1,
+            unitAmount: charge
+        })
     svc("mantle.order.OrderServices.place#Order", {orderId: order.orderId})
     svc("mantle.order.OrderServices.approve#Order", {orderId: order.orderId})
-    return {orderId: order.orderId, orderItemSeqId: item.orderItemSeqId}
+    return {orderId: order.orderId, orderItemSeqId: item.orderItemSeqId, chargeSeqId: shipping?.orderItemSeqId}
 }
 // A delivery of the order's product, received with the quantity accepted; its receipt.
 function deliver(orderId, accepted) {
@@ -93,8 +103,8 @@ function deliver(orderId, accepted) {
     svc("mantle.shipment.ShipmentServices.deliver#Shipment", {shipmentId: shipment.shipmentId})
     return rows("mantle.product.receipt.AssetReceipt", {shipmentId: shipment.shipmentId})[0]
 }
-// A supplier's bill taken in by AP, with one product line.
-function bill(reference, quantity, amount, supplierPartyId = supplier) {
+// A supplier's bill taken in by AP, with one line: of the product, or of a charge.
+function bill(reference, quantity, amount, supplierPartyId = supplier, chargeTypeEnumId = null) {
     login(users.ap)
     const invoiceId = svc("mantle.account.InvoiceServices.import#Bill", {
         organizationPartyId: org,
@@ -104,9 +114,9 @@ function bill(reference, quantity, amount, supplierPartyId = supplier) {
     login("john.doe")
     svc("mantle.account.InvoiceServices.create#InvoiceItem", {
         invoiceId,
-        itemTypeEnumId: "ItemInventory",
-        productId: product,
-        quantity,
+        itemTypeEnumId: chargeTypeEnumId || "ItemInventory",
+        productId: chargeTypeEnumId ? null : product,
+        quantity: quantity ?? 1,
         amount
     })
     return invoiceId
@@ -298,6 +308,54 @@ feature("a price outside tolerance holds the bill, naming the rule, and the bill
         holds[0].holdReasonEnumId == "IhrMatchException"
         holds[0].holdComment.includes("match policy " + ids.policyId)
         approve.includes("INVOICE_HELD")
+    }
+})
+
+feature("a charge of the order is matched by its money, over several bills, and waits for no receipt", {
+    when() {
+        const source = purchase(supplier, 1, 5, 40)
+        // the third takes it over what was ordered
+        const bills = [15, 25, 9].map((amount, index) => {
+            const invoiceId = bill("MATCH-F" + index, null, amount, supplier, "ItemShipping")
+            login(users.matcher)
+            const evaluated = match("evaluate#InvoiceMatch", {invoiceId, orderId: source.orderId})
+            const allocationList = [allocation({...source, orderItemSeqId: source.chargeSeqId}, null, 1, lineSeq(invoiceId))]
+            const error = refused("mantle.account.InvoiceMatchServices.apply#InvoiceMatch", {invoiceId, allocationList})
+            return {evaluated, error, holds: openHolds(invoiceId).length}
+        })
+        // four of 10 billed as one line of 40, matched with a quantity of one
+        const lot = purchase(supplier, 1, 5, 40)
+        const asLot = [40, 30].map((amount, index) => {
+            const invoiceId = bill("MATCH-L" + index, index ? 1 : 4, index ? amount : 10, supplier, "ItemShipping")
+            login(users.matcher)
+            const allocationList = [allocation({...lot, orderItemSeqId: lot.chargeSeqId}, null, 1, lineSeq(invoiceId))]
+            refused("mantle.account.InvoiceMatchServices.apply#InvoiceMatch", {invoiceId, allocationList})
+            return openHolds(invoiceId).length
+        })
+        const over = bill("MATCH-F9", null, 60, supplier, "ItemShipping")
+        const other = purchase(supplier, 1, 5, 40)
+        login(users.matcher)
+        const excess = match("evaluate#InvoiceMatch", {invoiceId: over, orderId: other.orderId})
+        const goods = bill("MATCH-F10", 1, 40)
+        login(users.matcher)
+        const product = refused("mantle.account.InvoiceMatchServices.apply#InvoiceMatch", {
+            invoiceId: goods,
+            allocationList: [allocation({...other, orderItemSeqId: other.chargeSeqId}, null, 1, lineSeq(goods))]
+        })
+        return {source, bills, asLot, excess, product}
+    },
+    then({source, bills, asLot, excess, product}) {
+        bills[0].evaluated.sourceRows[0].orderItemSeqId == source.chargeSeqId
+        bills[0].evaluated.resultEnumId == "ImrMatched"
+        !bills[0].error
+        bills[1].evaluated.resultEnumId == "ImrMatched"
+        !bills[1].error
+        bills[2].evaluated.exceptionRows.map(row => row.exceptionEnumId).join() == "MePriceVariance"
+        !bills[2].error
+        bills.map(row => row.holds).join() == "0,0,1"
+        asLot.join() == "0,1"
+        excess.exceptionRows.map(row => row.exceptionEnumId).join() == "MePriceVariance"
+        product.includes("SOURCE_INVALID")
     }
 })
 

@@ -183,8 +183,12 @@ along with this software (see the LICENSE.md file). If not, see
                 <script>unappliedPaymentInfoList.push(Object.assign({}, pmtTotal, {payment:unappliedPayment, maxApplicableAmount:maxApplicableAmount,
                         allowApply:(!toDecimal(maxApplicableAmount ?? 0).isZero() &amp;&amp; ['PmntDelivered','PmntConfirmed'].includes(unappliedPayment.statusId))}))</script>
             </iterate>
-            <!-- get invoices with reverse from/to parties that this payment might be applied to -->
+            <!-- get invoices with reverse from/to parties that this invoice might be applied to; a credit is applied by
+                apply#InvoiceCredit or a reviewed settlement, so it has none and is not listed -->
+            <set field="balances" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/InvoiceBalances.js')"/>
+            <set field="notCreditCondition" from="balances.creditCondition(false)"/>
             <entity-find entity-name="mantle.account.invoice.InvoiceAndOrganization" list="unpaidInvoiceList" limit="50">
+                <econdition-object field="notCreditCondition"/>
                 <econdition field-name="organizationPartyId"/>
                 <econdition field-name="fromPartyId" from="invoice.toPartyId"/>
                 <econdition field-name="toPartyId" from="invoice.fromPartyId"/>
@@ -193,6 +197,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="unpaidTotal" operator="greater" from="toDecimal(0)"/>
                 <order-by field-name="invoiceDate,invoiceId"/>
             </entity-find>
+            <if condition="balances.isCredit(invoice)"><set field="unpaidInvoiceList" from="[]"/></if>
             <set field="unpaidInvoiceInfoList" from="[]"/>
             <iterate list="unpaidInvoiceList" entry="unpaidInvoice">
                 <service-call name="mantle.account.InvoiceServices.get#InvoiceTotal" in-map="{invoiceId:unpaidInvoice.invoiceId}"
@@ -549,6 +554,8 @@ along with this software (see the LICENSE.md file). If not, see
                 applied to one) is on a statement for a reader of payroll alone (its payrollOrigin mark, PayrollOrigin.js) -->
             <set field="payrollReader" from="ec.user.hasPermission('PAYROLL_VIEW')"/>
             <!-- all Invoices -->
+            <set field="isCreditCondition" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/InvoiceBalances.js').creditCondition()"/>
+            <set field="notCreditCondition" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/InvoiceBalances.js').creditCondition(false)"/>
             <entity-find entity-name="mantle.account.invoice.InvoiceAndOrganization" list="allInvoiceList">
                 <econdition field-name="payrollOrigin" operator="not-equals" value="Y" or-null="true" ignore="payrollReader"/>
                 <econdition field-name="statusId" operator="in" value="InvoiceFinalized,InvoiceSent,InvoiceAcked"/>
@@ -557,11 +564,11 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="direction" value="receivable"/>
                 <econditions combine="or">
                     <econditions>
-                        <econdition field-name="invoiceTypeEnumId" value="InvoiceCreditMemo"/>
+                        <econdition-object field="isCreditCondition"/>
                         <econdition field-name="fromPartyId" from="toPartyId"/>
                     </econditions>
                     <econditions>
-                        <econdition field-name="invoiceTypeEnumId" operator="not-equals" value="InvoiceCreditMemo" or-null="true"/>
+                        <econdition-object field="notCreditCondition"/>
                         <econdition field-name="toPartyId"/>
                     </econditions>
                 </econditions>
@@ -1153,7 +1160,8 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="create" noun="EntireOrderPartInvoice">
         <description>An invoice of an order part (for non-shipping orders or orders invoiced before shipping). Called by a person,
-            the checks of create#InvoiceFromSource: PAYABLE_EDIT (a purchase, its order approved) or RECEIVABLE_EDIT in the
+            the checks of create#InvoiceFromSource: PAYABLE_EDIT (a purchase, its order approved) or RECEIVABLE_EDIT (a sale, its
+            part neither cancelled nor rejected, and approved where the seller's approval setting is on) in the
             order's organization; with nothing left to bill it makes no invoice and answers no invoiceId; the lines are the
             order's, a bill stays a draft (approve#Payable approves it) and a sale's
             invoice is finalized by the guarded change (InvoiceWorkflow.js requestedState).</description>
@@ -1270,9 +1278,10 @@ along with this software (see the LICENSE.md file). If not, see
                 </if>
             </iterate>
 
-            <!-- update Invoice status to statusId passed in -->
-            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('requestedState',
-                {invoiceId, statusId})</script>
+            <!-- update Invoice status to statusId passed in; the payments are applied below -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/GroupPayment.js').issue(invoiceId, () =&gt;
+                ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('requestedState',
+                    {invoiceId, statusId}))</script>
 
             <!-- try to apply order payments to new invoices -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/account/GroupPayment.js')
@@ -1781,8 +1790,9 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- set invoice status -->
             <iterate list="Object.values(invoiceIdByOrderPartIdMap)" entry="invoiceId">
-                <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('requestedState',
-                    {invoiceId, statusId})</script>
+                <script>ec.resource.script('component://mr-mantle/service/mantle/account/GroupPayment.js').issue(invoiceId, () =&gt;
+                    ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('requestedState',
+                        {invoiceId, statusId}))</script>
             </iterate>
 
             <!-- apply order payments to new invoices -->
@@ -1795,9 +1805,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice">
                         <field-map field-name="invoiceId"/></entity-find-one>
                     <if condition="invoice.statusId == 'InvoiceInProcess'">
-                        <service-call name="update#mantle.account.invoice.Invoice"
-                                in-map="{invoiceId:invoiceId, statusId:'InvoiceFinalized',
-                                    statusId_changeReason:ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js').reason()}"/>
+                        <script>ec.resource.script('component://mr-mantle/service/mantle/account/GroupPayment.js').finalize(invoiceId)</script>
                     </if>
                     <script>ec.resource.script('component://mr-mantle/service/mantle/account/GroupPayment.js')
                         .applyShipment({shipmentId, orderId, orderPartSeqId, invoiceId})</script>
@@ -2844,19 +2852,19 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="invoiceId"/></entity-find>
             <iterate list="paymentApplicationList" entry="paymentApplication">
                 <if condition="paymentApplication.paymentId &amp;&amp; !paymentIdSet.includes(paymentApplication.paymentId)"><script>paymentIdSet.push(paymentApplication.paymentId)</script></if></iterate>
+            <set field="gatewaySends" from="ec.resource.script('component://mr-mantle/service/mantle/account/GatewaySends.js')"/>
             <script>paymentIdSet.sort()
-            const gatewaySends = ec.resource.script('component://mr-mantle/service/mantle/account/GatewaySends.js')
-            for (const endedId of paymentIdSet) {
-                const ended = ec.entity.find("mantle.account.payment.Payment").condition("paymentId", endedId).one()
-                if (ended.isGroupPayment !== "Y") gatewaySends.requireAnswered(ended)
-            }</script>
+            // money a gateway took is refunded, and what it holds is released first
+            ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js')
+                .execute('clearPayments', {invoiceId})</script>
 
             <!-- most of the work is done through SECA rules, so here we just have to set statuses -->
             <service-call name="update#mantle.account.invoice.Invoice" in-map="{invoiceId:invoiceId, statusId:'InvoiceCancelled'}"/>
             <iterate list="paymentIdSet" entry="paymentId">
                 <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
-                <!-- a seller group's shared payment stays; the cancel rule has unapplied it from this invoice -->
-                <if condition="payment.isGroupPayment == 'Y'"><continue/></if>
+                <!-- a seller group's shared payment stays; the cancel rule has unapplied it from this invoice. So does one that is
+                    given back in full -->
+                <if condition="payment.isGroupPayment == 'Y' || gatewaySends.givenBack(payment)"><continue/></if>
                 <set field="targetStatusId" from="['PmntProposed', 'PmntPromised'].includes(payment.statusId) ? 'PmntCancelled' : 'PmntVoid'"/>
                 <service-call name="update#mantle.account.payment.Payment" in-map="{paymentId:paymentId, statusId:targetStatusId}"/>
             </iterate>
@@ -4146,7 +4154,7 @@ along with this software (see the LICENSE.md file). If not, see
             finalize, send, credit, apply a credit, cancel, resume, reverse), the lines, the applications, the order and
             shipment sources, the ledger transactions (for ledger readers only), the files (with what may be attached when
             sending), the emails sent (deliveryRows), the change history, the billing addresses it is sent to by default and
-            the linked credits that may be applied to it.</description>
+            the credits that may be applied to it (creditRows).</description>
         <in-parameters>
             <parameter name="invoiceId" required="true"/>
             <parameter name="organizationPartyId"/>
@@ -4239,7 +4247,13 @@ along with this software (see the LICENSE.md file). If not, see
                         <econdition field-name="changedFieldName" operator="in"
                                 value="fromPartyId,toPartyId,invoiceTypeEnumId,invoiceDate,dueDate,description,referenceNumber,invoiceTotal,appliedPaymentsTotal,unpaidTotal,currencyUomId"/>
                     </econditions>
+                    <econditions>
+                        <econdition field-name="changedEntityName" value="mantle.account.invoice.Invoice"/>
+                        <econdition field-name="changedFieldName" operator="like" value="customFields.%"/>
+                    </econditions>
                 </econditions>
+                <!-- not the changes of a custom field the user does not see -->
+                <econdition-object field="ec.entity.customFieldAuditCondition('mantle.account.invoice.Invoice')"/>
                 <econdition field-name="pkPrimaryValue" from="invoiceId"/>
                 <order-by field-name="-changedDate"/>
             </entity-find>
@@ -4273,7 +4287,9 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find entity-name="mantle.account.invoice.InvoiceAndOrganization" list="creditRows" limit="50" disable-authz="true">
                 <econdition field-name="organizationPartyId" from="scope.organizationPartyId"/>
                 <econdition field-name="direction" from="scope.invoice.direction"/>
-                <econdition field-name="creditForInvoiceId" from="invoiceId"/>
+                <!-- those linked to it, and a return's credit over several invoices, with something left for this one -->
+                <econdition field-name="invoiceId" operator="in" from="ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js')
+                    .openCreditIds(invoiceId)"/>
                 <econdition field-name="statusId" operator="in" value="InvoiceFinalized,InvoiceSent,InvoiceAcked"/>
                 <econdition field-name="unpaidTotal" operator="greater" from="toDecimal(0)"/>
                 <order-by field-name="invoiceDate"/><order-by field-name="invoiceId"/>
@@ -4303,7 +4319,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="lastUpdatedStamp" type="Timestamp"/>
             <parameter name="sourceVersion"/>
             <parameter name="totals" type="Map"/>
-            <parameter name="capabilities" type="Map"/>
+            <parameter name="capabilities" type="Map"><description>With issueChargeText, what issuing a draft of a sales order charges
+                and to which card, for its confirmation</description></parameter>
         </out-parameters>
         <actions>
             <set field="workflow" value="component://mr-mantle/service/mantle/account/InvoiceWorkflow.js"/>
@@ -4370,8 +4387,9 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="apply" noun="InvoiceCredit" allow-remote="false">
-        <description>Apply a linked credit to the invoice it credits through apply#InvoiceToInvoice: the same parties and
-            currency, both issued, the amount (both remaining balances' smaller one by default) within both balances, and the
+        <description>Apply a credit to an invoice it credits through apply#InvoiceToInvoice: one linked to it, or a return's
+            credit over several invoices, to each for its own lines. The same parties and currency, both issued, the amount
+            (the most possible by default) within both balances and what is left of the credit for the invoice, and the
             period of the later document's date open. Needs the side's edit permission; the same operationKey and request
             answers the first result.</description>
         <in-parameters>
@@ -4413,6 +4431,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="dueThruDate" type="Timestamp"/>
             <parameter name="currencyUomId"/>
             <parameter name="text"/>
+            <parameter name="customFind" type="Map"><description>{place, values}: the custom fields the user finds and orders by
+                (mantle/record/CustomFieldFind.js). Each row has the values of those they see there.</description></parameter>
             <parameter name="pageIndex" type="Integer"/>
             <parameter name="pageSize" type="Integer"/>
         </in-parameters>
@@ -4575,7 +4595,7 @@ along with this software (see the LICENSE.md file). If not, see
                 recipientName:(issuerIsFrom ? scope.invoice.toName : scope.invoice.fromName),
                 issuerContactInfo:(issuerIsFrom ? printInfo.fromContactInfo : printInfo.toContactInfo),
                 recipientContactInfo:(issuerIsFrom ? printInfo.toContactInfo : printInfo.fromContactInfo),
-                isCredit:scope.invoice.invoiceTypeEnumId == 'InvoiceCreditMemo', invoiceDateText:scope.invoice.invoiceDateText,
+                isCredit:ec.resource.script('component://mr-mantle/service/mantle/ledger/InvoiceBalances.js').isCredit(scope.invoice), invoiceDateText:scope.invoice.invoiceDateText,
                 dueDateText:scope.invoice.dueDateText, documentFooter:documentOut.documentPolicy?.documentFooter})"/>
             <set field="printHtml" from="ec.resource.template(templateLocation, printData)"/>
             <set field="currencyUomId" from="scope.invoice.currencyUomId"/>
@@ -5150,7 +5170,8 @@ along with this software (see the LICENSE.md file). If not, see
             order's unbilled lines (create#EntireOrderPartInvoice), on the received basis, for a purchase, the accepted
             quantity of its delivered receipts or of the receipt given (create#PurchaseShipmentInvoices, acceptedOnly). The
             order's payments are marked for the invoice and apply when it is approved or finalized. A bill takes the
-            supplier's payment term (checkSet#InvoiceDueDate). Refuses an order not approved, a source already invoiced
+            supplier's payment term (checkSet#InvoiceDueDate). Refuses a purchase whose order, or a sale whose
+            part, is not approved (ORDER_STATE_INVALID), a source already invoiced
             (SOURCE_ALREADY_INVOICED, naming the invoice) and nothing left to bill. Needs PAYABLE_EDIT for a purchase,
             RECEIVABLE_EDIT for a sale, in the organization. The same operationKey and request answers the first
             result.</description>
@@ -5470,9 +5491,7 @@ along with this software (see the LICENSE.md file). If not, see
                             accountingDate:shipDay}"/>
                 <service-call name="mantle.account.InvoiceServices.checkSet#InvoiceDueDate" disable-authz="true"
                         in-map="{invoiceId:invoiceId, overrideExisting:true}"/>
-                <service-call name="update#mantle.account.invoice.Invoice"
-                        in-map="{invoiceId:invoiceId, statusId:'InvoiceFinalized',
-                            statusId_changeReason:ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js').reason()}"/>
+                <script>ec.resource.script('component://mr-mantle/service/mantle/account/GroupPayment.js').finalize(invoiceId)</script>
                 <iterate list="Array.from(orderPartsByInvoice[invoiceId])" entry="orderPartKey">
                     <script>ec.resource.script('component://mr-mantle/service/mantle/account/GroupPayment.js')
                         .applyShipment({shipmentId, orderId:orderPartKey.split(':')[0],

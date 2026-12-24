@@ -483,10 +483,13 @@ feature("a payroll approver approves the exact run, never a preparer, and a chan
         const byPreparer = run(state.maker, S + "approve#Run", {payrollRunId: state.runId})
         const byAsker = run(state.payroll, S + "approve#Run", {payrollRunId: state.runId})
         const byHr = run(state.hr, S + "approve#Run", {payrollRunId: state.runId})
-        const approved = run(state.approver, S + "approve#Run", {
-            payrollRunId: state.runId,
-            recordRevision: approval.recordRevision
-        })
+        // a person's approval asks for a recent sign-in, a return to review does not (Calendar's runs below return one)
+        const {as, asked} = ec.resource.script("component://mr-mantle/test/RecentAuthCalls.js")
+        const approvals = {payrollRunId: state.runId, recordRevision: approval.recordRevision}
+        const unconfirmed = asked(as(state.approver, 6, S + "approve#Run", approvals))
+        const waiting = one("mantle.humanres.payroll.PayrollRun", {payrollRunId: state.runId}).statusId
+        const returned = asked(as(state.approver, 6, S + "return#Run", {payrollRunId: state.runId}))
+        const approved = as(state.approver, 1, S + "approve#Run", approvals)
         const holding = run(state.payroll, S + "get#Run", {payrollRunId: state.runId})
         login("john.doe")
         ec.artifactExecution.disableAuthz()
@@ -503,6 +506,7 @@ feature("a payroll approver approves the exact run, never a preparer, and a chan
             byPreparer,
             byAsker,
             byHr,
+            unconfirmed: [unconfirmed, waiting, returned],
             approved,
             holding,
             changed,
@@ -519,6 +523,7 @@ feature("a payroll approver approves the exact run, never a preparer, and a chan
         byPreparer,
         byAsker,
         byHr,
+        unconfirmed,
         approved,
         holding,
         changed,
@@ -533,6 +538,7 @@ feature("a payroll approver approves the exact run, never a preparer, and a chan
         code(byPreparer) == "SELF_APPROVAL"
         code(byAsker) == "PERMISSION_DENIED"
         code(byHr) == "PERMISSION_DENIED"
+        unconfirmed == [true, "PrnReview", false]
         approved.statusId == "PrnApproved"
         holding.approvalHolds == true
         holding.steps.approved == true

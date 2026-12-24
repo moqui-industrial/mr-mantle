@@ -114,15 +114,30 @@ feature("update and delete an unused adjustment", {
         const id = adjustment({ description: "Test Unused", itemTypeEnumId: "ItemDedMisc", payrollPhaseEnumId: "PrphDeductible" }, { flatAmount: "-50" })
         const detailSeqId = Array.from(ec.entity.find("mantle.humanres.employment.PayrollAdjustmentDetail").condition("payrollAdjustmentId", id).list())[0].detailSeqId
         call("mantle.humanres.PayrollServices.update#PayrollAdjustmentAndDetail", { payrollAdjustmentId: id, detailSeqId, description: "Test Unused edited", flatAmount: "-150" })
+        // a person who changes, extends or removes one signed in a moment ago, by its own entity too; what changes nothing is not asked
+        const { as, asked } = ec.resource.script("component://mr-mantle/test/RecentAuthCalls.js")
+        const D = "mantle.humanres.employment.PayrollAdjustmentDetail", A = "mantle.humanres.employment.PayrollAdjustment", detailKey = { payrollAdjustmentId: id, detailSeqId }
+        const old = (name, p) => asked(as("john.doe", 6, name, p))
+        const refused = [old("update#" + D, { ...detailKey, flatAmount: "-160" }), old("delete#" + D, detailKey), old("update#" + A, { payrollAdjustmentId: id, itemTypeEnumId: "ItemDedOther" }),
+            old("mantle.humanres.PayrollServices.update#PayrollAdjustmentAndDetail", { ...detailKey, flatAmount: "-160" })]
+        const same = as("john.doe", 6, "update#" + D, { ...detailKey, flatAmount: "-150.00" }).error
+        // whom it is for: each kind given and taken away, refused and then done
+        const whom = [["Exempt", { taxExemptEnumId: "EtxContract" }], ["FedStts", { taxFederalStatusEnumId: "TfsSingle" }], ["StateStts", { taxStateStatusEnumId: "TssMarriedFileJoint1" }]]
+            .map(([kind, key]) => ["create#", "delete#"].flatMap(verb => [6, 1].map(minutes =>
+                as("john.doe", minutes, verb + A + kind, { payrollAdjustmentId: id, ...key }))).map(out => asked(out) ? "asked" : out.error))
+        ec.user.setEffectiveTime(effectiveTime)
         const edited = ec.entity.find("mantle.humanres.employment.PayrollAdjustment").condition("payrollAdjustmentId", id).one()
         const detail = ec.entity.find("mantle.humanres.employment.PayrollAdjustmentDetail").condition("payrollAdjustmentId", id).one()
         call("mantle.humanres.PayrollServices.delete#PayrollAdjustmentAndDetail", { payrollAdjustmentId: id, detailSeqId })
         const gone = ec.entity.find("mantle.humanres.employment.PayrollAdjustment").condition("payrollAdjustmentId", id).one()
         // an adjustment already used by a pay run cannot be deleted
         const used = errorOf("mantle.humanres.PayrollServices.delete#PayrollAdjustmentAndDetail", { payrollAdjustmentId: dedId, detailSeqId: "01" })
-        return { edited, detail, gone, used }
+        return { edited, detail, gone, used, refused, same, whom }
     },
-    then({ edited, detail, gone, used }) {
+    then({ edited, detail, gone, used, refused, same, whom }) {
+        refused == [true, true, true, true]
+        same == ""
+        whom.every(calls => calls.join() == "asked,,asked,")
         edited.description == "Test Unused edited"
         n(detail.flatAmount) == -150
         gone == null

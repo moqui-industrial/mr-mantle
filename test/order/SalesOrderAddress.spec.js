@@ -4,7 +4,8 @@
 // address's trust and the gateway's message, which the order's view shows. A reader without SALES_ORDER_EDIT and another
 // organization's seller are refused with the same request, and a seller with no gateway that checks addresses is told so.
 // A correction the gateway answers is a draft: the order keeps its ship-to until the seller confirms it
-// (confirm#SalesOrderAddress), which also moves the order's unshipped shipment going there.
+// (confirm#SalesOrderAddress), which also moves the order's unshipped shipment going there; an approved order, or a part of one,
+// keeps its ship-to, on hold too.
 // Standalone: SalesQuoteIssueFixtures (A and B), spec-local users and addresses.
 // Run: ./moq test mr-mantle --spec SalesOrderAddress
 const fx = ec.resource.script("component://mr-mantle/test/order/SalesQuoteIssueFixtures.js")
@@ -101,12 +102,14 @@ feature("the seller checks the order's ship-to with its gateway; a reader and an
 
 // the carrier's correction is the customer's address replacing the ship-to, as a gateway's validate writes it (the test carrier
 // corrects nothing, so the spec writes the correction): shown on the order and kept off it until the seller confirms it, which
-// moves the part of the order under way and its unshipped shipment, and not one already shipped; an approved order's part
-// takes its address by an order change
+// moves the part of the order under way and its unshipped shipment, and not one already shipped; an approved order's part, or one
+// approved before its hold, takes its address by an order change
 feature("a carrier's correction waits for the seller's confirmation, which moves the order and its unshipped shipment", {
     when() {
         const orderId = orderTo(users.seller, f.orgA, f.accounts.a, addresses.good)
         const approved = orderTo(users.seller, f.orgA, f.accounts.a, addresses.good)
+        // on hold: the order was placed before it, and its second part approved
+        const held = orderTo(users.seller, f.orgA, f.accounts.a, addresses.good)
         const corrected = system(() => {
             const id = make("mantle.party.contact.ContactMech", {
                 contactMechTypeEnumId: "CmtPostalAddress",
@@ -136,9 +139,19 @@ feature("a carrier's correction waits for the seller's confirmation, which moves
                     ["mantle.order.OrderPart", {orderId: id, orderPartSeqId: "01"}]
                 ])
                     ec.entity.find(entity).condition(key).one().set("statusId", statusId).update()
-            for (const [shipmentId, statusId] of [
-                ["SAD_SHIP_OPEN", "ShipInput"],
-                ["SAD_SHIP_GONE", "ShipShipped"]
+            const onHold = holdReturnStatusId => ({statusId: "OrderHold", holdReturnStatusId})
+            ec.entity.find("mantle.order.OrderPart").condition({orderId: held}).updateAll(onHold("OrderPlaced"))
+            const part = one("mantle.order.OrderPart", {orderId: held, orderPartSeqId: "01"})
+            ec.entity
+                .makeValue("mantle.order.OrderPart")
+                .setAll(part.getMap())
+                .setAll({orderPartSeqId: "02", ...onHold("OrderApproved")})
+                .create()
+            ec.entity.find("mantle.order.OrderHeader").condition({orderId: held}).updateAll(onHold("OrderPlaced"))
+            for (const [shipmentId, statusId, ofOrder, orderPartSeqId] of [
+                ["SAD_SHIP_OPEN", "ShipInput", orderId, "01"],
+                ["SAD_SHIP_GONE", "ShipShipped", orderId, "01"],
+                ["SAD_SHIP_HELD", "ShipInput", held, "02"]
             ]) {
                 make("mantle.shipment.Shipment", {
                     shipmentId,
@@ -156,8 +169,8 @@ feature("a carrier's correction waits for the seller's confirmation, which moves
                 make("mantle.shipment.ShipmentItemSource", {
                     shipmentItemSourceId: shipmentId + "_SIS",
                     shipmentId,
-                    orderId,
-                    orderPartSeqId: "01",
+                    orderId: ofOrder,
+                    orderPartSeqId,
                     productId: f.product,
                     quantity: 1
                 })
@@ -173,11 +186,33 @@ feature("a carrier's correction waits for the seller's confirmation, which moves
         const reader = confirm(users.reader, corrected)
         const notCorrection = confirm(users.seller, addresses.bad)
         const confirmed = confirm(users.seller, corrected)
-        const approvedConfirm = as(users.seller, orders + "confirm#SalesOrderAddress", {
-            orderId: approved,
-            contactMechId: corrected
-        })
+        const confirmOf = id => as(users.seller, orders + "confirm#SalesOrderAddress", {orderId: id, contactMechId: corrected})
+        const approvedConfirm = confirmOf(approved)
+        const canOf = id =>
+            as(users.seller, "mantle.order.OrderRecordServices.get#OrderRecord", {orderId: id}).parts.map(
+                row => row.can.confirmAddress
+            )
+        const heldCan = canOf(held)
+        const heldConfirm = confirmOf(held)
+        // approved before the hold as a whole
+        system(() =>
+            ec.entity
+                .find("mantle.order.OrderPart")
+                .condition({orderId: held})
+                .updateAll({postalContactMechId: addresses.good, holdReturnStatusId: "OrderApproved"})
+        )
+        system(() =>
+            ec.entity.find("mantle.order.OrderHeader").condition({orderId: held}).updateAll({holdReturnStatusId: "OrderApproved"})
+        )
+        const wholeConfirm = confirmOf(held)
         return {
+            heldCan,
+            heldConfirm,
+            wholeConfirm,
+            approvedCan: canOf(approved)[0],
+            approvedView: as(users.seller, orders + "get#SalesOrder", {orderId: approved}),
+            heldShipment: destination("SAD_SHIP_HELD"),
+            heldShipTo: one("mantle.order.OrderPart", {orderId: held, orderPartSeqId: "01"}).postalContactMechId,
             corrected,
             view,
             checked,
@@ -205,6 +240,12 @@ feature("a carrier's correction waits for the seller's confirmation, which moves
         r.open == r.corrected
         r.gone == addresses.good
         // an approved order's address changes by an order change
-        r.approvedConfirm.refused.includes("PART_NOT_EDITABLE") && r.approvedShipTo == addresses.good
+        r.approvedConfirm.refused.includes("ORDER_APPROVED") && r.approvedShipTo == addresses.good
+        r.approvedCan.shown == true && r.approvedCan.allowed == false && r.approvedCan.reason.includes("propose a change")
+        r.approvedView.can.confirmAddress == false
+        r.heldCan.map(row => row.allowed) == [true, false]
+        r.heldConfirm.refused == "" && r.heldConfirm.orderPartSeqIds == ["01"] && r.heldConfirm.shipmentIds == []
+        r.heldShipment == addresses.good
+        r.wholeConfirm.refused.includes("ORDER_APPROVED") && r.heldShipTo == addresses.good
     }
 })

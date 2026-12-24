@@ -155,6 +155,15 @@ function cashFindings(paymentId, {at = null, invoiceId = null} = {}) {
         ]
     })
 }
+// Whether an organization's books take nothing more of an invoice on a time's day: its fiscal period is closed, or a posting lock of
+// everything or of the invoice's kind covers it.
+function closedOn(organizationPartyId, date, invoiceId) {
+    const tx = {organizationPartyId, transactionDate: date, invoiceId, acctgTransId: null}
+    return (
+        fiscal(organizationPartyId, date).findings.some(row => row.code === "PERIOD_CLOSED") ||
+        postingLocks(tx, scopes(tx, [])).findings.length > 0
+    )
+}
 // The source document fields of a posting; a posting with none, or a reversal, is a manual one.
 const sourceFields = [
     "invoiceId",
@@ -649,6 +658,7 @@ function completed(acctgTransId) {
     cashTypes,
     applicationTypes,
     cashFindings,
+    closedOn,
     takenPayment,
     TAKEN_PAYMENT,
     PORTAL_PAYMENT

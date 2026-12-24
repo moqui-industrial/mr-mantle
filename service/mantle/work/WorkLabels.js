@@ -72,15 +72,15 @@ function ofManaged(rootWorkEffortId) {
     const ownerPartyId = managedOwner(rootWorkEffortId)
     return ownerPartyId ? Array.from(labels(true).condition({ownerPartyId}).orderBy("description").limit(300).list()) : []
 }
-/* The label with the id as the user may put it on the work item: one they find, or one of the owner of the item's project when
- * they manage it; else null. */
+/* The label with the id as the user may put it on the work item, or on the items of a project: one they find, or one of the
+ * owner of the project when they manage it; else null. */
 function usable(workEffortCategoryId, workEffortId) {
     const own = labels(false).condition({workEffortCategoryId}).list()[0]
     if (own) return own
     const label = one(CATEGORY, {workEffortCategoryId, ...LABEL})
     if (!label?.ownerPartyId) return null
     const item = one("mantle.work.effort.WorkEffort", {workEffortId})
-    return managedOwner(item?.rootWorkEffortId) === label.ownerPartyId ? label : null
+    return managedOwner(item?.rootWorkEffortId || workEffortId) === label.ownerPartyId ? label : null
 }
 /* The labels on work items the user sees (rows with workEffortId and rootWorkEffortId), a map of each item's id to its labels:
  * those the user finds, and on the items of a project they manage those of its owner. */
@@ -97,7 +97,10 @@ function onItems(items) {
         return new Map(rows.map(row => [row.workEffortCategoryId, row]))
     }
     const found = byId(false, ids)
-    const others = byId(true, ids.filter(id => !found.has(id)))
+    const others = byId(
+        true,
+        ids.filter(id => !found.has(id))
+    )
     const owners = new Map()
     const ownerOf = root => {
         if (!owners.has(root)) owners.set(root, managedOwner(root))

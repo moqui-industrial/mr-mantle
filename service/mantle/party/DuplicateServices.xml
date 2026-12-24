@@ -859,6 +859,8 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters>
             <parameter name="allowed" type="Boolean"/>
             <parameter name="admittedBy"/>
+            <parameter name="recentAuth" type="Boolean"><description>Whether the merge asks the caller for a recent sign-in: one of the
+                two parties has a bank account</description></parameter>
             <parameter name="reasonCode"/>
             <parameter name="message"/>
             <parameter name="notDuplicateAllowed" type="Boolean"><description>Whether the caller may mark the two parties not
@@ -870,6 +872,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="notDuplicateAllowed" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyMerge.js').mayDecideNotDuplicate(toPartyId, fromPartyId)"/>
             <set field="allowed" from="found.allowed"/>
             <set field="admittedBy" from="found.admittedBy"/>
+            <set field="recentAuth" from="found.recentAuth"/>
             <set field="reasonCode" from="found.reasonCode"/>
             <set field="message" from="found.message"/>
         </actions>
@@ -884,7 +887,7 @@ along with this software (see the LICENSE.md file). If not, see
             user's own party (OWN_PARTY) and, where either party has a user account, an account administrator who could be given
             all it holds and administers each organization an account would gain (ACCOUNT_MERGE, IDENTITY_PRIVILEGED,
             IDENTITY_ORGANIZATION); two parties of one kind and one owner
-            organization; the merged party's opportunities and agreements of that organization only. Refusals carry reason codes
+            organization; who merges a party with a bank account signed in in the last five minutes, as it changes where one is paid; the merged party's opportunities and agreements of that organization only. Refusals carry reason codes
             (PERMISSION_DENIED, PARTY_KIND_MISMATCH, ORGANIZATION_MISMATCH, DEPENDENCY_OTHER_ORGANIZATION,
             DEPENDENCY_UNAVAILABLE); Marketing's (impl-marketing P19): an active automation enrollment, a live registration of an
             occurrence not ended or a recipient waiting in a send of the merged party (ENROLLMENT_ACTIVE, ENROLLMENT_CONFLICT,
@@ -923,7 +926,9 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="fromParty.mergedToPartyId"><return message="From Party ${fromPartyId} already merged to Party ${fromParty.mergedToPartyId}"/></if>
             <!-- the merge guards (impl-sales P3): who may merge, one kind, one owner organization, no other organization's
                 dependency; a refusal fails the service with its reason code -->
-            <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyMerge.js').guard(toPartyId, fromPartyId, {claimRegistration: claimRegistration == true, skipContactMechs: skipContactMechs == true})</script>
+            <script>const guarded = ec.resource.script('component://mr-mantle/service/mantle/party/PartyMerge.js').guard(toPartyId, fromPartyId, {claimRegistration: claimRegistration == true, skipContactMechs: skipContactMechs == true})
+                // the moves below write with authorization off, where the payment methods' rule (RecentAuth.eecas.xml) asks nobody
+                if (guarded.recentAuth) UserSecurityChecks.assertRecentAuth()</script>
 
             <log level="info" message="Merging Party ${fromPartyId} to Party ${toPartyId}"/>
             <!-- a current period the surviving party holds too is folded (ended now) while the merged party is still
@@ -1052,6 +1057,8 @@ along with this software (see the LICENSE.md file). If not, see
                 // PaymentMethod
                 methodCount = moveAll("mantle.account.method.PaymentMethod", "ownerPartyId", "ownerPartyId")
                 if (methodCount) ec.message.addMessage(`Moved ${methodCount} Payment Methods from Party ${fromPartyId} to ${toPartyId}`)
+                // a card still being added becomes the kept party's
+                moveAll("mantle.account.method.PaymentCardEntry", "partyId", "partyId")
 
                 // OrderPart
                 orderCount = moveAll("mantle.order.OrderPart", "vendorPartyId", "vendorPartyId")

@@ -122,7 +122,8 @@ along with this software (see the LICENSE.md file). If not, see
             a second resend of an unchanged order is a new message of the same content. Refuses as get#OrderConfirmationPrint does
             (PERMISSION_DENIED, RECORD_UNAVAILABLE, ORDER_NOT_PLACED), but for the amount permission, and no recipient
             (RECIPIENT_REQUIRED), an invalid address (RECIPIENT_INVALID), an address that is not the customer's or its
-            contacts' (RECIPIENT_UNCHECKED), no account to send from (SEND_ACCOUNT_REQUIRED) and a reused operation key
+            contacts', a private one of an employee the user is not shown too (RECIPIENT_UNCHECKED), no account to send from
+            (SEND_ACCOUNT_REQUIRED) and a reused operation key
             (OPERATION_KEY_CONFLICT).</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>

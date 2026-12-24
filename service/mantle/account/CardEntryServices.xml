@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
+    <!-- A new card a user adds for a customer, typed at the payment gateway (CardEntries.js). An entry is opened by the service of the
+        record it is for (mantle.order.SalesOrderServices.open#SalesOrderCardEntry), which decides who may; the services here are for
+        the user who opened it, and for no agent. None of them takes a card number. -->
+    <service verb="page" noun="CardEntry" allow-remote="false">
+        <description>What the user's window shows to take the card: the gateway's own page, to post pageFields to, or its fields. The
+            values are for that window alone and are kept nowhere.</description>
+        <in-parameters>
+            <parameter name="paymentCardEntryId" required="true"/>
+            <parameter name="returnUrl"><description>Where the gateway's page sends the user back to; returnKey is added to it
+                (check#CardEntryReturn)</description></parameter>
+            <parameter name="siteUrl"><description>The address the user has this server open at; the request's own by
+                default</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="gatewayName"/>
+            <parameter name="cardOwnerName"/>
+            <parameter name="kind"/>
+            <parameter name="pageUrl"/>
+            <parameter name="pageFields" type="Map"/>
+            <parameter name="fieldsName"/>
+            <parameter name="fieldValues" type="Map"/>
+            <parameter name="hosts" type="List"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/account/CardEntries.js')
+            .execute('page', {paymentCardEntryId, returnUrl, siteUrl}))</script></actions>
+    </service>
+    <service verb="check" noun="CardEntryReturn" allow-remote="false">
+        <description>Refuses (CARD_ENTRY_UNAVAILABLE) a return from the gateway's page that does not have the random value page#CardEntry
+            put in the return address of the user's own entry. It writes nothing and asks nothing of the gateway.</description>
+        <in-parameters>
+            <parameter name="paymentCardEntryId" required="true"/>
+            <parameter name="returnKey"/>
+        </in-parameters>
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/account/CardEntries.js')
+            .execute('cameBack', {paymentCardEntryId, returnKey})</script></actions>
+    </service>
+    <service verb="store" noun="CardEntry" allow-remote="false">
+        <description>Stores the card of a token the gateway's fields gave, under the entry's own label there, and keeps the card the
+            gateway answers as the customer's payment method. One lost answer is looked for and never sent again. A value that is a
+            card number is refused (CARD_NUMBER_REFUSED).</description>
+        <in-parameters>
+            <parameter name="paymentCardEntryId" required="true"/>
+            <parameter name="paymentToken" type="Map" required="true"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="state"><description>As status#CardEntry; open again when the gateway refused the card</description></parameter>
+            <parameter name="paymentMethodId"/>
+            <parameter name="reasonText"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/account/CardEntries.js')
+            .execute('store', {paymentCardEntryId, paymentToken}))</script></actions>
+    </service>
+    <service verb="status" noun="CardEntry" allow-remote="false">
+        <description>What became of the entry. When the user's window came back or was closed (windowState) the gateway is asked, and
+            a card added there becomes the customer's payment method.</description>
+        <in-parameters>
+            <parameter name="paymentCardEntryId" required="true"/>
+            <parameter name="windowState"><description>returned or closed; empty while the window is open</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="state"><description>open, waiting, unknown (the gateway has not said), done or ended</description></parameter>
+            <parameter name="paymentMethodId"><description>When done, the card's payment method</description></parameter>
+            <parameter name="reasonText"><description>Why there is no card, to read</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/account/CardEntries.js')
+            .execute('status', {paymentCardEntryId, windowState}))</script></actions>
+    </service>
+    <service verb="finish" noun="CardEntries" semaphore="wait" authenticate="anonymous-all" allow-remote="false"
+            transaction-timeout="1800">
+        <description>The finish_CardEntries job: asks the gateways about the entries nobody waits for any more (a window closed, a time
+            that is over, an answer that was lost) and keeps the cards they have, and removes, here and at the gateway, the cards that
+            were for one order, once it is done with them (CardEntries.js doneWith). The gateway's customer record of an entry goes with its
+            one-order cards, or a day after its page's time when no card is in it.</description>
+        <in-parameters><parameter name="limit" type="Integer" default="100"/></in-parameters>
+        <out-parameters>
+            <parameter name="added" type="Integer"/>
+            <parameter name="removed" type="Integer"/>
+            <parameter name="failed" type="Integer"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/account/CardEntries.js')
+            .execute('finishAll', {limit}))</script></actions>
+    </service>
+</services>

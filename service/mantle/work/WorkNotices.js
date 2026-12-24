@@ -23,10 +23,12 @@ const {WORK, itemOf, itemsOf, visibleProjects, accessOf, mayName, employed, name
 const {AUDIT, ASSOC, PARTY, changedIn, madeIn, changesOf, onlyRemaining, reader} = ec.resource.script(
     "component://mr-mantle/service/mantle/work/WorkHistory.js"
 )
+const assignments = ec.resource.script("component://mr-mantle/service/mantle/work/WorkAssigned.js")
 const readers = ec.resource.script("component://mr-mantle/service/mantle/record/RecordReaders.js")
 const recordNotes = ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js")
 const TOPIC = "WorkItemChanged"
 const TOGETHER = TOPIC + "|together"
+const ASSIGNED = TOPIC + "|assigned"
 const NOTES = TOPIC + "|notes"
 const REGISTERED = "registered"
 const MARKED_ROLLBACK = 1
@@ -99,6 +101,14 @@ function noted(note) {
     shared[NOTES] = (shared[NOTES] || []).concat([note])
     return true
 }
+// An assignment {workEffortId, partyId} made in a body of together, which tells its people of all of them at the end; false
+// outside of one: the caller tells of it.
+function assigned(assignment) {
+    const shared = ec.context.sharedMap
+    if (!shared[TOGETHER]) return false
+    shared[ASSIGNED] = (shared[ASSIGNED] || []).concat([assignment])
+    return true
+}
 // Registers the one notice of the transactions and the notes. Those committed already, each on its own, are told of now, so also
 // when the caller fails after them; the one in place when it commits.
 function notifyTogether(changes, notes) {
@@ -124,26 +134,33 @@ function notifyTogether(changes, notes) {
     if (inPlace && (pending.length || notes.length)) notify(pending, notes)
 }
 // Runs body, a change of several items, whether in a transaction or each in its own: what it changes is told in one notice a
-// user.
+// user, and what it assigns to them in another.
 function together(body) {
     if (ec.context.sharedMap[TOGETHER]) return body()
     ec.context.sharedMap[TOGETHER] = []
     try {
         return body()
     } finally {
-        const [changes, notes] = [TOGETHER, NOTES].map(key => Array.from(ec.context.sharedMap[key] || []))
-        ec.context.sharedMap[TOGETHER] = null
-        ec.context.sharedMap[NOTES] = null
+        const keys = [TOGETHER, NOTES, ASSIGNED]
+        const [changes, notes, assigned] = keys.map(key => Array.from(ec.context.sharedMap[key] || []))
+        keys.forEach(key => (ec.context.sharedMap[key] = null))
         if (changes.length || notes.length) notifyTogether(changes, notes)
+        if (assigned.length) assignments.notifyTogether(assigned)
     }
 }
 
 // ===== after the commit =====
 
-// The work items the transactions changed, each with its rows as one save: {item, save}. One they made is left out.
+// The work items the transactions changed, each with its rows as one save: {item, save}. One they made is left out, and the link
+// to a copy they made is no change of the original.
 function savedItems(transactionIds, fromDate) {
     const changed = changedIn(transactionIds, fromDate)
-    const items = itemsOf(Array.from(changed.keys()).filter(id => !madeIn(changed.get(id))))
+    const made = new Set(Array.from(changed.keys()).filter(id => madeIn(changed.get(id))))
+    for (const [id, rows] of changed) {
+        const own = rows.filter(({link}) => !(link?.kind[0] === "clonedBy" && made.has(link.otherId)))
+        own.length ? changed.set(id, own) : changed.delete(id)
+    }
+    const items = itemsOf(Array.from(changed.keys()).filter(id => !made.has(id)))
     return Array.from(changed.keys())
         .filter(id => items.has(id))
         .map(id => ({item: items.get(id), save: {items: changed.get(id)}}))
@@ -204,7 +221,11 @@ function quoting(told, notes) {
     const note = notes.find(({recordId}) => recordId === told.workEffortId)
     const event = note ? one(recordNotes.EVENT, {communicationEventId: note.communicationEventId}) : null
     if (!event || !readable(event)) return told
-    const text = clipped(StringUtilities.stripTags(String(event.body ?? ""), " ").replace(/\s+/g, " ").trim())
+    const text = clipped(
+        StringUtilities.stripTags(String(event.body ?? ""), " ")
+            .replace(/\s+/g, " ")
+            .trim()
+    )
     return {
         ...told,
         communicationEventId: event.communicationEventId,
@@ -336,4 +357,4 @@ function tell(saved, notes, accessScreenLocation) {
     return {toldUserIds, quoted}
 }
 
-;({changed, added, noted, together, send})
+;({changed, added, noted, assigned, together, send})

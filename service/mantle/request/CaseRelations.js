@@ -633,6 +633,8 @@ function split(p) {
         salesChannelEnumId: source.request.salesChannelEnumId || null,
         customerPartyId: source.customerPartyId
     })
+    // the custom fields as they are stored, those that who splits it does not see too: the same limits hold on the new case
+    if (source.request.customFields) uncheckedCall("update#" + REQUEST, {requestId, customFields: source.request.customFields})
     setReporter(requestId, cases.roleParty(source.parties, "Reporter"))
     const made = cases.ensureCase({
         requestId,

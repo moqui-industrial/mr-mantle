@@ -4,7 +4,9 @@ const policy = ec.resource.script("component://mr-mantle/service/mantle/ledger/A
 const entityLib = policy.lib
 const access = entityLib.access
 const books = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js")
-const invoiceEntity = "mantle.account.invoice.Invoice"
+const draftStatuses = ["InvoiceInProcess", "InvoiceIncoming", "InvoiceReceived"]
+const invoiceEntity = "mantle.account.invoice.Invoice",
+    returnBilling = "mantle.order.return.ReturnItemBilling"
 const {find, one, rows, call, uncheckedCall, probe, ms, map, display, hash, denied, partyNames, page, operationEntity, complete, previous} =
     entityLib
 const has = access.has
@@ -104,7 +106,7 @@ function invoice(p, permission = null, lock = false) {
     record = books.project(record,selected)
     const receivable = selected.direction === "receivable"
     const from = record.fromPartyId===organizationPartyId || (record.overrideOrgPartyId === organizationPartyId &&
-        (record.invoiceTypeEnumId==="InvoiceCreditMemo" ? !receivable : receivable))
+        (ec.resource.script("component://mr-mantle/service/mantle/ledger/InvoiceBalances.js").isCredit(record) ? !receivable : receivable))
     const partyId = from ? record.toPartyId : record.fromPartyId
     const party = one("mantle.party.Party", {partyId})
     if (party?.privateOwnerUserId && party.privateOwnerUserId !== ec.user.userId && !access.systemAdmin())
@@ -237,19 +239,87 @@ function operation(p, type, organizationPartyId, request, lock = true, reserve =
 function lineTotal(line, currencyUomId) {
     return ec.l10n.roundCurrency(toDecimal(line.quantity ?? 1).multiply(line.amount ?? 0), currencyUomId)
 }
-// What the credits of an invoice come to, cancelled ones aside: those linked to it (creditForInvoiceId), and the lines for it
-// on a return's credit that is linked to none, as it credits several invoices (ReturnItemBilling).
-function creditedTotal(invoiceId) {
-    const linked = rows("mantle.account.invoice.Invoice", {creditForInvoiceId: invoiceId})
-        .filter(row => row.statusId !== "InvoiceCancelled")
-        .reduce((sum, row) => sum.add(row.invoiceTotal ?? 0), toDecimal(0))
-    return rows("mantle.order.return.ReturnItemBilling", {originalInvoiceId: invoiceId}).reduce((sum, link) => {
-        const memo = one("mantle.account.invoice.Invoice", {invoiceId: link.invoiceId})
-        if (!memo || memo.creditForInvoiceId || memo.statusId === "InvoiceCancelled") return sum
+// The credits of an invoice, cancelled ones aside, as {record, amount} with what each credits of it: those linked to it
+// (creditForInvoiceId), and a return's credit that is linked to none, as it credits several invoices, by its lines for this
+// one (ReturnItemBilling).
+function creditsOf(invoiceId) {
+    const credits = new Map()
+    for (const record of rows(invoiceEntity, {creditForInvoiceId: invoiceId}))
+        credits.set(record.invoiceId, {record, amount: toDecimal(record.invoiceTotal ?? 0)})
+    for (const link of rows(returnBilling, {originalInvoiceId: invoiceId})) {
+        const credit = credits.get(link.invoiceId) || {record: one(invoiceEntity, {invoiceId: link.invoiceId}), amount: toDecimal(0)}
+        if (!credit.record || credit.record.creditForInvoiceId) continue
         const line = one("mantle.account.invoice.InvoiceItem", {invoiceId: link.invoiceId, invoiceItemSeqId: link.invoiceItemSeqId})
-        return line ? sum.add(lineTotal(line, memo.currencyUomId)) : sum
-    }, linked)
+        if (line) credit.amount = credit.amount.add(lineTotal(line, credit.record.currencyUomId))
+        credits.set(link.invoiceId, credit)
+    }
+    return [...credits.values()].filter(({record}) => record.statusId !== "InvoiceCancelled")
 }
+const creditedTotal = invoiceId => creditsOf(invoiceId).reduce((sum, {amount}) => sum.add(amount), toDecimal(0))
+// What the refunds that pay a credit out and are not done yet, except one of them, take of it: their gateway may have paid them.
+const refunding = (invoiceId, exceptPaymentId = null) =>
+    Array.from(
+        find("mantle.account.payment.Payment", {forInvoiceId: invoiceId, paymentTypeEnumId: "PtRefund"})
+            .condition("statusId", "in", ["PmntProposed", "PmntPromised", "PmntAuthorized"])
+            .list()
+    )
+        .filter(row => row.paymentId !== exceptPaymentId)
+        .reduce((sum, row) => sum.add(row.amount ?? 0), toDecimal(0))
+// Before a refund that pays a credit out is sent or delivered: no more than is left of the credit, the refunds on their way aside.
+function requireRefundLeft({paymentId, forInvoiceId}, amount) {
+    if (!forInvoiceId) return
+    const credit = find(invoiceEntity, {invoiceId: forInvoiceId}).useCache(false).forNoKeyUpdate(true).one()
+    const left = toDecimal(credit.unpaidTotal ?? 0).subtract(refunding(forInvoiceId, paymentId))
+    if (toDecimal(amount).compare(left) > 0)
+        denied(
+            "CREDIT_USED",
+            "Credit " + forInvoiceId + " has " + ec.l10n.formatCurrency(left, credit.currencyUomId) + " left to refund; the rest is used"
+        )
+}
+// What one of an invoice's creditsOf credits of it, less what is applied between the two.
+function creditUnapplied({record, amount}, toInvoiceId) {
+    const {invoiceId} = record
+    const applied = [
+        ...rows("mantle.account.payment.PaymentApplication", {invoiceId, toInvoiceId}),
+        ...rows("mantle.account.payment.PaymentApplication", {invoiceId: toInvoiceId, toInvoiceId: invoiceId})
+    ]
+    return applied.reduce((rest, row) => rest.subtract(row.amountApplied ?? 0), amount)
+}
+// What of it may still be applied to the invoice: within the credit's balance less what is on its way back to the customer.
+function creditLeft(credit, toInvoiceId) {
+    const left = creditUnapplied(credit, toInvoiceId)
+    const balance = totals(credit.record).unpaidTotal.subtract(refunding(credit.record.invoiceId))
+    return left.compare(balance) < 0 ? left : balance
+}
+// The ids of an invoice's credits with something left for it.
+const openCreditIds = invoiceId =>
+    creditsOf(invoiceId)
+        .filter(credit => creditLeft(credit, invoiceId).compare(0) > 0)
+        .map(({record}) => record.invoiceId)
+// The ids of the invoices a credit is of.
+function creditedIds(record) {
+    if (record.creditForInvoiceId) return [record.creditForInvoiceId]
+    const ids = rows(returnBilling, {invoiceId: record.invoiceId}).map(row => row.originalInvoiceId)
+    return [...new Set(ids.filter(Boolean))].sort()
+}
+// Whether a credit and an invoice can be applied to each other: both issued, in one currency, the parties of one the other's
+// the other way round.
+const opposite = (credit, invoice) =>
+    ![credit, invoice].some(row => draftStatuses.includes(row.statusId) || row.statusId === "InvoiceCancelled") &&
+    credit.currencyUomId === invoice.currencyUomId &&
+    credit.fromPartyId === invoice.toPartyId &&
+    credit.toPartyId === invoice.fromPartyId
+// The invoices a credit is of, each with the most that may be applied to it now: what is left of the credit for it within its
+// own balance, nothing where the two cannot be applied to each other.
+const creditTargets = record =>
+    creditedIds(record).map(invoiceId => {
+        const invoice = one(invoiceEntity, {invoiceId})
+        const credit = opposite(record, invoice) && creditsOf(invoiceId).find(row => row.record.invoiceId === record.invoiceId)
+        const left = credit ? creditLeft(credit, invoiceId) : toDecimal(0)
+        const {unpaidTotal} = storedTotals(invoice)
+        const amount = left.compare(unpaidTotal) < 0 ? left : unpaidTotal
+        return {invoiceId, amount: amount.compare(0) > 0 ? amount : toDecimal(0)}
+    })
 // The totals Mantle stores on the Invoice (update#InvoiceTotals, run by the InvoiceItem and PaymentApplication EECAs).
 function storedTotals(row) {
     const appliedPayments = toDecimal(row.appliedPaymentsTotal ?? 0)
@@ -420,7 +490,17 @@ function writeOffTolerated(organizationPartyId, amount, currencyUomId, originalI
     complete,
     previous,
     lineTotal,
+    creditsOf,
     creditedTotal,
+    refunding,
+    requireRefundLeft,
+    creditUnapplied,
+    creditLeft,
+    openCreditIds,
+    creditedIds,
+    creditTargets,
+    creditedIds,
+    draftStatuses,
     storedTotals,
     totals,
     totalsMany,

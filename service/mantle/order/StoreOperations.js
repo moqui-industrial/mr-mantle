@@ -29,7 +29,6 @@ const ownership = ec.resource.script("component://mr-mantle/service/mantle/produ
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const stores = ec.resource.script("component://mr-mantle/service/mantle/product/StoreAdmin.js")
 const orderFacts = ec.resource.script("component://mr-mantle/service/mantle/order/OrderFacts.js")
-const lineUnits = ec.resource.script("component://mr-mantle/service/mantle/order/LineUnits.js")
 const orderRecords = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderRecords.js")
 const {find, one, rows, denied, call, ms, dateText, access} = lib
 
@@ -117,6 +116,8 @@ function scope(need = "orders") {
     const s = stores.scope("view")
     s.canOrders = access.has("COMMERCE_ORDER_VIEW")
     if (need === "orders" && !s.canOrders) denied("PERMISSION_DENIED", "COMMERCE_ORDER_VIEW is required")
+    // who works the store's carts or subscriptions makes a new one; a store manager reads the orders, and makes none
+    s.canReorder = s.canOrders && ["COMMERCE_RECOVERY", "COMMERCE_SUBSCRIPTION_MANAGE"].some(permission => access.has(permission))
     s.storeIds = Array.from(stores.storeQuery(s).selectField("productStoreId").orderBy("productStoreId").list()).map(
         row => row.productStoreId
     )
@@ -283,6 +284,20 @@ function orderRow(order, facts) {
 function findStoreOrders(p) {
     const s = scope()
     const storeIds = storesFor(s, p.productStoreId)
+    const found = storeOrdersFound(s, storeIds, p)
+    // how many each attention filter has within the rest of the find; none for a payment state, which is worked out for each order
+    if (p.withCounts && !p.payment)
+        found.counts = Object.fromEntries(
+            [null, ...Object.keys(attentionFilters)]
+                .map(attention => [
+                    attention || "all",
+                    Number(orderQuery(s, Object.assign({}, p, {attention}), storeIds).count())
+                ])
+                .concat([["stuck", stuckCheckouts(storeIds).filter(row => s.owned(row.orderId)).length]])
+        )
+    return found
+}
+function storeOrdersFound(s, storeIds, p) {
     if (p.attention && !Object.hasOwn(attentionFilters, p.attention)) denied("VALUE_INVALID", "Unknown filter " + p.attention)
     if (p.attention === "stuck") return stuckOrders(s, storeIds, p)
     if (p.payment) {
@@ -368,114 +383,6 @@ function stuckOrders(s, storeIds, p) {
     return Object.assign(lib.pageList(shaped, p, "orders"), {truncated: checkouts.length >= limits.ids})
 }
 
-// ===== get#StoreOrder (OrderDetail's Commerce branch) =====
-function getStoreOrder(p) {
-    const s = scope()
-    const order = storeOrder(s, p.orderId, false)
-    const orderId = order.orderId
-    const currencyUomId = order.currencyUomId
-    const holds = openHolds([orderId])
-    const facts = {holds, cancels: cancelRequests([orderId])}
-    const header = orderRow(order, facts)
-    const issued = rows("mantle.product.issuance.AssetIssuance", {orderId})
-    const digital = rows("mantle.product.store.StoreItemFulfillment", {orderId})
-    const items = rows(ITEM, {orderId})
-        .sort((a, b) => String(a.orderItemSeqId).localeCompare(String(b.orderItemSeqId)))
-        .slice(0, limits.detail)
-        .map(item => {
-            const shipped = issued
-                .filter(row => row.orderItemSeqId === item.orderItemSeqId)
-                .reduce((total, row) => total + num(row.quantity), 0)
-            const line = digital.find(row => row.orderItemSeqId === item.orderItemSeqId)
-            return {
-                orderItemSeqId: item.orderItemSeqId,
-                productId: item.productId || null,
-                description: item.itemDescription || productName(item.productId),
-                itemTypeText: enumText(item.itemTypeEnumId),
-                quantityText: quantityText(item.quantity),
-                cancelledText: num(item.quantityCancelled) ? quantityText(item.quantityCancelled) : "",
-                // issued in the product's stock unit, shown in the line's
-                deliveredText: line
-                    ? statusText(line.statusId)
-                    : item.productId
-                      ? quantityText(lineUnits.of(item).line(shipped))
-                      : "",
-                unitText: moneyText(item.unitAmount ?? 0, currencyUomId),
-                amountText: moneyText(orderFacts.lineTotal(item, currencyUomId), currencyUomId)
-            }
-        })
-    const payments = orderFacts
-        .factsOf(orderId)
-        .payments.slice(0, limits.detail)
-        .map(payment => ({
-            paymentId: payment.paymentId,
-            instrumentText: enumText(payment.paymentInstrumentEnumId) || "Payment",
-            statusText: statusText(payment.statusId),
-            amountText: moneyText(payment.amount ?? 0, payment.amountUomId || currencyUomId),
-            dateText: dateText(payment.effectiveDate)
-        }))
-    const shipmentIds = unique(rows("mantle.shipment.ShipmentItemSource", {orderId}).map(row => row.shipmentId))
-    const shipments = rowsIn("mantle.shipment.Shipment", "shipmentId", shipmentIds).map(shipment => {
-        const route = rows("mantle.shipment.ShipmentRouteSegment", {shipmentId: shipment.shipmentId})[0]
-        const box = rows("mantle.shipment.ShipmentPackageRouteSeg", {shipmentId: shipment.shipmentId}).find(
-            row => row.trackingCode
-        )
-        return {
-            shipmentId: shipment.shipmentId,
-            statusText: statusText(shipment.statusId),
-            trackingText: box?.trackingCode || route?.trackingIdNumber || "",
-            dateText: dateText(shipment.shipAfterDate || shipment.entryDate)
-        }
-    })
-    const invoices = storeInvoices(order).map(invoice => ({
-        invoiceId: invoice.invoiceId,
-        statusText: statusText(invoice.statusId),
-        totalText: moneyText(invoice.invoiceTotal ?? 0, invoice.currencyUomId || currencyUomId),
-        dateText: dateText(invoice.invoiceDate)
-    }))
-    const changes = changesOf(orderId).map(({requestId, kindText, stateText, requestedText, cancel}) => ({
-        requestId,
-        kindText,
-        statusText: stateText,
-        dateText: requestedText,
-        cancel
-    }))
-    const cases = casesOf(orderId).map(({requestId, requestName, statusText}) => ({requestId, requestName, statusText}))
-    const returnIds = unique(rows("mantle.order.return.ReturnItem", {orderId}).map(row => row.returnId))
-    const returns = returnsSeen(s, rowsIn("mantle.order.return.ReturnHeader", "returnId", returnIds)).map(row => ({
-        returnId: row.returnId,
-        statusText: statusText(row.statusId),
-        dateText: dateText(row.entryDate)
-    }))
-    const store = storeFacts(s, order, rows(PART, {orderId}), rows(ITEM, {orderId}))
-    return {
-        order: Object.assign(header, {
-            entryText: dateText(order.entryDate),
-            customerReference: unique(rows(PART, {orderId}).map(part => part.otherPartyOrderId)).join(", "),
-            organizationName: Object.values(lib.partyNames(unique(rows(PART, {orderId}).map(part => part.vendorPartyId)))).join(
-                ", "
-            ),
-            currencyUomId,
-            orderRevision: order.orderRevision ?? 1,
-            canReorder: store.canReorder
-        }),
-        holds: holds.map(hold => ({
-            typeText: enumText(hold.holdTypeEnumId),
-            payment: hold.holdTypeEnumId === "OhtPayment",
-            reasonText: hold.holdComment || "",
-            placedText: dateText(hold.placedDate)
-        })),
-        items,
-        payments,
-        shipments,
-        invoices,
-        changes,
-        cases,
-        returns,
-        notices: store.notices,
-        checkout: store.checkout
-    }
-}
 // the open changes proposed of an order
 const changesOf = orderId =>
     rows(ORDER_CHANGE, {requestTypeEnumId: "RqtOrderChange", orderId})
@@ -508,14 +415,15 @@ function casesOf(orderId) {
 }
 // the returns of a list the user sees: every line of one from the user's stores' orders
 const returnsSeen = (s, headers) => headers.filter(row => storeReturnItems(s, row, s.storeIds).items.length)
-// what only a store's order has: its notices, its checkout, and whether it may be ordered again (a submitted order of a customer,
-// not cancelled or rejected)
+// what only a store's order has: its notices, its checkout, and whether the user may order it again (a submitted order of a
+// customer, not cancelled or rejected)
 function storeFacts(s, order, parts, items) {
     const checkout = Array.from(ownership.scoped(find(CHECKOUT, {orderId: order.orderId}), [order.productStoreId]).list()).sort(
         (a, b) => (ms(b.createdDate) ?? 0) - (ms(a.createdDate) ?? 0)
     )[0]
     return {
         canReorder:
+            s.canReorder &&
             placedStatuses.includes(order.statusId) &&
             parts.some(part => part.customerPartyId) &&
             items.some(item => item.productId),
@@ -573,9 +481,11 @@ function findStoreDeliveries(p) {
 // A new open order of the same store and customer with the order's product lines (clone#Order with copyPayment false, its
 // product items only, no promotion lines), each repriced at today's price (recalc#OrderPartItemAmounts, since the clone
 // keeps each item's unitAmount, F43), then its promotions, shipping and tax (handle#OrderMajorChange). The new order is a
-// cart until someone places it; nothing is charged. COMMERCE_ORDER_VIEW and the store's scope.
+// cart until someone places it; nothing is charged. COMMERCE_ORDER_VIEW and the store's scope, with COMMERCE_RECOVERY or
+// COMMERCE_SUBSCRIPTION_MANAGE.
 function reorderStoreOrder(p) {
     const s = scope()
+    if (!s.canReorder) denied("PERMISSION_DENIED", "COMMERCE_RECOVERY or COMMERCE_SUBSCRIPTION_MANAGE is required")
     const order = storeOrder(s, p.orderId, false)
     // keyed by its operation (a double submit or retry answers the first new order) and named by the order's revision
     const store = one(STORE, {productStoreId: order.productStoreId})
@@ -1413,7 +1323,6 @@ function storeCallRecords(p) {
 
 const operations = {
     findStoreOrders,
-    getStoreOrder,
     reorderStoreOrder,
     findStoreCarts,
     getStoreCart,

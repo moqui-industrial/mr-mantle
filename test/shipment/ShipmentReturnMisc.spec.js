@@ -172,6 +172,45 @@ feature("receive a return without a shipment, and return a whole shipment in one
     },
 })
 
+// ASVS 15.4.2: update#ReturnItem locks the order line, as add#OrderItemToReturn does, before it asks what is returnable
+feature("two returns of one line raised at once do not together pass what was shipped", {
+    when() {
+        const R = "mantle.order.ReturnServices."
+        const sold = approvedOrder(5)
+        const created = call("mantle.shipment.ShipmentServices.create#OrderPartShipment", { orderId: sold.orderId, orderPartSeqId: sold.partSeqId, createPackage: true })
+        call("mantle.shipment.ShipmentServices.pack#ShipmentProduct", { productId, quantity: 5, shipmentId: created.shipmentId, shipmentPackageSeqId: created.shipmentPackageSeqId })
+        call("mantle.shipment.ShipmentServices.pack#Shipment", { shipmentId: created.shipmentId })
+        call("mantle.shipment.ShipmentServices.ship#Shipment", { shipmentId: created.shipmentId })
+        const items = [1, 2].map(() => {
+            const made = call(R + "create#ReturnFromOrder", { orderId: sold.orderId, orderPartSeqId: sold.partSeqId }).returnId
+            const { returnItemSeqId: seqId } = call(R + "add#OrderItemToReturn", { returnId: made, orderId: sold.orderId, orderItemSeqId: sold.itemSeqId, returnQuantity: 1, returnReasonEnumId: "RrsnDidNotWant", returnResponseEnumId: "RrspCredit" })
+            return { returnId: made, returnItemSeqId: seqId }
+        })
+        const said = parallel(2, (n, a) => {
+            login("john.doe")
+            ec.artifactExecution.disableAuthz()
+            sleep(n * 150)
+            let refused = ""
+            try {
+                // the second in a transaction of its own, which its refusal rolls back
+                ec.service.sync().name(a.service).parameters(Object.assign({ returnQuantity: 4 }, a.items[n])).requireNewTransaction(n === 1).call()
+                refused = ec.message.getErrorsString() || ""
+            } catch (e) { refused = String(e.message || e) }
+            ec.message.clearAll()
+            // the first's change is not committed yet when the second is checked
+            if (n === 0) sleep(400)
+            return refused
+        }, { service: R + "update#ReturnItem", items })
+        const quantities = items.map((item) => n(ec.entity.find("mantle.order.return.ReturnItem").condition(item).one().returnQuantity))
+        return { said, quantities }
+    },
+    then({ said, quantities }) {
+        said[0] == ""
+        said[1].includes("more than is returnable") || said[1].includes("QUANTITY_EXCEEDS_SHIPPED")
+        quantities == [4, 1]
+    },
+})
+
 feature("resell a shipment to another customer", {
     when() {
         // resell#Shipment (as in mr-mantle upstream) never places or approves the order it creates, so there is nothing to

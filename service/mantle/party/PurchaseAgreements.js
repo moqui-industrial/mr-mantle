@@ -396,6 +396,7 @@ function create(p, reason) {
             textData: text(p.textData) || template?.agreement.textData || null,
             isTemplate: p.isTemplate === "Y" || p.isTemplate === true ? "Y" : "N",
             templateAgreementId: template?.agreementId || null,
+            customFields: template?.agreement.customFields || null,
             agreementRevision: 1,
             revisionDate: now()
         })

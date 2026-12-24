@@ -54,11 +54,12 @@
             showAlert="Y" alertNoAutoHide="Y" persistOnSend="Y" receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
             titleTemplate="Reminder: ${workEffortName}, ${whenText}" linkTemplate=""/>
     <!-- a work item of a project assigned to the user by someone else (mantle.work.TaskServices.notify#TaskAssigned):
-        workEffortId, workEffortName, rootWorkEffortId, projectName, assignedByName, the task as the record; in the
+        workEffortId, workEffortName, rootWorkEffortId, projectName, assignedByName, itemCount (1), the task as the record; and
+        of several that a bulk action or a copy assigned: itemCount, the first one's id, name and project, and summary; in the
         Notifications inbox. The app that shows work items sets the link (IronStone Projects: BossSetupData02Projects.xml). -->
     <moqui.security.user.NotificationTopic topic="WorkItemAssigned" inboxEnumId="NinNotifications" description="Work Item Assigned to You" typeString="info"
             showAlert="Y" persistOnSend="Y" receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
-            titleTemplate="${assignedByName} assigned you ${workEffortId}: ${workEffortName} (${projectName})"/>
+            titleTemplate="${assignedByName} assigned you ${itemCount > 1 ? itemCount + ' work items: ' + summary : workEffortId + ': ' + workEffortName + ' (' + projectName + ')'}"/>
     <!-- the changes one save made to a work item the user follows, is assigned to or reported (mantle.work.TaskServices.
         notify#WorkItemChanged): workEffortId, workEffortName, rootWorkEffortId, projectName, authorUserId, authorName (none for a
         change with no user), itemCount (1), changeList (each {fieldName, label, text}) and summary, of the changes the user may
@@ -159,6 +160,16 @@
     <moqui.security.user.NotificationTopic topic="CommitStatusFailed" inboxEnumId="NinNotifications" description="Commit Check Failed" typeString="warning"
             showAlert="Y" persistOnSend="Y" receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
             titleTemplate="${checkContext} ${stateLabel} on ${shortId} of ${repositoryId}: ${summary}"/>
+    <!-- what the words of a push or a merge did not do, to who pushed or merged alone (mantle.work.GitServices apply#CommitKeywords and
+        complete#MergeRequestItems): repositoryId, commitId, refusedCount, refusalList (each {workEffortId, text}) and summary -->
+    <moqui.security.user.NotificationTopic topic="CommitCommandRefused" inboxEnumId="NinNotifications" description="Commit Command Not Done" typeString="warning"
+            showAlert="Y" persistOnSend="Y" receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
+            titleTemplate="Not done by your change to ${repositoryId}: ${summary}"/>
+    <!-- the time that the commits of a push logged, to who pushed alone (mantle.work.GitServices notify#CommitCommands): repositoryId, hours in
+        all, weekDate (a day of the last week with any), entryList (each {workEffortId, commitId, hours, day}) and summary -->
+    <moqui.security.user.NotificationTopic topic="CommitTimeLogged" inboxEnumId="NinNotifications" description="Commit Time Logged" typeString="info"
+            showAlert="Y" persistOnSend="Y" receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
+            titleTemplate="Your push to ${repositoryId} logged ${hours} h: ${summary}"/>
     <!-- a page to review and the decision on it: the framework seeds both topics (moqui.resource.wiki.WikiPageReview in
         framework/entity/ResourceEntities.xml), with the approval services of WikiPageReview (approveServiceName,
         refuseServiceName, refuseReasonRequired) and the message fields (wikiPageReviewId, wikiPageId, wikiSpaceId, pagePath,
