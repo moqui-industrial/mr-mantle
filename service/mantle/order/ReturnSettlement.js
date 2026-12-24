@@ -165,7 +165,7 @@ function receive(p) {
         const source = sources.find(row => row.returnId === line.returnId && row.returnItemSeqId === line.returnItemSeqId)
         if (!source)
             denied("RETURN_ITEM_NOT_ON_SHIPMENT", "Return item " + line.returnId + ":" + line.returnItemSeqId + " is not on it")
-        if (!touched.size) {
+        if (!touched.has(line.returnId)) {
             const mode = call("mantle.order.ReturnServices.get#ReturnSettlementMode", {returnId: line.returnId})
             if (!mode.settlementRequired)
                 denied("RETURN_SETTLEMENT_OFF", "This organization receives returns when the return shipment is delivered")
