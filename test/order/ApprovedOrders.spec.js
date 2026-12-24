@@ -99,6 +99,16 @@ feature("an approved sales order keeps its ship-to, method, facility and terms, 
         hold(orderId)
         const held = refusedAll()
         const heldHandling = desk("update#OrderPart", {...key, priority: 3})
+        const more = {
+            trackingNumber: "SAO-1",
+            estimatedPickUpDate: "2031-01-02 00:00:00",
+            reservationAutoEnumId: "AsResAutoApproved",
+            dontCancelSetDate: "2031-01-03 00:00:00",
+            maySplit: "N",
+            signatureRequiredEnumId: "PsrIndirect",
+            partName: "Front door"
+        }
+        const moreHandling = desk("update#OrderPart", {...key, ...more})
         const corrected = desk("set#OrderPartAddress", {
             orderId,
             postalContactMechId: state.address,
@@ -113,6 +123,8 @@ feature("an approved sales order keeps its ship-to, method, facility and terms, 
             sameInfo,
             held,
             heldHandling,
+            moreHandling,
+            moreKept: ["trackingNumber", "maySplit", "partName"].map(name => partOf(orderId)[name]),
             corrected,
             moreAddresses: addresses() - addressCount,
             after: partOf(orderId),
@@ -127,6 +139,7 @@ feature("an approved sales order keeps its ship-to, method, facility and terms, 
         r.approved.stored.error.includes("; propose a change of it")
         r.held.address.error.includes("was approved before its hold; propose a change of it")
         r.approved.facility.error.includes("Warehouse moves it")
+        r.moreHandling.error === "" && r.moreKept == ["SAO-1", "N", "Front door"]
         r.handling.error === "" && r.sameInfo.error === "" && r.heldHandling.error === ""
         Array.from(r.corrected.orderPartSeqIds).length === 0 && r.corrected.error === ""
         r.moreAddresses === 0

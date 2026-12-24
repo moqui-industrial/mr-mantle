@@ -31,11 +31,18 @@ const ASSIGNMENT_ROLES = ["SalesRepresentative", "SalesTeam"]
 // How a sales part is handled in the warehouse, which its approver does not decide. A purchase part's are terms (its delivery
 // date is one, PurchaseRevisions.js).
 const HANDLING = [
+    "partName",
     "priority",
     "shipAfterDate",
     "shipBeforeDate",
     "estimatedShipDate",
+    "estimatedPickUpDate",
     "estimatedDeliveryDate",
+    "dontCancelSetDate",
+    "reservationAutoEnumId",
+    "maySplit",
+    "signatureRequiredEnumId",
+    "trackingNumber",
     "shippingInstructions",
     "isGift",
     "giftMessage"
