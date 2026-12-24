@@ -22,7 +22,7 @@ const people = ec.resource.script("component://mr-mantle/service/mantle/humanres
 // P6: the dated assignments of a hire and an employment change (the employment history's)
 const employmentChanges = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Employment.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {find, one, denied, call, dateText, hash} = lib
+const {find, one, denied, call, uncheckedCall, dateText, hash} = lib
 
 const EMPLOYMENT = "mantle.humanres.employment.Employment"
 // the contact purposes of the public work identity, and of the private contacts
@@ -748,6 +748,22 @@ function emergencyContactsOf(partyId) {
         return row
     })
 }
+// The emergency contact's phone in place of the current one, written row by row: a service beneath store#PartyContactInfo checks
+// the user again, whom the filters refuse this party. The user stays in the rows' history.
+function replaceContactPhone(partyId, phone, now) {
+    const LINK = "mantle.party.contact.PartyContactMech"
+    const contactMechPurposeId = contactPurposes.phone
+    const {contactNumber} = call("mantle.party.ContactServices.clean#TelecomNumber", {contactNumber: phone})
+    const current = Array.from(find(LINK, {partyId, contactMechPurposeId}).list()).filter(row => lib.active(row, now))
+    for (const {partyContactMechId} of current) uncheckedCall("update#" + LINK, {partyContactMechId, thruDate: now})
+    const {contactMechId} = uncheckedCall("create#mantle.party.contact.ContactMech", {
+        contactMechTypeEnumId: "CmtTelecomNumber",
+        trustLevelEnumId: "CmtlNew",
+        replacesContactMechId: current[0]?.contactMechId || null
+    })
+    uncheckedCall("create#mantle.party.contact.TelecomNumber", {contactMechId, contactNumber})
+    uncheckedCall("create#" + LINK, {partyId, contactMechId, contactMechPurposeId, fromDate: now})
+}
 // Add, change or end one of the person's emergency contacts: the person themselves (PEOPLE_SELF_SERVICE) or an HR editor, as
 // store#PersonalInfo. A change or an end names the contact's revision read (REVISION_CHANGED); a contact
 // needs a name (NAME_REQUIRED) and a phone (PHONE_REQUIRED); a contact that is not one of the person's is refused as missing
@@ -782,16 +798,15 @@ function storeEmergencyContact(p) {
     if (!link) {
         if (emergencyLinks(p.partyId).length >= emergencyContactCap)
             denied("CONTACT_LIMIT", "A person keeps at most " + emergencyContactCap + " emergency contacts; end one first")
-        // The contact is private to a holder no user is, so the entity filters of whoever stores it would refuse the row:
-        // personAccess above has admitted the person themselves or HR.
-        partyId = ec.service
-            .sync()
-            .name("create#mantle.party.Party")
-            .parameters({partyTypeEnumId: "PtyPerson", privateOwnerUserId: privateHolderId(), ownerPartyId: p.partyId})
-            .disableAuthz()
-            .throwOnError(true)
-            .call().partyId
-        call("create#mantle.party.Person", {partyId, firstName: firstName || null, lastName: lastName || null})
+        // The contact is private to a holder no user is, so the entity filters of whoever stores it would refuse the party, and
+        // its name and phone, which are held as it is: personAccess above has admitted the person themselves or HR, and
+        // emergencyLinks a contact that is there already.
+        partyId = uncheckedCall("create#mantle.party.Party", {
+            partyTypeEnumId: "PtyPerson",
+            privateOwnerUserId: privateHolderId(),
+            ownerPartyId: p.partyId
+        }).partyId
+        uncheckedCall("create#mantle.party.Person", {partyId, firstName: firstName || null, lastName: lastName || null})
         call("create#mantle.party.PartyRelationship", {
             relationshipTypeEnumId: EMERGENCY,
             fromPartyId: p.partyId,
@@ -802,19 +817,13 @@ function storeEmergencyContact(p) {
             relationshipName
         })
     } else {
-        call("update#mantle.party.Person", {partyId, firstName: firstName || null, lastName: lastName || null})
+        uncheckedCall("update#mantle.party.Person", {partyId, firstName: firstName || null, lastName: lastName || null})
         if ((link.relationshipName || null) !== relationshipName)
             call("update#mantle.party.PartyRelationship", {partyRelationshipId: link.partyRelationshipId, relationshipName})
     }
     const shownPhone = contactsOf([partyId], contactPurposes)[partyId]?.phone || ""
     // the same number in another layout ("555 0101", "555-0101") is no change
-    if (shownPhone.replace(/\D/g, "") !== phone.replace(/\D/g, ""))
-        call("mantle.party.ContactServices.store#PartyContactInfo", {
-            partyId,
-            replaceByPurpose: true,
-            telecomContactMechPurposeId: contactPurposes.phone,
-            contactNumber: phone
-        })
+    if (shownPhone.replace(/\D/g, "") !== phone.replace(/\D/g, "")) replaceContactPhone(partyId, phone, now)
     return {contactPartyId: partyId, ended: false}
 }
 

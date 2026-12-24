@@ -232,10 +232,64 @@ and those for `PublicSiteApp`, which also find a mount by the organization it se
 moqui load location=runtime/components/addon/mr-mantle/data/15-seed-initial/OrganizationFilters.xml
 ```
 
+## Organization filters: contact books, labels and followers are their user's (December 2026)
+
+Under the organization filters a user finds their own personal contact books, and of the shared books those that a current share opens
+to them or to one of their groups, of their organizations or of none. The groups, members and shares of a book are found with it. The
+labels put on an internal message are found by who put them on, and a row that says who follows a record (`RecordFollower`) by that
+user. Before, a find of these records by itself was limited to shared books of the user's organizations or not at all.
+
+The Contacts pages, CardDAV, the inbox, and the followers of a record's page work as before: their services check, then read. A list,
+look-up, report or screen of a deployment's own that reads these entities with the user's authorization shows less, also to an
+administrator held to an organization: a book must be shared with them.
+
+The filters are initial data. On a database made before, load their file with the server stopped, and redo a deployment's own changes to
+those sets afterwards (MR Marble's set includes these):
+
+```
+moqui load location=runtime/components/addon/mr-mantle/data/15-seed-initial/OrganizationFilters.xml
+```
+
+## Organization filters: what a party has is found as the party is (December 2026)
+
+Under the organization filters a user finds the name, contact links, classifications, content, dimensions, map points, settings,
+identifications and facility group links of a party when they find the party: one of their own organizations', a shared one or the
+user's own, whichever organization has it. The
+decision that two parties are no duplicates is found when both are. The parts of another person's personal contact are found by nobody
+but who has it. Before, a find of these records by itself was not limited. What changes for people:
+
+- A list, look-up or REST call of one of these entities no longer has the rows of a party that belongs only to an organization the user
+  does not work for, and writes to such rows are refused.
+- Tax and government numbers of a party (`PartyIdentification`: every type but GLN, D-U-N-S and D-U-N-S+4, customer and vendor numbers,
+  a deployment's own types too) are found and written by the party itself and by who has `ACCOUNTING_VIEW`, `ACCOUNTING_ADMIN`,
+  `TAX_STATEMENT_EDIT`, `PAYROLL_VIEW`, `PAYROLL_EDIT`, `PEOPLE_HR_VIEW` or `PEOPLE_HR_EDIT`.
+- Orders brought in in bulk with a customer's number match a customer the user finds; for a number only another organization's customer has
+  they make a new customer.
+- `create#PeriodWageAndTaxRecords`, which chooses each employee's wage form by whether they have a tax number, needs one of the same
+  permissions.
+
+A document keeps the name and address of its party (orders, shipments, invoices, facilities, transactions, comments), whichever
+organization has the party; so does the customer's classification in Marble's order, shipment and picklist lists. `PartyRole`,
+`PartyRelationship` and `PartyRelationshipSetting` have no filter: whose a record is gets decided by them. A relationship's row also has its comment and the kind of relation (`relationshipName`), so give direct access to these entities
+(REST, a list of an entity) only to who may read them for every organization.
+
+The marks of the entities need nothing loaded. The filters of the numbers and of the user's own party are initial data; on a
+database made before, load their file with the server stopped, and redo a deployment's own changes to those sets afterwards (MR Marble's set includes these):
+
+```
+moqui load location=runtime/components/addon/mr-mantle/data/15-seed-initial/OrganizationFilters.xml
+```
+
+A deployment's own view that joins `Person` or `Organization` to a document as an optional member shows an empty name where the user does
+not find the party. To keep the name, mark the member `filter-through` with the document's member. For a user whose own party is of
+an organization they do not work for, the filters on `Party` read `partyId` beside `ownerPartyId`: a deployment's own view with a `Party`
+member aliases both (`<alias entity-alias="PTY" name="ptyPartyId" field="partyId"/>`), or that user finds nothing in it; the log names the
+missing alias.
+
 ## Organization filters: which ones hold some records only, and a party's files (December 2026)
 
 `EntityFilter` has a new field, `someRecordsOnly`, which the table check adds. It is `Y` on the filters that limit some kinds of an
-entity's records only (`NoteWriter`, `NoteOrder`, `ContactBook` and `9P` of `MANTLE_USER_ORG` and `MANTLE_ACTIVE_ORG`), so that a data
+entity's records only (`NoteWriter`, `NoteOrder` and `9P` of `MANTLE_USER_ORG` and `MANTLE_ACTIVE_ORG`), so that a data
 document is not taken as limited to the user's organizations because of one of them. `MANTLE_PRIVATE_CONTACT` also has a new filter,
 `MANTLE_PRIVATE_PCNT`, by which a party's payment signatures and employment papers are listed for who may read them.
 

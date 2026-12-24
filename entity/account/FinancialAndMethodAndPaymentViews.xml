@@ -21,9 +21,10 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="FACC" entity-name="mantle.account.financial.FinancialAccount"/>
         <member-entity entity-alias="OPTY" entity-name="mantle.party.Party" join-from-alias="FACC">
             <key-map field-name="ownerPartyId" related="partyId"/></member-entity>
-        <member-entity entity-alias="OORG" entity-name="mantle.party.Organization" join-from-alias="FACC">
+        <member-entity entity-alias="OORG" entity-name="mantle.party.Organization" join-from-alias="FACC"
+                filter-through="OPTY">
             <key-map field-name="ownerPartyId" related="partyId"/></member-entity>
-        <member-entity entity-alias="OPER" entity-name="mantle.party.Person" join-from-alias="FACC">
+        <member-entity entity-alias="OPER" entity-name="mantle.party.Person" join-from-alias="FACC" filter-through="OPTY">
             <key-map field-name="ownerPartyId" related="partyId"/></member-entity>
         <alias-all entity-alias="FACC"/>
         <alias entity-alias="OPTY" name="pseudoId"/>
@@ -33,6 +34,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="OPER" name="lastName"/>
         <!-- for the organization filter, only compared -->
         <alias entity-alias="OPTY" name="optyOwnerPartyId" field="ownerPartyId" default-select="false"/>
+        <alias entity-alias="OPTY" name="optyPartyId" field="partyId" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="FinancialAccountAndTrans" package="mantle.account.financial">
@@ -74,6 +76,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="PMD"/>
         <alias name="typeDescription" entity-alias="PMTE" field="description"/>
         <alias entity-alias="PTY" name="partyOwnerPartyId" field="ownerPartyId" default-select="false"/>
+        <alias entity-alias="PTY" name="ptyPartyId" field="partyId" default-select="false"/>
         <alias entity-alias="PTY" name="privateOwnerUserId" default-select="false"/>
     </view-entity>
 
@@ -88,6 +91,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="typeDescription" entity-alias="PMTE" field="description"/>
         <alias name="gatewayDescription" entity-alias="PGC" field="description"/>
         <alias entity-alias="PTY" name="partyOwnerPartyId" field="ownerPartyId" default-select="false"/>
+        <alias entity-alias="PTY" name="ptyPartyId" field="partyId" default-select="false"/>
         <alias entity-alias="PTY" name="privateOwnerUserId" default-select="false"/>
     </view-entity>
 
@@ -559,7 +563,9 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="O" name="originalFromPartyId" field="fromPartyId"/>
         <alias entity-alias="O" name="originalToPartyId" field="toPartyId"/>
         <alias entity-alias="F" name="fromOwnerPartyId" field="ownerPartyId"/>
+        <alias entity-alias="F" name="frompPartyId" field="partyId"/>
         <alias entity-alias="T" name="toOwnerPartyId" field="ownerPartyId"/>
+        <alias entity-alias="T" name="topPartyId" field="partyId"/>
         <alias entity-alias="F" name="fromPrivateOwnerUserId" field="privateOwnerUserId"/>
         <alias entity-alias="T" name="toPrivateOwnerUserId" field="privateOwnerUserId"/>
     </view-entity>

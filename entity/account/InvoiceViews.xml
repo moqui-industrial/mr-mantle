@@ -601,12 +601,12 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="invoiceId" related="toInvoiceId"/>
         </member-entity>
         <member-relationship entity-alias="FPTY" join-from-alias="INV" relationship="fromParty" join-optional="true"/>
-        <member-relationship entity-alias="FORG" join-from-alias="INV" relationship="fromOrganization" join-optional="true"/>
-        <member-relationship entity-alias="FPER" join-from-alias="INV" relationship="fromPerson" join-optional="true"/>
+        <member-relationship entity-alias="FORG" join-from-alias="INV" relationship="fromOrganization" join-optional="true" filter-through="INV"/>
+        <member-relationship entity-alias="FPER" join-from-alias="INV" relationship="fromPerson" join-optional="true" filter-through="INV"/>
         <member-relationship entity-alias="FPRL" join-from-alias="INV" relationship="fromRoles" join-optional="true"/>
         <member-relationship entity-alias="TPTY" join-from-alias="INV" relationship="toParty" join-optional="true"/>
-        <member-relationship entity-alias="TORG" join-from-alias="INV" relationship="toOrganization" join-optional="true"/>
-        <member-relationship entity-alias="TPER" join-from-alias="INV" relationship="toPerson" join-optional="true"/>
+        <member-relationship entity-alias="TORG" join-from-alias="INV" relationship="toOrganization" join-optional="true" filter-through="INV"/>
+        <member-relationship entity-alias="TPER" join-from-alias="INV" relationship="toPerson" join-optional="true" filter-through="INV"/>
         <member-relationship entity-alias="TPRL" join-from-alias="INV" relationship="toRoles" join-optional="true"/>
 
         <alias-all entity-alias="INV"/>
@@ -665,12 +665,12 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="invoiceId" related="toInvoiceId"/>
         </member-entity>
         <member-relationship entity-alias="FPTY" join-from-alias="INV" relationship="fromParty" join-optional="true"/>
-        <member-relationship entity-alias="FORG" join-from-alias="INV" relationship="fromOrganization" join-optional="true"/>
-        <member-relationship entity-alias="FPER" join-from-alias="INV" relationship="fromPerson" join-optional="true"/>
+        <member-relationship entity-alias="FORG" join-from-alias="INV" relationship="fromOrganization" join-optional="true" filter-through="INV"/>
+        <member-relationship entity-alias="FPER" join-from-alias="INV" relationship="fromPerson" join-optional="true" filter-through="INV"/>
         <member-relationship entity-alias="FPRL" join-from-alias="INV" relationship="fromRoles" join-optional="true"/>
         <member-relationship entity-alias="TPTY" join-from-alias="INV" relationship="toParty" join-optional="true"/>
-        <member-relationship entity-alias="TORG" join-from-alias="INV" relationship="toOrganization" join-optional="true"/>
-        <member-relationship entity-alias="TPER" join-from-alias="INV" relationship="toPerson" join-optional="true"/>
+        <member-relationship entity-alias="TORG" join-from-alias="INV" relationship="toOrganization" join-optional="true" filter-through="INV"/>
+        <member-relationship entity-alias="TPER" join-from-alias="INV" relationship="toPerson" join-optional="true" filter-through="INV"/>
         <member-relationship entity-alias="TPRL" join-from-alias="INV" relationship="toRoles" join-optional="true"/>
 
         <member-entity entity-alias="IO" entity-name="mantle.account.invoice.InvoiceOrganization" join-from-alias="INV">
@@ -988,6 +988,7 @@ along with this software (see the LICENSE.md file). If not, see
         <!-- for the organization filter of the invoice, only compared -->
         <alias name="overrideOrgPartyId" entity-alias="INV" default-select="false"/>
         <alias name="fromOwnerPartyId" entity-alias="FROMP" field="ownerPartyId" default-select="false"/>
+        <alias entity-alias="FROMP" name="frompPartyId" field="partyId" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="WorkEffortInvoiceBook" package="mantle.account.invoice">
@@ -1056,7 +1057,9 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="heldInvoiceId" type="id"><complex-alias>
             <complex-alias-field entity-alias="OHLD" field="invoiceId"/></complex-alias></alias>
         <alias entity-alias="FROMP" name="fromOwnerPartyId" field="ownerPartyId"/>
+        <alias entity-alias="FROMP" name="frompPartyId" field="partyId"/>
         <alias entity-alias="TOP" name="toOwnerPartyId" field="ownerPartyId"/>
+        <alias entity-alias="TOP" name="topPartyId" field="partyId"/>
         <alias entity-alias="FROMP" name="fromPrivateOwnerUserId" field="privateOwnerUserId"/>
         <alias entity-alias="FROMP" name="fromPartyTypeEnumId" field="partyTypeEnumId"/>
         <alias entity-alias="TOP" name="toPrivateOwnerUserId" field="privateOwnerUserId"/>

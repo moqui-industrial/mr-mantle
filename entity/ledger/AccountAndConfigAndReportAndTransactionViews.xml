@@ -21,7 +21,8 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="GLACT" entity-name="mantle.ledger.account.GlAccount"/>
         <member-entity entity-alias="GLAO" entity-name="mantle.ledger.account.GlAccountOrganization" join-from-alias="GLACT">
             <key-map field-name="glAccountId"/></member-entity>
-        <member-entity entity-alias="ORG" entity-name="mantle.party.Organization" join-from-alias="GLAO">
+        <member-entity entity-alias="ORG" entity-name="mantle.party.Organization" join-from-alias="GLAO"
+                filter-through="GLAO">
             <key-map field-name="organizationPartyId" related="partyId"/></member-entity>
         <alias-all entity-alias="GLACT"/>
         <alias-all entity-alias="GLAO"><exclude field="glAccountId"/></alias-all>
@@ -225,9 +226,11 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="paymentId"/></member-entity>
         <member-entity entity-alias="PTY" entity-name="mantle.party.Party" join-from-alias="ATX" join-optional="true">
             <key-map field-name="otherPartyId" related="partyId"/></member-entity>
-        <member-entity entity-alias="ORG" entity-name="mantle.party.Organization" join-from-alias="ATX" join-optional="true">
+        <member-entity entity-alias="ORG" entity-name="mantle.party.Organization" join-from-alias="ATX" join-optional="true"
+                filter-through="ATX">
             <key-map field-name="otherPartyId" related="partyId"/></member-entity>
-        <member-entity entity-alias="PER" entity-name="mantle.party.Person" join-from-alias="ATX" join-optional="true">
+        <member-entity entity-alias="PER" entity-name="mantle.party.Person" join-from-alias="ATX" join-optional="true"
+                filter-through="ATX">
             <key-map field-name="otherPartyId" related="partyId"/></member-entity>
         <alias-all entity-alias="ATX"><exclude field="description"/><exclude field="voucherRef"/>
             <exclude field="assetId"/></alias-all>
@@ -245,6 +248,7 @@ along with this software (see the LICENSE.md file). If not, see
             compares the alias above -->
         <alias name="ownerPartyId" entity-alias="PTY" type="id" default-select="false">
             <complex-alias expression="CAST('_NA_' AS VARCHAR(40))"/></alias>
+        <alias name="ptyPartyId" entity-alias="PTY" field="partyId" default-select="false"/>
         <alias name="organizationName" entity-alias="ORG"/>
         <alias name="firstName" entity-alias="PER"/>
         <alias name="lastName" entity-alias="PER"/>

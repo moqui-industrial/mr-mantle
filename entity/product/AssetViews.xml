@@ -474,6 +474,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="ALOT"/>
         <alias name="pseudoId" entity-alias="MFGP"/>
         <alias name="mfgOwnerPartyId" entity-alias="MFGP" field="ownerPartyId"/>
+        <alias entity-alias="MFGP" name="mfgpPartyId" field="partyId"/>
         <alias name="mfgPrivateOwnerUserId" entity-alias="MFGP" field="privateOwnerUserId"/>
     </view-entity>
 
@@ -540,6 +541,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="roleTypeId"/></member-entity>
         <alias-all entity-alias="ASPP"/>
         <alias-all entity-alias="PTY"/>
+        <alias entity-alias="PTY" name="ptyPartyId" field="partyId" default-select="false"/>
         <alias-all entity-alias="PER"><exclude field="birthDate"/><exclude field="gender"/></alias-all>
         <alias-all entity-alias="ORG"/>
         <alias name="roleDescription" entity-alias="RTP" field="description"/>

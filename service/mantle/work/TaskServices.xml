@@ -1545,6 +1545,7 @@ along with this software (see the LICENSE.md file). If not, see
                     .condition('workEffortAssocTypeEnumId', 'WeatComponent').conditionDate('fromDate', 'thruDate', null).disableAuthz().list())
                 ec.service.sync().name('create#mantle.work.effort.WorkEffortAssoc').parameters({workEffortId: assoc.workEffortId, toWorkEffortId: newWorkEffortId,
                     workEffortAssocTypeEnumId: 'WeatComponent', fromDate: ec.user.nowTimestamp}).disableAuthz().call()
+            // its followers go with it, whoever they are
             for (const follower of ec.entity.find('mantle.record.RecordFollower').condition('recordEntityName', 'mantle.work.effort.WorkEffort')
                     .condition('recordId', workEffortId).disableAuthz().list()) {
                 const fields = follower.getMap()

@@ -54,11 +54,9 @@
             "mantle.request.support.ServiceRoute", "mantle.request.support.SupportAppSetting",
             "mantle.request.support.WarrantyDecision"
         ],
-        "its service decides, as its area has no rule through a parent yet: parties": [
-            "mantle.facility.FacilityGroupParty", "mantle.party.Organization", "mantle.party.PartyClassificationAppl",
-            "mantle.party.PartyDimension", "mantle.party.PartyGeoPoint", "mantle.party.PartyIdentification",
-            "mantle.party.PartyNotDuplicate", "mantle.party.PartyRelationship", "mantle.party.PartyRelationshipSetting",
-            "mantle.party.PartyRole", "mantle.party.PartySetting", "mantle.party.Person", "mantle.party.contact.PartyContactMech"
+        ["it says what a party is and whom it works for, by which the filters and services find whose a record is; a relationship also " +
+            "has its comment, its settings and the kind of relation (a job title, what an emergency contact is to a person)"]: [
+            "mantle.party.PartyRelationship", "mantle.party.PartyRelationshipSetting", "mantle.party.PartyRole"
         ],
         "a forum's readers are its members and roles, not an organization's staff": [
             "mantle.forum.ForumAttachment", "mantle.forum.ForumBookmark", "mantle.forum.ForumCategory", "mantle.forum.ForumCursor",
@@ -146,11 +144,6 @@
         "a message is its participants' and the record's it hangs on, not an organization's": [
             "mantle.party.communication.CommunicationEventParty"
         ],
-        "its service decides, as its area has no rule through a parent yet: contact books and labels": [
-            "mantle.party.communication.CommunicationEventPartyLabel", "mantle.party.contact.ContactBookGroup",
-            "mantle.party.contact.ContactBookGroupParty", "mantle.party.contact.ContactBookParty",
-            "mantle.party.contact.ContactBookShare", "mantle.record.RecordFollower"
-        ],
         "the row names any kind of record; RecordLinkType names the service that decides": [
             "mantle.party.communication.CommunicationEventRecord", "mantle.party.communication.EmailMessageRecord"
         ],
@@ -215,7 +208,7 @@
             "mantle.work.effort.Deliverable"
         ],
         "held in its area's set, with no rule in the general ones yet": [
-            "mantle.party.PartyContent", "mantle.product.ProductPrice"
+            "mantle.product.ProductPrice"
         ],
         "a client's set closes it; for staff its service decides, by the project or the employer (RateAccess.js)": [
             "mantle.humanres.rate.RateAmount"
@@ -247,10 +240,11 @@
             "mantle.humanres.schedule.WorkingSchedule"
         ],
         "its service decides, and an organization filter holds back some kinds of it": [
-            "mantle.party.communication.CommunicationEvent", "mantle.party.contact.ContactBook"
+            "mantle.party.communication.CommunicationEvent"
         ]
     },
     views: {
+        "a filter on the view itself holds it": ["mantle.party.InternalOrganization"],
         "one lot may be in the stock of two organizations and has no owner, and a plain read of Lot gives the same rows": [
             "mantle.product.asset.LotAndMfgParty"
         ],

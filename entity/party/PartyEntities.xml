@@ -1124,7 +1124,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="officeSiteName" type="text-medium"/>
         <field name="annualRevenue" type="currency-amount"/>
         <field name="numEmployees" type="number-integer"/>
-        <relationship type="one" related="mantle.party.Party"/>
+        <relationship type="one" related="mantle.party.Party" filter-through="all"/>
         <relationship type="many" title="Owner" related="mantle.facility.Facility" short-alias="ownerFacilities">
             <key-map field-name="partyId" related="ownerPartyId"/></relationship>
         <index name="PTY_ORG_NAME_IDX"><index-field name="organizationName"/></index>
@@ -1150,7 +1150,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="employmentStatusEnumId" type="id"/>
         <field name="residenceStatusEnumId" type="id"/>
         <field name="occupation" type="text-medium"/>
-        <relationship type="one" related="mantle.party.Party"/>
+        <relationship type="one" related="mantle.party.Party" filter-through="all"/>
         <relationship type="one" title="MaritalStatus" related="moqui.basic.Enumeration">
             <key-map field-name="maritalStatusEnumId"/></relationship>
         <relationship type="one" title="EmploymentStatus" related="moqui.basic.Enumeration">
@@ -1279,7 +1279,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp"
                 audit-identity="true" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
-        <relationship type="one" related="mantle.party.Party" short-alias="party"/>
+        <relationship type="one" related="mantle.party.Party" short-alias="party" filter-through="all"/>
         <relationship type="one" related="mantle.party.PartyClassification" short-alias="classification"/>
         <!-- not unique: two merged duplicates can have had the class from the same day, and a cancelled period keeps its start.
             The guard refuses an overlap (Classifications.js) -->
@@ -1318,7 +1318,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="dimensionDate" type="date-time" not-null="true" enable-audit-log="true" audit-identity="true" default="ec.user.nowTimestamp"/>
         <field name="value" type="number-decimal"/>
         <field name="uomId" type="id"/>
-        <relationship type="one" related="mantle.party.Party"/>
+        <relationship type="one" related="mantle.party.Party" filter-through="all"/>
         <relationship type="one" related="moqui.basic.UomDimensionType" short-alias="type"/>
         <relationship type="one" related="moqui.basic.Uom" short-alias="uom"/>
         <index name="PARTY_DIMENSION_AT" unique="true">
@@ -1411,7 +1411,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="partyIdTypeEnumId" type="id"/>
         <field name="originalPartyContentId" type="id">
             <description>Set this when copying content from one Party to another, may have same or different contentLocation</description></field>
-        <relationship type="one" related="mantle.party.Party" short-alias="party"/>
+        <relationship type="one" related="mantle.party.Party" short-alias="party" filter-through="all"/>
         <relationship type="one" title="PartyContentType" related="moqui.basic.Enumeration" short-alias="type">
             <key-map field-name="partyContentTypeEnumId"/></relationship>
         <relationship type="one" title="PartyIdType" related="moqui.basic.Enumeration" short-alias="partyIdTypeEnum">
@@ -1451,7 +1451,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp"
                 audit-identity="true" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
-        <relationship type="one" related="mantle.party.Party"/>
+        <relationship type="one" related="mantle.party.Party" filter-through="all"/>
         <relationship type="one" related="moqui.basic.GeoPoint"/>
         <index name="PGP_PARTY_POINT_PERIOD" unique="true">
             <index-field name="partyId"/><index-field name="geoPointId"/><index-field name="fromDate"/>
@@ -1476,7 +1476,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="expireDate" type="date"/>
         <relationship type="one" title="PartyIdType" related="moqui.basic.Enumeration" short-alias="type">
             <key-map field-name="partyIdTypeEnumId"/></relationship>
-        <relationship type="one" related="mantle.party.Party"/>
+        <relationship type="one" related="mantle.party.Party" filter-through="all"/>
         <relationship type="one" title="IssuedBy" related="mantle.party.Party">
             <key-map field-name="issuedByPartyId"/></relationship>
         <index name="PARTY_ID_VALUE"><index-field name="idValue"/></index>
@@ -1518,8 +1518,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="decidedByUserId" type="id"/>
         <field name="decidedDate" type="date-time" default="ec.user.nowTimestamp"/>
         <field name="comments" type="text-medium"/>
-        <relationship type="one" related="mantle.party.Party" short-alias="party"/>
-        <relationship type="one" title="Other" related="mantle.party.Party" short-alias="otherParty">
+        <relationship type="one" related="mantle.party.Party" short-alias="party" filter-through="all"/>
+        <relationship type="one" title="Other" related="mantle.party.Party" short-alias="otherParty" filter-through="all">
             <key-map field-name="otherPartyId" related="partyId"/></relationship>
         <relationship type="one-nofk" title="DecidedBy" related="moqui.security.UserAccount" short-alias="decidedByUser">
             <key-map field-name="decidedByUserId" related="userId"/></relationship>
@@ -1852,7 +1852,7 @@ along with this software (see the LICENSE.md file). If not, see
         <!-- audit-logged (impl-people P29): an organization's settings, such as People's clocking default and case intake handlers,
             keep their history and the change reason (settingValue_changeReason) -->
         <field name="settingValue" type="text-medium" enable-audit-log="true"/>
-        <relationship type="one" related="mantle.party.Party" short-alias="party"/>
+        <relationship type="one" related="mantle.party.Party" short-alias="party" filter-through="all"/>
         <relationship type="one" related="mantle.party.PartySettingType" short-alias="settingType"/>
         <relationship type="one-nofk" related="moqui.basic.Enumeration">
             <description>This is one-nofk because settingValue may by an enumId or may be plain text depending on PartySettingType</description>

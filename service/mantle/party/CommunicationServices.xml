@@ -4851,7 +4851,7 @@ along with this software (see the LICENSE.md file). If not, see
             const excluded = new Set(excludeUserIds ? Array.from(excludeUserIds) : [])
             excluded.add(authorUserId)
             const followers = ec.entity.find('mantle.record.RecordFollower').condition('recordEntityName', recordEntityName)
-                    .condition('recordId', recordId).condition(flagField, 'Y').list()
+                    .condition('recordId', recordId).condition(flagField, 'Y').disableAuthz().list()
                     .map((follower) => follower.userId).filter((userId) => !excluded.has(userId))
             // a client contact is told only of a message for it, never of a note, activity or change (impl-projects.md P10)
             const userIds = followers.length ? Array.from(ec.service.sync().name('mantle.party.CommunicationServices.filter#ClientAudience')
@@ -5057,7 +5057,8 @@ along with this software (see the LICENSE.md file). If not, see
             }
             const flagFields = {messages: 'notifyMessages', notes: 'notifyNotes', activities: 'notifyActivities', changes: 'notifyChanges'}
             const keys = {recordEntityName: info.recordEntityName, recordId: recordId, userId: userId}
-            const existing = ec.entity.find('mantle.record.RecordFollower').condition(keys).one()
+            // the user sees the record (above) and may have another follow it, whose row the entity filters keep to them
+            const existing = ec.entity.find('mantle.record.RecordFollower').condition(keys).disableAuthz().one()
             let flags = null
             const kindList = (kinds == null ? [] : (typeof kinds === 'string' ? kinds.split(',') : Array.from(kinds)))
                     .map((kind) => String(kind).trim()).filter((kind) => kind)
@@ -5069,13 +5070,13 @@ along with this software (see the LICENSE.md file). If not, see
             }
             if (existing != null) {
                 fromDate = existing.fromDate
-                if (flags) ec.service.sync().name('update#mantle.record.RecordFollower').parameters(Object.assign({}, keys, flags)).call()
+                if (flags) ec.service.sync().name('update#mantle.record.RecordFollower').parameters(Object.assign({}, keys, flags)).disableAuthz().call()
             } else {
                 fromDate = ec.user.nowTimestamp
                 const isItem = info.recordEntityName === 'mantle.work.effort.WorkEffort' &&
                         !!ec.resource.script('component://mr-mantle/service/mantle/work/WorkItems.js').itemOf(recordId)
                 ec.service.sync().name('create#mantle.record.RecordFollower').parameters(Object.assign({fromDate: fromDate},
-                        flags || {notifyMessages: 'Y', notifyNotes: 'Y', notifyActivities: 'Y', notifyChanges: isItem ? 'Y' : 'N'}, keys)).call()
+                        flags || {notifyMessages: 'Y', notifyNotes: 'Y', notifyActivities: 'Y', notifyChanges: isItem ? 'Y' : 'N'}, keys)).disableAuthz().call()
             }
         ]]></script></actions>
     </service>
@@ -5089,8 +5090,9 @@ along with this software (see the LICENSE.md file). If not, see
             let entityName = recordEntityName
             try { entityName = ec.entity.makeValue(recordEntityName).getEntityName() } catch (err) { /* as given */ }
             const keys = {recordEntityName: entityName, recordId: recordId, userId: userId}
-            if (ec.entity.find('mantle.record.RecordFollower').condition(keys).one() != null)
-                ec.service.sync().name('delete#mantle.record.RecordFollower').parameters(keys).call()
+            // who may take another off a record is the caller's to check
+            if (ec.entity.find('mantle.record.RecordFollower').condition(keys).disableAuthz().one() != null)
+                ec.service.sync().name('delete#mantle.record.RecordFollower').parameters(keys).disableAuthz().call()
         ]]></script></actions>
     </service>
     <service verb="get" noun="RecordFollowers">
@@ -5115,7 +5117,7 @@ along with this software (see the LICENSE.md file). If not, see
                     .parameters({recordEntityName: recordEntityName, recordId: recordId}).call()
             if (ec.message.hasError()) return
             for (const follower of ec.entity.find('mantle.record.RecordFollower').condition('recordEntityName', info.recordEntityName)
-                    .condition('recordId', recordId).orderBy('fromDate').list()) {
+                    .condition('recordId', recordId).orderBy('fromDate').disableAuthz().list()) {
                 const account = ec.entity.find('moqui.security.UserAccount').condition('userId', follower.userId).disableAuthz().one()
                 followerList.push({userId: follower.userId, username: account?.username ?? null, userFullName: account?.userFullName ?? null,
                     partyId: account?.partyId ?? null, notifyMessages: follower.notifyMessages, notifyNotes: follower.notifyNotes,
