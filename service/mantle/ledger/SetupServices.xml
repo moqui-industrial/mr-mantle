@@ -333,7 +333,9 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="clone" noun="Preferences" allow-remote="false">
         <description>Preview copying another organization's preferences and posting mappings, naming each conflict and
             each mapping the destination cannot use, with a fingerprint of the inputs; with apply and that fingerprint,
-            copy only what the destination is missing. Refuses a user without finance administration in both
+            copy only what the destination is missing. Without ACCOUNTING_SELF_APPROVAL the copy turns no self approval on and
+            keeps the payment approval amount in force for the destination where the source's is higher or none: both are named
+            among the conflicts, and in a message once applied. Refuses a user without finance administration in both
             organizations, the same organization twice, a source with no preferences, inputs changed since the preview
             and a different accounting basis for a destination with posted entries.</description>
         <in-parameters>
