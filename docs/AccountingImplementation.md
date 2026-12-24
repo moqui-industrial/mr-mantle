@@ -223,6 +223,13 @@ the payment and on its order) until a person records its refund, or a lookup fin
 each later than the time before and the longest not asked first, and logs which; `poll#PaymentGatewayDetails`, paused as
 seeded, asks for all of them and for every authorized and delivered payment.
 
+**An order's money over its invoices** (`OrderSettlement.js`). Money taken on a sales order goes to the order's own issued,
+undisputed invoices right after the change that made it possible is committed: an invoice issued, a payment taken or posted, a part
+cancelled. That runs as the system; the invoice's status history says what set it off and which user did. The daily job
+`settle_WaitingOrderPayments` applies what a stopped server or another change in the way left. It charges no card. Money that
+waits (its posting is in the error journal, a person took it off an invoice, another party paid it, it is in another
+currency, or its gateway's answer is not known) stays, and the order says so.
+
 **A new card for a customer** (`CardEntries.js`, `mantle.account.CardEntryServices`). The number is typed at the
 gateway, in its own page or in its fields, and never reaches this server. A gateway takes part by services on its
 `PaymentGatewayConfig`: `cardEntryServiceName` (`prepare#CardEntry`: whether it can, and what the user's window shows),

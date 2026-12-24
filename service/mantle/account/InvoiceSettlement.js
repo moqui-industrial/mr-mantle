@@ -288,13 +288,16 @@ function checked(p, action) {
 }
 function paid(invoiceId, unpaidTotal, paidDate = null) {
     if (unpaidTotal == null || !toDecimal(unpaidTotal).isZero()) return
+    // the system's own application of an order's money says what set it off
+    const because = ec.resource.script("component://mr-mantle/service/mantle/account/OrderSettlement.js").because()
     for (const side of organizations.forInvoice(invoiceId)) {
         const receivable = side.direction === "receivable"
         const statusId = receivable ? "InvoicePmtRecvd" : "InvoicePmtSent"
         const ready = receivable ? issued.includes(side.statusId) : side.statusId === "InvoiceApproved" ||
             (side.statusId === "InvoiceFinalized" && credit(side) && !seller(invoiceId))
         if (!ready && !(side.statusId === statusId && paidDate)) continue
-        organizations.set({...keys(side), statusId, paidDate: paidDate || side.paidDate || ec.user.nowTimestamp})
+        organizations.set({...keys(side), statusId, paidDate: paidDate || side.paidDate || ec.user.nowTimestamp,
+            ...(because ? {statusId_changeReason: because} : {})})
     }
 }
 // Removing one application must not invoke the unpay service, which removes all applications.

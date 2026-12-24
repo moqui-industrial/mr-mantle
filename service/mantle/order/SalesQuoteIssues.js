@@ -154,7 +154,7 @@ function issueState(issue, order) {
     return order.statusId === "OrderProposed" ? "current" : "ended"
 }
 const stateTexts = {
-    current: "Current",
+    current: "Current##Quote",
     accepted: "Accepted",
     declined: "Declined",
     withdrawn: "Withdrawn",

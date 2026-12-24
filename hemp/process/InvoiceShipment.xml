@@ -29,6 +29,7 @@ along with this software (see the LICENSE.md file). If not, see
     <link type="implements" artifact="seca:component://mr-mantle/service/AccountingInvoice.secas.xml#OrderInvoiceSettles"/>
     <link type="implements" artifact="seca:component://mr-mantle/service/AccountingPayment.secas.xml#OrderPaymentSettles"/>
     <link type="implements" artifact="service:mantle.account.PaymentServices.settle#OrderPayments"/>
+    <link type="implements" artifact="service:mantle.account.PaymentServices.settle#WaitingOrderPayments"/>
     <link type="code" file="service/mantle/account/GroupPayment.js"/>
     <link type="code" file="service/mantle/account/OrderSettlement.js"/>
     <trigger>An outgoing shipment becomes Packed.</trigger>
@@ -45,11 +46,12 @@ along with this software (see the LICENSE.md file). If not, see
         nothing for a draft.</text></step>
     <step id="tq3lz"><text>Once that is saved, apply money the customer has paid on the order to its other invoices that are
         issued, unpaid and not disputed: what a payment has beyond what its own part has still to bill and owes. Do the same
-        after a part is cancelled or lowered, a payment is taken or ends, or an invoice is cancelled; charge nothing for it, and
-        never hold up or undo that change. An invoice of a closed day is paid today.</text></step>
+        after a part is cancelled or lowered, a payment is taken, posted late or ends, or an invoice is cancelled, and once a day for
+        what was left undone; charge nothing for it, say in the invoice's history what set it off and who did, and
+        never hold up or undo that change. A completed part has only what it shipped still to bill. An invoice of a closed day is paid today.</text></step>
     <step id="tq8vd"><text>A payment made for an invoice pays that one alone until it is paid. One a person took off an invoice
-        stays off until a person applies it. One authorized for a cancelled part is not charged. Money that waits (its posting is in the
-        error journal, a person took it off, its gateway's answer is not known) is not used, and what it covers is charged to no
+        stays off until a person applies it to that invoice again. One authorized for a cancelled part is not charged. Money that waits (its posting is in the
+        error journal, a person took it off, it is in another currency, its gateway's answer is not known) is not used, and what it covers is charged to no
         other payment. What a gateway gave back, its record lost too, pays nothing.</text></step>
     <step id="tcr3a"><text>If a person bills an order part before anything of it ships, make a draft of what is not
         billed yet, and leave it for them to finalize.</text></step>
