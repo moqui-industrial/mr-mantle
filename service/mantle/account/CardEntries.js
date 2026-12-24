@@ -15,7 +15,7 @@
 // - The gateway takes the card in a page of its own (kind page) or in its fields in a page of ours (kind fields), as its
 //   prepare#CardEntry says. The masked card and the references a payment method keeps come from what the gateway answers this server,
 //   never from the browser: a window that says it is done only has the gateway asked.
-// - open is for a service that has decided who may add a card for whom (SalesOrderEdits.js openCardEntry): it is no service itself.
+// - open is for a service that has decided who may add a card for whom (SalesOrderCards.js): it is no service itself.
 //   page, store and status are for the user who opened the entry, and for no agent.
 // - An entry (PaymentCardEntry) keeps what the customer agreed to. A card that is for its order alone is used for nothing else
 //   (requireFor), and is removed here and at the gateway once the order's payments are done (removeDone).

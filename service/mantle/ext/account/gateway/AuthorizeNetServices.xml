@@ -260,6 +260,7 @@ along with this software (see the LICENSE.md file). If not, see
             .script('component://mr-mantle/service/mantle/ext/account/gateway/AuthorizeNet.js')
             .execute('prepareCard', {paymentGatewayConfigId, checkOnly, siteUrl, returnUrl, partyId}))</script></actions>
     </service>
+    <!-- hemp: mr-mantle:interface/AuthorizeNet -->
     <service verb="find" noun="EnteredCards" allow-remote="false">
         <description>The cards of the customer's profile at Authorize.Net, each masked and with its expiry.</description>
         <implements service="mantle.account.PaymentServices.find#EnteredCards"/>

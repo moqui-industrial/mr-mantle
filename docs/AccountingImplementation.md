@@ -198,7 +198,9 @@ in its own page or in its fields, and never reaches this server. A gateway takes
 `PaymentGatewayConfig`: `cardEntryServiceName` (`prepare#CardEntry`: whether it can, and what the user's window shows),
 `cardFindServiceName` (`find#EnteredCards`: the cards it keeps for the customer or a label) and, for fields that give a
 token, `cardStoreServiceName` (`store#EnteredCard`). One without the first two keeps no card this way. The record a card
-is for opens the entry (`PaymentCardEntry`), which keeps what the customer agreed to. A card for one order alone pays for
+is for opens the entry (`PaymentCardEntry`), which keeps what the customer agreed to: a sales order does by
+`open#SalesOrderCardEntry` (`SalesOrderCards.js`), for its editor and a payer of the part, at the gateway its store takes
+cards through, or for an order of no store at the organization's only one that takes them. A card for one order alone pays for
 nothing else and is removed at the gateway once the order's payments are done, or a day after it was added when none names
 it. The job `finish_CardEntries` (every five minutes) does that and looks for a card whose answer was lost or whose window
 was closed early. At a gateway's own page one entry at a time is open for a customer, so each card belongs to one entry.

@@ -208,6 +208,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/ext/account/gateway/PayTrace.js')
             .execute('prepareCard', {paymentGatewayConfigId, checkOnly, siteUrl}))</script></actions>
     </service>
+    <!-- hemp: mr-mantle:interface/PayTrace -->
     <service verb="store" noun="EnteredCard" allow-remote="false">
         <description>A vault customer from a Protect.js token, under the card entry's label, and its masked card as PayTrace has
             it.</description>
@@ -215,6 +216,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/ext/account/gateway/PayTrace.js')
             .execute('storeCard', {paymentGatewayConfigId, partyId, entryLabel, paymentToken, postalContactMechId}))</script></actions>
     </service>
+    <!-- hemp: mr-mantle:interface/PayTrace -->
     <service verb="find" noun="EnteredCards" allow-remote="false">
         <description>The vault customer of a card entry's label (POST /v3/customer/export says whether there is one, GET /v3/customer
             which). None is certain only after the gateway's lookup grace.</description>
