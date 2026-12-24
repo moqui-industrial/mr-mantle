@@ -563,7 +563,10 @@ permission of the order's direction in an organization of theirs (`service/mantl
 it sells, `PURCHASE_ORDER_EDIT` where it buys. Stock reserved for a line and a part's shipment go with a warehouse permission
 too. A customer's own call changes the shipping and payment of their cart only; a shop changes its lines through `ShopCart.js`. An
 approved sales order, or an approved part of one, changes by a proposed change; an approved purchase order's lines, parties and
-terms wait for its revision where its buyer has orders approved (`ApprovedOrders.js`). A line's `calculatedUnitAmount` and
+terms wait for its revision where its buyer has orders approved (`ApprovedOrders.js`). Once a part of a sales order is approved, the
+order's currency, store, billing account, purpose, organizations and who entered it stay too. A line under another line
+(`parentItemSeqId`) is in that line's part. A person invoices no cancelled or rejected sale by `create#EntireOrderPartInvoice`, and
+one not approved only where its seller's approval setting is off. A line's `calculatedUnitAmount` and
 `priceSource` are the server's. So the user of a REST client that enters or changes orders needs that permission and an
 organization of theirs as the seller or buyer; the status and totals it
 sends are dropped, and a new order starts open.
