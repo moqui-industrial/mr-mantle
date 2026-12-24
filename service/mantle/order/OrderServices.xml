@@ -3193,6 +3193,8 @@ General Order Placement and eCommerce Usage
             <parameter name="copyContent" type="Boolean" default="true"/>
             <parameter name="copyNote" type="Boolean" default="true"/>
             <parameter name="copyPartParty" type="Boolean" default="true"/>
+            <parameter name="partParties" type="List"><description>Parties each part of the copy gets, {partyId, roleTypeId}, from a
+                service that calls this one (a person's call does not take them)</description></parameter>
             <parameter name="copyTerm" type="Boolean" default="true"/>
             <parameter name="copyItemWorkEffort" type="Boolean" default="true"/>
             <parameter name="copyPayment" type="Boolean" default="true"/>
@@ -3204,7 +3206,7 @@ General Order Placement and eCommerce Usage
                 (OrderNotes.js); the copy starts open, its payments promised -->
             <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
                 <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonCopy(baseOrderId, context)</script>
-                <set field="statusId" value="OrderOpen"/><set field="partTotal" from="null"/>
+                <set field="statusId" value="OrderOpen"/><set field="partTotal" from="null"/><set field="partParties" from="null"/>
                 <set field="paymentStatusId" value="PmntPromised"/></if>
             <entity-find-one entity-name="mantle.order.OrderHeader" value-field="orderHeader">
                 <field-map field-name="orderId" from="baseOrderId"/></entity-find-one>
@@ -3271,6 +3273,17 @@ General Order Placement and eCommerce Usage
                     <econdition field-name="orderId" from="baseOrderId"/>
                     <econdition field-name="orderPartSeqId" operator="not-in" from="leftOutParts" ignore-if-empty="true"/></entity-find>
                 <iterate list="valueList" entry="value"><set field="value.orderId" from="orderId"/><entity-create value-field="value"/></iterate>
+            </if>
+            <!-- a representative given reads the copy's parts once they are assigned to them, not before -->
+            <if condition="partParties">
+                <entity-find entity-name="mantle.order.OrderPart" list="valueList" disable-authz="true">
+                    <econdition field-name="orderId"/><select-field field-name="orderPartSeqId"/></entity-find>
+                <iterate list="valueList" entry="value">
+                    <iterate list="partParties" entry="partParty">
+                        <service-call name="store#mantle.order.OrderPartParty" in-map="{orderId, orderPartSeqId:value.orderPartSeqId,
+                                partyId:partParty.partyId, roleTypeId:partParty.roleTypeId}"/>
+                    </iterate>
+                </iterate>
             </if>
 
             <entity-find entity-name="moqui.basic.EnumGroupMember" list="productItemTypeEgms" cache="true">
