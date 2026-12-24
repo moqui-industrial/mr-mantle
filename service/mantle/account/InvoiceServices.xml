@@ -1072,23 +1072,24 @@ along with this software (see the LICENSE.md file). If not, see
                 </iterate>
             </if>
 
-            <!-- a milestone's share billed on the item is due again (as cancel#Invoice zeroes its percentage) -->
-            <entity-find entity-name="mantle.work.effort.WorkEffortBilling" list="itemWorkEffortBillingList">
+            <!-- a milestone's share billed on the item is due again (as cancel#Invoice zeroes its percentage). This and the time: past
+                the user's filters, as the edit of the invoice was asked for above and everything billed on the item is freed -->
+            <entity-find entity-name="mantle.work.effort.WorkEffortBilling" list="itemWorkEffortBillingList" disable-authz="true">
                 <econdition field-name="invoiceId"/><econdition field-name="invoiceItemSeqId"/></entity-find>
-            <iterate list="itemWorkEffortBillingList" entry="workEffortBilling"><entity-delete value-field="workEffortBilling"/></iterate>
+            <iterate list="itemWorkEffortBillingList" entry="workEffortBilling"><entity-delete value-field="workEffortBilling" disable-authz="true"/></iterate>
 
             <!-- the time billed on the item is unbilled again (as cancel#Invoice frees an invoice's time) -->
-            <entity-find entity-name="mantle.work.time.TimeEntry" list="itemTimeEntryList" for-update="true">
+            <entity-find entity-name="mantle.work.time.TimeEntry" list="itemTimeEntryList" for-update="true" disable-authz="true">
                 <econdition field-name="invoiceId"/><econdition field-name="invoiceItemSeqId"/></entity-find>
             <iterate list="itemTimeEntryList" entry="timeEntry">
                 <set field="timeEntry.invoiceId" from="null"/><set field="timeEntry.invoiceItemSeqId" from="null"/>
-                <entity-update value-field="timeEntry"/>
+                <entity-update value-field="timeEntry" disable-authz="true"/>
             </iterate>
-            <entity-find entity-name="mantle.work.time.TimeEntry" list="itemTimeEntryList" for-update="true">
+            <entity-find entity-name="mantle.work.time.TimeEntry" list="itemTimeEntryList" for-update="true" disable-authz="true">
                 <econdition field-name="vendorInvoiceId" from="invoiceId"/><econdition field-name="vendorInvoiceItemSeqId" from="invoiceItemSeqId"/></entity-find>
             <iterate list="itemTimeEntryList" entry="timeEntry">
                 <set field="timeEntry.vendorInvoiceId" from="null"/><set field="timeEntry.vendorInvoiceItemSeqId" from="null"/>
-                <entity-update value-field="timeEntry"/>
+                <entity-update value-field="timeEntry" disable-authz="true"/>
             </iterate>
 
             <service-call name="delete#mantle.account.invoice.InvoiceItem" in-map="context" out-map="context"/>
@@ -2230,12 +2231,12 @@ along with this software (see the LICENSE.md file). If not, see
             </entity-find>
             <if condition="vendorPartyId &amp;&amp; !workEffortId">
                 <set field="timeEntryList" from="ec.resource.script(billingAccess).billedBy(timeEntryList, vendorPartyId)"/></if>
-            <!-- approvedOnly: the entries whose timesheet is approved -->
+            <!-- approvedOnly: the entries whose timesheet is approved, whoever's week it is (a contractor's has no organization) -->
             <if condition="approvedOnly">
                 <set field="candidateSheetIds" from="Array.from(new Set(Array.from(timeEntryList).map((te) => te.timesheetId).filter((id) => id)))"/>
                 <set field="approvedSheetIds" from="[]"/>
                 <if condition="candidateSheetIds.length">
-                    <entity-find entity-name="mantle.work.time.Timesheet" list="approvedSheetList">
+                    <entity-find entity-name="mantle.work.time.Timesheet" list="approvedSheetList" disable-authz="true">
                         <econdition field-name="timesheetId" operator="in" from="candidateSheetIds"/>
                         <econdition field-name="statusId" value="TmshApproved"/>
                         <select-field field-name="timesheetId"/>
@@ -2449,8 +2450,8 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find entity-name="mantle.account.invoice.InvoiceItem" list="originalInvoiceItemList">
                 <econdition field-name="invoiceId" from="originalInvoiceId"/><order-by field-name="invoiceItemSeqId"/></entity-find>
             <iterate list="originalInvoiceItemList" entry="originalInvoiceItem">
-                <!-- if there is a TimeEntry with this as a vendor InvoiceItem skip it so it isn't double billed (and at the incorrect rate) -->
-                <entity-find entity-name="mantle.work.time.TimeEntry" list="timeEntryList">
+                <!-- if there is a TimeEntry with this as a vendor InvoiceItem skip it so it isn't double billed (and at the incorrect rate), found or not by the user -->
+                <entity-find entity-name="mantle.work.time.TimeEntry" list="timeEntryList" limit="1" disable-authz="true">
                     <econdition field-name="vendorInvoiceId" from="originalInvoiceItem.invoiceId"/>
                     <econdition field-name="vendorInvoiceItemSeqId" from="originalInvoiceItem.invoiceItemSeqId"/>
                 </entity-find>
@@ -2675,11 +2676,12 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="rib.quantity" from="toDecimal(0)"/>
                 <entity-update value-field="rib"/>
             </iterate>
-            <entity-find entity-name="mantle.work.effort.WorkEffortBilling" list="webList">
+            <!-- the work and time billed: past the user's filters, as all of a cancelled invoice's is freed (unpay#Invoice has asked) -->
+            <entity-find entity-name="mantle.work.effort.WorkEffortBilling" list="webList" disable-authz="true">
                 <econdition field-name="invoiceId"/></entity-find>
             <iterate list="webList" entry="web">
                 <set field="web.percentage" from="toDecimal(0)"/>
-                <entity-update value-field="web"/>
+                <entity-update value-field="web" disable-authz="true"/>
             </iterate>
 
             <!-- clear ShipmentItemSource, AssetIssuance, AssetReceipt -->
@@ -2703,17 +2705,17 @@ along with this software (see the LICENSE.md file). If not, see
             </iterate>
 
             <!-- clear TimeEntry (by invoiceId, vendorInvoiceId) -->
-            <entity-find entity-name="mantle.work.time.TimeEntry" list="timeEntryList">
+            <entity-find entity-name="mantle.work.time.TimeEntry" list="timeEntryList" disable-authz="true">
                 <econdition field-name="invoiceId"/></entity-find>
             <iterate list="timeEntryList" entry="timeEntry">
                 <set field="timeEntry.invoiceId" from="null"/><set field="timeEntry.invoiceItemSeqId" from="null"/>
-                <entity-update value-field="timeEntry"/>
+                <entity-update value-field="timeEntry" disable-authz="true"/>
             </iterate>
-            <entity-find entity-name="mantle.work.time.TimeEntry" list="timeEntryList">
+            <entity-find entity-name="mantle.work.time.TimeEntry" list="timeEntryList" disable-authz="true">
                 <econdition field-name="vendorInvoiceId" from="invoiceId"/></entity-find>
             <iterate list="timeEntryList" entry="timeEntry">
                 <set field="timeEntry.vendorInvoiceId" from="null"/><set field="timeEntry.vendorInvoiceItemSeqId" from="null"/>
-                <entity-update value-field="timeEntry"/>
+                <entity-update value-field="timeEntry" disable-authz="true"/>
             </iterate>
         </actions>
     </service>

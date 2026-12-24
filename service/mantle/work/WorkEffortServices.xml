@@ -321,7 +321,8 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- who may delete it (WorkAccess.js; Mantle's own callers pass) -->
             <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireChange(workEffortId)"><return/></if>
 
-            <entity-find entity-name="mantle.work.effort.WorkEffort" list="childWorkEfforts">
+            <!-- what keeps it, past the user's filters: whether or not they find it -->
+            <entity-find entity-name="mantle.work.effort.WorkEffort" list="childWorkEfforts" disable-authz="true">
                 <econditions combine="or">
                     <econdition field-name="rootWorkEffortId" from="workEffortId"/>
                     <econdition field-name="parentWorkEffortId" from="workEffortId"/>
@@ -329,11 +330,11 @@ along with this software (see the LICENSE.md file). If not, see
             </entity-find>
             <if condition="(childWorkEfforts?.length > 0) &amp;&amp; !deleteChildWorkEfforts">
                 <message error="true">Cannot delete work effort ${workEffortId}. Found child Work Efforts.</message></if>
-            <entity-find entity-name="mantle.work.time.TimeEntry" list="timeEntries">
+            <entity-find entity-name="mantle.work.time.TimeEntry" list="timeEntries" limit="1" disable-authz="true">
                 <econdition field-name="workEffortId"/></entity-find>
             <if condition="timeEntries?.length > 0">
                 <message error="true">Cannot delete work effort ${workEffortId}. Found Time Entries.</message></if>
-            <entity-find entity-name="mantle.work.effort.WorkEffortParty" list="workEffortParties">
+            <entity-find entity-name="mantle.work.effort.WorkEffortParty" list="workEffortParties" disable-authz="true">
                 <econdition field-name="workEffortId"/></entity-find>
             <if condition="(workEffortParties?.length > 0) &amp;&amp; !deleteWorkEffortParties">
                 <message error="true">Cannot delete work effort ${workEffortId}. Found Work Efforty Parties.</message></if>

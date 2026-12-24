@@ -236,8 +236,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="timePeriodId"/></entity-find>
             <set field="invoiceCount" from="0"/>
             <iterate list="invoiceList" entry="invoice">
-                <!-- clear out all non-modified rate amounts on TimeEntry records -->
-                <entity-find entity-name="mantle.work.time.TimeEntry" list="timeEntryList">
+                <!-- clear out all non-modified rate amounts on TimeEntry records: all of the invoice's, past the user's filters -->
+                <entity-find entity-name="mantle.work.time.TimeEntry" list="timeEntryList" disable-authz="true">
                     <econdition field-name="invoiceId" from="invoice.invoiceId"/></entity-find>
                 <iterate list="timeEntryList" entry="timeEntry">
                     <if condition="timeEntry.hasModifiedRates != 'Y'">
@@ -247,9 +247,9 @@ along with this software (see the LICENSE.md file). If not, see
                         <set field="timeEntry.vendorPieceRate" from="null"/>
                     </if>
                     <set field="timeEntry.invoiceId" from="null"/>
-                    <entity-update value-field="timeEntry"/>
+                    <entity-update value-field="timeEntry" disable-authz="true"/>
                 </iterate>
-                <entity-find entity-name="mantle.work.time.TimeEntry" list="vendorTimeEntryList">
+                <entity-find entity-name="mantle.work.time.TimeEntry" list="vendorTimeEntryList" disable-authz="true">
                     <econdition field-name="vendorInvoiceId" from="invoice.invoiceId"/></entity-find>
                 <iterate list="vendorTimeEntryList" entry="timeEntry">
                     <if condition="timeEntry.hasModifiedRates != 'Y'">
@@ -259,7 +259,7 @@ along with this software (see the LICENSE.md file). If not, see
                         <set field="timeEntry.vendorPieceRate" from="null"/>
                     </if>
                     <set field="timeEntry.invoiceId" from="null"/>
-                    <entity-update value-field="timeEntry"/>
+                    <entity-update value-field="timeEntry" disable-authz="true"/>
                 </iterate>
 
                 <!-- cancel if not already cancelled, clean up references on related records (including TimeEntry, though those cleaned up above) -->
@@ -454,8 +454,8 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="fromTimestamp" from="periodInfo.fromTimestamp"/>
             <set field="thruTimestamp" from="periodInfo.thruTimestamp"/>
 
-            <!-- Gather uninvoiced time entries -->
-            <entity-find entity-name="mantle.work.time.TimeEntry" list="timeEntryList" for-update="true">
+            <!-- Gather uninvoiced time entries: all of the employment's, past the user's filters, as they make the pay -->
+            <entity-find entity-name="mantle.work.time.TimeEntry" list="timeEntryList" for-update="true" disable-authz="true">
                 <econdition field-name="partyId" from="employment.fromPartyId"/>
                 <econdition field-name="clientPartyId" from="employment.toPartyId"/>
                 <econdition field-name="invoiceId" operator="is-null"/>
@@ -497,7 +497,7 @@ along with this software (see the LICENSE.md file). If not, see
                 </if>
 
                 <if condition="updated">
-                    <entity-update value-field="timeEntry"/><!-- do direct update, was selected with for-update -->
+                    <entity-update value-field="timeEntry" disable-authz="true"/><!-- do direct update, was selected with for-update -->
                 </if>
             </iterate>
 
@@ -564,7 +564,7 @@ along with this software (see the LICENSE.md file). If not, see
             <iterate list="timeEntryList" entry="timeEntry">
                 <set field="timeEntry.vendorInvoiceId" from="invoiceId"/>
 
-                <entity-update value-field="timeEntry"/><!-- do direct update, was selected with for-update -->
+                <entity-update value-field="timeEntry" disable-authz="true"/><!-- do direct update, was selected with for-update -->
             </iterate>
         </actions>
     </service>
@@ -657,8 +657,8 @@ along with this software (see the LICENSE.md file). If not, see
                     }
                 ]]></script>
             </then><else>
-                <!-- Gather uninvoiced time entries -->
-                <entity-find entity-name="mantle.work.time.TimeEntry" list="timeEntryList" for-update="true">
+                <!-- Gather uninvoiced time entries: all of the employment's, past the user's filters, as they make the pay -->
+                <entity-find entity-name="mantle.work.time.TimeEntry" list="timeEntryList" for-update="true" disable-authz="true">
                     <econdition field-name="partyId" from="employment.fromPartyId"/>
                     <econdition field-name="clientPartyId" from="employment.toPartyId"/>
                     <econdition field-name="invoiceId" operator="is-null"/>

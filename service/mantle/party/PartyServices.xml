@@ -1725,7 +1725,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="breakMinutes"><set field="breakHours" from="toDecimal(breakHours ?? 0).add(toDecimal(breakMinutes).divide(60))"/></if>
             <if condition="['PbspClockIn', 'PbspClockOut'].includes(scanPurposeEnumId)">
                 <set field="clientPartyId" from="partyBadge.organizationPartyId"/>
-                <entity-find entity-name="mantle.work.time.TimeEntry" list="openTimeEntryList">
+                <entity-find entity-name="mantle.work.time.TimeEntry" list="openTimeEntryList" disable-authz="true">
                     <econdition field-name="partyId"/>
                     <econdition field-name="thruDate" from="null"/>
                     <order-by field-name="-fromDate"/>
