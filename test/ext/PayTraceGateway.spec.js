@@ -437,6 +437,43 @@ feature("an answer without a response code is unknown; a capture refused while n
     }
 })
 
+feature("a capture made at PayTrace itself is recorded when it settles the payment's amount, and another amount is not", {
+    when() {
+        const authorized = (amount, transactionId) => {
+            const paymentId = cardPayment(amount)
+            reply("POST", "/v3/card/authorize/pt-protect", approved(transactionId))
+            call(P + "authorize#SinglePayment", {paymentId, paymentToken: protectToken()})
+            return paymentId
+        }
+        const taken = (amount, transactionId, settle_amount) => {
+            const paymentId = authorized(amount, transactionId)
+            readTx(transactionId, transaction(transactionId, "A", "capture", {requested_amount: amount, settle_amount}))
+            call(P + "get#SinglePaymentGatewayDetails", {paymentId})
+            return payment(paymentId)
+        }
+        // captured there for a part while ours was on its way
+        const refusedId = authorized(27, "70142")
+        readTx("70142", transaction("70142", "A", "auth_only"))
+        reply("POST", "/v3/card/batch/capture", batch("70142", failure("816", "It could not be captured.")[0], "error"), {
+            status: 422
+        })
+        readTx("70142", transaction("70142", "A", "capture", {requested_amount: 27, settle_amount: 10}))
+        const refused = call(P + "capture#SinglePayment", {paymentId: refusedId})
+        return {
+            all: taken(24, "70140", 24),
+            part: taken(25, "70141", 10),
+            refused: response(refused.paymentGatewayResponseId),
+            refusedPayment: payment(refusedId)
+        }
+    },
+    then({all, part, refused, refusedPayment}) {
+        all.statusId == "PmntDelivered"
+        part.statusId == "PmntAuthorized" && toDecimal(part.amount).eq(25)
+        refused.resultSuccess == "N" && refused.reasonCode == "816"
+        refusedPayment.statusId == "PmntAuthorized"
+    }
+})
+
 feature("a release voids the authorization, and a void PayTrace refuses as already voided is a success", {
     when() {
         const paymentId = cardPayment(24)

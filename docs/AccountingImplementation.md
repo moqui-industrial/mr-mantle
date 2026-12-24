@@ -219,6 +219,15 @@ or that several orders share, stays as it is: the money is told as voided (`void
 the payment and on its order) until a person records its refund, or a lookup finds it there again. The notice
 `PaymentFoundLate` tells of both.
 
+**Taken at the gateway itself** (`takenOther`). A lookup answers what the gateway took (`capturedAmount`: Authorize.Net's
+`settleAmount`, PayTrace's `settle_amount`), and the books never say that more was taken than the gateway did. The amount the payment
+would be recorded with is recorded. Another amount is not, whoever asks: the payment stays as it is, and what the gateway answered is
+kept (`takenThereDate`, `takenThereAmount` on the authorization or the lost capture) and told by a warning on the payment and on its
+order (`paymentTakenThere`) and the notice `PaymentFoundLate`, until a lookup says otherwise. When the gateway does not say how much,
+the release of what an order left records nothing either; a lookup or a capture that was asked for records the payment's amount and
+says so. `capture#SinglePayment` for the amount that was taken makes the payment that amount and records it, with no charge sent;
+for another it answers `GATEWAY_TAKEN_OTHER`. A payment shared by several orders is not compared.
+
 **The gateway jobs.** The job `run_PaymentGatewayLookups` (every ten minutes) asks for the lost, the held and these,
 each later than the time before and the longest not asked first, and logs which; `poll#PaymentGatewayDetails`, paused as
 seeded, asks for all of them and for every authorized and delivered payment.
@@ -229,6 +238,25 @@ cancelled. That runs as the system; the invoice's status history says what set i
 `settle_WaitingOrderPayments` applies what a stopped server or another change in the way left. It charges no card. Money that
 waits (its posting is in the error journal, a person took it off an invoice, another party paid it, it is in another
 currency, or its gateway's answer is not known) stays, and the order says so.
+
+**The authorizations an ended order leaves** (`OrderReleases.js`; which, `OrderSettlement.js` `leftOver`).
+
+- **An order that is cancelled, rejected or completed:** they are released once the order is paid another way: everything packed or
+  shipped is billed, and each of its invoices is paid by money captured or received. Settled, cleared or reconciled is not needed;
+  promised or authorized does not count. The freight, tax or discount of a part that nothing was sent of is not to bill. So a partly shipped order whose rest is cancelled keeps its card until then, and an order
+  completed before its capture keeps it too. This is asked when the order ends, when an invoice of it is paid or cancelled, and daily.
+- **A part cancelled on a live order:** its authorization is released when the money taken and the approvals that stand on the
+  other parts cover what those have to bill and owe. A payment declined, cancelled or only promised covers nothing, and an authorization no more than was approved. A part partly
+  shipped, whose rest is cancelled, must itself be paid another way too. If it is not then, its card waits for the order to end.
+- **How:** a worker releases each under its payment's lock, so one release is sent. The gateway is asked first: only what it says is
+  still only authorized is released, as a release would void what a person captured there by hand; what was taken or has ended there is
+  recorded, and another amount taken than was authorized is told. The payment goes back to promised, and its status history names what ended the order and the user.
+- **Left alone:** one still open on the payment page, or shared by several sellers' orders. Money taken is refunded by a person.
+- **Again:** `settle_WaitingOrderPayments` tries again each day what was not released, for `releaseMinutes`, until the gateway has
+  refused three times. It releases nothing at a gateway that has no look-up, except a hold on a financial account of ours. One the gateway cannot tell about is asked again for
+  `mantle@payment-not-done-days` after it was authorized; one whose answer is lost is left to `run_PaymentGatewayLookups`.
+- **Said:** until it is released, the order shows the alert `paymentLeft`. On a completed order it counts only what is over once the
+  other authorizations cover what is still to bill and unpaid, so a capture still to come raises none.
 
 **A new card for a customer** (`CardEntries.js`, `mantle.account.CardEntryServices`). The number is typed at the
 gateway, in its own page or in its fields, and never reaches this server. A gateway takes part by services on its

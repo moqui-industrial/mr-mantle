@@ -554,6 +554,8 @@ function detailsOut(gw, payment, tx, gatewayStatusId, extra = {}) {
             referenceNum: String(tx.transId),
             approvalCode: tx.authCode || null,
             operationEnded: endedStatuses.includes(tx.transactionStatus),
+            // settleAmount: what was submitted for settlement, which a capture of a part makes less than authAmount
+            capturedAmount: capturedStatuses.includes(tx.transactionStatus) ? (tx.settleAmount ?? null) : null,
             settlementDate: settlementDate(tx)
         },
         extra
@@ -561,7 +563,7 @@ function detailsOut(gw, payment, tx, gatewayStatusId, extra = {}) {
     const statusChange = gatewayStatusId != null && gatewayStatusId !== payment.statusId
     if (statusChange || G.lastDetailsStatus(payment.paymentId) !== clip(tx.transactionStatus, 60))
         out.paymentGatewayResponseId = record(
-            {gw, payment, operationEnumId: "PgoTxDetails", amount: payment.amount},
+            {gw, payment, operationEnumId: "PgoTxDetails", amount: out.capturedAmount ?? payment.amount},
             {
                 referenceNum: String(tx.transId),
                 transactionStatus: clip(tx.transactionStatus, 60),

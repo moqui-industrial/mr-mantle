@@ -40,7 +40,7 @@
             localized="Part ${orderPart.orderPartSeqId} has no shipment method selected"/>
     <moqui.basic.LocalizedMessage locale="default" original="OrderPlaceNoItems" localized="Order has no items"/>
     <moqui.basic.LocalizedMessage locale="default" original="OrderDetailConfirmCloseOrder"
-            localized="Really close order? If no items shipped the order will be Cancelled. If partially shipped all items will be reduced to shipped quantity and the order will be Completed."/>
+            localized="Really close order? If no items shipped the order will be Cancelled. If partially shipped all items will be reduced to shipped quantity and the order will be Completed. A card's authorization that is left is released once what shipped is paid another way."/>
     <moqui.basic.LocalizedMessage locale="default" original="OrderDetailItemBilled"
             localized="Billed:${returnableOut.isProductItemType ? ec.l10n.format(returnableOut.invoiceQuantity, '#,##0.###') : ec.l10n.format(returnableOut.invoiceTotal, '#,##0.00')}"/>
     <moqui.basic.LocalizedMessage locale="default" original="OrderDetailItemReturned"

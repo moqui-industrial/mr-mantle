@@ -586,6 +586,8 @@ function capturable(gw, transactionId) {
         return {problem: errorText(answerOf(sent).errors || []) || "HTTP " + sent.status}
     return {capturable: sent.data.some(row => row && String(row.transaction_id) === String(transactionId))}
 }
+// What a captured or settled transaction took, or null: a record that still reads auth_only after its capture does not tell.
+const settleAmount = tx => (["captured", "settled"].includes(stateOf(tx)) ? (tx.settle_amount ?? null) : null)
 // The settlement time of a settled transaction, when the record gives it with its zone (the schema's example has none,
 // and a time without a zone is not guessed at).
 function settlementDate(tx) {
@@ -597,8 +599,8 @@ function settlementDate(tx) {
 }
 
 // A capture or void the provider refused for the transaction's state (816, 818) is a success when the transaction is
-// already in the state asked for (a retry of one that was done).
-function alreadyDone(base, out, transactionId, done, reasonCode) {
+// already in the state asked for (a retry of one that was done), a capture for the amount asked for.
+function alreadyDone(base, out, transactionId, done, reasonCode, amount = null) {
     if (!out.wrongState) return out
     const got = readTransaction(base.gw, transactionId)
     let isDone = !!got.transaction && done.includes(stateOf(got.transaction))
@@ -618,7 +620,8 @@ function alreadyDone(base, out, transactionId, done, reasonCode) {
         }
         isDone = !check.capturable
     }
-    if (!isDone) return out
+    const took = isDone && amount != null ? settleAmount(got.transaction) : null
+    if (!isDone || (took != null && toDecimal(took).compare(amount) !== 0)) return out
     call("update#" + R, {
         paymentGatewayResponseId: out.paymentGatewayResponseId,
         resultSuccess: "Y",
@@ -643,7 +646,7 @@ function capture(p) {
         merchant_id: merchantId(gw),
         batch_items: [{transaction_id: transactionId, amount}]
     })
-    out = alreadyDone(base, out, transactionId, ["captured", "settled"], "ALREADY_CAPTURED")
+    out = alreadyDone(base, out, transactionId, ["captured", "settled"], "ALREADY_CAPTURED", amount)
     if (out.fields.resultSuccess === "Y") afterCapture(gw, payment, amount, transactionId)
     return {paymentGatewayResponseId: out.paymentGatewayResponseId}
 }
@@ -760,6 +763,7 @@ function detailsOut(gw, payment, tx, gatewayStatusId, extra = {}) {
             referenceNum: String(tx.transaction_id),
             approvalCode: null,
             operationEnded: ["voided", "declined"].includes(stateOf(tx)),
+            capturedAmount: settleAmount(tx),
             settlementDate: settlementDate(tx)
         },
         extra
@@ -767,7 +771,7 @@ function detailsOut(gw, payment, tx, gatewayStatusId, extra = {}) {
     const statusChange = gatewayStatusId != null && gatewayStatusId !== payment.statusId
     if (statusChange || G.lastDetailsStatus(payment.paymentId) !== transactionStatus)
         out.paymentGatewayResponseId = record(
-            {gw, payment, operationEnumId: "PgoTxDetails", amount: payment.amount},
+            {gw, payment, operationEnumId: "PgoTxDetails", amount: out.capturedAmount ?? payment.amount},
             {
                 referenceNum: String(tx.transaction_id),
                 transactionStatus,

@@ -307,6 +307,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="operationStatusIds" from="{PgoAuthorize:'PmntAuthorized', PgoCapture:'PmntDelivered',
                     PgoAuthAndCapture:'PmntDelivered', PgoRelease:'PmntPromised', PgoRefund:'PmntDelivered'}"/>
             <set field="gatewayStatusId" from="operationStatusIds[operationEnumId] || payment.statusId"/>
+            <set field="capturedAmount" from="['PgoCapture', 'PgoAuthAndCapture'].includes(operationEnumId) ? responseList[0].amount : null"/>
             <!-- an operation whose answer was lost is found by its idempotency key, with the reference it got -->
             <set field="referenceNum" from="idempotencyKey ? 'TEST-' + idempotencyKey.slice(0, 12) : null"/>
             <set field="operationFound" from="idempotencyKey ? true : null"/>
