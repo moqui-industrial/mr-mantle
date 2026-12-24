@@ -1007,7 +1007,9 @@ function receivableQuery(p, overdue = null) {
             query = query.condition(overdue.condition)
         }
     } else if (queue !== "all") denied("QUEUE_INVALID", "Unknown receivables queue")
-    return {query, organizationPartyId, overdue}
+    const custom = ec.resource.script("component://mr-mantle/service/mantle/record/CustomFieldFind.js").of("mantle.account.invoice.Invoice", p.customFind)
+    if (custom) query = custom.narrow(query)
+    return {query, organizationPartyId, overdue, custom}
 }
 function statusNames(ids) {
     const wanted = [...new Set(ids.filter(Boolean))]
@@ -1032,9 +1034,11 @@ function receivableRows(records) {
     )
 }
 function receivables(p) {
-    const {query, overdue} = receivableQuery(p)
-    const result = lib.page(query.orderBy("-invoiceDate,invoiceId"), p, "records", receivableQuery(p, overdue).query.count())
+    const {query, overdue, custom} = receivableQuery(p)
+    const ordered = query.orderBy([...(custom?.orderBy || []), "-invoiceDate", "invoiceId"])
+    const result = lib.page(ordered, p, "records", receivableQuery(p, overdue).query.count())
     result.rows = receivableRows(result.rows)
+    custom?.onto(result.rows)
     result.records = result.rows
     result.counts = {}
     // the Overdue queue could not check every open invoice for an instalment or an invoice day

@@ -190,6 +190,8 @@ function findAccounts(p) {
         ).map(row => row.fromPartyId)
         query = query.condition("partyId", "in", children.length ? children : ["_NA_"])
     }
+    const custom = ec.resource.script("component://mr-mantle/service/mantle/record/CustomFieldFind.js").of("mantle.party.Party", p.customFind)
+    if (custom) query = custom.distinct(custom.narrow(query))
     query = query
         .selectField("partyId")
         .selectField("pseudoId")
@@ -200,10 +202,12 @@ function findAccounts(p) {
         .selectField("ownerPartyId")
         .distinct(true)
         // a distinct find orders by its selected fields as they are (an ignore-case order is not in the select list)
-        .orderBy(["organizationName", "lastName", "firstName", "partyId"])
+        .orderBy([...(custom?.orderBy || []), "organizationName", "lastName", "firstName", "partyId"])
     const paged = lib.page(query, p, "accountList", query.count(), {noLimitCap: 1000})
     const ids = paged.rows.map(row => row.partyId)
-    return Object.assign(paged, {accountList: accountRows(userScope, paged.rows, ids)})
+    const accountList = accountRows(userScope, paged.rows, ids)
+    custom?.onto(accountList)
+    return Object.assign(paged, {accountList})
 }
 // The list's rows with their role, owner, managers, contacts and, for an organization reader, open orders, each read in one query.
 function accountRows(userScope, found, ids) {
