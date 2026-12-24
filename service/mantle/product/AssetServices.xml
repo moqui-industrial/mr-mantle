@@ -1015,7 +1015,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <iterate list="sortedExplicitAssetList" entry="checkAsset">
                     <if condition="toDecimal(checkQuantityRemaining).compare(0) &lt;= 0"><break/></if>
 
-                    <if condition="personNamed &amp;&amp; !ec.resource.script('component://mr-mantle/service/mantle/product/StockScope.js').orderMayTake(checkAsset, ownerPartyIdSet)">
+                    <if condition="personNamed &amp;&amp; !ec.resource.script('component://mr-mantle/service/mantle/product/StockScope.js').orderMayTake(checkAsset, organizationPartyId)">
                         <message type="danger">Not reserving specified asset ${checkAsset.assetId}, it is stock of another organization that is not shared in its facility</message>
                         <continue/>
                     </if>
@@ -1562,6 +1562,10 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.product.asset.Asset" value-field="reservedAsset">
                 <field-map field-name="assetId" from="assetReservation?.assetId"/></entity-find-one>
             <if condition="asset == null || reservedAsset == null"><return error="true" message="Asset ${asset == null ? assetId : assetReservation?.assetId} not found, not moving reservation ${assetReservationId}"/></if>
+            <!-- an asset a person names is stock the reservation's order may take (StockScope.js); Mantle's own callers name one of
+                the same owner or one they have chosen -->
+            <script>if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())
+                ec.resource.script('component://mr-mantle/service/mantle/product/StockScope.js').requireTakes(assetId, [assetReservation])</script>
 
             <!-- if Asset.assetPoolId make sure AssetReservation is for an order that qualifies for the pool -->
             <if condition="asset.assetPoolId">
@@ -2009,7 +2013,14 @@ along with this software (see the LICENSE.md file). If not, see
                 <field-map field-name="assetId"/></entity-find-one>
 
             <!-- NOTE: AssetDetail must be created before potentially changing the status below; in condition below it uses the prior asset record (ie not refreshed from DB to update QOH) -->
-            <service-call name="create#mantle.product.asset.AssetDetail" in-map="Object.assign({}, context, {quantityOnHandDiff:quantityDiff, availableToPromiseDiff:quantityDiff})"/>
+            <!-- of an issuance written beneath a Mantle service the detail is, as the issuance, the stock owner's, who may be another
+                company of ours (StockOwnership.js issueUnreserved) -->
+            <set field="detailMap" from="Object.assign({}, context, {quantityOnHandDiff:quantityDiff, availableToPromiseDiff:quantityDiff})"/>
+            <if condition="assetIssuanceId &amp;&amp; !ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()"><then>
+                <service-call name="create#mantle.product.asset.AssetDetail" disable-authz="true" in-map="detailMap"/>
+            </then><else>
+                <service-call name="create#mantle.product.asset.AssetDetail" in-map="detailMap"/>
+            </else></if>
 
             <!-- if this is serialized inventory update status and set ownerPartyId to customer party -->
             <if condition="asset.serialNumber &amp;&amp; toDecimal(quantityDiff).eq(-1) &amp;&amp; (toDecimal(asset.quantityOnHandTotal ?? 0).eq(1) || asset.hasQuantity == 'N')">
@@ -2278,13 +2289,10 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="baseMap" from="{productId:productId, orderId:orderId, orderItemSeqId:orderItemSeqId,
                     invoiceId:invoiceId, invoiceItemSeqId:invoiceItemSeqId, shipmentId:shipmentId, shipmentItemSourceId:shipmentItemSourceId}"/>
 
-            <set field="ownerPartyId" from="productStore?.organizationPartyId"/>
-            <!-- no ProductStore organizationPartyId? try OrderPart.vendorPartyId (for sales orders should be an internal org) -->
-            <if condition="!ownerPartyId &amp;&amp; orderItem != null">
-                <if condition="orderPart == null"><set field="orderPart" from="orderItem['mantle.order.OrderPart']"/></if>
-                <set field="ownerPartyId" from="orderPart.vendorPartyId"/>
-                <!-- if still not found, ignore -->
-            </if>
+            <!-- the seller, as for an asset named to pack (StockScope.js); for an order its own stock is looked for -->
+            <set field="stockScope" from="ec.resource.script('component://mr-mantle/service/mantle/product/StockScope.js')"/>
+            <set field="sellerPartyId" from="stockScope.sellerOf({orderId, orderItemSeqId, shipmentId})"/>
+            <set field="ownerPartyId" from="orderItem != null ? sellerPartyId || orderItem['mantle.order.OrderPart']?.vendorPartyId : null"/>
 
             <entity-find entity-name="mantle.product.asset.Asset" list="assetList">
                 <econdition field-name="productId"/>
@@ -2296,8 +2304,9 @@ along with this software (see the LICENSE.md file). If not, see
                 <!-- TODO: this may be configurable in the future -->
                 <order-by field-name="receivedDate"/>
             </entity-find>
-            <!-- if assetId specified add it to the list -->
-            <if condition="passedAsset != null"><set field="assetList" from="[passedAsset].concat(Array.from(assetList))"/></if>
+            <!-- stock found beside the asset specified is stock the seller may take, whoever calls; the asset specified goes first, once -->
+            <set field="assetList" from="Array.from(assetList).filter(found =&gt; found.assetId !== assetId &amp;&amp; stockScope.orderMayTake(found, sellerPartyId))"/>
+            <if condition="passedAsset != null"><set field="assetList" from="[passedAsset].concat(assetList)"/></if>
 
             <if condition="(assetList?.length > 0)"><then>
                 <!-- reserve by availableToPromiseTotal (no reservation here, but respect others) -->
@@ -2325,8 +2334,9 @@ along with this software (see the LICENSE.md file). If not, see
 
                         <set field="quantityRemaining" from="toDecimal(quantityRemaining).subtract(quantityToIssue)"/>
 
-                        <!-- see if there is another issuance we can add to -->
-                        <entity-find entity-name="mantle.product.issuance.AssetIssuance" list="existingIssuanceList">
+                        <!-- see if there is another issuance we can add to; the issuance is the stock owner's, who may be another
+                            company of ours (StockOwnership.js issueUnreserved) -->
+                        <entity-find entity-name="mantle.product.issuance.AssetIssuance" list="existingIssuanceList" disable-authz="true">
                             <econdition field-name="shipmentId"/>
                             <econdition field-name="organizationPartyId" from="ec.resource.script('component://mr-mantle/service/mantle/product/StockOwnership.js').movement(asset)"/>
                             <econdition field-name="assetId" from="asset.assetId"/>
@@ -2336,19 +2346,8 @@ along with this software (see the LICENSE.md file). If not, see
                             <econdition field-name="invoiceId" from="baseMap.invoiceId" ignore-if-empty="true"/>
                             <econdition field-name="invoiceItemSeqId" from="baseMap.invoiceItemSeqId" ignore-if-empty="true"/>
                         </entity-find>
-                        <if condition="(existingIssuanceList?.length > 0)"><then>
-                            <!-- add to existing issuance -->
-                            <set field="existingIssuance" from="existingIssuanceList[0]"/>
-                            <service-call name="update#mantle.product.issuance.AssetIssuance"
-                                    in-map="{assetIssuanceId:existingIssuance.assetIssuanceId, quantity:toDecimal(existingIssuance.quantity).add(quantityToIssue)}"/>
-                            <service-call name="mantle.product.AssetServices.change#AssetQuantity" in-map="Object.assign({}, baseMap, {assetId:asset.assetId,
-                                effectiveDate:issuedDate, quantityDiff:toDecimal(quantityToIssue).negate(), assetIssuanceId:existingIssuance.assetIssuanceId})"/>
-                        </then><else>
-                            <!-- create an issuance -->
-                            <service-call name="create#mantle.product.issuance.AssetIssuance" out-map="issueOut" in-map="Object.assign({}, baseMap, {assetId:asset.assetId, issuedDate:issuedDate, issuedByUserId:ec.user.userId, quantity:quantityToIssue})"/>
-                            <service-call name="mantle.product.AssetServices.change#AssetQuantity" in-map="Object.assign({}, baseMap, {assetId:asset.assetId,
-                                effectiveDate:issuedDate, quantityDiff:toDecimal(quantityToIssue).negate(), assetIssuanceId:issueOut.assetIssuanceId})"/>
-                        </else></if>
+                        <script>ec.resource.script('component://mr-mantle/service/mantle/product/StockOwnership.js').issueUnreserved(
+                                existingIssuanceList[0], {...baseMap, assetId:asset.assetId}, {quantity:quantityToIssue, issuedDate})</script>
                     </if>
                 </iterate>
                 <!-- not all issued? issue from last (most recent) Asset -->
@@ -2360,7 +2359,7 @@ along with this software (see the LICENSE.md file). If not, see
                     </if>
 
                     <!-- see if there is another issuance we can add to -->
-                    <entity-find entity-name="mantle.product.issuance.AssetIssuance" list="existingIssuanceList">
+                    <entity-find entity-name="mantle.product.issuance.AssetIssuance" list="existingIssuanceList" disable-authz="true">
                         <econdition field-name="shipmentId"/>
                         <econdition field-name="organizationPartyId" from="ec.resource.script('component://mr-mantle/service/mantle/product/StockOwnership.js').movement(lastAsset)"/>
                         <econdition field-name="assetId" from="lastAsset.assetId"/>
@@ -2370,19 +2369,8 @@ along with this software (see the LICENSE.md file). If not, see
                         <econdition field-name="invoiceId" from="baseMap.invoiceId" ignore-if-empty="true"/>
                         <econdition field-name="invoiceItemSeqId" from="baseMap.invoiceItemSeqId" ignore-if-empty="true"/>
                     </entity-find>
-                    <if condition="(existingIssuanceList?.length > 0)"><then>
-                        <!-- add to existing issuance -->
-                        <set field="existingIssuance" from="existingIssuanceList[0]"/>
-                        <service-call name="update#mantle.product.issuance.AssetIssuance"
-                                in-map="{assetIssuanceId:existingIssuance.assetIssuanceId, quantity:toDecimal(existingIssuance.quantity).add(quantityRemaining)}"/>
-                        <service-call name="mantle.product.AssetServices.change#AssetQuantity" in-map="Object.assign({}, baseMap, {assetId:asset.assetId,
-                                effectiveDate:issuedDate, quantityDiff:toDecimal(quantityRemaining).negate(), assetIssuanceId:existingIssuance.assetIssuanceId})"/>
-                    </then><else>
-                        <!-- create an issuance -->
-                        <service-call name="create#mantle.product.issuance.AssetIssuance" out-map="issueOut" in-map="Object.assign({}, baseMap, {assetId:lastAsset.assetId, issuedDate:issuedDate, issuedByUserId:ec.user.userId, quantity:quantityRemaining})"/>
-                        <service-call name="mantle.product.AssetServices.change#AssetQuantity" in-map="Object.assign({}, baseMap, {assetId:lastAsset.assetId,
-                            effectiveDate:issuedDate, quantityDiff:toDecimal(quantityRemaining).negate(), assetIssuanceId:issueOut.assetIssuanceId})"/>
-                    </else></if>
+                    <script>ec.resource.script('component://mr-mantle/service/mantle/product/StockOwnership.js').issueUnreserved(
+                            existingIssuanceList[0], {...baseMap, assetId:lastAsset.assetId}, {quantity:quantityRemaining, issuedDate})</script>
                 </if>
             </then><else>
                 <!-- if not configured to allow stop now because we didn't find on hand inventory -->
@@ -2414,7 +2402,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="asset" type="EntityValue"/>
             <parameter name="defaultAssetId"/>
             <parameter name="workEffortId" required="true"/>
-            <parameter name="quantity" type="BigDecimal"><description>If not specified entire quantity of given Asset record will be used.</description></parameter>
+            <parameter name="quantity" type="BigDecimal"><description>If not specified the entire quantity available of the given Asset record will be used; zero issues nothing.</description></parameter>
             <parameter name="quantityUomId"><description>If not specified product Uom Id will be used.</description></parameter>
             <parameter name="issuedDate" type="Timestamp" default="ec.user.nowTimestamp"/>
             <parameter name="noConsumeProduct" default-value="error"><description>If the asset has a productId that is
@@ -2434,6 +2422,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.resource.script('component://mr-mantle/service/mantle/product/StockScope.js').requirePersonIssue({assetId, workEffortId})</script>
             <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
                 <set field="issuanceFields" from="null"/></if>
+            <if condition="quantity != null &amp;&amp; toDecimal(quantity).isZero()"><return message="Not issuing zero quantity of asset ${assetId} to work effort ${workEffortId}"/></if>
             <if condition="asset == null">
                 <entity-find-one entity-name="mantle.product.asset.Asset" value-field="asset" for-update="true">
                     <field-map field-name="assetId"/></entity-find-one>
@@ -2443,11 +2432,11 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="mantle.facility.WarehousePolicyServices.check#AssetExpiryGate" disable-authz="true"
                     in-map="{assetId:asset.assetId, asset:asset}"/>
 
-            <if condition="quantity != null &amp;&amp; !toDecimal(quantity).isZero() &amp;&amp; quantityUomId"><then>
+            <if condition="quantity != null &amp;&amp; quantityUomId"><then>
                 <service-call name="mantle.shipment.ShipmentServices.convert#ProductBoxQuantity" out-map="cvtQty"
                         in-map="{productId:asset.productId, originalQuantity:quantity, originalQuantityUomId:quantityUomId}"/>
                 <set field="quantity" from="cvtQty.convertedQuantity"/>
-            </then><else-if condition="quantity == null || toDecimal(quantity).isZero()">
+            </then><else-if condition="quantity == null">
                 <set field="quantity" from="asset.availableToPromiseTotal"/>
             </else-if></if>
 
@@ -2504,8 +2493,9 @@ along with this software (see the LICENSE.md file). If not, see
 
             <set field="baseMap" from="{workEffortId:workEffortId, assetId:asset.assetId, productId:asset.productId}"/>
 
-            <!-- look for existing AssetIssuance to add to (a production issue never adds to one) -->
-            <entity-find entity-name="mantle.product.issuance.AssetIssuance" list="existingIssuanceList">
+            <!-- look for existing AssetIssuance to add to (a production issue never adds to one); the issuance is the stock owner's, who
+                may be another company of ours (StockOwnership.js issueUnreserved) -->
+            <entity-find entity-name="mantle.product.issuance.AssetIssuance" list="existingIssuanceList" disable-authz="true">
                 <econdition field-name="assetId" from="issuanceFields ? '_NA_' : assetId"/>
                 <econdition field-name="organizationPartyId" from="ec.resource.script('component://mr-mantle/service/mantle/product/StockOwnership.js').movement({assetId})"/>
                 <econdition field-name="workEffortId"/>
@@ -2516,19 +2506,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="invoiceId" ignore-if-empty="true"/>
                 <econdition field-name="invoiceItemSeqId" ignore-if-empty="true"/>
             </entity-find>
-            <if condition="(existingIssuanceList?.length > 0)"><then>
-                <!-- add to existing issuance -->
-                <set field="existingIssuance" from="existingIssuanceList[0]"/>
-                <service-call name="update#mantle.product.issuance.AssetIssuance" in-map="Object.assign({}, baseMap, {assetIssuanceId:existingIssuance.assetIssuanceId, quantity:toDecimal(existingIssuance.quantity).add(quantity)})"/>
-                <service-call name="mantle.product.AssetServices.change#AssetQuantity" in-map="Object.assign({}, baseMap, {effectiveDate:issuedDate, quantityDiff:toDecimal(quantity).negate(), assetIssuanceId:existingIssuance.assetIssuanceId})"/>
-                <set field="assetIssuanceId" from="existingIssuance.assetIssuanceId"/>
-            </then><else>
-                <!-- create an issuance -->
-                <service-call name="create#mantle.product.issuance.AssetIssuance" out-map="issueOut"
-                        in-map="Object.assign({}, issuanceFields || {}, baseMap, {issuedDate:issuedDate, issuedByUserId:ec.user.userId, quantity:quantity})"/>
-                <service-call name="mantle.product.AssetServices.change#AssetQuantity" in-map="Object.assign({}, baseMap, {effectiveDate:issuedDate, quantityDiff:toDecimal(quantity).negate(), assetIssuanceId:issueOut.assetIssuanceId})"/>
-                <set field="assetIssuanceId" from="issueOut.assetIssuanceId"/>
-            </else></if>
+            <set field="assetIssuanceId" from="ec.resource.script('component://mr-mantle/service/mantle/product/StockOwnership.js').issueUnreserved(
+                    existingIssuanceList[0], baseMap, {...issuanceFields, quantity, issuedDate})"/>
         </actions>
     </service>
 
@@ -2590,6 +2569,11 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="quantityRemaining" type="BigDecimal"/>
         </out-parameters>
         <actions>
+            <!-- a person's call: what pack#ShipmentItemSource asks (ShipmentRecords.js), and a named asset is stock the line may take;
+                Mantle's packs and returns beneath ask their own -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonPackSource(shipmentItemSourceId)</script>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js')
+                .requirePersonPackAsset({assetId, shipmentItemSourceId})</script>
             <set field="quantityRemaining" from="quantity"/>
 
             <entity-find-one entity-name="mantle.shipment.ShipmentItemSource" value-field="shipmentItemSource"/>
@@ -2614,6 +2598,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <entity-find-one entity-name="mantle.product.store.ProductStore" value-field="productStore"/>
                 <set field="vendorPartyId" from="productStore?.organizationPartyId"/>
             </if>
+            <!-- the seller of the source's order when it has one, as for an asset named to pack (StockScope.js) -->
+            <set field="vendorPartyId" from="ec.resource.script('component://mr-mantle/service/mantle/product/StockScope.js').sellerOf(shipmentItemSource) || vendorPartyId"/>
 
             <!-- compile set of ownerPartyId values -->
             <set field="ownerPartyIdSet" from="[]"/>

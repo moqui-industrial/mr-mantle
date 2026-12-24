@@ -31,6 +31,6 @@ along with this software (see the LICENSE.md file). If not, see
     <step id="tu2nc"><text>Any change of its amount, currency, parties or way of payment takes the approval back, a changed
         bank account of the payee too.</text></step>
     <step id="tb6je"><text>Once approved it is delivered as any other payment.</text></step>
-    <step id="tw9ly"><text>A payment of an approved run, of a pay period, between the organization's own accounts or back to
-        the card it came from needs no approval of its own.</text></step>
+    <step id="tw9ly"><text>A payment of an approved run while it pays what the run was approved for, of a pay period, between
+        the organization's own accounts or back to the card it came from needs no approval of its own.</text></step>
 </process-outline>

@@ -610,8 +610,9 @@ along with this software (see the LICENSE.md file). If not, see
             and its memberships ended at the date, and, when the separation says so (closeAccount), the account closed: its
             sessions, keys, app passwords, SSH keys and phones revoked and the account disabled, for a later date by the
             account's end date at once and the rest on the date (PeopleServices.apply#DueAssignments); a person who still works
-            for another organization keeps the account and its access
-            (the memberships step skipped, naming it). The steps run now for an identity operator of the organization, checked as
+            for another organization keeps the account and its access (the memberships step skipped, naming it; for a later date the
+            job asks on it whether they still do, so the last of two employers' separations to take effect ends the access,
+            whichever was recorded first). The steps run now for an identity operator of the organization, checked as
             start#Lifecycle checks them (a privileged identity, the administration path); for anyone else they wait for one
             (OPERATOR_REQUIRED). The account's steps of a person whose access the operator may not end (IDENTITY_PRIVILEGED) say
             what stays open until someone who may runs them again, and the other operators are told. A person with no account has nothing to end (NO_ACCOUNT, nothing recorded). Refuses a change that

@@ -5453,7 +5453,9 @@ along with this software (see the LICENSE.md file). If not, see
             organization's bank or cash methods active on the date, that changed since its version or has no cash account;
             transit accounts (PaymentTypeGlAccount for PtInternalTransfer) missing, differing between the two sides or the
             same as a cash account; a fee without an expense account (find#InternalTransferFeeAccounts) or an outside party
-            to pay, by default the from bank's party; and a missing reference or reason.</description>
+            to pay, by default the from bank's party; a fee above the amount of the organization that needs a second person
+            (AccountingPolicy.paymentApprovalAmount: the fee is then a payment of its own, TRANSFER_FEE_NEEDS_APPROVAL);
+            and a missing reference or reason.</description>
         <implements service="mantle.account.PaymentServices.define#InternalTransferReview"/>
         <in-parameters>
             <parameter name="organizationPartyId" required="true"/>
@@ -5580,6 +5582,8 @@ along with this software (see the LICENSE.md file). If not, see
                     <return error="true"
                             message="TRANSFER_FEE_PARTY_REQUIRED: Choose who is paid the fee, or give the bank its party"/>
                 </if>
+                <script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentApprovals.js')
+                    .requireFeeWithin({organizationPartyId, amount:feeAmount, amountUomId:currencyUomId})</script>
             </then><else>
                 <set field="feeGlAccountId" from="null"/>
                 <set field="feePartyId" from="null"/>

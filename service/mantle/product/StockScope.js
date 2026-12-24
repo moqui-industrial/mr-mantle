@@ -120,14 +120,58 @@ function issuable(assets) {
         !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
     return Array.from(assets).filter(asset => !another(asset.ownerPartyId))
 }
-// Whether an order may take an asset a person names for it (reserve#AssetForOrderItem): that of the owners its search takes
-// stock of (the selling organization and its parents), unowned stock and an outside party's; another internal organization's
-// only where the facility that keeps it allows other owners (assetAllowOtherOwner). An order of no organization names no owners.
-function orderMayTake(asset, ownerPartyIds) {
+const internal = partyId => !blank(partyId) && !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
+// Whether an order of a selling organization may take an asset a person names for it (reserve#AssetForOrderItem, the packs,
+// move#AssetReservation): stock of that organization and of its parents, unowned stock and an outside party's; another internal
+// organization's only where the facility that keeps it allows other owners (assetAllowOtherOwner). An order of no organization
+// takes any.
+function orderMayTake(asset, organizationPartyId) {
     const {ownerPartyId, facilityId} = asset
-    if (blank(ownerPartyId) || !ownerPartyIds.length || ownerPartyIds.includes(ownerPartyId)) return true
-    if (!one("mantle.party.PartyRole", {partyId: ownerPartyId, roleTypeId: "OrgInternal"})) return true
-    return !blank(facilityId) && one("mantle.facility.Facility", {facilityId})?.assetAllowOtherOwner === "Y"
+    if (blank(organizationPartyId) || ownerPartyId === organizationPartyId || !internal(ownerPartyId)) return true
+    if (!blank(facilityId) && one("mantle.facility.Facility", {facilityId})?.assetAllowOtherOwner === "Y") return true
+    const rollup = {relationshipTypeEnumId: "PrtOrgRollup", fromPartyId: organizationPartyId, toPartyId: ownerPartyId}
+    return lib.rows("mantle.party.PartyRelationship", rollup).some(row => lib.active(row))
+}
+// The organization of ours that a shipment's line or a reservation is for: its order's seller (the part's, else the store's), else
+// the shipment's sender; null for none.
+function sellerOf({orderId, orderItemSeqId, shipmentId}) {
+    const item = blank(orderId) || blank(orderItemSeqId) ? null : one("mantle.order.OrderItem", {orderId, orderItemSeqId})
+    const part = item?.orderPartSeqId ? one("mantle.order.OrderPart", {orderId, orderPartSeqId: item.orderPartSeqId}) : null
+    if (internal(part?.vendorPartyId)) return part.vendorPartyId
+    const storeId = part ? one("mantle.order.OrderHeader", {orderId})?.productStoreId : null
+    const store = blank(storeId) ? null : one("mantle.product.store.ProductStore", {productStoreId: storeId})
+    if (internal(store?.organizationPartyId)) return store.organizationPartyId
+    const sender = blank(shipmentId) ? null : one("mantle.shipment.Shipment", {shipmentId})?.fromPartyId
+    return internal(sender) ? sender : null
+}
+// Refuses (OTHER_OWNER) an asset a person names for shipment lines or a reservation when it is not stock each may take
+// (orderMayTake) and is not reserved for it already.
+function requireTakes(assetId, lines) {
+    const asset = blank(assetId) ? null : one("mantle.product.asset.Asset", {assetId})
+    const reserved = ({orderId, orderItemSeqId}) =>
+        !blank(orderId) &&
+        lib
+            .rows("mantle.product.issuance.AssetReservation", {assetId, orderId, orderItemSeqId})
+            .some(row => toDecimal(row.quantityNotIssued ?? 0).compare(0) > 0)
+    if (asset && !Array.from(lines).every(line => orderMayTake(asset, sellerOf(line)) || reserved(line)))
+        denied("OTHER_OWNER", "Asset " + assetId + " is stock of another organization that is not shared in its facility")
+}
+// requireTakes for an asset named or scanned to pack: for the line given, else for each line of the shipment with something left to
+// pack that takes the product, as its own or as a component of its kit.
+function requirePackTakes({assetId, shipmentId, shipmentItemSourceId, productId}) {
+    if (blank(assetId)) return
+    const lines = Array.from(
+        lib.rows("mantle.shipment.ShipmentItemSource", blank(shipmentItemSourceId) ? {shipmentId} : {shipmentItemSourceId})
+    )
+    if (!blank(shipmentItemSourceId)) return requireTakes(assetId, lines)
+    const kits = Array.from(lib.rows("mantle.product.ProductAssoc", {toProductId: productId, productAssocTypeEnumId: "PatMfgBom"}))
+        .filter(row => lib.active(row))
+        .map(row => row.productId)
+    const left = line => toDecimal(line.quantityNotHandled ?? 0).compare(0) > 0
+    requireTakes(
+        assetId,
+        lines.filter(line => left(line) && (line.productId === productId || kits.includes(line.productId)))
+    )
 }
 // A changed cost or owner of received stock: ACCOUNTING_POSTED_EDIT, the asset when one is named (correctableAsset), and a
 // new owner that is one of the user's organizations (OWNER_UNAVAILABLE).
@@ -264,6 +308,9 @@ function requirePersonCountDate(physicalInventoryId, date) {
     requirePersonIssue,
     issuable,
     orderMayTake,
+    sellerOf,
+    requireTakes,
+    requirePackTakes,
     requirePersonCorrection,
     personCorrectionCondition,
     assetPosted,
