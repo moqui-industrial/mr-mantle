@@ -887,8 +887,8 @@ along with this software (see the LICENSE.md file). If not, see
             localization declares alone (profileValues: a map, a JSON object or "name = value" pairs; FIELD_UNKNOWN for any other,
             FIELD_REQUIRED for a required one missing, VALUE_INVALID for a value of the wrong kind), at the profile's revision
             (expectedRevision): the profile in effect ends on the date (audited with the reason); a later one set already is
-            PROFILE_SCHEDULED. Or, with benefitTypeId, a benefit (Mantle's EmploymentBenefit) from fromDate with its cost and the
-            employer's share in percent (BENEFIT_EXISTS when it overlaps one of the type, PERCENT_INVALID, AMOUNT_INVALID), or with
+            PROFILE_SCHEDULED, and no value given over one that could not be decrypted is PROFILE_UNREADABLE. Or, with
+            benefitTypeId, a benefit (Mantle's EmploymentBenefit) from fromDate with its cost and the employer's share in percent (BENEFIT_EXISTS when it overlaps one of the type, PERCENT_INVALID, AMOUNT_INVALID), or with
             endBenefit the benefit selected by employmentBenefitId (legacy benefitFromDate if unambiguous) ended from thruDate
             (BENEFIT_ENDED), each at the benefits' revision
             (expectedRevision: get#Compensation's benefitRevision; P23 review). Bank details are not here: payroll bank
@@ -962,7 +962,8 @@ along with this software (see the LICENSE.md file). If not, see
             for one employment (partyRelationshipId, else the current one at an employer in scope, then the newest): the salaries,
             newest first, the one in effect apart (amount, currency, frequency, grade, dates, state), the pay rates in effect, the
             pay assignments and the primary one in effect (or next), the benefits, the tax profile of the primary group's
-            localization (or payrollLocalizationId's) with its declared fields and values, the bank account references masked, the
+            localization (or payrollLocalizationId's) with its declared fields and values (isUnreadable, and no value, for one that
+            could not be decrypted), the bank account references masked, the
             pay changes waiting for approval, the readiness, canEdit (PAYROLL_EDIT) and payRevision (the salary revision a pay
             change names). Refuses a caller without PAYROLL_VIEW (PERMISSION_DENIED) and a person with no employment at an employer
             in scope, or an employment not theirs there (RECORD_UNAVAILABLE), alike.</description>

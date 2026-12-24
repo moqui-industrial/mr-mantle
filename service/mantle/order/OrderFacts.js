@@ -369,7 +369,7 @@ function methodTexts(paymentMethodIds) {
     return new Map(
         rowsIn("mantle.account.method.PaymentMethod", "paymentMethodId", ids).map(method => {
             const card = cards.get(method.paymentMethodId)
-            const last4 = card?.cardNumber ? String(card.cardNumber).replace(/\D/g, "").slice(-4) : ""
+            const last4 = lib.lastFour(card?.cardNumber)
             const kind = enumText(card?.creditCardTypeEnumId || method.paymentMethodTypeEnumId)
             return [
                 method.paymentMethodId,
