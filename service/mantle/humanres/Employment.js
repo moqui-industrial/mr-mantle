@@ -597,7 +597,7 @@ function applyDueAssignments(p) {
     // People decisions again on its date, each employer in its own transaction (a leaver decides nothing from then)
     const rerouted = rerouteDueChanges(failedList)
     // the accounts that close with a separation whose date has come (Lifecycle.js; each in its own transaction)
-    const accounts = ec.resource.script("component://mr-mantle/service/mantle/party/Lifecycle.js").closeDueAccounts()
+    const accounts = ec.resource.script("component://mr-mantle/service/mantle/party/Lifecycle.js").closeDueAccounts(only)
     failedList.push(...accounts.failedList)
     return {applied, rerouted, accountsClosed: accounts.closed, failed: failedList.length, failedList}
 }
