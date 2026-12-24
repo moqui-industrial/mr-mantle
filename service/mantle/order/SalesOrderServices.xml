@@ -689,16 +689,23 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Copy an order the caller may change as a new direct order draft, theirs in Sales and its representative's when
             the order desk copies it (clone#Order without files, notes or payments; its validity and the customer's reference
             cleared; retaxed). A cancelled or rejected order is copied with the
-            quantities it was ordered with; a copy of any other leaves out what is cancelled whole.</description>
-        <in-parameters><parameter name="orderId" required="true"/></in-parameters>
+            quantities it was ordered with; a copy of any other leaves out what is cancelled whole. A line whose product is not
+            sold now is copied and named in a warning. With an operationKey, a repeat of the same request by the same user makes
+            nothing and answers the first copy (alreadyApplied); the key used for another request is OPERATION_KEY_CONFLICT.</description>
+        <in-parameters>
+            <parameter name="orderId" required="true"/>
+            <parameter name="operationKey"><description>At most 40 characters, one for each copy wanted</description></parameter>
+        </in-parameters>
         <out-parameters>
             <parameter name="orderId"/>
             <parameter name="orderRevision" type="Integer"/>
+            <parameter name="alreadyApplied" type="Boolean"/>
         </out-parameters>
         <actions>
             <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesOrders.js').execute('cloneOrder', context)"/>
             <set field="orderId" from="out.orderId"/>
             <set field="orderRevision" from="out.orderRevision"/>
+            <set field="alreadyApplied" from="!!out.alreadyApplied"/>
         </actions>
     </service>
     <service verb="apply" noun="SalesOrderBatch" allow-remote="false">

@@ -872,6 +872,10 @@ function record(orderId, audienceOf, {orderItemSeqId = null, approvalWarnings = 
     const recipients = mayConfirm && order.placedDate ? recipientOptions(customerIds) : []
     const productLines = partRows.flatMap(part => part.lines).filter(line => line.kind === "product")
     const types = holdTypes(facts, so)
+    // a draft is not placed with a product that is not sold now: said at the line and where it would be placed
+    const unsold = draft ? salesOrders.unsoldLines(orderId) : []
+    for (const line of partRows.flatMap(part => part.lines))
+        line.unsoldText = L(unsold.find(row => row.orderItemSeqId === line.orderItemSeqId)?.reason || "")
     const orderRefused = refusals.order(facts)
     const openLines = Array.from(facts.lines.values()).some(line => line.productId && line.open > 0)
     const out = Object.assign(shown, {
@@ -984,7 +988,14 @@ function record(orderId, audienceOf, {orderItemSeqId = null, approvalWarnings = 
             .map(row => Object.assign(row, historyTexts(row, currencyUomId), audience.trail ? null : {reason: "", userName: ""})),
         can: {
             edit: can(editor, orderRefused),
-            place: can(editor && draft, productLines.length ? null : because(L("Add a product first"))),
+            place: can(
+                editor && draft,
+                !productLines.length
+                    ? because(L("Add a product first"))
+                    : unsold.length
+                      ? because(L("Not everything on it is sold now"))
+                      : null
+            ),
             approve: can(
                 audience.sales &&
                     order.statusId === "OrderPlaced" &&
@@ -1017,6 +1028,13 @@ function record(orderId, audienceOf, {orderItemSeqId = null, approvalWarnings = 
     })
     out.alerts = alertsOf(facts, out, audience)
     out.alerts.unshift(...delays().alertsOf(facts, out, names.products))
+    for (const line of partRows.flatMap(part => part.lines).filter(row => row.unsoldText))
+        out.alerts.push({
+            key: "unsold",
+            level: "warning",
+            text: `${L("Line")} ${line.orderItemSeqId}, ${line.description}: ${line.unsoldText}`,
+            action: null
+        })
     const doubles = undecided(facts) ? duplicates.filter(row => !endedStatuses.includes(row.statusId)) : []
     if (doubles.length)
         out.alerts.push({

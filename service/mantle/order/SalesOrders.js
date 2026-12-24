@@ -34,6 +34,7 @@ const edits = () => ec.resource.script("component://mr-mantle/service/mantle/ord
 const approvedOrders = () => ec.resource.script("component://mr-mantle/service/mantle/order/ApprovedOrders.js")
 const orderChanges = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderChanges.js")
 const confirmations = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderConfirmations.js")
+const productPolicy = () => ec.resource.script("component://mr-mantle/service/mantle/product/ProductPolicy.js")
 const notices = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderNotices.js")
 
 const ORDER = "mantle.order.OrderHeader"
@@ -179,6 +180,21 @@ function outcomeOf(orderId) {
                 : "other"
     }
 }
+// The lines of an order whose product cannot be sold now, each in the words a new line of it is refused with
+// (ProductPolicy.js unusableLines): {orderItemSeqId, productId, reason}.
+const unsoldLines = (orderId, orderPartSeqId = null) => productPolicy().execute("unusableLines", {orderId, orderPartSeqId}).lines
+const unsoldText = lines =>
+    lines.map(line => `${L("Line")} ${line.orderItemSeqId}, ${line.productId}: ${L(line.reason)}`).join("; ")
+function requireSellable(orderId, orderPartSeqId = null) {
+    const lines = unsoldLines(orderId, orderPartSeqId)
+    if (lines.length) denied("PRODUCT_NOT_USABLE", unsoldText(lines))
+}
+// The same for a person's place#Order of a sales order; a bought one is its supplier's (PurchaseOrders.js).
+function requirePersonSellable(orderId, orderPartSeqId) {
+    const parts = rows(PART, blank(orderPartSeqId) ? {orderId} : {orderId, orderPartSeqId})
+    if (parts.some(part => part.vendorPartyId && salesAccess.isInternal(part.vendorPartyId)))
+        requireSellable(orderId, orderPartSeqId)
+}
 function placeOrder(p) {
     const userScope = salesAccess.scope()
     const so = salesAccess.requireEditableOrder(userScope, text(p.orderId))
@@ -186,6 +202,7 @@ function placeOrder(p) {
     requireRevision(so.order, p.orderRevision)
     if (!linesOf(so.order.orderId).some(item => item.itemTypeEnumId === "ItemProduct"))
         denied("LINES_REQUIRED", "Add a product line to order " + so.order.orderId + " first")
+    requireSellable(so.order.orderId)
     // follow-up 5: a draft made before its seller had a default facility ships from it once placed (reservation needs one)
     approvals().applyDefaultFacility(so.order.orderId)
     // every placement goes through place#Order (impl-sales §2)
@@ -407,10 +424,16 @@ function cancelRemainder(p) {
     return Object.assign(outcomeOf(orderId), {cancelledCount})
 }
 // clone#SalesOrder: a copy of an order the caller may change as a new direct order draft (clone#Order without files, notes or payments;
-// retaxed). It is the caller's in Sales; one the order desk makes stays with the order's own representative.
+// retaxed). It is the caller's in Sales; one the order desk makes stays with the order's own representative. The lines whose product
+// is not sold any more are copied and named in a warning: the copy is not placed with them. With an operation key, a repeat of the
+// same request by the same user answers the first copy.
 function cloneOrder(p) {
     const userScope = salesAccess.scope()
     const so = salesAccess.requireEditableOrder(userScope, text(p.orderId))
+    const operation = blank(p.operationKey)
+        ? null
+        : lib.operation(p, "SalesOrderCopy", so.part.vendorPartyId, {orderId: so.order.orderId})
+    if (operation?.old) return lib.previous(operation)
     const cloned = call("mantle.order.OrderServices.clone#Order", {
         baseOrderId: so.order.orderId,
         statusId: "OrderOpen",
@@ -442,15 +465,21 @@ function cloneOrder(p) {
                 roleTypeId: salesAccess.quoteRoles.owner
             })
     }
-    call("update#" + PART, {
-        orderId,
-        orderPartSeqId: part.orderPartSeqId,
-        validFromDate: null,
-        validThruDate: null,
-        otherPartyOrderId: null
-    })
+    for (const {orderPartSeqId} of rows(PART, {orderId}))
+        call("update#" + PART, {orderId, orderPartSeqId, otherPartyOrderId: null, otherPartyOrderDate: null})
     call("mantle.order.OrderServices.handle#OrderMajorChange", {orderId, orderPartSeqId: part.orderPartSeqId})
-    return {orderId, orderRevision: revisionOf(one(ORDER, {orderId}))}
+    const unsold = unsoldLines(orderId)
+    if (unsold.length)
+        ec.message.addMessage(
+            ec.resource.expand("Order ${orderId} cannot be placed with what is not sold now. ${lines}", "", {
+                orderId,
+                lines: unsoldText(unsold)
+            }),
+            "warning"
+        )
+    const result = {orderId, orderRevision: revisionOf(one(ORDER, {orderId}))}
+    if (operation) lib.complete(operation, ORDER, orderId, result)
+    return result
 }
 
 // ===== apply#SalesOrderBatch =====
@@ -1148,6 +1177,8 @@ const operations = {
     requireRevision,
     revisionOf,
     isDirectDraft,
+    unsoldLines,
+    requirePersonSellable,
     orderText,
     kindText,
     addressCheckable,
