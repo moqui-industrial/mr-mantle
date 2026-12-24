@@ -1814,12 +1814,14 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="create" noun="Component">
-        <description>A component of a project (WetComponent), id KEY-CMP-n unless given (create#PlanItem).</description>
+        <description>A component of a project (WetComponent), id KEY-CMP-n unless given (create#PlanItem), and with leadPartyId who
+            leads it (WorkComponents.js), for one who manages the project.</description>
         <in-parameters>
             <parameter name="rootWorkEffortId" required="true"/>
             <parameter name="workEffortId"/>
             <parameter name="workEffortName" required="true"/>
             <parameter name="description"/>
+            <parameter name="leadPartyId"><description>One who works on the project</description></parameter>
         </in-parameters>
         <out-parameters><parameter name="workEffortId"/></out-parameters>
         <actions>
@@ -1827,12 +1829,15 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="mantle.work.ProjectServices.create#PlanItem" out-map="context" in-map="{rootWorkEffortId:rootWorkEffortId,
                     workEffortTypeEnumId:'WetComponent', workEffortId:workEffortId, workEffortName:workEffortName, description:description,
                     statusId:'WeInProgress'}"/>
+            <if condition="leadPartyId &amp;&amp; !ec.message.hasError()"><script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkComponents.js')
+                .setLead(workEffortId, rootWorkEffortId, leadPartyId)</script></if>
         </actions>
     </service>
     <service verb="update" noun="Milestone">
-        <description>A plan item's (a milestone, release or component) name, description, dates and status; a parameter not given
-            is left as it is, and clearFields (a list or comma text of description, estimatedStartDate, estimatedCompletionDate)
-            empties those. A release keeps a version no other release of its project has; the due date is not before the start.
+        <description>A plan item's (a milestone, release or component) name, description, dates and status, and a component's lead
+            (leadPartyId, WorkComponents.js), which those who manage the project change; a parameter not given
+            is left as it is, and clearFields (a list or comma text of description, estimatedStartDate, estimatedCompletionDate,
+            leadPartyId) empties those. A release keeps a version no other release of its project has; the due date is not before the start.
             A status moves by the Default flow. A milestone whose gate requires approval (WstApprovalRequired Y) is not reached
             (Complete or Closed) while its approval does not hold (approve#MilestoneApproval reaches it). Called by a person (not
             through another Mantle service), by the team of the item's own project (WorkAccess.js requireChange).</description>
@@ -1843,6 +1848,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="estimatedStartDate" type="Timestamp" format="yyyy-MM-dd"/>
             <parameter name="estimatedCompletionDate" type="Timestamp" format="yyyy-MM-dd"/>
             <parameter name="statusId"/>
+            <parameter name="leadPartyId"/>
             <parameter name="clearFields" type="Object"/>
         </in-parameters>
         <actions>
@@ -1886,6 +1892,10 @@ along with this software (see the LICENSE.md file). If not, see
                 fields.statusId = statusId
                 if (['WeComplete', 'WeClosed'].includes(statusId) && plan.actualCompletionDate == null) fields.actualCompletionDate = ec.user.nowTimestamp
                 if (['WeInPlanning', 'WeApproved', 'WeInProgress'].includes(statusId) && plan.actualCompletionDate != null) fields.actualCompletionDate = null
+            }
+            if (leadPartyId || clear.includes('leadPartyId')) {
+                if (plan.workEffortTypeEnumId !== 'WetComponent') { ec.message.addError(ec.l10n.localize('Only a component has a lead')); return }
+                if (!ec.resource.script('component://mr-mantle/service/mantle/work/WorkComponents.js').setLead(workEffortId, plan.rootWorkEffortId, leadPartyId || null)) return
             }
             if (Object.keys(fields).length > 1) ec.service.sync().name('update#mantle.work.effort.WorkEffort').parameters(fields).call()
         ]]></script></actions>

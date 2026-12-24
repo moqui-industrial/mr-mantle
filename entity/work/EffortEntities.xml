@@ -1065,7 +1065,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="thruDate" type="date-time"/>
         <field name="changeReason" type="text-long"/>
         <field name="createdByUserId" type="id" create-only="true"/>
-        <!-- ProjWorkItemTypes: the WorkEffortPurpose ids offered, in order (the icons: ProjectWorkItemTypeIcon) -->
+        <!-- ProjWorkItemTypes: the WorkEffortPurpose ids offered, in order (the icons and templates: ProjectWorkItemType) -->
         <field name="workItemTypesOffered" type="text-long"/>
         <!-- ProjTimesheetPolicy (TimesheetServices.get#TimesheetPolicy says each) -->
         <field name="timesheetWeekStart" type="number-integer"/>
@@ -1121,11 +1121,13 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.account.invoice.SettlementTerm"/>
         <index name="PROJECT_POLICY_ORG"><index-field name="organizationPartyId"/><index-field name="fromDate"/></index>
     </entity>
-    <!-- The icon an organization chose for a work item type, when it is not the standard one (ProjWorkItemTypes' icons). -->
-    <entity entity-name="ProjectWorkItemTypeIcon" package="mantle.work.effort" cache="never">
+    <!-- What an organization chose for a work item type (ProjWorkItemTypes' icons and templates): its icon, when it is not the
+        standard one, and the text the description of a new item of the type starts with, in Markdown. -->
+    <entity entity-name="ProjectWorkItemType" package="mantle.work.effort" cache="never">
         <field name="organizationPartyId" type="id" is-pk="true"/>
         <field name="workItemTypeEnumId" type="id" is-pk="true"/>
         <field name="iconName" type="text-medium"/>
+        <field name="descriptionTemplate" type="text-very-long"/>
         <relationship type="one" title="Organization" related="mantle.party.Party">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
     </entity>
