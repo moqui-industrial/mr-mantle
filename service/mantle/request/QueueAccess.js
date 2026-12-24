@@ -1,6 +1,7 @@
 // Visibility of a current support queue. The caller checks the case's organization and the requested operation.
 // Assignment allows a case outside the agent's regular queues, except on a restricted queue. The cases left in a queue that has
 // ended are their assignee's and the organization's service managers', but in a queue that was restricted its assignee's alone.
+// Who decides which cases a user sees asks restrictedQueues, which has the ended ones too; currentQueues alone has not.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 function currentQueues() {
     const seen = new Set()
@@ -13,18 +14,34 @@ function currentQueues() {
     ).filter(row => !seen.has(row.requestCategoryId) && seen.add(row.requestCategoryId))
 }
 
-// The queues that have ended and are open to a service manager of their organization: the last row of each, not a restricted one.
-function endedQueues() {
-    const seen = new Set(currentQueues().map(row => row.requestCategoryId))
+// The last row of each queue that has ended: one with a current row (current, currentQueues) goes by that one.
+function lastEnded(current) {
+    const seen = new Set(current.map(row => row.requestCategoryId))
     return Array.from(
         lib.find("mantle.request.support.ServiceQueue")
             .condition("fromDate", "is-not-null", null)
             .condition("thruDate", "less-equals", ec.user.nowTimestamp)
             .orderBy("-fromDate")
             .list()
-    )
-        .filter(row => !seen.has(row.requestCategoryId) && seen.add(row.requestCategoryId))
-        .filter(row => row.visibilityEnumId !== "SqvRestricted")
+    ).filter(row => !seen.has(row.requestCategoryId) && seen.add(row.requestCategoryId))
+}
+const isRestricted = queue => queue.visibilityEnumId === "SqvRestricted"
+
+// The queues that have ended and are open to a service manager of their organization: not a restricted one.
+const endedQueues = () => lastEnded(currentQueues()).filter(queue => !isRestricted(queue))
+
+// The restricted queues, current and ended: {requestCategoryId, queue}. A current one's cases are its team's; queue is null for
+// one that has ended, whose cases are their assignee's alone, as canWork answers for no queue.
+const restrictedQueues = (current = currentQueues()) => [
+    ...current.filter(isRestricted).map(queue => ({requestCategoryId: queue.requestCategoryId, queue})),
+    ...lastEnded(current).filter(isRestricted).map(({requestCategoryId}) => ({requestCategoryId, queue: null}))
+]
+
+// The queues whose requests are Customer Service's and never Projects' to triage: every current one, and a restricted one that
+// has ended.
+function serviceQueueIds() {
+    const current = currentQueues()
+    return Array.from(new Set([...current, ...restrictedQueues(current)].map(row => row.requestCategoryId)))
 }
 
 // A user's teams can span organizations. A queue may only name a team of its own organization.
@@ -62,4 +79,4 @@ function canWork(queue, organizationPartyId, assigneePartyId = null, requestCate
     if (!queue && requestCategoryId && manager && endedQueues().some(row => row.requestCategoryId === requestCategoryId)) return true
     return visible(queue, team, manager, !!partyId && partyId === assigneePartyId)
 }
-;({currentQueues, endedQueues, ownsTeam, visible, handles, canWork})
+;({currentQueues, endedQueues, restrictedQueues, serviceQueueIds, ownsTeam, visible, handles, canWork})

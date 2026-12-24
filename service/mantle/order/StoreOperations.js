@@ -1031,16 +1031,19 @@ function customerSubscriptions(storeIds, partyId) {
 }
 
 // ===== requests =====
-// The cases of these requests in a restricted queue whose team the user is not on (request/QueueAccess.js), which only that
-// team reads: their ids. Any other case of the store is its staff's to read.
+// The cases of these requests in a restricted queue that the user may not read (request/QueueAccess.js): only its team does, and
+// once the queue has ended only the case's assignee: their ids. Any other case of the store is its staff's to read.
 function teamOnlyIds(requests) {
     const queues = ec.resource.script("component://mr-mantle/service/mantle/request/QueueAccess.js")
-    const restricted = queues.currentQueues().filter(queue => queue.visibilityEnumId === "SqvRestricted")
+    const restricted = queues.restrictedQueues()
     if (!restricted.length) return []
+    const assigneeOf = request =>
+        rows("mantle.request.RequestParty", {requestId: request.requestId, roleTypeId: "Assignee"}).find(row => lib.active(row))
+            ?.partyId
     return requests
         .filter(request => {
-            const queue = restricted.find(row => row.requestCategoryId === request.requestCategoryId)
-            return !!queue && !queues.canWork(queue, request.organizationPartyId)
+            const found = restricted.find(row => row.requestCategoryId === request.requestCategoryId)
+            return !!found && !queues.canWork(found.queue, request.organizationPartyId, assigneeOf(request))
         })
         .map(request => request.requestId)
 }

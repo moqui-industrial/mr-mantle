@@ -1676,8 +1676,8 @@ along with this software (see the LICENSE.md file). If not, see
                     if (settings.triagePartyId) partyIds.add(settings.triagePartyId)
                     else for (const row of ec.entity.find('mantle.work.effort.WorkEffortParty').condition('workEffortId', request.rootWorkEffortId)
                             .condition('roleTypeId', 'in', ['ProjectManager', 'Manager']).conditionDate('fromDate', 'thruDate', null).list()) partyIds.add(row.partyId)
-                } else if (!(request.requestCategoryId && ec.entity.find('mantle.request.support.ServiceQueue').condition('requestCategoryId', request.requestCategoryId)
-                        .condition(ec.entity.conditionFactory.makeCondition('fromDate', 'is-not-null', null)).conditionDate('fromDate', 'thruDate', ec.user.nowTimestamp).count() > 0)) {
+                } else if (!(request.requestCategoryId && ec.resource.script('component://mr-mantle/service/mantle/request/QueueAccess.js')
+                        .serviceQueueIds().includes(request.requestCategoryId))) {
                     // a request in a service queue (a case, or one held for review: Customer Service P6) is the queue's, never Projects' triage
                     for (const orgId of ec.resource.script('component://mr-mantle/service/mantle/work/ProjectPolicy.js').execute('organizationsWith', {settingTypeId: 'ProjIntake'}).organizationPartyIdList) {
                         if (request.organizationPartyId && request.organizationPartyId !== orgId) continue

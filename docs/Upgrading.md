@@ -238,7 +238,8 @@ Everybody still reads their own notes, the messages they take part in and the po
   Until that has run, a search can still find them by the text of the earlier notes.
 - **Received mail** on a case from an address of no known party counts as said with the customer, so a colleague reads it too.
 - **A queue that has ended** keeps its cases: its organization's service managers (`SUPPORT_CASE_MANAGE` or `SUPPORT_POLICY_EDIT`) open
-  them, find them and move them to another queue, and their assignees as before. The cases of a restricted queue stay closed to them.
+  them, find them and move them to another queue, and their assignees as before. The cases of a restricted queue stay closed to
+  everyone but their assignee, in every list, search, store and count, until the queue is current again.
 
 The type is seed data: `moqui load types=seed`, with the server stopped. The task's search document is initial data, which a seed load
 leaves out:

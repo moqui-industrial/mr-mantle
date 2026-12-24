@@ -179,10 +179,21 @@ spec({
                 make(SUPPORT + "ServiceAssignmentRule", {assignmentRuleId: "RQF_" + letter, organizationPartyId: ownerPartyId})
                 make(SUPPORT + "ServiceAssignmentCondition", {assignmentRuleId: "RQF_" + letter, assignmentConditionSeqId: "01"})
             }
+            // the restricted queue the team had before, which has ended
+            make("mantle.request.RequestCategory", {requestCategoryId: "RQF_QE", description: "Ended", ownerPartyId: orgA})
+            make(SUPPORT + "ServiceQueue", {
+                serviceQueueId: "RQF_QE",
+                requestCategoryId: "RQF_QE",
+                responsibleTeamPartyId: "RQF_TEAM_A",
+                visibilityEnumId: "SqvRestricted",
+                fromDate: since,
+                thruDate: "2002-01-01T00:00:00Z"
+            })
             relation("RQF_TEA", "RQF_TEAM_A", "PrtServiceTeam")
             request("RQF_A1", {organizationPartyId: orgA}, [["RQF_CUS", "Customer"]])
             request("RQF_A2", {organizationPartyId: orgA}, [["RQF_ANN", "Assignee"]])
             request("RQF_AR", {organizationPartyId: orgA, requestCategoryId: "RQF_QA"}, [["RQF_ANN", "Reporter"]])
+            request("RQF_AE", {organizationPartyId: orgA, requestCategoryId: "RQF_QE"}, [["RQF_ANN", "Assignee"]])
             request("RQF_B1", {organizationPartyId: orgB}, [["RQF_BEN", "Assignee"]])
             // nobody's yet: Bob's own, which no one of A has a part in
             request("RQF_NEW", {filedByPartyId: "RQF_BOB"}, [["RQF_BOB", "Reporter"]])
@@ -268,15 +279,15 @@ spec({
     }
 })
 
-feature("the parts of a request are found by those who find the request, and a restricted queue's by its team alone", {
+feature("the parts of a request are found by those who find the request: a restricted queue's its team, an ended one's its assignee", {
     when() {
         return {ann: found("RQF_ANN"), tea: found("RQF_TEA"), ben: found("RQF_BEN")}
     },
     then({ann, tea, ben}) {
-        ann.requests == "A1 A2"
-        ann.lines == "A1 A2"
-        ann.profiles == "A1 A2"
-        ann.people == "A1 A2"
+        ann.requests == "A1 A2 AE"
+        ann.lines == "A1 A2 AE"
+        ann.profiles == "A1 A2 AE"
+        ann.people == "A1 A2 AE"
         ann.relations == "A1A2"
         ann.relationItems == "A1A2"
         tea.requests == "A1 A2 AR"

@@ -2545,11 +2545,14 @@ along with this software (see the LICENSE.md file). If not, see
             const requestVisible = (request, s) => {
                 if (s.userPartyId && request.filedByPartyId === s.userPartyId) return true
                 // a support case in a restricted queue (impl-customer-service P2, the Privacy queue), or a request held for
-                // review there (P6): its team only
-                const restricted = request.requestCategoryId ? Array.from(ec.entity.find('mantle.request.support.ServiceQueue')
-                        .condition('requestCategoryId', request.requestCategoryId).condition('visibilityEnumId', 'SqvRestricted')
-                        .condition(ec.entity.conditionFactory.makeCondition('fromDate', 'is-not-null', null)).condition(current())
-                        .disableAuthz().list())[0] : null
+                // review there (P6): its team only, and once the queue has ended the request's assignee only
+                const found = request.requestCategoryId ? ec.resource.script('component://mr-mantle/service/mantle/request/QueueAccess.js')
+                        .restrictedQueues().find((row) => row.requestCategoryId === request.requestCategoryId) : null
+                const restricted = found?.queue
+                if (found && !restricted)
+                    return !!s.userPartyId && ec.entity.find('mantle.request.RequestParty')
+                            .condition({requestId: request.requestId, partyId: s.userPartyId, roleTypeId: 'Assignee'})
+                            .condition(current()).disableAuthz().count() > 0
                 if (restricted)
                     return !!s.userPartyId && !!restricted.responsibleTeamPartyId && ec.entity.find('mantle.party.PartyRelationship')
                             .condition({fromPartyId: s.userPartyId, toPartyId: restricted.responsibleTeamPartyId, relationshipTypeEnumId: 'PrtServiceTeam'})
