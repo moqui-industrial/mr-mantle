@@ -35,7 +35,8 @@ const CASES = "mantle.request.SupportCaseServices.",
 const grants = ec.resource.script("component://mr-mantle/test/ServiceGrants.js")
 const rows = (entity, conditions) => Array.from(ec.entity.find(entity).condition(conditions).disableAuthz().list())
 const one = (entity, conditions) => rows(entity, conditions)[0] || null
-const files = recordId => rows("mantle.record.RecordContent", {recordId})
+// of one kind of record: records of two kinds may have the same id
+const files = (recordEntityName, recordId) => rows("mantle.record.RecordContent", {recordEntityName, recordId})
 // a service as a user under the grant, in a transaction of its own, so what follows its commit runs too
 const as = (username, name, parameters) =>
     grants.granted(username, () => {
@@ -347,9 +348,9 @@ feature("a file goes on a request of no organization, on a shared contact and on
         })
         return {
             request: one("mantle.request.Request", {requestId}),
-            onRequest: files(requestId),
-            onContact: files(contact),
-            onMessage: files(communicationEventId)
+            onRequest: files("mantle.request.Request", requestId),
+            onContact: files("mantle.party.Party", contact),
+            onMessage: files("mantle.party.communication.CommunicationEvent", communicationEventId)
         }
     },
     then({request, onRequest, onContact, onMessage}) {
@@ -372,11 +373,11 @@ feature("a comment is deleted with its file by the one who wrote it", {
             communicationEventId,
             contentFile: uploadedFile("lamp.txt", "the lamp")
         })
-        const before = files(communicationEventId).length
+        const before = files("mantle.party.communication.CommunicationEvent", communicationEventId).length
         as("FGW_WORKER", REQUESTS + "delete#RequestComment", {requestId, communicationEventId})
         return {
             before,
-            after: files(communicationEventId).length,
+            after: files("mantle.party.communication.CommunicationEvent", communicationEventId).length,
             comment: one("mantle.party.communication.CommunicationEvent", {communicationEventId})
         }
     },
