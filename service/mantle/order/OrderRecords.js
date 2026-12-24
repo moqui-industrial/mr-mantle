@@ -494,7 +494,9 @@ function paymentRows(facts, audience, editor) {
             referenceNum: audience.finance ? row.referenceNum || "" : "",
             approvalCode: audience.finance ? row.approvalCode || "" : ""
         }))
-        const open = audience.finance || editor ? gatewaySends().openOperation(payment) : null
+        const operation = audience.finance || editor ? gatewaySends().openOperation(payment) : null
+        // an authorized payment its gateway no longer captures is settled in Accounting; nothing of it waits for an answer
+        const open = operation?.authorized ? null : operation
         const actions = outcomeActions(payment.paymentId, open)
         const shown = editor && payment.isGroupPayment !== "Y"
         // promised again after its authorization expired or was released, refused without a decline, or changed since it was sent

@@ -4381,12 +4381,14 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="gatewayDescription"/>
             <parameter name="actionList" type="List"><description>Of authorize, capture, release, refund, lookup and record;
                 only lookup while the payment has an unknown or undecided outcome, record at a gateway with no lookup
-                (record#PaymentGatewayOutcome), and both once a lookup a day after the send could not tell</description></parameter>
+                (record#PaymentGatewayOutcome), and both once a lookup a day after the send could not tell; record too for an
+                authorized payment whose gateway has no lookup and no release and does not capture it</description></parameter>
             <parameter name="outcomeUnknown" type="Boolean"><description>A gateway operation of the payment (or of its
                 refund) lost its answer and is not resolved yet: no new mutation until a lookup, or a person where the
                 gateway has none, resolves it</description></parameter>
             <parameter name="openOperation" type="Map"><description>The operation whose answer is not known, or, with held true, that
-                the gateway still decides (GATEWAY_OUTCOME_PENDING): paymentOperationEnumId, amount, amountUomId, sentDate and the
+                the gateway still decides (GATEWAY_OUTCOME_PENDING), or, with authorized true, the capture an authorized payment
+                waits for that its gateway does not make: paymentOperationEnumId, amount, amountUomId, sentDate and the
                 referenceNum the gateway gave</description></parameter>
             <parameter name="refundSummary" type="Map"/>
             <parameter name="canRefund" type="Boolean"><description>Whether a manual refund may be reviewed
@@ -4424,9 +4426,11 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="outcomeUnknown || openOperation">
                 <set field="actionList" from="[
                         ['lookup', openOperation ? openOperation.hasLookup : !!gatewayConfig?.detailsServiceName],
+                        ['capture', !!openOperation?.authorized &amp;&amp; !!gatewayConfig?.captureServiceName],
                         ['record', !!openOperation?.canRecord]
                     ].filter(([action, allowed]) =&gt; allowed).map(([action]) =&gt; action)"/>
-                <set field="reasonCode" from="outcomeUnknown ? 'GATEWAY_OUTCOME_UNKNOWN' : 'GATEWAY_OUTCOME_PENDING'"/>
+                <set field="reasonCode" from="outcomeUnknown ? 'GATEWAY_OUTCOME_UNKNOWN'
+                        : openOperation.authorized ? 'GATEWAY_ACTION_UNAVAILABLE' : 'GATEWAY_OUTCOME_PENDING'"/>
                 <return/>
             </if>
             <if condition="gatewayConfig == null || ['PtInternalTransfer', 'PtOrgSettlement'].includes(payment.paymentTypeEnumId)">
@@ -4696,7 +4700,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="record" noun="PaymentGatewayOutcome" allow-remote="false">
         <description>Record what a payment's gateway did with an operation whose answer is not known or that it still decides, as a
             person found it at the gateway: done, or not done, after which the operation may be sent again; an authorization held
-            for review that was not done is declined. The payment changes as it does when a lookup finds the same. Only where the
+            for review that was not done is declined. For an authorized payment that its gateway can no longer capture, release or
+            tell about it is the capture: done, or not done, which ends the authorization. The payment changes as it does when a lookup finds the same. Only where the
             gateway has no lookup, or once one a day after the send could not tell: needs the record action of
             get#PaymentGatewayActions, so payment edit authority. The reason and the user are kept in the payment's gateway history
             (GatewaySends.js recordOutcome).</description>

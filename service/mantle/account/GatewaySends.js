@@ -311,7 +311,22 @@ const onPage = paymentId => rows("mantle.account.payment.PortalPaymentAttempt", 
 // Whether a payment is held for its gateway's review: not one whose customer still pays at the gateway.
 const held = payment => !!undecided(payment) && !onPage(payment.paymentId)
 const dayMillis = 86400000
-// The payment's last operation whose outcome is not known, or, held Y, that its gateway still decides; or null. One of a refund is
+// The authorization of an authorized payment that its gateway can do nothing more with here, or null: it has no lookup and no
+// release, and no capture or one whose last was refused. A shared payment is settled by its invoices.
+function stranded(payment) {
+    if (payment.statusId !== "PmntAuthorized" || payment.isGroupPayment === "Y") return null
+    const answers = answersOf(payment.paymentId)
+    const last = answers.find(row => authorizations.includes(row.paymentOperationEnumId))
+    if (!last) return null
+    const {paymentGatewayConfigId} = last
+    const config = paymentGatewayConfigId && one("mantle.account.method.PaymentGatewayConfig", {paymentGatewayConfigId})
+    const can = name => !!config?.[name] && !!ec.service.getServiceDefinition(config[name])
+    if (can("detailsServiceName") || can("releaseServiceName")) return null
+    const captured = answers.find(row => row.paymentOperationEnumId === "PgoCapture")
+    return can("captureServiceName") && !(captured && flagged(captured, refusals)) ? null : last
+}
+// The payment's last operation whose outcome is not known, or, held Y, that its gateway still decides; or null. An authorized
+// payment that nothing can be asked about any more (authorized Y) counts as waiting for its capture. One of a refund is
 // its refund payment's. With what a person may do about it: ask the gateway (hasLookup), which also records an approval its send
 // has, and record by hand what the gateway did (canRecord): where it has no lookup, or where one made a day or more after the
 // send could not tell.
@@ -322,11 +337,13 @@ function openOperation(payment) {
             .filter(row => (refundOf(row) || row.paymentId) === paymentId)
             .pop() ||
         unknownAnswers(paymentId).find(answer => (answer.refundPaymentId || paymentId) === paymentId)
-    const row = lost || undecided(payment)
+    const row = lost || undecided(payment) || stranded(payment)
     if (!row) return null
-    const {paymentGatewayConfigId, paymentOperationEnumId, amount, amountUomId, referenceNum, lookupDate} = row
+    const authorized = !lost && payment.statusId === "PmntAuthorized"
+    const paymentOperationEnumId = authorized ? "PgoCapture" : row.paymentOperationEnumId
+    const {paymentGatewayConfigId, amount, amountUomId, referenceNum, lookupDate} = row
     const config = paymentGatewayConfigId && one("mantle.account.method.PaymentGatewayConfig", {paymentGatewayConfigId})
-    const hasLookup = !!config?.detailsServiceName || row.resultSuccess === "Y"
+    const hasLookup = !authorized && (!!config?.detailsServiceName || row.resultSuccess === "Y")
     const sentDate = row.sentDate || row.transactionDate
     return {
         paymentGatewayConfigId,
@@ -336,7 +353,8 @@ function openOperation(payment) {
         referenceNum,
         sentDate,
         paymentGatewayResponseId: row.paymentGatewayResponseId || null,
-        held: !lost,
+        held: !lost && !authorized,
+        authorized,
         hasLookup,
         // no lookup yet is a time of 0
         canRecord: !hasLookup || ms(lookupDate) - ms(sentDate) >= dayMillis
@@ -484,12 +502,9 @@ function recordLostOf(paymentId) {
     if (!sendsOf(paymentId).length) return false
     const payment = find(P, {paymentId}).forUpdate(true).one()
     const answers = recordLost(paymentId)
-    return (
-        answers.length > 0 &&
-        !!payment &&
-        answers.every(row => row.resultUnknown !== "Y") &&
-        !openOperation(one(P, {paymentId}))
-    )
+    if (!answers.length || !payment || answers.some(row => row.resultUnknown === "Y")) return false
+    const open = openOperation(one(P, {paymentId}))
+    return !open || open.authorized
 }
 // An authorization the gateway had to decide, ended by what a lookup or a person says of it: a status other than the payment's, or
 // the payment's own when the gateway says so of that operation (operationFound) or the lookup's response declines it.
@@ -616,9 +631,11 @@ function recordOutcome(p) {
             ? doneStatuses[lost.paymentOperationEnumId]
             : lost.held
               ? "PmntDeclined"
-              : payment.refundForPaymentId
-                ? "PmntCancelled"
-                : payment.statusId,
+              : lost.authorized
+                ? "PmntPromised"
+                : payment.refundForPaymentId
+                  ? "PmntCancelled"
+                  : payment.statusId,
         referenceNum: (done && referenceNum) || null,
         approvalCode: (done && text(p.approvalCode)) || null,
         effectiveDate: done ? lost.sentDate : null

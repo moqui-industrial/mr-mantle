@@ -403,6 +403,56 @@ feature("no age ends a payment the gateway may have: held, or authorized at a ga
     }
 })
 
+feature("an authorized payment whose gateway can no longer capture, release or tell is settled by hand: captured there, or ended", {
+    when() {
+        const {call: c, lib} = settlement()
+        gateway("ACCT_PAGE_OVER", "hostedAuthorize", "alwaysPending", {detailsServiceName: null, captureServiceName: null})
+        const settle = outcome => {
+            login("john.doe")
+            ec.artifactExecution.disableAuthz()
+            const invoiceId = invoice("31")
+            login(f.users.ar)
+            const {token} = access("create#AccessCapability", {recordType: "Invoice", recordId: invoiceId, scopes: "InvoicePay"})
+            login("john.doe")
+            payThrough("ACCT_PAGE_OVER")
+            logout()
+            const {attemptId: paymentId} = portal("start#InvoicePayment", {siteId: site, token, operationId: "page-over-" + invoiceId, confirm: true}).attempt
+            login("john.doe")
+            ec.artifactExecution.disableAuthz()
+            // approved since, while the gateway could still tell
+            ec.entity.find("mantle.account.method.PaymentGatewayResponse").condition({paymentId}).updateAll({resultSuccess: "Y"})
+            c("update#mantle.account.payment.Payment", {paymentId, statusId: "PmntAuthorized"})
+            const actions = username => {
+                login(username)
+                const out = c("mantle.account.PaymentServices.get#PaymentGatewayActions", {paymentId, organizationPartyId: f.org})
+                return {list: Array.from(out.actionList).join(), sentDate: out.openOperation?.sentDate}
+            }
+            const clerk = actions(f.users.ar).list
+            const {list, sentDate} = actions(f.users.treasury)
+            c("mantle.account.PaymentServices.record#PaymentGatewayOutcome", {
+                paymentId,
+                organizationPartyId: f.org,
+                sentDate,
+                outcome,
+                reason: "Seen in the gateway's own pages"
+            })
+            const {statusId, paymentRefNum} = one("mantle.account.payment.Payment", {paymentId})
+            logout()
+            const view = laterInvoice(token, 10 * 60000)
+            login("john.doe")
+            return {clerk, list, statusId, paymentRefNum, status: view.invoice.statusText, canPay: view.capabilities.canPay}
+        }
+        return {done: settle("done"), notDone: settle("notDone")}
+    },
+    then({done, notDone}) {
+        done.clerk == ""
+        done.list == "record"
+        done.statusId == "PmntDelivered" && done.status == "Paid"
+        notDone.statusId == "PmntPromised" && notDone.paymentRefNum == null
+        notDone.status == "Open" && notDone.canPay
+    }
+})
+
 feature("a capture the gateway answers with an error is sent again by the job, later each time, and never by the page", {
     when() {
         const invoiceId = invoice("29")
