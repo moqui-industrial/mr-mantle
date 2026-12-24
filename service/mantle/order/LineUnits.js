@@ -246,6 +246,7 @@ function amountOf(invoiceItem, before, share, currencyUomId) {
 // an order line calls it, once for all the lines it bills, before it reads or locks what stands of them and of their shipment
 // sources: of two invoices one waits for the other, and never each for the other. The organization, where a finance operation
 // locks it, and an invoice that is there already are locked before the lines.
+// It answers the lines as they stand once locked: one read before may have been cut or cancelled while this waited.
 // The lock lets another transaction add an issuance or a receipt of the line meanwhile. Two that each issued stock of it and
 // then bill it would wait for each other with a for-update lock; `alone` takes that one, for a caller that reads the
 // receipts and issues nothing.
@@ -253,11 +254,13 @@ function lock(rows, {alone = false} = {}) {
     const named = new Map()
     for (const {orderId, orderItemSeqId} of Array.from(rows).filter(row => row.orderId && row.orderItemSeqId))
         named.set(orderId, (named.get(orderId) || new Set()).add(orderItemSeqId))
+    const locked = []
     for (const orderId of [...named.keys()].sort()) {
         const lines = ec.entity.find("mantle.order.OrderItem").condition("orderId", orderId)
             .condition("orderItemSeqId", "in", [...named.get(orderId)]).orderBy("orderItemSeqId").disableAuthz()
-        ;(alone ? lines.forUpdate(true) : lines.forNoKeyUpdate(true)).list()
+        locked.push(...(alone ? lines.forUpdate(true) : lines.forNoKeyUpdate(true)).list())
     }
+    return locked
 }
 
 ;({of, ofReturnItems, creditedOf, leftOf, billsSame, amountOf, smallest, lock})

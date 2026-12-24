@@ -19,6 +19,22 @@ function atOnce(calls) {
         return ""
     }, {calls}, {timeout: 30, transaction: false})
 }
+// The first [service, parameters] holds its transaction open while the second starts and waits for it; their errors.
+function during(first, second) {
+    return parallel(2, (threadNum, args) => {
+        login("john.doe")
+        try {
+            ec.transaction.runRequireNew(30, "Not done", () => {
+                ec.artifactExecution.disableAuthz()
+                if (threadNum) sleep(200)
+                call(...args.calls[threadNum])
+                if (!threadNum) sleep(500)
+                return 1
+            })
+        } catch (e) { ec.message.clearErrors(); return String(e.message) }
+        return ""
+    }, {calls: [first, second]}, {timeout: 30, transaction: false})
+}
 // an approved order with `lines` lines of two at 5.00, their stock received in `lots` lots, and a charge of 4.00
 function sold({lines = 1, lots = 1} = {}) {
     for (let i = 0; i < lots; i++) call("mantle.product.AssetServices.receive#Asset", {productId, quantity: 2 * lines / lots, facilityId,
@@ -103,21 +119,7 @@ feature("an order invoiced while an invoice's line is taken off it bills that li
         const key = sold()
         const {invoiceId} = call(invoicing + "create#EntireOrderPartInvoice", key)
         const {orderItemBillingId} = billings(key).find(row => row.orderItemSeqId == "01")
-        const errors = parallel(2, (threadNum, args) => {
-            login("john.doe")
-            const {unapply: [name, link], key} = args
-            try {
-                ec.transaction.runRequireNew(30, "Not done", () => {
-                    ec.artifactExecution.disableAuthz()
-                    if (threadNum) sleep(200)
-                    call(threadNum ? args.whole : name, threadNum ? key : link)
-                    if (!threadNum) sleep(500)
-                    return 1
-                })
-            } catch (e) { ec.message.clearErrors(); return String(e.message) }
-            return ""
-        }, {unapply: [invoicing + "unapply#InvoiceItemFromOrder", {invoiceId, orderItemBillingId}], whole: invoicing + "create#EntireOrderPartInvoice", key},
-            {timeout: 30, transaction: false})
+        const errors = during([invoicing + "unapply#InvoiceItemFromOrder", {invoiceId, orderItemBillingId}], whole(key))
         return {errors, billed: billings(key).filter(row => row.orderItemSeqId == "01").map(row => toDecimal(row.quantity).toNumber()).sort()}
     },
     then({errors, billed}) {
@@ -193,5 +195,25 @@ feature("a person bills a shipment, sold or bought, while a finance operation ha
     then({errors, totals}) {
         errors == [["", ""], ["", ""]]
         totals == [14, 10]
+    }
+})
+// (last: the pieces cut stay free in stock)
+feature("a line cut while an invoice waits for it is billed for what is left of it", {
+    when() {
+        const [invoiced, applied] = [sold(), sold()]
+        const cut = ({orderId}) => [order + "cancel#OrderItem", {orderId, orderItemSeqId: "01", cancelQuantity: 1}]
+        const {invoiceId} = call(invoicing + "create#Invoice", {fromPartyId: seller, toPartyId: customer, invoiceTypeEnumId: "InvoiceSales", currencyUomId: "USD"})
+        const {invoiceItemSeqId} = call(invoicing + "create#InvoiceItem", {invoiceId, itemTypeEnumId: "ItemProduct", productId, quantity: 2, amount: 5})
+        return {
+            errors: [during(cut(invoiced), whole(invoiced)),
+                during(cut(applied), [invoicing + "apply#InvoiceItemToOrder", {...applied, invoiceId, invoiceItemSeqId}])],
+            total: total(invoiced),
+            billed: billings(applied).map(row => toDecimal(row.quantity).toNumber())
+        }
+    },
+    then({errors, total, billed}) {
+        errors == [["", ""], ["", ""]]
+        total == 9
+        billed == [1]
     }
 })

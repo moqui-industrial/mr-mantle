@@ -1195,8 +1195,9 @@ along with this software (see the LICENSE.md file). If not, see
 
             <set field="lineUnits" from="ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js')"/>
             <set field="billedSeqIds" from="[]"/>
-            <!-- what is left to bill is counted from what stands billed: one invoice of a line at a time (LineUnits.js) -->
-            <script>lineUnits.lock(orderItemList)</script>
+            <!-- what is left to bill is counted from the line and what stands billed of it: one invoice of a line at a time, and the
+                line as it is once locked (LineUnits.js) -->
+            <set field="orderItemList" from="lineUnits.lock(orderItemList)"/>
             <iterate list="orderItemList" entry="orderItem">
                 <set field="oibBaseMap" from="{orderId:orderId, orderItemSeqId:orderItem.orderItemSeqId}"/>
                 <set field="units" from="lineUnits.of(orderItem)"/>
@@ -2973,7 +2974,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- the lines are locked before what is billed of them and of the invoice's line is counted (LineUnits.js) -->
             <set field="lineUnits" from="ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js')"/>
-            <script>lineUnits.lock(orderItemList)</script>
+            <set field="orderItemList" from="lineUnits.lock(orderItemList)"/>
 
             <set field="invoiceQtyOrig" from="toDecimal(invoiceItem.quantity != null ? invoiceItem.quantity : 1)"/>
             <set field="invoiceQtyRemaining" from="invoiceQtyOrig"/>
