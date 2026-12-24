@@ -1293,14 +1293,6 @@ function guardUpdate(p) {
             " is a support case: its due date, resolution, status, priority and queue are set in Customer Service"
     )
 }
-// Whether a case is in a restricted queue, and so seen only by its team (record visibility, Customer Service's scope).
-function restrictedTeam(requestId, requestCategoryId) {
-    if (!requestCategoryId) return null
-    const queue = currentRow(QUEUE, {requestCategoryId})
-    if (queue?.visibilityEnumId !== "SqvRestricted") return null
-    return one(PROFILE, {requestId}) ? queue.responsibleTeamPartyId || "_NA_" : null
-}
-
 const operations = {
     ensure,
     state,
@@ -1325,8 +1317,7 @@ const operations = {
     // Big-Reviews1 6.11 (B-8): whether a case may take a type, for Customer Service's suggested type
     retypeRefusal,
     ownedTypes,
-    // for the record visibility rule and Customer Service's reads
-    restrictedTeam,
+    // for Customer Service's reads
     isTeamMember,
     currentRows,
     queueOf,
