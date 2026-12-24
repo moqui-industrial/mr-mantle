@@ -716,6 +716,9 @@ feature("the general request services file, name, submit and cancel a purchase r
         const row = one(REQUEST, {requestId})
         const approved = update(state.approver, {statusId: "ReqInProgress"})
         const approvedStatus = statusOf(requestId)
+        // the approval is not taken back by clearing the status
+        const blanked = update(state.requester, {statusId: ""})
+        const blankedStatus = statusOf(requestId)
         const cancelled = update(state.requester, {statusId: "ReqCancelled"})
         // an approved request with its demand: its currency stays, its name may change, and its cancel lets the demand go
         const heldId = submittedRequest("Held supplies", [[supplierA, 2, 25]])
@@ -734,7 +737,20 @@ feature("the general request services file, name, submit and cancel a purchase r
             requirement: one("mantle.request.requirement.Requirement", {requirementId}),
             commitments: rows("mantle.other.budget.BudgetCommitment", {recordId: heldId})
         })
-        return {filed, filedStatuses, named, started, row, approved, approvedStatus, cancelled, status: statusOf(requestId), held}
+        return {
+            filed,
+            filedStatuses,
+            named,
+            started,
+            row,
+            approved,
+            approvedStatus,
+            blanked,
+            blankedStatus,
+            cancelled,
+            status: statusOf(requestId),
+            held
+        }
     },
     then(r) {
         r.filed[0] == ""
@@ -748,6 +764,8 @@ feature("the general request services file, name, submit and cancel a purchase r
         r.row.filedByPartyId == state.requester
         r.approved == ""
         r.approvedStatus == "ReqInProgress"
+        r.blanked.includes("is approved by those who approve requests of its type")
+        r.blankedStatus == "ReqInProgress"
         r.cancelled == ""
         r.status == "ReqCancelled"
         r.held.currency.includes("REQUEST_CLOSED")
