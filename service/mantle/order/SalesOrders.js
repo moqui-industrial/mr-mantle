@@ -251,78 +251,25 @@ function checkAddress(p) {
     const shipTo = shipToOf(one(PART, {orderId, orderPartSeqId: target.part.orderPartSeqId}))
     return Object.assign({orderId}, shipTo)
 }
-// Whether the order's part takes a ship-to change (OrderNotes.js editableStatusIds: placed, held or processing, not approved,
-// whose address changes by an order change).
-const partEditable = part =>
-    ec.resource.script("component://mr-mantle/service/mantle/order/OrderNotes.js").editableStatusIds.includes(part.statusId)
-// confirm#SalesOrderAddress: the carrier's correction, confirmed, goes to the order's editable parts that had the old ship-to
-// (set#OrderPartAddress and its checks) and then to each unshipped shipment of the order going there (ShipmentRecords.js
-// followOrderAddress), so the order and its shipment agree. A part that takes no change (an approved order's: an order change
-// changes its address) is refused, and nothing moves.
-function confirmAddress(p) {
-    const target = addressTarget(p)
-    const orderId = target.order.orderId
-    const from = target.part.postalContactMechId
-    const correction = correctionOf(target.part)
-    if (!correction || correction.contactMechId !== text(p.contactMechId))
-        denied(
-            "ADDRESS_UNAVAILABLE",
-            "Address " + (p.contactMechId || "") + " is not the carrier's correction of order " + orderId + "'s ship-to"
-        )
-    if (!partEditable(target.part))
-        denied(
-            "PART_NOT_EDITABLE",
-            "Order " + orderId + " is " + orderText(target.order.statusId) + "; change its ship-to by an order change"
-        )
-    const parts = call("mantle.order.OrderServices.set#OrderPartAddress", {
-        orderId,
-        postalContactMechId: correction.contactMechId,
-        replacesContactMechId: from
-    }).orderPartSeqIds
-    const shipmentIds = ec.resource
-        .script("component://mr-mantle/service/mantle/shipment/ShipmentRecords.js")
-        .followOrderAddress(orderId, from, correction.contactMechId)
-    return {orderId, contactMechId: correction.contactMechId, orderPartSeqIds: parts, shipmentIds}
-}
-
 // ===== update#SalesOrderFacility (follow-up 5) =====
-// The facility a Sales order part ships from, changed at the revision read by one who may change the order (a direct draft, or
-// placed, approved or held while nothing of it is reserved or shipped: a reservation is Warehouse's to move) or the quote (a
-// draft); only a warehouse, store or plant of the seller (SalesApprovals.js facilityRefusal).
 // Whether a sales order is Sales' own (a direct order, an accepted quote or an occurrence of a Sales recurring base), whose facility
 // Sales sets; a store's or another app's order keeps the facility its owner gave it (follow-up 5 review).
 function salesOwned(order) {
     if ([salesAccess.orderPurposes.direct, salesAccess.quotePurpose].includes(order.orderPurposeEnumId)) return true
     return !!order.parentOrderId && one(ORDER, {orderId: order.parentOrderId})?.orderPurposeEnumId === "OrpRecurringTemplate"
 }
+// The facility a part ships from, changed at the revision read: of an order as its other edits are (SalesOrderEdits.js changeFacility),
+// of a quote while it is a draft; only a warehouse, store or plant of the seller (SalesApprovals.js facilityRefusal).
 function updateFacility(p) {
     const userScope = salesAccess.scope()
     const orderId = text(p.orderId)
-    let target
-    if (salesAccess.orderOf(userScope, orderId)) {
-        target = salesAccess.requireOrder(userScope, orderId, true)
-        if (!salesOwned(target.order))
-            denied("ORDER_NOT_SALES", "Order " + orderId + " is a store's or another app's; it ships from where its owner set")
-        if (!isDirectDraft(target) && !openStatuses.includes(target.order.statusId))
-            denied("ORDER_NOT_OPEN", "Order " + orderId + " is " + orderText(target.order.statusId))
-        if (rows("mantle.product.issuance.AssetReservation", {orderId}).length || rows(SOURCE, {orderId}).length)
-            denied(
-                "FACILITY_LOCKED",
-                "Order " +
-                    orderId +
-                    " is reserved or shipped from " +
-                    approvals().facilityName(target.part.facilityId) +
-                    "; Warehouse moves its reservations"
-            )
-    } else {
-        target = salesAccess.requireQuote(userScope, orderId, true)
-        if (!["OrderOpen", "OrderBeingChanged"].includes(target.order.statusId))
-            denied(
-                "QUOTE_NOT_DRAFT",
-                "Quote " + orderId + " is " + statusLabels().statusLabel(target.order.statusId, "salesQuote") + ", not a draft"
-            )
-    }
-    target = partNamed(target, p.orderPartSeqId)
+    if (salesAccess.orderOf(userScope, orderId)) return edits().execute("changeFacility", p)
+    const target = partNamed(salesAccess.requireQuote(userScope, orderId, true), p.orderPartSeqId)
+    if (!["OrderOpen", "OrderBeingChanged"].includes(target.order.statusId))
+        denied(
+            "QUOTE_NOT_DRAFT",
+            "Quote " + orderId + " is " + statusLabels().statusLabel(target.order.statusId, "salesQuote") + ", not a draft"
+        )
     requireRevision(target.order, p.orderRevision)
     const facilityId = text(p.facilityId)
     if (!facilityId) denied("FACILITY_REQUIRED", "Choose the facility to ship from")
@@ -974,15 +921,10 @@ function getOrder(p) {
             // Big-Reviews1 E:C1-9: the ship-to checked by the order's carrier gateway (check#SalesOrderAddress), and its
             // correction confirmed (confirm#SalesOrderAddress)
             checkAddress: addressCheckable(so),
-            confirmAddress: addressEditable(so) && partEditable(part) && !!correctionOf(part),
+            confirmAddress: addressEditable(so) && !!correctionOf(part) && !edits().refusals.part(facts, part),
             clone: editable,
-            // follow-up 5: while nothing is reserved or shipped (update#SalesOrderFacility)
-            changeFacility:
-                editable &&
-                salesOwned(order) &&
-                (isDirectDraft(so) || openStatuses.includes(order.statusId)) &&
-                !shipmentIds.length &&
-                !rows("mantle.product.issuance.AssetReservation", {orderId}).length
+            // follow-up 5: until it is approved, while nothing is reserved or shipped (update#SalesOrderFacility)
+            changeFacility: editable && salesOwned(order) && !edits().refusals.facility(facts, part)
         }
     }
 }
@@ -1150,7 +1092,6 @@ const operations = {
     placeOrder,
     updateFacility,
     checkAddress,
-    confirmAddress,
     approveOrder,
     holdOrder,
     releaseHold,
@@ -1182,7 +1123,7 @@ const operations = {
     kindText,
     addressCheckable,
     addressEditable,
-    partEditable,
+    addressTarget,
     salesOwned,
     warningsOf,
     confirmable,

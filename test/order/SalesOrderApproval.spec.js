@@ -382,6 +382,58 @@ feature(
                 orderId: changed,
                 orderRevision: revision(changed)
             })
+            // nor one who changed where it ships from or to
+            const {warehouse, correction} = system(() => {
+                const address = (address1, replacesContactMechId = null) => {
+                    const {contactMechId} = make("mantle.party.contact.ContactMech", {
+                        contactMechTypeEnumId: "CmtPostalAddress",
+                        replacesContactMechId
+                    })
+                    make("mantle.party.contact.PostalAddress", {contactMechId, address1, city: "Reno", countryGeoId: "USA"})
+                    make("mantle.party.contact.PartyContactMech", {
+                        partyId: f.accounts.a,
+                        contactMechId,
+                        contactMechPurposeId: "PostalShippingDest",
+                        fromDate: 0
+                    })
+                    return contactMechId
+                }
+                const old = address("1 Dock St")
+                return {
+                    warehouse: make("mantle.facility.Facility", {
+                        facilityId: f.prefix + "_WH",
+                        facilityTypeEnumId: "FcTpWarehouse",
+                        ownerPartyId: f.orgA
+                    }).facilityId,
+                    correction: {old, contactMechId: address("1 Dock Street", old)}
+                }
+            })
+            const changes = [
+                ["update#SalesOrderFacility", () => ({facilityId: warehouse})],
+                [
+                    "confirm#SalesOrderAddress",
+                    orderId => {
+                        call("update#mantle.order.OrderPart", {
+                            orderId,
+                            orderPartSeqId: "01",
+                            postalContactMechId: correction.old
+                        })
+                        return {contactMechId: correction.contactMechId}
+                    }
+                ]
+            ].map(([service, given]) => {
+                const orderId = placedOrder(f.orgA, f.accounts.a, 3)
+                const parameters = system(() => given(orderId))
+                const done = as(
+                    ownerApprover,
+                    orders + service,
+                    Object.assign({orderId, orderRevision: revision(orderId)}, parameters)
+                )
+                const contributor = {recordId: orderId, userId: ownerApprover}
+                const kept = !!system(() => ec.entity.find("mantle.approval.ApprovalContributor").condition(contributor).one())
+                const approved = as(ownerApprover, orders + "approve#SalesOrder", {orderId, orderRevision: revision(orderId)})
+                return [done.refused, kept, approved.refused.includes("SELF_APPROVAL"), status(orderId)].join(" ")
+            })
             // Sales P12 (the user's call of Nov 14): the approver keeps read-only sight of the order they decided once approved, not
             // of the organization's other approved orders (the first feature's, approved with no decision of theirs)
             const decided = as(users.salesApprover, orders + "get#SalesOrder", {orderId: store})
@@ -414,6 +466,7 @@ feature(
                 byOwner: changers.includes(ownerApprover),
                 changer,
                 notChanger,
+                changes,
                 decided,
                 undecided,
                 listed,
@@ -439,6 +492,7 @@ feature(
             byOwner,
             changer,
             notChanger,
+            changes,
             decided,
             undecided,
             listed,
@@ -463,6 +517,7 @@ feature(
             self.includes("SELF_APPROVAL") && selfStatus == "OrderPlaced"
             edited.refused == "" && byOwner && changer.includes("SELF_APPROVAL")
             notChanger.refused == "" && notChanger.outcome == "approved"
+            changes.every(row => row == " true true OrderPlaced")
             decided.orderFound && decided.order.approverOnly == true && decided.can.cancelRemainder == false
             gatedStatus == "OrderApproved" && undecided.orderFound == false
             listed.includes(store) && !listed.includes(f.gated)

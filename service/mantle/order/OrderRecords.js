@@ -372,7 +372,6 @@ function partRow(facts, part, names, audience, children, order) {
         : because(
               L("The order is not approved yet") + "; " + salesOrders.orderText(facts.order.statusId, {orderId: facts.orderId})
           )
-    const reserved = items.some(item => facts.lines.get(String(item.orderItemSeqId)).reserved > 0)
     const date = name => ({[name]: part[name] || null, [name.replace(/Date$/, "Text")]: dayText(part[name])})
     return Object.assign(
         {
@@ -416,15 +415,12 @@ function partRow(facts, part, names, audience, children, order) {
                 addPayment: can(editor, partRefused || refusals.addPayment(facts)),
                 checkAddress: can(!!target && salesOrders.addressCheckable(target)),
                 confirmAddress: can(
-                    !!target && salesOrders.addressEditable(target) && !!shipTo?.correction && salesOrders.partEditable(part)
+                    !!target && salesOrders.addressEditable(target) && !!shipTo?.correction,
+                    refusals.part(facts, part)
                 ),
                 changeFacility: can(
                     salesRead && so.canEdit && salesOrders.salesOwned(facts.order),
-                    !order.draft && !salesOrders.openStatuses.includes(facts.order.statusId)
-                        ? because(L("The order is not open"))
-                        : reserved || facts.sources.length
-                          ? because(L("Stock is reserved or shipped; Warehouse moves it"))
-                          : null
+                    refusals.facility(facts, part)
                 ),
                 createShipment: can(
                     access.has("SHIPMENT_LOAD_EDIT"),

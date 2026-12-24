@@ -481,8 +481,10 @@ along with this software (see the LICENSE.md file). If not, see
         <description>The facility a Sales order part ships from (impl-sales follow-up 5; a part is given its seller's default,
             SalesPolicy.defaultFacilityId, when it is made), at the revision read: for a sales order, SALES_ORDER_EDIT on one the caller
             may change and Sales' own (a direct order, an accepted quote or a Sales recurring occurrence; a store's or another app's
-            order keeps its owner's facility: ORDER_NOT_SALES), a direct draft or one placed, approved or held (ORDER_NOT_OPEN) with nothing reserved or shipped
-            (FACILITY_LOCKED: a reservation is Warehouse's to move); for a quote, SALES_QUOTE_EDIT on a draft the caller may change
+            order keeps its owner's facility: ORDER_NOT_SALES), a direct draft or one placed, processing or held (ORDER_NOT_EDITABLE) and
+            not approved, before a hold neither (ORDER_APPROVED, PART_NOT_EDITABLE: a proposed change does not cover the facility,
+            Warehouse moves it), with nothing reserved or shipped (FACILITY_LOCKED: Warehouse moves its stock); whoever changes it does
+            not approve the order; for a quote, SALES_QUOTE_EDIT on a draft the caller may change
             (QUOTE_NOT_DRAFT). Refuses another organization's order as missing (RECORD_UNAVAILABLE), a stale revision
             (REVISION_CHANGED), no facility (FACILITY_REQUIRED) and one that is not a warehouse, store or plant of the seller
             (FACILITY_INVALID).</description>
@@ -542,11 +544,12 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="confirm" noun="SalesOrderAddress" allow-remote="false">
         <description>A person's confirmation of the carrier's correction of a sales order's ship-to (Big-Reviews1 E:C1-9):
             contactMechId must be the correction check#SalesOrderAddress answered (the newest address of the part's customer
-            replacing its ship-to; else ADDRESS_UNAVAILABLE). It goes to the order's parts that had the old ship-to through
-            set#OrderPartAddress and its checks, and then to each unshipped shipment of the order going there, so the order and
-            its shipment agree; a shipped shipment keeps the address it went to. A part that takes no address change (an approved
-            order's, whose address an order change changes) is PART_NOT_EDITABLE and nothing moves. Needs SALES_ORDER_EDIT on an
-            order the caller may change (RECORD_UNAVAILABLE, PERMISSION_DENIED), open or a direct draft (ORDER_NOT_OPEN).</description>
+            replacing its ship-to; else ADDRESS_UNAVAILABLE). It goes to the order's parts that had the old ship-to and take an
+            edit, and then to each unshipped shipment of those parts going there, so the order and its shipment agree; a shipped
+            shipment keeps the address it went to. An order or a part approved or sent, before a hold too, changes its address by a
+            proposed change (ORDER_APPROVED, PART_NOT_EDITABLE) and nothing moves. Whoever confirms is one of those who changed the
+            order, and does not approve it. Needs SALES_ORDER_EDIT on an order the caller may change (RECORD_UNAVAILABLE,
+            PERMISSION_DENIED), open or a direct draft (ORDER_NOT_OPEN).</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>
             <parameter name="orderPartSeqId"><description>The part, else the order's first</description></parameter>
@@ -559,7 +562,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="shipmentIds" type="List"/>
         </out-parameters>
         <actions>
-            <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesOrders.js').execute('confirmAddress', context)"/>
+            <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesOrderEdits.js').execute('confirmAddress', context)"/>
             <set field="orderId" from="out.orderId"/>
             <set field="contactMechId" from="out.contactMechId"/>
             <set field="orderPartSeqIds" from="out.orderPartSeqIds"/>
