@@ -806,7 +806,11 @@ function lineFinding(rule, item, context) {
             if (cost == null) return {lineText: lineLabel(item) + ": " + L("the product's cost is not known")}
             const margin = rule.floorMarginPercent == null ? toDecimal(0) : toDecimal(rule.floorMarginPercent)
             const floor = cost.multiply(toDecimal(100).add(margin)).divide(toDecimal(100))
-            return (after?.unit || unit).compare(floor) < 0 ? {lineText: lineLabel(item) + ": " + L("under its price floor")} : null
+            // the cost is of one of the stock unit, the price of one of the line's
+            const units = ec.resource.script("component://mr-mantle/service/mantle/order/LineUnits.js").of(after?.line || item)
+            return units.unitPrice(after?.unit || unit).compare(floor) < 0
+                ? {lineText: lineLabel(item) + ": " + L("under its price floor")}
+                : null
         }
         case overrideRule:
             return wasEntered(item)

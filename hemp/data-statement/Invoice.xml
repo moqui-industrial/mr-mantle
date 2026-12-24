@@ -57,6 +57,7 @@ along with this software (see the LICENSE.md file). If not, see
         <link type="designs" ref="story/PostToLedger#at94c"/>
         <link type="implements" artifact="entity:mantle.order.OrderItemBilling"/>
         <link type="implements" artifact="field:mantle.order.OrderItemBilling.quantity"/>
+        <link type="implements" artifact="field:mantle.order.OrderItemBilling.partAmount"/>
     </statement>
     <statement id="d6f6s">
         <text>A credit memo is an invoice of its own that names the one it corrects.</text>

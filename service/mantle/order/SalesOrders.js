@@ -25,6 +25,7 @@ const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/Enti
 const salesAccess = ec.resource.script("component://mr-mantle/service/mantle/sales/SalesAccess.js")
 const {find, one, rows, denied, call, ms} = lib
 const orderFacts = ec.resource.script("component://mr-mantle/service/mantle/order/OrderFacts.js")
+const lineUnits = ec.resource.script("component://mr-mantle/service/mantle/order/LineUnits.js")
 const {addressText, correctionOf, shipToOf} = orderFacts
 const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/order/SalesApprovals.js")
 const quotes = () => ec.resource.script("component://mr-mantle/service/mantle/order/SalesQuotes.js")
@@ -750,7 +751,8 @@ function progressOf(orderIds) {
             const unit = item.quantityUomId || "OTH_ea"
             const entry = (units[unit] = units[unit] || {ordered: toDecimal(0), shipped: toDecimal(0)})
             entry.ordered = entry.ordered.add(item.quantity ?? 0)
-            entry.shipped = entry.shipped.add(toDecimal(shipped[orderId + "/" + item.orderItemSeqId] ?? 0))
+            // shipped in the product's stock unit
+            entry.shipped = entry.shipped.add(lineUnits.of(item).line(shipped[orderId + "/" + item.orderItemSeqId]))
         }
         const order = orders[orderId]
         found[orderId] = {
@@ -837,7 +839,9 @@ function getOrder(p) {
                 cancelledText: item.quantityCancelled ? quantityText(item.quantityCancelled) : "",
                 unitText: moneyText(item.unitAmount ?? 0, order.currencyUomId),
                 totalText: moneyText(toDecimal(item.unitAmount ?? 0).multiply(quantity), order.currencyUomId),
-                shippedText: shippedBy[item.orderItemSeqId] ? quantityText(shippedBy[item.orderItemSeqId]) : "",
+                shippedText: shippedBy[item.orderItemSeqId]
+                    ? quantityText(facts.lines.get(String(item.orderItemSeqId)).inLineUnit(shippedBy[item.orderItemSeqId]))
+                    : "",
                 billedText: billedBy[item.orderItemSeqId] ? quantityText(billedBy[item.orderItemSeqId]) : "",
                 priceSourceText: item.priceSource === "manual" ? L("Entered") : item.priceSource === "free" ? L("Free") : ""
             }

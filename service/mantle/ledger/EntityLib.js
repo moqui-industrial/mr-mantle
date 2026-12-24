@@ -281,6 +281,32 @@ function maskedCard(value) {
     const text = String(value ?? "")
     return isShort(text) ? "*".repeat(text.length) : "*".repeat(text.length - 4) + text.slice(-4)
 }
+// Whether the user reads the owner's card, bank account and financial account numbers whole: the owner's own user, or a
+// holder of PAYMENT_NUMBER_VIEW. With no user, as in a job, nobody does.
+function readsNumbers(ownerPartyId) {
+    const partyId = ec.user.userAccount?.partyId
+    return (!!partyId && partyId === ownerPartyId) || ec.user.hasPermission("PAYMENT_NUMBER_VIEW")
+}
+// What a page or a print shows as a financial account's number: its code, whole to a holder of PAYMENT_NUMBER_VIEW and to the
+// own user of the owner it was made for, masked to anyone else, an owner it was given to later (ownerChangedDate) among them;
+// null when the account has none. The account is its whole record, or its id where only an answer without the code is at hand
+// (withoutAccountCode).
+const accountOf = account =>
+    typeof account === "string" ? one("mantle.account.financial.FinancialAccount", {finAccountId: account}) : account
+function accountCodeText(account) {
+    const row = accountOf(account)
+    if (!row?.finAccountCode) return null
+    return readsNumbers(row.ownerChangedDate ? null : row.ownerPartyId) ? row.finAccountCode : masked(row.finAccountCode)
+}
+// The same for what leaves with others, as a check's stub does: masked, whoever prints it.
+const accountCodeMasked = account => (accountOf(account)?.finAccountCode ? masked(accountOf(account).finAccountCode) : null)
+// A financial account's record as a service answers it: without its code and PIN.
+const withoutAccountCode = account =>
+    account
+        ? Object.fromEntries(
+              Object.entries(account.getMap()).filter(([name]) => name !== "finAccountCode" && name !== "finAccountPin")
+          )
+        : null
 // A row for a screen: a plain map with <field>Text for each date and stamp, since JSON drops their types. Not for
 // fingerprints, which use map.
 function display(row) {
@@ -602,6 +628,10 @@ function previous(op) {
     internalOrganizationOf,
     masked,
     maskedCard,
+    readsNumbers,
+    accountCodeText,
+    accountCodeMasked,
+    withoutAccountCode,
     display,
     personName,
     partyNames,
