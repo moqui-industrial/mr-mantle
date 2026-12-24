@@ -30,6 +30,33 @@ feature("the time after an item, with its unit, is spent on it", {
         said("A-1 @1.5h. A-2 @1,5h A-3 @1:30") == "A-1 1.5; A-2 1.5; A-3 1.5"
         said("A-1 @2 A-2 @home A-3 2h, mail ann@2h.example A-4 @2hours") == "A-1; A-2; A-3; A-4"
         ["2h", "1h30", "90m", "1:30", "0.5h"].map(hoursOf) == [2, 1.5, 1.5, 1.5, 0.5]
-        ["2", "", "h", "1h30x", "1:75", null].map(hoursOf) == [null, null, null, null, null, null]
+        ["2", "", "h", "1h30x", "1:75", "1h75", null].map(hoursOf) == [null, null, null, null, null, null, null]
+        // none at all is not said; what is no time is told apart
+        read("A-1 @0h A-2 @1:75, A-2 @2h", ["A"], words).map(({ hours, badTimes }) => [hours, badTimes]) == [[null, []], [2, ["1:75"]]]
+    },
+})
+
+feature("a word that is denied asks for nothing", {
+    expect() {
+        said("Don't fix: fixes A-1") == "A-1 WeComplete"
+        const denied = ["doesn't fixes", "this is not fixes", "Never fixes", "won’t yet be fixes", "not yet fixes", "No fixes", "sin fixes"]
+        denied.map((text) => said(text + " A-1, A-2")).every((text) => text === "A-1; A-2")
+        said("It tests nothing. Not tests A-1") == "A-1"
+        ["未修复A-1", "没有修复 A-1", "无法修复A-1"].map(said) == ["A-1", "A-1", "A-1"]
+        // in another part of the sentence, or far before
+        said("It was not me, fixes A-1") == "A-1 WeComplete"
+        said("I do not know why this at last fixes A-1") == "A-1 WeComplete"
+    },
+})
+
+feature("a text made to be slow to read is read in one pass", {
+    expect() {
+        const long = 300000
+        const texts = ["A-1" + "-".repeat(long) + "b", "a" + "-_".repeat(long) + "a", " ".repeat(long) + "A-1" + " ".repeat(long) + "@", "fixes" + " ".repeat(long) + "A-1",
+            "A-".repeat(long), "\n".repeat(long) + "x", "not ".repeat(long) + "fixes A-1", "A-1 @" + "1".repeat(long)]
+        const started = Date.now()
+        texts.forEach(said)
+        Date.now() - started < 5000
+        said("A-" + "1".repeat(100)) == ""
     },
 })

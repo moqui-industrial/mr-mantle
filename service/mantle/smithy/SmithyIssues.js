@@ -1410,10 +1410,12 @@ kit => {
                 .list()
         ).some(row => !CLIENT_ROLES.includes(row.roleTypeId))
     }
+    const commitText = ec.resource.script("component://mr-mantle/service/mantle/work/CommitText.js")
     /* find#IssueReferences (§8.4): the issues a commit message pushed to a repository names. #n is the issue n of that
        repository; <repositoryPath>#n the issue n of another repository of the site, as a link only and only one that is
        public and that the pusher may view. A reference right after Fix, Close or Resolve (any form and case, an optional
-       colon) marks its issue to complete, and only an issue of the pushed repository. At most 50 are read. */
+       colon) marks its issue to complete, and only an issue of the pushed repository; not after a word that denies it (don't
+       fix #3). At most 50 are read. */
     function issueReferences(p) {
         const repo = p.repositoryId ? one(M + "SmithyRepository", {repositoryId: p.repositoryId}) : null
         if (!repo) return {known: false, referenceList: []}
@@ -1437,7 +1439,10 @@ kit => {
             let complete = false
             if (!path || path === repo.repositoryPath) {
                 issue = one(M + "SmithyIssue", {repositoryId: repo.repositoryId, issueNumber: number})
-                complete = !!issue && closes.test(message.slice(0, match.index + match[1].length))
+                const end = match.index + match[1].length
+                const lead = message.slice(Math.max(0, end - commitText.LEAD_CHARS), end)
+                const word = issue && closes.exec(lead)
+                complete = !!word && !commitText.isDenied(lead.slice(0, word.index))
             } else {
                 const other = one(M + "SmithyRepository", {siteId: repo.siteId, repositoryPath: path})
                 const candidate =

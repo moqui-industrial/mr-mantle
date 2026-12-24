@@ -36,6 +36,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="partyId" default="(!timeEntryId &amp;&amp; !partyId)?ec.user.userAccount.partyId:null"/>
             <parameter name="rateTypeEnumId"><description>Default RatpStandard for a new entry; an edit that names none keeps the
                 entry's</description></parameter>
+            <parameter name="comments" allow-html="any"><description>Text, a commit's subject too (a '&lt;' among it), and never markup: what
+                shows it escapes it</description></parameter>
             <!-- If specified, add these to the calculated/provided rate -->
             <parameter name="vendorHourRateIncrement" type="BigDecimal"/>
             <parameter name="vendorPieceRateIncrement" type="BigDecimal"/>
@@ -675,7 +677,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="breakHours" type="BigDecimal"/>
             <parameter name="workEffortId"/>
             <parameter name="workTypeEnumId"/>
-            <parameter name="comments"/>
+            <parameter name="comments" allow-html="any"/>
             <parameter name="pieceCount" type="BigDecimal"/>
         </in-parameters>
         <out-parameters><parameter name="timesheetId"/></out-parameters>

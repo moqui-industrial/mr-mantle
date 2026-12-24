@@ -195,8 +195,8 @@ feature("a word completes a task only for who pushed it and may change it, in a 
         switchedOff == ["WeInProgress", "N"]
         // a task that is not there is told as one they may not change
         told[0] == [["GITQ-NOPE", theirs], [merged]].map((ids) => ids.map((id) => `${id}: Work item ${id} is not available, or you may not change it`))
-        told[1] == [["GITQ-NOPE: Work item GITQ-NOPE is not available, or you may not change it"],
-            [`${merged}: It is not known who merged the merge request, so ${merged} is left as it is`]]
+        // of a merge whose merger is not known, Ben, who found it, is told nothing: it is no change of his
+        told[1] == [["GITQ-NOPE: Work item GITQ-NOPE is not available, or you may not change it"]]
         others == []
     },
 })
@@ -248,7 +248,8 @@ feature("a pushed commit logs the time it has for an item once, for its author a
         const push = (text, more) => {
             made++
             event(cara, "link#CommitReferences", { repositoryId, userId: cara.userId, source: "push", refName: "refs/heads/timed", commit: { ...commit, commitId: String(made).padStart(40, "a"),
-                authorEmail: "git.cara@TEST.com", authorDate: new Date(at + made * 1000), committerDate: new Date(at + made * 1000), message: text, summary: text.split("\n")[0], ...more } })
+                authorEmail: "git.cara@TEST.com", authorDate: new Date(at + made * 1000), committerEmail: "git.cara@test.com",
+                committerDate: new Date(at + made * 1000), message: text, summary: text.split("\n")[0], treeId: String(made), ...more } })
             event(cara, "notify#CommitCommands", { repositoryId, userId: cara.userId })
         }
         const entries = () => Array.from(ec.entity.find("mantle.work.time.TimeEntry").condition("workEffortId", item).orderBy("fromDate,hours").list(),
@@ -258,7 +259,7 @@ feature("a pushed commit logs the time it has for an item once, for its author a
         const off = entries()
         conventions({ keywordComplete: "Y", commitTime: "Y", commitWorkType: "WktpProgramming" })
         push(text)
-        const same = { authorDate: new Date(at + made * 1000) }
+        const same = { authorDate: new Date(at + made * 1000), treeId: String(made) }
         const logged = entries()
         // amended; a merge; a squash made by git; a revert; more than a day; another's commit
         push(text + " again", same)
@@ -267,24 +268,38 @@ feature("a pushed commit logs the time it has for an item once, for its author a
         push(`Revert "${text}"\n\nThis reverts commit ${"a".repeat(40)}.`)
         push(`${item} @25h`)
         push(text, { authorEmail: "git.ann@test.com" })
+        // one that names her as its author alone; no time, said as such, and none at all
+        push(text, { committerEmail: "git.ann@test.com" })
+        push(`${item} @1:75`)
+        push(`${item} @0h`)
         const after = entries()
+        const loggedNotices = Array.from(ec.entity.find("moqui.security.user.NotificationMessageByUser").condition({ topic: "CommitTimeLogged", userId: cara.userId }).useCache(false).list(),
+            (row) => JSON.parse(row.messageJson)).map(({ hours, summary, weekDate }) => [hours, summary, weekDate])
+        // a subject is text; another commit of the same second, which neither says nor holds the same, is another commit
+        push(`${item} @1h Vec<String> & a < b`)
+        push(`${item} @2h other work`, { authorDate: new Date(at + made * 1000) })
+        const more = entries().map(([, hours, , comments]) => [hours, comments]).filter(([hours]) => hours !== 1.5)
         // a submitted week takes no time
         const { timesheetId } = ec.entity.find("mantle.work.time.TimeEntry").condition("workEffortId", item).one()
         call("update#mantle.work.time.Timesheet", { timesheetId, statusId: "TmshCompleted" })
         push(`${item} @2h`)
         const locked = entries()
         conventions({})
-        return { item, off, logged, after, locked, told: toldOf(cara.userId).flat() }
+        return { item, off, logged, after, more, loggedNotices, day: ec.l10n.format(ec.user.nowTimestamp, "yyyy-MM-dd"), locked: locked.length, told: toldOf(cara.userId).flat() }
     },
-    then({ item, off, logged, after, locked, told }) {
+    then({ item, off, logged, after, more, loggedNotices, day, locked, told }) {
         off == []
         logged == [[true, 1.5, "WktpProgramming", `${item} @1h30 the form`]]
         after == logged
-        locked == logged
-        told.length == 3
+        loggedNotices == [["1.5", `${item} 1.5 h`, day]]
+        more == [[1, `${item} @1h Vec<String> & a < b`], [2, `${item} @2h other work`]]
+        locked == 3
+        told.length == 5
         told[0] == `${item}: 25 h on ${item} not logged: Hours are more than 0 and at most 24`
         told[1] == `${item}: 1.5 h on ${item} not logged: its author, git.ann@test.com, did not push it`
-        told[2] == `${item}: 2 h on ${item} not logged: This week is submitted: return or reopen it to change its time`
+        told[2] == `${item}: 1.5 h on ${item} not logged: git.ann@test.com, who committed it, did not push it`
+        told[3] == `${item}: @1:75 on ${item} not logged: it is no time (as @2h, @1h30, @90m or @1:30)`
+        told[4] == `${item}: 2 h on ${item} not logged: This week is submitted: return or reopen it to change its time`
     },
 })
 
@@ -338,6 +353,101 @@ feature("a word in an agent's push or merge moves nothing, and the user it works
         told[1].map((line) => line.split(":")[0]).sort() == [blocked, merged].sort()
         told[2].length == 1
         told[2][0].includes(`${blocked} cannot be completed yet`)
+    },
+})
+
+feature("a merge is of who pushed it, whoever's event finds it, and one who may not sign in then changes nothing, and is told", {
+    when() {
+        const password = "Lantern-quartz-41!"
+        const account = (name, ...projects) => {
+            const made = { username: `git.${name}`, password, ...call("mantle.party.PartyServices.create#Account", { firstName: name, lastName: "Merger", emailAddress: `git.${name}@test.com`,
+                username: `git.${name}`, newPassword: password, newPasswordVerify: password, loginAfterCreate: false }) }
+            for (const workEffortId of projects)
+                call("create#mantle.work.effort.WorkEffortParty", { workEffortId, partyId: made.partyId, roleTypeId: "Programmer", fromDate: ec.user.nowTimestamp })
+            return made
+        }
+        // Dan works on the one project, Eva on the other too
+        const [dan, eva] = [account("dan", PROJECT), account("eva", PROJECT, "GITQ")]
+        const by = ({ username }, body) => { login(username, password); ec.artifactExecution.disableAuthz(); try { return body() } finally { login("john.doe"); ec.artifactExecution.disableAuthz() } }
+        const task = (root) => call("mantle.work.TaskServices.create#Task", { rootWorkEffortId: root, workEffortName: "Merged", statusId: "WeInProgress" }).workEffortId
+        // a merge request of Dan's for an item of the other project, on a branch of its own
+        const open = (name, item) => {
+            commitFiles("Work", { [`merge/${name}.txt`]: name + "\n" }, { newBranch: name })
+            return by(dan, () => call("org.moqui.git.GitReviewServices.create#MergeRequest", { repositoryId, sourceRef: name, targetRef: "main", title: `Closes ${item}` })).mergeRequestId
+        }
+        const push = (who, name) => by(who, () => call("org.moqui.git.GitServices.merge#GitRefs", { repositoryId, source: name, target: "main" }))
+        const typo = (who, name) => by(who, () => call("org.moqui.git.GitServices.commit#GitFiles", { repositoryId, message: "Typo", fileMap: { [`merge/${name}.md`]: "typo\n" } }))
+        // the changes are made together, so the events of the first run when the last is there
+        const together = (body) => { ec.transaction.runRequireNew(60, "Not pushed", body); settle() }
+        const mergerOf = (mergeRequestId) => {
+            const { statusId, mergedByUserId, mergeUpdateId } = ec.entity.find("moqui.resource.GitMergeRequest").condition("mergeRequestId", mergeRequestId).useCache(false).one()
+            return [statusId, { [dan.userId]: "Dan", [eva.userId]: "Eva" }[mergedByUserId] || null, !!mergeUpdateId]
+        }
+        const run = (name, body) => {
+            const item = task("GITQ")
+            const mergeRequestId = open(name, item)
+            together(() => body(name))
+            return [workEffort(item).statusId, ...mergerOf(mergeRequestId)]
+        }
+        const disabled = (who, value) => call("update#moqui.security.UserAccount", { userId: who.userId, disabled: value })
+        const raced = run("raced", (name) => { typo(eva, name); push(dan, name) })
+        const honest = run("honest", (name) => { typo(dan, name); push(eva, name) })
+        const before = toldOf(dan.userId).length
+        const absent = run("absent", (name) => { push(dan, name); disabled(dan, "Y") })
+        disabled(dan, "N")
+        // a word of a person who may not sign in is none's either
+        const item = task("GITQ")
+        together(() => { by(eva, () => call("org.moqui.git.GitServices.commit#GitFiles", { repositoryId, message: `Fixes ${item}`, fileMap: { "merge/word.txt": "word\n" } })); disabled(eva, "Y") })
+        disabled(eva, "N")
+        // run by a person's own code, the services of the events do nothing
+        const refused = by(eva, () => {
+            ec.artifactExecution.enableAuthz()
+            return ["complete#MergeRequestItems", "move#MergeRequestItemsToReview"].map((name) => {
+                ec.service.sync().name("mantle.work.GitServices." + name).parameters({ mergeRequestId: "GITP_MR", pass: "guessed" }).call()
+                const text = ec.message.getErrorsString().trim()
+                ec.message.clearErrors()
+                return text
+            })
+        })
+        return { raced, honest, absent, word: workEffort(item).statusId, refused, toldDan: toldOf(dan.userId).slice(before).flat(), toldEva: toldOf(eva.userId).flat() }
+    },
+    then({ raced, honest, absent, word, refused, toldDan, toldEva }) {
+        failures() == []
+        raced == ["WeInProgress", "GmrMerged", "Dan", true]
+        honest == ["WeComplete", "GmrMerged", "Eva", true]
+        absent == ["WeInProgress", "GmrMerged", "Dan", true]
+        toldDan.length == 1
+        toldDan[0].includes("Who merged the merge request may not sign in now")
+        word == "WeInProgress"
+        toldEva.length == 1
+        toldEva[0].includes("may not sign in now")
+        refused.every((text) => text.includes("Only Git events can dispatch this operation")) == true
+    },
+})
+
+feature("the same commit in two repositories logs its time once, and a run again after its rule was taken back finds that it did", {
+    when() {
+        const { userId, emailAddress } = ec.entity.find("moqui.security.UserAccount").condition("username", "john.doe").one()
+        const other = call("mantle.work.GitServices.create#ProjectRepository", { workEffortId: "GITQ", repositoryKind: "db", repositoryId: "gitq2" }).repositoryId
+        const conventions = (setting) => call("mantle.work.ProjectPolicyServices.store#ProjectSetting", { organizationPartyId: "ORG_ZIZI_SERVICES", settingTypeId: "ProjConventions", setting })
+        const item = call("mantle.work.TaskServices.create#Task", { rootWorkEffortId: "GITQ", workEffortName: "Once", statusId: "WeInProgress" }).workEffortId
+        const now = new Date(ec.user.timestampMillis(ec.user.nowTimestamp) + 1000)
+        const commit = { commitId: "d".repeat(40), treeId: "t", parentIds: [], authorName: "J", authorEmail: emailAddress, committerEmail: emailAddress, authorDate: now, committerDate: now,
+            message: `${item} @1h once`, summary: `${item} @1h once` }
+        const push = (repository) => event(john(), "link#CommitReferences", { repositoryId: repository, userId, source: "push", refName: "refs/heads/main", commit })
+        const entries = () => countOf("mantle.work.time.TimeEntry", { workEffortId: item })
+        conventions({ keywordComplete: "Y", commitTime: "Y" })
+        // the rule's transaction is taken back after the time was logged, as by a crash
+        try { ec.transaction.runRequireNew(60, "Taken back", () => { push(repositoryId); throw new Error("crash") }) } catch (err) { ec.message.clearErrors() }
+        const first = entries()
+        const marked = ec.entity.find("mantle.work.effort.WorkEffortGitCommit").condition({ workEffortId: item, repositoryId, commitId: commit.commitId }).one()?.timeEntryId != null
+        push(repositoryId)
+        push(other)
+        conventions({})
+        return { first, marked, after: entries() }
+    },
+    then({ first, marked, after }) {
+        [first, marked, after] == [1, true, 1]
     },
 })
 
