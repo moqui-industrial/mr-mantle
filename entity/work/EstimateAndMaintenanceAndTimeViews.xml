@@ -101,6 +101,15 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="CRA" name="clientRateCurrencyUomId" field="rateCurrencyUomId"/>
         <alias entity-alias="VRA" name="vendorRateAmount" field="rateAmount"/>
         <alias entity-alias="VRA" name="vendorRateCurrencyUomId" field="rateCurrencyUomId"/>
+        <!-- whose the rates are, which an entity filter reads -->
+        <alias entity-alias="CRA" name="clientRateOrganizationPartyId" field="organizationPartyId" default-select="false"/>
+        <alias entity-alias="CRA" name="clientRateWorkEffortId" field="workEffortId" default-select="false"/>
+        <alias entity-alias="CRA" name="clientRatePartyId" field="partyId" default-select="false" is-pk="false"/>
+        <alias entity-alias="CRA" name="clientRatePurposeEnumId" field="ratePurposeEnumId" default-select="false"/>
+        <alias entity-alias="VRA" name="vendorRateOrganizationPartyId" field="organizationPartyId" default-select="false"/>
+        <alias entity-alias="VRA" name="vendorRateWorkEffortId" field="workEffortId" default-select="false"/>
+        <alias entity-alias="VRA" name="vendorRatePartyId" field="partyId" default-select="false" is-pk="false"/>
+        <alias entity-alias="VRA" name="vendorRatePurposeEnumId" field="ratePurposeEnumId" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="TimeEntryAndEmployment" package="mantle.work.time">
@@ -118,14 +127,18 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="TENT" entity-name="mantle.work.time.TimeEntry"/>
         <member-entity entity-alias="PTY" entity-name="mantle.party.Party" join-from-alias="TENT">
             <key-map field-name="partyId"/></member-entity>
-        <member-entity entity-alias="ORG" entity-name="mantle.party.Organization" join-from-alias="TENT" join-optional="true">
+        <member-entity entity-alias="ORG" entity-name="mantle.party.Organization" join-from-alias="TENT" join-optional="true"
+                filter-through="PTY">
             <key-map field-name="partyId"/></member-entity>
-        <member-entity entity-alias="PER" entity-name="mantle.party.Person" join-from-alias="TENT" join-optional="true">
+        <member-entity entity-alias="PER" entity-name="mantle.party.Person" join-from-alias="TENT" join-optional="true"
+                filter-through="PTY">
             <key-map field-name="partyId"/></member-entity>
-        <member-entity entity-alias="TORG" entity-name="mantle.party.Organization" join-from-alias="TENT" join-optional="true">
+        <member-entity entity-alias="TORG" entity-name="mantle.party.Organization" join-from-alias="TENT" join-optional="true"
+                filter-through="TENT">
             <key-map field-name="teamPartyId"/></member-entity>
         <alias-all entity-alias="TENT"/>
         <alias-all entity-alias="PTY"><exclude field="comments"/></alias-all>
+        <alias entity-alias="PTY" name="ptyPartyId" field="partyId" default-select="false" is-pk="false"/>
         <alias-all entity-alias="PER"><exclude field="birthDate"/><exclude field="gender"/></alias-all>
         <alias-all entity-alias="ORG"/>
         <alias name="teamName" field="organizationName" entity-alias="TORG"/>
@@ -189,9 +202,11 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="workEffortId"/></member-entity>
         <member-entity entity-alias="PTY" entity-name="mantle.party.Party" join-from-alias="WEP">
             <key-map field-name="partyId"/></member-entity>
-        <member-entity entity-alias="ORG" entity-name="mantle.party.Organization" join-from-alias="WEP" join-optional="true">
+        <member-entity entity-alias="ORG" entity-name="mantle.party.Organization" join-from-alias="WEP" join-optional="true"
+                filter-through="PTY">
             <key-map field-name="partyId"/></member-entity>
-        <member-entity entity-alias="PER" entity-name="mantle.party.Person" join-from-alias="WEP" join-optional="true">
+        <member-entity entity-alias="PER" entity-name="mantle.party.Person" join-from-alias="WEP" join-optional="true"
+                filter-through="PTY">
             <key-map field-name="partyId"/></member-entity>
         <alias entity-alias="WEFF" name="weffWorkEffortId" field="workEffortId" default-select="false"/>
         <alias entity-alias="WEFF" name="weffRootWorkEffortId" field="rootWorkEffortId" default-select="false"/>
@@ -202,6 +217,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="WEP"><exclude field="statusId"/><exclude field="comments"/><exclude field="fromDate"/>
             <exclude field="thruDate"/><exclude field="emplPositionClassId"/><exclude field="workTypeEnumId"/></alias-all>
         <alias-all entity-alias="PTY"><exclude field="comments"/><exclude field="ownerPartyId"/></alias-all>
+        <alias entity-alias="PTY" name="ptyPartyId" field="partyId" default-select="false" is-pk="false"/>
         <alias-all entity-alias="PER"><exclude field="birthDate"/><exclude field="gender"/></alias-all>
         <alias-all entity-alias="ORG"/>
         <alias name="workEffortFacilityId" entity-alias="WEFF" field="facilityId"/>
@@ -221,15 +237,18 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="WEP" entity-name="mantle.work.effort.WorkEffortParty"/>
         <member-entity entity-alias="PTY" entity-name="mantle.party.Party" join-from-alias="WEP">
             <key-map field-name="partyId"/></member-entity>
-        <member-entity entity-alias="ORG" entity-name="mantle.party.Organization" join-from-alias="WEP" join-optional="true">
+        <member-entity entity-alias="ORG" entity-name="mantle.party.Organization" join-from-alias="WEP" join-optional="true"
+                filter-through="PTY">
             <key-map field-name="partyId"/></member-entity>
-        <member-entity entity-alias="PER" entity-name="mantle.party.Person" join-from-alias="WEP" join-optional="true">
+        <member-entity entity-alias="PER" entity-name="mantle.party.Person" join-from-alias="WEP" join-optional="true"
+                filter-through="PTY">
             <key-map field-name="partyId"/></member-entity>
         <member-entity entity-alias="TENT" entity-name="mantle.work.time.TimeEntry" join-from-alias="WEP" join-optional="true">
             <key-map field-name="partyId"/><key-map field-name="workEffortId"/></member-entity>
         <alias-all entity-alias="WEP"/>
         <alias-all entity-alias="TENT" prefix="te"/>
         <alias-all entity-alias="PTY"><exclude field="comments"/></alias-all>
+        <alias entity-alias="PTY" name="ptyPartyId" field="partyId" default-select="false" is-pk="false"/>
         <alias-all entity-alias="PER"><exclude field="birthDate"/><exclude field="gender"/></alias-all>
         <alias-all entity-alias="ORG"/>
     </view-entity>

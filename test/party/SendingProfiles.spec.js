@@ -84,7 +84,7 @@ spec({
 })
 
 function otherOrganizationStores() {
-    make("mantle.public.PublicSite", {siteId: prefix + "_SITE_A", name: "Profiles A site"})
+    make("mantle.public.PublicSite", {siteId: prefix + "_SITE_A", ownerPartyId: orgA, name: "Profiles A site"})
     make("mantle.public.PublicSiteApp", {
         siteId: prefix + "_SITE_A",
         appMountId: "billing",

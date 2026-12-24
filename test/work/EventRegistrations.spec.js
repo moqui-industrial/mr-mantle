@@ -195,6 +195,7 @@ function offerFor(org, site, key, seats, tickets, extra = {}) {
 function siteFor(siteId, host, org, gatewayId = gateway) {
     make("mantle.public.PublicSite", {
         siteId,
+        ownerPartyId: org,
         name: "Registration site",
         statusId: "PsiPublished",
         registrationModeEnumId: "PrmClosed",

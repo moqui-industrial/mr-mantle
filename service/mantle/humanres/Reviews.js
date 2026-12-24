@@ -37,7 +37,10 @@ const people = ec.resource.script("component://mr-mantle/service/mantle/humanres
 const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Approvals.js")
 const forms = () => ec.resource.script("component://mr-mantle/service/mantle/party/FormDefinitions.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {find, one, rows, denied, call, dateText} = lib
+// The rows of the work a page here keeps are written past the user's filters (uncheckedCall): it is of no organization, so none
+// of the organization's people find it, and each service answers for the goal's person first.
+const {find, one, rows, denied, uncheckedCall, dateText} = lib
+const {call} = ec.resource.script("component://mr-mantle/service/mantle/humanres/PeopleRecords.js")
 
 const TEMPLATE = "mantle.humanres.ability.ReviewTemplate"
 const CYCLE = "mantle.humanres.ability.ReviewCycle"
@@ -1060,7 +1063,8 @@ function submitStep(review, step, p, userScope, ratingAllowed) {
     if (step.formId) {
         if (!Object.keys(values).length) denied("ASSESSMENT_REQUIRED", "Answer the review form")
         formResponseId = forms().recordAnswer(step.formId, values)
-        invitationId = call("create#" + INVITATION, {
+        // a reviewer may work for another organization than the person's
+        invitationId = uncheckedCall("create#" + INVITATION, {
             formId: step.formId,
             organizationPartyId: review.organizationPartyId,
             partyId: review.partyId,
@@ -1813,7 +1817,7 @@ function storeGoal(p) {
     if (goal && flag(p.cancel)) {
         const reason = text(p.reason)
         if (!reason) denied("REASON_REQUIRED", "Say why the goal is cancelled")
-        call("update#" + WORK, {workEffortId: id, statusId: "WeCancelled", statusId_changeReason: reason})
+        uncheckedCall("update#" + WORK, {workEffortId: id, statusId: "WeCancelled", statusId_changeReason: reason})
         return goalAnswer(id)
     }
     const value = (name, fallback) => (given(p[name]) ? text(p[name]) || null : (fallback ?? null))
@@ -1873,7 +1877,7 @@ function storeGoal(p) {
     }
     let workEffortId = id
     if (!goal) {
-        workEffortId = call(
+        workEffortId = uncheckedCall(
             "create#" + WORK,
             Object.assign(workValues, {
                 workEffortTypeEnumId: "WetGoal",
@@ -1895,12 +1899,12 @@ function storeGoal(p) {
             })
         )
     } else {
-        call("update#" + WORK, Object.assign({workEffortId: id}, workValues))
+        uncheckedCall("update#" + WORK, Object.assign({workEffortId: id}, workValues))
         call("update#" + GOAL, Object.assign({workEffortId: id}, goalValues))
     }
     if (closing) {
         call("update#" + GOAL, {workEffortId, outcomeEnumId})
-        call("update#" + WORK, {workEffortId, statusId: "WeComplete", actualCompletionDate: ec.user.nowTimestamp})
+        uncheckedCall("update#" + WORK, {workEffortId, statusId: "WeComplete", actualCompletionDate: ec.user.nowTimestamp})
     }
     return goalAnswer(workEffortId)
 }

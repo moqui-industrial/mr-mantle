@@ -124,6 +124,7 @@ function organization(partyId, name, roleTypeId, ownerPartyId) {
 function publicSite(id, target, hostname) {
     call("create#mantle.public.PublicSite", {
         siteId: id,
+        ownerPartyId: target,
         name: id,
         statusId: "PsiPublished",
         registrationModeEnumId: "PrmInvitation",

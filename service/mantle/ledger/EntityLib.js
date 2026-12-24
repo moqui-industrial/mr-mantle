@@ -478,6 +478,8 @@ function confirmPosting(op, preview, recalculate, post, errors) {
 // Bearer links have a verified capability instead of a user account. Keep their existing posting
 // and its request hash (including the capability) until a named capability is a receipt principal.
 // The caller has already checked the capability and the subject before any operation lookup.
+// PurchaseOrderSend with no user is the system's send of a drop-ship order once its approval commits (DropShip.js), which the
+// order's lock and the posting's own key keep to one.
 function capabilityPosting(op) {
     return (
         !ec.user.userId &&
@@ -490,7 +492,8 @@ function capabilityPosting(op) {
             "CustomerReturnSubmit",
             "SupportReturnEvidence",
             "OrderChangeSave",
-            "InvoicePayStart"
+            "InvoicePayStart",
+            "PurchaseOrderSend"
         ].includes(op.operationType)
     )
 }
@@ -619,6 +622,7 @@ function previous(op) {
     mantleBeneath,
     mantleInStack,
     personCall,
+    isInternalParty,
     ruleBeneath,
     inLogin,
     denied,

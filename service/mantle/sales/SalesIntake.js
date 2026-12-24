@@ -18,7 +18,7 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const salesAccess = ec.resource.script("component://mr-mantle/service/mantle/sales/SalesAccess.js")
 const settings = ec.resource.script("component://mr-mantle/service/mantle/sales/SalesSettings.js")
-const {find, one, rows, denied, call, ms} = lib
+const {find, one, rows, denied, call, uncheckedCall, ms} = lib
 
 const INTAKE = "mantle.sales.opportunity.SalesLeadIntake"
 const SOURCE_MAP = "mantle.sales.opportunity.SalesLeadSourceMap"
@@ -273,14 +273,15 @@ function storeLeadIntake(p) {
             statusId: "SalesOppOpen",
             createdDate: ec.user.nowTimestamp
         }).salesOpportunityId
+        // the lead's people and tracking: whoever filed it (a form's visitor, a mail rule) need not see it
         const start = (partyId, roleTypeId) =>
-            call("create#" + OPPORTUNITY_PARTY, {salesOpportunityId, partyId, roleTypeId, fromDate: ec.user.nowTimestamp})
+            uncheckedCall("create#" + OPPORTUNITY_PARTY, {salesOpportunityId, partyId, roleTypeId, fromDate: ec.user.nowTimestamp})
         start(organizationPartyId, roles.organization)
         if (assignment.ownerPartyId) start(assignment.ownerPartyId, roles.owner)
         if (assignment.teamPartyId) start(assignment.teamPartyId, roles.team)
     }
     if (tracking && !one(TRACKING, {salesOpportunityId, trackingCodeId: tracking.trackingCodeId}))
-        call("create#" + TRACKING, {
+        uncheckedCall("create#" + TRACKING, {
             salesOpportunityId,
             trackingCodeId: tracking.trackingCodeId,
             receivedDate: ec.user.nowTimestamp

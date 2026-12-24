@@ -77,7 +77,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="contactBookId" type="id"/>
         <field name="groupName" type="text-medium"/>
         <field name="sequenceNum" type="number-integer"/>
-        <relationship type="one" related="mantle.party.contact.ContactBook" short-alias="contactBook"/>
+        <relationship type="one" related="mantle.party.contact.ContactBook" short-alias="contactBook" filter-through="all"/>
         <relationship type="many" related="mantle.party.contact.ContactBookGroupParty" short-alias="parties">
             <key-map field-name="contactBookGroupId"/></relationship>
         <index name="CNTBK_GRP_BOOK"><index-field name="contactBookId"/></index>
@@ -89,7 +89,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="contactBookGroupId" type="id" is-pk="true"/>
         <field name="partyId" type="id" is-pk="true"/>
         <field name="fromDate" type="date-time" default="ec.user.nowTimestamp"/>
-        <relationship type="one" related="mantle.party.contact.ContactBookGroup" short-alias="group"/>
+        <relationship type="one" related="mantle.party.contact.ContactBookGroup" short-alias="group" filter-through="all"/>
         <relationship type="one" related="mantle.party.Party" short-alias="party"/>
         <index name="CNTBK_GRP_PTY_PARTY"><index-field name="partyId"/></index>
     </entity>
@@ -110,7 +110,7 @@ along with this software (see the LICENSE.md file). If not, see
             (mantle.party.ContactDavServices), when it is not partyId.vcf</description></field>
         <field name="davUid" type="text-medium"><description>The card's UID as the client wrote it, which the vCard served
             for this book keeps</description></field>
-        <relationship type="one" related="mantle.party.contact.ContactBook" short-alias="contactBook"/>
+        <relationship type="one" related="mantle.party.contact.ContactBook" short-alias="contactBook" filter-through="all"/>
         <relationship type="one" related="mantle.party.Party" short-alias="party"/>
         <index name="CNTBK_PTY_PERIOD">
             <index-field name="contactBookId"/><index-field name="partyId"/><index-field name="fromDate"/>
@@ -130,7 +130,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="permissionEnumId" type="id"/>
         <field name="fromDate" type="date-time"/>
         <field name="thruDate" type="date-time"/>
-        <relationship type="one" related="mantle.party.contact.ContactBook" short-alias="contactBook"/>
+        <relationship type="one" related="mantle.party.contact.ContactBook" short-alias="contactBook" filter-through="all"/>
         <relationship type="one" related="moqui.security.UserAccount" short-alias="user"/>
         <relationship type="one" related="moqui.security.UserGroup" short-alias="userGroup"/>
         <relationship type="one" title="ContactBookPermission" related="moqui.basic.Enumeration" short-alias="permission">
@@ -345,7 +345,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="verifyCode" type="text-medium"/>
         <field name="verifyCodeDate" type="date-time"/>
         <field name="verifyCodeAttempts" type="number-integer"/>
-        <relationship type="one" related="mantle.party.Party"/>
+        <relationship type="one" related="mantle.party.Party" filter-through="all"/>
         <relationship type="one" related="mantle.party.contact.ContactMech" short-alias="contactMech" mutable="true"/>
         <relationship type="one" related="mantle.party.contact.ContactMechPurpose" short-alias="purpose"/>
         <relationship type="one-nofk" related="mantle.party.contact.PostalAddress" short-alias="postalAddress" mutable="true"/>

@@ -16,6 +16,8 @@ const PRIVATE = {
 const FIELDS = ["statusId", "paidDate", "acctgTransResultEnumId"]
 // a book's approval is on the one approval model (AakInvoice, AakPayable): who approved it and who drafted it are read there
 const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceApprovals.js")
+// the user the system works for, when it drafts an invoice of another company of ours
+const otherCompany = () => ec.resource.script("component://mr-mantle/service/mantle/party/OtherCompany.js")
 const keyOf = p => ({invoiceId: p.invoiceId, organizationPartyId: p.organizationPartyId, direction: p.direction})
 const internal = partyId => partyId && !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
 const isCredit = (header, book) => balances.isCredit({...map(header), ...keyOf(book)})
@@ -141,7 +143,8 @@ function books(row) {
     if (!internal(overrideOrgPartyId) || wanted.length !== 1) return []
     return [{...wanted[0], organizationPartyId: overrideOrgPartyId}]
 }
-// A book of the invoice; the user who drafts it is the invoice's creator contributor (ApprovalContributor).
+// A book of the invoice; the user who drafts it, or whose work the system drafts it for, is the invoice's creator contributor
+// (ApprovalContributor).
 function insert(key, statusId, draftedByUserId) {
     const row = ec.entity.makeValue(BOOK).setAll({...key, statusId})
     authorized(key, () => row.create())
@@ -179,7 +182,7 @@ function syncBooks(row, original) {
                 insert(
                     key,
                     row.statusId,
-                    ["InvoiceInProcess", "InvoiceIncoming"].includes(row.statusId) ? ec.user.userId : null
+                    ["InvoiceInProcess", "InvoiceIncoming"].includes(row.statusId) ? ec.user.userId || otherCompany().worker() : null
                 )
         }
         if (!original) return

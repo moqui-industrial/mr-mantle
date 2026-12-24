@@ -41,6 +41,7 @@ function publicSite(siteId, org, hostname) {
     const c = settlement().call
     c("create#mantle.public.PublicSite", {
         siteId,
+        ownerPartyId: org,
         name: siteId,
         statusId: "PsiPublished",
         registrationModeEnumId: "PrmInvitation",

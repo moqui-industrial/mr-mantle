@@ -145,7 +145,7 @@ spec({
                     organizationPartyId,
                     defaultCurrencyUomId: "USD"
                 })
-            make("mantle.public.PublicSite", {siteId: site, name: "Theme site", statusId: "PsiPublished", locale: "en", generation: 5})
+            make("mantle.public.PublicSite", {siteId: site, ownerPartyId: orgA, name: "Theme site", statusId: "PsiPublished", locale: "en", generation: 5})
             make("mantle.public.PublicSiteApp", {
                 siteId: site,
                 appMountId: "shop",

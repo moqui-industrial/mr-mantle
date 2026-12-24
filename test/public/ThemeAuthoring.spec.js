@@ -151,6 +151,7 @@ spec({
             })
             make("mantle.public.PublicSite", {
                 siteId: site,
+                ownerPartyId: orgA,
                 name: "Authoring site",
                 statusId: "PsiDisabled",
                 locale: "en",

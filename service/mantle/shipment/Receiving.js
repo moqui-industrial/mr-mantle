@@ -13,6 +13,7 @@ const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/Enti
 const posting = ec.resource.script("component://mr-mantle/service/mantle/shipment/StockPosting.js")
 const purchase = ec.resource.script("component://mr-mantle/service/mantle/order/PurchaseRemainders.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
+const stockOwnership = ec.resource.script("component://mr-mantle/service/mantle/product/StockOwnership.js")
 const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
 const {find, one, rows, call, denied} = lib
 
@@ -390,11 +391,12 @@ function postLine(recv, ln, plan, p) {
     return {assetIds: assetIds.filter(Boolean), assetReceiptIds: written.map(row => row.assetReceiptId)}
 }
 // The entered quantity fields (F7) on each receipt written: its quantity in the entered unit, the unit and the factor
-// applied (a pack has no unit of its own: its factor is the pack's contents).
+// applied (a pack has no unit of its own: its factor is the pack's contents). A receipt is its stock owner's, who may be another
+// company of ours (StockOwnership.js).
 function stamp(receipts, unit) {
     for (const row of receipts) {
         const stockQuantity = dec(row.quantityAccepted).add(dec(row.quantityRejected))
-        call("update#" + RECEIPT, {
+        stockOwnership.writeReceipt("update", row.organizationPartyId, {
             assetReceiptId: row.assetReceiptId,
             enteredQuantity: stockQuantity.divide(unit.factor, 6, "HALF_UP"),
             enteredQuantityUomId: unit.enteredUomId || null,

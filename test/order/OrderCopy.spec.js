@@ -1,9 +1,10 @@
 // What a copy of an order has (OrderServices.xml clone#Order, OrderCopy.js) through clone#SalesOrder and clone#Order itself: an order
 // cancelled or rejected as a whole comes back as it was ordered, any other without what is cancelled whole; and whether an order
-// has a remainder to cancel. The copy of a cancelled purchase order: PurchaseOrders. Standalone: SalesOrderEditFixtures.
+// has a remainder to cancel; what a copy leaves out as the original's own; and a copied line of a product that is not sold any more.
+// The copy of a cancelled purchase order: PurchaseOrders. Standalone: SalesOrderEditFixtures.
 // Run: ./moq test mr-mantle --spec OrderCopy
 const lib = ec.resource.script("component://mr-mantle/test/order/SalesOrderEditFixtures.js")
-const {S, O, rows, n, run, orderOf, itemOf, revisionOf} = lib
+const {S, O, rows, n, run, orderOf, partOf, itemOf, revisionOf} = lib
 const fx = lib.fixtures("OCP")
 const {org, customer, productA, productB, state, salesOrder, edit} = fx
 
@@ -179,3 +180,111 @@ feature(
         }
     }
 )
+
+feature("a copy takes nothing that is the original's own, and is entered by who copies it, now", {
+    when() {
+        const orderId = salesOrder([[productA, 1, 5]])
+        const own = {
+            externalId: "SHOP-1",
+            displayId: "D-1",
+            originId: "WEB",
+            originUrl: "https://shop.example/1",
+            terminalId: "TILL-1",
+            marketingVisitorKeyHash: "visitor",
+            enteredByPartyId: customer,
+            entryDate: "2001-02-03T00:00:00Z"
+        }
+        const ownPart = {
+            trackingNumber: "TRACK-1",
+            acknowledgedRevision: 1,
+            acknowledgementNote: "Agreed",
+            isNewCustomer: "Y",
+            otherPartyOrderId: "THEIR-PO"
+        }
+        call("update#mantle.order.OrderHeader", {orderId, ...own})
+        call("update#mantle.order.OrderPart", {orderId, orderPartSeqId: "01", ...ownPart})
+        const copyOf = (service, parameters) => {
+            const copy = run(state.sales, service, parameters)
+            const header = orderOf(copy.orderId)
+            const part = partOf(copy.orderId)
+            return {
+                error: copy.error,
+                kept: Object.keys(own).filter(name => header[name] != null),
+                keptPart: Object.keys(ownPart).filter(name => part[name] != null),
+                enteredBy: header.enteredByPartyId,
+                now: Date.now() - Number(String(header.entryDate)) < 3600000,
+                parentOrderId: header.parentOrderId
+            }
+        }
+        return {
+            orderId,
+            bySales: copyOf(S + "clone#SalesOrder", {orderId}),
+            plain: copyOf(O + "clone#Order", {baseOrderId: orderId}),
+            given: orderOf(run(state.sales, O + "clone#Order", {baseOrderId: orderId, externalId: "SHOP-2"}).orderId).externalId
+        }
+    },
+    then({orderId, bySales, plain, given}) {
+        const copied = {
+            error: "",
+            kept: ["enteredByPartyId", "entryDate"],
+            enteredBy: "OCP_SALES",
+            now: true,
+            parentOrderId: orderId
+        }
+        bySales == {...copied, keptPart: []}
+        // the plain copy keeps the customer's reference
+        plain == {...copied, keptPart: ["otherPartyOrderId"]}
+        given == "SHOP-2"
+    }
+})
+
+feature("an order whose product is not sold any more is copied and says so, and is placed by nobody until the line is gone", {
+    when() {
+        const ended = "OCP_ENDED"
+        call("create#mantle.product.Product", {
+            productId: ended,
+            productName: "Ended",
+            productTypeEnumId: "PtService",
+            ownerPartyId: org
+        })
+        const orderId = salesOrder([
+            [productA, 1, 5],
+            [ended, 1, 5]
+        ])
+        call("update#mantle.product.Product", {productId: ended, salesDiscontinuationDate: "2001-01-01T00:00:00Z"})
+        const copy = run(state.sales, S + "clone#SalesOrder", {orderId})
+        const parameters = () => ({orderId: copy.orderId, orderRevision: revisionOf(copy.orderId)})
+        const newLine = run(state.sales, S + "store#SalesOrderLine", {...parameters(), productId: ended, quantity: 1})
+        const record = () => run(state.sales, "mantle.order.OrderRecordServices.get#OrderRecord", {orderId: copy.orderId})
+        const shown = record()
+        const refused = [
+            run(state.sales, S + "place#SalesOrder", parameters()),
+            run(state.sales, O + "place#Order", {orderId: copy.orderId})
+        ].map(out => out.error.trim())
+        const removed = edit("delete#SalesOrderLine", copy.orderId, {orderItemSeqId: "02"}, state.sales)
+        const placed = run(state.sales, S + "place#SalesOrder", parameters())
+        return {
+            copy,
+            newLine: newLine.error,
+            refused,
+            lines: shown.parts?.[0].lines.map(line => line.unsoldText),
+            alerts: shown.alerts?.filter(alert => alert.key === "unsold").map(alert => alert.text),
+            place: shown.can?.place,
+            removed,
+            placed,
+            statusId: orderOf(copy.orderId).statusId
+        }
+    },
+    then(r) {
+        const reason = "Discontinued product has no remaining stock"
+        r.copy.error == ""
+        r.newLine.includes(reason)
+        r.refused.every(text => text.includes("PRODUCT_NOT_USABLE: Line 02, OCP_ENDED: " + reason))
+        r.lines == ["", reason]
+        r.alerts == ["Line 02, Ended: " + reason]
+        r.place.allowed == false
+        r.removed.error == ""
+        r.placed.error == ""
+        r.statusId == "OrderPlaced"
+    }
+})

@@ -25,23 +25,26 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="telecomContactMechId"/>
         </out-parameters>
         <actions>
+            <!-- the addresses of the facility an order or a shipment names, another company's of ours too; of one named in a call
+                of one's own, only when the user's grant shows it (FacilityContacts.js shown) -->
+            <set field="facilityId" from="ec.resource.script('component://mr-mantle/service/mantle/facility/FacilityContacts.js').shown(facilityId)"/>
             <if condition="facilityId &amp;&amp; !postalContactMechId">
-                <entity-find entity-name="mantle.facility.FacilityContactMech" list="fcmList">
+                <entity-find entity-name="mantle.facility.FacilityContactMech" list="fcmList" disable-authz="true">
                     <date-filter/><econdition field-name="facilityId"/>
                     <econdition field-name="contactMechPurposeId" value="PostalShippingDest"/></entity-find>
                 <if condition="!fcmList?.length">
-                    <entity-find entity-name="mantle.facility.FacilityContactMech" list="fcmList">
+                    <entity-find entity-name="mantle.facility.FacilityContactMech" list="fcmList" disable-authz="true">
                         <date-filter/><econdition field-name="facilityId"/>
                         <econdition field-name="contactMechPurposeId" value="PostalPrimary"/></entity-find>
                 </if>
                 <if condition="(fcmList?.length > 0)"><set field="postalContactMechId" from="fcmList[0].contactMechId"/></if>
             </if>
             <if condition="facilityId &amp;&amp; !telecomContactMechId">
-                <entity-find entity-name="mantle.facility.FacilityContactMech" list="fcmList">
+                <entity-find entity-name="mantle.facility.FacilityContactMech" list="fcmList" disable-authz="true">
                     <date-filter/><econdition field-name="facilityId"/>
                     <econdition field-name="contactMechPurposeId" value="PhoneShippingDest"/></entity-find>
                 <if condition="!fcmList?.length">
-                    <entity-find entity-name="mantle.facility.FacilityContactMech" list="fcmList">
+                    <entity-find entity-name="mantle.facility.FacilityContactMech" list="fcmList" disable-authz="true">
                         <date-filter/><econdition field-name="facilityId"/>
                         <econdition field-name="contactMechPurposeId" value="PhonePrimary"/></entity-find>
                 </if>
@@ -60,23 +63,26 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="telecomContactMechId"/>
         </out-parameters>
         <actions>
+            <!-- the addresses of the facility an order or a shipment names, another company's of ours too; of one named in a call
+                of one's own, only when the user's grant shows it (FacilityContacts.js shown) -->
+            <set field="facilityId" from="ec.resource.script('component://mr-mantle/service/mantle/facility/FacilityContacts.js').shown(facilityId)"/>
             <if condition="facilityId &amp;&amp; !postalContactMechId">
-                <entity-find entity-name="mantle.facility.FacilityContactMech" list="fcmList">
+                <entity-find entity-name="mantle.facility.FacilityContactMech" list="fcmList" disable-authz="true">
                     <date-filter/><econdition field-name="facilityId"/>
                     <econdition field-name="contactMechPurposeId" value="PostalShippingOrigin"/></entity-find>
                 <if condition="!fcmList?.length">
-                    <entity-find entity-name="mantle.facility.FacilityContactMech" list="fcmList">
+                    <entity-find entity-name="mantle.facility.FacilityContactMech" list="fcmList" disable-authz="true">
                         <date-filter/><econdition field-name="facilityId"/>
                         <econdition field-name="contactMechPurposeId" value="PostalPrimary"/></entity-find>
                 </if>
                 <if condition="(fcmList?.length > 0)"><set field="postalContactMechId" from="fcmList[0].contactMechId"/></if>
             </if>
             <if condition="facilityId &amp;&amp; !telecomContactMechId">
-                <entity-find entity-name="mantle.facility.FacilityContactMech" list="fcmList">
+                <entity-find entity-name="mantle.facility.FacilityContactMech" list="fcmList" disable-authz="true">
                     <date-filter/><econdition field-name="facilityId"/>
                     <econdition field-name="contactMechPurposeId" value="PhoneShippingOrigin"/></entity-find>
                 <if condition="!fcmList?.length">
-                    <entity-find entity-name="mantle.facility.FacilityContactMech" list="fcmList">
+                    <entity-find entity-name="mantle.facility.FacilityContactMech" list="fcmList" disable-authz="true">
                         <date-filter/><econdition field-name="facilityId"/>
                         <econdition field-name="contactMechPurposeId" value="PhonePrimary"/></entity-find>
                 </if>
@@ -127,17 +133,20 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="otherInfoString"/>
         </out-parameters>
         <actions>
+            <!-- a call of one's own reads a facility the user's grant shows (FacilityContacts.js shown); Mantle's services beneath, the
+                one an order or a shipment names, another company's of ours too -->
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/facility/FacilityContacts.js').shown(facilityId)"><return/></if>
             <!-- a person's call reads by its id only a contact the facility has or had (FacilityContacts.js notOwn) -->
             <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
                 <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/facility/FacilityContacts.js').notOwn(context))</script></if>
             <if condition="postalContactMechPurposeId &amp;&amp; !postalContactMechId">
-                <entity-find entity-name="mantle.facility.FacilityContactMech" list="postalFcmList">
+                <entity-find entity-name="mantle.facility.FacilityContactMech" list="postalFcmList" disable-authz="true">
                     <date-filter/><econdition field-name="facilityId"/>
                     <econdition field-name="contactMechPurposeId" from="postalContactMechPurposeId"/>
                     <order-by field-name="-fromDate"/>
                 </entity-find>
                 <if condition="defaultToPrimaryPurpose &amp;&amp; !postalFcmList?.length">
-                    <entity-find entity-name="mantle.facility.FacilityContactMech" list="postalFcmList">
+                    <entity-find entity-name="mantle.facility.FacilityContactMech" list="postalFcmList" disable-authz="true">
                         <date-filter/><econdition field-name="facilityId"/>
                         <econdition field-name="contactMechPurposeId" value="PostalPrimary"/>
                         <order-by field-name="-fromDate"/>
@@ -158,13 +167,13 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="postalTrustLevelEnum" from="postalContactMech?.trustLevel"/>
 
             <if condition="telecomContactMechPurposeId &amp;&amp; !telecomContactMechId">
-                <entity-find entity-name="mantle.facility.FacilityContactMech" list="telecomFcmList">
+                <entity-find entity-name="mantle.facility.FacilityContactMech" list="telecomFcmList" disable-authz="true">
                     <date-filter/><econdition field-name="facilityId"/>
                     <econdition field-name="contactMechPurposeId" from="telecomContactMechPurposeId"/>
                     <order-by field-name="-fromDate"/>
                 </entity-find>
                 <if condition="defaultToPrimaryPurpose &amp;&amp; !telecomFcmList?.length">
-                    <entity-find entity-name="mantle.facility.FacilityContactMech" list="telecomFcmList">
+                    <entity-find entity-name="mantle.facility.FacilityContactMech" list="telecomFcmList" disable-authz="true">
                         <date-filter/><econdition field-name="facilityId"/>
                         <econdition field-name="contactMechPurposeId" value="PhonePrimary"/>
                         <order-by field-name="-fromDate"/>
@@ -178,13 +187,13 @@ along with this software (see the LICENSE.md file). If not, see
                 <field-map field-name="contactMechId" from="telecomContactMechId"/></entity-find-one>
 
             <if condition="emailContactMechPurposeId &amp;&amp; !emailContactMechId">
-                <entity-find entity-name="mantle.facility.FacilityContactMech" list="emailFcmList">
+                <entity-find entity-name="mantle.facility.FacilityContactMech" list="emailFcmList" disable-authz="true">
                     <date-filter/><econdition field-name="facilityId"/>
                     <econdition field-name="contactMechPurposeId" from="emailContactMechPurposeId"/>
                     <order-by field-name="-fromDate"/>
                 </entity-find>
                 <if condition="defaultToPrimaryPurpose &amp;&amp; !emailFcmList?.length">
-                    <entity-find entity-name="mantle.facility.FacilityContactMech" list="emailFcmList">
+                    <entity-find entity-name="mantle.facility.FacilityContactMech" list="emailFcmList" disable-authz="true">
                         <date-filter/><econdition field-name="facilityId"/>
                         <econdition field-name="contactMechPurposeId" value="EmailPrimary"/>
                         <order-by field-name="-fromDate"/>
@@ -199,7 +208,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="emailAddress" from="emailContactMech?.infoString"/>
 
             <if condition="otherContactMechPurposeId &amp;&amp; !otherContactMechId">
-                <entity-find entity-name="mantle.facility.FacilityContactMech" list="otherFcmList">
+                <entity-find entity-name="mantle.facility.FacilityContactMech" list="otherFcmList" disable-authz="true">
                     <date-filter/><econdition field-name="facilityId"/>
                     <econdition field-name="contactMechPurposeId" from="otherContactMechPurposeId"/>
                     <order-by field-name="-fromDate"/>

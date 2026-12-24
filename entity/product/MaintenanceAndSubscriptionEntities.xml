@@ -37,7 +37,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="purchaseOrderId" type="id"/>
         <field name="userId" type="id" default="ec.user.userId"/>
         <field name="comments" type="text-long"/>
-        <relationship type="one" related="mantle.product.asset.Asset"/>
+        <relationship type="one" related="mantle.product.asset.Asset" filter-through="all"/>
         <relationship type="one" title="AssetMaintenance" related="moqui.basic.StatusItem"/>
         <relationship type="one" title="MaintenanceType" related="moqui.basic.Enumeration">
             <key-map field-name="maintenanceTypeEnumId"/></relationship>
@@ -91,7 +91,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="assetMaintenanceId" type="id" is-pk="true"/>
         <field name="orderId" type="id" is-pk="true"/>
         <field name="orderItemSeqId" type="id" is-pk="true"/>
-        <relationship type="one" related="mantle.product.maintenance.AssetMaintenance"/>
+        <relationship type="one" related="mantle.product.maintenance.AssetMaintenance" filter-through="all"/>
         <relationship type="one" related="mantle.order.OrderHeader"/>
         <relationship type="one-nofk" related="mantle.order.OrderItem">
             <key-map field-name="orderId"/>
@@ -112,7 +112,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="assetMaintenanceId" type="id"/>
         <field name="workEffortId" type="id"/>
         <field name="userId" type="id" default="ec.user.userId"/>
-        <relationship type="one" related="mantle.product.asset.Asset"/>
+        <relationship type="one" related="mantle.product.asset.Asset" filter-through="all"/>
         <relationship type="one" related="mantle.product.maintenance.AssetMaintenance"/>
         <relationship type="one" related="mantle.product.maintenance.ProductMeterType"/>
         <relationship type="one" related="moqui.security.UserAccount"/>
@@ -144,7 +144,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="govAgencyPartyId" type="id"/>
         <field name="registrationNumber" type="text-medium"/>
         <field name="licenseNumber" type="text-medium"/>
-        <relationship type="one" related="mantle.product.asset.Asset"/>
+        <relationship type="one" related="mantle.product.asset.Asset" filter-through="all"/>
         <relationship type="one" title="GovAgency" related="mantle.party.Party">
             <key-map field-name="govAgencyPartyId"/></relationship>
     </entity>
@@ -157,7 +157,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="meterName" type="text-medium"/>
         <field name="isCumulative" type="text-indicator"><description>Y when the meter only counts up (hours, distance, cycles): a
             lower reading is refused unless it is recorded as a reset or a correction (impl-maintenance P2, F70).</description></field>
-        <relationship type="one" related="mantle.product.Product"/>
+        <relationship type="one" related="mantle.product.Product" filter-through="all"/>
         <relationship type="one" related="mantle.product.maintenance.ProductMeterType"/>
         <relationship type="one" title="Meter" related="moqui.basic.Uom">
             <key-map field-name="meterUomId"/></relationship>
@@ -214,7 +214,7 @@ along with this software (see the LICENSE.md file). If not, see
                 records for a single MaintenanceType in cases where maintenance intervals are not evenly distributed,
                 or only need to be done once like a break-in period</description>
         </field>
-        <relationship type="one" related="mantle.product.Product"/>
+        <relationship type="one" related="mantle.product.Product" filter-through="all"/>
         <relationship type="one" title="MaintenanceType" related="moqui.basic.Enumeration">
             <key-map field-name="maintenanceTypeEnumId"/></relationship>
         <relationship type="one" title="Template" related="mantle.work.effort.WorkEffort">
@@ -245,7 +245,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="useTime" type="number-integer"/>
         <field name="useTimeUomId" type="id"/>
         <field name="useRoleTypeId" type="id"/>
-        <relationship type="one" related="mantle.product.Product" short-alias="product"/>
+        <relationship type="one" related="mantle.product.Product" short-alias="product" filter-through="all"/>
         <relationship type="one" related="mantle.product.subscription.SubscriptionResource" short-alias="resource"/>
         <relationship type="one" title="Use" related="mantle.party.RoleType" short-alias="useRole">
             <key-map field-name="useRoleTypeId"/></relationship>

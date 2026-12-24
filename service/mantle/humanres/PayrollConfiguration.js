@@ -24,7 +24,8 @@
 // hemp: mr-mantle:process/FinalizePayRun
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {find, one, rows, denied, call, dateText, calendarDateText} = lib
+const {find, one, rows, denied, dateText, calendarDateText} = lib
+const {call} = ec.resource.script("component://mr-mantle/service/mantle/humanres/PeopleRecords.js")
 
 const COMPONENT = "mantle.humanres.payroll.PayrollComponent"
 const TERM = "mantle.humanres.payroll.PayrollComponentTerm"

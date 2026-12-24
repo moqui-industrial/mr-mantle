@@ -62,7 +62,9 @@ function feedKeyMillis(recurrenceId, zone, allDay) {
 function changedAt(seriesWorkEffortId, start, allDay) {
     const millis = millisOf(start)
     if (!seriesWorkEffortId || millis == null) return null
-    return Array.from(ec.entity.find("mantle.work.effort.WorkEffortRecurrenceInstance").condition("seriesWorkEffortId", seriesWorkEffortId).list())
+    // past the user's filters: the caller has checked the series
+    const instances = ec.entity.find("mantle.work.effort.WorkEffortRecurrenceInstance").condition("seriesWorkEffortId", seriesWorkEffortId)
+    return Array.from(instances.disableAuthz().list())
             .find((link) => startOf(link.recurrenceDate, allDay) === millis) ?? null
 }
 

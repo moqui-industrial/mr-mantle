@@ -575,6 +575,8 @@ function getOrder(p) {
             vendorName: partyName(part.vendorPartyId),
             customerName: partyName(part.customerPartyId),
             entryDateText: dateText(header.entryDate),
+            placed: !!header.placedDate,
+            approved: !!header.approvedDate,
             grandTotalText: prices ? money(header.grandTotal, header.currencyUomId) : "",
             priceRead: prices,
             items: itemRows.filter(row => row.works.length)

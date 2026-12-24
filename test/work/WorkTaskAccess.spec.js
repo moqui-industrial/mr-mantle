@@ -625,7 +625,7 @@ feature("the look-up by id, a project's drop-downs and the calendar name the wor
     }
 })
 
-feature("a task or an event made for a request joins one its maker sees", {
+feature("a task or an event made for a request joins one its maker sees, and the task is of the request's organization", {
     when() {
         const request = (filedByPartyId, organizationPartyId) =>
             call("create#mantle.request.Request", {
@@ -649,12 +649,21 @@ feature("a task or an event made for a request joins one its maker sees", {
                 requestId
             })
         const out = {task: task(mine), event: event(mine), other: task(theirs)}
-        return Object.assign(out, {mine: Number(linked(mine)), theirs: Number(linked(theirs))})
+        // the organization's project manager works on it with its maker; a task of no organization is its owner's
+        const made = params => as("wta.pat", () => call("mantle.work.TaskServices.create#Task", params).workEffortId)
+        const manages = workEffortId =>
+            as("wta.nate", () => call("mantle.work.TaskServices.get#TaskAccess", {workEffortId, need: "check", app: "projects"}).canUpdate)
+        const forRequest = made({workEffortName: "Another for the request", requestId: mine}),
+            own = made({workEffortName: "Pat's note"})
+        const organizations = [forRequest, own].map(id => we(id).organizationPartyId ?? null)
+        return Object.assign(out, {mine: Number(linked(mine)), theirs: Number(linked(theirs)), organizations, managed: [forRequest, own].map(manages)})
     },
-    then({task, event, other, mine, theirs}) {
+    then({task, event, other, mine, theirs, organizations, managed}) {
         task == null
         event == null
-        mine == 2
+        mine == 3
+        organizations == ["WTA_ORG", null]
+        managed == [true, false]
         other.includes("is not available")
         theirs == 0
     }

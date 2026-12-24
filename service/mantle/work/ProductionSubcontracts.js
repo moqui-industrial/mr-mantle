@@ -876,6 +876,7 @@ function order(p) {
         customerName: partyName(part.customerPartyId),
         entryDateText: dateText(header.entryDate),
         placedDateText: dateText(header.placedDate),
+        approved: !!header.approvedDate,
         currencyUomId: prices ? header.currencyUomId || null : null,
         // the total of the whole order, so only with every part of it
         grandTotal:

@@ -362,7 +362,8 @@ function decide(p) {
     row.set("decidedByUserId", ec.user.userId)
     row.set("decidedDate", ec.user.nowTimestamp)
     row.set("comments", comments)
-    row.update()
+    // past the user's filters: the approver of the resource is checked above, whose booking this is
+    ec.resource.script("component://mr-mantle/service/mantle/work/WorkRows.js").save(row)
     clearNotices(workEffortId, key)
     const reason = text(p.reason)
     tellOrganizer(

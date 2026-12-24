@@ -272,6 +272,72 @@ function requirePersonWriteOf(returnId, options = {}) {
     requirePersonWrite(blank(returnId) ? null : one(HEADER, {returnId}), options)
 }
 
+// ===== a return item received (receive#ReturnItem) =====
+// A person's call records what a shipment brought: STOCK_RECEIVE and each shipment the item is on, of the user's organizations
+// (ShipmentRecords.js). An item on no shipment takes who may change the return. An item the user does not find is refused as
+// missing. Answers whether the item is on a shipment; Mantle's own callers beneath and a call with no user pass.
+const ITEM = "mantle.order.return.ReturnItem"
+function requirePersonReceiptOf(returnId, returnItemSeqId) {
+    if (!lib.personCall()) return false
+    if (!ec.entity.find(ITEM).condition({returnId, returnItemSeqId}).one())
+        denied("RECORD_UNAVAILABLE", "Return item " + returnId + ":" + returnItemSeqId + " is not available")
+    const sources = rows("mantle.shipment.ShipmentItemSource", {returnId, returnItemSeqId}).filter(row => row.statusId !== "SisCancelled")
+    const shipmentIds = [...new Set(sources.map(row => row.shipmentId))].filter(
+        shipmentId => !["ShipRejected", "ShipCancelled"].includes(one("mantle.shipment.Shipment", {shipmentId})?.statusId)
+    )
+    const shipments = ec.resource.script("component://mr-mantle/service/mantle/shipment/ShipmentRecords.js")
+    for (const shipmentId of shipmentIds) shipments.requirePersonWork(shipmentId, "STOCK_RECEIVE")
+    if (!shipmentIds.length) requirePersonWriteOf(returnId)
+    return shipmentIds.length > 0
+}
+// What the item's receipts accepted and receive#ReturnItem has not recorded, at most the quantity given; the item is locked, so
+// two deliveries of it at the same time are counted one after the other
+function unrecordedReceipt(returnId, returnItemSeqId, quantity) {
+    const item = find(ITEM, {returnId, returnItemSeqId}).forUpdate(true).one()
+    const accepted = rows("mantle.product.receipt.AssetReceipt", {returnId, returnItemSeqId}).reduce(
+        (sum, row) => sum.add(toDecimal(row.quantityAccepted ?? 0)),
+        toDecimal(0)
+    )
+    const left = accepted.subtract(toDecimal(item?.receivedQuantity ?? 0))
+    return left.compare(quantity) < 0 ? left : toDecimal(quantity)
+}
+// A return item of another organization, received by a warehouse whose delivery was checked: recorded as the system, as the
+// return and the responses its receipt starts are that organization's, up to what was authorized and not yet received. What is
+// over stays in the receipt. Answers whether it was; what the services said names that organization's records, so it is logged.
+function receiveForOther({returnId, returnItemSeqId, receivedQuantity}) {
+    const item = find(ITEM, {returnId, returnItemSeqId}).forUpdate(true).one()
+    if (!item) return false
+    const about = "Return item " + returnId + ":" + returnItemSeqId + " received for its organization"
+    const left = toDecimal(item.returnQuantity ?? 0).subtract(toDecimal(item.receivedQuantity ?? 0))
+    const over = left.compare(receivedQuantity) < 0
+    const quantity = over ? left : toDecimal(receivedQuantity)
+    if (over) ec.logger.warn(`${about}: received ${receivedQuantity}, authorized and not yet received ${left}`)
+    if (quantity.compare(0) <= 0) return true
+    return ec.artifactExecution.runAsSystem(() => {
+        try {
+            call("mantle.order.ReturnServices.receive#ReturnItem", {returnId, returnItemSeqId, receivedQuantity: quantity})
+            if (ec.message.messagesString) ec.logger.info(about + ": " + ec.message.messagesString)
+            return true
+        } catch (error) {
+            ec.logger.error(about + " was not recorded: " + error.message)
+            return false
+        } finally {
+            ec.message.clearAll()
+        }
+    })
+}
+// The quantity of a person's call, the item locked
+function requirePersonReceived(item, receivedQuantity, onShipment) {
+    if (!lib.personCall()) return
+    const quantity = toDecimal(receivedQuantity)
+    if (quantity.compare(0) < 0) denied("QUANTITY_INVALID", "The quantity received cannot be below zero")
+    if (onShipment && unrecordedReceipt(item.returnId, item.returnItemSeqId, quantity).compare(quantity) < 0)
+        denied("QUANTITY_EXCEEDS_RECEIVED", "The receipts of return item " + item.returnItemSeqId + " have less than that left to record")
+    const total = quantity.add(toDecimal(item.receivedQuantity ?? 0))
+    if (item.returnQuantity != null && total.compare(item.returnQuantity) > 0)
+        denied("QUANTITY_EXCEEDS_RETURNED", "Return item " + item.returnItemSeqId + " is a return of " + item.returnQuantity)
+}
+
 // Who adds, changes or removes a line of an open customer return, noted as an author of it beside who entered it: an author
 // does not decide the return's exception (ReturnPolicies.js answerKind). Every service that writes a line calls it.
 function noteLineAuthor(returnId) {
@@ -350,6 +416,10 @@ const operations = {update}
     requirePersonStatus,
     requirePersonWrite,
     requirePersonWriteOf,
+    requirePersonReceiptOf,
+    requirePersonReceived,
+    unrecordedReceipt,
+    receiveForOther,
     noteLineAuthor,
     priceOf,
     requireBilledSign,

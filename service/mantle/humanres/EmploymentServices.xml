@@ -26,14 +26,17 @@ along with this software (see the LICENSE.md file). If not, see
             rate the user may not read or set. For time entries (entryList of {key, partyId, date}: the entry's id, its person
             and its date, fromDate else thruDate) the worker counts as an employee when employed on the entry's date or now, so
             an employee's past pay stays hidden after the employment ends: employeeKeys, hiddenKeys and lockedKeys. An entry is its
-            employers' on its date, and today's only when there was none. With organizationPartyId only the employments at that
+            employers' on its date, and today's only when there was none. A rate itself is such an entry with period true, its
+            date and thruDate those it is in effect between (open when empty): the pay of who is employed in that time or now, so a
+            rate of an employment stays payroll's when it ends and one that begins later, as a contractor, is not
+            (RateAccess.js payRates). With organizationPartyId only the employments at that
             employer count (the worker invoice's refusal of an employee's time, InvoiceServices create#TimeEntryInvoiceItems and
             ApprovedTimeBilling: worker invoices are for contractors, the user's call of Nov 12, 2026). One query for all the
             people. Answers only: it adds no error, so a caller asks it in its own transaction.</description>
         <in-parameters>
             <parameter name="partyIdList" type="List"/>
             <parameter name="organizationPartyId"><description>Only employments at this employer</description></parameter>
-            <parameter name="entryList" type="List"><parameter name="entry" type="Map"><description>key, partyId, date</description></parameter></parameter>
+            <parameter name="entryList" type="List"><parameter name="entry" type="Map"><description>key, partyId, date; of a rate period (true) and thruDate too</description></parameter></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="employeePartyIds" type="List"/>
@@ -70,18 +73,23 @@ along with this software (see the LICENSE.md file). If not, see
             const nowMs = millis(ec.user.nowTimestamp)
             const inEffect = (partyId, at) => at == null ? [] : (spans.get(partyId) || []).filter(([from, thru]) => (from == null || from <= at) && (thru == null || thru > at))
             const employedOn = (partyId, at) => inEffect(partyId, at).length > 0
-            // whether one of the employments on the date, or today's when there was none, is by an employer whose payroll the user is
-            const reaches = (partyId, at) => {
-                const onDate = inEffect(partyId, at)
-                return (onDate.length ? onDate : inEffect(partyId, nowMs)).some(([from, thru, employerId]) => reached.has(employerId))
+            // whether one of the employments, or today's when there is none, is by an employer whose payroll the user is
+            const reaches = (partyId, employments) =>
+                (employments.length ? employments : inEffect(partyId, nowMs)).some(([from, thru, employerId]) => reached.has(employerId))
+            // the employments on an entry's date, or in the time a rate is in effect
+            const employmentsOf = (entry) => {
+                if (!entry.period) return inEffect(String(entry.partyId), millis(entry.date))
+                const start = millis(entry.date), end = millis(entry.thruDate)
+                return (spans.get(String(entry.partyId)) || []).filter(([from, thru]) => (from == null || end == null || from < end) && (thru == null || start == null || thru > start))
             }
             employeePartyIds = Array.from(new Set(Array.from(partyIdList || []).filter((id) => id).map(String))).filter((id) => employedOn(id, nowMs))
-            const outside = employeePartyIds.filter((id) => !reaches(id, nowMs))
+            const outside = employeePartyIds.filter((id) => !reaches(id, []))
             hiddenPartyIds = canViewPay ? outside : employeePartyIds
             lockedPartyIds = canEditPay ? outside : employeePartyIds
-            const employeeEntries = entries.filter((entry) => employedOn(String(entry.partyId), nowMs) || employedOn(String(entry.partyId), millis(entry.date)))
+            const employeeEntries = entries.map((entry) => ({key: entry.key, partyId: String(entry.partyId), employments: employmentsOf(entry)}))
+                    .filter((entry) => entry.employments.length || employedOn(entry.partyId, nowMs))
             employeeKeys = employeeEntries.map((entry) => entry.key)
-            const outsideKeys = employeeEntries.filter((entry) => !reaches(String(entry.partyId), millis(entry.date))).map((entry) => entry.key)
+            const outsideKeys = employeeEntries.filter((entry) => !reaches(entry.partyId, entry.employments)).map((entry) => entry.key)
             hiddenKeys = canViewPay ? outsideKeys : employeeKeys
             lockedKeys = canEditPay ? outsideKeys : employeeKeys
         ]]></script></actions>

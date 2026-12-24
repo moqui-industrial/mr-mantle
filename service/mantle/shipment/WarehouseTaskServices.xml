@@ -943,8 +943,9 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Shipments' NewOutgoing and OrderDetail's create shipment (design-warehouse §10): a shipment of an order
             part through mantle.shipment.ShipmentServices.create#OrderPartShipment (with a package), from the part's facility,
             which must be one of the user's organizations'. A held order gets no new shipment (ORDER_HELD), an unapproved part
-            none (NOT_APPROVED), and a part with nothing left to ship is NOTHING_TO_SHIP. A retry answers the first. Requires
-            SHIPMENT_LOAD_EDIT; refuses a part outside the scope or with no facility (RECORD_UNAVAILABLE).</description>
+            none (NOT_APPROVED), a purchase order's none (IS_PURCHASE: its buyer is one of our organizations and its seller is
+            not; ensure#PurchaseReceipt opens its receipt), and a part with nothing left to ship is NOTHING_TO_SHIP. A retry
+            answers the first. Requires SHIPMENT_LOAD_EDIT; refuses a part outside the scope or with no facility (RECORD_UNAVAILABLE).</description>
         <in-parameters>
             <parameter name="operationKey" required="true"/>
             <parameter name="orderId" required="true"/>
@@ -974,6 +975,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="home" from="posting.facility(userScope, orderPart.facilityId)"/>
             <set field="result" from="posting.settled(begun.op)"/>
             <if condition="result"><return/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentSources.js').requireOutgoing(orderPart)</script>
             <if condition="orderHeader.statusId == 'OrderHold' || orderPart.statusId == 'OrderHold'">
                 <return error="true" message="ORDER_HELD: Order ${orderId} is on hold and gets no new shipment"/>
             </if>

@@ -978,6 +978,22 @@ function assetReachRefusal(asset) {
     return userOrgIds.includes(owner) ? null : name + " is not available to book"
 }
 
+// Of the resource keys, those of an internal organization the user is not of: a calendar names their bookings only to those who
+// may open the event. None for an administrator of every organization, and with authorization off.
+function ofOtherOrganizations(keys) {
+    const access = ec.resource.script("component://mr-mantle/service/mantle/Access.js")
+    if (ec.artifactExecution.authzDisabled() || access.systemAdmin()) return []
+    const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
+    const {internal} = ec.resource.script("component://mr-mantle/service/mantle/OrganizationScope.js")
+    const userOrgIds = Array.from(access.organizations().userOrgIds || [])
+    return keys.filter(key => {
+        const asset = key.assetId ? one(ASSET, {assetId: key.assetId}) : null
+        const facilityId = key.facilityId || asset?.facilityId
+        const owner = asset?.ownerPartyId || (facilityId ? facilityScope.facilityOrganization(facilityId) : null)
+        return !!owner && owner !== "_NA_" && !userOrgIds.includes(owner) && !!internal(owner)
+    })
+}
+
 ;({
     policyAt,
     approversOf,
@@ -986,6 +1002,7 @@ function assetReachRefusal(asset) {
     lockCenters,
     lockResource,
     assetReachRefusal,
+    ofOtherOrganizations,
     resourceOf,
     requireEditor,
     policyText,

@@ -118,8 +118,10 @@ along with this software (see the LICENSE.md file). If not, see
             contactBookId = ec.service.sync().name('create#mantle.party.contact.ContactBook').parameters(fields).call()?.contactBookId
             if (ec.message.hasError()) return
             if (visibilityEnumId === 'CbvShared') {
+                // the first share is what opens the new book to its creator
                 contactBookShareId = ec.service.sync().name('create#mantle.party.contact.ContactBookShare').parameters({
-                    contactBookId: contactBookId, userId: userId, permissionEnumId: 'CbpManage', fromDate: now}).call()?.contactBookShareId
+                    contactBookId: contactBookId, userId: userId, permissionEnumId: 'CbpManage', fromDate: now})
+                        .disableAuthz().call()?.contactBookShareId
             }
         ]]></script></actions>
     </service>
@@ -200,16 +202,20 @@ along with this software (see the LICENSE.md file). If not, see
                     movedPartyIdList = orphanIds
                 }
             }
-            const groupIds = Array.from(ec.entity.find('mantle.party.contact.ContactBookGroup').condition('contactBookId', contactBookId)
-                    .list()).map((group) => group.contactBookGroupId)
-            for (const groupId of groupIds) {
-                for (const row of ec.entity.find('mantle.party.contact.ContactBookGroupParty').condition('contactBookGroupId', groupId).list()) row.delete()
-            }
-            for (const entityName of ['mantle.party.contact.ContactBookGroup', 'mantle.party.contact.ContactBookParty',
-                    'mantle.party.contact.ContactBookShare']) {
-                for (const row of ec.entity.find(entityName).condition('contactBookId', contactBookId).list()) row.delete()
-            }
-            ec.entity.find('mantle.party.contact.ContactBook').condition('contactBookId', contactBookId).one().delete()
+            // the whole book, managed as checked above: the user finds it no more once its shares are gone
+            const authzWasDisabled = ec.artifactExecution.disableAuthz()
+            try {
+                const groupIds = Array.from(ec.entity.find('mantle.party.contact.ContactBookGroup').condition('contactBookId', contactBookId)
+                        .list()).map((group) => group.contactBookGroupId)
+                for (const groupId of groupIds) {
+                    for (const row of ec.entity.find('mantle.party.contact.ContactBookGroupParty').condition('contactBookGroupId', groupId).list()) row.delete()
+                }
+                for (const entityName of ['mantle.party.contact.ContactBookGroup', 'mantle.party.contact.ContactBookParty',
+                        'mantle.party.contact.ContactBookShare']) {
+                    for (const row of ec.entity.find(entityName).condition('contactBookId', contactBookId).list()) row.delete()
+                }
+                ec.entity.find('mantle.party.contact.ContactBook').condition('contactBookId', contactBookId).one().delete()
+            } finally { if (!authzWasDisabled) ec.artifactExecution.enableAuthz() }
         ]]></script></actions>
     </service>
     <service verb="ensure" noun="UserDefaultContactBook">
@@ -303,15 +309,19 @@ along with this software (see the LICENSE.md file). If not, see
                     .condition('toPartyId', book.organizationPartyId).condition(cf.makeCondition('relationshipTypeEnumId', 'in', ['PrtAgent', 'PrtEmployee', 'PrtMember']))
                     .condition(cf.makeConditionDate('fromDate', 'thruDate', null)).disableAuthz().count() === 0)) {
                 ec.message.addError(`User ${toUserId} cannot manage ${label}: they do not work for its organization`); return }
-            for (const share of shares) if (share.userId === fromUserId) { share.set('thruDate', ec.user.nowTimestamp); share.update() }
-            const existing = shares.find((share) => share.userId === toUserId)
-            if (existing != null) { existing.set('permissionEnumId', 'CbpManage'); existing.set('thruDate', null); existing.update() }
-            else {
-                const share = ec.entity.makeValue('mantle.party.contact.ContactBookShare')
-                share.setSequencedIdPrimary()
-                share.setFields({contactBookId: contactBookId, userId: toUserId, permissionEnumId: 'CbpManage', fromDate: ec.user.nowTimestamp}, true, null, null)
-                share.create()
-            }
+            // checked above, for a book that need not be open to who hands it over
+            const authzWasDisabled = ec.artifactExecution.disableAuthz()
+            try {
+                for (const share of shares) if (share.userId === fromUserId) { share.set('thruDate', ec.user.nowTimestamp); share.update() }
+                const existing = shares.find((share) => share.userId === toUserId)
+                if (existing != null) { existing.set('permissionEnumId', 'CbpManage'); existing.set('thruDate', null); existing.update() }
+                else {
+                    const share = ec.entity.makeValue('mantle.party.contact.ContactBookShare')
+                    share.setSequencedIdPrimary()
+                    share.setFields({contactBookId: contactBookId, userId: toUserId, permissionEnumId: 'CbpManage', fromDate: ec.user.nowTimestamp}, true, null, null)
+                    share.create()
+                }
+            } finally { if (!authzWasDisabled) ec.artifactExecution.enableAuthz() }
             transferred = true
             ec.logger.info(`Contact book ${contactBookId} manager ${fromUserId} -> ${toUserId} by ${ec.user.username}${reason ? ': ' + reason : ''}`)
         ]]></script></actions>
@@ -384,7 +394,11 @@ along with this software (see the LICENSE.md file). If not, see
             const managersLeft = current.filter((share) => !ending.includes(share) && share.permissionEnumId === 'CbpManage').length
             if (managersLeft === 0 && ending.some((share) => share.permissionEnumId === 'CbpManage')) {
                 ec.message.addError('A shared book keeps at least one manage share'); return }
-            for (const share of ending) { share.set('thruDate', ec.user.nowTimestamp); share.update(); unsharedCount++ }
+            // checked above: the user's own share may be the first to end
+            const authzWasDisabled = ec.artifactExecution.disableAuthz()
+            try {
+                for (const share of ending) { share.set('thruDate', ec.user.nowTimestamp); share.update(); unsharedCount++ }
+            } finally { if (!authzWasDisabled) ec.artifactExecution.enableAuthz() }
         ]]></script></actions>
     </service>
 
@@ -1248,10 +1262,14 @@ along with this software (see the LICENSE.md file). If not, see
 
             const now = ec.user.nowTimestamp
             if (referencedByList.length) {
-                // disabled, as a merge leaves a party: out of its books and groups, the rest of its history whole
-                for (const row of ec.entity.find('mantle.party.contact.ContactBookParty').condition('partyId', partyId)
-                        .condition(cf.makeConditionDate('fromDate', 'thruDate', null)).list()) { row.set('thruDate', now); row.update() }
-                ec.entity.find('mantle.party.contact.ContactBookGroupParty').condition('partyId', partyId).deleteAll()
+                // disabled, as a merge leaves a party: out of its books and groups, those not open to the user too, the rest of its
+                // history whole
+                const authzWasDisabled = ec.artifactExecution.disableAuthz()
+                try {
+                    for (const row of ec.entity.find('mantle.party.contact.ContactBookParty').condition('partyId', partyId)
+                            .condition(cf.makeConditionDate('fromDate', 'thruDate', null)).list()) { row.set('thruDate', now); row.update() }
+                    ec.entity.find('mantle.party.contact.ContactBookGroupParty').condition('partyId', partyId).deleteAll()
+                } finally { if (!authzWasDisabled) ec.artifactExecution.enableAuthz() }
                 party.set('disabled', 'Y')
                 party.update()
                 disabled = true
@@ -1267,8 +1285,8 @@ along with this software (see the LICENSE.md file). If not, see
             for (const entityName of byParty) ec.entity.find(entityName).condition('partyId', partyId).disableAuthz().deleteAll()
             ec.entity.find('mantle.party.PartyRelationship').condition('fromPartyId', partyId).deleteAll()
             ec.entity.find('mantle.party.PartyNotDuplicate').condition(cf.makeCondition([cf.makeCondition('partyId', 'equals', partyId),
-                    cf.makeCondition('otherPartyId', 'equals', partyId)], 'or')).deleteAll()
-            ec.entity.find('mantle.record.RecordFollower').condition('recordEntityName', 'mantle.party.Party').condition('recordId', partyId).deleteAll()
+                    cf.makeCondition('otherPartyId', 'equals', partyId)], 'or')).disableAuthz().deleteAll()
+            ec.entity.find('mantle.record.RecordFollower').condition('recordEntityName', 'mantle.party.Party').condition('recordId', partyId).disableAuthz().deleteAll()
             ec.entity.find('mantle.party.Person').condition('partyId', partyId).deleteAll()
             ec.entity.find('mantle.party.Organization').condition('partyId', partyId).deleteAll()
             party.delete()

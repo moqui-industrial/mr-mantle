@@ -281,6 +281,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="ORFAC" name="originOwnerPartyId" field="ownerPartyId"/>
         <alias entity-alias="OOPTY" name="originOwnerPseudoId" field="pseudoId"/>
         <alias entity-alias="OOPTY" name="originOwnerPrivateOwnerUserId" field="privateOwnerUserId"/>
+        <alias entity-alias="OOPTY" name="ooptyOwnerPartyId" field="ownerPartyId" default-select="false"/>
+        <alias entity-alias="OOPTY" name="ooptyPartyId" field="partyId" default-select="false" is-pk="false"/>
     </view-entity>
 
     <view-entity entity-name="AssetLocationOriginProductUomDetail" package="mantle.product.asset">
@@ -313,6 +315,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="uomTypeEnumId" entity-alias="UOM"/>
         <alias name="uomAbbreviation" field="abbreviation" entity-alias="UOM"/>
         <alias name="uomDescription" field="description" entity-alias="UOM"/>
+        <alias entity-alias="OOPTY" name="ooptyOwnerPartyId" field="ownerPartyId" default-select="false"/>
+        <alias entity-alias="OOPTY" name="ooptyPartyId" field="partyId" default-select="false" is-pk="false"/>
     </view-entity>
 
     <view-entity entity-name="AssetSummaryView" package="mantle.product.asset">
@@ -474,6 +478,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="ALOT"/>
         <alias name="pseudoId" entity-alias="MFGP"/>
         <alias name="mfgOwnerPartyId" entity-alias="MFGP" field="ownerPartyId"/>
+        <alias entity-alias="MFGP" name="mfgpPartyId" field="partyId" is-pk="false"/>
         <alias name="mfgPrivateOwnerUserId" entity-alias="MFGP" field="privateOwnerUserId"/>
     </view-entity>
 
@@ -540,6 +545,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="roleTypeId"/></member-entity>
         <alias-all entity-alias="ASPP"/>
         <alias-all entity-alias="PTY"/>
+        <alias entity-alias="PTY" name="ptyPartyId" field="partyId" default-select="false" is-pk="false"/>
         <alias-all entity-alias="PER"><exclude field="birthDate"/><exclude field="gender"/></alias-all>
         <alias-all entity-alias="ORG"/>
         <alias name="roleDescription" entity-alias="RTP" field="description"/>

@@ -714,7 +714,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>An invoice a collection activity is about.</description>
         <field name="workEffortId" type="id" is-pk="true"/>
         <field name="invoiceId" type="id" is-pk="true"/>
-        <relationship type="one" related="mantle.account.invoice.CollectionActivity"/>
+        <relationship type="one" related="mantle.account.invoice.CollectionActivity" filter-through="all"/>
         <relationship type="one-nofk" related="mantle.account.invoice.Invoice"/>
         <index name="COLL_ACT_INV_INVOICE"><index-field name="invoiceId"/></index>
     </entity>
@@ -765,7 +765,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>An invoice a promise to pay covers.</description>
         <field name="collectionPromiseId" type="id" is-pk="true"/>
         <field name="invoiceId" type="id" is-pk="true"/>
-        <relationship type="one" related="mantle.account.invoice.CollectionPromise"/>
+        <relationship type="one" related="mantle.account.invoice.CollectionPromise" filter-through="all"/>
         <relationship type="one-nofk" related="mantle.account.invoice.Invoice"/>
         <index name="COLL_PRM_INV_INVOICE"><index-field name="invoiceId"/></index>
     </entity>
@@ -865,7 +865,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="emailMessageId" type="id"/>
         <field name="errorMessage" type="text-medium"/>
         <field name="sentDate" type="date-time"/>
-        <relationship type="one" related="mantle.account.invoice.DunningRun"/>
+        <relationship type="one" related="mantle.account.invoice.DunningRun" filter-through="all"/>
         <relationship type="one" related="mantle.account.invoice.DunningLevel"/>
         <relationship type="one" title="DunningNotice" related="moqui.basic.StatusItem">
             <key-map field-name="statusId"/></relationship>
@@ -916,7 +916,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="dunningRunId" type="id" is-pk="true"/>
         <field name="dunningNoticeSeqId" type="id" is-pk="true"/>
         <field name="invoiceId" type="id" is-pk="true"/>
-        <relationship type="one" related="mantle.account.invoice.DunningNotice"/>
+        <relationship type="one" related="mantle.account.invoice.DunningNotice" filter-through="all"/>
         <relationship type="one-nofk" related="mantle.account.invoice.Invoice"/>
         <index name="DUNNING_NTC_INV_INVOICE"><index-field name="invoiceId"/></index>
     </entity>

@@ -4,7 +4,7 @@
 // Service's) call check() first and keep no token rules of their own. Deny by default: an unknown record type, scope,
 // expired, revoked or foreign token is unavailable, and says nothing about the record.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js")
-const {find, one, rows, call, denied} = lib
+const {find, one, rows, call, uncheckedCall, denied} = lib
 const C = "mantle.party.ExternalAccessCapability"
 const issuedInvoice = ec.resource.script("component://mr-mantle/service/mantle/ledger/InvoiceBalances.js").issuedStatuses
 const closedOrder = ["OrderOpen", "OrderRequested", "OrderProposed", "OrderRejected", "OrderCancelled"]
@@ -703,7 +703,8 @@ function invite(p) {
     const token = ec.user.randomString(32) + ec.user.randomString(32)
     const invitationId = ec.user.randomString(32)
     const expiresAt = new Date(Date.now() + 14 * 86400000)
-    call("create#mantle.public.PublicSiteInvitation", {
+    // the site with the organization's app may be another organization's
+    uncheckedCall("create#mantle.public.PublicSiteInvitation", {
         publicSiteInvitationId: invitationId,
         siteId,
         tokenHash: ec.user.singleUseCodeHash(token),
@@ -826,7 +827,7 @@ function endGrant(row, thruDate = ec.user.nowTimestamp) {
     for (const emailHash of new Set(accounts.map(account => addressText(account.emailAddress)).filter(Boolean).map(email => ec.user.singleUseCodeHash(email))))
         for (const invitation of rows("mantle.public.PublicSiteInvitation", {emailHash}))
             if (!invitation.redeemedDate && !invitation.revokedDate && invited(invitation, row))
-                call("update#mantle.public.PublicSiteInvitation", {
+                uncheckedCall("update#mantle.public.PublicSiteInvitation", {
                     publicSiteInvitationId: invitation.publicSiteInvitationId,
                     revokedDate: ec.user.nowTimestamp
                 })

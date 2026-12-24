@@ -131,6 +131,7 @@ spec({
                 make(S + "ProductStoreSetting", {productStoreId: ids.store, settingTypeEnumId, fromDate: 0, settingValue})
             make("mantle.public.PublicSite", {
                 siteId: ids.site,
+                ownerPartyId: ids.org,
                 name: "Customer account site",
                 statusId: "PsiPublished",
                 locale: "en",

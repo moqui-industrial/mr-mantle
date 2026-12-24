@@ -31,7 +31,8 @@
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
 const employees = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Employees.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {find, one, rows, denied, call, dateText} = lib
+const {find, one, rows, denied, dateText} = lib
+const {call} = ec.resource.script("component://mr-mantle/service/mantle/humanres/PeopleRecords.js")
 
 const SKILL = "mantle.humanres.ability.PartySkill"
 const EVALUATION = "mantle.humanres.ability.PartySkillEvaluation"

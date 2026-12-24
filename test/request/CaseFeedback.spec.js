@@ -172,6 +172,7 @@ spec({
         // the organization's PASS site with the Support app (its Feedback page is the invitation's link)
         call("create#mantle.public.PublicSite", {
             siteId,
+            ownerPartyId: org,
             name: "Feedback spec site",
             statusId: "PsiPublished",
             registrationModeEnumId: "PrmInvitation",
@@ -192,6 +193,7 @@ spec({
         // another organization's site with the Support app: a link of the organization's is not its
         call("create#mantle.public.PublicSite", {
             siteId: otherSiteId,
+            ownerPartyId: otherOrg,
             name: "Feedback spec other site",
             statusId: "PsiPublished",
             registrationModeEnumId: "PrmInvitation",
