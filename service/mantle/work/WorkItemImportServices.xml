@@ -279,7 +279,8 @@ along with this software (see the LICENSE.md file). If not, see
             Imports the rows of a work item file into the project rootWorkEffortId (plan#WorkItemRows for what each does). First the
             missing labels, milestones, releases, components and sprints (createMissing), each on its own; then each row in its
             own transaction (import#WorkItemRow): a row that fails is logged and named in failureList with its reason and values,
-            and the rest are imported; then the parents (a row's parent from the file or the project, its own transaction each;
+            and the rest are imported. The new status of an item that was there is set after it (set#TaskStatus), in a transaction
+            of its own: one that is refused is a warning, and the row's other changes stay. Then the parents (a row's parent from the file or the project, its own transaction each;
             one refused is a warning); then the sprints this import made that the file names as earlier sprints of an item (a
             carry-over) are completed, after their items are in them. The new items go after the project's others in the
             backlog's order, in the file's order.
@@ -439,6 +440,16 @@ along with this software (see the LICENSE.md file). If not, see
                         if (row.sourceId) idByKey.set(String(row.sourceId), out.workEffortId)
                         row.workEffortId = out.workEffortId
                         resultList.push({rowNumber: row.rowNumber, key: row.key, action: row.action, workEffortId: out.workEffortId})
+                        if (out.statusChange) try {
+                            ec.service.sync().name('mantle.work.TaskServices.set#TaskStatus').parameters({workEffortId: out.workEffortId, ...out.statusChange})
+                                    .requireNewTransaction(true).call()
+                            if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
+                        } catch (err) {
+                            const error = errorText(err)
+                            ec.message.clearErrors()
+                            ec.logger.warn(`Work item import into ${rootWorkEffortId}: row ${row.rowNumber} status of ${out.workEffortId} not changed: ${error}`)
+                            warningList.push({rowNumber: row.rowNumber, key: row.key, warning: L('Status not changed: ${error}', {error})})
+                        }
                     } catch (err) {
                         const error = errorText(err)
                         ec.message.clearErrors()
@@ -496,8 +507,8 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="import" noun="WorkItemRow" allow-remote="false">
         <description>One row of import#WorkItems, which runs it in its own transaction: the work item made (create#Task, its
-            original key in sourceReferenceId, the reporter a Reporter party) or updated (the fields of the file; the status through
-            set#TaskStatus, a move the flow refuses a warning), then its assignee, labels, plan items and sprint: an open sprint by
+            original key in sourceReferenceId, the reporter a Reporter party) or updated (the fields of the file; its new status
+            is left to the caller, in statusChange), then its assignee, labels, plan items and sprint: an open sprint by
             set#TaskSprint, a complete one, and the earlier sprints it was carried over from, by their membership rows written
             directly (ended for the earlier ones).</description>
         <in-parameters>
@@ -505,9 +516,13 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="rootWorkEffortId" required="true"/>
             <parameter name="visibilityEnumId" default-value="WevWorkGroup"/>
         </in-parameters>
-        <out-parameters><parameter name="workEffortId"/><parameter name="warningList" type="List"/></out-parameters>
+        <out-parameters>
+            <parameter name="workEffortId"/>
+            <parameter name="statusChange" type="Map"><description>The statusId and resolutionEnumId to set on an item that was there</description></parameter>
+            <parameter name="warningList" type="List"/>
+        </out-parameters>
         <actions><script><![CDATA[
-            warningList = []
+            warningList = []; statusChange = null
             const L = (text, values) => ec.resource.expand(ec.l10n.localize(text), '', values || {})
             const stamp = (day, time) => day ? ec.l10n.parseTimestamp(day + ' ' + (time || '00:00:00.000'), 'yyyy-MM-dd HH:mm:ss.SSS') : null
             const done = ['WeComplete', 'WeClosed'].includes(row.statusId)
@@ -523,14 +538,7 @@ along with this software (see the LICENSE.md file). If not, see
                 for (const [name, value] of Object.entries(fields)) if (value != null) changes[name] = value
                 ec.service.sync().name('update#mantle.work.effort.WorkEffort').parameters(changes).call()
                 if (ec.message.hasError()) return
-                if (current.statusId !== row.statusId) {
-                    ec.message.pushErrors()
-                    try {
-                        ec.service.sync().name('mantle.work.TaskServices.set#TaskStatus').parameters({workEffortId: workEffortId, statusId: row.statusId,
-                            resolutionEnumId: resolution}).call()
-                        if (ec.message.hasError()) warningList.push(L('Status not changed: ${error}', {error: ec.message.getErrorsString()}))
-                    } finally { ec.message.clearErrors(); ec.message.popErrors() }
-                }
+                if (current.statusId !== row.statusId) statusChange = {statusId: row.statusId, resolutionEnumId: resolution}
             } else {
                 const created = ec.service.sync().name('mantle.work.TaskServices.create#Task').parameters(Object.assign({}, fields, {rootWorkEffortId: rootWorkEffortId,
                     statusId: row.statusId, resolutionEnumId: resolution, sourceReferenceId: row.key ? String(row.key) : null, visibilityEnumId: visibilityEnumId,

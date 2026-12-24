@@ -306,6 +306,86 @@ along with this software (see the LICENSE.md file). If not, see
         </entity-condition>
     </view-entity>
 
+    <view-entity entity-name="WorkItemAssignee" package="mantle.work.effort">
+        <description>One current assignee of each work effort that has any: of several the first by id.</description>
+        <member-entity entity-alias="WEP" entity-name="mantle.work.effort.WorkEffortParty"/>
+        <alias name="workEffortId" entity-alias="WEP"/>
+        <alias name="assigneePartyId" entity-alias="WEP" field="partyId" function="min"/>
+        <entity-condition><date-filter entity-alias="WEP"/><econdition entity-alias="WEP" field-name="roleTypeId" value="Assignee"/>
+            <econdition entity-alias="WEP" field-name="statusId" operator="not-in" value="WeptDeclined,WeptUnassigned" or-null="true"/></entity-condition>
+    </view-entity>
+    <view-entity entity-name="WorkItemFindView" package="mantle.work.effort">
+        <description>A work item with its current assignee, milestone, release, sprint and component, one row an item: of several
+            assignees assigneePartyId is the first by id. A find reads only the members whose fields it names, and a member
+            that is null is one the item does not have. WorkItemTotalsView sums the same items: the two have the same
+            conditions.</description>
+        <member-entity entity-alias="WEFF" entity-name="mantle.work.effort.WorkEffort"/>
+        <member-entity entity-alias="ASGN" entity-name="mantle.work.effort.WorkItemAssignee" join-from-alias="WEFF" join-optional="true" sub-select="non-lateral">
+            <key-map field-name="workEffortId"/></member-entity>
+        <member-entity entity-alias="MLST" entity-name="mantle.work.effort.WorkEffortAssoc" join-from-alias="WEFF" join-optional="true">
+            <key-map field-name="workEffortId" related="toWorkEffortId"/>
+            <entity-condition><date-filter/><econdition field-name="workEffortAssocTypeEnumId" value="WeatMilestone"/></entity-condition>
+        </member-entity>
+        <member-entity entity-alias="RLSE" entity-name="mantle.work.effort.WorkEffortAssoc" join-from-alias="WEFF" join-optional="true">
+            <key-map field-name="workEffortId" related="toWorkEffortId"/>
+            <entity-condition><date-filter/><econdition field-name="workEffortAssocTypeEnumId" value="WeatRelease"/></entity-condition>
+        </member-entity>
+        <member-entity entity-alias="SPRT" entity-name="mantle.work.effort.WorkEffortAssoc" join-from-alias="WEFF" join-optional="true">
+            <key-map field-name="workEffortId" related="toWorkEffortId"/>
+            <entity-condition><date-filter/><econdition field-name="workEffortAssocTypeEnumId" value="WeatSprint"/></entity-condition>
+        </member-entity>
+        <member-entity entity-alias="CMPN" entity-name="mantle.work.effort.WorkEffortAssoc" join-from-alias="WEFF" join-optional="true">
+            <key-map field-name="workEffortId" related="toWorkEffortId"/>
+            <entity-condition><date-filter/><econdition field-name="workEffortAssocTypeEnumId" value="WeatComponent"/></entity-condition>
+        </member-entity>
+        <alias-all entity-alias="WEFF"/>
+        <alias name="lastUpdatedStamp" entity-alias="WEFF"/>
+        <!-- an expression, so that a condition on it is applied to the item and not inside the sub-select -->
+        <alias name="assigneePartyId" type="id"><complex-alias><complex-alias-field entity-alias="ASGN" field="assigneePartyId"/></complex-alias></alias>
+        <alias name="milestoneId" entity-alias="MLST" field="workEffortId"/>
+        <alias name="releaseId" entity-alias="RLSE" field="workEffortId"/>
+        <alias name="sprintId" entity-alias="SPRT" field="workEffortId"/>
+        <alias name="componentId" entity-alias="CMPN" field="workEffortId"/>
+        <!-- how much of its own estimate is done, 100 for one that is complete; null with no estimate -->
+        <alias name="percentWorked" type="number-decimal"><complex-alias expression="CASE WHEN WEFF.STATUS_ID IN ('WeComplete', 'WeClosed') THEN 100 WHEN WEFF.ESTIMATED_WORK_TIME &gt; 0 THEN ROUND(GREATEST(0, LEAST(1, 1 - COALESCE(WEFF.REMAINING_WORK_TIME, WEFF.ESTIMATED_WORK_TIME) / WEFF.ESTIMATED_WORK_TIME)) * 100, 0) END"/></alias>
+    </view-entity>
+    <view-entity entity-name="WorkItemTotalsView" package="mantle.work.effort">
+        <description>The number and the hours of the items of a WorkItemFindView find, by the fields selected.</description>
+        <member-entity entity-alias="WEFF" entity-name="mantle.work.effort.WorkEffort"/>
+        <member-entity entity-alias="ASGN" entity-name="mantle.work.effort.WorkItemAssignee" join-from-alias="WEFF" join-optional="true" sub-select="non-lateral">
+            <key-map field-name="workEffortId"/></member-entity>
+        <member-entity entity-alias="MLST" entity-name="mantle.work.effort.WorkEffortAssoc" join-from-alias="WEFF" join-optional="true">
+            <key-map field-name="workEffortId" related="toWorkEffortId"/>
+            <entity-condition><date-filter/><econdition field-name="workEffortAssocTypeEnumId" value="WeatMilestone"/></entity-condition>
+        </member-entity>
+        <member-entity entity-alias="RLSE" entity-name="mantle.work.effort.WorkEffortAssoc" join-from-alias="WEFF" join-optional="true">
+            <key-map field-name="workEffortId" related="toWorkEffortId"/>
+            <entity-condition><date-filter/><econdition field-name="workEffortAssocTypeEnumId" value="WeatRelease"/></entity-condition>
+        </member-entity>
+        <member-entity entity-alias="SPRT" entity-name="mantle.work.effort.WorkEffortAssoc" join-from-alias="WEFF" join-optional="true">
+            <key-map field-name="workEffortId" related="toWorkEffortId"/>
+            <entity-condition><date-filter/><econdition field-name="workEffortAssocTypeEnumId" value="WeatSprint"/></entity-condition>
+        </member-entity>
+        <member-entity entity-alias="CMPN" entity-name="mantle.work.effort.WorkEffortAssoc" join-from-alias="WEFF" join-optional="true">
+            <key-map field-name="workEffortId" related="toWorkEffortId"/>
+            <entity-condition><date-filter/><econdition field-name="workEffortAssocTypeEnumId" value="WeatComponent"/></entity-condition>
+        </member-entity>
+        <alias-all entity-alias="WEFF"/>
+        <alias name="lastUpdatedStamp" entity-alias="WEFF"/>
+        <!-- an expression, so that a condition on it is applied to the item and not inside the sub-select -->
+        <alias name="assigneePartyId" type="id"><complex-alias><complex-alias-field entity-alias="ASGN" field="assigneePartyId"/></complex-alias></alias>
+        <alias name="milestoneId" entity-alias="MLST" field="workEffortId"/>
+        <alias name="releaseId" entity-alias="RLSE" field="workEffortId"/>
+        <alias name="sprintId" entity-alias="SPRT" field="workEffortId"/>
+        <alias name="componentId" entity-alias="CMPN" field="workEffortId"/>
+        <!-- how much of its own estimate is done, 100 for one that is complete; null with no estimate -->
+        <alias name="percentWorked" type="number-decimal"><complex-alias expression="CASE WHEN WEFF.STATUS_ID IN ('WeComplete', 'WeClosed') THEN 100 WHEN WEFF.ESTIMATED_WORK_TIME &gt; 0 THEN ROUND(GREATEST(0, LEAST(1, 1 - COALESCE(WEFF.REMAINING_WORK_TIME, WEFF.ESTIMATED_WORK_TIME) / WEFF.ESTIMATED_WORK_TIME)) * 100, 0) END"/></alias>
+        <alias name="itemCount" entity-alias="WEFF" field="workEffortId" function="count"/>
+        <alias name="estimatedSum" entity-alias="WEFF" field="estimatedWorkTime" function="sum"/>
+        <alias name="remainingSum" entity-alias="WEFF" field="remainingWorkTime" function="sum"/>
+        <alias name="actualSum" entity-alias="WEFF" field="actualWorkTime" function="sum"/>
+    </view-entity>
+
     <view-entity entity-name="WorkEffortPartyAsset" package="mantle.work.effort">
         <member-entity entity-alias="WEFF" entity-name="mantle.work.effort.WorkEffort"/>
         <member-entity entity-alias="WEP" entity-name="mantle.work.effort.WorkEffortParty" join-from-alias="WEFF" join-optional="true">

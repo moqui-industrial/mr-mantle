@@ -206,6 +206,8 @@ along with this software (see the LICENSE.md file). If not, see
             routing or operation template (Manufacturing), or a process template and its steps (ProcessServices: People's
             checklists, Maintenance's procedures, each with a WorkEffortProcessPolicy; a list of one kind filters on its type,
             purpose and policy too)</description></field>
+        <field name="createdDate" type="date-time" default="ec.user.nowTimestamp"><description>When it was entered; an import
+            gives the date it has elsewhere</description></field>
 
         <field name="workEffortName" type="text-medium"/>
         <field name="description" type="text-long"/>

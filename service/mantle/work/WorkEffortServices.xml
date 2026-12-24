@@ -118,6 +118,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!ec.resource.script(workAccess).requireCopy(baseWorkEffortId, context)"><return/></if>
 
             <entity-set value-field="workEffort" include="nonpk" set-if-empty="false"/>
+            <set field="workEffort.createdDate" from="ec.user.nowTimestamp"/>
             <if condition="clearDates">
                 <!-- set the fields even if null, don't do this for other fields -->
                 <set field="workEffort.estimatedStartDate" from="estimatedStartDate"/>
