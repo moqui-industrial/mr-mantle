@@ -397,7 +397,8 @@ const CART_FIELDS = [
 const isInternal = partyId => !!partyId && !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
 // What the sales approval rules read of a line a person prices (SalesApprovals.js), for create# and update#OrderItem and
 // add#OrderProductQuantity: the calculated price it replaces, that it was entered, by whom and when; never the caller's word
-// for them. A price the resolver gave (priceResolved) and one that stays keep their own. item: the stored line of an update.
+// for them. A price the resolver gave (priceResolved, no parameter of these services) and one that stays keep their own. item: the
+// stored line of an update. A product at zero on a sale is judged as on the order's page (SalesApprovals.js requireFreeLine).
 function personPrice(p, item, isProductItem) {
     if (p.priceResolved) return {}
     const kept = {calculatedUnitAmount: item?.calculatedUnitAmount ?? null, priceSource: item?.priceSource ?? null}
@@ -421,7 +422,17 @@ function personPrice(p, item, isProductItem) {
     const calculatedUnitAmount = found?.priceAvailable ? found.price : null
     if (!item && calculatedUnitAmount != null && toDecimal(calculatedUnitAmount).eq(toDecimal(p.unitAmount)))
         return {calculatedUnitAmount, priceSource: found.priceSource || "product-price"}
+    if (entered.priceSource === "free") requireFreeLine(orderId, orderPartSeqId || item?.orderPartSeqId, {productId, calculatedUnitAmount})
     return Object.assign({calculatedUnitAmount}, entered)
+}
+function requireFreeLine(orderId, orderPartSeqId, candidate) {
+    const part = one(PART, {orderId, orderPartSeqId})
+    // of our own, to a customer or to none named yet
+    if (!isInternal(part?.vendorPartyId)) return
+    if (part.customerPartyId && !ec.resource.script("component://mr-mantle/service/mantle/order/SalesOrders.js").isSalesPart(part)) return
+    ec.resource
+        .script("component://mr-mantle/service/mantle/order/SalesApprovals.js")
+        .requireFreeLine({order: one(ORDER, {orderId}), organizationPartyId: part.vendorPartyId}, candidate)
 }
 // Whether the prices a call of store#Order gives (REST, PUT orders) are a person's entered ones: any signed-in user's own call, but
 // for a partner's integration account, the receiveUserId of a message connection, whose prices are the external order's.

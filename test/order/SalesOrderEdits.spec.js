@@ -155,6 +155,47 @@ feature("the order desk edits a placed order's lines at the revision it read, an
     }
 })
 
+feature("a product at no price is a sales approver's by every order service, or the desk's where an approval rule will judge it", {
+    when() {
+        const orderId = salesOrder([[productA, 4, 5]])
+        const free = {quantity: 1, unitAmount: 0, requireInventory: false}
+        const sample = {orderId, orderPartSeqId: "01", productId: productB, ...free}
+        const stored = externalId => ({
+            header: {externalId, externalRevision: "1", vendorPartyId: org, customerPartyId: customer, currencyUomId: "USD"},
+            items: [{productId: productB, itemTypeEnumId: "ItemProduct", externalItemSeqId: "1", ...free}],
+            parties: [],
+            notes: []
+        })
+        const calls = username => [
+            code(run(username, O + "create#OrderItem", sample)),
+            code(run(username, O + "add#OrderProductQuantity", sample)),
+            code(run(username, O + "update#OrderItem", {orderId, orderItemSeqId: "01", unitAmount: 0})),
+            code(run(username, "mantle.order.OrderBulkServices.store#Order", stored("SOE-" + username)))
+        ]
+        const desk = calls(state.desk)
+        const sales = calls(state.sales)
+        // a line at no price keeps it in another change
+        const kept = run(state.desk, O + "update#OrderItem", {orderId, orderItemSeqId: "01", unitAmount: 0, quantity: 3}).error
+        // a rule of the organization's orders judges it once its approval setting is on
+        call("mantle.order.SalesApprovalServices.store#SalesApprovalPolicy", {
+            ...{organizationPartyId: org, purposeEnumId: "SapOrder", ruleTypeEnumId: "SarFreeLine"},
+            changeReason: "Samples are approved"
+        })
+        const rule = [run(state.desk, O + "create#OrderItem", sample).error]
+        const policy = {organizationPartyId: org, fromDate: since, orderApprovalRequired: "Y"}
+        const {salesPolicyId} = call("create#mantle.sales.policy.SalesPolicy", policy)
+        rule.push(run(state.desk, O + "create#OrderItem", sample).error)
+        call("update#mantle.sales.policy.SalesPolicy", {salesPolicyId, orderApprovalRequired: "N"})
+        return {desk, sales, kept, rule, source: itemOf(orderId, "01").priceSource}
+    },
+    then({desk, sales, kept, rule, source}) {
+        desk == Array(4).fill("FREE_LINE_DENIED")
+        sales == ["", "", "", ""]
+        kept == "" && source == "free"
+        rule[0].includes("FREE_LINE_DENIED") && rule[1] == ""
+    }
+})
+
 feature("a processing order takes edits; an approved one takes none, on hold too, and changes only by a proposal", {
     when() {
         const orderId = salesOrder([[productA, 2, 5]])

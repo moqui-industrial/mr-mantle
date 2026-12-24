@@ -1044,16 +1044,23 @@ function preview(p) {
 }
 // Whether a free or zero-price line a rep enters on a quote or an order is covered by an approval it will need (the user's call of
 // Nov 13): a rule of its kind of the organization must meet it (a free-line rule, a discount rule its calculated price makes it meet,
-// or a floor rule). With no quote rule in effect the manual-price rule covers a quote's (or a template's); an order has no such rule.
-// Used by store#QuoteLine and store#SalesOrderLine in place of P7's SALES_APPROVE check.
+// or a floor rule). With no quote rule in effect the manual-price rule covers a quote's (or a template's); an order has no such rule,
+// and its rules ask nobody while its seller's approval setting is off.
 function freeLineCovered(quote, candidate) {
     const {unplacedQuote} = ec.resource.script("component://mr-mantle/service/mantle/order/SalesQuoteGuard.js")
     const ofQuote = unplacedQuote(quote.order) || quote.order.orderPurposeEnumId === salesAccess.templatePurpose
     const rules = rulesOf(quote.organizationPartyId, ofQuote ? purposes.quote : purposes.order)
     if (!rules.length) return ofQuote
+    if (!ofQuote && !orderGateOn(quote.organizationPartyId)) return false
     const context = {organizationPartyId: quote.organizationPartyId, currencyUomId: quote.order.currencyUomId}
     const item = Object.assign({orderItemSeqId: "", priceSource: "free", unitAmount: toDecimal(0)}, candidate)
     return rules.some(rule => rule.ruleTypeEnumId !== "SarAmount" && !!lineFinding(rule, item, context))
+}
+// P9: a free line an approval it will need covers is the user's to enter; elsewhere a sales approver's. One rule for store#QuoteLine,
+// store#SalesOrderLine and the older order services (OrderNotes.js personPrice).
+function requireFreeLine(quote, candidate) {
+    if (salesAccess.scope().capabilities.approve || freeLineCovered(quote, candidate)) return
+    denied("FREE_LINE_DENIED", "No approval rule covers a free line here; it needs a sales approver (SALES_APPROVE)")
 }
 // get#Quote's approval summary of a quote the caller sees.
 function summary(userScope, quote) {
@@ -1763,6 +1770,7 @@ const operations = {
     defaultFacilityOf,
     applyDefaultFacility,
     freeLineCovered,
+    requireFreeLine,
     summary,
     // P10: propose#Quote's approval guard and the quote's product lines (SalesQuoteIssues.js)
     requireApproved,
