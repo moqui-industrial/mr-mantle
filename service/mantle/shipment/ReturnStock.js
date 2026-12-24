@@ -438,7 +438,10 @@ function addReceiptToReturn(p) {
         assetReceiptId: receipt.assetReceiptId,
         assetId
     })
-    return {returnItemSeqId: created.returnItemSeqId, assetId, eligibleQuantity: row.eligibleQuantity.subtract(quantity)}
+    // the discounts and charges of what is billed by now; settle#Return works them out again (ReturnSettlement.js)
+    const {returnItemSeqId} = created
+    ec.resource.script("component://mr-mantle/service/mantle/order/ReturnAdjustments.js").store(one(ITEM, {returnId: header.returnId, returnItemSeqId}))
+    return {returnItemSeqId, assetId, eligibleQuantity: row.eligibleQuantity.subtract(quantity)}
 }
 
 // ===== the supplier return's shipment =====
@@ -671,6 +674,9 @@ function shipSupplierReturn(p) {
                 .filter(row => row.statusId !== "SisCancelled")
                 .reduce((total, row) => total.add(issuedOn(row.shipmentItemSourceId)), zero())
             if (issued.compare(dec(item.returnQuantity)) < 0) continue
+            // with the discounts and charges that come back with it
+            for (const adjustment of rows(ITEM, {returnId, parentItemSeqId: returnItemSeqId}).filter(row => row.statusId === "ReturnApproved"))
+                call("update#" + ITEM, {returnId, returnItemSeqId: adjustment.returnItemSeqId, statusId: "ReturnShipped"})
             call("update#" + ITEM, {returnId, returnItemSeqId, statusId: "ReturnShipped"})
             shippedItems.push({returnId, returnItemSeqId, quantity: text(issued)})
         }

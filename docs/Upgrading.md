@@ -1139,3 +1139,16 @@ The overview of consents (`find#Consents`) names the memberships of the user's o
 entities directly finds less for a user limited to an organization, and nothing of a list, segment, campaign, deal or delivery that names
 no organization. A person's own membership of a list is still theirs to end, and an unsubscribe link still works, whatever the
 list's organization.
+
+## A return's discounts and charges are worked out as they are billed (December 2026)
+
+- **The order's own discount** comes back in shares with the order's lines (`service/mantle/order/ReturnAdjustments.js`); before, a
+  return of all that was billed was refused (`CREDIT_EXCEEDS_INVOICE`). An invoice that billed more of a discount than goes with
+  its goods is credited for no more than its total: the rest of a credit is on another invoice of the order, as two lines of
+  the credit memo that name the invoices and come to nothing together.
+- **A supplier return** is credited with its line's discount, charge and tax, and has them as items of the return
+  (`add#ReceiptToReturn`, `settle#Return`), so a caller that adds them itself counts them twice.
+- **An amount given for freight** (`add#OrderItemToReturn` with `responseAmount`, a line that is no product) is the return item's
+  `returnPrice`, for a quantity of 1; `responseAmount` is empty until it is credited. Before, the credit memo was made for all of it.
+- `ReturnItem.proratedPrice` is new: what an adjustment's price was worked out as. A return made before has none, and its
+  adjustments are credited as they are.

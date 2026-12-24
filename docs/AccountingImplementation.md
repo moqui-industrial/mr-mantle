@@ -1128,13 +1128,26 @@ when every item is handled, the shipment ShipDelivered when every source is. It 
   at the line's price, counted from the line's start over all of its returns (Units, above), a cancelled credit left out:
   `cancel#Invoice` takes its lines off the items' `responseAmount`. What a later return may still take of an adjustment is what
   was billed of it less its price on each return that is not cancelled, settled or not (`calculate#OrderItemReturnable`); a
-  line of its own that is no product, as freight, takes the amount given for it. A return item whose quantity changes, also
-  as its remainder is closed, takes the share of its adjustments that goes with the new one (`update#ReturnItem`).
+  line of its own that is no product, as freight, has the amount given for it as its price, and is credited, refunded and
+  settled for that. With settlement it has nothing to receive, so it is a credit without receipt.
+- What comes back with a line (`order/ReturnAdjustments.js`): the discounts, charges and tax under it, and its share of the
+  discounts of the order itself, spread over the product lines of the part by what each was billed. A share is counted from
+  the line's start, as its parts are billed: what goes with all that is back, rounded, less what the other returns took. So
+  a share too small for a cent comes with a later piece, and all that comes back has all that was billed. The shares are
+  return items under the line's; `proratedPrice` keeps a share as worked out, so another `returnPrice` is a person's: it is
+  credited as given and the next return does not make up for it. They are worked out again when the item's quantity
+  changes, also as its remainder is closed (`update#ReturnItem`), when an item that was to be replaced is credited after
+  all, and for a supplier return at its first credit, as its bill may have come after the goods went back.
 - A line billed on several invoices is credited over them in the order they billed it, each for no more than it billed of
   the line and at no more than its price; the memo has a line and a billing link for each. A credit that names no invoice
   (`respond#ReturnItems` without a settlement) counts with the first ones that have some left. A customer's credit memo is
   linked to its invoice (`creditForInvoiceId`) when it credits one; the cap on an invoice's credits
   (`CREDIT_EXCEEDS_INVOICE`, `InvoiceWorkflowLib.js` `creditedTotal`) counts its lines on a memo over several too.
+- An invoice may have billed more of a discount than goes with its goods: the order's own is billed whole on its first
+  invoice. Of 40.00 less 4.00 billed 6.00 and 30.00, one of four pieces is 9.00, more than the first invoice came to. What a
+  credit would take over such an invoice is moved to another invoice of the order that has as much left (`fit`): an amount off
+  the one and the same on the other, linked with a quantity of none. No more is moved than those discounts hold the invoice
+  down, so a credit made by hand still counts against it. Each invoice's credits come to its total once all of it is back.
 - The preview answers each item's quantities, the lines of the request with their amounts, the credit, refund and
   replacement totals, the original payment a refund goes to, its `previewVersion` and the first refusal it would meet
   (`reasonCode`). A reader (the side's view or edit permission, or `ACCOUNTING_VIEW`) previews.
@@ -1160,10 +1173,12 @@ when every item is handled, the shipment ShipDelivered when every source is. It 
 - Adjustments are credited by their total times the share of the item credited so far, less what they credited before, each
   on the invoice of its part of the line as far as that billed some of it, and the rest on the others that did. That share
   and the invoice's are rounded apart and may differ by a cent or two, so the credit of the last of an invoice's line takes
-  the last of the adjustment the invoice has, and the credits of the line come to what the invoice billed;
+  the last of the adjustment the invoice has, and the credits of the line come to what the invoice billed (not of an
+  adjustment that a person gave an amount for: that is credited as given);
   a credit's unit is at most the billed unit price; a line asked twice is refused (`DUPLICATE_LINE`).
-- A supplier return makes one credit per item and bill, its adjustments netted in by quantity (the credit of the last of a
-  bill's line takes the bill's own last cents of them, as above), through `create#InvoiceCreditMemo` linked to the bill (a payable draft),
+- A supplier return makes one credit per item and bill, its adjustments netted in and each linked by its own return item
+  (what a discount would take below nothing on a bill of other goods is moved to the bill with the most), through
+  `create#InvoiceCreditMemo` linked to the bill (a payable draft),
   (what a bill billed at no price is a line of no amount on the credit of another bill, and refused where there is none),
   links the billing to the bill line and the PO receipt, and queues the bill's match re-evaluation.
 - An item settled for all it authorizes is completed with its children (`complete#ReturnItem`); a receiptless one first
