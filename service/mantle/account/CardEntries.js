@@ -578,6 +578,18 @@ function keptByCustomer(paymentMethodId) {
     call("update#" + METHOD, {paymentMethodId, thruDateSetAuto: null})
 }
 
+// The entries of an organization's customers whose card the gateway may have and has not said, sent before a time: for the list of
+// what its gateways owe an answer about (GatewaySends.js openOf).
+function unanswered({organizationPartyId, before, limit}) {
+    const query = find(ENTRY, {organizationPartyId, statusId: UNKNOWN}).condition("sentDate", "less-than", before)
+    return Array.from(query.orderBy("sentDate").limit(limit).list()).map(row => ({
+        fromPartyId: row.partyId,
+        paymentGatewayConfigId: row.paymentGatewayConfigId,
+        sentDate: row.sentDate,
+        referenceNum: labelOf(row)
+    }))
+}
+
 // add#EnteredTestCard: a card chosen on the page of the local test gateway, for the caller's own entry there.
 function addTestCard(p) {
     const entry = own(p.paymentCardEntryId)
@@ -607,6 +619,7 @@ const operations = {page, store, status, finishAll, addTestCard}
     requireFor,
     payerCard,
     keptByCustomer,
+    unanswered,
     execute: (op, p) => {
         if (!operations[op]) throw new Error("Unknown card entry operation " + op)
         return trusted(operations[op])(p)

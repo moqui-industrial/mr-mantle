@@ -220,6 +220,11 @@ feature("with the gateway's fields a refused card may be tried again, a lost ans
         const done = store(first, paymentCardEntryId, {choice: "visa"})
         const twice = store(first, paymentCardEntryId, {choice: "visa"})
         const lost = store(second, beside.paymentCardEntryId, {choice: "lost"})
+        // what the gateways owe an answer about lists it
+        set(beside.paymentCardEntryId, {sentDate: ago(3)})
+        const owed = Array.from(
+            lib.run("john.doe", "mantle.account.PaymentServices.find#OpenPaymentGatewaySends", {organizationPartyId: org}).rows
+        ).filter(row => row.fromPartyId === partyId)
         const pending = entryOf(beside.paymentCardEntryId).statusId
         set(beside.paymentCardEntryId, {sentDate: ago(1)})
         const found = status(second, beside.paymentCardEntryId)
@@ -231,6 +236,8 @@ feature("with the gateway's fields a refused card may be tried again, a lost ans
             done,
             twice,
             lost,
+            owed: owed.map(row => [row.paymentOperationEnumId, row.outcome, row.referenceNum]),
+            label: "card-entry-" + beside.paymentCardEntryId,
             pending,
             found,
             kept: rows(METHOD, {ownerPartyId: partyId}).length,
@@ -247,6 +254,7 @@ feature("with the gateway's fields a refused card may be tried again, a lost ans
         r.done.state === "done"
         code(r.twice) === "CARD_ENTRY_OVER"
         r.lost.state === "unknown"
+        r.owed == [["PgoStoreCim", "unknown", r.label]]
         r.pending === "PceUnknown"
         r.found.state === "done"
         r.kept === 2

@@ -193,16 +193,23 @@ feature("a gateway that fails on what was recorded as not done holds up no other
         const [first] = lib.transactions(paymentId)
         lib.changeState(gateway => (gateway.failRefs = [first.ref]))
         find(lib.ANSWER, {paymentId: other.paymentId}).updateAll({lookupDate: new Date(Date.now() - lib.day * 3)})
+        // the lost answer about storing a card names no payment to ask about
+        call("create#" + lib.ANSWER, {
+            paymentGatewayConfigId: fx.LEDGER,
+            paymentOperationEnumId: "PgoStoreCim",
+            transactionDate: new Date(Date.now() - lib.day),
+            resultUnknown: "Y"
+        })
         const limited = () => Array.from(call(lib.P + "run#PaymentGatewayLookups", {limit: 1}).paymentIds)
         const asked = [limited(), limited(), limited()].flat()
         lookup(paymentId)
         return {
-            asked: [paymentId, other.paymentId, none.paymentId].map(id => asked.includes(id)),
+            asked: [paymentId, other.paymentId, none.paymentId, null].map(id => asked.includes(id)),
             books: [books(paymentId), books(other.paymentId)]
         }
     },
     then(r) {
-        r.asked == [true, true, false]
+        r.asked == [true, true, false, false]
         r.books == ["Authorized 20", "Authorized 20"]
     }
 })
@@ -228,6 +235,12 @@ feature("a send whose payment was never saved is told once and then dropped; one
         }
         const [approved, declined] = [send("ok"), send("decline")]
         const left = () => [approved, declined].map(paymentId => rows(lib.SEND, {paymentId}).length)
+        // both are listed until the job has told of them, and only for the organization they are of
+        const listed = (organizationPartyId = fx.org, paymentId = null) =>
+            Array.from(run("john.doe", lib.P + "find#OpenPaymentGatewaySends", {organizationPartyId, paymentId}).rows).filter(
+                row => [approved, declined].includes(row.paymentId) || (row.paymentId === null && lib.n(row.amount) === 35)
+            )
+        const open = [listed().map(row => row.outcome), listed(fx.otherOrg).length, listed(fx.org, approved).length]
         jobs()
         const first = left()
         jobs()
@@ -235,12 +248,68 @@ feature("a send whose payment was never saved is told once and then dropped; one
         const told = notices(approved)
         find(lib.SEND, {paymentId: approved}).updateAll({sentDate: new Date(Date.now() - 31 * lib.day)})
         jobs()
-        return {first, told, ref, last: left()}
+        return {open, first, told, ref, last: left()}
     },
     then(r) {
+        r.open == [["accepted", "declined"], 0, 1]
         r.first == [1, 0]
         r.told.length === 1
         r.told[0].includes("$35.00") && r.told[0].includes(r.ref)
         r.last == [0, 0]
+    }
+})
+
+feature("a payment taken here and voided at the gateway is told once, on the payment and its order, unless a refund says why", {
+    when() {
+        const paid = () => {
+            const {orderId, paymentId} = orderPayment()
+            authorize(paymentId)
+            capture(paymentId)
+            return {orderId, paymentId}
+        }
+        const told = ({orderId, paymentId}) => {
+            const {alerts} = run(state.finance, "mantle.order.OrderRecordServices.get#OrderRecord", {orderId})
+            return [
+                actions(paymentId).voidedThere?.referenceNum || "",
+                alerts.filter(row => row.key === "paymentVoidedThere").length,
+                notices(paymentId).length
+            ]
+        }
+        const voided = paid()
+        const {ref} = lib.transactions(voided.paymentId)[0]
+        lookup(voided.paymentId)
+        const before = told(voided)
+        decide(voided.paymentId, "captured", "voided")
+        lookup(voided.paymentId)
+        lookup(voided.paymentId)
+        const found = told(voided)
+        const status = books(voided.paymentId)
+        decide(voided.paymentId, "voided", "captured")
+        lookup(voided.paymentId)
+        const cleared = told(voided)
+        // a refund before settlement is a void there
+        const refunded = paid()
+        call(lib.P + "refund#SinglePayment", {paymentId: refunded.paymentId})
+        decide(refunded.paymentId, "captured", "voided")
+        lookup(refunded.paymentId)
+        // an adapter is preparing from before it reads its settings
+        const {sharedMap} = ec.context
+        sharedMap["mantle.gatewaySend"] = "sent"
+        try {
+            ec.resource.script("component://mr-mantle/service/mantle/ext/account/gateway/GatewayLib.js").start({}, () => {
+                throw new Error("settings")
+            })
+        } catch (error) {}
+        const reached = sharedMap["mantle.gatewaySend"]
+        delete sharedMap["mantle.gatewaySend"]
+        return {ref, before, found, status, cleared, refunded: told(refunded), reached}
+    },
+    then(r) {
+        r.before == ["", 0, 0]
+        r.found == [r.ref, 1, 1]
+        r.status === "Delivered 20"
+        r.cleared == ["", 0, 1]
+        r.refunded == ["", 0, 0]
+        r.reached === "preparing"
     }
 })

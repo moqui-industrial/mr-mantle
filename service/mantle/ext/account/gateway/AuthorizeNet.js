@@ -208,7 +208,7 @@ function transact(base, body) {
 // ---- Payment operations ----
 
 function start(p, operationEnumId, amount) {
-    return G.start(p, gateway(p.paymentGatewayConfigId), operationEnumId, amount)
+    return G.start(p, gateway, operationEnumId, amount)
 }
 
 // authorize#Payment and authorizeAndCapture#Payment (sale): a single-use browser token, else the payment method's

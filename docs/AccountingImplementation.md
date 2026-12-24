@@ -189,6 +189,15 @@ notice `PaymentFoundLate` tells each of these to the organization's users with `
 amount and the reference; and once a send whose payment was never saved, which is kept for the same days. An open credit
 stands in payables until it is applied.
 
+**Sent, with no answer recorded.** `find#OpenPaymentGatewaySends` lists an organization's sends that stay
+(`PaymentGatewaySend`), also those of a payment that was never saved, and the new cards whose answer was lost, each with
+the reference to look for at the gateway. Gateway transactions in Accounting shows them above the answers.
+
+**Taken here, voided there.** A lookup that finds the transaction of a delivered payment ended at the gateway, with no
+refund here that says why, changes nothing: the money is told as voided (`voidedThereDate` on the approval, the notice
+`PaymentFoundLate`, a warning on the payment and on its order) until a person corrects the payment or records its refund,
+or a lookup finds it there again.
+
 **The gateway jobs.** The job `run_PaymentGatewayLookups` (every ten minutes) asks for the lost, the held and these,
 each later than the time before and the longest not asked first, and logs which; `poll#PaymentGatewayDetails`, paused as
 seeded, asks for all of them and for every authorized and delivered payment.

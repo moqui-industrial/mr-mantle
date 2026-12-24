@@ -448,7 +448,7 @@ function transact(base, method, path, body) {
 // ---- Payment operations ----
 
 function start(p, operationEnumId, amount) {
-    const begun = G.start(p, gateway(p.paymentGatewayConfigId), operationEnumId, amount)
+    const begun = G.start(p, gateway, operationEnumId, amount)
     if (!begun.problem && begun.payment.amountUomId !== begun.gw.options.currencyUomId)
         begun.currencyProblem = "PayTrace account " + begun.gw.id + " takes " + begun.gw.options.currencyUomId
     return begun

@@ -954,7 +954,8 @@ const foundLate = {
     held: "The gateway holds an amount it approved after the payment was given up or sent again; release it there",
     taken: "The gateway took an amount that was recorded as not done; what no invoice needs is the customer's credit",
     refunded: "The gateway gave back an amount that was recorded as not done",
-    unsaved: "The gateway was sent an amount for a payment that was not saved; look for it there"
+    unsaved: "The gateway was sent an amount for a payment that was not saved; look for it there",
+    voided: "The gateway voided an amount recorded as taken here, and no refund says so; correct the payment"
 }
 function tellFinance(kind, {paymentId, fromPartyId, toPartyId}, {amount, amountUomId, referenceNum}) {
     const internal = partyId => !!partyId && !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
@@ -1009,6 +1010,37 @@ const askEachNotDone = paymentId =>
         .filter(row => lookupGateway(row.paymentGatewayConfigId))
         .forEach(askApart)
 
+// ===== taken here and voided there =====
+const takenStatuses = ["PmntDelivered", "PmntConfirmed"]
+// Whether the payment is one whose money was taken and nothing here gave back or is giving back: a refund before settlement is a void
+// of the payment at the gateway.
+const stillTaken = ({paymentId, statusId, paymentTypeEnumId, refundForPaymentId}) =>
+    takenStatuses.includes(statusId) &&
+    paymentTypeEnumId !== "PtRefund" &&
+    !refundForPaymentId &&
+    !openSends(paymentId).length &&
+    !answersOf(paymentId).some(
+        row => row.paymentOperationEnumId === "PgoRefund" && (did(row) || (row.resultUnknown === "Y" && !row.outcomeResolvedDate))
+    ) &&
+    !rows(P, {refundForPaymentId: paymentId}).some(row => !["PmntCancelled", "PmntDeclined", "PmntVoid"].includes(row.statusId))
+// For apply#PaymentGatewayDetails: a lookup of the payment's own transaction that found it ended at the gateway, with the money
+// recorded as taken here, is kept on the approval it was taken by, and told once; one that finds it there again clears that.
+function noteVoided(paymentId, {operationEnded, referenceNum}) {
+    const payment = one(P, {paymentId})
+    const approvedBy = lastApproved(payment)
+    if (!approvedBy || operationEnded == null) return
+    const {paymentGatewayResponseId, voidedThereDate} = approvedBy
+    const voided = String(operationEnded) === "true" && stillTaken(payment)
+    if (voided === !!voidedThereDate) return
+    call("update#" + R, {paymentGatewayResponseId, voidedThereDate: voided ? ec.user.nowTimestamp : null})
+    if (voided) tellFinance("voided", payment, {...lib.map(payment), referenceNum: referenceNum || payment.paymentRefNum})
+}
+// The approval of a payment whose money was voided at the gateway though it is recorded as taken, or null.
+function voidedThere(payment) {
+    const row = takenStatuses.includes(payment.statusId) ? lastApproved(payment) : null
+    return row?.voidedThereDate && stillTaken(payment) ? row : null
+}
+
 // ===== the jobs =====
 const minuteMillis = 60000
 const pageRows = 200
@@ -1041,8 +1073,11 @@ function awaited({limit, all = false}) {
         return gateways.get(id)
     }
     const now = row => all || due({sentDate: row.transactionDate, lookupDate: row.lookupDate})
+    // the answer about storing a card has no payment: its entry is asked about (CardEntries.js)
     const lost = firstOf(
-        find(R, {resultUnknown: "Y"}).condition("outcomeResolvedDate", "is-null", null),
+        find(R, {resultUnknown: "Y"})
+            .condition("outcomeResolvedDate", "is-null", null)
+            .condition("paymentId", "is-not-null", null),
         row => askable(row) && now(row),
         limit
     )
@@ -1110,6 +1145,56 @@ function unsaved(row) {
     } catch (failed) {
         ec.logger.error("The send of payment " + paymentId + ", which was not saved, is not told: " + failed.message)
     }
+}
+// find#OpenPaymentGatewaySends: what the organization sent to its gateways and has no response of, the oldest first, at most limit:
+// each send left, also one whose payment was never saved, and each new card whose answer was lost (CardEntries.js). One sent just
+// now is still on its way.
+function openOf({organizationPartyId, paymentId, limit}) {
+    const {conditionFactory: conditions} = ec.entity
+    const anyOf = values =>
+        Object.entries(values)
+            .map(([name, value]) => conditions.makeCondition(name, "equals", value))
+            .reduce((all, next) => conditions.makeCondition(all, "or", next))
+    const before = new Date(ms(ec.user.nowTimestamp) - 2 * minuteMillis)
+    const query = find(SEND)
+        .condition("sentDate", "less-than", before)
+        .condition(anyOf({organizationPartyId, fromPartyId: organizationPartyId, toPartyId: organizationPartyId}))
+    if (paymentId) query.condition(anyOf({paymentId, refundPaymentId: paymentId}))
+    const systemAdmin = ec.resource.script("component://mr-mantle/service/mantle/product/ProductAccess.js").systemAdmin()
+    const shown = ({fromPartyId, toPartyId}) =>
+        systemAdmin ||
+        [fromPartyId, toPartyId].every(partyId => {
+            const owner = partyId && one("mantle.party.Party", {partyId})?.privateOwnerUserId
+            return !owner || owner === ec.user.userId
+        })
+    const sends = Array.from(query.orderBy("sentDate").limit(limit).list()).map(row => ({
+        paymentId: one(P, {paymentId: row.paymentId}) ? row.paymentId : null,
+        paymentGatewayConfigId: row.paymentGatewayConfigId,
+        paymentOperationEnumId: row.paymentOperationEnumId,
+        fromPartyId: row.fromPartyId,
+        toPartyId: row.toPartyId,
+        amount: row.amount,
+        amountUomId: row.amountUomId,
+        sentDate: row.sentDate,
+        referenceNum: row.referenceNum || row.idempotencyKey,
+        outcome: !row.answeredDate
+            ? "unknown"
+            : row.resultSuccess === "Y"
+              ? "accepted"
+              : flagged(row, refusals)
+                ? "declined"
+                : "pending"
+    }))
+    const cards = paymentId
+        ? []
+        : ec.resource
+              .script("component://mr-mantle/service/mantle/account/CardEntries.js")
+              .unanswered({organizationPartyId, before, limit})
+              .map(row => ({...row, toPartyId: organizationPartyId, paymentOperationEnumId: "PgoStoreCim", outcome: "unknown"}))
+    return [...sends, ...cards]
+        .filter(shown)
+        .sort((a, b) => ms(a.sentDate) - ms(b.sentDate))
+        .slice(0, limit)
 }
 // run#PaymentGatewayLookups, and poll#PaymentGatewayDetails with all: what is awaited, each in a transaction of its own, the
 // longest not asked first. One that fails is logged and the rest go on.
@@ -1275,6 +1360,9 @@ function recordOutcome(p) {
     lookUp,
     notDone,
     approvedLater,
+    noteVoided,
+    voidedThere,
+    openOf,
     lookupGateway,
     knownReference,
     gatewayOf,

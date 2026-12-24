@@ -2975,6 +2975,8 @@ along with this software (see the LICENSE.md file). If not, see
             </then><else>
                 <message>No automatically handled status for Payment ${paymentId} found from gateway, see gateway history for details</message>
             </else></if>
+            <!-- money taken here that was voided there changes nothing by itself: it is told -->
+            <if condition="unknownResponse == null"><script>gatewaySends.noteVoided(paymentId, detailOut)</script></if>
         </actions>
     </service>
 
@@ -4549,6 +4551,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="approvedLater" type="List"><description>The authorizations recorded as not done that the gateway approved
                 once the payment had been sent again or ended, to be released there, and the refunds (refund true) it made of more
                 than is left of the payment: amount, amountUomId and referenceNum</description></parameter>
+            <parameter name="voidedThere" type="Map"><description>For a payment recorded as taken whose transaction a lookup found
+                voided at the gateway, with no refund here that says why: amount, amountUomId, referenceNum and foundDate</description></parameter>
             <parameter name="refundSummary" type="Map"/>
             <parameter name="canRefund" type="Boolean"><description>Whether a manual refund may be reviewed
                 (get#PaymentRefundSummary)</description></parameter>
@@ -4584,6 +4588,9 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="openOperation" from="gatewaySends.openOperation(payment)"/>
             <set field="approvedLater" from="gatewaySends.approvedLater(payment).map(row =&gt; ({amount:row.amount,
                     amountUomId:row.amountUomId, referenceNum:row.referenceNum, refund:row.paymentOperationEnumId == 'PgoRefund'}))"/>
+            <set field="voidedApproval" from="gatewaySends.voidedThere(payment)"/>
+            <set field="voidedThere" from="voidedApproval ? {amount:payment.amount, amountUomId:payment.amountUomId,
+                    referenceNum:payment.paymentRefNum, foundDate:voidedApproval.voidedThereDate} : null"/>
             <if condition="outcomeUnknown || openOperation">
                 <set field="actionList" from="[
                         ['lookup', openOperation ? openOperation.hasLookup : !!gatewayConfig?.detailsServiceName],
@@ -5270,6 +5277,26 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="pageRangeHigh" from="responseListPageRangeHigh"/>
             <set field="complete" from="true"/>
             <set field="errors" from="[]"/>
+        </actions>
+    </service>
+    <service verb="find" noun="OpenPaymentGatewaySends" allow-remote="false">
+        <description>What the organization sent to its payment gateways and has no recorded answer of, the oldest first: a payment's
+            operation whose change did not finish, also one of a payment that was never saved (paymentId empty), and a customer's new
+            card whose answer was lost. One sent in the last two minutes may still be on its way and is left out. Each row has
+            paymentId, fromPartyId, toPartyId, paymentGatewayConfigId, paymentOperationEnumId, amount, amountUomId, sentDate, outcome
+            (unknown, or what the gateway had answered: accepted, declined or pending) and referenceNum to look for at the gateway.
+            A private party's are only for its owner. Needs treasury authority (check#PaymentGatewayAccess).</description>
+        <in-parameters>
+            <parameter name="organizationPartyId" required="true"/>
+            <parameter name="paymentId"/>
+            <parameter name="limit" type="Integer" default="100"/>
+        </in-parameters>
+        <out-parameters><parameter name="rows" type="List"/></out-parameters>
+        <actions>
+            <service-call name="mantle.account.PaymentServices.check#PaymentGatewayAccess"
+                    in-map="{organizationPartyId:organizationPartyId}"/>
+            <set field="rows" from="ec.resource.script('component://mr-mantle/service/mantle/account/GatewaySends.js')
+                    .openOf({organizationPartyId, paymentId, limit})"/>
         </actions>
     </service>
     <service verb="find" noun="PaymentGatewayProviders" allow-remote="false">

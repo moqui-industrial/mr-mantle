@@ -74,8 +74,9 @@ const response = paymentGatewayResponseId => paymentGatewayResponseId && one(R, 
 const sends = () => ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js")
 const sending = () => sends().say("sent")
 const cardEntries = () => ec.resource.script("component://mr-mantle/service/mantle/account/CardEntries.js")
-function start(p, gw, operationEnumId, amount) {
+function start(p, gatewayOf, operationEnumId, amount) {
     sends().say("preparing")
+    const gw = gatewayOf(p.paymentGatewayConfigId)
     const payment = one(P, {paymentId: p.paymentId})
     const base = {
         gw,
