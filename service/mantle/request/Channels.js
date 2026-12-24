@@ -27,7 +27,7 @@
 // hemp: mr-mantle:process/OpenCase
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const cases = ec.resource.script("component://mr-mantle/service/mantle/request/SupportCases.js")
-const {find, one, rows, call, denied, access, ms} = lib
+const {find, one, rows, call, uncheckedCall, denied, access, ms} = lib
 
 const ROUTE = "mantle.request.support.ServiceRoute",
     ROUTE_STATE = "mantle.request.support.ServiceRouteState",
@@ -1101,8 +1101,14 @@ function reviewHeld(p) {
         row.set("thruDate", now())
         row.update()
     }
+    // a held request may name no organization yet: the user was checked for its queue's above
     if (!parties.some(row => row.roleTypeId === "Customer" && row.partyId === customerPartyId))
-        call("create#" + PARTY, {requestId: request.requestId, partyId: customerPartyId, roleTypeId: "Customer", fromDate: now()})
+        uncheckedCall("create#" + PARTY, {
+            requestId: request.requestId,
+            partyId: customerPartyId,
+            roleTypeId: "Customer",
+            fromDate: now()
+        })
     const made = cases.ensureCase({requestId: request.requestId})
     if (!made.isCase) denied("NOT_A_CASE", "Request " + request.requestId + " is not a case: " + (made.reason || ""))
     return {requestId: request.requestId, isCase: true, statusId: request.statusId}

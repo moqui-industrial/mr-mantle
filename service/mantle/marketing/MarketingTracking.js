@@ -713,7 +713,8 @@ function recordEvent({link, organizationPartyId, siteId, eventKindEnumId, automa
     })
     if (visitId)
         try {
-            call("create#" + VISIT, {
+            // a visitor's, as the event above
+            uncheckedCall("create#" + VISIT, {
                 trackingCodeId: link.trackingCodeId,
                 visitId,
                 fromDate: ec.user.nowTimestamp,

@@ -185,6 +185,21 @@ their prices stay the external order's and go on as before. So before upgrading 
 account of their own that no connection names yet is named as the `receiveUserId` of its partner's connection. Name one account for
 each partner, and never the account of a person who also enters orders.
 
+## A part of a case goes to another team's queue (December 2026)
+
+An agent who may split a case (`split#Case`), or follow one up (`create#FollowUpCase`, which takes a `requestCategoryId` now), may put
+the new case in any current service queue of the case's organization, also one whose team they are not in, a restricted one too (the
+owner's decision of December 2026). Who may split or follow up the first case, and who may move or assign a whole case, is as before.
+The queue's team is told by the queue's rules. The agent sees the new case only if the queue's rule lets them: both services answer
+`canOpen` and `queueName`, and a page opens the new case only with `canOpen`. In `get#CaseLineage` a relation has `canOpen` as well, and
+`otherName` and `otherStatusText` are empty for a case the user does not see; `otherQueueName` names its queue.
+
+A follow-up into a queue that does not take the earlier case's type needs one of the queue's types: `create#FollowUpCase` takes
+`requestTypeEnumId`, and refuses with `TYPE_REQUIRED` (no type), `TYPE_NOT_OFFERED` or `TYPE_UNAVAILABLE`. It took the queue's first
+type before. A follow-up made for a customer's reply still takes a type of the queue by itself, but never a warranty claim's or a
+people case's. `split#Case` takes no `assigneePartyId` for a queue the user does not work (`ASSIGNEE_UNAVAILABLE`): its rules assign
+the case.
+
 ## A purchase request's assignee (December 2026)
 
 An organization's purchase request is given its assignee, and its other parties, by its requester (who filed it, or is one of its
@@ -955,3 +970,43 @@ What an application shows of these is still its services' to narrow. A report, a
 directly finds less for a user limited to an organization. Read past the filters only after a check of the record
 (`WorkAccess.js`, `get#ProjectAccess`, `check#EventAccess`, `get#TimesheetAccess`), above all where a sum decides something: hours,
 capacity, a budget, what is billed.
+
+## The organization filters cover the parts of a request and customer service's settings (December 2026)
+
+A user under `MANTLE_USER_ORG`, `MANTLE_ACTIVE_ORG` or `MANTLE_PRIVATE_CONTACT` finds and stores the parts of a request as they do the
+request (`relationship@filter-through`; `service/mantle/request/RequestScope.js`): its lines, people, messages, mail, work, records,
+pages, order lines and stock, its case profile, clocks and their events, warranty claim and decision, and the follow-up of its feedback.
+So a case in a restricted queue stays with its team in every list, and a confidential case with its people. A relation of two cases
+is found by who finds both.
+
+`MANTLE_USER_ORG` and `MANTLE_ACTIVE_ORG` have a rule of their own for `ServicePolicy`, `ServiceRequestType`, `ServiceRoute`,
+`ServiceAssignmentRule`, `ServiceKnowledgeSource`, `FeedbackDeliveryPolicy`, `ArticleFeedback`, `SupportAppSetting` and `SavedReply`: each is
+its organization's, and a saved reply of no organization is its owner's and the group's that its text is shared with. What
+belongs to one of them (a rule's conditions, a reply's actions, a policy's queues) is found as it is.
+
+On a database made before, load `data/15-seed-initial/OrganizationFilters.xml` with the server stopped (Organization filters, above);
+until then the settings are found as before, and the parts of a request are held at once.
+
+What an application shows of these is its services' as before. A report, a data document or a screen of your own that reads
+them directly finds less for a user limited to an organization. A policy, type, route, rule, source or setting that names no
+organization is found by no such user; the services use none.
+
+## The organization filters cover the parts of sales, marketing, message and store records (December 2026)
+
+A user under `MANTLE_USER_ORG` or `MANTLE_ACTIVE_ORG`, or an application's set that rules the record, finds and stores the parts of these
+as they do the record itself (`relationship@filter-through`): a campaign's people, sends and experiments, a tracking code's visits and
+orders, a contact list's members, policy and links, an audience import, a segment, an automation's steps, a message delivery's attempts,
+receipts and reports, a message template's content, a deal's people, orders, work and competitors, a pipeline's stages, a forecast's
+lines, a sales policy's thresholds and approval rules, a store's promotions, feeds, approvals and themes, a review's images, and a
+proposed change of an order, which is found as its order is. The members of a mailbox are found by all, as the mailbox. The parties of a
+group of stores are its internal organization's, the one its `OrgInternal` row names; a group without such a row is found by no user
+limited to an organization.
+
+On a database made before, load `data/15-seed-initial/OrganizationFilters.xml` with the server stopped (Organization filters, above); until
+then the parties of a store group are found as before, and the other parts are held at once.
+
+The overview of consents (`find#Consents`) names the memberships of the user's organizations' lists only; one party's own consents
+(`get#PartyConsentState`) still have every list. Mantle's other services answer as before. A report, a data document or a screen of your own that reads these
+entities directly finds less for a user limited to an organization, and nothing of a list, segment, campaign, deal or delivery that names
+no organization. A person's own membership of a list is still theirs to end, and an unsubscribe link still works, whatever the
+list's organization.

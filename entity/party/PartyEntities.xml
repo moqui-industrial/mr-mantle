@@ -680,7 +680,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="providerMessageId" type="text-medium"/>
     <field name="emailMessageId" type="id"/>
     <field name="error" type="text-medium"/>
-    <relationship type="one" related="mantle.party.MessageDelivery"/>
+    <relationship type="one" related="mantle.party.MessageDelivery" filter-through="all"/>
     <relationship type="one-nofk" related="moqui.basic.email.EmailMessage"/>
     <!-- the mail queue finds the attempt of a stored message by the key its header carries (find#MailOutcomeOwners) -->
     <index name="MESSAGE_ATTEMPT_KEY">
@@ -825,7 +825,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="changedByUserId" type="id"/>
     <field name="publishedByUserId" type="id"/>
     <field name="publishReason" type="text-medium"/>
-    <relationship type="one" related="mantle.party.MessageTemplate"/>
+    <relationship type="one" related="mantle.party.MessageTemplate" filter-through="all"/>
     <relationship type="one-nofk" title="ChangedBy" related="moqui.security.UserAccount">
         <key-map field-name="changedByUserId" related="userId"/></relationship>
     <relationship type="one-nofk" title="CreatedBy" related="moqui.security.UserAccount">
@@ -902,7 +902,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="receiptDate" type="date-time"/>
     <field name="messageDeliveryReportId" type="id"/>
     <field name="detail" type="text-medium"/>
-    <relationship type="one" related="mantle.party.MessageDelivery"/>
+    <relationship type="one" related="mantle.party.MessageDelivery" filter-through="all"/>
     <relationship type="one-nofk" related="mantle.party.MessageDeliveryReport"/>
     <relationship type="one" title="MessageDeliveryReceipt" related="moqui.basic.Enumeration">
       <key-map field-name="receiptEnumId" related="enumId"/>
@@ -931,7 +931,7 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="attemptCount" type="number-integer"/>
     <field name="receivedDate" type="date-time"/>
     <field name="processedDate" type="date-time"/>
-    <relationship type="one" related="mantle.party.MessageDelivery"/>
+    <relationship type="one" related="mantle.party.MessageDelivery" filter-through="all"/>
     <relationship type="one" title="MessageDeliveryReportKind" related="moqui.basic.Enumeration">
       <key-map field-name="reportKindEnumId" related="enumId"/>
     </relationship>

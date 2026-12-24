@@ -166,7 +166,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="sentCount" type="number-integer"/>
         <field name="qualifiedLeadCount" type="number-integer"/>
         <field name="summaryDate" type="date-time"><description>When sentCount and qualifiedLeadCount were last computed</description></field>
-        <relationship type="one-nofk" related="mantle.marketing.campaign.MarketingCampaign" short-alias="campaign"/>
+        <relationship type="one-nofk" related="mantle.marketing.campaign.MarketingCampaign" filter-through="all" short-alias="campaign"/>
         <index name="MKTG_CAMP_SUMMARY_DATE"><index-field name="summaryDate"/></index>
     </entity>
 

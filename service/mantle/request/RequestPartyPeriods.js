@@ -162,6 +162,8 @@ function replace({requestId, roleTypeId, newPartyId}) {
         .sync()
         .name("create#" + PARTY)
         .parameters({requestId, roleTypeId, partyId: newPartyId, fromDate: at, thruDate})
+        // lock found the request for the user, who may no longer see it now that their own role has ended
+        .disableAuthz()
         .call()
     return added?.requestPartyId
 }

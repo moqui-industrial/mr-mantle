@@ -104,7 +104,8 @@ function organizationOf(delivery) {
 // A receipt fact of a delivery, once per kind; the delivery's strongest fact moves only forward. {recorded}.
 function recordReceipt(delivery, receiptEnumId, reportId, detail) {
     if (one(RECEIPT, {messageDeliveryId: delivery.messageDeliveryId, receiptEnumId})) return {recorded: false}
-    call("create#" + RECEIPT, {
+    // of a message the server received or an account's mail sync read, whoever sent the delivery
+    uncheckedCall("create#" + RECEIPT, {
         messageDeliveryId: delivery.messageDeliveryId,
         receiptEnumId,
         receiptDate: ec.user.nowTimestamp,
@@ -137,7 +138,7 @@ function suppress(delivery, receiptEnumId, reportId, detail) {
 function reportRow(emailMessageId, kind, received) {
     const existing = find(REPORT, {emailMessageId}).forUpdate(true).one()
     if (existing) return existing
-    const made = call("create#" + REPORT, {
+    const made = uncheckedCall("create#" + REPORT, {
         emailMessageId,
         reportKindEnumId: kind,
         statusId: "MrsFailed",
@@ -147,7 +148,7 @@ function reportRow(emailMessageId, kind, received) {
     return one(REPORT, {messageDeliveryReportId: made.messageDeliveryReportId})
 }
 function finish(row, values) {
-    call(
+    uncheckedCall(
         "update#" + REPORT,
         Object.assign(
             {
@@ -288,7 +289,7 @@ function processApart(emailMessageId) {
             const row = find(REPORT, {emailMessageId}).one()
             ec.message.clearErrors()
             if (row)
-                call("update#" + REPORT, {
+                uncheckedCall("update#" + REPORT, {
                     messageDeliveryReportId: row.messageDeliveryReportId,
                     attemptCount: Number(row.attemptCount || 0) + 1,
                     reasonText: String(error.message).slice(0, 255)

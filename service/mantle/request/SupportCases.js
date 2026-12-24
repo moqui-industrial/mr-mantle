@@ -235,8 +235,9 @@ function ensure(p) {
         )
     // the rule chose the organization and queue, not the user, who need not work for that organization
     if (Object.keys(fields).length) uncheckedCall("update#" + REQUEST, Object.assign({requestId: p.requestId}, fields))
+    // its customer and profile are the rule's too: the queue chosen may be one the user does not see
     if (found.inferred)
-        call("create#" + PARTY, {requestId: p.requestId, partyId: found.customerPartyId, roleTypeId: "Customer", fromDate: now()})
+        uncheckedCall("create#" + PARTY, {requestId: p.requestId, partyId: found.customerPartyId, roleTypeId: "Customer", fromDate: now()})
     // the accepted intake time: the received date of the mail it came by (the one given, filed or not yet), else the request
     // date (F84: the clocks start from it, P6)
     const intakeMailId =
@@ -251,7 +252,7 @@ function ensure(p) {
             "communicationEventId",
             "entryDate"
         )
-    call("create#" + PROFILE, {
+    uncheckedCall("create#" + PROFILE, {
         requestId: p.requestId,
         servicePolicyId: found.policy.servicePolicyId,
         caseWorkflowId,
@@ -535,6 +536,20 @@ function withAssigneeWrite(requestId, fn) {
         shared[ASSIGNEE_WRITE] = before
     }
 }
+// The marker of a case made in a queue its caller checked (CaseRelations.js: a split and a follow-up may go to a queue the user
+// is not in the team of), for create#Request: the new request is written past the user's filters in that queue alone
+const CHECKED_QUEUE = "SupportCaseCheckedQueue"
+function createInQueue(fields) {
+    const shared = ec.context.sharedMap
+    const before = shared[CHECKED_QUEUE]
+    shared[CHECKED_QUEUE] = fields.requestCategoryId
+    try {
+        return call("mantle.request.RequestServices.create#Request", fields).requestId
+    } finally {
+        shared[CHECKED_QUEUE] = before
+    }
+}
+const queueChecked = requestCategoryId => !blank(requestCategoryId) && ec.context.sharedMap[CHECKED_QUEUE] === requestCategoryId
 function assign(theCase, assigneePartyId) {
     if (assigneePartyId === theCase.assigneePartyId) return false
     ec.resource.script("component://mr-mantle/service/mantle/PeriodGuard.js").lockParties(assigneePartyId)
@@ -547,7 +562,13 @@ function writeAssignee(theCase, assigneePartyId) {
             row.set("thruDate", now())
             row.update()
         }
-        call("create#" + PARTY, {requestId: theCase.requestId, partyId: assigneePartyId, roleTypeId: "Assignee", fromDate: now()})
+        // its caller checked the change (update#Case, or the queue's rule): one who gives the case away may no longer see it
+        uncheckedCall("create#" + PARTY, {
+            requestId: theCase.requestId,
+            partyId: assigneePartyId,
+            roleTypeId: "Assignee",
+            fromDate: now()
+        })
         notifyAssigned(theCase, assigneePartyId)
     } else {
         for (const row of theCase.parties.filter(row => row.roleTypeId === "Assignee")) {
@@ -1301,6 +1322,7 @@ const operations = {
 ;({
     // Big-Reviews1 6.11 (B-8): whether a case may take a type, for Customer Service's suggested type
     retypeRefusal,
+    ownedTypes,
     // for the record visibility rule and Customer Service's reads
     restrictedTeam,
     isTeamMember,
@@ -1342,6 +1364,8 @@ const operations = {
     typeOf,
     assignParty: assign,
     withAssigneeWrite,
+    createInQueue,
+    queueChecked,
     transitionCase: transition,
     setTags: tags,
     updateCase: update,

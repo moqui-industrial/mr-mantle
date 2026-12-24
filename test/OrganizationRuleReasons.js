@@ -38,6 +38,7 @@
             "mantle.work.maintenance.MaintenanceLookupApplicability", "mantle.work.measurement.MeasurementType"
         ],
         "no page or service of a person finds it": [
+            "mantle.request.support.ServiceAssignmentCursor",
             "mantle.account.method.PaymentGatewayAccessToken", "mantle.edi.EdiControlSequence",
             "mantle.humanres.attendance.KioskDeviceNotice", "mantle.marketing.tracking.MarketingTrackingToken",
             "mantle.shipment.carrier.TestCarrierLabel"
@@ -46,13 +47,7 @@
             "mantle.approval.ApprovalContributor"
         ],
         "its service decides, as its area has no rule through a parent yet: its own organization or facility field": [
-            "mantle.request.PeopleCase", "mantle.request.support.ArticleFeedback", "mantle.request.support.CaseRelation",
-            "mantle.request.support.CaseSlaEpisode", "mantle.request.support.FeedbackDeliveryPolicy",
-            "mantle.request.support.FeedbackFollowUp", "mantle.request.support.SavedReply",
-            "mantle.request.support.ServiceAssignmentRule", "mantle.request.support.ServiceKnowledgeSource",
-            "mantle.request.support.ServicePolicy", "mantle.request.support.ServiceRequestType",
-            "mantle.request.support.ServiceRoute", "mantle.request.support.SupportAppSetting",
-            "mantle.request.support.WarrantyDecision"
+            "mantle.request.PeopleCase"
         ],
         ["it says what a party is and whom it works for, by which the filters and services find whose a record is; a relationship also " +
             "has its comment, its settings and the kind of relation (a job title, what an emergency contact is to a person)"]: [
@@ -103,39 +98,16 @@
             "mantle.humanres.schedule.WorkingScheduleLine"
         ],
         "its service decides, as its area has no rule through a parent yet: sales, marketing, purchasing, planning and messages": [
-            "mantle.marketing.automation.AutomationStepExecution", "mantle.marketing.automation.MarketingAutomationStep",
-            "mantle.marketing.campaign.CampaignAssociation", "mantle.marketing.campaign.CampaignExperimentVariant",
-            "mantle.marketing.campaign.CampaignSendAudience", "mantle.marketing.campaign.CampaignSendPost",
-            "mantle.marketing.campaign.CampaignSendPreparation", "mantle.marketing.campaign.MarketingCampaignParty",
-            "mantle.marketing.campaign.MarketingCampaignSummary", "mantle.marketing.contact.AudienceImportItem",
-            "mantle.marketing.contact.ContactListCommStatus", "mantle.marketing.contact.ContactListParty",
-            "mantle.marketing.contact.ContactListPolicy", "mantle.marketing.contact.ContactListToken",
-            "mantle.marketing.contact.SubscriptionRequestToken", "mantle.marketing.segment.MarketSegmentClassification",
-            "mantle.marketing.segment.MarketSegmentDimension", "mantle.marketing.segment.MarketSegmentFilter",
-            "mantle.marketing.segment.MarketSegmentGeo", "mantle.marketing.segment.MarketSegmentParty",
-            "mantle.marketing.tracking.TrackingCodeOrder",
-            "mantle.marketing.tracking.TrackingCodeVisit", "mantle.order.OrderChangeRequest",
-            "mantle.order.OrderChangeRequestItem", "mantle.order.OrderRecurrence", "mantle.order.purchase.PurchaseApprovalRule",
-            "mantle.party.MessageDeliveryAttempt", "mantle.party.MessageDeliveryReceipt", "mantle.party.MessageDeliveryReport",
-            "mantle.party.MessageTemplateContent", "mantle.party.PartyBadgeScan", "mantle.party.UserInvitationGroup",
-            "mantle.party.UserLifecycleOperationStep", "mantle.party.agreement.AgreementAssoc",
-            "mantle.party.agreement.AgreementItem", "mantle.party.agreement.AgreementParty",
-            "mantle.party.agreement.AgreementTerm", "mantle.party.supplier.SupplierScorecardEvidence",
-            "mantle.party.supplier.SupplierScorecardMeasure", "mantle.product.ProductReviewImage",
-            "mantle.product.store.ProductStoreApproveParam", "mantle.product.store.ProductStoreFeedState",
-            "mantle.product.store.ProductStoreGroupParty", "mantle.product.store.ProductStorePromoCode",
-            "mantle.product.store.ProductStorePromoCodeParty", "mantle.product.store.ProductStorePromoParameter",
-            "mantle.product.store.ProductStorePromoProduct", "mantle.public.PublicTheme", "mantle.public.PublicThemeRelease",
-            "mantle.public.PublicThemeReleaseFile", "mantle.record.RecordContentVerification",
-            "mantle.request.requirement.PlanScheduleFacility", "mantle.request.requirement.PlanScheduleState",
-            "mantle.request.requirement.PlanningRunFacility", "mantle.request.requirement.PlanningSuggestion",
-            "mantle.request.requirement.RequirementOrderItem", "mantle.request.requirement.RequirementParty",
-            "mantle.request.requirement.RequirementRequestItem", "mantle.request.requirement.RequirementSupply",
-            "mantle.request.requirement.WorkRequirementFulfillment", "mantle.sales.forecast.SalesForecastDetail",
-            "mantle.sales.opportunity.SalesOpportunityCompetitor", "mantle.sales.opportunity.SalesOpportunityOrder",
-            "mantle.sales.opportunity.SalesOpportunityParty", "mantle.sales.opportunity.SalesOpportunityStage",
-            "mantle.sales.opportunity.SalesOpportunityTracking", "mantle.sales.opportunity.SalesOpportunityWorkEffort",
-            "mantle.sales.policy.SalesApprovalRule", "mantle.sales.policy.SalesPolicyThreshold"
+            "mantle.order.OrderRecurrence", "mantle.order.purchase.PurchaseApprovalRule", "mantle.party.PartyBadgeScan",
+            "mantle.party.UserInvitationGroup", "mantle.party.UserLifecycleOperationStep",
+            "mantle.party.agreement.AgreementAssoc", "mantle.party.agreement.AgreementItem",
+            "mantle.party.agreement.AgreementParty", "mantle.party.agreement.AgreementTerm",
+            "mantle.party.supplier.SupplierScorecardEvidence", "mantle.party.supplier.SupplierScorecardMeasure",
+            "mantle.record.RecordContentVerification", "mantle.request.requirement.PlanScheduleFacility",
+            "mantle.request.requirement.PlanScheduleState", "mantle.request.requirement.PlanningRunFacility",
+            "mantle.request.requirement.PlanningSuggestion", "mantle.request.requirement.RequirementOrderItem",
+            "mantle.request.requirement.RequirementParty", "mantle.request.requirement.RequirementRequestItem",
+            "mantle.request.requirement.RequirementSupply", "mantle.request.requirement.WorkRequirementFulfillment"
         ],
         "CommunicationEvent itself is held only for some kinds of message": [
             "mantle.party.communication.CommunicationEventGitAnchor", "mantle.party.communication.CommunicationEventProduct",
@@ -174,19 +146,6 @@
         ],
         "a public site is all visitors', and its roles decide who reads and gives what a member has there": [
             "mantle.public.PublicAccessGrant", "mantle.public.PublicDiscussionLink", "mantle.public.PublicSiteProfile"
-        ],
-        "its service decides, as its area has no rule through a parent yet: requests": [
-            "mantle.request.InventoryRequestAllocation", "mantle.request.RequestCommEvent", "mantle.request.RequestEmailMessage",
-            "mantle.request.RequestItem", "mantle.request.RequestItemAssoc", "mantle.request.RequestItemOrder",
-            "mantle.request.RequestParty", "mantle.request.RequestRecord", "mantle.request.RequestWorkEffort",
-            "mantle.request.WikiPageRequest", "mantle.request.support.CaseProfile", "mantle.request.support.CaseRelationItem",
-            "mantle.request.support.CaseSlaEvent", "mantle.request.support.FeedbackDeliveryPolicyQueue",
-            "mantle.request.support.SavedReplyAction", "mantle.request.support.ServiceAssignmentCondition",
-            "mantle.request.support.ServiceAssignmentCursor", "mantle.request.support.ServiceAssignmentRuleParty",
-            "mantle.request.support.ServiceLevelTarget", "mantle.request.support.ServiceQueue",
-            "mantle.request.support.ServiceRouteState", "mantle.request.support.ServiceTeamParticipation",
-            "mantle.request.support.SupportAppQueue", "mantle.request.support.SupportAppWikiSpace",
-            "mantle.request.support.WarrantyClaim"
         ],
         "a repository's roles decide": [
             "mantle.smithy.SmithyAccount", "mantle.smithy.SmithyAgreementSignature", "mantle.smithy.SmithyGithubLink",
@@ -248,7 +207,11 @@
         "one lot may be in the stock of two organizations and has no owner, and a plain read of Lot gives the same rows": [
             "mantle.product.asset.LotAndMfgParty"
         ],
-        "a lot has no owner and stays in the list; the stock beside it is held by Asset's rule": ["mantle.product.asset.LotAndAsset"]
+        "a lot has no owner and stays in the list; the stock beside it is held by Asset's rule": ["mantle.product.asset.LotAndAsset"],
+        "its main record is a request or its line, which MANTLE_PRIVATE_CONTACT holds beside the active organization's filters": [
+            "mantle.order.RequestItemAndOrderChange", "mantle.request.RequestAndParty",
+            "mantle.request.support.CaseRequestClock"
+        ]
     },
     // the alias by which a filter reaches a member of a listed view, where the view's reason goes by it
     reached: {"mantle.product.asset.LotAndAsset": {entityName: "mantle.product.asset.Asset", alias: "astOwnerPartyId"}},
