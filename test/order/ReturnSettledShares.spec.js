@@ -57,16 +57,17 @@ feature("a return raised while a late discount's draft stands names the draft, a
             const shipmentId = fx.picked(o, {"01": 2})
             for (const verb of ["pack", "ship"]) svc(lib.S + verb + "#Shipment", {shipmentId})
             const returnIds = [arrived(o, 1), arrived(o, 1)]
+            const raised = rows(ITEM, {returnId: returnIds[0]}).filter(row => row.parentItemSeqId).map(row => lib.num(row.returnPrice))
             const refused = fx.refusal(() => fx.settle(o, returnIds[0]))
             svc(lib.I + "cancel#Invoice", {invoiceId})
-            return {told: refused.includes("CREDIT_EXCEEDS_INVOICE: Invoice " + invoiceId + " is a draft of -$3.00") && refused.includes("Cancel it"),
+            return {raised, told: refused.includes("CREDIT_EXCEEDS_INVOICE: Invoice " + invoiceId + " is a draft of -$3.00") && refused.includes("Cancel it"),
                 credited: returnIds.map(returnId => settled(o, returnId))}
         }
         return {order: late([]), line: late([[DISCOUNT, 1, -1]], {parentItemSeqId: "01"})}
     },
     then({order, line}) {
-        order == {told: true, credited: [10, 10]}
-        line == {told: true, credited: [9.5, 9.5]}
+        order == {raised: [], told: true, credited: [10, 10]}
+        line == {raised: [-0.5], told: true, credited: [9.5, 9.5]}
     }
 })
 

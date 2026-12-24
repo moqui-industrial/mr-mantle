@@ -31,13 +31,17 @@ const givenByPerson = item => item.proratedPrice != null && !dec(item.returnPric
 // What was billed and what is back of the lines of an order part, read at once: billed(seq) and taken(seq) in money, back(line)
 // the quantity on returns in stock units, but for the items given and what is under them. before: items whose adjustments are the
 // rows given, not those written. settling: of the other items only those credited count, with before, as the shares of the rest are
-// divided when they are settled.
+// divided when they are settled. Before that a draft below nothing, of a discount added late with no goods to take it off, bills
+// nothing yet; its settlement is refused while the draft stands (ReturnSettlement.js draftInTheWay).
 function read(orderItem, except, before, settling) {
     const {orderId, orderPartSeqId} = orderItem
     const currencyUomId = one("mantle.order.OrderHeader", {orderId})?.currencyUomId || null
     const money = value => ec.l10n.roundCurrency(value, currencyUomId)
     const lines = rows(ORDER_ITEM, {orderId, orderPartSeqId})
-    const billings = rows(BILLING, {orderId}).filter(row => row.quantity == null || !dec(row.quantity).isZero())
+    const links = rows(BILLING, {orderId}).filter(row => row.quantity == null || !dec(row.quantity).isZero())
+    const waiting = new Set(settling ? [] : rowsIn(INVOICE, "invoiceId", unique(links.map(row => row.invoiceId)), {statusId: "InvoiceInProcess"})
+        .filter(row => dec(row.invoiceTotal).compare(0) < 0).map(row => row.invoiceId))
+    const billings = links.filter(row => !waiting.has(row.invoiceId))
     const invoiceItems = new Map(
         rowsIn(INVOICE_ITEM, "invoiceId", unique(billings.map(row => row.invoiceId))).map(row => [
             row.invoiceId + ":" + row.invoiceItemSeqId,
@@ -212,6 +216,11 @@ function store(item, options) {
         else call("delete#" + ITEM, {returnId, returnItemSeqId})
     return current
 }
+// Whether a worked out adjustment has nothing to give back: nothing of its line is billed any more and nothing of it was credited, as
+// where the draft that billed it was cancelled.
+const unbilled = row =>
+    row.proratedPrice != null && !givenByPerson(row) && dec(row.responseAmount).isZero() &&
+    !rows(BILLING, {orderId: row.orderId, orderItemSeqId: row.orderItemSeqId}).some(link => link.quantity == null || !dec(link.quantity).isZero())
 // Whether a person gave an amount of their own for an adjustment on any return.
 const everGiven = ({orderId, orderItemSeqId}) => !!orderId && rows(ITEM, {orderId, orderItemSeqId}).some(givenByPerson)
-;({currentOf, store, isProduct, givenByPerson, everGiven})
+;({currentOf, store, isProduct, givenByPerson, unbilled, everGiven})

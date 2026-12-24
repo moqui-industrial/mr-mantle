@@ -617,7 +617,8 @@ function adjustmentsOf(items, itemRows, responses, allItems) {
         const {returnItemSeqId} = item
         const at = working.indexOf(item)
         found[returnItemSeqId] = at < 0
-            ? allItems.filter(own => own.parentItemSeqId === returnItemSeqId && own.statusId !== "ReturnCancelled")
+            ? allItems.filter(own => own.parentItemSeqId === returnItemSeqId && own.statusId !== "ReturnCancelled" &&
+                !adjustmentItems.unbilled(own))
             : adjustmentItems.currentOf(asked(item, responses[returnItemSeqId]), {before: [...before], after: working.slice(at + 1), settling: true}).rows
         if (at >= 0 && responses[returnItemSeqId] !== "RrspReplace") before.push({item, rows: found[returnItemSeqId]})
     }
@@ -626,7 +627,8 @@ function adjustmentsOf(items, itemRows, responses, allItems) {
 const asked = (item, returnResponseEnumId) => Object.assign(entityLib.map(item), {returnResponseEnumId})
 // Before its first credit the adjustments of an item are worked out by what is billed and credited now: a bill may have come after the
 // goods were sent back, a draft with a late discount may have been cancelled since the return was raised, and an item that was to be
-// replaced and is credited after all has none. Those of an item credited in part stay, as its credits were made by them.
+// replaced and is credited after all has none. Those of an item credited in part stay, as its credits were made by them, but for one
+// whose bill is gone (unbilled).
 const workedOut = (item, {creditedQuantity}, response) =>
     !!response && creditedQuantity.isZero() && item.statusId !== "ReturnCancelled"
 // What a line's credit would be below nothing on a bill, as a discount that a bill of other goods billed, is moved to the bill with
