@@ -365,9 +365,11 @@ function storeTemplate(p) {
     salesAccess.requireOrganization(userScope, organizationPartyId)
     const orderName = text(p.orderName)
     if (!orderName) denied("NAME_REQUIRED", "Name the template")
-    const preference =
-        call("mantle.ledger.LedgerServices.find#PartyAcctgPreference", {organizationPartyId}).partyAcctgPreference || {}
-    const currencyUomId = requireCurrency(text(p.currencyUomId) || preference.baseCurrencyUomId)
+    // the organization's currency, also where its books are a parent's that the user has no part in (requireOrganization is above)
+    const books = ec.resource
+        .script("component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js")
+        .postingPreference(organizationPartyId)
+    const currencyUomId = requireCurrency(text(p.currencyUomId) || books?.baseCurrencyUomId)
     const created = call("mantle.order.OrderServices.create#Order", {
         vendorPartyId: organizationPartyId,
         currencyUomId,

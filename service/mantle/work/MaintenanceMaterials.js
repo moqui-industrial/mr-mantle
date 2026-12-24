@@ -26,6 +26,7 @@ const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/Enti
 const maintenanceAccess = ec.resource.script("component://mr-mantle/service/mantle/work/MaintenanceAccess.js")
 const posting = ec.resource.script("component://mr-mantle/service/mantle/shipment/StockPosting.js")
 const routing = ec.resource.script("component://mr-mantle/service/mantle/ledger/MaintenanceCostRouting.js")
+const policies = ec.resource.script("component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
 // P12: a customer repair's issue rechecks the claim's decision and consent
 const repairs = () => ec.resource.script("component://mr-mantle/service/mantle/work/MaintenanceRepairs.js")
@@ -497,8 +498,9 @@ function issuePlan(p) {
             "QUANTITY_EXCEEDS_AVAILABLE",
             "Only " + qty(asset.availableToPromiseTotal) + " of asset " + asset.assetId + " is free to issue"
         )
-    // AC-24: an organization that posts maps its maintenance expense first, so no issue goes to WIP or the error journal
-    const preference = call("mantle.ledger.LedgerServices.find#PartyAcctgPreference", {organizationPartyId}).partyAcctgPreference
+    // AC-24: an organization that posts maps its maintenance expense first, so no issue goes to WIP or the error journal. Its books
+    // may be a parent's, which the technician has no part in: they are found as the posting finds them
+    const preference = policies.postingPreference(organizationPartyId)
     if (preference && asset.acquireCost != null && dec(asset.acquireCost).compare(0) !== 0) {
         const route = routing.routeFor({root, order}, organizationPartyId, ec.user.nowTimestamp)
         if (!route.glAccountId) denied("COST_POLICY_MISSING", route.message)
