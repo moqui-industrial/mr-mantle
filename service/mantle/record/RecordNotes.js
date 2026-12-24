@@ -309,8 +309,8 @@ function scoped(body) {
     }
 }
 // The communication events among the ids the user may not read by their id alone: private notes, which only PrivateNotes.js reads,
-// the notes and messages of a confidential case the user is no part of, and the internal ones of a support case the user may not
-// open (CaseNotes.js). A reader answers them as missing.
+// the notes and messages of a confidential case the user is no part of, and the internal ones of a support case the user neither
+// may open nor handles (CaseNotes.js). A reader answers them as missing.
 const isPrivate = communicationEventId =>
     !!communicationEventId && find(EVENT, {communicationEventId, audienceEnumId: PRIVATE}).count() > 0
 function hidden(communicationEventIds) {
