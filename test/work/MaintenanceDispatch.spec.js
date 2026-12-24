@@ -367,6 +367,17 @@ feature("team membership grants no permission; the team is read with its members
             teamPartyId: team,
             facilityId: prefix + "_OTHER_SITE"
         })
+        // the project its repairs are charged to is one of the team's organization
+        for (const [workEffortId, ownerPartyId] of [[prefix + "_PRJ", orgA], [prefix + "_OTHER_PRJ", orgB]])
+            call("create#mantle.work.effort.WorkEffort", {
+                workEffortId, workEffortTypeEnumId: "WetProject", workEffortName: workEffortId, ownerPartyId, statusId: "WeInProgress"
+            })
+        const otherProject = as(state.supervisor, T + "store#MaintenanceTeamDefaults", {
+            teamPartyId: team, projectWorkEffortId: prefix + "_OTHER_PRJ"
+        })
+        const ownProject = as(state.supervisor, T + "store#MaintenanceTeamDefaults", {
+            teamPartyId: team, projectWorkEffortId: prefix + "_PRJ"
+        })
         const after = as(state.planner, T + "find#MaintenanceTeams", {teamPartyId: team}).teamList[0]
         const ranked = as(state.planner, S + "find#MaintenanceCandidates", {workEffortId: state.pump}).candidateList
         return {
@@ -382,6 +393,8 @@ feature("team membership grants no permission; the team is read with its members
             future,
             written,
             otherFacility,
+            otherProject,
+            ownProject,
             after,
             ranked
         }
@@ -391,7 +404,8 @@ feature("team membership grants no permission; the team is read with its members
         r.memberTeams == "PERMISSION_DENIED"
         r.staleTeam == "RECORD_CHANGED"
         Number(r.written.thruDate) == r.future
-        r.after.maintenanceTeamDefaultsId == r.stored.maintenanceTeamDefaultsId
+        r.after.maintenanceTeamDefaultsId == r.ownProject.maintenanceTeamDefaultsId
+        r.otherProject == "PROJECT_INVALID" && r.after.defaults.projectName == prefix + "_PRJ"
         r.techReads == "NOT_ASSIGNED"
         const found = r.teams.teamList.find(row => row.teamPartyId == team)
         found.memberCount == 3 && found.leadName.includes("Away")

@@ -123,7 +123,7 @@ along with this software (see the LICENSE.md file). If not, see
             is deleted): facilityId (the resource scope, a facility of the team's organization: FACILITY_INVALID), defaultAssigneePartyId
             (a current member: ASSIGNEE_INVALID), intakeTag (the intake address's plus-tag: the team's
             PartySetting MntIntakePlusTag, which the mail intake reads, set or cleared when given, not dated; TAG_INVALID, TAG_TAKEN) and
-            projectWorkEffortId (PROJECT_INVALID). A field not given is kept from the row in effect, an empty one cleared. A team out
+            projectWorkEffortId (a project of the team's organization: PROJECT_INVALID). A field not given is kept from the row in effect, an empty one cleared. A team out
             of scope: RECORD_UNAVAILABLE. The defaults grant no permission.</description>
         <in-parameters>
             <parameter name="maintenanceTeamDefaultsId"/>

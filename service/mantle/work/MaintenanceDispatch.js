@@ -221,10 +221,11 @@ function findTeams(p) {
 // store#MaintenanceTeamDefaults (MAINTENANCE_SETTINGS_EDIT): a team's dispatch defaults from now, the row in effect ending then
 // (nothing is deleted): the resource scope (a facility of the team's organization), the default assignee (a current member of the
 // team), the intake address's plus-tag (the team's PartySetting MntIntakePlusTag, which the mail intake reads: lower case letters,
-// digits, dots, underscores and hyphens, unique among the teams; set or cleared when given, not dated) and the project (an open
-// project). Each field not given is kept from the row in effect; an empty one clears it. Refused: a team out of
+// digits, dots, underscores and hyphens, unique among the teams; set or cleared when given, not dated) and the project (one of the
+// team's organization, as a work order's charge is). Each field not given is kept from the row in effect; an empty one clears it. Refused: a team out of
 // scope (RECORD_UNAVAILABLE), a facility of another organization (FACILITY_INVALID), an assignee who is not a member
-// (ASSIGNEE_INVALID), a tag that is not one or taken (TAG_INVALID, TAG_TAKEN), a project that is not one (PROJECT_INVALID).
+// (ASSIGNEE_INVALID), a tag that is not one or taken (TAG_INVALID, TAG_TAKEN), a project that is not one of the organization
+// (PROJECT_INVALID).
 const tagPattern = /^[a-z0-9][a-z0-9._-]{0,39}$/
 function storeTeamDefaults(p) {
     const userScope = scopeWithAny(["settingsEdit"])
@@ -261,8 +262,13 @@ function storeTeamDefaults(p) {
     const projectWorkEffortId = value("projectWorkEffortId")
     if (projectWorkEffortId) {
         const project = one(WORK, {workEffortId: projectWorkEffortId})
-        if (!project || project.workEffortTypeEnumId !== "WetProject" || project.isTemplate === "Y")
-            denied("PROJECT_INVALID", "Project " + projectWorkEffortId + " is not a project")
+        if (
+            !project ||
+            project.workEffortTypeEnumId !== "WetProject" ||
+            project.isTemplate === "Y" ||
+            project.ownerPartyId !== team.organizationPartyId
+        )
+            denied("PROJECT_INVALID", "Project " + projectWorkEffortId + " is not one of the team's organization")
     }
     const now = ec.user.nowTimestamp
     if (current)
