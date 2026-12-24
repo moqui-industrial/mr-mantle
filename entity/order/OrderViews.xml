@@ -633,6 +633,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="pseudoId" entity-alias="PROD"/>
         <alias name="productName" entity-alias="PROD"/>
         <alias name="ownerPartyId" entity-alias="PROD"/>
+        <!-- the unit the issued quantity is in -->
+        <alias name="productAmountUomId" entity-alias="PROD" field="amountUomId" default-select="false"/>
         <alias name="issuedQuantity" entity-alias="ASI" field="quantity" function="sum"/>
         <alias name="billedQuantity" entity-alias="OIB" field="quantity" function="sum"/>
     </view-entity>
