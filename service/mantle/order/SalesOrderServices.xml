@@ -300,7 +300,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="add" noun="SalesOrderPayment" allow-remote="false">
         <description>A promised payment of a part by its customer or bill-to party, for what the order still needs unless an
             amount is given; nothing is sent to a gateway. The order's payments never come to more than its total
-            (PAYMENT_EXCEEDS_ORDER, NOTHING_DUE), and a method or account is a payer's (PAYMENT_METHOD_UNAVAILABLE). With an
+            (PAYMENT_EXCEEDS_ORDER, NOTHING_DUE), and a method or account is a payer's (PAYMENT_METHOD_UNAVAILABLE) and no card given for another
+            order alone (CARD_OF_ONE_ORDER). With an
             operationKey, a repeat answers the first payment. With unpaidAmount, what the order still needed as the caller read
             it, the payment is refused when that is no longer so (PAYMENTS_CHANGED), as a payment does not move the order's
             revision. Refuses as store#SalesOrderLine does.</description>
@@ -471,7 +472,7 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="get" noun="SalesOrderEditOptions" allow-remote="false" read-only="true">
         <description>What an editor's dialogs choose from, for the part named (else the first): the customer's current addresses and
             phone numbers, the delivery methods (of the store, with the carriers' rates when getRates is true), the payers' payment
-            methods with their last digits only, the payment instruments, signature choices and settlement terms. Each option is
+            methods with their last digits only (none given for another order alone), the payment instruments, signature choices and settlement terms. Each option is
             {value, label}; a delivery option also has carrierPartyId, shipmentMethodEnumId and shippingTotal. Needs
             SALES_ORDER_EDIT on an order the caller may change.</description>
         <in-parameters>
@@ -500,6 +501,54 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="signatureOptions" from="out.signatureOptions"/>
             <set field="termOptions" from="out.termOptions"/>
         </actions>
+    </service>
+
+    <!-- ===== a new card of the customer ===== -->
+    <!-- hemp: mr-mantle:process/EditOrder -->
+    <service verb="get" noun="SalesOrderCardOptions" allow-remote="false" read-only="true">
+        <description>Whether a new card can be added for the part named (else the first), and for whom: the payers, each {value, label,
+            keepText, orderText}, the last two what they may agree to. ready false has the reason to read, and adminText what to set
+            up, for one who reads the gateways (ADMIN_CONNECTION_VIEW). It asks nothing of the gateway. Needs SALES_ORDER_EDIT on an
+            order the caller may change.</description>
+        <in-parameters>
+            <parameter name="orderId" required="true"/>
+            <parameter name="orderPartSeqId"/>
+            <parameter name="siteUrl"><description>The address the page is opened at; defaults to the web request's</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="orderPartSeqId"/>
+            <parameter name="ready" type="Boolean"/>
+            <parameter name="gatewayName"/>
+            <parameter name="reasonCode"><description>As open#SalesOrderCardEntry refuses it</description></parameter>
+            <parameter name="reasonText"/>
+            <parameter name="adminText"/>
+            <parameter name="payerOptions" type="List"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/order/SalesOrderCards.js')
+            .execute('options', {orderId, orderPartSeqId, siteUrl}))</script></actions>
+    </service>
+    <!-- hemp: mr-mantle:process/EditOrder -->
+    <service verb="open" noun="SalesOrderCardEntry" allow-remote="false">
+        <description>Begin a new card of a payer of the part (mantle.account.CardEntryServices has what follows), with what the customer
+            agreed to: keepCard Y for later orders, N for this order only. The gateway is the one of the order's store, or of an order
+            with no store the organization's only one that takes cards. Refuses an order and part as add#SalesOrderPayment does, one
+            with no payment to add or change (NOTHING_DUE), another party (PAYER_INVALID), no answer about keeping it
+            (CONSENT_REQUIRED), a gateway that takes no card (NO_GATEWAY, NOT_SET_UP, NO_VAULT, NOT_HTTPS, OTHER_CURRENCY,
+            and an agent (AGENT_REFUSED).</description>
+        <in-parameters>
+            <parameter name="orderId" required="true"/>
+            <parameter name="orderPartSeqId"/>
+            <parameter name="partyId"><description>Whose card; defaults to the part's customer</description></parameter>
+            <parameter name="keepCard"/>
+            <parameter name="siteUrl"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="paymentCardEntryId"/>
+            <parameter name="gatewayName"/>
+            <parameter name="minutes" type="Integer"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/order/SalesOrderCards.js')
+            .execute('openEntry', {orderId, orderPartSeqId, partyId, keepCard, siteUrl}))</script></actions>
     </service>
 
     <!-- ===== the order's lifecycle ===== -->

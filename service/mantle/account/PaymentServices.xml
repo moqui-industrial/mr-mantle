@@ -1671,6 +1671,91 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
     </service>
 
+    <!-- A new card added for a customer in the gateway's own page or fields (CardEntries.js): the three services of a
+        PaymentGatewayConfig that keeps cards. No parameter of theirs takes a card number. -->
+    <service verb="prepare" noun="CardEntry" type="interface">
+        <description>
+            What the gateway shows to take a card: a page of its own to post pageFields to (kind page), or its fields in a page of
+            ours, whose token store#EnteredCard takes (kind fields). With checkOnly it says whether it can and asks nothing of the
+            gateway.
+        </description>
+        <in-parameters>
+            <parameter name="paymentGatewayConfigId" required="true"/>
+            <parameter name="checkOnly" type="Boolean" default="false"/>
+            <parameter name="siteUrl"><description>The address the user has this server open at</description></parameter>
+            <parameter name="returnUrl"><description>For kind page, where the gateway sends the user back to</description></parameter>
+            <parameter name="partyId"/>
+            <parameter name="entryLabel"><description>For kind page, the label of the customer record the gateway makes for this entry
+                alone (at most 20 characters); a second call with it answers the page of the same record</description></parameter>
+            <parameter name="gatewayCustomerId"><description>That record's reference, when an earlier call answered
+                it</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="reasonCode"><description>Why it cannot, else empty: NOT_SET_UP, NOT_HTTPS or
+                UNAVAILABLE</description></parameter>
+            <parameter name="reasonText"><description>The same for an administrator to read</description></parameter>
+            <parameter name="kind"><description>page or fields</description></parameter>
+            <parameter name="currencyUomId"><description>The one currency the gateway takes; empty for any</description></parameter>
+            <parameter name="minutes" type="Integer"><description>How long the page or the fields take a card</description></parameter>
+            <parameter name="gatewayCustomerId"/>
+            <parameter name="pageUrl"/>
+            <parameter name="pageFields" type="Map"/>
+            <parameter name="fieldsName"><description>For kind fields, which script of the app shows them</description></parameter>
+            <parameter name="fieldValues" type="Map"><description>The public values that script needs</description></parameter>
+            <parameter name="hosts" type="List"><description>The gateway's https addresses the page may load from and call</description></parameter>
+        </out-parameters>
+    </service>
+    <service verb="store" noun="EnteredCard" type="interface">
+        <description>Stores the card of a token of the gateway's fields under a label of its own, for a customer. The card answered is
+            as the gateway has it, never as the browser says.</description>
+        <in-parameters>
+            <parameter name="paymentGatewayConfigId" required="true"/>
+            <parameter name="partyId" required="true"/>
+            <parameter name="entryLabel" required="true"/>
+            <parameter name="paymentToken" type="Map" required="true"/>
+            <parameter name="postalContactMechId"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="stored" type="Boolean"><description>true, false (the gateway refused it) or absent: not known, and
+                find#EnteredCards is asked</description></parameter>
+            <parameter name="reasonText"><description>For false, why, to read</description></parameter>
+            <parameter name="card" type="Map"><description>As one of find#EnteredCards</description></parameter>
+        </out-parameters>
+    </service>
+    <service verb="find" noun="EnteredCards" type="interface">
+        <description>The cards the gateway keeps under one entry's label, or without a label in the customer's own record there, which
+            has none of an entry's.</description>
+        <in-parameters>
+            <parameter name="paymentGatewayConfigId" required="true"/>
+            <parameter name="partyId" required="true"/>
+            <parameter name="entryLabel"/>
+            <parameter name="gatewayCustomerId"><description>The reference of the label's record, when it is known</description></parameter>
+            <parameter name="sentDate" type="Timestamp"><description>When the card of the label was sent: one just sent may not be
+                found yet</description></parameter>
+            <parameter name="withinSeconds" type="Integer"><description>For a caller that waits: the longest the whole read takes, else
+                it does not say</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="known" type="Boolean"><description>Whether the list is all there is; absent when the gateway could not
+                say</description></parameter>
+            <parameter name="cards" type="List"><description>Maps of gatewayCimId and gatewayCustomerId (the references a payment
+                method keeps), lastFour, expireDate (MM/yyyy), creditCardTypeEnumId, firstNameOnAccount, lastNameOnAccount and
+                companyNameOnAccount</description></parameter>
+        </out-parameters>
+    </service>
+    <service verb="remove" noun="EnteredCards" type="interface">
+        <description>Removes the customer record that prepare#CardEntry made for one entry, with every card in it.</description>
+        <in-parameters>
+            <parameter name="paymentGatewayConfigId" required="true"/>
+            <parameter name="partyId" required="true"/>
+            <parameter name="entryLabel" required="true"/>
+            <parameter name="gatewayCustomerId"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="removed" type="Boolean"><description>true: the gateway has none, or none any more</description></parameter>
+        </out-parameters>
+    </service>
+
     <service verb="begin" noun="PaymentGatewayOperation" allow-remote="false">
         <description>Internal to authorize#, capture#, release# and refund#SinglePayment, before they call a gateway. The
             payment is locked. With an operation key, the latest response of the key is the answer to replay (replay
@@ -1800,6 +1885,9 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <entity-find-one entity-name="mantle.order.OrderHeader" value-field="orderHeader"/>
             <if condition="orderHeader == null"><return error="true" message="Order ${orderId} not found"/></if>
+            <!-- a payment whose card was for this order only and is removed since: said, also for an order of no store, and not sent -->
+            <set field="removedCardIds" from="ec.resource.script('component://mr-mantle/service/mantle/account/CardEntries.js')
+                .removedCards(orderId)"/>
             <!-- don't auto-authorize if there is no store for the order -->
             <if condition="!orderHeader.productStoreId"><return/></if>
 
@@ -1814,6 +1902,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <set field="totalAuthorized" from="totalAuthorized.add(offer.orderAmount ?? 0)"/>
                     <continue/>
                 </if>
+                <if condition="removedCardIds.includes(payment.paymentId)"><set field="authFailed" from="true"/><continue/></if>
                 <!-- one the others leave nothing of the total to pay has nothing to authorize -->
                 <if condition="toDecimal(payment.amount ?? 0).isZero()"><continue/></if>
                 <!-- Only the lead can start the authorization. Other sellers can use its share. -->
@@ -2014,6 +2103,9 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <if condition="['PmntCancelled', 'PmntVoid'].includes(payment.statusId)">
                 <return message="Not authorizing cancelled or void Payment ${paymentId} [${payment.statusId}]"/></if>
+            <!-- a card the customer gave for one order pays for no other -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/CardEntries.js')
+                    .requireFor(payment.paymentMethodId, payment.orderId)</script>
             <!-- one whose approval may still stand, as after a declined capture, has it again or releases it first -->
             <set field="standing" from="gatewaySends.useStanding(payment, {organizationPartyId, direction})"/>
             <if condition="standing?.reasonCode">
@@ -2833,8 +2925,9 @@ along with this software (see the LICENSE.md file). If not, see
                 <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
             </if>
             <set field="gatewayStatusId" from="groupCapture.partly(payment) ? null : detailOut.gatewayStatusId"/>
-            <!-- what it took voided at the gateway itself: no refund of here gave it back -->
-            <if condition="gatewaySends.voidedThere(payment, detailOut, lookedUp)">
+            <!-- what it took voided at the gateway itself, with no refund of here that gave it back: the payment is void, or, when
+                this cannot make it so, that is told -->
+            <if condition="gatewaySends.foundVoided(payment, detailOut, lookedUp)">
                 <set field="gatewayStatusId" value="PmntVoid"/></if>
             <!-- promised is said of an authorization, held or approved, that expired there: the payment is promised again without
                 its references, as after a void, and may be authorized again; a declined one stays declined -->
@@ -4505,6 +4598,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="approvedLater" type="List"><description>The authorizations recorded as not done that the gateway approved
                 once the payment had been sent again or ended, to be released there, and the refunds (refund true) it made of more
                 than is left of the payment: amount, amountUomId and referenceNum</description></parameter>
+            <parameter name="voidedThere" type="Map"><description>For a payment recorded as taken whose transaction a lookup found
+                voided at the gateway, with no refund here that says why: amount, amountUomId, referenceNum and foundDate</description></parameter>
             <parameter name="refundSummary" type="Map"/>
             <parameter name="canRefund" type="Boolean"><description>Whether a manual refund may be reviewed
                 (get#PaymentRefundSummary)</description></parameter>
@@ -4540,6 +4635,9 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="openOperation" from="gatewaySends.openOperation(payment)"/>
             <set field="approvedLater" from="gatewaySends.approvedLater(payment).map(row =&gt; ({amount:row.amount,
                     amountUomId:row.amountUomId, referenceNum:row.referenceNum, refund:row.paymentOperationEnumId == 'PgoRefund'}))"/>
+            <set field="voidedApproval" from="gatewaySends.voidedThere(payment)"/>
+            <set field="voidedThere" from="voidedApproval ? {amount:payment.amount, amountUomId:payment.amountUomId,
+                    referenceNum:payment.paymentRefNum, foundDate:voidedApproval.voidedThereDate} : null"/>
             <if condition="outcomeUnknown || openOperation">
                 <set field="actionList" from="[
                         ['lookup', openOperation ? openOperation.hasLookup : !!gatewayConfig?.detailsServiceName],
@@ -5132,9 +5230,6 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="pageMaxIndex" type="Integer"/>
             <parameter name="pageRangeLow" type="Integer"/>
             <parameter name="pageRangeHigh" type="Integer"/>
-            <parameter name="unsavedSends" type="List"><description>What was sent for payments that were never saved, of the
-                payment when one is named: paymentId, paymentGatewayConfigId, action, amount, amountUomId, sentDate, partyName and
-                the referenceNum to look for at the gateway</description></parameter>
             <parameter name="complete" type="Boolean"/>
             <parameter name="errors" type="List"/>
         </out-parameters>
@@ -5221,10 +5316,6 @@ along with this software (see the LICENSE.md file). If not, see
                         : row.resultDeclined == 'Y' ? 'declined'
                         : [row.resultError, row.resultNsf, row.resultBadExpire, row.resultBadCardNumber].includes('Y')
                             ? 'failed' : 'pending'}))"/>
-            <script>const sends = ec.resource.script('component://mr-mantle/service/mantle/account/GatewaySends.js')
-                .unsavedSends({organizationPartyId, paymentId})
-            ec.context.unsavedSends = sends.map(row => ({...row,
-                action: actions[row.paymentOperationEnumId] || 'authorize'}))</script>
             <set field="recordCount" from="responseListCount"/>
             <set field="pageIndex" from="responseListPageIndex"/>
             <set field="pageSize" from="responseListPageSize"/>
@@ -5233,6 +5324,26 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="pageRangeHigh" from="responseListPageRangeHigh"/>
             <set field="complete" from="true"/>
             <set field="errors" from="[]"/>
+        </actions>
+    </service>
+    <service verb="find" noun="OpenPaymentGatewaySends" allow-remote="false">
+        <description>What the organization sent to its payment gateways and has no recorded answer of, the oldest first: a payment's
+            operation whose change did not finish, also one of a payment that was never saved (paymentId empty), and a customer's new
+            card whose answer was lost. One sent in the last two minutes may still be on its way and is left out. Each row has
+            paymentId, fromPartyId, toPartyId, paymentGatewayConfigId, paymentOperationEnumId, amount, amountUomId, sentDate, outcome
+            (unknown, or what the gateway had answered: accepted, declined or pending) and referenceNum to look for at the gateway.
+            A private party's are only for its owner. Needs treasury authority (check#PaymentGatewayAccess).</description>
+        <in-parameters>
+            <parameter name="organizationPartyId" required="true"/>
+            <parameter name="paymentId"/>
+            <parameter name="limit" type="Integer" default="100"/>
+        </in-parameters>
+        <out-parameters><parameter name="rows" type="List"/></out-parameters>
+        <actions>
+            <service-call name="mantle.account.PaymentServices.check#PaymentGatewayAccess"
+                    in-map="{organizationPartyId:organizationPartyId}"/>
+            <set field="rows" from="ec.resource.script('component://mr-mantle/service/mantle/account/GatewaySends.js')
+                    .openOf({organizationPartyId, paymentId, limit})"/>
         </actions>
     </service>
     <service verb="find" noun="PaymentGatewayProviders" allow-remote="false">

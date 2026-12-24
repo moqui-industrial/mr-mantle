@@ -377,14 +377,22 @@ function invoicedState(invoices) {
     return live.every(row => row.statusId === "InvoicePmtRecvd") ? L("Paid") : L("Not paid")
 }
 
-// The current payment methods of the parties as choices, each its kind, last four digits and expiry, never a number.
-function methodOptions(partyIds) {
-    const methods = rowsIn("mantle.account.method.PaymentMethod", "ownerPartyId", partyIds).filter(row => !row.thruDate)
+// The current payment methods of the parties as choices for the order, each its kind, last four digits and expiry, never a number. A
+// card the customer gave for one order alone is a choice of that one only.
+function methodOptions(partyIds, orderId) {
+    const current = rowsIn("mantle.account.method.PaymentMethod", "ownerPartyId", partyIds).filter(row => !row.thruDate)
+    const orderOnly = ec.resource
+        .script("component://mr-mantle/service/mantle/account/CardEntries.js")
+        .orderOnly(current.map(row => row.paymentMethodId))
+    const methods = current.filter(row => !orderOnly.has(row.paymentMethodId) || orderOnly.get(row.paymentMethodId) === orderId)
     const texts = methodTexts(
         methods.map(row => row.paymentMethodId),
         true
     )
-    return methods.map(row => ({value: row.paymentMethodId, label: texts.get(row.paymentMethodId)}))
+    return methods.map(row => ({
+        value: row.paymentMethodId,
+        label: texts.get(row.paymentMethodId) + (orderOnly.has(row.paymentMethodId) ? ", " + L("this order only") : "")
+    }))
 }
 // Payment methods in words, by id: the card's or the method's type and, for a card, "ending" and its last four digits; with expiry
 // also when it expires, which tells two cards of the same number apart.

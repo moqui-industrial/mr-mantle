@@ -3,9 +3,10 @@
 // Standalone: GatewayLedgerFixtures. Run: ./moq test mr-mantle --spec GatewayMoneyTaken
 const lib = ec.resource.script("component://mr-mantle/test/account/GatewayLedgerFixtures.js")
 const settlement = ec.resource.script("component://mr-mantle/test/account/AccountingSettlementFixtures.js")
-const {find, one, rows, run, code, answering, atGateway, books, capture, jobs, notices, update, refundsOf, P} = lib
+const {find, one, rows, run, code, answering, atGateway, decide, books, authorize, capture, jobs, notices, update, refundsOf, P} =
+    lib
 const fx = lib.fixtures("GMT")
-const {f, orderPayment, invoice, pay, lookup} = fx
+const {f, orderPayment, invoice, pay, actions, lookup} = fx
 const I = "mantle.account.InvoiceServices."
 const TAKEN = "GATEWAY_MONEY_TAKEN"
 let finance
@@ -98,9 +99,7 @@ feature("a refund made at the gateway is recorded by hand with its reference, an
     when() {
         const {invoiceId, paymentId} = paidInvoice()
         const [application] = rows("mantle.account.payment.PaymentApplication", {paymentId})
-        const off = code(
-            run(finance, P + "unapply#PaymentApplication", {paymentApplicationId: application.paymentApplicationId})
-        )
+        const off = code(run(finance, P + "unapply#PaymentApplication", {paymentApplicationId: application.paymentApplicationId}))
         const stillTaken = code(cancelInvoice(invoiceId))
         const review = run(finance, P + "preview#PaymentRefund", {
             organizationPartyId: f.org,
@@ -243,3 +242,64 @@ feature("a payment no gateway took is voided as before, one the gateway voided i
         r.refundEnds == [TAKEN, TAKEN]
     }
 })
+
+feature(
+    "a payment the bank confirmed, voided at the gateway, is told once, on the payment and its order, unless a refund says why",
+    {
+        when() {
+            // as the gateway's own notice has it asked
+            const lookup = paymentId => call(P + "get#SinglePaymentGatewayDetails", {paymentId})
+            const paid = () => {
+                const {orderId, paymentId} = orderPayment()
+                authorize(paymentId)
+                capture(paymentId)
+                return {orderId, paymentId}
+            }
+            const told = ({orderId, paymentId}) => {
+                const {alerts} = run(fx.state.finance, "mantle.order.OrderRecordServices.get#OrderRecord", {orderId})
+                return [
+                    actions(paymentId).voidedThere?.referenceNum || "",
+                    alerts.filter(row => row.key === "paymentVoidedThere").length,
+                    notices(paymentId).length
+                ]
+            }
+            const voided = paid()
+            const {ref} = lib.transactions(voided.paymentId)[0]
+            lookup(voided.paymentId)
+            const before = told(voided)
+            find("mantle.account.payment.Payment", {paymentId: voided.paymentId}).updateAll({statusId: "PmntConfirmed"})
+            decide(voided.paymentId, "captured", "voided")
+            lookup(voided.paymentId)
+            lookup(voided.paymentId)
+            const found = told(voided)
+            const status = books(voided.paymentId)
+            decide(voided.paymentId, "voided", "captured")
+            lookup(voided.paymentId)
+            const cleared = told(voided)
+            // a refund before settlement is a void there
+            const refunded = paid()
+            call(P + "refund#SinglePayment", {paymentId: refunded.paymentId})
+            decide(refunded.paymentId, "captured", "voided")
+            lookup(refunded.paymentId)
+            // an adapter is preparing from before it reads its settings
+            const {sharedMap} = ec.context
+            sharedMap["mantle.gatewaySend"] = "sent"
+            try {
+                ec.resource.script("component://mr-mantle/service/mantle/ext/account/gateway/GatewayLib.js").start({}, () => {
+                    throw new Error("settings")
+                })
+            } catch (error) {}
+            const reached = sharedMap["mantle.gatewaySend"]
+            delete sharedMap["mantle.gatewaySend"]
+            return {ref, before, found, status, cleared, refunded: told(refunded), reached}
+        },
+        then(r) {
+            r.before == ["", 0, 0]
+            r.found == [r.ref, 1, 1]
+            r.status === "Confirmed 20"
+            r.cleared == ["", 0, 1]
+            r.refunded == ["", 0, 0]
+            r.reached === "preparing"
+        }
+    }
+)

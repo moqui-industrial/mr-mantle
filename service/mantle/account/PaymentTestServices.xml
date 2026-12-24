@@ -519,6 +519,43 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- The test gateway's vault for new cards staff add (PaymentTestCards.js, CardEntries.js): buttons in place of a card number -->
+    <service verb="prepare" noun="TestCardEntry" allow-remote="false">
+        <implements service="mantle.account.PaymentServices.prepare#CardEntry"/>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/account/PaymentTestCards.js')
+            .execute('prepare', {paymentGatewayConfigId, returnUrl, checkOnly}))</script></actions>
+    </service>
+    <service verb="store" noun="TestEnteredCard" allow-remote="false">
+        <implements service="mantle.account.PaymentServices.store#EnteredCard"/>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/account/PaymentTestCards.js')
+            .execute('store', {paymentGatewayConfigId, partyId, entryLabel, paymentToken}))</script></actions>
+    </service>
+    <service verb="find" noun="TestEnteredCards" allow-remote="false">
+        <implements service="mantle.account.PaymentServices.find#EnteredCards"/>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/account/PaymentTestCards.js')
+            .execute('find', {paymentGatewayConfigId, partyId, entryLabel}))</script></actions>
+    </service>
+    <service verb="remove" noun="TestEnteredCards" allow-remote="false">
+        <implements service="mantle.account.PaymentServices.remove#EnteredCards"/>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/account/PaymentTestCards.js')
+            .execute('removeCards', {paymentGatewayConfigId, entryLabel}))</script></actions>
+    </service>
+    <service verb="add" noun="EnteredTestCard" allow-remote="false">
+        <description>A test card chosen on the test gateway's page, for the caller's own card entry there (CardEntries.js).</description>
+        <in-parameters>
+            <parameter name="paymentCardEntryId" required="true"/>
+            <parameter name="choice" required="true"><description>visa or mastercard</description></parameter>
+        </in-parameters>
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/account/CardEntries.js')
+            .execute('addTestCard', {paymentCardEntryId, choice})</script></actions>
+    </service>
+    <service verb="remove" noun="TestCard" allow-remote="false">
+        <description>Removes the card of an ended payment method from the test gateway's vault, and its reference here.</description>
+        <in-parameters><parameter name="paymentMethodId" required="true"/></in-parameters>
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentTestCards.js')
+            .execute('remove', {paymentMethodId})</script></actions>
+    </service>
+
     <!-- The gateway with transactions of its own (PaymentTestGateway.js), which a spec compares with the books. -->
     <service verb="ledger" noun="PaymentAuthorization">
         <implements service="mantle.account.PaymentServices.authorize#Payment"/>

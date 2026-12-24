@@ -577,6 +577,7 @@ function paymentRows(facts, audience, editor) {
             outcomeUnknown: !!open && !open.held,
             gatewayHeld: !!open?.held && gatewaySends().held(payment),
             approvalStands: (audience.finance || editor) && !!gatewaySends().standing(payment),
+            voidedThere: (audience.finance || editor) && !!gatewaySends().voidedThere(payment),
             approvedLaterText: late
                 .map(row => [amount(row.amount, row.amountUomId), audience.finance ? row.referenceNum : ""].filter(Boolean).join(" · "))
                 .join("; "),
@@ -687,6 +688,14 @@ function alertsOf(facts, record, audience, invoices) {
                 ": " +
                 payment.approvedLaterText,
             {action: payment.can.lookup.allowed ? "lookup" : null, paymentId: payment.paymentId}
+        )
+    for (const payment of record.payments.filter(row => row.voidedThere))
+        add(
+            "paymentVoidedThere",
+            "warning",
+            [L("The gateway voided a payment that is recorded as taken; Accounting corrects it"), payment.amountText]
+                .filter(Boolean)
+                .join(": ")
         )
     if (ended) {
         if (secured.compare(0) > 0)
