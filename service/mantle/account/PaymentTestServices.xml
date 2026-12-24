@@ -136,6 +136,18 @@ along with this software (see the LICENSE.md file). If not, see
                         resultBadCardNumber:'N'}"/>
         </actions>
     </service>
+    <service verb="alwaysError" noun="PaymentCapture">
+        <description>Answers a capture with an error: the gateway did not do it, and it may be asked again.</description>
+        <implements service="mantle.account.PaymentServices.capture#Payment"/>
+        <actions>
+            <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
+            <service-call name="create#mantle.account.method.PaymentGatewayResponse" out-map="context"
+                    in-map="{paymentGatewayConfigId:paymentGatewayConfigId, paymentOperationEnumId:'PgoCapture',
+                        paymentId:payment.paymentId, paymentMethodId:payment.paymentMethodId, amount:(amount || payment.amount),
+                        amountUomId:payment.amountUomId, transactionDate:ec.user.nowTimestamp, idempotencyKey:idempotencyKey,
+                        reasonMessage:'Try again later', resultSuccess:'N', resultDeclined:'N', resultError:'Y'}"/>
+        </actions>
+    </service>
     <service verb="alwaysPending" noun="PaymentCapture">
         <description>Answers that the gateway has the request but has not decided it yet: neither approved nor declined,
             with a reference get#PaymentGatewayDetails can look up (alwaysApprove#PaymentDetails approves it).</description>

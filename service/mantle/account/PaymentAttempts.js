@@ -1,6 +1,6 @@
 // Accounting's typed payment-attempt coordinator (design-accounting AC-02, review X9; mr-pass impl-shop P5, F13): the
 // PortalPaymentAttempt rows by purpose. Billing's invoice attempts (PapInvoice, or empty for those made before) stay
-// Portal.js's, with its own refresh and capture; the other purposes (Shop's checkout, later its renewal and Marketing's
+// Portal.js's, with its own refresh and capture, and share the backoff (due, checked); the other purposes (Shop's checkout, later its renewal and Marketing's
 // event registration) start, look up and settle their attempts here, and each worker selects its own purpose only, so
 // Billing never refreshes or captures a Shop attempt and the reverse.
 //
@@ -55,18 +55,23 @@ function create(p) {
     })
     return one(ATT, {paymentId: p.paymentId})
 }
-// The unsettled attempts of a purpose due for a lookup, oldest first.
+// The unsettled attempts of a purpose due for a lookup: those never looked up first, then the longest due.
 function due(purpose, limit = 200) {
+    const {conditionFactory} = ec.entity
+    const nullOr = (field, operator, value) =>
+        conditionFactory.makeCondition(
+            conditionFactory.makeCondition(field, "is-null", null),
+            "or",
+            conditionFactory.makeCondition(field, operator, value)
+        )
+    const query = find(ATT).condition("settledDate", "is-null", null)
     return Array.from(
-        find(ATT, {purposeEnumId: purposes[purpose]})
-            .condition("settledDate", "is-null", null)
-            .condition(
-                ec.entity.conditionFactory.makeCondition(
-                    ec.entity.conditionFactory.makeCondition("nextCheckDate", "is-null", null),
-                    "or",
-                    ec.entity.conditionFactory.makeCondition("nextCheckDate", "less-equals", ec.user.nowTimestamp)
-                )
-            )
+        (purpose === "invoice"
+            ? query.condition(nullOr("purposeEnumId", "equals", purposes.invoice))
+            : query.condition("purposeEnumId", purposes[purpose])
+        )
+            .condition(nullOr("nextCheckDate", "less-equals", ec.user.nowTimestamp))
+            .orderBy("nextCheckDate NULLS FIRST")
             .orderBy("createdDate")
             .limit(Number(limit))
             .list()

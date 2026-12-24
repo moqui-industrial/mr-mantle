@@ -2,6 +2,8 @@
 // the job settles, and what ends a payment. The organization, users, site and test gateways are spec-local.
 const settlement = () => ec.resource.script("component://mr-mantle/test/account/AccountingSettlementFixtures.js")
 const fixtures = () => ec.resource.script("component://mr-mantle/test/account/PortalFixtures.js")
+const captures = "mantle.account.PaymentTestServices."
+const ATT = "mantle.account.payment.PortalPaymentAttempt"
 let f, site
 const {portal, access, publicSite} = fixtures()
 const gateway = (...p) => fixtures().gateway(f.org, ...p)
@@ -32,6 +34,7 @@ spec({
         gateway("ACCT_PAGE_LEFT", "hostedPending", "pageLeft")
         gateway("ACCT_PAGE_GONE", "hostedPending", "alwaysPending")
         gateway("ACCT_PAGE_EXPIRED", "hostedPending", "expired")
+        gateway("ACCT_PAGE_ERROR", "hostedAuthorize", "hostedOnlyApprove", {captureServiceName: captures + "alwaysError#PaymentCapture"})
     },
     setup() {
         login("john.doe")
@@ -373,18 +376,13 @@ feature("no age ends a payment the gateway may have: held, or authorized at a ga
         } finally {
             ec.user.setEffectiveTime(null)
         }
-        // the job asks about the young ones however many old ones are open
+        // the job asks about each in its turn, however many are open
         const young = start("27", "ACCT_PAGE_HOSTED")
-        ec.entity.runSqlStatement(
-            "transactional",
-            "UPDATE portal_payment_attempt SET created_date = created_date - INTERVAL '8 days' WHERE payment_id = '" + held.attemptId + "'",
-            1
-        )
-        const open = lib.rows("mantle.account.payment.PortalPaymentAttempt", {settledDate: null, purposeEnumId: "PapInvoice"}).length
-        const job = c("mantle.account.PortalServices.resolve#PortalPayments", {limit: open - 1})
+        ec.entity.find(ATT).condition({purposeEnumId: "PapInvoice"}).updateAll({nextCheckDate: null})
+        const open = lib.rows(ATT, {settledDate: null, purposeEnumId: "PapInvoice"}).length
+        const job = limit => c("mantle.account.PortalServices.resolve#PortalPayments", {limit}).checked
         return {
-            open,
-            job,
+            jobs: [job(open - 1), job(open), job(open)].join() === [open - 1, 1, 0].join(),
             held,
             heldView,
             goneView,
@@ -394,14 +392,59 @@ feature("no age ends a payment the gateway may have: held, or authorized at a ga
             statuses: [held, gone, left, young].map(statusOf).join()
         }
     },
-    then({open, job, held, heldView, goneView, leftView, again, payments, statuses}) {
+    then({jobs, held, heldView, goneView, leftView, again, payments, statuses}) {
         statuses == "PmntPromised,PmntAuthorized,PmntCancelled,PmntDelivered"
         heldView.attempt.state == "pending"
         again.attempt.attemptId == held.attemptId
         payments == 1
-        job.checked == open
+        jobs
         goneView.attempt.state == "pending"
         leftView.attempt == null && leftView.capabilities.canPay
+    }
+})
+
+feature("a capture the gateway answers with an error is sent again by the job, later each time, and never by the page", {
+    when() {
+        const invoiceId = invoice("29")
+        login(f.users.ar)
+        const {token} = access("create#AccessCapability", {recordType: "Invoice", recordId: invoiceId, scopes: "InvoicePay"})
+        login("john.doe")
+        payThrough("ACCT_PAGE_ERROR")
+        logout()
+        const {attemptId} = portal("start#InvoicePayment", {siteId: site, token, operationId: "page-error-0001", confirm: true}).attempt
+        const captured = () => settlement().lib.rows("mantle.account.method.PaymentGatewayResponse", {paymentId: attemptId, paymentOperationEnumId: "PgoCapture"}).length
+        const sent = []
+        for (let n = 0; n < 2; n++) {
+            portal("get#Invoice", {siteId: site, token})
+            sent.push(captured())
+        }
+        login("john.doe")
+        ec.artifactExecution.disableAuthz()
+        const job = () => {
+            const out = settlement().call("mantle.account.PortalServices.resolve#PortalPayments", {})
+            sent.push(captured())
+            return out
+        }
+        const failed = job().failed
+        job()
+        const {checkCount} = one(ATT, {paymentId: attemptId})
+        settlement().call("update#mantle.account.method.PaymentGatewayConfig", {
+            paymentGatewayConfigId: "ACCT_PAGE_ERROR",
+            captureServiceName: captures + "alwaysApprove#PaymentCapture"
+        })
+        ec.user.setEffectiveTime(Date.now() + 2 * 60000)
+        try {
+            job()
+        } finally {
+            ec.user.setEffectiveTime(null)
+        }
+        return {sent: sent.join(), failed, checkCount, after: one("mantle.account.payment.Payment", {paymentId: attemptId}).statusId}
+    },
+    then({sent, failed, checkCount, after}) {
+        sent == "1,1,2,2,3"
+        failed >= 1
+        checkCount == 1
+        after == "PmntDelivered"
     }
 })
 

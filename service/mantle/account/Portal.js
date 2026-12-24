@@ -103,6 +103,7 @@ function attempts(invoiceId) {
 }
 const pending = row => ["PmntPromised", "PmntAuthorized"].includes(row.statusId)
 const gatewaySends = () => ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js")
+const paymentAttempts = () => ec.resource.script("component://mr-mantle/service/mantle/account/PaymentAttempts.js")
 // The gateway's page the payer pays on, or null.
 const redirectOf = paymentId =>
     Array.from(
@@ -153,10 +154,8 @@ function asPortalPayment(paymentId, work) {
         else shared[PORTAL_PAYMENT] = before
     }
 }
-// How long an attempt its gateway has nothing of may wait (it may still be being sent), and the age past which the job asks
-// about an attempt only after the younger ones.
-const STARTING_MS = 5 * 60000,
-    OLD_MS = 7 * 86400000
+// How long an attempt its gateway has nothing of may wait (it may still be being sent).
+const STARTING_MS = 5 * 60000
 // Whether a pending attempt has failed without asking the gateway, which has nothing of it after its start-up grace. No age
 // ends one the gateway may have: approved there later, its customer would have paid twice.
 function failedWithoutAnswer(payment, attempt) {
@@ -171,16 +170,34 @@ function settle(paymentId) {
         call("update#" + ATT, {paymentId, settledDate: ec.user.nowTimestamp})
     return payment
 }
+// Capture a portal payment's authorization. One the gateway refused before is sent again, under a key of its own, only when the
+// caller says so (again: the job, which waits longer each time); one whose answer is not known keeps its key and is looked up.
+// Whether the gateway refused it.
+function capture(paymentId, again = false) {
+    const refused = answer => answer?.resultUnknown !== "Y" && answer?.resultError === "Y"
+    const before = rows(R, {paymentId, paymentOperationEnumId: "PgoCapture"}).filter(refused).length
+    if (before && !again) return true
+    const {paymentGatewayResponse} = call("mantle.account.PaymentServices.capture#SinglePayment", {
+        paymentId,
+        operationKey: ["pay-capture", paymentId, before || null].filter(Boolean).join("-")
+    })
+    if (!refused(paymentGatewayResponse)) return false
+    ec.logger.error("The gateway did not capture portal payment " + paymentId + ": " + paymentGatewayResponse.reasonMessage)
+    return true
+}
 // Look the gateway up for a pending portal payment, under its lock, and capture an authorization: the outcome is the
-// gateway's, never what the payer's browser carries back. An attempt that failed without an answer is cancelled.
-function refresh(paymentId) {
+// gateway's, never what the payer's browser carries back. An attempt that failed without an answer is cancelled. {statusId,
+// failed}: failed when the gateway refused the capture.
+function refresh({paymentId, again}) {
     const payment = find(P, {paymentId}).forUpdate(true).one()
-    if (!pending(payment)) return settle(paymentId)
+    let failed = false
+    const settled = () => ({statusId: settle(paymentId).statusId, failed})
+    if (!pending(payment)) return settled()
     if (failedWithoutAnswer(payment, one(ATT, {paymentId}))) {
         call("update#" + P, {paymentId, statusId: "PmntCancelled"})
-        return settle(paymentId)
+        return settled()
     }
-    if (!atGateway(payment)) return payment
+    if (!atGateway(payment)) return settled()
     asPortalPayment(paymentId, () => {
         try {
             call("mantle.account.PaymentServices.get#SinglePaymentGatewayDetails", {paymentId})
@@ -188,13 +205,12 @@ function refresh(paymentId) {
             ec.message.clearErrors()
             ec.logger.warn("Invoice payment " + paymentId + " lookup failed: " + String(error.message).split("\n")[0])
         }
-        if (one(P, {paymentId}).statusId === "PmntAuthorized")
-            call("mantle.account.PaymentServices.capture#SinglePayment", {paymentId, operationKey: "pay-capture-" + paymentId})
+        if (one(P, {paymentId}).statusId === "PmntAuthorized") failed = capture(paymentId, again)
     })
     // the gateway says it has nothing of it any more (it expired there)
     const after = one(P, {paymentId})
     if (pending(after) && !atGateway(after)) call("update#" + P, {paymentId, statusId: "PmntCancelled"})
-    return settle(paymentId)
+    return settled()
 }
 // refresh for a page, in a transaction of its own: a payment whose gateway cannot be asked, or whose capture fails, stays as it
 // is, and the page still shows it.
@@ -374,9 +390,7 @@ function startInvoicePayment(p) {
             operationKey: "pay-auth-" + paymentId,
             returnUrl
         })
-        const payment = one(P, {paymentId})
-        if (payment.statusId === "PmntAuthorized")
-            call("mantle.account.PaymentServices.capture#SinglePayment", {paymentId, operationKey: "pay-capture-" + paymentId})
+        if (one(P, {paymentId}).statusId === "PmntAuthorized") capture(paymentId)
     })
     // pending with nothing of it at the gateway: failed, not left to be resumed
     const after = one(P, {paymentId})
@@ -416,41 +430,30 @@ function getPaymentResult(p) {
         invoice: invoiceView(row.invoiceId, checked.organizationPartyId)
     }
 }
-// The job (resolve_PortalPayments): the portal payments still pending, each asked of its gateway in its own transaction; one
-// that fails is named and the rest go on.
+// The job (resolve_PortalPayments): the invoice attempts due for a look (PaymentAttempts.js due and checked, later each time),
+// each asked of its gateway in its own transaction; one that fails, or whose capture the gateway refuses, is named and counted
+// and the rest go on.
 function resolvePending(p) {
-    // the portal attempts not yet settled (no other payment is read), oldest first, those that stay open for long after the
-    // others and with a limit of their own, so they never keep the job from the rest
-    const old = new Date(lib.ms(ec.user.nowTimestamp) - OLD_MS)
-    const unsettled = age => Array.from(
-        find(ATT)
-            .condition("settledDate", "is-null", null)
-            .condition("createdDate", age, old)
-            // Billing's worker selects its own purpose (X9): an invoice attempt, or one made before purposes
-            .condition(
-                ec.entity.conditionFactory.makeCondition(
-                    ec.entity.conditionFactory.makeCondition("purposeEnumId", "is-null", null),
-                    "or",
-                    ec.entity.conditionFactory.makeCondition("purposeEnumId", "equals", "PapInvoice")
-                )
-            )
-            .orderBy("createdDate")
-            .limit(Number(p.limit || 200))
-            .list()
-    ).map(row => row.paymentId)
-    const ids = [...unsettled("greater-equals"), ...unsettled("less-than")]
+    const ids = paymentAttempts()
+        .due("invoice", p.limit || 200)
+        .map(row => row.paymentId)
     let resolved = 0,
         failed = 0
     for (const paymentId of ids) {
         try {
-            ec.service
+            // counted first, so that one that fails waits its turn too
+            ec.transaction.runRequireNew(null, "Error counting the look at portal payment " + paymentId, () =>
+                paymentAttempts().checked(paymentId)
+            )
+            const {result} = ec.service
                 .sync()
                 .throwOnError(true)
                 .name("mantle.account.PortalServices.refresh#PortalPayment")
-                .parameters({input: {paymentId}})
+                .parameters({input: {paymentId, again: true}})
                 .requireNewTransaction(true)
                 .call()
-            if (!pending(one(P, {paymentId}))) resolved++
+            if (result.failed) failed++
+            else if (!pending(one(P, {paymentId}))) resolved++
         } catch (error) {
             ec.message.clearErrors()
             failed++
@@ -654,7 +657,7 @@ const operations = {
     // Billing's refresh never touches another purpose's attempt (X9)
     refreshPayment: p => {
         const row = p.paymentId && one(ATT, {paymentId: p.paymentId})
-        return row && invoiceAttempt(row) ? {statusId: refresh(p.paymentId).statusId} : {statusId: null}
+        return row && invoiceAttempt(row) ? refresh(p) : {statusId: null}
     },
     getInvoice,
     findInvoices,

@@ -18,14 +18,15 @@ function portal(name, input) {
 }
 const access = (name, p) => settlement().call("mantle.party.ExternalAccessServices." + name, p)
 // A gateway of the organization, its services those of PaymentTestServices.
-function gateway(organizationPartyId, id, authorize, details) {
+function gateway(organizationPartyId, id, authorize, details, services = {}) {
     settlement().call("create#mantle.account.method.PaymentGatewayConfig", {
         paymentGatewayConfigId: id,
         paymentGatewayTypeEnumId: "PgtTest",
         description: "Portal gateway " + id,
         authorizeServiceName: tests + authorize + "#PaymentAuthorization",
         captureServiceName: tests + "alwaysApprove#PaymentCapture",
-        detailsServiceName: tests + details + "#PaymentDetails"
+        detailsServiceName: tests + details + "#PaymentDetails",
+        ...services
     })
     settlement().call("create#mantle.account.method.PaymentGatewayOrganization", {
         organizationPartyId,
