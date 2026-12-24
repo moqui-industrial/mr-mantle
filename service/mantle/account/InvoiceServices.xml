@@ -1833,8 +1833,9 @@ along with this software (see the LICENSE.md file). If not, see
 
             <service-call name="mantle.account.InvoiceServices.create#Invoice" in-map="context" out-map="context"/>
 
+            <!-- past the user's filters: the invoice is checked above, and a contractor's project may be another organization's -->
             <if condition="workEffortId">
-                <service-call name="create#mantle.work.effort.WorkEffortInvoice" in-map="context" out-map="context"/></if>
+                <service-call name="create#mantle.work.effort.WorkEffortInvoice" disable-authz="true" in-map="context" out-map="context"/></if>
         </actions>
     </service>
 
@@ -1947,10 +1948,11 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- the project's invoices are found by WorkEffortInvoice (as create#ProjectExpenseInvoice links an expense invoice) -->
             <if condition="invoiceItemCreatedCount &gt; 0">
-                <entity-find-one entity-name="mantle.work.effort.WorkEffortInvoice" value-field="projectInvoiceLink">
+                <entity-find-one entity-name="mantle.work.effort.WorkEffortInvoice" disable-authz="true" value-field="projectInvoiceLink">
                     <field-map field-name="invoiceId"/><field-map field-name="workEffortId"/></entity-find-one>
+                <!-- (past the user's filters, as the invoice is checked and the project may be another organization's) -->
                 <if condition="projectInvoiceLink == null">
-                    <service-call name="create#mantle.work.effort.WorkEffortInvoice" in-map="{invoiceId:invoiceId, workEffortId:workEffortId}"/></if>
+                    <service-call name="create#mantle.work.effort.WorkEffortInvoice" disable-authz="true" in-map="{invoiceId:invoiceId, workEffortId:workEffortId}"/></if>
             </if>
 
             <!-- add items for all expense invoice items for project that are not yet billed through -->
@@ -2061,7 +2063,7 @@ along with this software (see the LICENSE.md file). If not, see
                         itemDate: share.reachedDate != null ? share.reachedDate : ec.user.nowTimestamp}).call()?.invoiceItemSeqId
                     if (ec.message.hasError()) return
                     ec.service.sync().name('create#mantle.work.effort.WorkEffortBilling').parameters({workEffortId: workEffortId, invoiceId: invoiceId, invoiceItemSeqId: seqId,
-                        percentage: share.percent}).call()
+                        percentage: share.percent}).disableAuthz().call()
                     const lineTotal = toDecimal(share.lineTotal)
                     const quantity = lineTotal.isZero() ? toDecimal(0) : toDecimal(item?.quantity ?? 1).multiply(share.amount).divide(lineTotal).setScale(6, 'HALF_UP')
                     ec.service.sync().name('create#mantle.order.OrderItemBilling').parameters({orderId: share.orderId, orderItemSeqId: share.orderItemSeqId, invoiceId: invoiceId,
@@ -2071,7 +2073,7 @@ along with this software (see the LICENSE.md file). If not, see
                     amount = amount.add(share.amount)
                 }
                 if (!ec.entity.find('mantle.work.effort.WorkEffortInvoice').condition({invoiceId: invoiceId, workEffortId: projectId}).count())
-                    ec.service.sync().name('create#mantle.work.effort.WorkEffortInvoice').parameters({invoiceId: invoiceId, workEffortId: projectId}).call()
+                    ec.service.sync().name('create#mantle.work.effort.WorkEffortInvoice').parameters({invoiceId: invoiceId, workEffortId: projectId}).disableAuthz().call()
             } finally { if (!wasDisabled) ec.artifactExecution.enableAuthz() }
         ]]></script></actions>
     </service>

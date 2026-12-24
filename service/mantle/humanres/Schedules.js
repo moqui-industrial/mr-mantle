@@ -32,7 +32,9 @@
 // records are refused alike (RECORD_UNAVAILABLE).
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {find, one, rows, denied, call, dateText} = lib
+// The rows of the work a page here keeps are written past the user's filters (uncheckedCall): it is of no organization, so none
+// of the organization's people find it, and canEditCalendar answers for the holiday's calendar first.
+const {find, one, rows, denied, call, uncheckedCall, dateText} = lib
 // P14: the shift roster (Shifts.js), whose published shifts take their days' planned hours
 const shifts = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Shifts.js")
 
@@ -733,13 +735,13 @@ function storeHoliday(p) {
         // a day that has passed stays as it was, as a holiday on it does: the weeks planned by it are not changed afterwards
         if (day < today) denied("HOLIDAY_PAST", "A holiday is added for today or later")
         checkDayFree(calendarId, day, null)
-        const created = call("create#" + WORK_EFFORT, {
+        const created = uncheckedCall("create#" + WORK_EFFORT, {
             workEffortTypeEnumId: "WetEvent",
             purposeEnumId: "WepHoliday",
             workEffortName: name,
             allDayStart: day
         })
-        call("create#" + CATEGORY_APPL, {workEffortId: created.workEffortId, workEffortCategoryId: calendarId})
+        uncheckedCall("create#" + CATEGORY_APPL, {workEffortId: created.workEffortId, workEffortCategoryId: calendarId})
         return {workEffortId: created.workEffortId}
     }
     const appl = rows(CATEGORY_APPL, {workEffortId: id})
@@ -760,7 +762,7 @@ function storeHoliday(p) {
     if (currentDay < today) denied("HOLIDAY_PAST", "A holiday that has passed stays as it was")
     if (truthy(p.remove)) {
         find(CATEGORY_APPL, {workEffortId: id}).deleteAll()
-        call("delete#" + WORK_EFFORT, {workEffortId: id})
+        uncheckedCall("delete#" + WORK_EFFORT, {workEffortId: id})
         return {workEffortId: id}
     }
     const changes = {workEffortId: id}
@@ -774,7 +776,7 @@ function storeHoliday(p) {
         checkDayFree(appl.workEffortCategoryId, day, id)
         changes.allDayStart = day
     }
-    call("update#" + WORK_EFFORT, changes)
+    uncheckedCall("update#" + WORK_EFFORT, changes)
     return {workEffortId: id}
 }
 function checkDayFree(holidayCategoryId, day, exceptId) {

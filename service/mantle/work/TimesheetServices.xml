@@ -625,6 +625,7 @@ along with this software (see the LICENSE.md file). If not, see
                 const without = entries.filter((entry) => !entry.workEffortId).length
                 if (without) { ec.message.addError(ec.resource.expand('${count} entries have no work item, which the policy requires', '', {count: without})); return }
             }
+            // past the user's filters: get#TimesheetAccess above has answered for this change of the week
             ec.service.sync().name('update#mantle.work.time.Timesheet').parameters({timesheetId: timesheetId, statusId: 'TmshCompleted', comments: null}).disableAuthz().call()
             if (ec.message.hasError()) return
             const out = ec.service.sync().name('mantle.work.TimesheetServices.notify#Timesheet').parameters({timesheetId: timesheetId, change: 'submitted'}).call() || {}
@@ -648,6 +649,7 @@ along with this software (see the LICENSE.md file). If not, see
                         : L('You are not an approver of this week'))
                 return
             }
+            // past the user's filters: get#TimesheetAccess above has answered for this change of the week
             ec.service.sync().name('update#mantle.work.time.Timesheet').parameters({timesheetId: timesheetId, statusId: 'TmshApproved', comments: null}).disableAuthz().call()
             if (ec.message.hasError()) return
             // project cost posting (on with the organization's projectCostPostingEnabled): the week's project time to cost
@@ -684,6 +686,7 @@ along with this software (see the LICENSE.md file). If not, see
                         : L('You are not an approver of this week'))
                 return
             }
+            // past the user's filters: get#TimesheetAccess above has answered for this change of the week
             ec.service.sync().name('update#mantle.work.time.Timesheet').parameters({timesheetId: timesheetId, statusId: 'TmshInProcess',
                 comments: text.length > 255 ? text.substring(0, 254) + '…' : text}).disableAuthz().call()
             if (ec.message.hasError()) return
@@ -715,6 +718,7 @@ along with this software (see the LICENSE.md file). If not, see
                 return
             }
             const text = String(reason || '').trim() || L('Reopened for changes')
+            // past the user's filters: get#TimesheetAccess above has answered for this change of the week
             ec.service.sync().name('update#mantle.work.time.Timesheet').parameters({timesheetId: timesheetId, statusId: 'TmshInProcess',
                 comments: text.length > 255 ? text.substring(0, 254) + '…' : text}).disableAuthz().call()
             if (ec.message.hasError()) return

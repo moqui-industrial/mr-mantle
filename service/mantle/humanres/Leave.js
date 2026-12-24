@@ -40,7 +40,9 @@
 // hemp: mr-mantle:process/AccrueLeave mr-mantle:process/DecideLeave
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {find, one, oneWith, rows, denied, call, dateText} = lib
+// The rows of the work a page here keeps are written past the user's filters (uncheckedCall): it is of no organization, so none
+// of the organization's people find it, and the request's own check answers for it first.
+const {find, one, oneWith, rows, denied, call, uncheckedCall, dateText} = lib
 
 const POLICY = "mantle.humanres.leave.LeavePolicy"
 const RULE = "mantle.humanres.leave.LeaveAccrualRule"
@@ -2378,7 +2380,7 @@ function cancelTaken(request, values = {}) {
         if (!segment.workEffortId) continue
         const effort = one(WORK_EFFORT, {workEffortId: segment.workEffortId})
         if (effort && effort.statusId !== "WeCancelled") {
-            call("update#" + WORK_EFFORT, {workEffortId: segment.workEffortId, statusId: "WeCancelled"})
+            uncheckedCall("update#" + WORK_EFFORT, {workEffortId: segment.workEffortId, statusId: "WeCancelled"})
             bookings().keptEventCancelled(segment.workEffortId)
         }
     }
@@ -2416,8 +2418,8 @@ function project(request, days) {
                 estimatedWorkDuration: r4(hoursOf[segment.fromDay] / 2)
             })
         }
-        const workEffortId = call("create#" + WORK_EFFORT, values).workEffortId
-        call("create#mantle.work.effort.WorkEffortParty", {
+        const workEffortId = uncheckedCall("create#" + WORK_EFFORT, values).workEffortId
+        uncheckedCall("create#mantle.work.effort.WorkEffortParty", {
             workEffortId,
             partyId: request.partyId,
             roleTypeId: "Assignee",
@@ -2428,7 +2430,7 @@ function project(request, days) {
         if (!first) first = workEffortId
     }
     if (first)
-        call("create#mantle.work.effort.WorkEffortReminder", {
+        uncheckedCall("create#mantle.work.effort.WorkEffortReminder", {
             workEffortId: first,
             partyId: request.partyId,
             reminderSeqId: "01",

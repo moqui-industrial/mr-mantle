@@ -374,8 +374,9 @@ function createTask(parameters) {
     return forOrganization(request?.organizationPartyId, () => create(fields))
 }
 /* The row create#Task, create#SimpleTask and create#Event make, within the user's filters but for the one named by making, once,
- * and a person's task of no project, which requireCreate has answered for by what the row does not say (its assignee, its
- * owner's organization, its parent); maintenance work and production runs stay within them. */
+ * and a task or event of no project, or a restricted one of a project, which requireCreate, requireEventCreate or the Mantle
+ * service calling have answered for by what the row does not say (its assignee, its owner's organization, its parent, that its
+ * people are put on it next); maintenance work and production runs stay within them. */
 function create(parameters) {
     const service = ec.service.sync().name("create#mantle.work.effort.WorkEffort").parameters(parameters)
     const context = ec.context.sharedMap
@@ -385,10 +386,9 @@ function create(parameters) {
         return service.disableAuthz().call()
     }
     const own =
-        parameters.workEffortTypeEnumId === "WetTask" &&
-        !parameters.rootWorkEffortId &&
-        !["WepMaintenance", "WepProductionRun"].includes(parameters.purposeEnumId) &&
-        entityLib.personCall()
+        ["WetTask", "WetEvent"].includes(parameters.workEffortTypeEnumId) &&
+        (!parameters.rootWorkEffortId || ["WevRestricted", "WevConfidential"].includes(parameters.visibilityEnumId)) &&
+        !["WepMaintenance", "WepProductionRun"].includes(parameters.purposeEnumId)
     return own ? service.disableAuthz().call() : service.call()
 }
 /* true when the user may join the request to a record or take it off (a task made for it, link#RequestRecord), as a request
@@ -695,10 +695,12 @@ function copiedItems(items) {
         (info.isClient || hidden.includes(row.workEffortId) || ["WevRestricted", "WevConfidential"].includes(row.visibilityEnumId))
     return rows.filter(row => !restricted(row) || taskSeen(row.workEffortId))
 }
-/* stores the row of a copy (clone#WorkEffort), within the user's filters but for an item copied with the project or task above it,
- * which requireCopy answered for: a new project is not among those the user sees until its parties are on it */
+/* stores the row of a copy (clone#WorkEffort), within the user's filters but for an event, and an item copied with the project or
+ * task above it, which requireCopy answered for: an event's organizer may be another whose calendar the user edits, and a new
+ * project is not among those the user sees until its parties are on it */
 function createCopy(row) {
-    if (entityLib.personCall() || row.workEffortTypeEnumId === "WetProject" || !(row.rootWorkEffortId || row.parentWorkEffortId)) {
+    const copied = !entityLib.personCall() && !!(row.rootWorkEffortId || row.parentWorkEffortId)
+    if (row.workEffortTypeEnumId !== "WetEvent" && (!copied || row.workEffortTypeEnumId === "WetProject")) {
         row.create()
         return
     }
@@ -753,6 +755,16 @@ function requireEventCreate(p) {
             return refused("PERMISSION_DENIED: An event is made by its organizer")
     }
     return [p.rootWorkEffortId, p.parentWorkEffortId].every(requireWork)
+}
+/* true when the user may store the work of a bulk time entry (p: store#TimeEntryWorkEffort's parameters) and its paid break: the
+ * stored ones as requireWorkUpdate says, a new one as an event is made, its organizer the user when none is given */
+function requireBulkWork(p) {
+    if (systemCall()) return true
+    const stored = [p.workEffortId, p.childWorkEffortId].map(workRow)
+    if (!stored[0] && !p.ownerPartyId) p.ownerPartyId = me()
+    return stored[0]
+        ? stored.every(row => !row || requireWorkUpdate(row, p))
+        : requireEventCreate(p) && (!stored[1] || requireChange(stored[1].workEffortId))
 }
 /* true when the user may make the copy (p: the parameters of clone#WorkEffort, clone#Project or create#ProjectTemplate): of a
  * work effort they see (requireBase), of the same kind, and as a new one of that kind is made, by what the copy will have: p's
@@ -813,6 +825,7 @@ function requireCopy(workEffortId, p) {
     requireProjectCreate,
     requireProjectUpdate,
     requireEventCreate,
+    requireBulkWork,
     requireCopy,
     managesUnprojected,
     managesProjects,
