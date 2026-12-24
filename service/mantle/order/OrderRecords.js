@@ -321,6 +321,8 @@ function lineRow(facts, line, names, audience, children, rights) {
                 description: child.itemDescription || enumText(child.itemTypeEnumId),
                 totalText: amount(orderFacts.lineTotal(child, currencyUomId))
             })),
+        // no change is proposed of a line worked out from the others
+        workedOut: !!refusals.workedOut(facts, part, item),
         can: {
             edit: partCan(refusals.line(facts, part, line)),
             // its description and required-by date alone
@@ -863,7 +865,10 @@ function record(orderId, audienceOf, {orderItemSeqId = null, approvalWarnings = 
     const urlOf = audience.urlOf || (() => null)
     const waiting = ["OrderPlaced", "OrderHold"].includes(order.statusId)
     const approval = waiting && audience.sales ? approvals().orderApprovalOf(salesScope, order, so.part) : null
-    const requirements = Array.from(approval?.requirements || [])
+    // the rules without their figures for who does not see the order's amounts
+    const requirements = Array.from(approval?.requirements || []).map(row =>
+        audience.amounts ? row : Object.assign({}, row, {ruleText: row.plainRuleText, inputs: [], inputsText: ""})
+    )
     const gated = waiting && salesOrders.gatedParts(parts).length > 0
     const returnIds = unique(facts.returnItems.map(row => row.returnId))
     const returns = audience.returns(rowsIn("mantle.order.return.ReturnHeader", "returnId", returnIds)).map(row => ({

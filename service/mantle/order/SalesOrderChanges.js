@@ -43,6 +43,8 @@ const {
     unique,
     rowsIn
 } = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {taxTypes, kindOf} = ec.resource.script("component://mr-mantle/service/mantle/order/OrderItemKinds.js")
+const orderEdits = () => ec.resource.script("component://mr-mantle/service/mantle/order/SalesOrderEdits.js")
 const {finishedRefusal} = ec.resource.script("component://mr-mantle/service/mantle/order/OrderFacts.js")
 const number = value => (value == null || value === "" ? 0 : Number(String(value)))
 const quantityText = value => ec.l10n.format(toDecimal(value ?? 0), "#,##0.###")
@@ -92,25 +94,43 @@ function requireApply(ch) {
 const mayApply = ch => has("SALES_ORDER_CHANGE") && salesCovers(ch.so.organizationPartyId)
 
 // ===== filing =====
-// The part an address, ship method or carrier change applies to: the one named, else the order's only part.
+// The part an address, ship method or carrier change applies to: the one named, else the order's only live part.
 function partOf(so, orderPartSeqId) {
     if (!blank(orderPartSeqId)) {
         const part = so.parts.find(row => row.orderPartSeqId === String(orderPartSeqId))
         if (!part) denied("PART_REQUIRED", "Part " + orderPartSeqId + " is not on order " + so.orderId)
         return part
     }
-    if (so.parts.length !== 1) denied("PART_REQUIRED", "Choose the part of order " + so.orderId + " the change is for")
-    return so.parts[0]
+    const live = orderFacts().liveParts(so.parts)
+    if (live.length !== 1 && so.parts.length !== 1)
+        denied("PART_REQUIRED", "Choose the part of order " + so.orderId + " the change is for")
+    return live[0] || so.parts[0]
 }
+// The quantity of a discount or a charge is not raised: its amount is changed, as a price is, and judged as one entered by hand.
+const quantityRefusal = item =>
+    item.productId && kindOf(item) === "product"
+        ? null
+        : {code: "LINE_NOT_PRODUCT", message: "Line " + item.orderItemSeqId + " is not a product; change its amount instead"}
 // A commercial kind's fields when it is filed (save#OrderChange): each line's proposal, and a part kind's part and value. Answers
 // {orderPartSeqId} for the request; the conflicts with the order (a pick, a shipment, an invoice) are the preview's, not refused here.
 function validateSave(so, kind, lines, p) {
     for (const line of lines) {
         const item = line.orderItemSeqId ? one(ORDER_ITEM, {orderId: so.orderId, orderItemSeqId: line.orderItemSeqId}) : null
         if (line.changeActionEnumId === "OclPrice") {
-            if (blank(line.proposedUnitAmount) || !(number(line.proposedUnitAmount) >= 0))
-                denied("PRICE_REQUIRED", "Give the new unit price for line " + (line.orderItemSeqId || ""))
+            // a discount stays one
+            const discount = !!item && number(item.unitAmount) < 0
+            const price = number(line.proposedUnitAmount)
+            if (blank(line.proposedUnitAmount) || !(discount ? price <= 0 : price >= 0))
+                denied(
+                    "PRICE_REQUIRED",
+                    "Give the new " +
+                        (discount ? "amount, not above zero," : "unit price") +
+                        " for line " +
+                        (line.orderItemSeqId || "")
+                )
         } else if (line.changeActionEnumId === "OclQuantity") {
+            const refused = item && quantityRefusal(item)
+            if (refused) denied(refused.code, refused.message)
             if (!item) {
                 // a new line: a product and a quantity, priced by the seller's authority when it is applied
                 if (line.orderItemSeqId)
@@ -150,10 +170,7 @@ function validateSave(so, kind, lines, p) {
     return {orderPartSeqId: part.orderPartSeqId}
 }
 // Why a store's order takes no shipping charge on a part, as a direct edit is told (SalesOrderEdits.js), or null
-const shippingRefusal = (so, part, itemTypeEnumId) =>
-    ec.resource
-        .script("component://mr-mantle/service/mantle/order/SalesOrderEdits.js")
-        .refusals.shipping({order: so.order}, part, itemTypeEnumId)
+const shippingRefusal = (so, part, itemTypeEnumId) => orderEdits().refusals.shipping({order: so.order}, part, itemTypeEnumId)
 // What a part's delivery may be changed to, here and by a direct edit (SalesOrderEdits.js): a current postal address of its
 // customer, a shipment method, a carrier (or none, _NA_).
 function requireCustomerAddress(part, contactMechId) {
@@ -325,9 +342,11 @@ function checkLines(ch, lineRows, strict, tools) {
             substitute: null
         }
         if (!facts && !(["OclQuantity", "OclCharge"].includes(action) && !orderItemSeqId)) {
-            conflict("LINE_UNAVAILABLE", "Line " + (orderItemSeqId || "") + " is not on order " + so.orderId)
+            conflict("LINE_UNAVAILABLE", tools.goneText(item, orderItemSeqId, so.orderId))
             continue
         }
+        const workedOut = facts && tools.workedOut(so, facts.item)
+        if (workedOut) conflict(workedOut.code, workedOut.message)
         if (facts) {
             const picking = activePicked(facts)
             if (picking > 0)
@@ -402,6 +421,7 @@ function checkLines(ch, lineRows, strict, tools) {
                 else if (invoices.length) entry.release.push(shipmentId)
             }
             entry.newPrice = price
+            entry.plainText = quantityText(facts.quantity) + " × " + productText(facts.productId) + " at a new price"
             entry.afterText =
                 quantityText(facts.quantity) + " × " + productText(facts.productId) + " at " + money(price, currency)
             entry.beforePrint =
@@ -417,6 +437,8 @@ function checkLines(ch, lineRows, strict, tools) {
                     "QUANTITY_INVALID",
                     "Line " + orderItemSeqId + " is " + quantityText(facts.quantity) + " now; the change no longer raises it"
                 )
+            const refused = quantityRefusal(facts.item)
+            if (refused) conflict(refused.code, refused.message)
             entry.newQuantity = newQuantity
             entry.afterText = quantityText(newQuantity) + " × " + productText(facts.productId)
             entry.beforePrint = quantityText(facts.quantity) + " × " + productText(facts.productId)
@@ -433,12 +455,8 @@ function checkLines(ch, lineRows, strict, tools) {
             if (price == null) conflict("PRICE_UNAVAILABLE", productText(item.productId) + " has no price for this order")
             entry.facts = emptyFacts({unitAmount: price, orderPartSeqId}, item.productId)
             entry.newLine = {productId: item.productId, quantity, orderPartSeqId, price}
-            entry.afterText =
-                "New line: " +
-                quantityText(quantity) +
-                " × " +
-                productText(item.productId) +
-                (price == null ? "" : " at " + money(price, currency))
+            entry.plainText = "New line: " + quantityText(quantity) + " × " + productText(item.productId)
+            entry.afterText = entry.plainText + (price == null ? "" : " at " + money(price, currency))
             entry.beforePrint = "—"
         } else if (action === "OclCharge") {
             const orderPartSeqId = ch.request.orderPartSeqId
@@ -455,7 +473,8 @@ function checkLines(ch, lineRows, strict, tools) {
                 itemTypeEnumId: item.itemTypeEnumId,
                 itemDescription: item.description
             }
-            entry.afterText = "New charge: " + item.description + " at " + money(price, currency)
+            entry.plainText = "New charge: " + item.description
+            entry.afterText = entry.plainText + " at " + money(price, currency)
             entry.beforePrint = "—"
         } else if (action === "OclShipDate") {
             if (facts.open <= 0) conflict("ALREADY_SHIPPED", "Line " + orderItemSeqId + " has nothing left to ship")
@@ -529,9 +548,9 @@ function checkLines(ch, lineRows, strict, tools) {
 
 // ===== the order as the change would make it =====
 // The lines a checked change alters or adds, as rows of them, and the order's total before and after with the tax at the order's
-// effective rate (an estimate; the gateway calculates it when the change is applied): {changed, added, before, after, delta, taxed,
-// taxDelta}. lines: a commercial change's (checkLines), or a substitute's, which has the price it is sold at (substitutePrice).
-function altered(so, lines, substitutePrice = () => null) {
+// effective rate (an estimate, without a store's new shipping; both are worked out when the change is applied) or the total found when
+// it was tried: {items, changed, added, before, after, delta, taxed, taxTotal, taxDelta}. lines: a commercial change's (checkLines), or a substitute's, which has the price it is sold at (substitutePrice).
+function altered(so, lines, substitutePrice = () => null, foundTotal = null) {
     const {amountOf} = ec.resource.script("component://mr-mantle/service/mantle/order/SalesApprovals.js")
     const changed = [],
         added = []
@@ -560,12 +579,13 @@ function altered(so, lines, substitutePrice = () => null) {
     }
     const items = rows(ORDER_ITEM, {orderId: so.orderId})
     const total = found => found.reduce((sum, row) => sum.add(amountOf(row)), toDecimal(0))
-    const taxTotal = total(items.filter(row => row.itemTypeEnumId === "ItemSalesTax"))
-    const productTotal = total(items.filter(row => row.productId && row.itemTypeEnumId !== "ItemSalesTax"))
+    const taxTotal = total(items.filter(row => taxTypes.includes(row.itemTypeEnumId)))
+    const productTotal = total(items.filter(row => row.productId && !taxTypes.includes(row.itemTypeEnumId)))
     const taxed = !taxTotal.isZero() && !productTotal.isZero()
     const taxDelta = taxed ? delta.multiply(taxTotal).divide(productTotal, 6) : toDecimal(0)
     const before = toDecimal(so.order.grandTotal ?? 0)
-    return {changed, added, delta, taxed, taxDelta, before, after: before.add(delta).add(taxDelta)}
+    const after = foundTotal == null ? before.add(delta).add(taxDelta) : toDecimal(foundTotal)
+    return {items, changed, added, delta, taxed, taxTotal, taxDelta, before, after}
 }
 
 // ===== the preview's effects =====
@@ -574,11 +594,15 @@ function altered(so, lines, substitutePrice = () => null) {
 function effects(ch, checked, amounts) {
     const so = ch.so
     const currency = so.currencyUomId
-    const {delta, taxed, taxDelta, before, after} = altered(so, checked.lines)
+    const found = ch.request.foundTotal != null
+    const {taxed, taxDelta, before, after, ...change} = altered(so, checked.lines, undefined, ch.request.foundTotal)
+    const delta = found ? after.subtract(before) : change.delta
     const storeless = !so.order.productStoreId
     const result = {
         changesTotal: !delta.isZero(),
-        taxText: taxed
+        taxText: found
+            ? "The total is with the shipping and tax worked out when the change was tried"
+            : taxed
             ? (amounts ? "About " + money(taxDelta, currency) + " of tax; " : "") +
               "the tax is calculated again when the change is applied"
             : "No tax on the order now; the tax is calculated again when the change is applied",
@@ -659,8 +683,10 @@ function apply(ch, p, revision, tools) {
     // 3. the native writes; update#OrderItem's reservation rule releases and rebuilds the line's open reservations
     const changed = [],
         added = []
-    const parts = new Set()
-    for (const line of checked.lines) {
+    const parts = checked.lines
+        .map(line => (line.newLine ? line.newLine.orderPartSeqId : line.facts.item.orderPartSeqId))
+        .concat(checked.partChange ? checked.partChange.part.orderPartSeqId : [])
+    const writeLine = line => {
         if (line.newLine) {
             const created = call("mantle.order.OrderServices.create#OrderItem", {
                 orderId: so.orderId,
@@ -678,8 +704,7 @@ function apply(ch, p, revision, tools) {
                 productId: line.newLine.productId,
                 quantity: line.newLine.quantity
             })
-            parts.add(line.newLine.orderPartSeqId)
-            continue
+            return
         }
         const f = line.facts
         const update = {orderId: so.orderId, orderItemSeqId: line.orderItemSeqId, unitAmount: f.item.unitAmount}
@@ -699,17 +724,20 @@ function apply(ch, p, revision, tools) {
         if (line.newDate != null) update.requiredByDate = line.newDate
         call("mantle.order.OrderServices.update#OrderItem", update)
         changed.push({orderItemSeqId: line.orderItemSeqId, action: line.item.changeActionEnumId})
-        parts.add(f.item.orderPartSeqId)
     }
-    if (checked.partChange) {
+    // 4. the part retaxed (and a store's shipping), once after them all, while the order is held: X1 for a storeless order, the store's
+    // rules otherwise. The total it comes to is judged before anything else follows from it.
+    const partRows = unique(parts)
+        .sort()
+        .map(orderPartSeqId => ({orderPartSeqId}))
+    orderEdits().asOneChange(so, partRows, () => {
+        checked.lines.forEach(writeLine)
+        if (!checked.partChange) return
         const {part, field, value} = checked.partChange
         call("update#" + PART, {orderId: so.orderId, orderPartSeqId: part.orderPartSeqId, [field]: value})
         changed.push({orderPartSeqId: part.orderPartSeqId, action: ch.kind})
-        parts.add(part.orderPartSeqId)
-    }
-    // 4. the part retaxed (and a store's shipping) while the order is held: X1 for a storeless order, the store's rules otherwise
-    for (const orderPartSeqId of [...parts].filter(Boolean).sort())
-        call("mantle.order.OrderServices.handle#OrderMajorChange", {orderId: so.orderId, orderPartSeqId})
+    })
+    tools.judge()
     // 5. Accounting's credit check on a higher total (it may leave a Credit hold, which keeps the order held): a part on hold is
     // checked as the status it returns to (an approved order's included, SEC-BAP-91)
     const after = one(ORDER, {orderId: so.orderId})

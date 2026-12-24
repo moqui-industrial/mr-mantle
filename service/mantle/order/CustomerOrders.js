@@ -60,11 +60,11 @@ function orderFor(orderId, organizationPartyId, customers) {
         portal().unavailable()
     return {order, parts, customer}
 }
-// The lines a customer may ask to cancel: each product line's open remainder (what has not shipped or been packed), in the
+// The lines a customer may ask to cancel: each product line's open remainder but a promotion's, which follows the others (what has not shipped or been packed), in the
 // customer's words, with no price or stock detail.
 function openLines(orderId) {
     return rows(ITEM, {orderId})
-        .filter(item => item.productId && !item.parentItemSeqId)
+        .filter(item => item.productId && !item.parentItemSeqId && item.isPromo !== "Y")
         .sort((a, b) => String(a.orderItemSeqId).localeCompare(String(b.orderItemSeqId)))
         .map(item => {
             const facts = changes().lineFacts(orderId, item.orderItemSeqId)

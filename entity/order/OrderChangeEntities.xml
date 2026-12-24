@@ -44,6 +44,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="shipmentMethodEnumId" type="id" enable-audit-log="true"/>
         <field name="carrierPartyId" type="id" enable-audit-log="true"/>
         <field name="caseRequestId" type="id"><description>The case it was asked for from, when any</description></field>
+        <field name="foundTotal" type="currency-amount"><description>The order's total with the change, its shipping and tax worked
+            out, when that met an approval rule nobody approved it for and the change was undone: what its approvers decide on, in
+            place of the estimate. Empty until then and again once the proposal is saved.</description></field>
         <field name="appliedDate" type="date-time"/>
         <relationship type="one" related="mantle.request.Request" short-alias="request"/>
         <relationship type="one" related="mantle.order.OrderHeader" filter-through="all" short-alias="order"/>
@@ -66,6 +69,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="requestItemSeqId" type="id" is-pk="true"/>
         <field name="changeActionEnumId" type="id" enable-audit-log="true"><description>What the line does to the order line its
             RequestItemOrder names (OrderChangeAction)</description></field>
+        <field name="orderItemSeqId" type="id"><description>The order line it was made for. RequestItemOrder links the line too while
+            the order has it: a promotion's, a store's shipping and a tax line go when they are worked out again.</description></field>
         <field name="proposedUnitAmount" type="currency-precise" enable-audit-log="true"><description>The proposed unit price (a
             price change) or amount (a charge), in the request's currency</description></field>
         <field name="itemTypeEnumId" type="id" enable-audit-log="true"><description>A charge: its type, ItemShipping, ItemFee or

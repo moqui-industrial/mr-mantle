@@ -485,13 +485,19 @@ function approverText(rule) {
         return one("moqui.security.UserGroup", {userGroupId: rule.approverUserGroupId})?.description || rule.approverUserGroupId
     return L("A sales approver")
 }
-function ruleText(rule) {
+// A rule in words, for a reader who does not see prices (amounts false) without its figures.
+function ruleText(rule, amounts = true) {
     switch (rule.ruleTypeEnumId) {
         case "SarAmount":
-            return L("Total at or above") + " " + moneyText(rule.thresholdAmount, rule.currencyUomId)
+            return amounts
+                ? L("Total at or above") + " " + moneyText(rule.thresholdAmount, rule.currencyUomId)
+                : L("Total at or above a set amount")
         case "SarDiscount":
-            return L("Discount at or beyond") + " " + percentText(rule.discountPercent)
+            return amounts
+                ? L("Discount at or beyond") + " " + percentText(rule.discountPercent)
+                : L("Discount at or beyond a set share")
         case "SarPriceFloor":
+            if (!amounts) return L("Price under its floor")
             return (
                 L("Price under its floor") +
                 (rule.floorMarginPercent != null && !toDecimal(rule.floorMarginPercent).isZero()
@@ -903,6 +909,7 @@ const requirementOf = (rule, purposeEnumId, inputs, lineSeqIds, authorUserIds) =
     purposeEnumId,
     ruleTypeEnumId: rule.ruleTypeEnumId,
     ruleText: ruleText(rule),
+    plainRuleText: ruleText(rule, false),
     approverUserGroupId: rule.approverUserGroupId || null,
     approverText: approverText(rule),
     selfApprovalAllowed: rule.selfApprovalAllowed === "Y",
@@ -1363,6 +1370,7 @@ function orderApprovalOf(userScope, order, part) {
                 approvalPolicyId: row.approvalPolicyId,
                 ruleTypeEnumId: row.ruleTypeEnumId,
                 ruleText: row.ruleText,
+                plainRuleText: row.plainRuleText,
                 inputsText: row.inputs.join(" · "),
                 approverText: row.approverText,
                 state: row.state,
@@ -1438,12 +1446,13 @@ function decideOrderRules(userScope, order, part) {
 // The order rules an order meets as a change would make it, only for what the change alters: a line it adds, or whose price it
 // changes or quantity it raises, is judged as it would be; any other line where a rule finds it for the first time, or finds that a
 // discount takes a larger share than before; and the order's total where it rises. What the order was approved with asks nobody
-// again. change: {changed, added: the rows of its lines as they would be, before, after: the order's total}.
+// again. change: {items: the order's lines without it, changed, added: the rows of its lines as they would be, before, after: the
+// order's total}.
 function changeRequirements(order, part, change) {
     const rules = rulesOf(part.vendorPartyId, purposes.order)
     if (!rules.length) return []
     const judged = items => items.filter(item => isProductLine(item) || isBesideLine(item))
-    const items = rows(ITEM, {orderId: order.orderId}).sort((a, b) => a.orderItemSeqId.localeCompare(b.orderItemSeqId))
+    const items = change.items.slice().sort((a, b) => a.orderItemSeqId.localeCompare(b.orderItemSeqId))
     const byId = lines => new Map(lines.map(item => [item.orderItemSeqId, item]))
     const itemsById = byId(items)
     const changedById = byId(change.changed)
@@ -1494,14 +1503,19 @@ function changeRequirements(order, part, change) {
     }
     return found
 }
-// The order rules of a seller, each with who decides it, for who proposes a change: [{ruleText, approverText}].
-const orderRuleTexts = organizationPartyId =>
-    rulesOf(organizationPartyId, purposes.order).map(rule => ({ruleText: ruleText(rule), approverText: approverText(rule)}))
+// The order rules of a seller, each with who decides it, for who proposes a change: [{ruleText, approverText}]. amounts: whether they
+// see prices.
+const orderRuleTexts = (organizationPartyId, amounts) =>
+    rulesOf(organizationPartyId, purposes.order).map(rule => ({
+        ruleText: ruleText(rule, amounts),
+        approverText: approverText(rule)
+    }))
 // The rules a change meets as its page shows them: {ruleText, approverText, inputsText, state, stateText, decidedByName}, in the
 // change's approval at its revision (or null). amounts: whether the reader sees prices.
 const changeRuleRows = (requirements, approval, amounts) =>
     withStates(requirements, approval).map(row => ({
-        ruleText: row.ruleText,
+        approvalPolicyId: row.approvalPolicyId,
+        ruleText: amounts ? row.ruleText : row.plainRuleText,
         approverText: row.approverText,
         inputsText: amounts ? row.inputs.join(" · ") : "",
         state: row.state,
@@ -1509,10 +1523,10 @@ const changeRuleRows = (requirements, approval, amounts) =>
         decidedByName: row.decision ? userName(row.decision.decidedByUserId) : ""
     }))
 // What the engine asks of a change's rules (OrderChanges.js answerKind), as of an order's own. facts: who may not decide each rule
-// unless it allows it, as for the order itself, and what each rule means. approvers, mayDecide: a rule's step is decided by who
+// unless it allows it, as for the order itself and who wrote the change (writerUserIds), and what each rule means. approvers, mayDecide: a rule's step is decided by who
 // would decide it on an order, in its group when it names one.
-function changeRuleFacts(order, requirements) {
-    const authors = baseAuthors(order, purposes.order)
+function changeRuleFacts(order, requirements, writerUserIds) {
+    const authors = baseAuthors(order, purposes.order).concat(writerUserIds)
     const policyIds = requirements.map(row => row.approvalPolicyId)
     return {
         matchedPolicies: policyIds.map(approvalPolicyId => ({approvalPolicyId, rank: 0})),

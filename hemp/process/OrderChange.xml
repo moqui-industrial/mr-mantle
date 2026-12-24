@@ -33,12 +33,17 @@ along with this software (see the LICENSE.md file). If not, see
         customer's consent.</text></step>
     <step id="tsuzs"><text>Work out the new prices, tax and total.</text></step>
     <step id="tq4rw"><text>Check what the change alters against the seller's approval rules for sales orders: a discount, a
-        price under its floor, a free line, a higher total. Who decides such a rule on an order decides the change, never who
-        wrote it.</text></step>
+        price under its floor, a free line, a higher total. Who decides such a rule on an order decides the change; who
+        wrote it only where the rule lets the author of an order decide it.</text></step>
     <step id="tjpl2"><text>Have someone else approve it; the approval holds for some days. A customer's own
         cancellation of an order not approved yet is applied at once where the organization allows that.</text></step>
     <step id="tn7qk"><text>Where the organization lets people approve their own changes and the clerk may approve and
         apply this kind and it meets no such rule, propose, approve and apply it in one step; otherwise leave it waiting and say why.</text></step>
+    <step id="tw2qn"><text>Work out the shipping and tax again while the change is applied: when the order then comes to a
+        total that meets a rule nobody approved the change for, undo all of it and leave it waiting for that rule, with the
+        total.</text></step>
+    <step id="t3mdz"><text>Propose no change of a line that the order works out from the others: a promotion's, a store's
+        shipping, tax. The quantity of a discount or a charge is not raised; its amount is changed as a price is.</text></step>
     <step id="tls5y"><text>Refuse when the order, its stock, its shipments or its invoices changed since the
         proposal, or an approval rule now asks for more than was approved.</text></step>
     <step id="t8ukj"><text>Hold the order while the change is applied.</text></step>

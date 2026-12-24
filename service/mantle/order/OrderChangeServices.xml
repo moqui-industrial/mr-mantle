@@ -42,7 +42,8 @@ along with this software (see the LICENSE.md file). If not, see
             (METHOD_INVALID) or a carrier (CARRIER_INVALID); a charge its part, its type (itemTypeEnumId: ItemShipping, ItemFee or
             ItemMiscCharge; ITEM_TYPE_INVALID), an amount above zero (proposedUnitAmount; AMOUNT_INVALID) and what it is for
             (itemDescription; DESCRIPTION_REQUIRED), and a store's order no shipping charge that the store works out
-            (SHIPPING_CALCULATED); its conflicts with the order (a pick, a shipment, an invoice) are
+            (SHIPPING_CALCULATED); of a line that is not a product no higher quantity (LINE_NOT_PRODUCT), and a discount's new
+            amount not above zero; its conflicts with the order (a pick, a shipment, an invoice) are
             preview#OrderChange's. Saving an existing proposal (requestId) replaces its lines and moves its
             revision, so earlier decisions no longer count; an applied, withdrawn or rejected one is refused (CHANGE_CLOSED).
             The proposal goes to its approvers (OrderChangeApproval): ORDER_CHANGE_APPROVE holders for cancel and substitute,
@@ -56,8 +57,8 @@ along with this software (see the LICENSE.md file). If not, see
             shipped or invoiced and the order is not approved (immediate); otherwise it waits for an agent ("Cancellation
             requested"). Refuses a missing or another organization's order alike (RECORD_UNAVAILABLE), an order that is not
             open, placed, approved or held (ORDER_STATE), an unknown kind or action (KIND_INVALID, ACTION_INVALID), a line of
-            another order (LINE_UNAVAILABLE), no lines for a line kind (LINES_REQUIRED), a line given twice (LINE_REPEATED) and a quantity not above zero
-            (QUANTITY_INVALID). The same operation key answers the first result.</description>
+            another order (LINE_UNAVAILABLE), no lines for a line kind (LINES_REQUIRED), a line given twice (LINE_REPEATED), a line the order works out itself
+            (PROMOTION_LINE, TAX_CALCULATED, SHIPPING_CALCULATED) and a quantity not above zero (QUANTITY_INVALID). The same operation key answers the first result.</description>
         <in-parameters>
             <parameter name="requestId"/>
             <parameter name="orderId"/>
@@ -127,7 +128,8 @@ along with this software (see the LICENSE.md file). If not, see
             proposal that may not be approved or applied by the user, that meets a rule of the seller's sales orders, or that conflicts with the order as it is (picked,
             shipped, billed), is filed and waits for its approvers (outcome waiting, with the reason and the conflicts). One the
             order moves away from while it is applied (STOCK_CHANGED, REVISION_CHANGED) is refused whole, its filing too: propose it
-            again.</description>
+            again. So is one whose total, with its shipping and tax worked out, meets an approval rule, and it is then filed with
+            that total and waits for the rule. What is applied at once has a transaction of its own.</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>
             <parameter name="orderChangeKindEnumId" required="true"/>
@@ -321,7 +323,8 @@ along with this software (see the LICENSE.md file). If not, see
             cancelled), APPROVAL_EXPIRED (ApprovalExpired), FORBIDDEN
             (Forbidden: a commercial kind, applied by the order's owner) and CLOSED_PERIOD (ClosedPeriod: the organization's
             fiscal period of today is closed); also STALE_REVISION (the proposal changed since its approval, naming the
-            current revision), NOT_APPROVED, CHANGE_CLOSED and PREVIEW_REQUIRED. Requires ORDER_CHANGE_APPLY
+            current revision), NOT_APPROVED (also of a change whose total, with its shipping and tax worked out, meets a rule of the
+            seller it is not approved for: it then waits for that rule with that total), CHANGE_CLOSED and PREVIEW_REQUIRED. Requires ORDER_CHANGE_APPLY
             (PERMISSION_DENIED) and an order of the user's organizations; it never calls release#ShipmentDraftInvoice or
             refund#OrderPayment. A commercial kind (impl-sales P14, SalesOrderChanges.js) is applied by the order's owner,
             SALES_ORDER_CHANGE in the seller's sales scope (FORBIDDEN without it, as before), with the same checks under the
@@ -333,7 +336,7 @@ along with this software (see the LICENSE.md file). If not, see
             update#OrderPart; the part retaxed by handle#OrderMajorChange (X1 for a storeless order); a higher total through
             Accounting's evaluate#OrderCredit, which may leave a Credit hold; only its own Change hold released; the
             approvals of the order's other open proposals ended; the proposal Completed and the changed document's PDF stored.
-            The same operation key answers the first result.</description>
+            It runs in a transaction of its own. The same operation key answers the first result.</description>
         <in-parameters>
             <parameter name="requestId" required="true"/>
             <parameter name="sourceRevision" type="Long"/>

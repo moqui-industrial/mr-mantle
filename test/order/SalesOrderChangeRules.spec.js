@@ -1,6 +1,6 @@
 // A proposed change of an approved sales order against the seller's rules for sales orders (mantle.order.OrderChangeServices over
-// OrderChanges.js, SalesOrderChanges.js and SalesApprovals.js): who decides a rule on an order decides the change that meets it, never
-// who wrote it; what the change leaves alone is not asked again; applying checks the rules once more. SalesOrderChanges.spec.js has the
+// OrderChanges.js, SalesOrderChanges.js and SalesApprovals.js): who decides a rule on an order decides the change that meets it, who
+// wrote it only where the rule lets an order's author decide; what the change leaves alone is not asked again; applying checks the rules once more. SalesOrderChanges.spec.js has the
 // changes without rules. Standalone: the spec's own organization, customer, products and users in spec-local groups.
 // Run: ./moq test mr-mantle --spec SalesOrderChangeRules
 const S = "mantle.order.OrderChangeServices."
@@ -208,7 +208,7 @@ const applyNow = change => {
     })
 }
 
-feature("a change of an approved order is decided by who decides the order rules it meets, never by who wrote it", {
+feature("a change of an approved order is decided by who decides the order rules it meets, by who wrote it only where the rule says so", {
     when() {
         return withOrderRules(() => {
             const price = {orderItemSeqId: "02", proposedUnitAmount: 3}
@@ -221,11 +221,20 @@ feature("a change of an approved order is decided by who decides the order rules
             // the total the change would make passes the amount rule, which lets an author approve their own order
             const large = discountedOrder()
             const more = propose(state.all, large, "OckQuantity", {orderItemSeqId: "02", quantity: 30}, true)
-            const moreOwn = decide(state.all, more)
             const moreRead = changeRead(state.orderApprover, more)
-            const moreDecided = decide(state.orderApprover, more)
+            // the service policy's own setting is not asked where a rule is met
+            const policy = {organizationPartyId: org, fromDate: since}
+            const {servicePolicyId} = one("mantle.request.support.ServicePolicy", policy)
+            const allow = orderChangeSelfApproval =>
+                call("update#mantle.request.support.ServicePolicy", {servicePolicyId, orderChangeSelfApproval})
+            allow("N")
+            const moreOwn = decide(state.all, more)
+            allow("Y")
+            const larger = discountedOrder()
+            const other = propose(state.all, larger, "OckQuantity", {orderItemSeqId: "02", quantity: 30})
+            const moreDecided = decide(state.orderApprover, other)
             // who decided it still reads it
-            const moreAfter = changeRead(state.orderApprover, more)
+            const moreAfter = changeRead(state.orderApprover, other)
             // more of a line sold at a discount is more of the discount
             const raised = propose(state.requester, discountedOrder(), "OckQuantity", {orderItemSeqId: "01", quantity: 3})
             // what the change leaves as it was and a cancel ask nobody
@@ -264,7 +273,7 @@ feature("a change of an approved order is decided by who decides the order rules
         r.decided.error === "" && r.decided.complete === true
         r.applied.error === ""
         r.more.outcome === "waiting" && r.more.reason.startsWith("Total at or above")
-        code(r.moreOwn) === "SELF_APPROVAL"
+        r.moreOwn.error === "" && r.moreOwn.complete === true
         r.moreRead.rules[0].inputsText.includes("160.00")
         r.moreDecided.error === "" && r.moreAfter.state === "approved"
         r.raisedRules.length === 1 && r.raisedRules[0].ruleText.startsWith("Discount")

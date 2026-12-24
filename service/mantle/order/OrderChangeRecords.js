@@ -4,6 +4,7 @@
 // between the entities. The caller checks access to the order and the request: the change's own part, found as its order is, is
 // written past the filters, for a customer proposing a change and for one who works the request.
 const {find, one, rows, call, uncheckedCall} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {kindOf} = ec.resource.script("component://mr-mantle/service/mantle/order/OrderItemKinds.js")
 const REQUEST = "mantle.request.Request",
     ITEM = "mantle.request.RequestItem",
     CHANGE = "mantle.order.OrderChangeRequest",
@@ -21,9 +22,10 @@ const changeFields = [
     "shipmentMethodEnumId",
     "carrierPartyId",
     "caseRequestId",
+    "foundTotal",
     "appliedDate"
 ]
-const itemFields = ["changeActionEnumId", "proposedUnitAmount", "itemTypeEnumId", "pickExceptionId"]
+const itemFields = ["changeActionEnumId", "orderItemSeqId", "proposedUnitAmount", "itemTypeEnumId", "pickExceptionId"]
 
 // One proposal, null for a request that is none; its request locked first when asked.
 function read(requestId, lock = false) {
@@ -32,6 +34,21 @@ function read(requestId, lock = false) {
     return one(VIEW, {requestId})
 }
 const itemsOf = requestId => rows(ITEM_VIEW, {requestId})
+// A line the order works out from its others (a promotion's, shipping, tax) goes each time they are worked out again: the request
+// lines that name it keep its words and no link to it, so that no proposal or case holds the order (Order.eecas.xml).
+function releaseLine(item) {
+    if (item.isPromo !== "Y" && !["tax", "shipping"].includes(kindOf(item))) return
+    const {orderId, orderItemSeqId} = item
+    for (const {requestItemOrderId, requestId, requestItemSeqId} of rows("mantle.request.RequestItemOrder", {
+        orderId,
+        orderItemSeqId
+    })) {
+        const line = one(ITEM, {requestId, requestItemSeqId})
+        if (line && !line.description && item.itemDescription)
+            uncheckedCall("update#" + ITEM, {requestId, requestItemSeqId, description: item.itemDescription})
+        uncheckedCall("delete#mantle.request.RequestItemOrder", {requestItemOrderId})
+    }
+}
 // data parted in two: the fields named, and the rest
 function parted(data, names) {
     const own = {},
@@ -57,4 +74,4 @@ function createItem(data) {
     call("create#" + ITEM, item)
     uncheckedCall("create#" + CHANGE_ITEM, Object.assign({requestId, requestItemSeqId}, own))
 }
-;({CHANGE, CHANGE_ITEM, VIEW, ITEM_VIEW, read, itemsOf, create, update, createItem})
+;({CHANGE, CHANGE_ITEM, VIEW, ITEM_VIEW, read, itemsOf, releaseLine, create, update, createItem})
