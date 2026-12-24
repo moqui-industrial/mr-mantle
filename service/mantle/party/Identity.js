@@ -764,10 +764,11 @@ function storeAccount(p) {
     if (fields.username === "" || fields.emailAddress === "") throw new Error("An account keeps a username and an email address")
     if (!Object.keys(fields).length) return {applied: true, reasonCode: null, reason: null, revision: stamp(account), changed: []}
     if (fields.ipAllowed !== undefined) {
-        const path = ec.resource
+        // the framework's one rule: patterns a sign-in reads, the caller's own address among their own, an administration path
+        const refusal = ec.resource
             .script("component://framework/service/org/moqui/admin/Identity.js")
-            .administrationPath({accounts: {[account.userId]: {ipAllowed: fields.ipAllowed}}})
-        if (!path.allowed) return refused(path.reasonCode, path.reason)
+            .ipAllowedRefusal(account.userId, fields.ipAllowed)
+        if (refusal) return refused(refusal.reasonCode, refusal.reason)
     }
     const reason = text(p.reason).slice(0, 255)
     if (reason) ec.context.putAll(Object.fromEntries(Object.keys(fields).map(name => [name + "_changeReason", reason])))
