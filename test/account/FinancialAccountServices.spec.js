@@ -90,6 +90,46 @@ feature("transfer between accounts and reverse a transaction", {
     },
 })
 
+// v5.0.0-15.4.3 (mr-moqui docs/security/proofs/V15-Secure-Coding.md): rows of one kind are locked in the order of their
+// ids. A third transaction holds the account with the higher id while the two transfers start, so that locking in the
+// caller's order would leave each holding what the other wants every time. It does not prove the order of other services.
+feature("two opposite transfers at the same moment wait for each other, and both are done", {
+    when() {
+        const [low, high] = ["Opposite A", "Opposite B"].map(finAccountName => {
+            const { finAccountId } = call("mantle.account.FinancialAccountServices.create#FinancialAccount", { finAccountTypeId: "DepositAccount",
+                    finAccountName, organizationPartyId: orgId, ownerPartyId: ownerId, currencyUomId: "USD" })
+            call("mantle.account.FinancialAccountServices.deposit#FinancialAccount", { finAccountId, amount: 10 })
+            return finAccountId
+        }).sort()
+        const errors = parallel(3, (threadNum, args) => {
+            login("john.doe")
+            ec.artifactExecution.disableAuthz()
+            const [from, to] = threadNum == 1 ? [args.high, args.low] : [args.low, args.high]
+            try {
+                if (threadNum) {
+                    sleep(threadNum * 100)
+                    call("mantle.account.FinancialAccountServices.transfer#FinancialAccount",
+                        { fromFinAccountId: from, toFinAccountId: to, amount: threadNum })
+                } else ec.transaction.runRequireNew(30, "Not held", () => {
+                    ec.entity.find("mantle.account.financial.FinancialAccount").condition("finAccountId", args.high).forUpdate(true).one()
+                    sleep(500)
+                    return 1
+                })
+            } catch (e) {
+                ec.message.clearErrors()
+                return String(e.message)
+            } finally { ec.artifactExecution.enableAuthz() }
+            return null
+        }, { low, high }, { transaction: false })
+        return { errors, balances: [low, high].map(id => n(account(id).actualBalance)) }
+    },
+    then({ errors, balances }) {
+        errors.join() == ",,"
+        // of 10 each: 1 from the higher to the lower, 2 back
+        balances.join() == "9,11"
+    },
+})
+
 feature("authorize an amount, which lowers the available balance, then expire the authorization", {
     when() {
         const auth = call("mantle.account.FinancialAccountServices.authorize#FinancialAccount", { finAccountId, amount: 30 })
