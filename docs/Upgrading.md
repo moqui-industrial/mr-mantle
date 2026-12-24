@@ -115,6 +115,11 @@ reads of amounts:
 
 An integration that reads totals from the search signs in as a user with these permissions. The index is not changed.
 
+## Imports of contacts, time and work items: at most 1,000 columns (December 2026)
+
+A file of contacts, time entries or work items is refused with more than 1,000 columns, beside the limits it had on its size and rows. A
+contact file's groups keep the first 255 characters of a name. No data has to change.
+
 ## The test carrier answers nothing on a production instance (December 2026)
 
 On an instance whose `instance@purpose` is `production` the test carrier (`TEST_SHIPPING`,
