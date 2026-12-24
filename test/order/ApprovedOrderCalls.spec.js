@@ -3,9 +3,9 @@
 // gives a part another payment term. ApprovedOrders has the rule itself. Fixtures: SalesOrderEditFixtures.
 // Run: ./moq test mr-mantle --spec ApprovedOrderCalls
 const lib = ec.resource.script("component://mr-mantle/test/order/SalesOrderEditFixtures.js")
-const {O, n, code, run, race, orderOf, partOf, itemOf} = lib
+const {O, rows, n, code, run, race, orderOf, partOf, itemOf} = lib
 const fx = lib.fixtures("SAC")
-const {org, productA, state, salesOrder} = fx
+const {org, productA, productB, state, salesOrder} = fx
 
 spec({
     setupSpec() {
@@ -33,7 +33,7 @@ feature("over REST an approved order's ship-to, facility and lines are refused a
         ec.artifactExecution.enableAuthz()
         const send = (method, path, parameters) => {
             const out = rest.render(
-                "s1/mantle/orders/" + orderId + path,
+                "s1/mantle/orders/" + (path.startsWith("/") ? orderId : "") + path,
                 {moquiSessionToken: "TestSessionToken", ...parameters},
                 method
             )
@@ -41,12 +41,16 @@ feature("over REST an approved order's ship-to, facility and lines are refused a
             ec.message.clearErrors()
             return told
         }
+        const added = {orderPartSeqId: "01", productId: productB, quantity: 1}
         const sent = {
             address: send("patch", "/parts/01", {postalContactMechId: state.address2}),
             facility: send("patch", "/parts/01", {facilityId: "SAC_FAC2"}),
             shippingInfo: send("put", "/shippingBilling", {shippingPostalContactMechId: state.address2}),
             quantity: send("patch", "/items/01", {quantity: 1}),
             deleted: send("delete", "/items/01", {}),
+            created: send("post", "/items", {...added, unitAmount: 1}),
+            productItem: send("patch", "/productItems/01", {quantity: 5}),
+            productQuantity: send("put", "productQuantity", {orderId, ...added}),
             shipping: send("post", "/shipping/calculate", {}),
             partShipping: send("post", "/parts/01/shipping/calculate", {}),
             salesTax: send("post", "/salesTax/calculate", {}),
@@ -58,12 +62,14 @@ feature("over REST an approved order's ship-to, facility and lines are refused a
             sent,
             handling,
             part: partOf(orderId),
+            lines: rows("mantle.order.OrderItem", {orderId}).length,
             quantityAfter: n(itemOf(orderId, "01").quantity),
             address1: state.address
         }
     },
     then(r) {
         Object.keys(r.sent).filter(name => !r.sent[name].includes("ORDER_APPROVED")) == []
+        r.lines === 1
         !r.handling.includes("ORDER_APPROVED")
         n(r.part.priority) === 2
         r.part.postalContactMechId === r.address1 && r.part.facilityId === "SAC_FAC"

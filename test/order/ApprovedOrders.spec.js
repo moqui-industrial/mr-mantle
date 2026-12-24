@@ -166,7 +166,14 @@ feature("an approved sales order's lines wait for a proposal until some of it sh
             // a line sent with the call stands in for none of the ids checked
             otherLine: desk("cancel#OrderItem", {...line, orderItem: itemOf(other, "01")}),
             lowered: desk("update#OrderItem", {...line, quantity: 1}),
+            raised: desk("update#OrderProductQuantity", {...line, quantity: 5}),
             added: desk("add#OrderProductQuantity", {orderId, orderPartSeqId: "01", productId: productB, quantity: 1}),
+            created: desk("create#OrderItem", {orderId, orderPartSeqId: "01", productId: productB, quantity: 1, unitAmount: 6}),
+            promoted: run(state.desk, "mantle.product.PromotionServices.add#OrderPromoCode", {orderId, promoCode: "SAO"}),
+            unpromoted: run(state.desk, "mantle.product.PromotionServices.remove#OrderPromoCode", {
+                orderId,
+                promoCodeId: "SAO"
+            }),
             deleted: desk("delete#OrderItem", line),
             merged: desk("merge#OrderItems", {orderId, fromOrderId: other}),
             recalculated: desk("recalc#OrderItemAmount", line),
