@@ -547,8 +547,8 @@ function paymentRows(facts, audience, editor) {
         const operation = audience.finance || editor ? gatewaySends().openOperation(payment) : null
         // an authorized payment its gateway no longer captures is settled in Accounting; nothing of it waits for an answer
         const open = operation?.authorized ? null : operation
-        const late = audience.finance || editor ? gatewaySends().approvedLater(payment) : null
-        const actions = outcomeActions(payment.paymentId, open || late)
+        const late = audience.finance || editor ? gatewaySends().approvedLater(payment) : []
+        const actions = outcomeActions(payment.paymentId, open || late[0])
         const shown = editor && payment.isGroupPayment !== "Y"
         // promised again after its authorization expired or was released, refused without a decline, or changed since it was sent
         const waits = payment.statusId === "PmntPromised" && (audience.finance || editor)
@@ -571,8 +571,8 @@ function paymentRows(facts, audience, editor) {
             gatewayHeld: !!open?.held && gatewaySends().held(payment),
             approvalStands: (audience.finance || editor) && !!gatewaySends().standing(payment),
             approvedLaterText: late
-                ? [amount(late.amount, late.amountUomId), audience.finance ? late.referenceNum : ""].filter(Boolean).join(" · ")
-                : "",
+                .map(row => [amount(row.amount, row.amountUomId), audience.finance ? row.referenceNum : ""].filter(Boolean).join(" · "))
+                .join("; "),
             gatewayText: open
                 ? L("No answer yet") + ": " + enumText(open.paymentOperationEnumId) + " · " + dateText(open.sentDate)
                 : gatewayHistory.length

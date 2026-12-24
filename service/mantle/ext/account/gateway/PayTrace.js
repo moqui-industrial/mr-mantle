@@ -748,7 +748,13 @@ function details(p) {
 function detailsOut(gw, payment, tx, gatewayStatusId, extra = {}) {
     const transactionStatus = clip(String(tx.status || "") + (tx.action ? "/" + tx.action : ""), 60)
     const out = Object.assign(
-        {gatewayStatusId, referenceNum: String(tx.transaction_id), approvalCode: null, settlementDate: settlementDate(tx)},
+        {
+            gatewayStatusId,
+            referenceNum: String(tx.transaction_id),
+            approvalCode: null,
+            operationEnded: ["voided", "declined"].includes(stateOf(tx)),
+            settlementDate: settlementDate(tx)
+        },
         extra
     )
     const statusChange = gatewayStatusId != null && gatewayStatusId !== payment.statusId

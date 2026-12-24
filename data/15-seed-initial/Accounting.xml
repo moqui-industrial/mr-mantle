@@ -11,6 +11,11 @@
             receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
             titleTemplate="Recurring invoice ${invoiceScheduleId} for ${occurrenceDate} was not made"/>
 
+    <!-- What a gateway was found to hold, have taken or given back of a payment given up here (GatewaySends.js tellFinance) -->
+    <moqui.security.user.NotificationTopic topic="PaymentFoundLate" inboxEnumId="NinNotifications"
+            description="Payment found late at a gateway" typeString="warning" showAlert="Y" persistOnSend="Y"
+            receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION" titleTemplate="${text}"/>
+
     <!-- A fiscal period closed in the background, or not (CloseServices.run#PeriodClose); why not is on the period -->
     <moqui.security.user.NotificationTopic topic="PeriodClose" inboxEnumId="NinNotifications"
             description="Fiscal period closed or not" typeString="info" showAlert="Y" persistOnSend="Y"

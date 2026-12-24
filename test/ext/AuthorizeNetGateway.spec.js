@@ -682,6 +682,12 @@ feature("a webhook is kept once per notification, and consuming it reconciles th
         answer('"transId":"60072"', details("60072", "authorizedPendingCapture", {authAmount: 28}))
         call("org.moqui.impl.SystemMessageServices.consume#ReceivedSystemMessage", {systemMessageId: late.systemMessageIdList[0]})
         const twice = [payment(twiceId).statusId, payment(twiceId).paymentRefNum, responses().map(row => !!row.approvedLaterDate)]
+        // released there once the other is captured
+        answer("priorAuthCaptureTransaction", transaction("1", "60072"))
+        call(P + "capture#SinglePayment", {paymentId: twiceId})
+        answer('"transId":"60071"', details("60071", "voided", {authAmount: 28}))
+        call(P + "ask#PaymentNotDone", {paymentGatewayResponseId: responses()[0].paymentGatewayResponseId})
+        twice.push(payment(twiceId).statusId, responses().map(row => !!row.approvedLaterDate))
         return {first, again, message, after: payment(paymentId), otherMessage, lookups, twice}
     },
     then({first, again, message, after, otherMessage, lookups, twice}) {
@@ -694,7 +700,7 @@ feature("a webhook is kept once per notification, and consuming it reconciles th
         after.paymentAuthCode == "SPC123"
         otherMessage.statusId == "SmsgConsumed"
         lookups == 2
-        twice == ["PmntAuthorized", "60072", [true, false]]
+        twice == ["PmntAuthorized", "60072", [true, false], "PmntDelivered", [false, false]]
     }
 })
 

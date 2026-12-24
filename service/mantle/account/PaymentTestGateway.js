@@ -12,13 +12,13 @@
 //   throwAfter, throwBefore, silent   done, not done or done, and the adapter throws or says nothing
 //   dup                               refused as a duplicate, with the reference of another transaction
 //   and of a lookup, fail (it throws) and nothing (it cannot tell).
-// - failFor: the ids of the payments whose lookup throws.
+// - failRefs: the references of the transactions whose lookup throws.
 // - log: every operation asked for.
 const STATE = "mantle.testGateway"
 const R = "mantle.account.method.PaymentGatewayResponse"
 const PAYMENT = "mantle.account.payment.Payment"
 const load = () =>
-    Object.assign({tx: [], next: 1, mode: {}, failFor: [], log: []}, JSON.parse(ec.context.sharedMap[STATE] || "{}"))
+    Object.assign({tx: [], next: 1, mode: {}, failRefs: [], log: []}, JSON.parse(ec.context.sharedMap[STATE] || "{}"))
 const save = state => {
     ec.context.sharedMap[STATE] = JSON.stringify(state)
 }
@@ -115,7 +115,7 @@ function details(p) {
     const mode = state.mode.details || "ok"
     state.log.push(["details", mode, paymentId, idempotencyKey || "", referenceNum || ""].join(" "))
     save(state)
-    if (mode === "fail" || state.failFor.includes(paymentId)) throw new Error("TEST_GATEWAY: the lookup failed")
+    if (mode === "fail" || state.failRefs.includes(referenceNum)) throw new Error("TEST_GATEWAY: the lookup failed")
     if (mode === "nothing") return {}
     const payment = paymentOf(paymentId)
     const voided =

@@ -526,6 +526,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="finAccountId" type="id"/>
         <field name="amount" type="currency-amount"/>
         <field name="amountUomId" type="id"/>
+        <field name="fromPartyId" type="id"/>
+        <field name="toPartyId" type="id"/>
         <field name="organizationPartyId" type="id"><description>The side the payment is made in, as its caller named it, for an
             invoice between two internal organizations.</description></field>
         <field name="captureInvoiceId" type="id"><description>For a shared payment's capture, the invoice it is taken
@@ -536,8 +538,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="sentDate" type="date-time"/>
         <field name="answeredDate" type="date-time"><description>When the gateway answered; the fields after it are the answer's,
             as on PaymentGatewayResponse, stored in a transaction of their own. Empty: the answer is not known.</description></field>
-        <field name="lookupDate" type="date-time"><description>For one whose payment was never saved, when that was last
-            logged.</description></field>
+        <field name="lookupDate" type="date-time"><description>For one whose payment was never saved, when finance was told
+            (PaymentFoundLate); it is kept for mantle@payment-not-done-days.</description></field>
         <field name="referenceNum" type="text-short"/>
         <field name="altReference" type="text-short"/>
         <field name="approvalCode" type="text-short"/>

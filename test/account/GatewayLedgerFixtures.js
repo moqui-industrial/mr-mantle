@@ -64,7 +64,7 @@ function undone(work) {
         ec.message.clearErrors()
     }
 }
-// The jobs that ask the gateways, as if it were time for these payments again.
+// The jobs that ask the gateways, as if it were time for these payments again, by no user as the scheduler runs them.
 function jobs(...paymentIds) {
     const {conditionFactory} = ec.entity
     const again = () => {
@@ -81,13 +81,33 @@ function jobs(...paymentIds) {
             find(ATTEMPT, {paymentId}).updateAll({nextCheckDate: null})
         }
     }
-    again()
-    call("mantle.account.PortalServices.resolve#PortalPayments", {})
-    again()
-    const asked = call(P + "run#PaymentGatewayLookups", {})
-    again()
-    call("mantle.account.PortalServices.resolve#PortalPayments", {})
-    return asked
+    const job = service => {
+        again()
+        logout()
+        try {
+            return ec.service.sync().name(service).requireNewTransaction(true).call() || {}
+        } finally {
+            login("john.doe")
+            ec.artifactExecution.disableAuthz()
+        }
+    }
+    const attemptsJob = "mantle.account.PortalServices.resolve#PortalPayments"
+    job(attemptsJob)
+    const asked = job(P + "run#PaymentGatewayLookups")
+    job(attemptsJob)
+    return Array.from(asked.paymentIds || [])
+}
+// The notices about the payment, the oldest first.
+const notices = recordId =>
+    rows("moqui.security.user.NotificationMessage", {topic: "PaymentFoundLate", recordId}).map(row => row.titleText)
+// The work done some minutes from now.
+function later(minutes, work) {
+    ec.user.setEffectiveTime(Date.now() + minutes * 60000)
+    try {
+        return work()
+    } finally {
+        ec.user.setEffectiveTime(null)
+    }
 }
 // A day passes in which the gateway could not tell.
 function aDayLater(paymentId) {
@@ -254,6 +274,8 @@ function fixtures(prefix) {
     update,
     undone,
     jobs,
+    notices,
+    later,
     aDayLater,
     fixtures
 })

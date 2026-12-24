@@ -307,7 +307,11 @@ feature(
             const rowsOf = (entity, paymentId) => ec.entity.find(entity).condition({paymentId}).disableAuthz()
             const paymentRow = paymentId => rowsOf("mantle.account.payment.Payment", paymentId)
             for (const paymentId of [payments.expired, payments.expiredChanged]) {
-                paymentRow(paymentId).updateAll({statusId: "PmntPromised", paymentAuthCode: "APPROVAL"})
+                paymentRow(paymentId).updateAll({
+                    statusId: "PmntPromised",
+                    paymentRefNum: null,
+                    paymentAuthCode: "APPROVAL"
+                })
                 rowsOf("mantle.account.method.PaymentGatewayResponse", paymentId).updateAll({approvalCode: "APPROVAL"})
             }
             // another card on one that expired and one declined: the authorization's code goes with the card it was given for

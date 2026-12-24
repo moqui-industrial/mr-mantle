@@ -106,6 +106,8 @@ const pending = row => ["PmntPromised", "PmntAuthorized"].includes(row.statusId)
 const stands = row => row.statusId === "PmntDeclined" && !!gatewaySends().standing(row)
 // The outcome of an attempt whose invoice was paid another way before its card was charged.
 const NOT_NEEDED = "notNeeded"
+// The outcome of an attempt the gateway has nothing of.
+const FAILED = "failed"
 const gatewaySends = () => ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js")
 const paymentAttempts = () => ec.resource.script("component://mr-mantle/service/mantle/account/PaymentAttempts.js")
 // The gateway's page the payer pays on, or null.
@@ -126,7 +128,7 @@ function attemptView(payment, organizationPartyId = null) {
         ? "paid"
         : pending(payment)
           ? "pending"
-          : payment.statusId === "PmntDeclined"
+          : payment.statusId === "PmntDeclined" && one(ATT, {paymentId: payment.paymentId})?.outcome !== FAILED
             ? "declined"
             : one(ATT, {paymentId: payment.paymentId})?.outcome === NOT_NEEDED
               ? NOT_NEEDED
@@ -176,6 +178,13 @@ function settle(paymentId) {
         call("update#" + ATT, {paymentId, settledDate: ec.user.nowTimestamp})
     return payment
 }
+// End an attempt the gateway has nothing of. One that a person recorded as not done, and its gateway may still approve, can take
+// that approval: it is declined, not cancelled.
+function end(paymentId) {
+    const asked = gatewaySends().notDone({paymentId}).length > 0
+    if (asked) call("update#" + ATT, {paymentId, outcome: FAILED})
+    call("update#" + P, {paymentId, statusId: asked ? "PmntDeclined" : "PmntCancelled"})
+}
 // Whether the payment's invoice still owes all of it.
 function owed(payment) {
     const invoice = one(I, {invoiceId: payment.forInvoiceId})
@@ -221,7 +230,7 @@ function refresh({paymentId, again}) {
     const settled = () => ({statusId: settle(paymentId).statusId, failed})
     if (!pending(payment)) return settled()
     if (failedWithoutAnswer(payment, one(ATT, {paymentId}))) {
-        call("update#" + P, {paymentId, statusId: "PmntCancelled"})
+        end(paymentId)
         return settled()
     }
     if (!atGateway(payment)) return settled()
@@ -240,7 +249,7 @@ function refresh({paymentId, again}) {
     })
     // the gateway says it has nothing of it any more (it expired there)
     const after = one(P, {paymentId})
-    if (pending(after) && !atGateway(after)) call("update#" + P, {paymentId, statusId: "PmntCancelled"})
+    if (pending(after) && !atGateway(after)) end(paymentId)
     return settled()
 }
 // refresh for a page, in a transaction of its own: a payment whose gateway cannot be asked, or whose capture fails, stays as it

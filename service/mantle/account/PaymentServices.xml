@@ -1649,6 +1649,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="operationFound" type="Boolean"><description>For an idempotencyKey lookup: true found, false
                 the provider has none, absent cannot tell. True for a lookup by reference says that the status is the
                 transaction's, also when it is the payment's own</description></parameter>
+            <parameter name="operationEnded" type="Boolean"><description>True: the transaction the answer is of holds nothing any
+                more and took nothing (voided, expired or declined), whatever gatewayStatusId says of the payment</description></parameter>
             <parameter name="gatewayStatusId"><description>
                 Mantle Payment statusId based on gateway transaction status.
                 If returned and is different from current Payment.statusId calling service will update.
@@ -2691,13 +2693,8 @@ along with this software (see the LICENSE.md file). If not, see
                         &amp;&amp; ![hostedList[0].resultSuccess, hostedList[0].resultDeclined, hostedList[0].resultError,
                             hostedList[0].resultUnknown].includes('Y')"/>
             </if>
-            <!-- an authorization a person recorded as not done is asked about too; it is all there is to ask of a payment that waits -->
-            <set field="notDoneAnswer" from="gatewaySends.askNotDone(payment)"/>
-            <if condition="notDoneAnswer == 'taken'">
-                <return message="The gateway approved Payment ${paymentId} after it was recorded as not done"/></if>
-            <if condition="notDoneAnswer &amp;&amp; unknownResponse == null &amp;&amp; !hostedPending
-                    &amp;&amp; !['PmntAuthorized', 'PmntDelivered', 'PmntConfirmed'].includes(payment.statusId)
-                    &amp;&amp; !gatewaySends.undecided(payment)"><return/></if>
+            <!-- with nothing open there, what a person recorded as not done is all there is to ask -->
+            <if condition="gatewaySends.askInstead(payment)"><return/></if>
             <if condition="!payment.paymentRefNum &amp;&amp; unknownResponse == null &amp;&amp; !hostedPending"><return message="Payment ${paymentId} does not have a transaction ID (reference number)"/></if>
 
             <!-- a lost answer is asked of the gateway it was sent to; else use paymentGatewayConfigId from Payment if present -->
@@ -2916,13 +2913,21 @@ along with this software (see the LICENSE.md file). If not, see
                         ignore-error="true" in-map="{paymentId:payment.paymentId}"/>
             </iterate>
             <!-- and those whose gateway owes an answer, which may have no reference number to poll by -->
-            <set field="awaitedList" from="ec.resource.script('component://mr-mantle/service/mantle/account/GatewaySends.js')
-                .awaited(checkLimit)"/>
-            <iterate list="awaitedList" entry="awaited">
-                <service-call name="mantle.account.PaymentServices.get#SinglePaymentGatewayDetails" transaction="force-new"
-                        ignore-error="true" in-map="{paymentId:awaited.paymentId}"/>
-            </iterate>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/GatewaySends.js')
+                .askAwaited({limit:checkLimit, all:true})</script>
         </actions>
+    </service>
+    <service verb="ask" noun="PaymentNotDone" allow-remote="false">
+        <description>Ask the gateway about an authorization or a refund a person recorded as not done, or an approval recorded as
+            released, and record what it did after all (GatewaySends.js askNotDone): an approval is taken by a payment that was not
+            sent again or given up, and an invoice's attempt is open again to capture or release it; money taken that the payment
+            cannot have is a delivered payment of its own, an open credit of the customer; a refund is recorded as made. An approval
+            nothing can take is to be released at the gateway (approvedLaterDate). PaymentFoundLate tells those who handle the
+            organization's payments.</description>
+        <in-parameters><parameter name="paymentGatewayResponseId" required="true"/></in-parameters>
+        <out-parameters><parameter name="taken" type="Boolean"/></out-parameters>
+        <actions><script>ec.context.taken = ec.resource.script('component://mr-mantle/service/mantle/account/GatewaySends.js')
+            .askNotDone({paymentGatewayResponseId})</script></actions>
     </service>
     <!-- hemp: mr-mantle:process/TakeCardPayment -->
     <service verb="run" noun="PaymentGatewayLookups" semaphore="wait" authenticate="anonymous-all" allow-remote="false"
@@ -4432,9 +4437,9 @@ along with this software (see the LICENSE.md file). If not, see
                 the gateway still decides (GATEWAY_OUTCOME_PENDING), or, with authorized true, the capture an authorized payment
                 waits for that its gateway does not make: paymentOperationEnumId, amount, amountUomId, sentDate and the
                 referenceNum the gateway gave</description></parameter>
-            <parameter name="approvedLater" type="Map"><description>An authorization recorded as not done that the gateway approved
-                once the payment had been sent again or ended, to be released there: amount, amountUomId and
-                referenceNum</description></parameter>
+            <parameter name="approvedLater" type="List"><description>The authorizations recorded as not done that the gateway approved
+                once the payment had been sent again or ended, to be released there, and the refunds (refund true) it made of more
+                than is left of the payment: amount, amountUomId and referenceNum</description></parameter>
             <parameter name="refundSummary" type="Map"/>
             <parameter name="canRefund" type="Boolean"><description>Whether a manual refund may be reviewed
                 (get#PaymentRefundSummary)</description></parameter>
@@ -4468,9 +4473,8 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="outcomeUnknown" from="gatewaySends.unknown(paymentId)"/>
             <!-- none of its own when it is a refund payment's -->
             <set field="openOperation" from="gatewaySends.openOperation(payment)"/>
-            <set field="notDone" from="gatewaySends.notDone(payment)"/>
-            <if condition="notDone?.approvedLaterDate"><set field="approvedLater"
-                    from="{amount:notDone.amount, amountUomId:notDone.amountUomId, referenceNum:notDone.referenceNum}"/></if>
+            <set field="approvedLater" from="gatewaySends.approvedLater(payment).map(row =&gt; ({amount:row.amount,
+                    amountUomId:row.amountUomId, referenceNum:row.referenceNum, refund:row.paymentOperationEnumId == 'PgoRefund'}))"/>
             <if condition="outcomeUnknown || openOperation">
                 <set field="actionList" from="[
                         ['lookup', openOperation ? openOperation.hasLookup : !!gatewayConfig?.detailsServiceName],
@@ -4499,8 +4503,8 @@ along with this software (see the LICENSE.md file). If not, see
                 ].filter(([action, serviceField, allowed]) =&gt; allowed &amp;&amp; gatewayConfig[serviceField])
                 .map(([action]) =&gt; action)"/>
             <!-- an authorization recorded as not done may still be asked about -->
-            <if condition="!actionList.includes('lookup') &amp;&amp; notDone
-                    &amp;&amp; gatewaySends.lookupGateway(notDone.paymentGatewayConfigId)">
+            <if condition="!actionList.includes('lookup') &amp;&amp; gatewaySends.notDone(payment)
+                    .some(row =&gt; gatewaySends.lookupGateway(row.paymentGatewayConfigId))">
                 <set field="actionList" from="[...actionList, 'lookup']"/></if>
             <if condition="!actionList.length"><set field="reasonCode" value="GATEWAY_ACTION_UNAVAILABLE"/></if>
         </actions>

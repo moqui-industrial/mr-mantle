@@ -62,6 +62,8 @@ const refundStatus = {
     declined: "PmntDeclined",
     voided: "PmntVoid"
 }
+// Those that hold and took nothing any more.
+const endedStatuses = ["voided", "expired", "declined", "failedReview"]
 const capturedStatuses = [
     "capturedPendingSettlement",
     "pendingSettlement",
@@ -536,6 +538,7 @@ function detailsOut(gw, payment, tx, gatewayStatusId, extra = {}) {
             gatewayStatusId,
             referenceNum: String(tx.transId),
             approvalCode: tx.authCode || null,
+            operationEnded: endedStatuses.includes(tx.transactionStatus),
             settlementDate: settlementDate(tx)
         },
         extra
@@ -888,6 +891,8 @@ function consumeWebhook(p) {
     for (const paymentId of paymentIds) {
         try {
             lib.probe("mantle.account.PaymentServices.get#SinglePaymentGatewayDetails", {paymentId})
+            // and what a person recorded as not done, of which the notice may be
+            ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js").askEachNotDone(paymentId)
         } catch (error) {
             ec.logger.error(
                 "Authorize.Net " + event.eventType + ": lookup of payment " + paymentId + " failed: " + clip(error.message, 200)

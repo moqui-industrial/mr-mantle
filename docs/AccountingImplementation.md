@@ -170,10 +170,15 @@ this way is not applied to an invoice meanwhile (`REFUND_PENDING`). One whose an
 review, blocks every later operation, and a change of the payment's amount or method, until the lookup settles it.
 `record#PaymentGatewayOutcome` records by hand what the gateway did, at a gateway with no lookup or once a lookup made a day or
 more after the send could not tell; it needs the gateway's own reference of an authorization or a refund, one no other payment has
-there. An authorization recorded as not done is still asked about for `mantle@payment-not-done-days` (30), and a notice of
-Authorize.Net finds it by its answer's reference: approved after all, it is the payment's when that was not sent again; else
-nothing changes, and the order and the payment show the reference to release at the gateway. The job `run_PaymentGatewayLookups`
-(every ten minutes) asks for the lost, the held and these, each later than the time before, and logs which;
+there. An authorization or a refund recorded as not done, and an approval recorded as released, is still asked about for
+`mantle@payment-not-done-days` (30), each by itself (`ask#PaymentNotDone`), and a notice of Authorize.Net finds it by its answer's
+reference. An approval found is the payment's when that was not sent again or given up, and opens an invoice's attempt again,
+which is captured, or released if the invoice is paid; else the order and the payment show the reference to release at the gateway
+until it has ended there. Money found taken that the payment cannot have is a delivered payment of its own, an open credit in the
+Unapplied payments, and a refund found made is recorded. The notice `PaymentFoundLate` tells each of these to the organization's
+users with `PAYMENT_EDIT`, with whose it is, the amount and the reference; and once a send whose payment was never saved, which is
+kept for the same days. An open credit stands in payables until it is applied. The job `run_PaymentGatewayLookups` (every ten
+minutes) asks for the lost, the held and these, each later than the time before and the longest not asked first, and logs which;
 `poll#PaymentGatewayDetails`, paused as seeded, asks for all of them and for every authorized and delivered payment.
 `find#PaymentGatewayTransactions` and `find#PaymentGatewayProviders` search the responses. Real gateways (Braintree, PayTrace,
 Authorize.Net) implement the same interfaces. Only a payment shared by a group of orders is captured in parts, each shipment's

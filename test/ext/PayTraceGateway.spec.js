@@ -722,9 +722,23 @@ feature("a lost answer whose transaction PayTrace still holds stays open with it
         const voided = found("V")
         reply("POST", "/v3/card/authorize/pt-protect", approved("70501"))
         authorize()
-        return {held, blocked, voided, after: payment(paymentId)}
+        const after = payment(paymentId)
+        // whatever has become of the payment, the voided one is told as ended, the other not
+        const ended = ["V", "P"].map(status => {
+            readTx("70500", transaction("70500", status, "auth_only", {requested_amount: 29, invoice_number: key}))
+            const {operationEnded} = call(T + "get#PaymentGatewayDetails", {
+                paymentId,
+                paymentGatewayConfigId: after.paymentGatewayConfigId,
+                idempotencyKey: key,
+                referenceNum: "70500",
+                paymentOperationEnumId: "PgoAuthorize"
+            })
+            return operationEnded
+        })
+        return {held, blocked, voided, after, ended}
     },
-    then({held, blocked, voided, after}) {
+    then({held, blocked, voided, after, ended}) {
+        ended == [true, false]
         held == ["PmntPromised", "70500"]
         blocked == "GATEWAY_OUTCOME_UNKNOWN"
         voided[0] == "PmntDeclined"

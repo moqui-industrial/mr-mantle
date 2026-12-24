@@ -71,8 +71,9 @@ along with this software (see the LICENSE.md file). If not, see
             also when it has ended it since; N it has none (a retry with the operation key sends it again, with the same
             idempotency key), or refused it.</description></field>
         <field name="outcomeByHand" type="text-indicator"><description>Y: the outcome is what a person recorded
-            (record#PaymentGatewayOutcome). An authorization recorded as not done is still asked about for a time
-            (mantle@payment-not-done-days), and is N once the provider's approval was taken.</description></field>
+            (record#PaymentGatewayOutcome). An authorization or a refund recorded as not done, and an approval whose release was
+            recorded as done, is still asked about for a time (mantle@payment-not-done-days), and is N once the provider's own
+            answer was taken or it has ended there.</description></field>
         <field name="approvedLaterDate" type="date-time"><description>When the provider was found to have approved an authorization
             recorded as not done whose payment was sent again or ended since: it holds the amount beside what the payment has, until
             it is released there.</description></field>
