@@ -122,6 +122,33 @@ function aDayLater(paymentId) {
         find(SEND, {paymentGatewaySendId: row.paymentGatewaySendId}).updateAll({sentDate: back(row.sentDate)})
 }
 
+// Two transactions: the first has the organization, and half a second later wants the payment; the call [service, parameters] starts
+// meanwhile. Each one's refusal.
+function meets(paymentId, [service, parameters], organizationPartyId) {
+    const PARTY = "mantle.party.Party",
+        GATEWAY = "mantle.testGateway"
+    return parallel(2, (threadNum, args) => {
+        login("john.doe")
+        // the test gateway's transactions are the thread's
+        ec.context.sharedMap[args.GATEWAY] = args.held
+        try {
+            ec.transaction.runRequireNew(30, "Not done", () => {
+                ec.artifactExecution.disableAuthz()
+                if (threadNum) {
+                    sleep(150)
+                    call(args.service, args.parameters)
+                    return 1
+                }
+                ec.entity.find(args.PARTY).condition("partyId", args.organizationPartyId).forNoKeyUpdate(true).one()
+                sleep(500)
+                ec.entity.find(args.PAYMENT).condition("paymentId", args.paymentId).forUpdate(true).one()
+                return 1
+            })
+        } catch (e) { ec.message.clearErrors(); return String(e.message) }
+        return ""
+    }, {PARTY, PAYMENT, GATEWAY, held: ec.context.sharedMap[GATEWAY], organizationPartyId, paymentId, service, parameters}, {timeout: 30, transaction: false})
+}
+
 function fixtures(prefix) {
     const fx = orders.fixtures(prefix)
     const f = {}
@@ -279,5 +306,6 @@ function fixtures(prefix) {
     notices,
     later,
     aDayLater,
+    meets,
     fixtures
 })

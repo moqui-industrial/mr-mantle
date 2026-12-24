@@ -1,9 +1,9 @@
 // Money of a payment recorded while its organization is busy (service/mantle/order/OrderLocks.js, the one order of locks): whatever
 // takes a payment's row and may take, give back or find its money has the payment's organization first, so an operation of the
 // organization that then wants the payment, as an invoice does, waits for no one who waits for it. Only an organization whose postings
-// are guarded is locked. Run: ./moq test mr-mantle --spec PaymentLocks
+// are guarded is locked. ReleaseLocks has the release after a cancel. Run: ./moq test mr-mantle --spec PaymentLocks
 const lib = ec.resource.script("component://mr-mantle/test/account/GatewayLedgerFixtures.js")
-const {P, PAYMENT, one, rows, books, answering, authorize, capture, undone, decide} = lib
+const {P, PAYMENT, one, rows, books, answering, authorize, capture, undone, decide, meets} = lib
 const PARTY = "mantle.party.Party",
     GATEWAY = "mantle.testGateway"
 const fx = lib.fixtures("PAYLOCK")
@@ -26,30 +26,6 @@ spec({
     }
 })
 
-// Two transactions: the first has the organization, and after wait ms wants the payment; the call [service, parameters] starts meanwhile.
-// Each one's refusal.
-function meets(paymentId, [service, parameters], organizationPartyId) {
-    return parallel(2, (threadNum, args) => {
-        login("john.doe")
-        // the test gateway's transactions are the thread's
-        ec.context.sharedMap[args.GATEWAY] = args.held
-        try {
-            ec.transaction.runRequireNew(30, "Not done", () => {
-                ec.artifactExecution.disableAuthz()
-                if (threadNum) {
-                    sleep(150)
-                    call(args.service, args.parameters)
-                    return 1
-                }
-                ec.entity.find(args.PARTY).condition("partyId", args.organizationPartyId).forNoKeyUpdate(true).one()
-                sleep(500)
-                ec.entity.find(args.PAYMENT).condition("paymentId", args.paymentId).forUpdate(true).one()
-                return 1
-            })
-        } catch (e) { ec.message.clearErrors(); return String(e.message) }
-        return ""
-    }, {PARTY, PAYMENT, GATEWAY, held: ec.context.sharedMap[GATEWAY], organizationPartyId, paymentId, service, parameters}, {timeout: 30, transaction: false})
-}
 const authorized = () => {
     const {paymentId} = fx.orderPayment()
     authorize(paymentId)

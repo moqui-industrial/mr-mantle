@@ -673,14 +673,14 @@ const endedStatuses = ["PmntPromised", "PmntDeclined", "PmntCancelled", "PmntVoi
 // taken than the gateway did: another amount (capturedAmount) than the payment would be recorded with, or, with strict, where nobody
 // asked for the money, one the gateway does not tell. Then nothing of the lookup is recorded: that is kept on the authorization or the
 // lost capture (takenThere) and told once, for a person to settle (settleTaken), until a lookup says otherwise. lost: the answer looked
-// up. amount: what a capture was asked for. A shared payment's captures are each recorded at their own amount (GroupCapture.js).
+// up. amount: what a capture was asked for. It posts nothing, so it locks the payment alone. A shared payment's captures are each recorded at their own amount (GroupCapture.js).
 function takenOther(
     paymentId,
     {gatewayStatusId, capturedAmount, referenceNum},
     {lost = null, amount = null, strict = false} = {}
 ) {
     if (!gatewayStatusId) return false
-    const payment = locked(paymentId)
+    const payment = find(P, {paymentId}).forUpdate(true).one()
     if (paidStatuses.includes(payment.statusId) || payment.isGroupPayment === "Y" || payment.refundForPaymentId) return false
     // as approve and tookPart record it: an authorization as it was sent, and a part captured as that
     const sent = lost || undecided(payment) || standing(payment)
@@ -992,15 +992,17 @@ function takeLate(payment, answer, organizationPartyId) {
         )
 }
 // The organizations of the payment, before its row is locked, where the operation may record money (OrderLocks.js): a capture, a refund,
-// a sale, or an answer left to record. An authorization or a release moves none, so no one waits for its gateway.
+// a sale, an answer left to record, or an authorization of a payment with an approval that stands, whose gateway is asked first and may
+// have taken it (useStanding). Another authorization or a release moves none, so no one waits for its gateway. The release of what an
+// ended order left asks first too (OrderReleases.js).
 function organizationsFirst(paymentId, operation, paymentGatewayConfigId) {
-    if (["capture", "refund"].includes(operation) || sendsOf(paymentId).length || (operation === "authorize" && sold(paymentId, paymentGatewayConfigId)))
+    const payment = operation === "authorize" ? one(P, {paymentId}) : null
+    const authorizes = payment && (sold(payment, paymentGatewayConfigId) || standing(payment))
+    if (["capture", "refund"].includes(operation) || sendsOf(paymentId).length || authorizes)
         ec.resource.script("component://mr-mantle/service/mantle/order/OrderLocks.js").payment(paymentId)
 }
 // Whether authorizing the payment takes its money at once.
-function sold(paymentId, asked) {
-    const payment = one(P, {paymentId})
-    if (!payment) return false
+function sold(payment, asked) {
     if (toDecimal(payment.amount ?? 0).isZero()) return true
     const method = payment.paymentMethodId && one("mantle.account.method.PaymentMethod", {paymentMethodId: payment.paymentMethodId})
     const paymentGatewayConfigId = method?.paymentGatewayConfigId || asked || payment.paymentGatewayConfigId

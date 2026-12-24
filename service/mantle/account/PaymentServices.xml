@@ -2975,6 +2975,8 @@ along with this software (see the LICENSE.md file). If not, see
                         referenceNum:gatewaySends.knownReference(lookedUp),
                         paymentOperationEnumId:lookedUp?.paymentOperationEnumId}"/>
             <set field="paymentGatewayResponseId" from="detailOut.paymentGatewayResponseId"/>
+            <!-- money found is recorded: its organizations before it (OrderLocks.js) -->
+            <script>gatewaySends.locked(paymentId, ['PmntDelivered', 'PmntConfirmed'].includes(detailOut.gatewayStatusId))</script>
             <if condition="gatewaySends.takenOther(paymentId, detailOut, {lost:unknownResponse})">
                 <if condition="detailOut.capturedAmount == null">
                     <return type="warning" message="The gateway took money for Payment ${paymentId} and did not say how much, so nothing is recorded"/></if>

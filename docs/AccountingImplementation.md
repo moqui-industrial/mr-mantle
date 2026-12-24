@@ -504,9 +504,10 @@ return's item added or changed), `wholeReturn` (one settled, cancelled or closed
 does a posting where its postings are guarded (`postingGuardEnabled`); all of its others wait for it, so it comes late: a pack holds it
 only while it issues its invoice, with the capture of the order's card. Without the guard a pack, an invoice and a capture leave the
 organization free. A payment whose money may be recorded has its organizations locked before it, so that the transaction that had the
-gateway take the money is not the one a deadlock ends: a capture, a refund, a sale, a look-up that finds money and an answer left to
-record (`GatewaySends.js` `organizationsFirst`), and any other change to Delivered (the `PaymentOrganizationsFirst` SECA). An
-authorization, a release and a look-up that finds nothing keep no one waiting. An invoice with a credit that stands is not
+gateway take the money is not the one a deadlock ends: a capture, a refund, a sale, a look-up that finds money, an answer left to
+record and an authorization that first asks about an earlier approval (`GatewaySends.js` `organizationsFirst`), the release of what an
+ended order left, which asks first too (`OrderReleases.js`), and any other change to Delivered (the `PaymentOrganizationsFirst`
+SECA). Another authorization or release and a look-up that finds nothing keep no one waiting. An invoice with a credit that stands is not
 cancelled (`INVOICE_CREDITED`, `cancel#Invoice`): its credit is cancelled first, and one paid out as a refund keeps its invoice.
 
 A discount, charge or tax under a line that does not have the line's quantity is billed with each part as a share of its
