@@ -239,6 +239,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             let financeDropped = false
             const invoiceMemo = {}
+            const hiddenEvents = searchScope.hiddenEventsOf(Array.from(page.hits).filter(hit => hit.documentId === 'MantleCommunicationEvent').map(hit => hit.id))
             for (const hit of page.hits) {
                 const document = documents[hit.documentId]
                 const body = amounts.shown(hit.documentId, hit.id, hit.body || {})
@@ -256,7 +257,7 @@ along with this software (see the LICENSE.md file). If not, see
                 // acceptance, PeopleReviewWalk); a protected People task (impl-people P7 review, F22; P21's case tasks); the task of a
                 // confidential Smithy issue (mr-pass design-smithy §8.3); a maintenance work order, its steps and a reported problem
                 // outside the user's Maintenance reach (impl-maintenance F69, P3 and P4 reviews), each as get#RecordLinkInfo has it
-                if (searchScope.hitHidden(hit.documentId, current, userPartyId)) continue
+                if (searchScope.hitHidden(hit.documentId, current, userPartyId, hiddenEvents)) continue
                 // an invoice and a payment by their own reads, of their side (a receivable reader does not find a bill), as
                 // get#RecordLinkInfo has them; the organization limit above does not know the side (IronStone Accounting P21,
                 // F431, F438), and a payroll-origin ledger transaction only for a payroll reader (People P27, AC-23); a dropped hit
