@@ -112,6 +112,8 @@
         <authz queued-context-service="mantle.party.PartyServices.setup#QueuedContext">
             <!-- the operator of every public site (Big-Reviews1 2.2) -->
             <sealed-permission name="PUBLIC_SITE_OPERATE"/>
+            <!-- its run has no session to ask, so who starts the job ProcessTimePeriodPay is asked for the recent sign-in -->
+            <recent-auth-job name="mantle.humanres.PayrollServices.process#TimePeriodPay"/>
         </authz>
     </user-facade>
     <!-- Marketing P22 (mr-boss impl-marketing P22, F72): Mantle's answer to the framework's sms-consent hook, from its consent

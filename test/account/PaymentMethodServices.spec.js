@@ -381,3 +381,53 @@ feature("a number under eight characters shows only how long it is, wherever its
         eight == ["Short Bank •••• 5678", "•••• 5678"]
     },
 })
+
+feature("making or changing a bank account asks for a recent sign-in, whoever's it is; its label, check number and end, and a card, do not", {
+    when() {
+        const { as, asked } = ec.resource.script("component://mr-mantle/test/RecentAuthCalls.js")
+        const S = "mantle.account.PaymentMethodServices.", BA = "mantle.account.method.BankAccount", PM = "mantle.account.method.PaymentMethod"
+        const old = (name, p) => as("john.doe", 6, name, p), now = (name, p) => as("john.doe", 1, name, p)
+        const ownerPartyId = call("mantle.party.PartyServices.create#Organization", { organizationName: "Asked Bank Co", roleTypeId: "OrgInternal" }).partyId
+        const other = call("mantle.party.PartyServices.create#Person", { firstName: "Other", lastName: "Owner" }).partyId
+        const account = { ownerPartyId, bankName: "Asked Bank", routingNumber: "021000021", accountNumber: "0700800900", typeEnumId: "BatChecking" }
+        const madeOld = old(S + "create#BankAccount", account)
+        const none = ec.entity.find(PM).condition("ownerPartyId", ownerPartyId).count()
+        const made = now(S + "create#BankAccount", account), paymentMethodId = made.paymentMethodId
+        const bank = () => ec.entity.find(BA).condition("paymentMethodId", paymentMethodId).one()
+        const refused = [
+            old(S + "update#BankAccount", { paymentMethodId, accountNumber: "0700800901" }),
+            old(S + "update#BankAccountMutable", { paymentMethodId, nachaImmedDest: "111000025" }),
+            old(S + "store#PaymentMethodInfo", { partyId: other, paymentMethodTypeEnumId: "PmtBankAccount", bankName: "B", routingNumber: "021000021",
+                accountNumber: "444555666", typeEnumId: "BatChecking" }),
+            // the entities' own services, as entity REST runs them; a leading zero is a digit of the number
+            old("update#" + BA, { paymentMethodId, routingNumber: "111000025" }),
+            old("update#" + BA, { paymentMethodId, accountNumber: "700800900" }),
+            old("update#" + PM, { paymentMethodId, ownerPartyId: other }),
+            old("update#" + PM, { paymentMethodId, purposeEnumId: "PmpPayroll" }),
+        ].map(asked)
+        const kept = bank()
+        const unasked = [
+            old(S + "update#PaymentMethodMutable", { paymentMethodId, description: "Main account" }),
+            old(S + "update#BankAccountMutable", { paymentMethodId, lastCheckNumber: 1200, accountNumber: undefined }),
+            old("update#" + BA, { paymentMethodId, routingNumber: "021000021", bankName: "Asked Bank" }),
+            old(S + "store#PaymentMethodInfo", { partyId: other, paymentMethodTypeEnumId: "PmtCreditCard", creditCardTypeEnumId: "CctVisa",
+                cardNumber: "4111111111111111", expireMonth: "12", expireYear: String(year + 2), firstNameOnAccount: "Other", lastNameOnAccount: "Owner",
+                address1: "1 Card St", city: "Orem", stateProvinceGeoId: "USA_UT", postalCode: "84057", countryGeoId: "USA" }),
+            old(S + "delete#PaymentMethod", { paymentMethodId }),
+        ].map(out => out.error)
+        const ended = pm(paymentMethodId).thruDate
+        // one that ended is an account again only by somebody who is there
+        const again = asked(old("update#" + PM, { paymentMethodId, thruDate: null }))
+        const changed = now("update#" + BA, { paymentMethodId, routingNumber: "111000025" }).error
+        return { madeOld: asked(madeOld), none, made: made.error, refused, kept, unasked, ended, again, changed, after: bank() }
+    },
+    then({ madeOld, none, made, refused, kept, unasked, ended, again, changed, after }) {
+        madeOld && none == 0
+        made == ""
+        refused == [true, true, true, true, true, true, true]
+        kept.routingNumber == "021000021" && kept.accountNumber == "0700800900"
+        unasked == ["", "", "", "", ""]
+        ended != null && again
+        changed == "" && after.routingNumber == "111000025"
+    },
+})
