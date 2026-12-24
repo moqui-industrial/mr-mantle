@@ -6,20 +6,20 @@
 // ours comes to their order that way, and what a service tells of it is what it tells of none. A record a person may not see is refused to a call of their own as one that is not there.
 // The warehouse's own work for a sister: SisterWarehouse. Standalone: spec-local records.
 // Run: ./moq test mr-mantle --spec SisterStock
-const org = "SST_ORG",
-    sister = "SST_SISTER",
-    parent = "SST_PARENT",
-    customer = "SST_CUSTOMER",
-    ours = "SST_OURS",
-    theirs = "SST_THEIRS",
-    bolt = "SST_BOLT",
-    theirPart = "SST_THEIR_PART",
-    theirKit = "SST_THEIR_KIT",
-    stranger = "SST_STRANGER",
-    strangers = "SST_STRANGERS",
-    strangerPart = "SST_STRANGER_PART",
-    box = "SST_BX3",
-    person = "SST_PERSON",
+const org = "SSK_ORG",
+    sister = "SSK_SISTER",
+    parent = "SSK_PARENT",
+    customer = "SSK_CUSTOMER",
+    ours = "SSK_OURS",
+    theirs = "SSK_THEIRS",
+    bolt = "SSK_BOLT",
+    theirPart = "SSK_THEIR_PART",
+    theirKit = "SSK_THEIR_KIT",
+    stranger = "SSK_STRANGER",
+    strangers = "SSK_STRANGERS",
+    strangerPart = "SSK_STRANGER_PART",
+    box = "SSK_BX3",
+    person = "SSK_PERSON",
     since = "2000-01-01T00:00:00Z"
 const ORDERS = "mantle.order.OrderServices.",
     SALES = "mantle.order.SalesOrderServices.",
@@ -350,7 +350,7 @@ feature(
     "our stock that a sister company's order holds is counted down and put on hold; a person's own call moves no reservation of it",
     {
         when() {
-            const nut = product("SST_NUT").productId
+            const nut = product("SSK_NUT").productId
             const assetId = stock(org, ours, nut, 20)
             const held = approvedOrder(sister, ours, nut, 18).orderId
             const now = () => {
@@ -461,7 +461,7 @@ feature("a person names no product, warehouse or stock of an unrelated organizat
         }
         const hidden = told(strangerPart)
         // stock we received once that is the stranger's now: a detail by our old receipt does not change it
-        const none = told("SST_NONE")
+        const none = told("SSK_NONE")
         fixture()
         const passedId = stock(org, ours, bolt, 9)
         const [{assetReceiptId}] = rows("mantle.product.receipt.AssetReceipt", {assetId: passedId})
@@ -483,7 +483,7 @@ feature("a person names no product, warehouse or stock of an unrelated organizat
     then({lines, written, facilities, parts, hidden, none, passed, free}) {
         lines.length == 7
 // a service that asks for the product itself says so in its own words, the others that it is not found
-        lines.filter(message => !/Product SST_STRANGER_PART not found|PRODUCT_REQUIRED/.test(message)) == []
+        lines.filter(message => !/Product SSK_STRANGER_PART not found|PRODUCT_REQUIRED/.test(message)) == []
         written == 0
         facilities.every(message => message.includes("FACILITY_UNAVAILABLE"))
         parts[0].includes("COMPONENT_GIVEN")
