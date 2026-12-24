@@ -154,7 +154,19 @@ feature("each worker selects its purpose: Billing never refreshes a Shop attempt
         const shopPayment = payment({paymentRefNum: "TEST-SHOP"})
         attempt(shopPayment, "PapShopCheckout")
         pendingAuthorization(shopPayment)
-        const invoicePayment = payment({paymentRefNum: "TEST-INVOICE"})
+        const {invoiceId} = make("mantle.account.invoice.Invoice", {
+            invoiceTypeEnumId: "InvoiceSales",
+            fromPartyId: ids.org,
+            toPartyId: ids.customer,
+            statusId: "InvoiceInProcess",
+            invoiceDate: ec.user.nowTimestamp,
+            currencyUomId: "USD"
+        })
+        sys("mantle.account.InvoiceServices.create#InvoiceItem", {invoiceId, itemTypeEnumId: "ItemShipping", quantity: 1, amount: 20})
+        ec.artifactExecution.disableAuthz()
+        ec.entity.find("mantle.account.invoice.Invoice").condition({invoiceId}).updateAll({statusId: "InvoiceFinalized"})
+        ec.artifactExecution.enableAuthz()
+        const invoicePayment = payment({paymentRefNum: "TEST-INVOICE", forInvoiceId: invoiceId})
         attempt(invoicePayment, "PapInvoice")
         pendingAuthorization(invoicePayment)
         // Shop's reconciliation first: the invoice attempt stays as it is

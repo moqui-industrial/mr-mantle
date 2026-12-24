@@ -2523,9 +2523,6 @@ along with this software (see the LICENSE.md file). If not, see
 
             <if condition="amount == null || toDecimal(amount).isZero()"><return error="true" message="Refund amount cannot be zero"/></if>
 
-            <!-- one that pays a return's credit out: no more than is left of the credit -->
-            <script>if (refundPayment) ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js')
-                .requireRefundLeft(refundPayment, amount)</script>
             <!-- check prior/other refunds recorded -->
             <set field="otherRefundTotal" from="ec.resource.script('component://mr-mantle/service/mantle/account/PaymentRuns.js').refundTotal(paymentId, refundPaymentId)"/>
             <set field="refundRemaining" from="toDecimal(payment.amount ?? 0).subtract(otherRefundTotal)"/>
@@ -2572,10 +2569,15 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- a test gateway takes no payment on a production instance (TestGateways.js, SEC-BOS-129) -->
             <set field="testGatewayRefusal" from="ec.resource.script('component://mr-mantle/service/mantle/account/TestGateways.js').refusal(paymentGatewayConfig)"/>
             <if condition="testGatewayRefusal"><return error="true" message="${testGatewayRefusal}"/></if>
-            <!-- a refund that pays a return's credit needs the credit approved, as any payment of a bill, before the money goes -->
+            <!-- a refund that pays a return's credit needs the credit approved, as any payment of a bill, before the money goes,
+                and pays no more than is left of it, which locks the credit: after the approval's trial in its own transaction -->
             <script>
                 const settlement = ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceSettlement.js')
-                if (refundPayment) settlement.requireChargeable({paymentId:refundPayment.paymentId, organizationPartyId:refundPayment.fromPartyId})
+                if (refundPayment) {
+                    settlement.requireChargeable({paymentId:refundPayment.paymentId, organizationPartyId:refundPayment.fromPartyId})
+                    ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js')
+                        .requireRefundLeft(refundPayment, amount)
+                }
                 else settlement.requireCash({paymentId, at:ec.user.nowTimestamp})
             </script>
             <!-- the send is recorded as authorize#SinglePayment's is -->

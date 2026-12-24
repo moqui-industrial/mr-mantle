@@ -118,8 +118,8 @@ feature("a credit whose refund is on its way is applied for the rest only, linke
         // and the other way: no more goes back than the applied credit has left
         ec.entity.find("mantle.account.payment.Payment").condition({paymentId: refunds[0]}).updateAll({statusId: "PmntPromised"})
         login("john.doe")
-        const late = helper().rejected("mantle.account.PaymentServices.refund#SinglePayment",
-            {paymentId: settle().payment(f, "25"), refundPaymentId: refunds[0]})
+        const paymentId = settle().payment(f, "25", "receivable", {paymentGatewayConfigId: "TEST_APPROVE"})
+        const late = helper().rejected("mantle.account.PaymentServices.refund#SinglePayment", {paymentId, refundPaymentId: refunds[0]})
         return {offered, refused, rest, after, late}
     },
     then({offered, refused, rest, after, late}) {
