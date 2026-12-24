@@ -162,10 +162,13 @@ function write(step, name, row, parameters) {
     if (ec.message.hasError()) throw errorsError()
     return out
 }
-// Applied again, a payment a person took off an invoice is the order's to settle as any other (OrderSettlement.js).
+// Applied to the invoice a person took it off, a payment is the order's to settle as any other again (OrderSettlement.js); applied to
+// another, what is left of it stays off.
 function apply(row) {
     const {paymentApplicationId} = write("apply", "create#" + PAY + "Application", row, row)
-    for (const off of row.paymentId ? rows(PAY + "Application", {paymentId: row.paymentId}).filter(r => r.takenOffByUserId) : [])
+    const {paymentId, invoiceId} = row
+    const offs = paymentId && invoiceId ? rows(PAY + "Application", {paymentId, invoiceId}).filter(r => r.takenOffByUserId) : []
+    for (const off of offs)
         call("update#" + PAY + "Application", {paymentApplicationId: off.paymentApplicationId, takenOffByUserId: null})
     return paymentApplicationId
 }
@@ -200,7 +203,7 @@ function billings(payment) {
 // What the order's payments have left over then goes to its other unpaid invoices (OrderSettlement.js).
 function applyIssue({orderId, orderPartSeqId, invoiceId}) {
     issuing(invoiceId, () => call(service + "apply#OrderPaymentsToInvoice", {orderId, orderPartSeqId, invoiceId}))
-    settlement().settleLater(orderId)
+    settlement().settleLater(orderId, "Invoice " + invoiceId + " was issued")
 }
 const issuing = (invoiceId, action) =>
     ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceSettlement.js").issuing(invoiceId, action)
@@ -213,7 +216,9 @@ function invoiceChanged(invoiceId, issued) {
     if (issued)
         for (const orderPartSeqId of settlement().saleParts(orderId, invoiceId))
             issuing(invoiceId, () => applyOrder(orderId, orderPartSeqId, invoiceId, {}, true))
-    settlement().settleLater(orderId)
+    const {statusId} = one("mantle.account.invoice.Invoice", {invoiceId})
+    const change = issued ? " was issued" : statusId === "InvoiceCancelled" ? " was cancelled" : " is no longer disputed"
+    settlement().settleLater(orderId, "Invoice " + invoiceId + change)
 }
 // The change of an invoice's status by a service that settles it next
 const issue = (invoiceId, action) => within({step: "issue", invoiceId}, action)

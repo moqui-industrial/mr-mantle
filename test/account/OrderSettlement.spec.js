@@ -1,6 +1,6 @@
 // Money paid on a sales order over that order's invoices (OrderSettlement.js, GroupPayment.js applyOffers), where it could reach too
-// far: a supplier's order, a closed month, two changes at once, a payment made for one invoice or taken off one by hand, a disputed
-// invoice, a cancelled part's card and a gateway in error. SalesOrderSplitPayments has the parts of an order and the random orders.
+// far: a supplier's order, a closed month, two changes at once, a disputed invoice, a cancelled part's card and a gateway in error.
+// SalesOrderSplitPayments has the parts of an order and the random orders, OrderSettlementWaits the money that waits.
 // Standalone: GatewayLedgerFixtures.
 // Run: ./moq test mr-mantle --spec OrderSettlement
 const ledger = ec.resource.script("component://mr-mantle/test/account/GatewayLedgerFixtures.js")
@@ -120,45 +120,6 @@ feature("two changes of one order at once: none fails, what the gateway took is 
         told == "checks//0 0/Delivered, captures//0 0/Delivered, cancel//0/Delivered"
     }
 })
-
-feature(
-    "a payment made for an invoice pays that one alone, and one a person took off an invoice stays off until a person applies it",
-    {
-        when() {
-            // the first part's invoice is a draft, the second's issued
-            const orderId = parted()
-            ship(orderId, "02")
-            const {invoiceId} = call(I + "create#EntireOrderPartInvoice", {
-                orderId,
-                orderPartSeqId: "01",
-                statusId: "InvoiceInProcess"
-            })
-            const named = promised(orderId, 42)
-            find(PAYMENT, {paymentId: named}).updateAll({forInvoiceId: invoiceId})
-            arrives(named)
-            const waiting = unpaid(orderId)
-            const {lastUpdatedStamp} = one(INVOICE, {invoiceId})
-            call("update#" + INVOICE, {invoiceId, statusId: "InvoiceFinalized", lastUpdatedStamp})
-            // taken off by hand, and the next shipment's
-            const other = parted()
-            const taken = check(other, 28, "01")
-            ship(other, "01")
-            const [{paymentApplicationId, invoiceId: first}] = rows(APPLICATION, {paymentId: taken})
-            run("john.doe", P + "unapply#PaymentApplication", {paymentApplicationId})
-            ship(other, "02")
-            const off = [unpaid(other), free(taken)].join("/")
-            run("john.doe", P + "apply#InvoicePayment", {paymentId: taken, invoiceId: first, amount: 20})
-            check(other, 1, "02")
-            return {waiting, issued: unpaid(orderId), off, again: [unpaid(other), free(taken)].join("/")}
-        },
-        then({waiting, issued, off, again}) {
-            waiting == "14 28" && issued == "0 0"
-            off == "28 14/28"
-            // applied again it is the order's to settle: what is left of it goes on
-            again == "0 13/0"
-        }
-    }
-)
 
 feature("a shipment charges neither for a disputed invoice nor a cancelled part's card, and a gateway in error is asked once", {
     when() {

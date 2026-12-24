@@ -849,6 +849,9 @@ along with this software (see the LICENSE.md file). If not, see
                 <service-call name="mantle.ledger.LedgerServices.update#GlAccountOrgSummariesForTx" in-map="{acctgTransId:acctgTransId, timePeriodList:timePeriodList, isUnpost:false}"/>
             </if>
             <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/PostingGuard.js').completed(acctgTransId)</script>
+            <!-- a payment whose posting waited in the error journal is used from now on -->
+            <script>if (acctgTrans.paymentId &amp;&amp; acctgTrans.postingFailureCode)
+                ec.resource.script('component://mr-mantle/service/mantle/account/OrderSettlement.js').posted(acctgTrans.paymentId)</script>
         </actions>
     </service>
     <service verb="unpost" noun="AcctgTrans">

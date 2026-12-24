@@ -1227,8 +1227,26 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="orderId" required="true"/>
             <parameter name="again" type="Boolean"><description>A worker's turn, after other changes were in the way</description></parameter>
+            <parameter name="because"><description>What set it off and who did, kept in the history of an invoice it pays</description></parameter>
         </in-parameters>
-        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/account/OrderSettlement.js').settle({orderId, again})</script></actions>
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/account/OrderSettlement.js').settle({orderId, again, because})</script></actions>
+    </service>
+    <!-- hemp: mr-mantle:process/InvoiceShipment -->
+    <service verb="settle" noun="WaitingOrderPayments" semaphore="wait" authenticate="anonymous-all" allow-remote="false"
+            transaction="ignore" transaction-timeout="1800">
+        <description>The settle_WaitingOrderPayments job: settles each sales order that has money taken beside an unpaid invoice, as
+            settle#OrderPayments after a change of it, so what a stopped server or another change in the way left is applied within a
+            day. Money that waits for a person stays, and no card is charged.</description>
+        <in-parameters>
+            <parameter name="limit" type="Integer" default="500"><description>The most orders to settle in one run</description></parameter>
+            <parameter name="minutes" type="Integer" default="20"><description>The longest it looks for them</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="orderIds" type="List"><description>The orders that had something to apply</description></parameter>
+            <parameter name="failed" type="Integer"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/account/OrderSettlement.js')
+            .settleWaiting({limit, minutes}))</script></actions>
     </service>
     <service verb="apply" noun="PaymentToPayment">
         <description>Apply a payment to an opposite payment of the same parties, both delivered or confirmed, for at most the

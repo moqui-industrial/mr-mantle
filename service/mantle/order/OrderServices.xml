@@ -2634,7 +2634,7 @@ General Order Placement and eCommerce Usage
             <service-call name="update#mantle.order.OrderHeader" out-map="context"
                     in-map="{orderId:orderId, statusId:targetStatusId, statusId_changeReason:changeReason}"/>
             <!-- what the order's payments have left over now pays its unpaid invoices -->
-            <script>ec.resource.script('component://mr-mantle/service/mantle/account/OrderSettlement.js').settleLater(orderId)</script>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/OrderSettlement.js').settleLater(orderId, 'Order ' + orderId + ' was cancelled')</script>
         </actions>
     </service>
     <service verb="cancel" noun="OrderPart">
@@ -2684,7 +2684,7 @@ General Order Placement and eCommerce Usage
             <!-- if all parts Cancelled set header Cancelled, if any Completed and all others Completed or Cancelled set header Completed -->
             <service-call name="mantle.order.OrderServices.checkCancelComplete#Order" in-map="{orderId:orderId}"/>
             <!-- what the order's payments have left over now pays its unpaid invoices -->
-            <script>ec.resource.script('component://mr-mantle/service/mantle/account/OrderSettlement.js').settleLater(orderId)</script>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/OrderSettlement.js').settleLater(orderId, 'Part ' + orderPartSeqId + ' of the order was cancelled')</script>
         </actions>
     </service>
     <!-- hemp: mr-mantle:process/CompleteOrder -->
@@ -2920,7 +2920,7 @@ General Order Placement and eCommerce Usage
                 </if>
             </else></if>
             <!-- what the order's payments have left over now pays its unpaid invoices -->
-            <script>if (checkCancelPart) ec.resource.script('component://mr-mantle/service/mantle/account/OrderSettlement.js').settleLater(orderId)</script>
+            <script>if (checkCancelPart) ec.resource.script('component://mr-mantle/service/mantle/account/OrderSettlement.js').settleLater(orderId, 'Line ' + orderItemSeqId + ' of the order was cancelled')</script>
         </actions>
     </service>
 
