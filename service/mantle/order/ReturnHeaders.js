@@ -74,6 +74,25 @@ function requirePersonContacts(p, part = null) {
     ec.resource.script("component://mr-mantle/service/mantle/party/PartyNotes.js").readable(partyId)
     requireContacts(partyId, given, text(p.postalContactMechId) || part?.postalContactMechId)
 }
+// What a new return may name beside its parties (create#Return, and create#ReturnFromOrder with its order part, also beneath
+// submit#CustomerReturn, which passes a facility on): a facility of its vendor or customer, the part's, another of the user's
+// organizations' or, for who works on returns, one outside our organizations (a third-party warehouse); a payment method of its
+// customer; and on a customer return a credit account of the customer. None is asked of a call with no user.
+function requireOwnRecords(p, part = null) {
+    if (part ? !ec.user.userId : !lib.personCall()) return
+    const {vendorPartyId, customerPartyId} = part || p
+    const [facilityId, paymentMethodId, finAccountId] = [p.facilityId, p.paymentMethodId, p.finAccountId].map(text)
+    if (facilityId && facilityId !== part?.facilityId) {
+        const owner = one("mantle.facility.Facility", {facilityId}) ? facilityScope.facilityOrganization(facilityId) : undefined
+        const outside = owner !== undefined && !isInternal(owner) && ec.user.userAccount?.partyId !== customerPartyId
+        if (!outside && !(owner && ([vendorPartyId, customerPartyId].includes(owner) || facilityScope.owns(facilityScope.scope(), owner))))
+            denied("FACILITY_UNAVAILABLE", "Choose a warehouse of " + (isInternal(vendorPartyId) ? vendorPartyId : customerPartyId))
+    }
+    if (paymentMethodId && one("mantle.account.method.PaymentMethod", {paymentMethodId})?.ownerPartyId !== customerPartyId)
+        denied("PAYMENT_METHOD_UNAVAILABLE", "Choose a payment method of the customer")
+    if (finAccountId && one("mantle.account.financial.FinancialAccount", {finAccountId})?.ownerPartyId !== customerPartyId)
+        denied("ACCOUNT_UNAVAILABLE", "Choose a financial account of the customer")
+}
 function validate(scope, values) {
     if (values.facilityId && facilityScope.facilityOrganization(values.facilityId) !== scope.organizationPartyId)
         denied("FACILITY_UNAVAILABLE", "Choose a warehouse of " + scope.organizationPartyId)
@@ -413,6 +432,7 @@ const operations = {update}
     requirePersonFromOrder,
     requirePersonQuantity,
     requirePersonContacts,
+    requireOwnRecords,
     requirePersonStatus,
     requirePersonWrite,
     requirePersonWriteOf,

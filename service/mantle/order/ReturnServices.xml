@@ -174,6 +174,8 @@ along with this software (see the LICENSE.md file). If not, see
                 facility of the return's organization (ReturnHeaders.js requirePersonWrite) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').requirePersonWrite({vendorPartyId, customerPartyId, statusId: statusId || null, facilityId: facilityId || null}, {customerOwn: true, isNew: true})</script>
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').requirePersonContacts(context)</script>
+            <!-- its facility, payment method and credit account are of its parties (ReturnHeaders.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').requireOwnRecords(context)</script>
             <set field="visitId" from="ec.user.visitId"/>
             <service-call name="create#mantle.order.return.ReturnHeader" in-map="context" out-map="context"/>
         </actions>
@@ -203,6 +205,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <return error="true" message="Order in status ${orderPart.statusId} cannot be returned"/></if>
             <!-- a person's call: an address or phone given is the other party's, or the part's (ReturnHeaders.js) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').requirePersonContacts(context, orderPart)</script>
+            <!-- its facility, payment method and credit account are of its parties, also for a service that passes them on (ReturnHeaders.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').requireOwnRecords(context, orderPart)</script>
 
             <set field="customerPartyId" from="orderPart.customerPartyId"/>
             <set field="vendorPartyId" from="orderPart.vendorPartyId"/>
