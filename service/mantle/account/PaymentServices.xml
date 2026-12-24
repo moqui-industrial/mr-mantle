@@ -2934,6 +2934,8 @@ along with this software (see the LICENSE.md file). If not, see
                         paymentOperationEnumId:lookedUp?.paymentOperationEnumId}"/>
             <set field="paymentGatewayResponseId" from="detailOut.paymentGatewayResponseId"/>
             <if condition="gatewaySends.takenOther(paymentId, detailOut, {lost:unknownResponse})">
+                <if condition="detailOut.capturedAmount == null">
+                    <return type="warning" message="The gateway took money for Payment ${paymentId} and did not say how much, so nothing is recorded"/></if>
                 <return type="warning" message="The gateway took ${ec.l10n.formatCurrency(detailOut.capturedAmount, payment.amountUomId)} for Payment ${paymentId}, not its amount, so nothing is recorded"/></if>
             <if condition="detailOut.capturedAmount == null &amp;&amp; ['PmntDelivered', 'PmntConfirmed'].includes(detailOut.gatewayStatusId)
                     &amp;&amp; !['PmntDelivered', 'PmntConfirmed'].includes(payment.statusId) &amp;&amp; !payment.refundForPaymentId">

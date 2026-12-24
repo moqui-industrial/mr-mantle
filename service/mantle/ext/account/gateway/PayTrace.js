@@ -651,12 +651,32 @@ function capture(p) {
     return {paymentGatewayResponseId: out.paymentGatewayResponseId}
 }
 
+// Why an authorization is not voided, {reasonCode, message}, or null when it may be: a void of money already captured gives it back,
+// and the record may still read A/auth_only then, so only one PayTrace lists as capturable is voided, or one that has ended.
+function notVoidable(gw, transactionId) {
+    const unread = problem => ({
+        reasonCode: "DETAILS_UNAVAILABLE",
+        message: "Not voided: whether PayTrace took the money could not be read: " + problem
+    })
+    const check = capturable(gw, transactionId)
+    if (check.problem) return unread(check.problem)
+    if (check.capturable) return null
+    const got = readTransaction(gw, transactionId)
+    if (!got.transaction) return unread(got.problem || "not found")
+    if (["voided", "declined"].includes(stateOf(got.transaction))) return null
+    return {
+        reasonCode: "ALREADY_CAPTURED",
+        message: "Not voided: PayTrace no longer lists it as only authorized, so its money was taken; check it at PayTrace"
+    }
+}
 function release(p) {
     const {payment, gw, base, problem} = start(p, "PgoRelease")
     if (problem) return refuse(base, "GATEWAY_NOT_AVAILABLE", problem)
     const transactionId = authorizedTransaction(payment)
     if (!transactionId)
         return refuse(base, "NO_REFERENCE", "No authorization transaction to void for payment " + payment.paymentId)
+    const kept = notVoidable(gw, transactionId)
+    if (kept) return refuse(base, kept.reasonCode, clip(kept.message))
     const out = transact(base, "POST", "/v3/card/batch/void", {
         merchant_id: merchantId(gw),
         batch_items: [{transaction_id: transactionId}]

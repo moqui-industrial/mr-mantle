@@ -226,7 +226,8 @@ kept (`takenThereDate`, `takenThereAmount` on the authorization or the lost capt
 order (`paymentTakenThere`) and the notice `PaymentFoundLate`, until a lookup says otherwise. When the gateway does not say how much,
 the release of what an order left records nothing either; a lookup or a capture that was asked for records the payment's amount and
 says so. `capture#SinglePayment` for the amount that was taken makes the payment that amount and records it, with no charge sent;
-for another it answers `GATEWAY_TAKEN_OTHER`. A payment shared by several orders is not compared.
+for another it answers `GATEWAY_TAKEN_OTHER`. A release that the gateway's adapter refuses because the money was taken
+(`ALREADY_CAPTURED`, PayTrace) is told in the same way, and a lookup that still says authorized does not undo it. A payment shared by several orders is not compared.
 
 **The gateway jobs.** The job `run_PaymentGatewayLookups` (every ten minutes) asks for the lost, the held and these,
 each later than the time before and the longest not asked first, and logs which; `poll#PaymentGatewayDetails`, paused as

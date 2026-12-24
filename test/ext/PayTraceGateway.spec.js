@@ -479,6 +479,7 @@ feature("a release voids the authorization, and a void PayTrace refuses as alrea
         const paymentId = cardPayment(24)
         reply("POST", "/v3/card/authorize/pt-protect", approved("70020"))
         call(P + "authorize#SinglePayment", {paymentId, paymentToken: protectToken()})
+        capturableList([transaction("70020", "A", "auth_only")])
         reply(
             "POST",
             "/v3/card/batch/void",
@@ -489,17 +490,18 @@ feature("a release voids the authorization, and a void PayTrace refuses as alrea
             })
         )
         const release = call(P + "release#SinglePayment", {paymentId})
-        const voidRequest = bodyOf(sent()[2])
+        const voidRequest = bodyOf(sent()[3])
         const againId = cardPayment(25)
         reply("POST", "/v3/card/authorize/pt-protect", approved("70021"))
         call(P + "authorize#SinglePayment", {paymentId: againId, paymentToken: protectToken()})
+        capturableList([])
         reply(
             "POST",
             "/v3/card/batch/void",
             batch("70021", failure("818", "The Transaction ID that you provided could not be voided.")[0], "error"),
             {status: 422}
         )
-        readTx("70021", transaction("70021", "V", "auth_only"))
+        readTx("70021", transaction("70021", "V", "auth_only"), 2)
         const already = call(P + "release#SinglePayment", {paymentId: againId})
         return {
             release: response(release.paymentGatewayResponseId),
@@ -515,6 +517,84 @@ feature("a release voids the authorization, and a void PayTrace refuses as alrea
         after.statusId == "PmntPromised" && after.paymentRefNum == null
         already.resultSuccess == "Y" && already.reasonCode == "ALREADY_VOIDED"
         againAfter.statusId == "PmntPromised"
+    }
+})
+
+feature("a card captured at PayTrace itself is not voided while its record still reads authorized: Accounting is told", {
+    when() {
+        const auth = transactionId => transaction(transactionId, "A", "auth_only")
+        const authorized = (amount, transactionId, fields = {}) => {
+            const paymentId = cardPayment(amount, "PT_SPEC", fields)
+            reply("POST", "/v3/card/authorize/pt-protect", approved(transactionId))
+            call(P + "authorize#SinglePayment", {paymentId, paymentToken: protectToken()})
+            return paymentId
+        }
+        const answered = out => {
+            const {resultSuccess, reasonCode} = response(out.paymentGatewayResponseId)
+            return [resultSuccess, reasonCode].join(" ")
+        }
+        const sends = ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js")
+        const notices = paymentId =>
+            ec.entity
+                .find("moqui.security.user.NotificationMessage")
+                .condition({topic: "PaymentFoundLate", recordId: paymentId})
+                .count()
+        const books = paymentId =>
+            [payment(paymentId).statusId, !!sends.takenThere(payment(paymentId)), notices(paymentId)].join(" ")
+        const voids = () => sent().filter(row => row.url.endsWith("/v3/card/batch/void")).length
+        const voided = transactionId =>
+            reply("POST", "/v3/card/batch/void", batch(transactionId, {response_code: 109, transaction_id: transactionId}))
+        const release = paymentId => call(P + "release#SinglePayment", {paymentId})
+
+        // a person's release, and again; then its lookup, whose record tells no more than before
+        const paymentId = authorized(28, "70150")
+        capturableList([])
+        readTx("70150", auth("70150"), 4)
+        const taken = [answered(release(paymentId)), books(paymentId)]
+        capturableList([])
+        taken.push(answered(release(paymentId)), books(paymentId))
+        ec.message.clearAll()
+        call(P + "get#SinglePaymentGatewayDetails", {paymentId})
+        const warned = ec.message.getMessagesString()
+        ec.message.clearAll()
+        taken.push(books(paymentId))
+        // listed after all, as one approved a moment ago may not be yet: it is voided, and nothing is left to settle
+        const before = voids()
+        capturableList([auth("70150")])
+        voided("70150")
+        const listed = [answered(release(paymentId)), books(paymentId), voids() - before].join(" ")
+
+        // a list or a record that cannot be read tells nothing: refused, and sent when it can
+        const unreadId = authorized(29, "70151")
+        reply("GET", "/v3/card/transactions/capturable/9999*", failure("1", "Not now"), {status: 500})
+        const unread = [answered(release(unreadId)), books(unreadId), voids()]
+        capturableList([])
+        reply("GET", "/v3/card/transaction/70151*", failure("1", "Not now"), {status: 500})
+        unread.push(answered(release(unreadId)), books(unreadId), voids())
+
+        // what a cancelled order left: asked, not voided, told once, and left to Accounting by the daily job
+        const orderId = makeOrder()
+        const leftId = authorized(30, "70152", {orderId, orderPartSeqId: "01"})
+        ec.entity.find("mantle.order.OrderHeader").condition("orderId", orderId).updateAll({statusId: "OrderCancelled"})
+        ec.entity.find("mantle.order.OrderPart").condition("orderId", orderId).updateAll({statusId: "OrderCancelled"})
+        readTx("70152", auth("70152"), 3)
+        capturableList([])
+        const left = [call(P + "release#CancelledOrderPayments", {orderId}).paymentIds.length, books(leftId)]
+        left.push(call(P + "settle#WaitingOrderPayments", {}).releasedOrderIds.includes(orderId), books(leftId), voids())
+        return {taken, warned, listed, unread, left}
+    },
+    then({taken, warned, listed, unread, left}) {
+        taken == [
+            "N ALREADY_CAPTURED",
+            "PmntAuthorized true 1",
+            "N ALREADY_CAPTURED",
+            "PmntAuthorized true 1",
+            "PmntAuthorized true 1"
+        ]
+        warned.includes("did not say how much")
+        listed == "Y 109 PmntPromised false 1 1"
+        unread == ["N DETAILS_UNAVAILABLE", "PmntAuthorized false 0", 1, "N DETAILS_UNAVAILABLE", "PmntAuthorized false 0", 1]
+        left == [0, "PmntAuthorized true 1", false, "PmntAuthorized true 1", 1]
     }
 })
 
