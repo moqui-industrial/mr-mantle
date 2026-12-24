@@ -184,6 +184,20 @@ function shippedUnbilled(state, ids) {
         return !!line && line.units.exceeds(line.inLineUnit(line.shipped), toDecimal(line.billedFinal).add(line.billedInProcess))
     })
 }
+// Whether nothing of a completed part was or will be sent: it has products, and none of them has a quantity left, packed or billed. Its
+// freight, tax and discounts that no invoice took are then not to bill.
+function idle(state, orderPartSeqId) {
+    if (state.parts.find(part => part.orderPartSeqId === orderPartSeqId)?.statusId !== "OrderCompleted") return false
+    state.lines = state.lines || factsOf(state.orderId).lines
+    const lines = [...state.lines.values()].filter(
+        ({item}) => item.orderPartSeqId === orderPartSeqId && kindOf(item) === "product"
+    )
+    return (
+        lines.length > 0 &&
+        lines.every(({item, issued}) => toDecimal(item.quantity ?? 1).isZero() && toDecimal(issued).isZero()) &&
+        !state.billings.some(row => lines.some(({item}) => item.orderItemSeqId === row.orderItemSeqId))
+    )
+}
 // What a part has still to bill, and what is unpaid of the live invoices that bill it, drafts and disputed ones too. all: with the
 // lines of a completed part that nothing shipped of, which may yet be billed.
 function needOf(state, part, all) {
@@ -194,7 +208,7 @@ function needOf(state, part, all) {
     const unbilled = item => {
         const total = toDecimal(lineTotal(item, state.currencyUomId))
         const own = billings.filter(row => row.orderItemSeqId === item.orderItemSeqId)
-        if (!own.length) return total
+        if (!own.length) return kindOf(item) !== "product" && idle(state, part.orderPartSeqId) ? zero : total
         const quantity = toDecimal(item.quantity ?? 1)
         // a product line by its quantity; shipping, tax and the like by what each invoice took of them
         if (item.productId && !quantity.isZero())
@@ -270,7 +284,7 @@ function paidFor(state, parts) {
         if (ended({statusId: statusOf.get(item.orderPartSeqId)})) continue
         const billed = state.billings.some(row => row.orderItemSeqId === item.orderItemSeqId)
         const free = toDecimal(lineTotal(item, state.currencyUomId)).isZero()
-        if (kindOf(item) === "product" ? line.notBilled : !billed && !free) return false
+        if (kindOf(item) === "product" ? line.notBilled : !billed && !free && !idle(state, item.orderPartSeqId)) return false
     }
     const invoices = [...state.invoices.values()].filter(({invoiceId}) => {
         const own = state.partsOf(invoiceId)
@@ -296,7 +310,7 @@ function paidUp(orderId) {
 const standingOf = ({payment}) => gateways().approval(payment) || gateways().standing(payment)
 // The authorizations of an order that is closed, or of its ended parts, that nothing of it needs: {left: those, free: those of them to
 // release now}, by id. A need is met by money taken, then by payments whose approval stands, and then by those whose gateway has still
-// to answer: one that is declined, cancelled or only promised meets none.
+// to answer: one that is declined, cancelled or only promised meets none. An authorization meets no more than was approved.
 // - Of a cancelled, rejected or completed order none is released until all of it is paid another way (paidFor). Before that, those left
 //   are the ones of cancelled parts, which no invoice charges, and what is over once the others cover what is still to bill and unpaid:
 //   so the authorization of a completed order whose capture is still to come is not left.
@@ -314,7 +328,14 @@ function leftOver(orderId, orderPartSeqId = null) {
     const ofClosed = p => closed || endedIds.includes(p.orderPartSeqId) || (!!finished && p.orderPartSeqId === orderPartSeqId)
     const held = state.payments.filter(p => !p.taken && ofClosed(p))
     if (!held.length) return nothing
-    const stands = new Map(state.payments.filter(p => !p.taken).map(p => [p.paymentId, !!standingOf(p)]))
+    const stands = new Map(state.payments.filter(p => !p.taken).map(p => [p.paymentId, standingOf(p)]))
+    // one its gateway took another amount of covers nothing for certain
+    const worth = p => {
+        if (!p.taken && gateways().takenThere(p.payment)) return zero
+        const approved = stands.get(p.paymentId)?.amount
+        const money = p.money.add(p.waiting)
+        return approved == null ? money : min(money, toDecimal(approved))
+    }
     const counts = p => p.taken || stands.get(p.paymentId) || !!gateways().unanswered(p.payment)
     // of a closed order one made for an unpaid invoice is weighed with the others: each try to charge an invoice names it
     const over = held.filter(p => (closed || !madeFor(state, p)) && counts(p))
@@ -324,7 +345,7 @@ function leftOver(orderId, orderPartSeqId = null) {
     const partPaid = !!finished && paidFor(state, [finished])
     const loose = over.filter(p => closed || endedIds.includes(p.orderPartSeqId) || partPaid)
     const stays = state.payments.filter(p => !loose.includes(p) && counts(p))
-    const covers = list => sum(list, p => p.money.add(p.waiting))
+    const covers = list => sum(list, worth)
     const parts = partPaid ? state.parts.filter(part => part !== finished) : state.parts
     const unbilling = [...state.invoices.values()].filter(({invoiceId}) => !state.partsOf(invoiceId).length)
     const need = closed
@@ -338,13 +359,13 @@ function leftOver(orderId, orderPartSeqId = null) {
         .slice()
         .sort(
             (a, b) =>
-                Number(stands.get(b.paymentId)) - Number(stands.get(a.paymentId)) ||
-                b.money.compare(a.money) ||
+                Number(!!stands.get(b.paymentId)) - Number(!!stands.get(a.paymentId)) ||
+                worth(b).compare(worth(a)) ||
                 a.paymentId.localeCompare(b.paymentId)
         )
         .filter(p => {
             if (uncharged(p) || owes.compare(0) <= 0) return true
-            owes = owes.subtract(p.money)
+            owes = owes.subtract(worth(p))
             return false
         })
     return {left: ids(left), free: closed ? [] : ids(left)}

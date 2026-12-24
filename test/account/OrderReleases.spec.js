@@ -1,15 +1,15 @@
 // The card authorizations a cancelled order or part leaves, released at the gateway after the cancel (OrderReleases.js): of the whole
 // order, of a part when nothing else needs it, by a customer's own cancel, with a gateway that has not answered or refuses, and once
-// when two ask at the same moment; and what a declined, cancelled or promised payment does not cover. OrderReleasesPaid.spec.js: an order
-// that ends completed; OrderReleasesDaily.spec.js: the look-up before a release. Standalone: OrderSettlementFixtures.
+// when two ask at the same moment. OrderReleasesNeeds.spec.js: what covers a need, and what is still to bill; OrderReleasesPaid.spec.js:
+// an order that ends completed; OrderReleasesDaily.spec.js: the look-up before a release. Standalone: OrderSettlementFixtures.
 // Run: ./moq test mr-mantle --spec OrderReleases
 const ledger = ec.resource.script("component://mr-mantle/test/account/GatewayLedgerFixtures.js")
 const lib = ec.resource.script("component://mr-mantle/test/order/SalesOrderEditFixtures.js")
 const orders = ec.resource.script("component://mr-mantle/test/account/OrderSettlementFixtures.js")
-const {S, O, one, rows, find, n, run, orderOf} = lib
+const {O, one, rows, find, run, orderOf} = lib
 const {PAYMENT, P} = orders
 const at = orders.settlement("ORL")
-const {fx, parted, promised, check, card, ship, unpaid, alerts} = at
+const {fx, parted, check, card, ship, alerts} = at
 const {org, productA, productB, state, salesOrder, edit} = fx
 
 const settled = () => ec.factory.waitWorkerPoolEmpty(2000)
@@ -171,52 +171,5 @@ feature("two at once send one release, and a customer's own cancel releases as a
     then({twice, own}) {
         twice == "OrderCancelled|voided 42|1"
         own == "|OrderCancelled|Promised 42/voided 42/1"
-    }
-})
-
-feature("a declined card, a cancelled payment or a promised check covers nothing: the card that does is kept", {
-    when() {
-        const dead = {
-            declined(orderId, seqId) {
-                ledger.answering({authorize: "decline"})
-                card(orderId, 42, seqId)
-                ledger.answering({})
-            },
-            cancelled(orderId, seqId) {
-                const paymentId = promised(orderId, 42, seqId)
-                const {lastUpdatedStamp} = one(PAYMENT, {paymentId})
-                call("update#" + PAYMENT, {paymentId, statusId: "PmntCancelled", lastUpdatedStamp})
-            },
-            promised: (orderId, seqId) => promised(orderId, 42, seqId)
-        }
-        const kept = {}
-        for (const [name, add] of Object.entries(dead)) {
-            // the first part shipped and unpaid, then the order cancelled
-            const whole = parted()
-            ship(whole, "01")
-            add(whole, "01")
-            const good = card(whole, 28)
-            cancelOrder(whole)
-            // the second part cancelled, whose card is the only one for the first too
-            const part = split()
-            add(part, "02")
-            const both = card(part, 42, "02")
-            call(O + "cancel#OrderPart", {orderId: part, orderPartSeqId: "02"})
-            settled()
-            kept[name] = [orderOf(whole).statusId.slice(5), unpaid(whole), told(good), told(both)].join("|")
-        }
-        // the first part's own check, only promised
-        const own = split()
-        promised(own, 28, "01")
-        const spare = card(own, 14, "02")
-        call(O + "cancel#OrderPart", {orderId: own, orderPartSeqId: "02"})
-        settled()
-        return {kept, own: told(spare)}
-    },
-    then({kept, own}) {
-        kept.declined == "Completed|28|Authorized 28/authorized 28/0|Authorized 42/authorized 42/0"
-        kept.cancelled == kept.declined
-        kept.promised == kept.declined
-        own == "Authorized 14/authorized 14/0"
     }
 })

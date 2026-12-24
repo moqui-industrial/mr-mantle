@@ -2,14 +2,16 @@
 //
 // - Which (OrderSettlement.js leftOver): of an order cancelled, rejected or completed, those that stand once all of it is paid another
 //   way; of a live order, those of a cancelled part that nothing else on it needs. A price or a quantity lowered releases nothing.
-// - When: after the commit of what ended the order or the part, and of the payment of an invoice of an order that has ended; and by the
-//   daily settle#WaitingOrderPayments.
+// - When: after the commit of what ended the order or the part, and of the payment or cancel of an invoice of an order that has ended;
+//   and by the daily settle#WaitingOrderPayments.
 // - How: on a worker, as the system, each payment in a transaction of its own under its lock, through release#SinglePayment. So a
 //   cancel never waits for a gateway or fails by one, and a payment is released once: whoever comes second finds no approval that
 //   stands.
 // - The gateway is asked before each release whether it holds the amount and has taken nothing, as a person may have captured it there
-//   and a release would void that; money taken, or an approval ended there, is recorded and not released. A gateway that has no look-up
-//   is sent the release right after the cancel, but not by the daily job: what is left then is Accounting's.
+//   and a release would void that; money taken, or an approval ended there, is recorded and not released. Another amount taken, or one
+//   the gateway does not tell, is not recorded either: that is Accounting's (GatewaySends.js takenOther). A gateway that has no look-up
+//   is sent the release right after the cancel, but not by the daily job: what is left then is Accounting's. A hold on a financial
+//   account of ours needs no look-up.
 // - A payment without its gateway's answer is asked about first, right after the cancel; the daily job leaves it to the lookups that
 //   wait for it (GatewaySends.js askAwaited). One open on the customer's payment page, or that an event registration still releases or
 //   refunds itself, waits. A payment shared by several sellers' orders has its own rule (OrderGroups.js closed), and money taken is
@@ -35,8 +37,10 @@ const refusedSince = ({paymentId}, approval) =>
     rows("mantle.account.method.PaymentGatewayResponse", {paymentId, paymentOperationEnumId: "PgoRelease"}).filter(
         row => row.resultSuccess !== "Y" && Number(row.transactionDate) >= Number(approval.transactionDate)
     ).length
-const releasable = ({paymentGatewayConfigId}) =>
-    !!one("mantle.account.method.PaymentGatewayConfig", {paymentGatewayConfigId})?.releaseServiceName
+const configOf = ({paymentGatewayConfigId}) => one("mantle.account.method.PaymentGatewayConfig", {paymentGatewayConfigId})
+const releasable = approval => !!configOf(approval)?.releaseServiceName
+// The amount is held on a financial account of ours: the books are the look-up
+const inOurBooks = approval => configOf(approval)?.paymentGatewayTypeEnumId === "PgtFinancialAccount"
 // A cancelled place's refund that the registration's own service still has to do (EventRegistrationPayments.js)
 const ofRegistration = paymentId =>
     find("mantle.work.registration.EventRegistration", {paymentId, refundStatusId: "ErfRequested"}).count() > 0
@@ -63,7 +67,7 @@ function releaseOne({orderId, orderPartSeqId, paymentId, because, daily}) {
             if (!approval || !settlement().leftOver(orderId, orderPartSeqId).free.includes(paymentId)) return false
             if (!releasable(approval) || refusedSince(payment, approval) >= refusalsLeft) return false
             const hasLookup = !!gateways().lookupGateway(approval.paymentGatewayConfigId)
-            if (daily && !(hasLookup && gateways().asksAgain(approval))) return false
+            if (daily && !inOurBooks(approval) && !(hasLookup && gateways().asksAgain(approval))) return false
             if (hasLookup) {
                 asked = approval
                 const answer = gateways().stillHeld(payment)
@@ -88,7 +92,7 @@ function releaseOne({orderId, orderPartSeqId, paymentId, because, daily}) {
 function untold(paymentId, approval) {
     try {
         gateways().noteUntold(approval)
-        ec.logger.warn("Payment " + paymentId + " is not released: its gateway could not tell whether it holds the amount")
+        ec.logger.warn("Payment " + paymentId + " is not released: its gateway did not say that it holds the amount")
     } catch (error) {
         ec.message.clearErrors()
         ec.logger.error("The lookup of payment " + paymentId + " is not noted: " + error.message)
@@ -138,8 +142,8 @@ function authorized(paymentId) {
     )
         releaseLater(orderId, "Payment " + paymentId + " was authorized after its order was cancelled")
 }
-// After an invoice was paid: the orders it bills that ended may have an authorization left
-function invoicePaid(invoiceId) {
+// After an invoice was paid or cancelled: the orders it bills that ended may have an authorization left
+function invoiceClosed(invoiceId, change) {
     const orderIds = unique(
         Array.from(
             find("mantle.order.OrderItemBilling", {invoiceId}).selectField("orderId").distinct(true).list(),
@@ -152,7 +156,7 @@ function invoicePaid(invoiceId) {
             .map(p => p.orderId)
     )
     for (const row of rowsIn("mantle.order.OrderHeader", "orderId", waiting).filter(closed))
-        releaseLater(row.orderId, "Invoice " + invoiceId + " was paid")
+        releaseLater(row.orderId, "Invoice " + invoiceId + change)
 }
 // The daily job's: the authorizations still held of orders and parts that ended, at most limit orders with one released, for so many
 // minutes, in another order each day (OrderSettlement.js inTurn). Those with one released.
@@ -204,7 +208,7 @@ const wouldRelease = payments =>
     release,
     releaseLater,
     releaseWaiting,
-    invoicePaid,
+    invoiceClosed,
     authorized,
     wouldRelease,
     because: () => ec.context.sharedMap[BECAUSE] || null

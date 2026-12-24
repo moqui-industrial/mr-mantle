@@ -243,17 +243,17 @@ currency, or its gateway's answer is not known) stays, and the order says so.
 
 - **An order that is cancelled, rejected or completed:** they are released once the order is paid another way: everything packed or
   shipped is billed, and each of its invoices is paid by money captured or received. Settled, cleared or reconciled is not needed;
-  promised or authorized does not count. So a partly shipped order whose rest is cancelled keeps its card until then, and an order
-  completed before its capture keeps it too. This is asked when the order ends, when an invoice of it is paid, and daily.
+  promised or authorized does not count. The freight, tax or discount of a part that nothing was sent of is not to bill. So a partly shipped order whose rest is cancelled keeps its card until then, and an order
+  completed before its capture keeps it too. This is asked when the order ends, when an invoice of it is paid or cancelled, and daily.
 - **A part cancelled on a live order:** its authorization is released when the money taken and the approvals that stand on the
-  other parts cover what those have to bill and owe. A payment declined, cancelled or only promised covers nothing. A part partly
+  other parts cover what those have to bill and owe. A payment declined, cancelled or only promised covers nothing, and an authorization no more than was approved. A part partly
   shipped, whose rest is cancelled, must itself be paid another way too. If it is not then, its card waits for the order to end.
 - **How:** a worker releases each under its payment's lock, so one release is sent. The gateway is asked first: only what it says is
   still only authorized is released, as a release would void what a person captured there by hand; what was taken or has ended there is
-  recorded. The payment goes back to promised, and its status history names what ended the order and the user.
+  recorded, and another amount taken than was authorized is told. The payment goes back to promised, and its status history names what ended the order and the user.
 - **Left alone:** one still open on the payment page, or shared by several sellers' orders. Money taken is refunded by a person.
 - **Again:** `settle_WaitingOrderPayments` tries again each day what was not released, for `releaseMinutes`, until the gateway has
-  refused three times. It releases nothing at a gateway that has no look-up. One the gateway cannot tell about is asked again for
+  refused three times. It releases nothing at a gateway that has no look-up, except a hold on a financial account of ours. One the gateway cannot tell about is asked again for
   `mantle@payment-not-done-days` after it was authorized; one whose answer is lost is left to `run_PaymentGatewayLookups`.
 - **Said:** until it is released, the order shows the alert `paymentLeft`. On a completed order it counts only what is over once the
   other authorizations cover what is still to bill and unpaid, so a capture still to come raises none.

@@ -20,21 +20,23 @@ along with this software (see the LICENSE.md file). If not, see
     <link type="implements" artifact="seca:component://mr-mantle/service/OrderReturn.secas.xml#CancelledOrderReleases"/>
     <link type="implements" artifact="seca:component://mr-mantle/service/OrderReturn.secas.xml#CancelledOrderPartReleases"/>
     <link type="implements" artifact="seca:component://mr-mantle/service/AccountingInvoice.secas.xml#PaidInvoiceReleases"/>
+    <link type="implements" artifact="seca:component://mr-mantle/service/AccountingInvoice.secas.xml#CancelledInvoiceReleases"/>
     <link type="implements" artifact="service:mantle.account.PaymentServices.release#CancelledOrderPayments"/>
     <link type="implements" artifact="service:mantle.account.PaymentServices.settle#WaitingOrderPayments"/>
     <link type="code" file="service/mantle/account/OrderReleases.js"/>
     <link type="code" file="service/mantle/account/OrderSettlement.js"/>
     <trigger>An order is cancelled, rejected or completed, a part of one is cancelled or rejected, or an invoice of an order that has
-        ended is paid.</trigger>
+        ended is paid or cancelled.</trigger>
     <step id="tr1ca"><text>Once that is saved, find the payments authorized for it that are not needed. Of an order that ended, that is all of
         them, once everything shipped is billed and each invoice is paid by money captured or received: none before. Of a cancelled part, those
         that the other parts do not need. A payment that is declined, cancelled or only promised covers no need. Never hold up, fail or undo
         the cancel for them.</text></step>
     <step id="tr2ca"><text>Ask the gateway about each before it is released. Record money taken there, or an authorization that ended there, and
-        do not release it. Leave one the gateway cannot tell about, and one the customer still has open on the payment page.</text></step>
+        do not release it. When the gateway took another amount than is authorized, or does not say how much, record nothing and tell
+        Accounting. Leave one the gateway cannot tell about, and one the customer still has open on the payment page.</text></step>
     <step id="tr3ca"><text>Release each at its gateway, once, and say in its history what ended the order and who did. Never release money
         taken: a person refunds it.</text></step>
     <step id="tr4ca"><text>Say on the order what is still authorized and not needed. Try again each day, starting with other orders than the day
         before, until the gateway has refused three times; then it is Accounting's. Release nothing by the daily run at a gateway that cannot be
-        asked.</text></step>
+        asked, but give back what is held on a financial account of ours.</text></step>
 </process-outline>
