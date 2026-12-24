@@ -50,59 +50,14 @@ function visibleParties(partyIdList, includeDisabled) {
     // the organizations each works for, read with no authorization (a relationship is no record the user reads here), each
     // with its top-level organization (its PrtOrgRollup root): a party is staff when one of them, or its root, is internal
     const orgsOf = {}
-    const rootOf = {}
+    const {employersOf, root, rootOf, internalOf} = workplaces()
     let userRoots = new Set()
     const me = ec.user.userAccount?.partyId || null
-    const employersOf = partyIds =>
-        Array.from(
-            ec.entity
-                .find("mantle.party.PartyRelationship")
-                .condition("fromPartyId", "in", partyIds)
-                .condition("relationshipTypeEnumId", "in", ["PrtAgent", "PrtEmployee", "PrtMember"])
-                .conditionDate("fromDate", "thruDate", null)
-                .selectField("fromPartyId")
-                .selectField("toPartyId")
-                .disableAuthz()
-                .list()
-        )
     const relationships = employersOf(Array.from(seen))
     const mine = me ? employersOf([me]).map(row => row.toPartyId) : []
-    // the root of an organization: up its current PrtOrgRollup parents (child to parent), at most ten levels
-    const root = orgId => {
-        if (orgId in rootOf) return rootOf[orgId]
-        let at = orgId
-        for (let depth = 0; depth < 10; depth++) {
-            const parent = Array.from(
-                ec.entity
-                    .find("mantle.party.PartyRelationship")
-                    .condition("fromPartyId", at)
-                    .condition("relationshipTypeEnumId", "PrtOrgRollup")
-                    .conditionDate("fromDate", "thruDate", null)
-                    .selectField("toPartyId")
-                    .disableAuthz()
-                    .list()
-            )[0]?.toPartyId
-            if (!parent || parent === at) break
-            at = parent
-        }
-        rootOf[orgId] = at
-        return at
-    }
     const targets = Array.from(new Set(relationships.map(row => row.toPartyId)))
     const candidates = Array.from(new Set(targets.concat(targets.map(root))))
-    const internal = new Set(
-        candidates.length
-            ? Array.from(
-                  ec.entity
-                      .find("mantle.party.PartyRole")
-                      .condition("partyId", "in", candidates)
-                      .condition("roleTypeId", "OrgInternal")
-                      .selectField("partyId")
-                      .disableAuthz()
-                      .list()
-              ).map(row => row.partyId)
-            : []
-    )
+    const internal = internalOf(candidates)
     for (const row of relationships)
         if (internal.has(row.toPartyId) || internal.has(root(row.toPartyId)))
             (orgsOf[row.fromPartyId] || (orgsOf[row.fromPartyId] = [])).push(row.toPartyId)
@@ -127,6 +82,87 @@ function visibleParties(partyIdList, includeDisabled) {
     return ids.filter(id => seen.has(id) && (!orgsOf[id] || orgsOf[id].some(reached)))
 }
 
+// Who works for which organization, read with no authorization (a relationship is no record the user reads here): employersOf
+// the parties, the root of an organization (up its current PrtOrgRollup parents, child to parent, at most ten levels; those
+// found so far in rootOf), and internalOf, those of organizations that are internal.
+function workplaces() {
+    const employersOf = partyIds =>
+        Array.from(
+            ec.entity
+                .find("mantle.party.PartyRelationship")
+                .condition("fromPartyId", "in", partyIds)
+                .condition("relationshipTypeEnumId", "in", ["PrtAgent", "PrtEmployee", "PrtMember"])
+                .conditionDate("fromDate", "thruDate", null)
+                .selectField("fromPartyId")
+                .selectField("toPartyId")
+                .disableAuthz()
+                .list()
+        )
+    const rootOf = {}
+    const root = orgId => {
+        if (orgId in rootOf) return rootOf[orgId]
+        let at = orgId
+        for (let depth = 0; depth < 10; depth++) {
+            const parent = Array.from(
+                ec.entity
+                    .find("mantle.party.PartyRelationship")
+                    .condition("fromPartyId", at)
+                    .condition("relationshipTypeEnumId", "PrtOrgRollup")
+                    .conditionDate("fromDate", "thruDate", null)
+                    .selectField("toPartyId")
+                    .disableAuthz()
+                    .list()
+            )[0]?.toPartyId
+            if (!parent || parent === at) break
+            at = parent
+        }
+        rootOf[orgId] = at
+        return at
+    }
+    const internalOf = partyIds =>
+        new Set(
+            partyIds.length
+                ? Array.from(
+                      ec.entity
+                          .find("mantle.party.PartyRole")
+                          .condition("partyId", "in", partyIds)
+                          .condition("roleTypeId", "OrgInternal")
+                          .selectField("partyId")
+                          .disableAuthz()
+                          .list()
+                  ).map(row => row.partyId)
+                : []
+        )
+    return {employersOf, root, rootOf, internalOf}
+}
+
+// Of the users, those who work for the same internal organization as the current user: their employers have one top-level
+// organization, and it or the employer is internal. Nobody for a user with no party, or of customers' and suppliers' people.
+function sameOrganization(userIdList) {
+    const me = ec.user.userAccount?.partyId
+    const ids = Array.from(new Set(Array.from(userIdList || []).map(String)))
+    if (!me || !ids.length) return []
+    const partyOf = {}
+    for (const account of ec.entity
+        .find("moqui.security.UserAccount")
+        .condition("userId", "in", ids)
+        .selectField("userId")
+        .selectField("partyId")
+        .disableAuthz()
+        .list())
+        if (account.partyId) partyOf[account.userId] = account.partyId
+    const {employersOf, root, internalOf} = workplaces()
+    const rows = employersOf(Array.from(new Set([me].concat(Object.values(partyOf)))))
+    const employers = Array.from(new Set(rows.map(row => row.toPartyId)))
+    const internal = internalOf(Array.from(new Set(employers.concat(employers.map(root)))))
+    const rootsOf = partyId =>
+        rows
+            .filter(row => row.fromPartyId === partyId && (internal.has(row.toPartyId) || internal.has(root(row.toPartyId))))
+            .map(row => root(row.toPartyId))
+    const mine = new Set(rootsOf(me))
+    return ids.filter(id => partyOf[id] && rootsOf(partyOf[id]).some(org => mine.has(org)))
+}
+
 // The parties (ids, rows with a partyId or documents of the search index) but for the people who are only applicants and whom
 // the user may not find: a person known to the instance by a job application alone (no relationship, no account and no other
 // role) is found by its recruiters and panel (Recruiting.js hiddenApplicants). Every find, look-up and read of the party
@@ -144,4 +180,4 @@ function withoutApplicants(parties) {
     return hidden.size ? list.filter(row => !hidden.has(idOf(row))) : list
 }
 
-;({visibleParties, withoutApplicants})
+;({visibleParties, sameOrganization, withoutApplicants})
