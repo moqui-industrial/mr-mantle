@@ -128,7 +128,8 @@ along with this software (see the LICENSE.md file). If not, see
             const cf = ec.entity.conditionFactory
             const project = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', rootWorkEffortId).one()
             if (project == null || project.workEffortTypeEnumId !== 'WetProject') { ec.message.addError(L('Project ${workEffortId} not found', {workEffortId: rootWorkEffortId})); return }
-            const devFlow = project.statusFlowId === 'WorkEffortDevelopment'
+            const rules = ec.resource.script('component://mr-mantle/service/mantle/work/WorkRules.js')
+            const flowStatusIds = rules.statusesOf(rules.flowOf(project))
             // the project's items by their original keys, and their own ids
             const existingByKey = new Map()
             const ownIds = new Set()
@@ -197,7 +198,7 @@ along with this software (see the LICENSE.md file). If not, see
                 const existingId = key ? existingByKey.get(String(key)) || null : null
                 let action = problems.length ? 'fail' : (existingId ? (existingPolicy === 'update' ? 'update' : 'skip') : 'create')
                 let statusId = item.statusId || 'WeInPlanning'
-                if (!devFlow && ['WeInReview', 'WeInTesting'].includes(statusId)) statusId = 'WeInProgress'
+                if (['WeInReview', 'WeInTesting'].includes(statusId) && !flowStatusIds.includes(statusId)) statusId = 'WeInProgress'
                 const assignee = person(item.assignee)
                 if (item.assignee && !assignee) warnings.push(L('No one matches the assignee "${name}"; left unassigned', {name: item.assignee}))
                 const reporter = person(item.reporter)
