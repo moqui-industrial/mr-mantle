@@ -61,7 +61,11 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- the StatusFlow its status follows (Data-Model-Review M9; create-only): a support case's workflow when the request is
                 a case from its start, else none (the Default flow); never the caller's -->
             <set field="statusFlowId" from="ec.resource.script('component://mr-mantle/service/mantle/request/SupportCases.js').caseFlowOf(context)"/>
-            <service-call name="create#mantle.request.Request" out-map="context" in-map="context"/>
+            <!-- a case split off or following up another may be in a queue the user does not see: its caller checked the queue -->
+            <if condition="ec.resource.script('component://mr-mantle/service/mantle/request/SupportCases.js').queueChecked(requestCategoryId)">
+                <service-call name="create#mantle.request.Request" out-map="context" in-map="context" disable-authz="true"/>
+                <else><service-call name="create#mantle.request.Request" out-map="context" in-map="context"/></else>
+            </if>
             <!-- the people the new request starts with, past the user's filters: its own create was held to them, and one who sees
                 a request only as one of its people (a seller an RFQ, a handler a report) sees it from these rows on -->
             <if condition="filedByPartyId"><service-call name="create#mantle.request.RequestParty" disable-authz="true"

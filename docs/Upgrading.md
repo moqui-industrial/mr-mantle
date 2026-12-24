@@ -39,6 +39,15 @@ their prices stay the external order's and go on as before. So before upgrading 
 account of their own that no connection names yet is named as the `receiveUserId` of its partner's connection. Name one account for
 each partner, and never the account of a person who also enters orders.
 
+## A part of a case goes to another team's queue (December 2026)
+
+An agent who may split a case (`split#Case`), or follow one up (`create#FollowUpCase`, which takes a `requestCategoryId` now), may put
+the new case in any current service queue of the case's organization, also one whose team they are not in, a restricted one too (the
+owner's decision of December 2026). Who may split or follow up the first case, and who may move or assign a whole case, is as before.
+The queue's team is told by the queue's rules. The agent sees the new case only if the queue's rule lets them: both services answer
+`canOpen` and `queueName`, and a page opens the new case only with `canOpen`. In `get#CaseLineage` a relation has `canOpen` as well, and
+`otherName` and `otherStatusText` are empty for a case the user does not see; `otherQueueName` names its queue.
+
 ## A purchase request's assignee (December 2026)
 
 An organization's purchase request is given its assignee, and its other parties, by its requester (who filed it, or is one of its

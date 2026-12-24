@@ -14,6 +14,7 @@ const REQUESTS = "mantle.request.RequestServices.",
     REQUEST = "mantle.request.Request",
     PARTY = "mantle.request.RequestParty",
     SUPPORT = "mantle.request.support."
+const CASES = "mantle.request.SupportCaseServices."
 const grants = ec.resource.script("component://mr-mantle/test/ServiceGrants.js")
 const make = (entity, values) => call("create#" + entity, values)
 
@@ -201,6 +202,42 @@ spec({
                 requestCategoryId: "RQF_QB"
             })
             make(PARTY, {requestId: "RQF_BQ", partyId: "RQF_BOB", roleTypeId: "Assignee", fromDate: since})
+            // customer service of A: Sam works its open queue and is in no team, Tea its restricted one
+            person("RQF_SAM", [orgA], "RQF_USER_GRANT", ["SUPPORT_CASE_EDIT"])
+            make("mantle.request.RequestCategory", {requestCategoryId: "RQF_QO", description: "Open", ownerPartyId: orgA})
+            make(SUPPORT + "ServiceQueue", {
+                serviceQueueId: "RQF_QO",
+                requestCategoryId: "RQF_QO",
+                visibilityEnumId: "SqvOrganization",
+                fromDate: since
+            })
+            make(SUPPORT + "ServicePolicy", {
+                servicePolicyId: "RQF_A",
+                organizationPartyId: orgA,
+                defaultCategoryId: "RQF_QO",
+                fromDate: since
+            })
+            make("mantle.party.PartyRole", {partyId: "RQF_CUS", roleTypeId: "Customer"})
+            for (const requestId of ["RQH_SPLIT", "RQH_ENDED"]) {
+                make(REQUEST, {
+                    requestId,
+                    requestName: requestId,
+                    requestTypeEnumId: "RqtSupport",
+                    statusId: requestId === "RQH_SPLIT" ? "ReqSubmitted" : "ReqCancelled",
+                    organizationPartyId: orgA,
+                    requestCategoryId: "RQF_QO"
+                })
+                make(PARTY, {requestId, partyId: "RQF_CUS", roleTypeId: "Customer", fromDate: since})
+            }
+            // the case rule makes the open one a case; the ended one was a case
+            call(CASES + "ensure#CaseProfile", {requestId: "RQH_SPLIT"})
+            make(SUPPORT + "CaseProfile", {requestId: "RQH_ENDED", servicePolicyId: "RQF_A"})
+            make("mantle.request.RequestRecord", {
+                requestId: "RQH_SPLIT",
+                recordEntityName: REQUEST,
+                recordId: "RQF_A1"
+            })
+            grants.services("RQF_SAM", ["split#Case", "create#FollowUpCase", "get#CaseLineage"].map(name => CASES + name))
             grants.services("RQF_BOB", [REQUESTS + "replace#RequestParty"])
             grants.services("RQF_EVA", [REQUESTS + "create#PeopleCase"])
             grants.services("RQF_HAL", ["get#PeopleCase", "assign#PeopleCaseHandler"].map(name => REQUESTS + name))
@@ -340,5 +377,72 @@ feature("an employee files a confidential case, its handler adds another, and it
         added == null
         people == "Assignee HAL, Assignee HOPE, Reporter EVA"
         counts == "3 3 3 0 0"
+    }
+})
+
+feature("an agent hands a part of a case, and a follow-up, to a restricted queue whose team they are not in", {
+    when() {
+        const split = as("RQF_SAM", CASES + "split#Case", {
+            requestId: "RQH_SPLIT",
+            requestName: "A second question",
+            requestCategoryId: "RQF_QA",
+            recordKeys: [REQUEST + "|RQF_A1"],
+            operationKey: "RQF-SPLIT"
+        })
+        const followUp = as("RQF_SAM", CASES + "create#FollowUpCase", {requestId: "RQH_ENDED", requestCategoryId: "RQF_QA"})
+        const {lineage} = as("RQF_SAM", CASES + "get#CaseLineage", {requestId: "RQH_SPLIT"})
+        const made = [split.requestId, followUp.requestId]
+        const finds = username =>
+            under(username, null, () => ec.entity.find(REQUEST).condition("requestId", "in", made).count())
+        return {
+            split,
+            followUp,
+            relation: lineage.relations[0],
+            queues: made.map(requestId => ec.entity.find(REQUEST).condition({requestId}).disableAuthz().one()?.requestCategoryId),
+            people: peopleOf(split.requestId),
+            records: Array.from(
+                ec.entity.find("mantle.request.RequestRecord").condition("requestId", split.requestId).disableAuthz().list(),
+                row => row.recordId
+            ),
+            profiles: ec.entity.find(SUPPORT + "CaseProfile").condition("requestId", "in", made).disableAuthz().count(),
+            tea: finds("RQF_TEA"),
+            sam: finds("RQF_SAM")
+        }
+    },
+    then({split, followUp, relation, queues, people, records, profiles, tea, sam}) {
+        split.problem == null
+        split.canOpen == false
+        split.queueName == "Request filters A"
+        followUp.problem == null
+        followUp.canOpen == false
+        queues.join(" ") == "RQF_QA RQF_QA"
+        people == "Customer CUS, Reporter SAM"
+        records.join(" ") == "RQF_A1"
+        profiles == 2
+        tea == 2
+        sam == 0
+        relation.otherRequestId == split.requestId
+        relation.canOpen == false
+        relation.otherName == ""
+        relation.otherQueueName == "Request filters A"
+    }
+})
+
+feature("an agent who splits a case into a queue they work opens the new case", {
+    when() {
+        const split = as("RQF_SAM", CASES + "split#Case", {
+            requestId: "RQH_SPLIT",
+            requestName: "A third question",
+            operationKey: "RQF-SPLIT2"
+        })
+        const {lineage} = as("RQF_SAM", CASES + "get#CaseLineage", {requestId: "RQH_SPLIT"})
+        return {split, relation: lineage.relations.find(row => row.otherRequestId === split.requestId)}
+    },
+    then({split, relation}) {
+        split.problem == null
+        split.canOpen == true
+        split.queueName == "Open"
+        relation.canOpen == true
+        relation.otherName == "A third question"
     }
 })
