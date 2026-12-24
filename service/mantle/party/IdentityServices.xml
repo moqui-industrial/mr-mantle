@@ -579,7 +579,8 @@ along with this software (see the LICENSE.md file). If not, see
             the first operation, never a second identity or invitation): a UserLifecycleOperation of kind Provisioning for the
             employer, its steps the organization membership (the employment is it: no second relationship, F49), the account (an
             existing one, or an invitation of the person's work address, invite#User), the grant proposal (bundleGroupIdList,
-            registered bundles the app supplies: given at the invitation's acceptance or to an existing account) and the person
+            registered bundles the app supplies: given at the invitation's acceptance or to an existing account, of a person who
+            works for an organization out of the operator's scope only with ADMIN_IDENTITY_GLOBAL) and the person
             told (the invitation's mail). An account closed by an earlier separation waits for an operator to restore it. The steps run now for an identity operator of the organization; for anyone else they
             wait for one (OPERATOR_REQUIRED), who runs them from LifecycleDetail (retry#LifecycleStep) under Admin's delegation
             rules. The change records the operation and its IT checklist tasks are linked to it. Refuses a change that is not an

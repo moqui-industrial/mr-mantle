@@ -3,7 +3,8 @@
 // when the HR officer who hired could not run them, and the operator's retry sending the invitation; an access end for one
 // employer keeping the account's access for the other, and the last employer's ending its memberships; the account closed with a
 // separation that says so, now or on its date, given back by a withdrawal or to a person who works on, and restored for a person
-// hired again; of two employers' separations the last to take effect closes it; a move keeps the groups the new employer gives.
+// hired again; of two employers' separations the last to take effect closes it; a move keeps the groups the new employer gives;
+// an operator of one organization gives a hire's groups to an account of its own people, one of both to a person of both.
 // Standalone: spec-local organizations, people, groups, a registered bundle and accounts; the calls run with authorization on, as
 // the services' own checks and the identity scope read it. Run: ./moq test mr-mantle --spec UserProvisioning
 const S = "mantle.party.IdentityServices."
@@ -677,6 +678,32 @@ const endsOf = (who, groupKey, now) =>
         .map(row => (row.thruDate == null ? "open" : (ec.user.timestampMillis(row.thruDate) - now) / day))
         .sort()
         .join()
+
+feature("a hire's groups are given to an account at once: to their own people by an operator of one organization, to a person of two by an operator of both", {
+    when() {
+        const operatorA = person("OperatorA", [state.orgA], "uprov.operatora", "PrtAgent")
+        member(prefix + "_OPERATORS", operatorA.userId)
+        const given = (operator, hired) => {
+            const out = as(operator.username, S + "request#Provisioning", {
+                employmentChangeId: change(hired.partyId, state.orgA, "EckHire", operator.userId, {accessRequested: "Y"}),
+                bundleGroupIdList: [prefix + "_STAFF"]
+            })
+            return [
+                out.error,
+                steps(out.operationId),
+                rows("moqui.security.UserGroupMember", {userId: hired.userId, userGroupId: prefix + "_STAFF"}).length
+            ].join("|")
+        }
+        return {
+            own: given(operatorA, person("OwnHire", [state.orgA], "uprov.ownhire")),
+            both: given(state.operator, person("BothHire", [state.orgA, state.orgB], "uprov.bothhire"))
+        }
+    },
+    then({own, both}) {
+        own === "|membership:Done,invite:Skipped,grants:Done,notify:Skipped|1"
+        both === own
+    }
+})
 
 feature("a move to another employer keeps the groups the hire gives, and the operators there are told of the others that end with the separation", {
     when() {
