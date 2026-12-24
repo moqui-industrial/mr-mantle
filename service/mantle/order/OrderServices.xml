@@ -168,8 +168,8 @@ General Order Placement and eCommerce Usage
         <actions>
             <!-- a person's call: the order's organization and the edit permission of its direction (OrderNotes.js) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonEdit(orderId)</script>
-            <!-- a person's change of an approved order waits for its revision (ApprovedOrders.js) -->
-            <script>ec.resource.script('component://mr-mantle/service/mantle/order/ApprovedOrders.js').requireChange(orderId, null, 'order')</script>
+            <!-- a person's change of an approved order waits for its revision, and of the terms of one with an approved part (ApprovedOrders.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/ApprovedOrders.js').requireHeaderChange(orderId, context)</script>
             <entity-find-one entity-name="mantle.order.OrderHeader" value-field="orderHeader"/>
             <entity-set value-field="orderHeader" include="nonpk" set-if-empty="true"/>
             <set field="orderHeader.orderRevision" from="toDecimal(orderHeader.orderRevision ?? 0).add(1)"/>

@@ -194,15 +194,56 @@ feature(
     }
 )
 
-// (last: the seller's approval setting stays on)
+// (from here on the seller's approval setting stays on)
+feature(
+    "an approved part keeps the order's currency, store and other terms whatever the setting, and its name and references stay free",
+    {
+        when() {
+            const partApproved = () => {
+                const orderId = salesOrder([[productA, 2, 10]], {part2: [[productB, 1, 6]]})
+                call(O + "update#OrderStatus", {orderId, orderPartSeqId: "01", statusId: "OrderApproved"})
+                return orderId
+            }
+            const terms = {
+                currencyUomId: "EUR",
+                productStoreId: "POPC_DEFAULT",
+                orderPurposeEnumId: "OrpRecurringTemplate",
+                organizationPartyId: "SAC_CUST",
+                enteredByPartyId: "SAC_CUST"
+            }
+            const tried = orderId => {
+                const change = values => code(run(state.desk, O + "update#OrderHeader", {orderId, ...values}))
+                const {currencyUomId, enteredByPartyId} = orderOf(orderId)
+                return {
+                    terms: Object.keys(terms).map(name => change({[name]: terms[name]})),
+                    free: change({orderName: "Spring", externalId: "X-" + orderId, currencyUomId, enteredByPartyId}),
+                    name: orderOf(orderId).orderName,
+                    currency: orderOf(orderId).currencyUomId
+                }
+            }
+            const off = tried(partApproved())
+            const waiting = salesOrder([[productA, 2, 10]])
+            const placed = run(state.desk, O + "update#OrderHeader", {orderId: waiting, currencyUomId: "EUR"}).error
+            const policy = {
+                salesPolicyId: "SAC_POLICY",
+                organizationPartyId: org,
+                fromDate: lib.since,
+                orderApprovalRequired: "Y"
+            }
+            call("create#mantle.sales.policy.SalesPolicy", policy)
+            return {off, on: tried(partApproved()), placed}
+        },
+        then(r) {
+            const told = {terms: Array(5).fill("ORDER_APPROVED"), free: "", name: "Spring", currency: "USD"}
+            r.off == told
+            r.on == told
+            r.placed === ""
+        }
+    }
+)
+
 feature("with the approval setting on, a part not approved changes over REST while another is approved, as on the order's page", {
     when() {
-        call("create#mantle.sales.policy.SalesPolicy", {
-            salesPolicyId: "SAC_POLICY",
-            organizationPartyId: org,
-            fromDate: lib.since,
-            orderApprovalRequired: "Y"
-        })
         const orderId = salesOrder([[productA, 2, 5]], {part2: [[productB, 1, 6]]})
         call(O + "update#OrderStatus", {orderId, orderPartSeqId: "01", statusId: "OrderApproved"})
         const lineOf = orderPartSeqId =>

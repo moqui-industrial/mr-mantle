@@ -7,6 +7,7 @@
 //   (SalesOrderEdits.js refusals), in its words. What is left of one that shipped in part may be cancelled at once. Nobody takes
 //   its approval back: a move to a status before it is refused in the same words (statusRefusal). A change that names a part, or a
 //   line of it, goes by that part, as on the order page; with the setting on, one that names neither waits once any part is approved.
+//   Of the order's own fields those a part is billed or shipped by (HEADER_TERMS) stay from then on, whatever the setting.
 // - A purchase order whose buyer's approval gate is on (PurchaseOrders.js gatedParts), once approved, changes by its revision
 //   (PurchaseRevisions.js) or order change, or goes back to Placed first; its approvers are then asked at the new revision. One sent
 //   changes by its revision or order change alone.
@@ -51,6 +52,17 @@ const HANDLING = [
     "giftMessage"
 ]
 
+// The order's own fields that its parts are billed or shipped by. Its name, references and notes are none.
+const HEADER_TERMS = [
+    "currencyUomId",
+    "productStoreId",
+    "billingAccountId",
+    "orderPurposeEnumId",
+    "organizationPartyId",
+    "buyerOrganizationPartyId",
+    "enteredByPartyId"
+]
+
 // Whether an order of these parts is approved by someone else: a part's organization has its setting on
 const gated = parts => purchases().gatedParts(parts).length > 0 || sales().gatedParts(parts).length > 0
 // Whether the order, or a part of it, is approved, or on a hold that returns to an approved status: a hold of the whole order
@@ -86,8 +98,27 @@ function refusalOf(orderId, orderPartSeqId = null, what = "part", facts = orderF
             sales().isSalesPart(row) &&
             settled(facts, what === "order" ? null : row)
     )
-    if (!part) return gateRefusal(facts, orderPartSeqId && facts.parts.find(row => row.orderPartSeqId === String(orderPartSeqId)))
+    if (!part) {
+        const named = row =>
+            orderPartSeqId ? row.orderPartSeqId === String(orderPartSeqId) : what === "order" && sales().isSalesPart(row)
+        return gateRefusal(facts, facts.parts.find(named))
+    }
     return what === "order" ? pageRefusals().order(facts) : pageRefusals()[what](facts, part)
+}
+// Why these values of the order's own fields are not written now, {code, message}, or null: those a sales part is billed and shipped
+// by (HEADER_TERMS) stay once any part is approved, with the approval setting off too.
+function headerRefusal(orderId, values, facts = orderFacts().factsOf(orderId)) {
+    const refused = refusalOf(orderId, null, "order", facts)
+    if (refused || !facts.order) return refused
+    const changed = HEADER_TERMS.some(name => name in values && String(values[name] ?? "") !== String(facts.order[name] ?? ""))
+    if (!changed || !facts.parts.some(part => sales().isSalesPart(part) && settled(facts, part))) return null
+    return {
+        code: "ORDER_APPROVED",
+        message:
+            "Order " +
+            orderId +
+            " has an approved part: its currency, store, billing account, purpose, organizations and who entered it stay as they are"
+    }
 }
 // Why lines of a part are not cancelled now, {code, message}, or null: of a sales part as the order page cancels what is left of an
 // order (SalesOrderEdits.js remainderRefusal), of another as any change of it.
@@ -151,6 +182,12 @@ function requireChange(orderId, orderPartSeqId = null, what = "part") {
     if (!lib.personCall()) return
     lockOrder(orderId)
     allow(orderId, refusalOf(orderId, orderPartSeqId, what))
+}
+// The same of the order's own fields, values those a call gives (update#OrderHeader)
+function requireHeaderChange(orderId, values) {
+    if (!lib.personCall()) return
+    lockOrder(orderId)
+    allow(orderId, headerRefusal(orderId, values))
 }
 const partOfLine = (orderId, orderItemSeqId) => one("mantle.order.OrderItem", {orderId, orderItemSeqId})?.orderPartSeqId || null
 // The same of one line: its part's, and that of the part it moves to
@@ -235,6 +272,7 @@ function purchaseStands(order, organizationPartyId) {
     keepStatus,
     lockOrder,
     requireChange,
+    requireHeaderChange,
     requireLineChange,
     requireParentPart,
     requireLineCancel,
