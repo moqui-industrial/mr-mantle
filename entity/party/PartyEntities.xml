@@ -17,7 +17,7 @@ along with this software (see the LICENSE.md file). If not, see
 <!-- External access (CX-PORTALS): a capability over one record for an outside party, held as a bearer token or reached by
     a signed-in contact of that party (mantle.party.ExternalAccessServices). It is not a PublicAccessGrant, which is a
     party's grant to a site or category and has no token. -->
-    <entity entity-name="ExternalAccessCapability" package="mantle.party" cache="never">
+    <entity entity-name="ExternalAccessCapability" package="mantle.party" cache="never" generic-access="read">
         <description>What an outside party may do with one record of an organization: the record (recordType and recordId,
             the party (a customer or supplier), its scopes (comma separated, such as
             InvoicePay or BillUpload), its expiry and revocation, and the digest of its bearer token. The token itself is
@@ -61,7 +61,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="EXT_ACCESS_BOUND"><index-field name="boundCapabilityId"/></index>
     </entity>
 
-    <entity entity-name="ExternalAccessContact" package="mantle.party" cache="never">
+    <entity entity-name="ExternalAccessContact" package="mantle.party" cache="never" generic-access="read">
         <description>A public account's grant as a contact of an outside party (a customer, a supplier) on one app of one
             organization's site, made by redeeming an invite#Contact invitation. The Billing and Supplier pages check it;
             a CRM contact relationship gives no portal access, and the account holds no user group.</description>
@@ -335,7 +335,7 @@ along with this software (see the LICENSE.md file). If not, see
 <!-- Organization-scoped staff identity (mantle.party.IdentityServices; mr-boss plan/design-admin.md §4.1, §17.2; impl-admin P5):
     the staff invitation. Separate from PASS's PublicSiteInvitation, which is a site's public identity flow and never grants
     staff access. P6 adds the lifecycle operation and its steps. -->
-    <entity entity-name="UserInvitation" package="mantle.party" cache="never">
+    <entity entity-name="UserInvitation" package="mantle.party" cache="never" generic-access="read">
         <description>A staff invitation: an address, the organization the invited person will work for (a relationship of
             relationshipTypeEnumId), the grant proposal (registered bundles, checked when it is sent and again when it is accepted)
             and a single-use token, kept only as its hash, that lasts until expireDate. statusId is UinvPending until it is
@@ -398,7 +398,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="USER_INVITE_EMAIL"><index-field name="emailAddress"/></index>
     </entity>
     <!-- D2: the grant proposal, one row a bundle, in place of a comma separated text cut at 255 characters. -->
-    <entity entity-name="UserInvitationGroup" package="mantle.party" cache="never">
+    <entity entity-name="UserInvitationGroup" package="mantle.party" cache="never" generic-access="read">
         <description>A registered bundle (a UserGroup id) an invitation proposes to grant, in the order the app gave
             them: validated structured data, never executable, checked when the invitation is sent and again when it is
             accepted. Written and read only through mantle.party.IdentityServices, with the invitation.</description>

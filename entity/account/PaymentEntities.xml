@@ -596,7 +596,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
-    <entity entity-name="PortalPaymentAttempt" package="mantle.account.payment" cache="never">
+    <entity entity-name="PortalPaymentAttempt" package="mantle.account.payment" cache="never" generic-access="read">
         <description>A payment started from a Billing page (start#InvoicePayment): its invoice, the site and the link or
             contact it came from, and the digest of the reference the gateway's return carries. The pages show, refresh
             and capture only these payments, never one made in Accounting for the same invoice. Since Shop P5 it is Accounting's
