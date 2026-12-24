@@ -499,3 +499,9 @@ send `N` to keep it open. Load the seed data for the step's new state, `UlstSche
 running. Separations made before the upgrade, those waiting for approval too, end the group memberships only, as they did;
 disable such an account in Admin. A person hired again after their account closed needs it restored by an identity operator:
 the hire's account request waits for that and says so.
+
+## A draft of release notes leaves out Restricted items (December 2026)
+
+`generate#ReleaseNotes` names no Restricted or Confidential item, nor a merge request of such items alone, whoever makes the
+draft: published notes have more readers than the release. `restrictedCount` answers how many done ones that the user sees were
+left out; a line about one is added by hand. Notes that are already kept stay as they are.
