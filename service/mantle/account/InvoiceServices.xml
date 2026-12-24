@@ -4313,7 +4313,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="lastUpdatedStamp" type="Timestamp"/>
             <parameter name="sourceVersion"/>
             <parameter name="totals" type="Map"/>
-            <parameter name="capabilities" type="Map"/>
+            <parameter name="capabilities" type="Map"><description>With issueChargeText, what issuing a draft of a sales order charges
+                and to which card, for its confirmation</description></parameter>
         </out-parameters>
         <actions>
             <set field="workflow" value="component://mr-mantle/service/mantle/account/InvoiceWorkflow.js"/>

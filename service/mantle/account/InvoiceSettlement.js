@@ -69,6 +69,8 @@ function issuing(invoiceId, action) {
     const ar = organizations.forInvoice(invoiceId).find(side => side.direction === "receivable")
     return ar && worksFor(ar.organizationPartyId) ? within(ISSUE, invoiceId, action) : action()
 }
+// Whether the running work is that settlement: who may issue the invoice may have its payments taken
+const isIssuing = () => !!ec.context.sharedMap[ISSUE]
 const returning = (invoiceId, action) => within(RETURN, invoiceId, action)
 // The side of an invoice between two internal organizations a payment is made in: the caller names it (organizationPartyId or
 // direction), else it is the active organization's; null when neither tells it.
@@ -302,5 +304,5 @@ function check(invoiceId) {
     if (toDecimal(totals.invoiceTotal ?? 0).compare(0) < 0) throw new Error("Invoice total cannot be negative (less than zero)")
     paid(invoiceId, totals.unpaidTotal)
 }
-;({seller, issue, issuing, returning, status, payable, finalizes, approve, delivering, waits, leaves, recording, taken, charged, requireSide,
+;({seller, issue, issuing, isIssuing, returning, status, payable, finalizes, approve, delivering, waits, leaves, recording, taken, charged, requireSide,
     requireCash, requireApplicable, requireReleasable, requireChargeable, busyOrChargeable, incoming, checked, paid, reopened, check})

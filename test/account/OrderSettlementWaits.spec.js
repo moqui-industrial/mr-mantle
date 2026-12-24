@@ -108,3 +108,27 @@ feature("money a gateway gave back pays no invoice, its record lost or not", {
         refunds == "0 14, 0 14, 0 14" && voided == "0 14"
     }
 })
+
+feature("the issue of a draft says what it charges and to which card, and a plain update of it by who may issue it does the same", {
+    when() {
+        const clerk = user("OSW_RECEIVABLES", ["RECEIVABLE_EDIT", "RECEIVABLE_VIEW", "ACCOUNTING_VIEW"], org)
+        const issued = kind => {
+            const orderId = parted()
+            if (kind === "card") card(orderId, 28)
+            if (kind === "check") check(orderId, 28)
+            const {invoiceId} = call(I + "create#EntireOrderPartInvoice", {
+                ...{orderId, orderPartSeqId: "01"},
+                statusId: "InvoiceInProcess"
+            })
+            const {capabilities, error} = run(clerk, I + "get#InvoiceCapabilities", {invoiceId})
+            const {lastUpdatedStamp} = one(INVOICE, {invoiceId})
+            const refusal = run(clerk, "update#" + INVOICE, {invoiceId, statusId: "InvoiceFinalized", lastUpdatedStamp}).error
+            return [capabilities?.issueChargeText ?? error, refusal, unpaid(orderId)].join("/")
+        }
+        return {card: issued("card"), check: issued("check"), none: issued("none")}
+    },
+    then({card, check, none}) {
+        card == "This charges $28.00 to the card ending 1111.//0"
+        check == "//0" && none == "//28"
+    }
+})

@@ -368,6 +368,28 @@ function inError(paymentId) {
     )
     return last?.resultError === "Y" || last?.resultUnknown === "Y"
 }
+// What issuing a draft of a sales order charges, as invoiceChanged will: [{paymentId, paymentMethodId, amount}], each payment whole.
+function issueCharges(invoiceId) {
+    const orderId = settlement().orderOf(invoiceId)
+    const found = []
+    let remaining = orderId ? unpaidOf(invoiceId) : toDecimal(0)
+    const asked = new Set()
+    for (const orderPartSeqId of orderId ? settlement().saleParts(orderId, invoiceId) : [])
+        for (const p of offersFor(orderId, orderPartSeqId, invoiceId, {shared: false})) {
+            if (remaining.compare(0) <= 0) return found
+            if (asked.has(p.paymentId) || p.paymentTypeEnumId !== "PtInvoicePayment") continue
+            asked.add(p.paymentId)
+            if (!p.waits && isCharged(p))
+                found.push({
+                    paymentId: p.paymentId,
+                    paymentMethodId: p.paymentMethodId,
+                    amount: p.amount,
+                    amountUomId: p.amountUomId
+                })
+            remaining = remaining.subtract(min(remaining, p.most ?? unappliedOf(p.paymentId)))
+        }
+    return found
+}
 ;({
     within,
     application,
@@ -379,6 +401,7 @@ function inError(paymentId) {
     issue,
     finalize,
     invoiceChanged,
+    issueCharges,
     guardApplication,
     shipmentPosting,
     checkRefund,
