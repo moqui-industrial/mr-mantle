@@ -155,7 +155,7 @@ function successors(asset, org, cap) {
         .filter(r => r.shipmentId)
         .sort((a, b) => a.assetIssuanceId.localeCompare(b.assetIssuanceId))) {
         if (one("mantle.shipment.Shipment", {shipmentId: issue.shipmentId})?.shipmentTypeEnumId !== "ShpTpTransfer") continue
-        let sent = toDecimal(issue.quantity ?? 0).subtract(toDecimal(issue.quantityCancelled ?? 0))
+        let sent = toDecimal(issue.quantity ?? 0)
         if (cap != null && sent.compare(cap) > 0) sent = cap
         for (const receipt of rows("mantle.product.receipt.AssetReceipt", {shipmentId: issue.shipmentId, organizationPartyId: org})
             .filter(r => r.productId === asset.productId)
@@ -195,7 +195,7 @@ function issuedByKind(chain, org) {
     const out = {run: toDecimal(0), other: toDecimal(0)}
     for (const {asset} of chain.filter(r => r.cap == null))
         for (const issue of rows("mantle.product.issuance.AssetIssuance", {assetId: asset.assetId, organizationPartyId: org})) {
-            const quantity = toDecimal(issue.quantity ?? 0).subtract(toDecimal(issue.quantityCancelled ?? 0))
+            const quantity = toDecimal(issue.quantity ?? 0)
             if (quantity.compare(0) <= 0) continue
             if (
                 issue.shipmentId &&

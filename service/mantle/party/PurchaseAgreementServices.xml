@@ -134,10 +134,10 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="get" noun="ReleaseBalance" allow-remote="false">
         <description>A purchase agreement's balance (design AgreementList, AgreementReleases): whether it takes a release now
             and why not (a template, not active, expired by its status or date, or a change waiting for its approval); each
-            item's quantity and value caps, tolerance, price, what its releases use (each release's quantity less its line's
-            cancelled quantity, none once the order is cancelled or rejected) and what remains; and each release with its
-            order and line, the agreement's revision, the line's ordered, cancelled and received quantities and its value. A
-            template has no balance. Requires PURCHASE_ORDER_EDIT, PURCHASE_APPROVE or PURCHASE_ORDER_APPROVE
+            item's quantity and value caps, tolerance, price, what its releases use (each release's quantity, or what its
+            line still orders where that is less, none once the order is cancelled or rejected) and what remains; and each
+            release with its order and line, the agreement's revision, the line's ordered, cancelled and received quantities
+            and its value. A template has no balance. Requires PURCHASE_ORDER_EDIT, PURCHASE_APPROVE or PURCHASE_ORDER_APPROVE
             (PERMISSION_DENIED); refuses another organization (RECORD_UNAVAILABLE).</description>
         <in-parameters>
             <parameter name="agreementId" required="true"/>

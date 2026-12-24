@@ -309,6 +309,11 @@ function asOwner(automation, body) {
         () => withoutAuthz(() => told(ownerUserId ? "cannot sign in" : "has no owner: activate it again"))
     )
 }
+// whether what a user turned off for agents holds in this session: an agent's run, and the owner's scope begun from one
+function narrowed() {
+    const {agentId} = ec.user
+    return !!agentId || ec.user.isPermissionWithheld("MARKETING_DISPATCH") || ec.user.withheldArtifactGroupIds().length > 0
+}
 function withoutAuthz(body) {
     const disabled = ec.artifactExecution.disableAuthz()
     try {
@@ -1256,7 +1261,7 @@ function enrollParty(p) {
         asOwner(automation, problem => {
             // an agent's run narrows the owner's check by what its user turned off for agents: that pauses nothing, and the
             // event waits for the job
-            if (problem) return ec.user.agentId ? null : pauseFor(automation, problem)
+            if (problem) return narrowed() ? null : pauseFor(automation, problem)
             return call(SERVICES + "admit#SourceEvent", {automationSourceEventId: event.automationSourceEventId})
         })
     const after = one(EVENT, {automationSourceEventId: event.automationSourceEventId})

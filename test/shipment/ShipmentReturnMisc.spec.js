@@ -94,6 +94,13 @@ feature("package weight and box quantity conversions run", {
 feature("pack the rest, ship, and add content", {
     when() {
         call("mantle.shipment.ShipmentServices.pack#ShipmentProduct", { productId, quantity: 5, shipmentId, shipmentPackageSeqId: packageSeqId })
+        // the ten unpacked and packed again: ten are issued all the same, and the return below may take them
+        const issuances = () => Array.from(ec.entity.find("mantle.product.issuance.AssetIssuance").condition("shipmentId", shipmentId).list())
+        for (const { assetIssuanceId } of issuances()) call("mantle.shipment.ShipmentServices.unpack#ShipmentItemIssuance", { assetIssuanceId })
+        call("mantle.shipment.ShipmentServices.reset#ShipmentPackage", { shipmentId, shipmentPackageSeqId: packageSeqId })
+        call("mantle.shipment.ShipmentServices.pack#ShipmentProduct", { productId, quantity: 10, shipmentId, shipmentPackageSeqId: packageSeqId })
+        const issued = issuances().reduce((sum, row) => sum + n(row.quantity), 0)
+        const putBack = issuances().reduce((sum, row) => sum + n(row.quantityCancelled || 0), 0)
         call("mantle.shipment.ShipmentServices.pack#Shipment", { shipmentId })
         call("mantle.shipment.ShipmentServices.ship#Shipment", { shipmentId })
         const shipped = shipment(shipmentId).statusId
@@ -104,9 +111,11 @@ feature("pack the rest, ship, and add content", {
         call("mantle.shipment.ShipmentServices.update#ShipmentContent", { shipmentContentId: contentId, description: "bol edited" })
         const shFileId = call("mantle.shipment.ShipmentServices.create#ShipmentContent", { shipmentId, shipmentContentTypeEnumId: "ShcntTestBol", contentFile: uploadedFile("bol.txt", "bol text") }).shipmentContentId
         call("mantle.shipment.ShipmentServices.update#ShipmentContent", { shipmentContentId: shFileId, contentFile: uploadedFile("bol2.txt", "bol text 2") })
-        return { shipped, contentId }
+        return { shipped, contentId, issued, putBack }
     },
-    then({ shipped, contentId }) {
+    then({ shipped, contentId, issued, putBack }) {
+        issued == 10
+        putBack == 10
         shipped == "ShipShipped"
         contentId != null
     },
@@ -119,7 +128,8 @@ feature("return the shipment: returnable items, display info, item edits and can
         const items = call("mantle.order.ReturnServices.find#ReturnableOrderItems", { returnId })
         const open = call("mantle.order.ReturnServices.find#OrderOpenReturns", { orderId, orderPartSeqId: partSeqId })
         returnItemSeqId = call("mantle.order.ReturnServices.add#OrderItemToReturn", { returnId, orderId, orderItemSeqId: itemSeqId, returnQuantity: 4, returnReasonEnumId: "RrsnDefective", returnResponseEnumId: "RrspRefund" }).returnItemSeqId
-        call("mantle.order.ReturnServices.update#ReturnItem", { returnId, returnItemSeqId, returnQuantity: 3 })
+        for (const returnQuantity of [5, 3])
+            call("mantle.order.ReturnServices.update#ReturnItem", { returnId, returnItemSeqId, returnQuantity })
         const display = call("mantle.order.ReturnServices.get#ReturnDisplayInfo", { returnId })
         const second = call("mantle.order.ReturnServices.add#OrderItemToReturn", { returnId, orderId, orderItemSeqId: itemSeqId, returnQuantity: 1, returnReasonEnumId: "RrsnDefective", returnResponseEnumId: "RrspRefund" }).returnItemSeqId
         call("mantle.order.ReturnServices.cancel#ReturnItem", { returnId, returnItemSeqId: second })

@@ -450,6 +450,14 @@ feature("approving a sourced purchase order converts the request's commitment, s
         const decided = run(state.approver, P + "decide#PurchaseApproval", {orderId})
         const order = rows("mantle.other.budget.BudgetCommitment", {recordId: orderId, stageEnumId: "BcsOrder"})
         const parent = one("mantle.other.budget.BudgetCommitment", {budgetCommitmentId: before[0]?.budgetCommitmentId})
+        // one of the three cancelled, which leaves 2 on the line
+        login("john.doe")
+        ec.artifactExecution.disableAuthz()
+        call("mantle.order.OrderServices.cancel#OrderItem", {
+            orderId,
+            orderItemSeqId: link.orderItemSeqId,
+            cancelQuantity: 1
+        })
         // a revision raising the line to the request's maximum (4 at 10): the new revision converts the request's remainder
         // and replaces the first order commitment, so 40 is held, not the request's 10 beside it (F-P10-6)
         run(state.buyer, O + "start#PurchaseRevision", {orderId, reason: "One more"})
@@ -470,9 +478,13 @@ feature("approving a sourced purchase order converts the request's commitment, s
                 .reduce((sum, child) => sum + child.amount.toNumber(), 0)
             return total + Math.max(0, row.amount.toNumber() - passed)
         }, 0)
-        return {before, decided, order, parent, applied, revised, after, opened}
+        const orderedText = run(state.buyer, R + "get#PurchaseRequestProgress", {requestId}).progress?.itemRows.find(
+            row => row.requestItemSeqId == "01"
+        )?.orderedText
+        return {before, decided, order, parent, applied, revised, after, opened, orderedText}
     },
     then(r) {
+        r.orderedText == "4"
         r.before.length == 1
         r.decided.error == ""
         r.decided.statusId == "OrderApproved"

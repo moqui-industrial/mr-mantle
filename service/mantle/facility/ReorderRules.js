@@ -88,11 +88,10 @@ function preview(p) {
                 .condition("productId", "in", productIds)
                 .condition("facilityId", "in", tree)
                 .condition("issuedDate", "greater-equals", since)
-                .selectField("productId,quantity,quantityCancelled")
+                .selectField("productId,quantity")
                 .list()
         )) {
-            const quantity = Number(String(row.quantity ?? 0)) - Number(String(row.quantityCancelled ?? 0))
-            issued.set(row.productId, (issued.get(row.productId) || 0) + quantity)
+            issued.set(row.productId, (issued.get(row.productId) || 0) + Number(String(row.quantity ?? 0)))
         }
     const products = new Map(
         productIds.length

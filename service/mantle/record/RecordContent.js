@@ -63,7 +63,8 @@ function parentOf(recordEntityName, recordId, lock = false) {
     if (keys.length !== 1) unavailable()
     const query = find(recordEntityName, {[keys[0]]: recordId}).useCache(false)
     const parent = (lock ? query.forNoKeyUpdate(true) : query).one()
-    if (!parent) unavailable()
+    // a private note has no files
+    if (!parent || parent.audienceEnumId === "RecPrivate") unavailable()
     return {parent: parent.getMap(), registration}
 }
 const internal = partyId =>

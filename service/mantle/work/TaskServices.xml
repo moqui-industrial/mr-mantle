@@ -32,6 +32,9 @@ along with this software (see the LICENSE.md file). If not, see
                 Confidential one for its parties and the project's managers) is visible, besides the Commons rule; and its owner,
                 its assignees, the project's team (a current role on the project other than a client's) and ADMIN may change it,
                 its project's managers (and a holder of PROJECT_MANAGE who sees it) manage it too (canManage).</description></parameter>
+            <parameter name="visibleProjectInfo" type="Map"><description>The current user's get#VisibleProjectInfo with the selected
+                organization, from code that asks about many tasks (WorkItems.js visibleProjects); each is read here when it is not
+                given</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="found" type="Boolean"/>
@@ -61,7 +64,9 @@ along with this software (see the LICENSE.md file). If not, see
             let shown = false
             ec.message.pushErrors()
             try {
-                const hiddenOut = ec.service.sync().name('mantle.smithy.SmithyIssueServices.check#TaskHidden').parameters({workEffortId: String(workEffortId)}).call()
+                const hiddenIds = visibleProjectInfo?.hiddenItemIds
+                const hiddenOut = hiddenIds ? {hidden: Array.from(hiddenIds).includes(String(workEffortId))}
+                    : ec.service.sync().name('mantle.smithy.SmithyIssueServices.check#TaskHidden').parameters({workEffortId: String(workEffortId)}).call()
                 shown = !ec.message.hasError() && !!hiddenOut && hiddenOut.hidden === false
             } catch (err) { shown = false } finally { ec.message.clearErrors(); ec.message.popErrors() }
             if (!shown) {
@@ -87,7 +92,8 @@ along with this software (see the LICENSE.md file). If not, see
                 return
             }
             if (app === 'projects') {
-                const selection = ec.resource.script('component://mr-mantle/service/mantle/work/ProjectScope.js').scope().selection
+                const selection = visibleProjectInfo && 'selection' in visibleProjectInfo ? visibleProjectInfo.selection
+                        : ec.resource.script('component://mr-mantle/service/mantle/work/ProjectScope.js').scope().selection
                 if (selection && row.organizationPartyId && row.organizationPartyId !== selection) {
                     if (need !== 'check') ec.message.addError(notAvailable())
                     return
@@ -98,7 +104,7 @@ along with this software (see the LICENSE.md file). If not, see
             let projectVisible = false
             let projectInfo = null
             if (app === 'projects' && row.rootWorkEffortId) {
-                projectInfo = ec.service.sync().name('mantle.work.ProjectServices.get#VisibleProjectInfo').call() || {}
+                projectInfo = visibleProjectInfo || ec.service.sync().name('mantle.work.ProjectServices.get#VisibleProjectInfo').call() || {}
                 const ids = (name) => Array.from(projectInfo[name] || [])
                 projectVisible = !!projectInfo.allProjects || (ids('visibleProjectIds').includes(row.rootWorkEffortId)
                         && (!['WevRestricted', 'WevConfidential'].includes(row.visibilityEnumId) || ids('managedProjectIds').includes(row.rootWorkEffortId)
@@ -319,6 +325,8 @@ along with this software (see the LICENSE.md file). If not, see
             the parent. A request it is for (requestId) is one the user sees (WorkAccess.js requireRequest).</description>
         <in-parameters>
             <auto-parameters entity-name="mantle.work.effort.WorkEffort" include="nonpk"/>
+            <parameter name="description" allow-html="any"><description>Markdown, so it may have a &lt;: what shows it escapes or
+                cleans it</description></parameter>
             <parameter name="rootWorkEffortId"><description>The ID of the Project</description></parameter>
             <parameter name="milestoneWorkEffortId"/>
             <parameter name="workEffortId"/>
@@ -369,11 +377,11 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="parentTask?.workEffortTypeEnumId != 'WetTask'">
                     <return error="true" message="PARENT_NOT_TASK: ${parentWorkEffortId} is not a task, so no task goes under it"/></if>
             </if>
-            <if condition="!workEffortId &amp;&amp; rootWorkEffortId">
-                <!-- a bank of 1: the numbers have no gaps (create#Project starts them at 1) -->
-                <set field="seqName" value="Project_${rootWorkEffortId}"/>
-                <set field="workEffortId" value="${rootWorkEffortId}-${ec.entity.sequencedIdPrimary(seqName, null, 1)}"/>
-            </if>
+            <if condition="workEffortId"><then>
+                <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkNumbers.js').free(workEffortId)"><return/></if>
+            </then><else-if condition="rootWorkEffortId">
+                <set field="workEffortId" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkNumbers.js').next(rootWorkEffortId)"/>
+            </else-if></if>
             <set field="workEffortId" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js')
                     .create(Object.assign({}, context, {workEffortTypeEnumId:'WetTask'}))?.workEffortId"/>
             <if condition="ec.message.hasError()"><return/></if>
@@ -395,6 +403,8 @@ along with this software (see the LICENSE.md file). If not, see
             (BOSS Commons' quick create, REST), it is checked as create#Task is (WorkAccess.js requireCreate).</description>
         <in-parameters>
             <auto-parameters entity-name="mantle.work.effort.WorkEffort" include="nonpk"/>
+            <parameter name="description" allow-html="any"><description>Markdown, so it may have a &lt;: what shows it escapes or
+                cleans it</description></parameter>
             <parameter name="workEffortName" required="true"/>
             <parameter name="statusId" default-value="WeInPlanning"/>
             <parameter name="resolutionEnumId" default-value="WerUnresolved"/>
@@ -449,7 +459,8 @@ along with this software (see the LICENSE.md file). If not, see
             <auto-parameters entity-name="mantle.work.effort.WorkEffort" include="nonpk"/>
             <!-- text as written, encoded where it is shown -->
             <parameter name="workEffortName" allow-html="any"/>
-            <parameter name="description" allow-html="any"/>
+            <parameter name="description" allow-html="any"><description>Markdown, so it may have a &lt;: what shows it escapes or
+                cleans it</description></parameter>
             <parameter name="milestoneWorkEffortId"/>
             <parameter name="estimatedStartDate" type="Timestamp" format="yyyy-MM-dd"/>
             <parameter name="estimatedCompletionDate" type="Timestamp" format="yyyy-MM-dd"/>
@@ -1027,7 +1038,9 @@ along with this software (see the LICENSE.md file). If not, see
             with WorkEffortDevelopment's In Review and In Testing): a move the flow has not is refused with the framework's
             message. Complete takes the resolution given, else Completed, and the actual completion date; Cancelled the
             resolution given, else Won't Complete; going back to an open status from Complete, Closed or Cancelled clears them.
-            The update#WorkEffort it makes runs the status rules (recurring tasks, the dates). A user (authorization on, not through
+            The update#WorkEffort it makes runs the status rules (recurring tasks, the dates). A work item is not completed while
+            a sub-item or a blocker is open, nor cancelled while a sub-item is, and completing one completes its duplicates
+            (WorkClosing.js). A user (authorization on, not through
             another Mantle service) changes only a task they may update (get#TaskAccess; WorkAccess.js).</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
@@ -1063,6 +1076,8 @@ along with this software (see the LICENSE.md file). If not, see
                 ]]></script>
                 <return/>
             </if>
+            <set field="refusal" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkClosing.js').refusal(workEffortId, statusId)"/>
+            <if condition="refusal"><script>ec.message.addError(refusal)</script><return/></if>
             <script><![CDATA[
                 const fields = {workEffortId: workEffortId, statusId: statusId}
                 const done = ['WeComplete', 'WeClosed', 'WeCancelled']
@@ -1130,10 +1145,6 @@ along with this software (see the LICENSE.md file). If not, see
             if (oldParentWorkEffortId !== parentId) {
                 ec.service.sync().name('update#mantle.work.effort.WorkEffort').parameters({workEffortId: workEffortId, parentWorkEffortId: parentId}).call()
                 if (ec.message.hasError()) return
-                // the field's audit log (update) leaves out a first value: a move from the top level is logged here
-                if (!oldParentWorkEffortId) ec.service.sync().name('create#moqui.entity.EntityAuditLog').parameters({changedEntityName: 'mantle.work.effort.WorkEffort',
-                    changedFieldName: 'parentWorkEffortId', pkPrimaryValue: workEffortId, newValueText: parentId, changedDate: ec.user.nowTimestamp,
-                    changedByUserId: ec.user.userId || null}).disableAuthz().call()
             }
             sequenceNum = ec.service.sync().name('mantle.work.TaskServices.set#TaskRank').parameters({workEffortId: workEffortId,
                 previousSiblingId: previousSiblingId || null}).call()?.sequenceNum ?? null
@@ -1215,6 +1226,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <return error="true" message="${workEffortCategoryId} is not a label"/></if>
             <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="task"/>
             <if condition="task == null"><return error="true" message="Task ${workEffortId} not found"/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkPeriods.js').lockWork(workEffortId)</script>
             <entity-find-one entity-name="mantle.work.effort.WorkEffortCategoryAppl" value-field="appl"/>
             <if condition="appl == null">
                 <service-call name="create#mantle.work.effort.WorkEffortCategoryAppl" in-map="{workEffortId:workEffortId, workEffortCategoryId:workEffortCategoryId}"/></if>
@@ -1231,6 +1243,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="ec.message.hasError()"><return/></if>
             <!-- who may change it (WorkAccess.js: get#TaskAccess by its project's rule; Mantle's own callers pass) -->
             <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireTask(workEffortId)"><return/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkPeriods.js').lockWork(workEffortId)</script>
             <entity-find-one entity-name="mantle.work.effort.WorkEffortCategoryAppl" value-field="appl"/>
             <if condition="appl != null"><entity-delete value-field="appl"/></if>
         </actions>
@@ -1544,6 +1557,55 @@ along with this software (see the LICENSE.md file). If not, see
         ]]></script></actions>
     </service>
 
+    <service verb="get" noun="OwnWorkAccess" authenticate="anonymous-all" allow-remote="false">
+        <description>What the current user may do with work efforts in an app of their own, for code that names one to them
+            (WorkItems.js openable, ownAccess): asked in a scope of the user's own under the first of the work item screens
+            (mantle.record.RecordLinkScreen) they hold, never under the grants of the screen or service that calls.</description>
+        <in-parameters><parameter name="workEffortIds" type="List"/></in-parameters>
+        <out-parameters>
+            <parameter name="staff" type="Boolean"><description>Whether the user is of the organization: not a client contact, and
+                one who holds a work item screen or works for an internal organization</description></parameter>
+            <parameter name="access" type="Map"><description>By id, {visible, canUpdate}; empty for a user who holds no work item
+                screen</description></parameter>
+        </out-parameters>
+        <actions><script>({staff, access} = ec.resource.script('component://mr-mantle/service/mantle/work/WorkItems.js')
+            .askOwnAccess(workEffortIds || []))</script></actions>
+    </service>
+    <service verb="complete" noun="Duplicates" authenticate="anonymous-all" allow-remote="false" transaction="ignore">
+        <description>Completes the open duplicates of a completed work item with its resolution, each in a transaction of its own,
+            and tells the user of each, also of one that stays open and why (WorkClosing.js completeDuplicates). The
+            WorkItemDuplicates rule of Work.eecas.xml has it run as soon as the item's transaction has committed, but for the
+            items of a bulk action or an import, whose duplicates are completed at its end (WorkClosing.js together).</description>
+        <in-parameters>
+            <parameter name="workEffortId" required="true"/>
+            <parameter name="resolutionEnumId"/>
+        </in-parameters>
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkClosing.js')
+            .completeDuplicates(workEffortId, resolutionEnumId)</script></actions>
+    </service>
+    <service verb="notify" noun="WorkItemChanged" authenticate="anonymous-all" allow-remote="false" transaction-timeout="600">
+        <description>Tells of the changes that one save, or each of a bulk action or an import (WorkNotices.js together), made to
+            work items, on the topic WorkItemChanged: an item's followers whose RecordFollower row has changes on, its assignees
+            and its reporter unless they follow it with changes off, and the topic's subscribers to every notice; not who made
+            the change, nor one it assigns (notify#TaskAssigned tells them), nor a client contact. Each gets one notice, with
+            the changes they may see of the item, or with the number of the items and the first of them; one who may not open an
+            item is told nothing of it. A note written with the changes (WorkNotices.js noted) is quoted to those who may read it,
+            and its followers who are told of no change get its own notice (notify#RecordFollowers). The WorkItemChangedNotify rule
+            of WorkEffort.secas.xml has it run once the save is committed. A failed notice is logged.</description>
+        <in-parameters>
+            <parameter name="transactionIds" type="List"><description>The changedInTransactionId of the audit log's
+                rows of each save</description></parameter>
+            <parameter name="fromDate" type="Timestamp"><description>The time of the first of these rows, or one
+                before it: the log is read from it on</description></parameter>
+            <parameter name="notes" type="List"><description>The notes, as WorkNotices.js noted has them</description></parameter>
+            <parameter name="accessScreenLocation"><description>The screens the change was made in, comma separated: a reader who
+                holds none of the apps that open work items (mantle.record.RecordLinkScreen) is asked under them</description></parameter>
+        </in-parameters>
+        <out-parameters><parameter name="notifiedUserIds" type="List"/></out-parameters>
+        <actions><script>notifiedUserIds = ec.resource.script('component://mr-mantle/service/mantle/work/WorkNotices.js')
+            .send({transactionIds: Array.from(transactionIds || []), fromDate, notes: Array.from(notes || []), accessScreenLocation})</script></actions>
+    </service>
+
     <service verb="set" noun="TaskDefaults">
         <description>This service runs by EECA rule before creates and updates to set some defaults.</description>
         <in-parameters><parameter name="entityValue" type="Map"/></in-parameters>
@@ -1559,7 +1621,8 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- A task's comments go by the rule of every record's notes (check#RecordNoteAccess), as its timeline has them -->
     <service verb="add" noun="TaskComment">
-        <description>Adds a comment to a task the user sees (get#RecordLinkInfo).</description>
+        <description>Adds a comment to a task or a project the user sees (WorkAccess.js requireView, get#RecordLinkInfo; Mantle's own
+            callers pass).</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="subject"/>
@@ -1568,6 +1631,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="communicationEventId"><description>The new comment (Chatter shows it at once)</description></parameter></out-parameters>
         <actions>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireView(workEffortId)"><return/></if>
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
             <service-call name="mantle.party.CommunicationServices.get#RecordLinkInfo" out-map="taskInfo"
@@ -1582,44 +1646,36 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="update" noun="TaskComment">
-        <description>Changes the text of a comment on a task, or of a reply to one, by its author only
-            (mantle.party.CommunicationServices.check#RecordNoteAccess, action update). The author stays; editedDate is set,
-            which a timeline shows as edited.</description>
+        <description>Changes a comment of the task, by the rule of every record's notes
+            (mantle.party.CommunicationServices.update#RecordNote): its author changes it, and one that is not on this task is not
+            found. An empty subject stays as it is.</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="communicationEventId" required="true"/>
             <parameter name="subject"/>
-            <parameter name="body"/>
+            <parameter name="body" required="true"/>
             <parameter name="contentType" default-value="text/plain"/>
         </in-parameters>
         <actions>
-            <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
+            <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="{workEffortId:workEffortId}"/>
             <if condition="ec.message.hasError()"><return/></if>
-            <service-call name="mantle.party.CommunicationServices.check#RecordNoteAccess" out-map="commentOut"
-                    in-map="{recordEntityName:'mantle.work.effort.WorkEffort', recordId:workEffortId,
-                        communicationEventId:communicationEventId, action:'update'}"/>
-            <if condition="ec.message.hasError()"><return/></if>
-            <service-call name="update#mantle.party.communication.CommunicationEvent"
-                  in-map="{communicationEventId:communicationEventId, contentType:contentType, subject:subject, body:body,
-                        editedDate:ec.user.nowTimestamp}"/>
+            <service-call name="mantle.party.CommunicationServices.update#RecordNote" in-map="{recordEntityName:'mantle.work.effort.WorkEffort',
+                    recordId:workEffortId, communicationEventId:communicationEventId, contentType:contentType, subject:subject, body:body}"/>
         </actions>
     </service>
     <service verb="delete" noun="TaskComment">
-        <description>Deletes a comment on a task, or a reply to one, that has no replies, by its author or a holder of
-            RECORD_NOTE_ADMIN (mantle.party.CommunicationServices.check#RecordNoteAccess, action delete), with its join, party,
-            purpose and content rows (delete#CommunicationEventRows).</description>
+        <description>Deletes a comment of the task, by the rule of every record's notes
+            (mantle.party.CommunicationServices.delete#RecordNote): its author or a user with RECORD_NOTE_ADMIN deletes one that has
+            no replies, and one that is not on this task is not found.</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="communicationEventId" required="true"/>
         </in-parameters>
         <actions>
-            <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
+            <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="{workEffortId:workEffortId}"/>
             <if condition="ec.message.hasError()"><return/></if>
-            <service-call name="mantle.party.CommunicationServices.check#RecordNoteAccess" out-map="commentOut"
-                    in-map="{recordEntityName:'mantle.work.effort.WorkEffort', recordId:workEffortId,
-                        communicationEventId:communicationEventId, action:'delete'}"/>
-            <if condition="ec.message.hasError()"><return/></if>
-            <service-call name="mantle.party.CommunicationServices.delete#CommunicationEventRows" in-map="{communicationEventId:communicationEventId}"/>
+            <service-call name="mantle.party.CommunicationServices.delete#RecordNote" in-map="{recordEntityName:'mantle.work.effort.WorkEffort',
+                    recordId:workEffortId, communicationEventId:communicationEventId}"/>
         </actions>
     </service>
 
