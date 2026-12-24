@@ -427,7 +427,16 @@ function createQuote(p, kind = "quote") {
     }
     // P12: a template's copy (clone#Order; its parentOrderId names the template), else a new order
     const created = template
-        ? templates().cloneForQuote(template, Object.assign({enteredByPartyId: userScope.partyId}, values))
+        ? templates().cloneForQuote(
+              template,
+              Object.assign(
+                  {
+                      enteredByPartyId: userScope.partyId,
+                      partParties: desk || !userScope.partyId ? null : [{partyId: userScope.partyId, roleTypeId: roles.owner}]
+                  },
+                  values
+              )
+          )
         : call("mantle.order.OrderServices.create#Order", values)
     const assign = (partyId, roleTypeId) => {
         if (partyId && !one(PART_PARTY, {orderId: created.orderId, orderPartSeqId: created.orderPartSeqId, partyId, roleTypeId}))

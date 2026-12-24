@@ -41,6 +41,8 @@ along with this software (see the LICENSE.md file). If not, see
                         in-map="{workEffortId:workEffortId, assetId:assetId, statusId:assetStatusId, fromDate:assetFromDate}"/>
             </iterate>
             <iterate list="shipmentIdList" entry="shipmentId">
+                <entity-find-one entity-name="mantle.shipment.Shipment" value-field="shipment"/>
+                <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentSources.js').requireOutgoingShipment(shipment)</script>
                 <service-call name="update#mantle.shipment.Shipment" in-map="{shipmentId:shipmentId, shipWorkEffortId:workEffortId}"/>
             </iterate>
         </actions>
@@ -63,6 +65,7 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.shipment.Shipment" value-field="shipment"/>
             <if condition="['ShipShipped', 'ShipDelivered', 'ShipRejected','ShipCancelled'].includes(shipment.statusId)">
                 <return type="danger" message="Cannot add Shipment ${shipmentId} in status ${shipment.status?.description || shipment.statusId}"/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentSources.js').requireOutgoingShipment(shipment)</script>
 
             <!-- TODO if !allowBulkLocations return with warning if any inventory reserved against bulk location -->
 
@@ -114,6 +117,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <entity-find-one entity-name="mantle.order.OrderPart" value-field="orderPart"/>
             <if condition="orderPart == null"><return error="true" message="Order ${orderId} part ${orderPartSeqId} not found"/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentSources.js').requireOutgoing(orderPart)</script>
             <if condition="orderPart.statusId != 'OrderApproved'">
                 <return type="danger" message="Order ${orderId} part ${orderPartSeqId} is not in Approved status, not shipping"/></if>
 

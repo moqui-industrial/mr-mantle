@@ -1499,7 +1499,8 @@ General Order Placement and eCommerce Usage
             an approved purchase order back to Placed, whose approvers are then asked again, but no sales order: approved or sent,
             on hold too, or in processing where its seller's approval setting is on, that changes by a proposed change
             (ORDER_APPROVED, PART_NOT_EDITABLE, ORDER_NOT_EDITABLE). An order with an open hold is released instead
-            (ORDER_HOLD_OPEN).</description>
+            (ORDER_HOLD_OPEN). A person's sales order with a product that is not sold now is refused as a new line of it is
+            (PRODUCT_NOT_USABLE).</description>
         <!-- this used to use transaction="cache" but with record locks (for asset reservation) it is unreliable, gets old data from the TX cache -->
         <implements service="mantle.order.OrderServices.change#OrderStatusInterface"/>
         <in-parameters>
@@ -1515,6 +1516,7 @@ General Order Placement and eCommerce Usage
                 ec.resource.script('component://mr-mantle/service/mantle/order/Awards.js').requirePlaceable(orderId)
                 ec.resource.script('component://mr-mantle/service/mantle/order/ApprovedOrders.js').requireStatus(orderId, orderPartSeqId, 'OrderPlaced')
                 ec.resource.script('component://mr-mantle/service/mantle/order/OrderBatch.js').requireNoHold(orderId, orderPartSeqId)
+                ec.resource.script('component://mr-mantle/service/mantle/order/SalesOrders.js').requirePersonSellable(orderId, orderPartSeqId)
             </script></if>
             <!-- a sales quote is placed only by its acceptance (respond#Quote; SalesQuoteGuard.js, MR Upgrade round 2) -->
             <entity-find-one entity-name="mantle.order.OrderHeader" value-field="placingHeader" disable-authz="true"/>
@@ -3174,7 +3176,8 @@ General Order Placement and eCommerce Usage
     <service verb="clone" noun="Order">
         <description>Clone an order. Always copies the OrderHeader, OrderPart, and OrderItem records, but for what is cancelled whole:
             such lines, the lines under them and a part left without lines. An order cancelled or rejected as a whole is copied with
-            the quantities it was ordered with (OrderCopy.js).</description>
+            the quantities it was ordered with (OrderCopy.js). What tells of the base order alone is left out: its ids elsewhere,
+            its terminal, tracking number and acknowledgement (OrderCopy.js ownFields). The copy is entered now, by the user.</description>
         <in-parameters>
             <parameter name="baseOrderId" required="true" default="orderId"/>
             <parameter name="orderId"/>
@@ -3193,6 +3196,8 @@ General Order Placement and eCommerce Usage
             <parameter name="copyContent" type="Boolean" default="true"/>
             <parameter name="copyNote" type="Boolean" default="true"/>
             <parameter name="copyPartParty" type="Boolean" default="true"/>
+            <parameter name="partParties" type="List"><description>Parties each part of the copy gets, {partyId, roleTypeId}, from a
+                service that calls this one (a person's call does not take them)</description></parameter>
             <parameter name="copyTerm" type="Boolean" default="true"/>
             <parameter name="copyItemWorkEffort" type="Boolean" default="true"/>
             <parameter name="copyPayment" type="Boolean" default="true"/>
@@ -3204,7 +3209,7 @@ General Order Placement and eCommerce Usage
                 (OrderNotes.js); the copy starts open, its payments promised -->
             <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
                 <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonCopy(baseOrderId, context)</script>
-                <set field="statusId" value="OrderOpen"/><set field="partTotal" from="null"/>
+                <set field="statusId" value="OrderOpen"/><set field="partTotal" from="null"/><set field="partParties" from="null"/>
                 <set field="paymentStatusId" value="PmntPromised"/></if>
             <entity-find-one entity-name="mantle.order.OrderHeader" value-field="orderHeader">
                 <field-map field-name="orderId" from="baseOrderId"/></entity-find-one>
@@ -3215,7 +3220,8 @@ General Order Placement and eCommerce Usage
             <set field="orderHeader.orderId" from="null"/>
             <entity-sequenced-id-primary value-field="orderHeader"/>
 
-            <!-- set nonpk fields from context, if passed -->
+            <!-- what is the base order's own is left out, then the nonpk fields passed are set from context -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderCopy.js').leaveOut('header', orderHeader)</script>
             <entity-set value-field="orderHeader" include="nonpk"/>
 
             <!-- set or clear fields related to order cloning and recurrence -->
@@ -3248,6 +3254,7 @@ General Order Placement and eCommerce Usage
             <iterate list="valueList" entry="value">
                 <if condition="leftOutParts.includes(value.orderPartSeqId)"><continue/></if>
                 <set field="value.orderId" from="orderId"/>
+                <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderCopy.js').leaveOut('part', value)</script>
                 <entity-set value-field="value" include="nonpk"/>
                 <set field="value.holdReturnStatusId" from="null"/>
                 <if condition="leftOutParts.includes(value.parentPartSeqId)"><set field="value.parentPartSeqId" from="null"/></if>
@@ -3272,6 +3279,17 @@ General Order Placement and eCommerce Usage
                     <econdition field-name="orderPartSeqId" operator="not-in" from="leftOutParts" ignore-if-empty="true"/></entity-find>
                 <iterate list="valueList" entry="value"><set field="value.orderId" from="orderId"/><entity-create value-field="value"/></iterate>
             </if>
+            <!-- a representative given reads the copy's parts once they are assigned to them, not before -->
+            <if condition="partParties">
+                <entity-find entity-name="mantle.order.OrderPart" list="valueList" disable-authz="true">
+                    <econdition field-name="orderId"/><select-field field-name="orderPartSeqId"/></entity-find>
+                <iterate list="valueList" entry="value">
+                    <iterate list="partParties" entry="partParty">
+                        <service-call name="store#mantle.order.OrderPartParty" in-map="{orderId, orderPartSeqId:value.orderPartSeqId,
+                                partyId:partParty.partyId, roleTypeId:partParty.roleTypeId}"/>
+                    </iterate>
+                </iterate>
+            </if>
 
             <entity-find entity-name="moqui.basic.EnumGroupMember" list="productItemTypeEgms" cache="true">
                 <econdition field-name="enumGroupEnumId" value="EngItemsProduct"/></entity-find>
@@ -3287,6 +3305,7 @@ General Order Placement and eCommerce Usage
                 <set field="value.orderItemSeqId" from="null"/>
                 <!-- nothing of the new order is cancelled: its quantity is what the source still orders -->
                 <set field="value.quantityCancelled" from="null"/>
+                <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderCopy.js').leaveOut('line', value)</script>
                 <if condition="!productItemsOnly &amp;&amp; value.parentItemSeqId &amp;&amp; copiedSeqIds[value.parentItemSeqId]">
                     <set field="value.parentItemSeqId" from="copiedSeqIds[value.parentItemSeqId]"/></if>
                 <entity-sequenced-id-secondary value-field="value"/>
@@ -3361,7 +3380,9 @@ General Order Placement and eCommerce Usage
                 </if>
             </if>
 
-            <message type="success">Created Order ${orderId} as a clone of Order ${baseOrderId}</message>
+            <!-- a service that copies an order says so itself -->
+            <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
+                <message type="success">Created Order ${orderId} as a clone of Order ${baseOrderId}</message></if>
         </actions>
     </service>
 

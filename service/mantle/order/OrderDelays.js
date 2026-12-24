@@ -13,9 +13,12 @@ const L = value => ec.l10n.localize(value)
 
 const shippingTypes = ["PtAsset", "PtDigitalAsset", "PtAssetUse", "PtPickAssembly"]
 // Whether a line is one that ships, as create#OrderPartShipment takes it: a product's line, of a product of these types
+const goodsItemTypes = () =>
+    Array.from(find("moqui.basic.EnumGroupMember", {enumGroupEnumId: "EngItemsProduct"}).useCache(true).list()).map(
+        row => row.enumId
+    )
 const shipsLine = (item, product) =>
-    shippingTypes.includes(product?.productTypeEnumId) &&
-    !!find("moqui.basic.EnumGroupMember", {enumGroupEnumId: "EngItemsProduct", enumId: item.itemTypeEnumId}).useCache(true).one()
+    shippingTypes.includes(product?.productTypeEnumId) && goodsItemTypes().includes(item.itemTypeEnumId)
 const finishedStatuses = ["OrderCompleted", "OrderCancelled", "OrderRejected"]
 const sentStatuses = ["ShipShipped", "ShipDelivered"]
 // the alerts of a payment that keeps an order from being paid or authorized (OrderRecords.js alertsOf)
@@ -128,4 +131,4 @@ function alertsOf(facts, record, products) {
     })
 }
 
-;({alertsOf, partsSaid, shipsLine})
+;({alertsOf, lateOf, partsSaid, shipsLine, shippingTypes, goodsItemTypes, finishedStatuses})

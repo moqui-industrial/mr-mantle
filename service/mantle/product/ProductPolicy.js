@@ -53,7 +53,9 @@ function usable(p) {
         return {usable: false, reason: "Unsupported product status", statusId}
     return {usable: true, reason: null, statusId}
 }
-function orderUsable(p) {
+// Whether a product may be on an order: sold by its part's seller, or bought where the seller is not one of the own organizations
+// and the customer is.
+function usableOnOrder(p) {
     const part =
         p.orderId && p.orderPartSeqId
             ? one("mantle.order.OrderPart", {orderId: p.orderId, orderPartSeqId: p.orderPartSeqId})
@@ -62,7 +64,7 @@ function orderUsable(p) {
     const buyer = part?.customerPartyId || p.customerPartyId
     const internal = id => !!id && !!one("mantle.party.PartyRole", {partyId: id, roleTypeId: "OrgInternal"})
     const header = p.orderId ? one("mantle.order.OrderHeader", {orderId: p.orderId}) : null
-    const result = usable(
+    return usable(
         Object.assign({}, p, {
             productStoreId: header?.productStoreId,
             vendorPartyId: vendor,
@@ -71,8 +73,25 @@ function orderUsable(p) {
             facilityId: part?.facilityId
         })
     )
+}
+function orderUsable(p) {
+    const result = usableOnOrder(p)
     if (!result.usable) ec.message.addError(`Product ${p.productId} (${result.statusId || "unknown"}): ${result.reason}`)
     return result
+}
+// The product lines of an order, or of one of its parts, whose product could not be put on it now, such as one whose sales have
+// ended since: {lines: [{orderItemSeqId, productId, reason}]}. A cancelled line asks nothing.
+function unusableLines(p) {
+    const {orderId} = p
+    const types = rows("moqui.basic.EnumGroupMember", {enumGroupEnumId: "EngItemsProduct"}).map(row => row.enumId)
+    const part = p.orderPartSeqId ? {orderPartSeqId: p.orderPartSeqId} : {}
+    const lines = rows("mantle.order.OrderItem", {orderId, ...part})
+        .filter(item => item.productId && types.includes(item.itemTypeEnumId) && toDecimal(item.quantity ?? 0).compare(0) > 0)
+        .map(({orderPartSeqId, orderItemSeqId, productId, quantity, quantityUomId}) => {
+            const {reason} = usableOnOrder({orderId, orderPartSeqId, productId, quantity, quantityUomId})
+            return {orderItemSeqId, productId, reason}
+        })
+    return {lines: lines.filter(line => line.reason)}
 }
 function kit(p) {
     find("moqui.basic.EnumerationType", {enumTypeId: "ProductAssocType"}).forUpdate(true).one()
@@ -108,7 +127,7 @@ function kit(p) {
 function execute(op, p) {
     const disabled = ec.artifactExecution.disableAuthz()
     try {
-        return {usable, orderUsable, kit}[op](p || {})
+        return {usable, orderUsable, unusableLines, kit}[op](p || {})
     } finally {
         if (!disabled) ec.artifactExecution.enableAuthz()
     }
