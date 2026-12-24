@@ -2986,8 +2986,9 @@ along with this software (see the LICENSE.md file). If not, see
             What moved in a project the user sees, newest first (ProjectActivity.js): the changes of the project and its items
             from the audit log, one entry for each item a save changed (WorkHistory.js); the comments, messages and status
             updates on them; the commits linked to them; and the time on them that the user may see (find#TimeEntries). What is on
-            an item the user may not see is left out, and so are the project's own hours, the sums of its items'; a client contact has the status changes of what is shared with it and the updates
-            posted for it. Each source stands alone: one that fails is logged, named in failedSources and left out.
+            an item the user may not see is left out, and so are a message that is also filed on a People case or a support case and
+            that the user does not read there (PeopleCases.js, CaseNotes.js hiddenEventIds), and the project's own hours, the sums of
+            its items'; a client contact has the status changes of what is shared with it and the updates posted for it. Each source stands alone: one that fails is logged, named in failedSources and left out.
 
             A page is pageSize entries and the others of its last one's time; nextBefore, given as before, has the page after it.
         </description>

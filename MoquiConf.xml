@@ -103,6 +103,8 @@
         <!-- a new password may not contain the name of an internal organization -->
         <password refuse-words-service="mantle.party.PartyServices.find#PasswordRefuseWords"/>
         <login sso-linked-service="mantle.smithy.SmithyImportServices.handle#SsoLinked"/>
+        <!-- who could approve the recovery of a lost second factor: administrators are limited to organizations here -->
+        <factor-recovery approver-scope-service="mantle.party.IdentityServices.filter#AdministratorsInReach"/>
         <!-- Organization scope follows protected root grants. A queued service restores the
              submitting user's selected organization after checking its current authority. -->
         <authz queued-context-service="mantle.party.PartyServices.setup#QueuedContext">

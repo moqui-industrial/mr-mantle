@@ -162,6 +162,16 @@ function changes({projectId, items, end, take, client, userIds, withTime}, names
         }))
     return {entries, horizon}
 }
+// Those of the messages that are also filed on a People case or a support case where the user does not read them.
+function hiddenOf(ids) {
+    const rules = ["PeopleCases", "CaseNotes"].map(name =>
+        ec.resource.script(`component://mr-mantle/service/mantle/request/${name}.js`)
+    )
+    const hidden = new Set()
+    for (let at = 0; at < ids.length; at += 1000)
+        for (const {hiddenEventIds} of rules) for (const id of hiddenEventIds(ids.slice(at, at + 1000))) hidden.add(id)
+    return hidden
+}
 /* The comments and messages, or the status updates; of an event that is on several of the items one entry. */
 function events({projectId, items, end, take, client, partyId}, names, isUpdate) {
     const select = ec.entity
@@ -179,9 +189,12 @@ function events({projectId, items, end, take, client, partyId}, names, isUpdate)
         ec.resource
             .script("component://mr-mantle/service/mantle/request/CaseAudience.js")
             .allows(row, ec.user.userAccount?.partyId)
+    const hidden = hiddenOf(rows.map(row => row.communicationEventId))
     const told = new Map()
-    for (const row of rows)
-        if (!told.has(row.communicationEventId) && (!client || forClient(row))) told.set(row.communicationEventId, row)
+    for (const row of rows) {
+        const {communicationEventId: id} = row
+        if (!told.has(id) && !hidden.has(id) && (!client || forClient(row))) told.set(id, row)
+    }
     const entries = Array.from(told.values(), row => ({
         kind: isUpdate ? "update" : "comment",
         date: toMillis(row.entryDate),

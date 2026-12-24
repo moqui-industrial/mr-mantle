@@ -352,7 +352,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- A send recipient's personalized link token (design §8: opaque, server lookup, expiring): made at each attempt of the
         delivery of a recipient who allows tracking (PcpTracking) under a sending profile that tracks them, for that message's tracking
         links and pixel; only the digest is kept. The token rides in a link's token query parameter, which the request log redacts. -->
-    <entity entity-name="MarketingTrackingToken" package="mantle.marketing.tracking" cache="never">
+    <entity entity-name="MarketingTrackingToken" package="mantle.marketing.tracking" cache="never" generic-access="read">
         <field name="marketingTrackingTokenId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.marketing.tracking.MarketingTrackingToken')"/>
         <field name="tokenHash" type="text-medium" not-null="true"/>
         <field name="campaignRecipientId" type="id"/>

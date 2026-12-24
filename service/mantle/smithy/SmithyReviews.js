@@ -1103,6 +1103,9 @@ kit => {
         // a viewer's review is a comment; a decision is a Developer's, and nobody approves their own (§5.3)
         if (p.decision !== "comment") core.requireRole(r, "SmrDeveloper")
         if (p.decision === "approve" && held.access.author) denied("You do not approve your own merge request")
+        // an approval is of the commit its reviewer read, never of one pushed since
+        if (p.decision === "approve" && !text(p.expectedHeadCommitId))
+            invalid("An approval names the commit you read: give the merge request's headCommitId as expectedHeadCommitId")
         if (!OPEN.includes(mr.statusId)) fail("Conflict", "A merged or closed merge request takes no review")
         const comments = given(p.commentList) ? p.commentList : []
         if (!Array.isArray(comments) || comments.length > 50) invalid("commentList is a list of at most 50 line comments")
@@ -1111,9 +1114,8 @@ kit => {
             invalid("A review that only comments needs some text")
         if (text(p.operationId).length > 56) invalid("operationId is at most 56 characters here")
         return receipt(p, "submitReview", () => {
-            // an approval is of the commit its reviewer read, never of one pushed since
             const moved = () => fail("Conflict", "The source has new commits since you read it; reload and look at them")
-            if (p.decision === "approve" && p.expectedHeadCommitId && p.expectedHeadCommitId !== mr.headCommitId) moved()
+            if (p.decision === "approve" && p.expectedHeadCommitId !== mr.headCommitId) moved()
             comments.forEach((comment, index) => lineComment(p.siteId, held, comment || {}, p.operationId + "-" + index))
             const made = summary.trim() ? post(p.siteId, row, summary, p.sourceFormat, p.operationId, null) : null
             const {out, problem} = hosted(REVIEW + "submit#MergeRequestReview", {
