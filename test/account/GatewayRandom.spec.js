@@ -48,6 +48,8 @@ function recorded(paymentId, mistakes) {
     const doneStates = {PgoAuthorize: "authorized", PgoCapture: "captured", PgoRelease: "voided", PgoRefund: "refunded"}
     const others = last ? paymentsWith(last).filter(row => row.paymentId !== paymentId) : []
     const own = ["PgoCapture", "PgoRelease"].includes(operation) || !others.length
+    // one the gateway still holds for review is waited for
+    if (paymentGatewayConfigId === fx.BARE && last?.state === "review") return "waits"
     let done = last?.state === doneStates[operation] && own
     if (mistaken) done = operation === "PgoRelease"
     // an approval nothing can be done with here is released at the gateway first
@@ -110,9 +112,10 @@ const steps = {
     byHand: story => recorded(asked(story), true),
     // the gateway decides what it holds for review, or ends an approval
     gateway: story => decided(story, {review: pick(["authorized", "authorized", "declined"]), authorized: "expired"}),
-    // held, recorded as not done a day later, then approved or taken there, and looked up
+    // held, recorded as not done a day later, then approved or taken there, and looked up: a mistake only a look up finds
     heldAfterAll(story) {
         const paymentId = current(story)
+        if (paymentOf(paymentId).paymentGatewayConfigId === fx.BARE) return "cannot be asked"
         answering({authorize: pick(["held", "lostHeld"]), details: "nothing"})
         const sent = lib.authorize(paymentId)
         aDayLater(paymentId)

@@ -188,7 +188,8 @@ records by hand what the gateway did, at a gateway with no lookup or once a look
 could not tell; it needs the gateway's own reference of an authorization or a refund, one no other payment has there. A wrong
 record of done is not asked about: the payment shows what no one took, or the refund no one made, until a person corrects it. Of a
 capture recorded as not done the gateway tells that it took money, not how much: one sent for a part counts as that part, also
-when all of it was taken there.
+when all of it was taken there. At a gateway with no lookup a wrong record of not done is not found either: an operation it
+still holds is waited for, and an approval that is given up is released there first.
 
 **Found late.** An authorization or a refund recorded as not done, and an approval recorded as released, is still asked
 about for `mantle@payment-not-done-days` (30), each by itself (`ask#PaymentNotDone`), and a notice of Authorize.Net
