@@ -2381,6 +2381,7 @@ General Order Placement and eCommerce Usage
             <if condition="orderHeader.statusId != 'OrderCompleted'"><return/></if>
 
             <set field="statusChanged" from="false"/>
+            <set field="changeReason" from="ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js').reason()"/>
             <set field="allPartsComplete" from="true"/>
             <entity-find entity-name="mantle.order.OrderPart" list="orderPartList"><econdition field-name="orderId"/></entity-find>
             <iterate list="orderPartList" entry="orderPart">
@@ -2394,13 +2395,14 @@ General Order Placement and eCommerce Usage
                         in-map="{orderId:orderId, orderPartSeqId:orderPart.orderPartSeqId}"/>
                 <if condition="!isFulfilledOut.isFulfilled">
                     <service-call name="update#mantle.order.OrderPart"
-                            in-map="{orderId:orderId, orderPartSeqId:orderPart.orderPartSeqId, statusId:'OrderApproved'}"/>
+                            in-map="{orderId:orderId, orderPartSeqId:orderPart.orderPartSeqId, statusId:'OrderApproved',
+                                statusId_changeReason:changeReason}"/>
                     <set field="allPartsComplete" from="false"/>
                 </if>
             </iterate>
             <if condition="!allPartsComplete">
                 <service-call name="update#mantle.order.OrderHeader" out-map="context"
-                        in-map="{orderId:orderId, statusId:'OrderApproved'}"/>
+                        in-map="{orderId:orderId, statusId:'OrderApproved', statusId_changeReason:changeReason}"/>
             </if>
         </actions>
     </service>
@@ -2474,8 +2476,9 @@ General Order Placement and eCommerce Usage
         <actions>
             <!-- a person's call: the order's organization and the edit permission of its direction (OrderNotes.js) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonEdit(orderId, orderPartSeqId)</script>
+            <set field="changeReason" from="ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js').reason()"/>
             <service-call name="update#mantle.order.OrderPart" out-map="context"
-                    in-map="{orderId:orderId, orderPartSeqId:orderPartSeqId, statusId:'OrderCompleted'}"/>
+                    in-map="{orderId:orderId, orderPartSeqId:orderPartSeqId, statusId:'OrderCompleted', statusId_changeReason:changeReason}"/>
             <set field="allComplete" from="true"/>
             <entity-find entity-name="mantle.order.OrderPart" list="orderPartList"><econdition field-name="orderId"/></entity-find>
             <iterate list="orderPartList" entry="orderPart">
@@ -2483,7 +2486,7 @@ General Order Placement and eCommerce Usage
             </iterate>
             <if condition="allComplete">
                 <service-call name="update#mantle.order.OrderHeader" out-map="context"
-                        in-map="{orderId:orderId, statusId:'OrderCompleted', completedDate:completedDate}"/>
+                        in-map="{orderId:orderId, statusId:'OrderCompleted', completedDate:completedDate, statusId_changeReason:changeReason}"/>
             </if>
         </actions>
     </service>

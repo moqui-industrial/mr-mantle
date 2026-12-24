@@ -63,7 +63,9 @@ locations of a facility, the serial numbers and maintenance of an asset, and the
 - `Shipment`: one sent to or from a facility of the user's organizations is found too, so a warehouse receives and ships for
   another organization, with its items and packages. The orders, returns and invoices behind it stay their organization's: the
   shipment's services read them for the work (the stock received is its buyer's, at the order's cost; the order is completed and
-  billed) and show no amounts.
+  billed) and show no amounts. Who packed or received is the drafter of the invoices this makes, so an organization that does
+  not allow self-approval asks another approver, and is named in the change reason of the order's, the invoice's and the
+  shipment's status.
 - `MANTLE_ACTIVE_ORG_F`, `_AST` and `_CNTR`: with an organization chosen, an administrator finds that organization's facilities,
   stock and containers, and third parties' facilities. With none chosen they find every organization's, as before.
 
