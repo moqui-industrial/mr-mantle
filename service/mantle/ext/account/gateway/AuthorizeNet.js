@@ -575,7 +575,9 @@ function resolve(gw, payment, p) {
         return {}
     }
     const lost = G.lostResponse(p.idempotencyKey)
-    const found = findByReference(gw, reference(p.idempotencyKey), lost?.transactionDate)
+    const found = p.referenceNum
+        ? transactionDetails(gw, {transId: p.referenceNum})
+        : findByReference(gw, reference(p.idempotencyKey), lost?.transactionDate)
     if (found.transaction) {
         const tx = found.transaction
         return detailsOut(gw, payment, tx, statusFor(payment, tx), {operationFound: true})
@@ -857,6 +859,14 @@ function consumeWebhook(p) {
         )
         for (const response of lost) paymentIds.add(response.refundPaymentId || response.paymentId)
     }
+    // a transaction a response keeps and its payment does not: one recorded as not done by hand, or sent again since
+    if (!paymentIds.size)
+        for (const response of Array.from(
+            find(R, {referenceNum: String(payload.id)})
+                .condition("paymentGatewayConfigId", "in", gatewayIds)
+                .list()
+        ))
+            paymentIds.add(response.refundPaymentId || response.paymentId)
     // Accept Hosted (F39): a payment still waiting at its hosted page has no transaction id yet; it is matched by its
     // reference, the payload's merchantReferenceId or else the transaction's invoice number (getTransactionDetails)
     if (!paymentIds.size) {

@@ -647,9 +647,44 @@ feature("a webhook is kept once per notification, and consuming it reconciles th
             .find("moqui.service.message.SystemMessage")
             .condition("systemMessageId", other.systemMessageIdList[0])
             .one()
-        return {first, again, message, after: payment(paymentId), otherMessage, lookups: sent().length}
+        const lookups = sent().length
+        // held, recorded as not done by hand and sent again: a notice of the first finds it by its answer's reference
+        const RESPONSE = "mantle.account.method.PaymentGatewayResponse"
+        const twiceId = cardPayment(28)
+        const responses = () =>
+            Array.from(
+                ec.entity
+                    .find(RESPONSE)
+                    .condition({paymentId: twiceId, paymentOperationEnumId: "PgoAuthorize"})
+                    .orderBy("transactionDate")
+                    .list()
+            )
+        answer("authOnlyTransaction", transaction("4", "60071", "252"))
+        call(P + "authorize#SinglePayment", {paymentId: twiceId, paymentToken: token()})
+        call("update#" + RESPONSE, {
+            paymentGatewayResponseId: responses()[0].paymentGatewayResponseId,
+            outcomeResolvedDate: ec.user.nowTimestamp,
+            outcomeFound: "N",
+            outcomeByHand: "Y"
+        })
+        answer("authOnlyTransaction", transaction("1", "60072"))
+        call(P + "authorize#SinglePayment", {paymentId: twiceId, paymentToken: token()})
+        const late = call(A + "receive#Webhook", {
+            systemMessageTypeId: "AuthorizeNetWebhook",
+            systemMessageRemoteId: "ANET_SPEC",
+            messageText: JSON.stringify({
+                notificationId: "spec-notification-3",
+                eventType: "net.authorize.payment.fraud.approved",
+                payload: {entityName: "transaction", id: "60071"}
+            })
+        })
+        answer('"transId":"60071"', details("60071", "authorizedPendingCapture", {authAmount: 28}))
+        answer('"transId":"60072"', details("60072", "authorizedPendingCapture", {authAmount: 28}))
+        call("org.moqui.impl.SystemMessageServices.consume#ReceivedSystemMessage", {systemMessageId: late.systemMessageIdList[0]})
+        const twice = [payment(twiceId).statusId, payment(twiceId).paymentRefNum, responses().map(row => !!row.approvedLaterDate)]
+        return {first, again, message, after: payment(paymentId), otherMessage, lookups, twice}
     },
-    then({first, again, message, after, otherMessage, lookups}) {
+    then({first, again, message, after, otherMessage, lookups, twice}) {
         first.systemMessageIdList.length == 1
         again.systemMessageIdList.length == 0
         again.duplicateOfId == first.systemMessageIdList[0]
@@ -659,6 +694,7 @@ feature("a webhook is kept once per notification, and consuming it reconciles th
         after.paymentAuthCode == "SPC123"
         otherMessage.statusId == "SmsgConsumed"
         lookups == 2
+        twice == ["PmntAuthorized", "60072", [true, false]]
     }
 })
 

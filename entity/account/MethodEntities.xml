@@ -536,6 +536,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="sentDate" type="date-time"/>
         <field name="answeredDate" type="date-time"><description>When the gateway answered; the fields after it are the answer's,
             as on PaymentGatewayResponse, stored in a transaction of their own. Empty: the answer is not known.</description></field>
+        <field name="lookupDate" type="date-time"><description>For one whose payment was never saved, when that was last
+            logged.</description></field>
         <field name="referenceNum" type="text-short"/>
         <field name="altReference" type="text-short"/>
         <field name="approvalCode" type="text-short"/>

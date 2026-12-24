@@ -321,10 +321,12 @@ feature("a gateway refund whose change was rolled back: pressed again, the 6 it 
         const asked = received("ACCT_RFD_ASK")
         undone(() => refund(asked))
         const {openOperation, actionList} = call(SVC + "get#PaymentGatewayActions", {organizationPartyId: f.org, paymentId: asked})
-        call(SVC + "record#PaymentGatewayOutcome", {organizationPartyId: f.org, paymentId: asked, sentDate: openOperation.sentDate,
-            outcome: "done", referenceNum: "SEEN-1", reason: "Seen at the gateway"})
+        const outcome = {organizationPartyId: f.org, paymentId: asked, sentDate: openOperation.sentDate, outcome: "done",
+            reason: "Seen at the gateway"}
+        const nameless = h.rejected(SVC + "record#PaymentGatewayOutcome", outcome)
+        call(SVC + "record#PaymentGatewayOutcome", {...outcome, referenceNum: "SEEN-1"})
         return {kept, again: !!again.refundPaymentId, taken, second, orderAgain: [orderAgain.resultCode, now(ordered)], lostNow, refused, blocked,
-            unknown, found, own: [Array.from(ownActions), now(own)], actionList: Array.from(actionList), asked: now(asked)}
+            nameless, unknown, found, own: [Array.from(ownActions), now(own)], actionList: Array.from(actionList), asked: now(asked)}
     },
     then(r) {
         const done = reason => ["6 0 54", ["PmntDelivered"], [reason + " true"]]
@@ -333,6 +335,7 @@ feature("a gateway refund whose change was rolled back: pressed again, the 6 it 
         r.taken == done("ANSWER_KEPT")
         r.second == "12 0 48"
         r.orderAgain == ["REFUNDED", done("ANSWER_KEPT")]
+        r.nameless.includes("GATEWAY_REFERENCE_REQUIRED")
         r.lostNow == ["0 6 54", [], []]
         r.refused.includes("GATEWAY_OUTCOME_UNKNOWN")
         r.blocked == "GATEWAY_OUTCOME_UNKNOWN"

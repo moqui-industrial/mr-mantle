@@ -547,7 +547,8 @@ function paymentRows(facts, audience, editor) {
         const operation = audience.finance || editor ? gatewaySends().openOperation(payment) : null
         // an authorized payment its gateway no longer captures is settled in Accounting; nothing of it waits for an answer
         const open = operation?.authorized ? null : operation
-        const actions = outcomeActions(payment.paymentId, open)
+        const late = audience.finance || editor ? gatewaySends().approvedLater(payment) : null
+        const actions = outcomeActions(payment.paymentId, open || late)
         const shown = editor && payment.isGroupPayment !== "Y"
         // promised again after its authorization expired or was released, refused without a decline, or changed since it was sent
         const waits = payment.statusId === "PmntPromised" && (audience.finance || editor)
@@ -568,6 +569,9 @@ function paymentRows(facts, audience, editor) {
             lastUpdated: payment.lastUpdatedStamp == null ? null : ms(payment.lastUpdatedStamp),
             outcomeUnknown: !!open && !open.held,
             gatewayHeld: !!open?.held && gatewaySends().held(payment),
+            approvedLaterText: late
+                ? [amount(late.amount, late.amountUomId), audience.finance ? late.referenceNum : ""].filter(Boolean).join(" · ")
+                : "",
             gatewayText: open
                 ? L("No answer yet") + ": " + enumText(open.paymentOperationEnumId) + " · " + dateText(open.sentDate)
                 : gatewayHistory.length
@@ -666,6 +670,15 @@ function alertsOf(facts, record, audience) {
                 action: ["lookup", "recordOutcome"].find(name => payment.can[name].allowed) || null,
                 paymentId: payment.paymentId
             }
+        )
+    for (const payment of record.payments.filter(row => row.approvedLaterText))
+        add(
+            "paymentApprovedLater",
+            "warning",
+            L("A gateway approved a payment that was recorded as not done, after it was sent again or ended; release it at the gateway") +
+                ": " +
+                payment.approvedLaterText,
+            {action: payment.can.lookup.allowed ? "lookup" : null, paymentId: payment.paymentId}
         )
     if (ended) {
         if (secured.compare(0) > 0)

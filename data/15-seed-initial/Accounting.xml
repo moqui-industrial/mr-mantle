@@ -49,6 +49,13 @@
             serviceName="mantle.account.PortalServices.resolve#PortalPayments" cronExpression="0 0/10 * * * ?"
             paused="N" errorHistoryOnly="Y" transactionTimeout="1800"/>
 
+    <!-- Payments whose gateway owes an answer: lost, held for the gateway's review, or recorded as not done by hand lately. Each is
+        asked of its gateway, later each time, so an approval or a refusal is known here without anyone looking
+        (mantle.account.PaymentServices.run#PaymentGatewayLookups). Nothing is asked while there are none. -->
+    <moqui.service.job.ServiceJob jobName="run_PaymentGatewayLookups" description="Ask gateways for the answers they owe"
+            serviceName="mantle.account.PaymentServices.run#PaymentGatewayLookups" cronExpression="0 5/10 * * * ?"
+            paused="N" errorHistoryOnly="Y" transactionTimeout="1800"/>
+
     <!-- Sent to the organization's users holding BUDGET_OVERRIDE when a budget control Stop refuses spending
         (mantle.other.BudgetServices; the blocked BudgetCommitment is its record). The override is given on the source
         document, with a reason, never from the notification. -->

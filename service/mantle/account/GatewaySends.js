@@ -24,6 +24,8 @@
 //   (mantle@payment-approval-days): its outcome is unknown, and the gateway is asked.
 // - An authorization the gateway has not decided (held for its review, or its payer at a hosted page) is a response with no result
 //   until a lookup or a person tells its outcome (outcomeResolvedDate).
+// - A person may record what the gateway did (recordOutcome). One recorded as not done may still be approved there, so it is asked
+//   about for some time after (notDone).
 // - unanswered is the check of everything that changes a payment's amount or method, cancels it or sends it again: the answer
 //   is for the payment as it was sent.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
@@ -35,6 +37,7 @@ const P = "mantle.account.payment.Payment"
 const SVC = "mantle.account.PaymentServices."
 const SENDING = "mantle.gatewaySend"
 const authorizations = ["PgoAuthorize", "PgoAuthAndCapture"]
+const approvedStatuses = ["PmntAuthorized", "PmntDelivered", "PmntConfirmed"]
 const takesAtOnce = config => String(config.authorizeServiceName).includes("authorizeAndCapture#")
 // The operations: the gateway's service, what each is recorded as, and what a gateway without the service does not do.
 const operations = {
@@ -193,6 +196,7 @@ function takeAuthorization({paymentId, paymentGatewayConfigId, answer, organizat
             approvalCode,
             referenceNum,
             captured,
+            effectiveDate: answer.transactionDate,
             organizationPartyId,
             direction
         })
@@ -465,7 +469,7 @@ function asSent(payment, sent) {
 function approve(payment, unknownAnswer, {operationFound, gatewayStatusId}) {
     const sent = unknownAnswer || undecided(payment)
     if (!sent || !authorizations.includes(sent.paymentOperationEnumId) || operationFound === false) return true
-    if (!["PmntAuthorized", "PmntDelivered", "PmntConfirmed"].includes(gatewayStatusId)) return true
+    if (!approvedStatuses.includes(gatewayStatusId)) return true
     if (!fits(payment, sent)) return false
     asSent(payment, sent)
     return true
@@ -629,41 +633,186 @@ function noteLookup(paymentId) {
         apart("noting the lookup of", () => {
             find(P, {paymentId}).forUpdate(true).one()
             recordLost(paymentId)
-            const open = openOperation(one(P, {paymentId}))
-            if (open)
-                call("update#" + R, {
-                    paymentGatewayResponseId: open.paymentGatewayResponseId,
-                    lookupDate: ec.user.nowTimestamp
-                })
+            const payment = one(P, {paymentId})
+            for (const row of [openOperation(payment), notDone(payment)])
+                if (row?.paymentGatewayResponseId)
+                    call("update#" + R, {
+                        paymentGatewayResponseId: row.paymentGatewayResponseId,
+                        lookupDate: ec.user.nowTimestamp
+                    })
         })
     } catch (failed) {
         ec.logger.error("The lookup of payment " + paymentId + " is not noted: " + failed.message)
     }
 }
-// The payments with a send left for some minutes, the oldest first, for the job that asks the gateways. One whose payment was
-// never saved is logged each time: only the gateway's own records show what it holds.
-function leftPayments(limit) {
-    const since = new Date(ms(ec.user.nowTimestamp) - 5 * 60000)
-    const left = Array.from(find(SEND).condition("sentDate", "less-than", since).orderBy("sentDate").limit(limit).list())
-    return left
-        .filter(row => {
-            if (one(P, {paymentId: row.paymentId})) return true
-            ec.logger.error(
-                "Payment " +
-                    row.paymentId +
-                    " was sent to gateway " +
-                    row.paymentGatewayConfigId +
-                    " for " +
-                    row.amount +
-                    " " +
-                    row.amountUomId +
-                    " with key " +
-                    row.idempotencyKey +
-                    " and was never saved: look for it at the gateway"
+// ===== approved after a person recorded it as not done =====
+// The payment's last authorization that a person recorded as not done, while its gateway may still approve it
+// (mantle@payment-not-done-days), or null.
+function notDone({paymentId}) {
+    const row = answersOf(paymentId).find(
+        row => authorizations.includes(row.paymentOperationEnumId) && row.outcomeByHand === "Y" && row.outcomeFound === "N"
+    )
+    return row && ms(ec.user.nowTimestamp) - ms(row.outcomeResolvedDate) <= daysOf("payment-not-done-days") ? row : null
+}
+// The same when the gateway did approve it and the payment had something else by then: it is to be released at the gateway.
+const approvedLater = payment => {
+    const row = notDone(payment)
+    return row?.approvedLaterDate ? row : null
+}
+// The gateway a lookup can ask, or null.
+function lookupGateway(paymentGatewayConfigId) {
+    const config = paymentGatewayConfigId && one("mantle.account.method.PaymentGatewayConfig", {paymentGatewayConfigId})
+    const testGateways = ec.resource.script("component://mr-mantle/service/mantle/account/TestGateways.js")
+    return config?.detailsServiceName && !testGateways.refusal(config) ? config : null
+}
+// Whether the payment has or may have an authorization newer than the answer, or is no longer waiting for one.
+function sentAgain(payment, answer) {
+    if (!waitingStatuses.includes(payment.statusId)) return true
+    const answers = answersOf(payment.paymentId)
+    const newer = answers.slice(0, answers.findIndex(row => row.paymentGatewayResponseId === answer.paymentGatewayResponseId))
+    return [...openSends(payment.paymentId), ...newer].some(
+        row => authorizations.includes(row.paymentOperationEnumId) && !flagged(row, refusals) && row.outcomeFound !== "N"
+    )
+}
+// Ask the gateway about an authorization recorded as not done. Approved after all, it is the payment's when that was not sent again;
+// else nothing changes, and the payment's order shows what to release at the gateway, until that says it is ended. "taken", "asked",
+// or null when there is none to ask about.
+function askNotDone({paymentId}) {
+    const asked = notDone({paymentId})
+    const config = asked && lookupGateway(asked.paymentGatewayConfigId)
+    if (!config) return null
+    const {paymentGatewayResponseId, paymentGatewayConfigId, operationKey, idempotencyKey, paymentOperationEnumId} = asked
+    const out = call(config.detailsServiceName, {
+        paymentId,
+        paymentGatewayConfigId,
+        operationKey,
+        idempotencyKey,
+        paymentOperationEnumId,
+        referenceNum: asked.referenceNum
+    })
+    const payment = find(P, {paymentId}).forUpdate(true).one()
+    const answer = notDone(payment)
+    if (answer?.paymentGatewayResponseId !== paymentGatewayResponseId) return "asked"
+    const note = values => call("update#" + R, {paymentGatewayResponseId, ...values})
+    const referenceNum = out.referenceNum || answer.referenceNum
+    const found = out.operationFound == null || String(out.operationFound) === "true"
+    if (!found || !approvedStatuses.includes(out.gatewayStatusId)) {
+        // ended there
+        if (answer.approvedLaterDate && (!found || out.gatewayStatusId)) note({approvedLaterDate: null})
+        return "asked"
+    }
+    if (sentAgain(payment, answer) || !fits(payment, answer)) {
+        // unless what the lookup found is what the payment has
+        if (!answer.approvedLaterDate && !(approval(payment) && referenceNum === payment.paymentRefNum)) {
+            note({approvedLaterDate: ec.user.nowTimestamp, referenceNum})
+            ec.logger.warn(
+                "Gateway " + paymentGatewayConfigId + " approved payment " + paymentId + ", which was recorded as not done and is " +
+                    payment.statusId + " now: release " + (referenceNum || "it") + " there"
             )
-            return false
-        })
-        .map(row => row.paymentId)
+        }
+        return "asked"
+    }
+    promise(payment)
+    asSent(payment, answer)
+    note({outcomeFound: "Y", outcomeByHand: "N", outcomeResolvedDate: ec.user.nowTimestamp, referenceNum})
+    call(SVC + "record#PaymentAuthorized", {
+        paymentId,
+        paymentGatewayConfigId,
+        approvalCode: out.approvalCode,
+        referenceNum,
+        captured: out.gatewayStatusId !== "PmntAuthorized",
+        effectiveDate: out.effectiveDate || answer.transactionDate
+    })
+    return "taken"
+}
+
+// ===== the jobs =====
+const minuteMillis = 60000
+// The payments, or refunds, whose gateway owes an answer: {paymentId, paymentGatewayConfigId, sentDate, lookupDate, answered}. Those
+// with a lost answer, held for the gateway's review (one open on its customer's payment page has a job of its own), recorded as not
+// done by hand lately, or with a send left for some minutes. At most limit of each, the newest first.
+function awaited(limit) {
+    const {conditionFactory} = ec.entity
+    const not = name =>
+        conditionFactory.makeCondition(
+            conditionFactory.makeCondition(name, "not-equals", "Y"),
+            "or",
+            conditionFactory.makeCondition(name, "is-null", null)
+        )
+    const list = query => Array.from(query.orderBy("-transactionDate").orderBy("-paymentGatewayResponseId").limit(limit).list())
+    const lost = list(find(R, {resultUnknown: "Y"}).condition("outcomeResolvedDate", "is-null", null))
+    const undecidedRows = [...results, "resultUnknown"].reduce(
+        (query, name) => query.condition(not(name)),
+        find("mantle.account.method.PaymentGatewayResponseFinance")
+            .condition("paymentStatusId", "in", waitingStatuses)
+            .condition("paymentOperationEnumId", "in", authorizations)
+            .condition("outcomeResolvedDate", "is-null", null)
+    )
+    const review = list(undecidedRows).filter(row => held(one(P, {paymentId: row.paymentId})))
+    const byHand = list(
+        find(R, {outcomeByHand: "Y", outcomeFound: "N"}).condition("paymentOperationEnumId", "in", authorizations)
+    ).filter(row => notDone(row)?.paymentGatewayResponseId === row.paymentGatewayResponseId)
+    const found = new Map()
+    for (const row of [...lost, ...review, ...byHand, ...leftSends(limit)]) {
+        const {paymentGatewayConfigId, lookupDate} = row
+        const paymentId = (row.resultUnknown === "Y" && row.refundPaymentId) || row.paymentId
+        const sentDate = row.sentDate || row.transactionDate
+        if (!found.has(paymentId))
+            found.set(paymentId, {paymentId, paymentGatewayConfigId, sentDate, lookupDate, answered: !!row.answeredDate})
+    }
+    return Array.from(found.values())
+}
+// Whether it is time to ask again: after a quarter of the time since it was sent, five minutes at the least and a day at the most.
+function due({sentDate, lookupDate}) {
+    const now = ms(ec.user.nowTimestamp)
+    return now - (ms(lookupDate) || 0) >= Math.min(dayMillis, Math.max(5 * minuteMillis, (now - ms(sentDate)) / 4))
+}
+// The sends left for some minutes. One whose payment was never saved is logged, in the end once a day: only the gateway's own
+// records show what it holds.
+function leftSends(limit) {
+    const since = new Date(ms(ec.user.nowTimestamp) - 5 * minuteMillis)
+    return Array.from(find(SEND).condition("sentDate", "less-than", since).orderBy("sentDate").limit(limit).list()).filter(row => {
+        if (one(P, {paymentId: row.paymentId})) return true
+        if (!due(row)) return false
+        const {paymentGatewaySendId} = row
+        ec.logger.error(
+            "Payment " +
+                row.paymentId +
+                " was sent to gateway " +
+                row.paymentGatewayConfigId +
+                " for " +
+                row.amount +
+                " " +
+                row.amountUomId +
+                " with key " +
+                row.idempotencyKey +
+                " and was never saved: look for it at the gateway"
+        )
+        apart("noting", () => find(SEND, {paymentGatewaySendId}).updateAll({lookupDate: ec.user.nowTimestamp}))
+        return false
+    })
+}
+// run#PaymentGatewayLookups: the awaited payments that are due, at gateways that can be asked, each in a transaction of its own; the
+// longest not asked first. One that fails is logged and the rest go on.
+function askAwaited({limit}) {
+    const rowsDue = awaited(1000)
+        .filter(row => due(row) && (row.answered || lookupGateway(row.paymentGatewayConfigId)))
+        .sort((a, b) => (ms(a.lookupDate) || 0) - (ms(b.lookupDate) || 0))
+        .slice(0, limit)
+    const failed = []
+    for (const {paymentId} of rowsDue)
+        try {
+            probe(SVC + "get#SinglePaymentGatewayDetails", {paymentId})
+        } catch (error) {
+            ec.message.clearErrors()
+            ec.logger.error("The gateway of payment " + paymentId + " could not be asked: " + String(error.message).split("\n")[0])
+            failed.push(paymentId)
+        } finally {
+            noteLookup(paymentId)
+        }
+    const paymentIds = rowsDue.map(row => row.paymentId)
+    if (paymentIds.length) ec.logger.info("Asked the gateways what became of payments " + paymentIds.join(", "))
+    return {paymentIds, failed: failed.length}
 }
 
 // record#PaymentGatewayOutcome: what a person found at a gateway that cannot be asked, or that could not tell for a day.
@@ -675,6 +824,16 @@ const doneStatuses = {
     PgoRefund: "PmntDelivered"
 }
 const reasonLimit = 200
+// A reference a person typed is of this payment's own transaction: not one another payment has at the gateway. A refund before
+// settlement is a void of the payment it gives back, and has its reference.
+function requireOwnReference({paymentId, refundForPaymentId}, paymentGatewayConfigId, referenceNum) {
+    const other = [
+        ...rows(P, {paymentGatewayConfigId, paymentRefNum: referenceNum}),
+        ...rows(R, {paymentGatewayConfigId, referenceNum, resultSuccess: "Y"})
+    ].find(row => ![paymentId, refundForPaymentId].includes(row.paymentId))
+    if (other)
+        denied("GATEWAY_REFERENCE_USED", "Reference " + referenceNum + " is another payment's at this gateway; look it up again")
+}
 function recordOutcome(p) {
     const {paymentId} = p
     const {actionList} = call(SVC + "get#PaymentGatewayActions", {paymentId, organizationPartyId: p.organizationPartyId})
@@ -696,6 +855,10 @@ function recordOutcome(p) {
     const referenceNum = text(p.referenceNum) || lost.referenceNum
     if (done && authorizations.includes(lost.paymentOperationEnumId) && !referenceNum)
         denied("GATEWAY_REFERENCE_REQUIRED", "Enter the gateway's reference of the authorization")
+    if (done && lost.paymentOperationEnumId === "PgoRefund" && !referenceNum)
+        denied("GATEWAY_REFERENCE_REQUIRED", "Enter the gateway's reference of the refund")
+    if (done && referenceNum && referenceNum !== lost.referenceNum)
+        requireOwnReference(payment, lost.paymentGatewayConfigId, referenceNum)
     if (done && authorizations.includes(lost.paymentOperationEnumId) && !fits(payment, lost))
         denied(
             "GATEWAY_CURRENCY_CHANGED",
@@ -739,6 +902,8 @@ function recordOutcome(p) {
         lookedUpResponseId: lost.paymentGatewayResponseId,
         organizationPartyId: p.organizationPartyId
     })
+    if (authorizations.includes(lost.paymentOperationEnumId))
+        call("update#" + R, {paymentGatewayResponseId: lost.paymentGatewayResponseId, outcomeByHand: "Y"})
     return {paymentGatewayResponseId, previousStatusId: before.statusId, statusId: one(P, {paymentId}).statusId}
 }
 
@@ -766,6 +931,11 @@ function recordOutcome(p) {
     approve,
     settleUndecided,
     lookUp,
-    leftPayments,
+    notDone,
+    approvedLater,
+    lookupGateway,
+    askNotDone,
+    awaited,
+    askAwaited,
     recordOutcome
 })

@@ -250,7 +250,10 @@ feature("a gateway with no lookup: Accounting records what it did, with a reason
         }
         const still = now(done.paymentId)
         const alert = alertOf(done, state.finance)
-        const recorded = [record(done, {}), record(notDone, {outcome: "notDone", referenceNum: ""})]
+        const recorded = [record(done, {})]
+        // the reference is that payment's own
+        refused.used = code(record(notDone, {}))
+        recorded.push(record(notDone, {outcome: "notDone", referenceNum: ""}))
         const after = [now(done.paymentId), now(notDone.paymentId)]
         const twice = code(record(done, {}))
         const {paymentRefNum} = paymentOf(done.paymentId)
@@ -268,6 +271,7 @@ feature("a gateway with no lookup: Accounting records what it did, with a reason
         r.refused.reason === "PAYMENT_REASON_REQUIRED"
         r.refused.reference === "GATEWAY_REFERENCE_REQUIRED"
         r.refused.outcome === "GATEWAY_OUTCOME_INVALID"
+        r.refused.used === "GATEWAY_REFERENCE_USED"
         r.refused.another === "STALE_REVISION"
         r.refused.lookup === "GATEWAY_ACTION_UNAVAILABLE"
         r.still === "PmntPromised 20"

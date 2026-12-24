@@ -70,9 +70,15 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="outcomeFound" type="text-indicator"><description>The resolved outcome: Y the provider did the operation,
             also when it has ended it since; N it has none (a retry with the operation key sends it again, with the same
             idempotency key), or refused it.</description></field>
-        <field name="lookupDate" type="date-time"><description>When a person last asked the provider for the outcome and it could
-            not tell (lookup#PaymentGatewayDetails). A day after the operation was sent, its outcome may then be recorded by
-            hand.</description></field>
+        <field name="outcomeByHand" type="text-indicator"><description>Y: the outcome is what a person recorded
+            (record#PaymentGatewayOutcome). An authorization recorded as not done is still asked about for a time
+            (mantle@payment-not-done-days), and is N once the provider's approval was taken.</description></field>
+        <field name="approvedLaterDate" type="date-time"><description>When the provider was found to have approved an authorization
+            recorded as not done whose payment was sent again or ended since: it holds the amount beside what the payment has, until
+            it is released there.</description></field>
+        <field name="lookupDate" type="date-time"><description>When the provider was last asked for the outcome and could
+            not tell (lookup#PaymentGatewayDetails, run#PaymentGatewayLookups). A day after the operation was sent, its outcome
+            may then be recorded by hand.</description></field>
         <relationship type="one" title="Refund" related="mantle.account.payment.Payment" short-alias="refundPayment">
             <key-map field-name="refundPaymentId" related="paymentId"/>
         </relationship>

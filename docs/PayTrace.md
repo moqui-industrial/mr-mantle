@@ -116,7 +116,8 @@ The lookup of a transaction PayTrace still holds decides nothing: the payment st
 voided before the payment was authorized makes it Declined.
 
 PayTrace has no card transaction webhooks (its `silent_post` is for Trace AR invoices); the poll job
-(`poll#PaymentGatewayDetails`) is the path for status changes after the call.
+(`poll#PaymentGatewayDetails`) is the path for status changes after the call, and the job `run_PaymentGatewayLookups` for payments
+whose answer is still owed.
 
 ## Tests
 

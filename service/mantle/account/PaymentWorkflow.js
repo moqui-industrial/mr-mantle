@@ -1148,6 +1148,7 @@ function paymentDetailRead(p) {
         const actions = Array.from(gateway.actionList || [])
         out.gatewayActions = lib.policy.pick(gateway, ["paymentGatewayConfigId", "gatewayDescription", "reasonCode"])
         out.gatewayActions.openOperation = gateway.openOperation || null
+        out.gatewayActions.approvedLater = gateway.approvedLater || null
         out.gatewayActions.actionList = actions
         out.refundSummary = gateway.refundSummary
         Object.assign(capabilities, {

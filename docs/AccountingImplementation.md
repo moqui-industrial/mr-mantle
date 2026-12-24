@@ -164,7 +164,12 @@ the approval it has until that expires or is released. A refund whose payment we
 original from the moment it is sent; what a return's credit pays out this way is not applied to an invoice meanwhile
 (`REFUND_PENDING`). One whose answer is not known, or that the gateway holds for review, blocks every later operation, and a change of the payment's amount or method, until
 the lookup settles it. `record#PaymentGatewayOutcome` records by hand what the gateway did, at a gateway with no lookup or once a
-lookup made a day or more after the send could not tell. `poll#PaymentGatewayDetails` asks for all of them.
+lookup made a day or more after the send could not tell; it needs the gateway's own reference of an authorization or a refund, one no
+other payment has there. An authorization recorded as not done is still asked about for `mantle@payment-not-done-days` (30), and a
+notice of Authorize.Net finds it by its answer's reference: approved after all, it is the payment's when that was not sent again; else
+nothing changes, and the order and the payment show the reference to release at the gateway. The job `run_PaymentGatewayLookups`
+(every ten minutes) asks for the lost, the held and these, each later than the time before, and logs which; `poll#PaymentGatewayDetails`,
+paused as seeded, asks for all of them and for every authorized and delivered payment.
 `find#PaymentGatewayTransactions` and `find#PaymentGatewayProviders` search the responses. Real gateways (Braintree,
 PayTrace, Authorize.Net) implement the same interfaces. Only a payment shared by a group of orders is captured in parts,
 each shipment's invoice on its own, where its gateway allows several captures. One that allows a single capture is charged

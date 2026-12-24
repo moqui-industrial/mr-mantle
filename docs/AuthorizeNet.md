@@ -52,7 +52,8 @@ Point an Authorize.Net webhook at `/rest/sm/AuthorizeNetWebhook/{systemMessageRe
 `receive#Webhook` keeps each notification once per remote (`store#ReceivedSystemMessage`), and `consume#Webhook` looks up
 the payment it is about through `get#SinglePaymentGatewayDetails`, among the payments of the gateways on that remote. The
 payload's status is not applied, so repeated, late and out-of-order events converge on the provider's state. The poll
-job (`poll#PaymentGatewayDetails`) stays the path for missed events.
+job (`poll#PaymentGatewayDetails`) stays the path for missed events, and `run_PaymentGatewayLookups` for payments whose
+answer is still owed.
 
 ## In the browser
 

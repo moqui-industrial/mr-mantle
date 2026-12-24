@@ -16,7 +16,8 @@ const NAMES = [
     "forum-owner-invitations-per-day",
     "forum-archive-reads-per-day",
     "calendar-feed-max-bytes",
-    "payment-approval-days"
+    "payment-approval-days",
+    "payment-not-done-days"
 ]
 /* Why the setting is not a count, or null. */
 function problem(name) {

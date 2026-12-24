@@ -822,7 +822,9 @@ function resolve(gw, payment, p) {
         return {}
     }
     const lost = G.lostResponse(p.idempotencyKey)
-    const found = findByReference(gw, p.idempotencyKey, lost?.transactionDate)
+    const found = p.referenceNum
+        ? readTransaction(gw, p.referenceNum)
+        : findByReference(gw, p.idempotencyKey, lost?.transactionDate)
     if (found.transaction) {
         if (op === "PgoAuthAndCapture" && stateOf(found.transaction) === "captured")
             afterCapture(gw, payment, lost?.amount ?? payment.amount, String(found.transaction.transaction_id))
