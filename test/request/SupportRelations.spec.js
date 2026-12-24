@@ -596,13 +596,13 @@ feature("mail answering a merged case threads to the case kept; the customer's m
 feature("a case of a workflow with no move back from Completed still reopens on a customer's reply", {
     when() {
         ahead(0)
-        const made = run(state.admin, S + "save#CaseWorkflow", {
+        const made = run("john.doe", S + "save#CaseWorkflow", {
             description: "Relations spec workflow",
             statusId: "ReqSubmitted",
             toStatusId: "ReqInProgress"
         })
         const flowId = made.caseWorkflowId
-        run(state.admin, S + "save#CaseWorkflow", {
+        run("john.doe", S + "save#CaseWorkflow", {
             caseWorkflowId: flowId,
             statusId: "ReqInProgress",
             toStatusId: "ReqCompleted",

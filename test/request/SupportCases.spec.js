@@ -777,13 +777,15 @@ feature("a case's status follows its workflow's StatusFlow: its own moves allowe
         const A = state.admin
         const defaultCase = one(REQUEST, {requestId: state.case})
         const plain = one(REQUEST, {requestId: request(state.agent, {requestTypeEnumId: "RqtSupport"})})
-        const made = run(A, S + "save#CaseWorkflow", {
+        const made = run("john.doe", S + "save#CaseWorkflow", {
             description: "Spec workflow",
             statusId: "ReqSubmitted",
             toStatusId: "ReqInProgress"
         })
         const flowId = made.caseWorkflowId
-        run(A, S + "save#CaseWorkflow", {caseWorkflowId: flowId, statusId: "ReqInProgress", toStatusId: "ReqOnHold"})
+        // all organizations share the workflows: an administrator of one of them does not change one
+        const byOne = run(A, S + "save#CaseWorkflow", {caseWorkflowId: flowId, statusId: "ReqInProgress", toStatusId: "ReqOnHold"})
+        run("john.doe", S + "save#CaseWorkflow", {caseWorkflowId: flowId, statusId: "ReqInProgress", toStatusId: "ReqOnHold"})
         const moves = () =>
             rows("moqui.basic.StatusFlowTransition", {statusFlowId: flowId})
                 .map(row => row.statusId + ">" + row.toStatusId)
@@ -812,14 +814,14 @@ feature("a case's status follows its workflow's StatusFlow: its own moves allowe
         })
         const started = run(A, S + "transition#Case", {requestId, toStatusId: "ReqInProgress"})
         const held = run(A, S + "transition#Case", {requestId, toStatusId: "ReqOnHold"})
-        run(A, S + "save#CaseWorkflow", {
+        run("john.doe", S + "save#CaseWorkflow", {
             caseWorkflowId: flowId,
             statusId: "ReqSubmitted",
             toStatusId: "ReqInProgress",
             end: true
         })
         // a workflow whose first move starts tomorrow strands no case: until then its flow is the Default flow's moves
-        const later = run(A, S + "save#CaseWorkflow", {
+        const later = run("john.doe", S + "save#CaseWorkflow", {
             description: "Spec workflow from tomorrow",
             statusId: "ReqSubmitted",
             toStatusId: "ReqReviewed",
@@ -833,6 +835,7 @@ feature("a case's status follows its workflow's StatusFlow: its own moves allowe
             defaultCase,
             plain,
             made,
+            byOne,
             flowMoves,
             engineRefused,
             caseRefused,
@@ -849,6 +852,7 @@ feature("a case's status follows its workflow's StatusFlow: its own moves allowe
         r.defaultCase.statusFlowId == "CwfDefault"
         r.plain.statusFlowId == null
         r.made.error == "" && r.flow.statusTypeId == "Request"
+        code(r.byOne) == "PERMISSION_DENIED"
         r.flowMoves.includes("ReqSubmitted>ReqInProgress") && r.flowMoves.includes("ReqInProgress>ReqOnHold")
         !r.flowMoves.includes("ReqSubmitted>ReqCompleted") && !r.flowMoves.includes("ReqInProgress>ReqCompleted")
         r.flowMoves.includes("ReqSubmitted>ReqCancelled") && r.flowMoves.includes("ReqCompleted>ReqInProgress")

@@ -136,4 +136,14 @@ function scope(area) {
     const active = all || Array.from(info.userOrgIds || []).includes(info.activeOrgId) ? info.activeOrgId || null : null
     return {active, all, ids: all ? (active ? [active] : null) : Array.from(info.filterOrgIds || [])}
 }
-;({scope, organizations, ownPartyApart, systemAdmin, has, managesMoney, workMoney, workFields, heldBy, reach, areaAdmin, areaAdminFor})
+// Whether the organizations are all the internal ones there are, so that what every organization shares is no other's.
+const isEvery = orgIds =>
+    Array.from(ec.entity.find("mantle.party.PartyRole").condition("roleTypeId", "OrgInternal").useCache(false).disableAuthz().list())
+        .every(row => orgIds.includes(row.partyId))
+// Whether the user changes what every organization shares in an area (a vocabulary, a status or a label with no owner), beside who
+// may at all: an administrator of the area limited to no organization, or one whose organizations are all there are.
+function changesShared(area) {
+    const {ids} = scope(area)
+    return ids == null || isEvery(ids)
+}
+;({scope, isEvery, changesShared, organizations, ownPartyApart, systemAdmin, has, managesMoney, workMoney, workFields, heldBy, reach, areaAdmin, areaAdminFor})

@@ -387,8 +387,9 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="store" noun="Lookup" allow-remote="false">
         <description>A new value of one of People's HR vocabularies (its name, code and order), a value's new name, code or order,
             or its end (end true, from now): an ended value stays for the records that hold it and is offered for no new one;
-            nothing is deleted. Refuses a caller without PEOPLE_CONFIGURE (PERMISSION_DENIED), a family not People's
-            (FAMILY_INVALID), a value of another family (RECORD_UNAVAILABLE), no name (DESCRIPTION_REQUIRED), a name a current
+            nothing is deleted. All organizations share the values. Refuses a caller without
+            PEOPLE_CONFIGURE and, where there are several organizations, one limited to some of them (PERMISSION_DENIED), a
+            family not People's (FAMILY_INVALID), a value of another family (RECORD_UNAVAILABLE), no name (DESCRIPTION_REQUIRED), a name a current
             value of the family has (DUPLICATE_VALUE), an order that is not a whole number from 0 to 9999 (SEQUENCE_INVALID), an
             ended value (VALUE_ENDED) and a revision other than the one read (REVISION_CHANGED).</description>
         <in-parameters>

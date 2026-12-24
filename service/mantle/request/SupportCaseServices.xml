@@ -360,7 +360,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="save" noun="CaseStatusMapping">
         <description>What a request status means on a case of a workflow (design StatusCategories CaseStatusMap), from its
             date: the agent's and the customer's labels (LABEL_REQUIRED), the category (CATEGORY_UNKNOWN), whether it needs a
-            reason, and its order. Workflows are shared settings, as status flows are. Needs SUPPORT_POLICY_EDIT.</description>
+            reason, and its order. Workflows are shared settings, as status flows are. Needs SUPPORT_POLICY_EDIT and,
+            where there are several organizations, a caller not limited to some of them (PERMISSION_DENIED).</description>
         <implements service="mantle.request.SupportCaseServices.define#DatedSave"/>
         <in-parameters>
             <parameter name="caseWorkflowId"/>
@@ -383,7 +384,7 @@ along with this software (see the LICENSE.md file). If not, see
             whether it needs a resolution, a reason or SUPPORT_CASE_MANAGE, and whether the customer is told; with end, ends
             the move. A move must be one of the Default request flow (STATUS_FLOW_MISSING). The workflow's StatusFlowTransition
             rows are kept equal to its moves not ended (or the default workflow's, while it has none of its own), so the
-            engine lets a case of it (Request.statusFlowId) make only those moves. Needs SUPPORT_POLICY_EDIT.</description>
+            engine lets a case of it (Request.statusFlowId) make only those moves. Needs what save#CaseStatusMapping needs.</description>
         <implements service="mantle.request.SupportCaseServices.define#DatedSave"/>
         <in-parameters>
             <parameter name="caseWorkflowId"/>

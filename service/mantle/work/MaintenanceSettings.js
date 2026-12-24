@@ -122,12 +122,14 @@ function reader() {
         denied("PERMISSION_DENIED", "Maintenance's lookups are read by a maintenance reader")
     return userScope
 }
+// Who changes the values: a holder of MAINTENANCE_SETTINGS_EDIT not limited to an organization, as all of them share the values.
+const mayChange = userScope => !!userScope.capabilities.settingsEdit && lib.access.changesShared("MAINTENANCE")
 // find#MaintenanceLookups: the families with their value counts, and one family's values asked for (current unless ended ones
 // are asked for, in their order), each with its use, its end, its applicability and whether the caller may change and end it.
 // With assetId, a family with applicability lists only the values that apply to that equipment.
 function findLookups(p) {
     const userScope = reader()
-    const canEdit = !!userScope.capabilities.settingsEdit
+    const canEdit = mayChange(userScope)
     const familyRows = Object.entries(families).map(([enumTypeId, definition]) => ({
         enumTypeId,
         title: definition.title,
@@ -214,6 +216,11 @@ function storeLookup(p) {
     const userScope = signedInScope()
     if (!userScope.capabilities.settingsEdit)
         denied("PERMISSION_DENIED", "Changing Maintenance's lookups needs MAINTENANCE_SETTINGS_EDIT")
+    if (!mayChange(userScope))
+        denied(
+            "PERMISSION_DENIED",
+            "All organizations share these values: ask a Maintenance administrator of all of them, who changes them with all organizations chosen"
+        )
     const enumTypeId = family(p.enumTypeId)
     const definition = families[enumTypeId]
     const sequenceNum = blank(p.sequenceNum) ? null : Number(text(p.sequenceNum))

@@ -597,13 +597,15 @@ feature(
     "People's vocabularies are a whitelist; a value is added, renamed and ended, never deleted, and an ended one is listed only when asked",
     {
         when() {
-            const store = (parameters, username = state.admin) => run(username, P + "store#Lookup", parameters)
+            // all organizations share the values, so an administrator of every one of them changes them
+            const store = (parameters, username = "john.doe") => run(username, P + "store#Lookup", parameters)
             const families = run(state.hr, P + "find#Lookups", {}).families.map(row => row.enumTypeId)
             const added = store({enumTypeId: "TerminationReason", description: "Apr spec relocation", sequenceNum: "5"})
             const refusals = {
                 family: code(store({enumTypeId: "PeopleApproverRole", description: "Anyone"})),
                 duplicate: code(store({enumTypeId: "TerminationReason", description: "APR SPEC RELOCATION"})),
                 hr: code(store({enumTypeId: "TerminationReason", description: "Apr spec other"}, state.hr)),
+                oneOrganization: code(store({enumTypeId: "TerminationReason", description: "Apr spec other"}, state.admin)),
                 reader: code(run(state.reader, P + "find#Lookups", {enumTypeId: "TerminationReason"})),
                 sequence: code(store({enumTypeId: "TerminationReason", description: "Apr spec x", sequenceNum: "x"}))
             }
@@ -658,6 +660,7 @@ feature(
                     family: "FAMILY_INVALID",
                     duplicate: "DUPLICATE_VALUE",
                     hr: "PERMISSION_DENIED",
+                    oneOrganization: "PERMISSION_DENIED",
                     reader: "PERMISSION_DENIED",
                     sequence: "SEQUENCE_INVALID"
                 }
