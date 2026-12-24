@@ -8,6 +8,8 @@ const artifact = "mantle.spec.CatalogRecordScope"
 const P = "mantle.product."
 // a product and a category of each organization and one that all share
 const owned = {[orgA]: prefix + "_OF_A", [orgB]: prefix + "_OF_B", _NA_: prefix + "_SHARED"}
+// a second product of the other organization, no equipment's model
+const another = prefix + "_ANOTHER"
 // each entity of their records with the field that names the parent and the fields a row needs beside it
 const kept = {
     [P + "ProductAssoc"]: ["productId", {toProductId: owned._NA_, productAssocTypeEnumId: "PatMfgBom", fromDate: 0, quantity: 2}],
@@ -113,9 +115,12 @@ spec({
             // equipment of one organization, of a model that the other has, with its meter and maintenance plan
             const productId = owned[orgB]
             put("moqui.basic.Enumeration", {enumId: prefix, enumTypeId: "MaintenanceType", description: "Catalog record scope"})
-            put(P + "maintenance.ProductMeter", {productMeterId: prefix, productId, meterName: "Hours", meterUomId: "TF_hr"})
-            put(P + "maintenance.ProductMaintenance", {productMaintenanceId: prefix, productId, maintenanceTypeEnumId: prefix,
-                intervalProductMeterId: prefix, intervalQuantity: 500})
+            put(P + "Product", {productId: another, pseudoId: another, productName: another, productTypeEnumId: "PtAsset", ownerPartyId: orgB})
+            for (const [id, modelId] of [[prefix, productId], [another, another]]) {
+                put(P + "maintenance.ProductMeter", {productMeterId: id, productId: modelId, meterName: "Hours", meterUomId: "TF_hr"})
+                put(P + "maintenance.ProductMaintenance", {productMaintenanceId: id, productId: modelId, maintenanceTypeEnumId: prefix,
+                    intervalProductMeterId: id, intervalQuantity: 500})
+            }
             put(P + "asset.Asset", {assetId: prefix, assetTypeEnumId: "AstTpEquipment", statusId: "AstInUse", ownerPartyId: orgA,
                 facilityId: prefix, productId})
         })
@@ -163,6 +168,7 @@ feature("a planner makes a run for a product of their organization and for a sha
             const {workEffortId} = call("mantle.work.ManufacturingServices.create#ProductionRun", {facilityId: prefix, ownerPartyId: orgA,
                 workEffortName: prefix, produceProductId: productId, produceEstimatedQuantity: 3})
             const {bomDetailList} = call("mantle.work.ManufacturingServices.get#ProductBomDetail", {productId})
+            call("mantle.work.WorkEffortServices.add#WorkEffortProduct", {workEffortId, productId, typeEnumId: "WeptProduce", estimatedQuantity: 1})
             return {workEffortId, productId, parts: Array.from(bomDetailList).map(({bomQuantity, productIdSet}) => [productIdSet[0], bomQuantity.toNumber()].join())}
         }))
         return {runs}
@@ -171,7 +177,7 @@ feature("a planner makes a run for a product of their organization and for a sha
         const lines = ({workEffortId}) => system(() => Array.from(ec.entity.find("mantle.work.effort.WorkEffortProduct")
             .condition({workEffortId}).orderBy("typeEnumId").list()).map(row => [row.typeEnumId, row.productId, row.estimatedQuantity.toNumber()].join()))
         runs.every(run => run.parts.join(" ") === owned._NA_ + ",2")
-        runs.every(run => lines(run).join(" ") === "WeptConsume," + owned._NA_ + ",6 WeptProduce," + run.productId + ",3")
+        runs.every(run => lines(run).join(" ") === "WeptConsume," + owned._NA_ + ",6 WeptProduce," + run.productId + ",4")
     }
 })
 
@@ -180,11 +186,17 @@ feature("equipment keeps the maintenance plan and the meter of its model, whiche
         const E = "mantle.product.EquipmentServices."
         return as(users.planner, null, () => {
             const {nextMaintenanceInterval} = call(E + "get#AssetMaintenanceNeeded", {assetId: prefix, productMaintenanceId: prefix})
-            return {nextMaintenanceInterval, ...call(E + "create#AssetMaintenance", {assetId: prefix, productMaintenanceId: prefix, statusId: "AsMntCreated"})}
+            const {modelRow} = ec.resource.script("component://mr-mantle/service/mantle/product/MaintenanceResources.js")
+            const asset = ec.entity.find(P + "asset.Asset").condition({assetId: prefix}).one()
+            const found = [prefix, another].map(id => ["ProductMaintenance", "ProductMeter"].map(name =>
+                modelRow(P + "maintenance." + name, {[name.charAt(0).toLowerCase() + name.slice(1) + "Id"]: id}, asset)?.productId ?? "none").join()).join(" ")
+            return {found, nextMaintenanceInterval, ...call(E + "create#AssetMaintenance", {assetId: prefix, productMaintenanceId: prefix, statusId: "AsMntCreated"})}
         })
     },
-    then({nextMaintenanceInterval, assetMaintenanceId}) {
+    then({found, nextMaintenanceInterval, assetMaintenanceId}) {
         const row = system(() => ec.entity.find(P + "maintenance.AssetMaintenance").condition({assetMaintenanceId}).one())
+        // its own model's, and not those of another product that the user does not find
+        found == [owned[orgB], owned[orgB]].join() + " none,none"
         nextMaintenanceInterval.toNumber() == 500
         row.maintenanceTypeEnumId == prefix
         row.intervalProductMeterId == prefix

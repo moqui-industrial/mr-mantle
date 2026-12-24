@@ -74,7 +74,7 @@ interaction of features without a product is everybody's.
 
 What a production run makes keeps its parts, an ordered product the other party's item id, an invoice item and an asset the ledger
 accounts of their product, and equipment the maintenance plans and meters of its model, whichever organization has the product. A kit on
-an order or a shipment is opened for a user who finds the kit. A production run is made for products the user finds.
+an order or a shipment is opened for a user who finds the kit. A production run is made for, and work gets, products the user finds.
 
 The marks of the entities need nothing loaded. A find they limit is not read from the entity cache: a deployment's own page that reads
 these records with `cache="true"` for many products, each found under the user's filters before, can read them with `disable-authz="true"`.

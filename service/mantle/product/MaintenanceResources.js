@@ -175,7 +175,7 @@ function requirePersonAsset(assetId) {
 // has the product; another product's only as the user finds it.
 function modelRow(entityName, key, asset) {
     if (Object.values(key).some(blank)) return null
-    const own = asset?.productId ? one(entityName, {...key, productId: asset.productId}) : null
+    const own = asset?.productId ? lib.oneWith(entityName, key, {productId: asset.productId}) : null
     return own || lib.checkedOne(entityName, key)
 }
 function requireRevision(row, expectedRevision) {
