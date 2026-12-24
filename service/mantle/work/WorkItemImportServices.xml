@@ -546,7 +546,12 @@ along with this software (see the LICENSE.md file). If not, see
                 for (const [name, value] of Object.entries(fields)) if (value != null) changes[name] = value
                 ec.service.sync().name('update#mantle.work.effort.WorkEffort').parameters(changes).call()
                 if (ec.message.hasError()) return
-                if (current.statusId !== row.statusId) statusChange = {statusId: row.statusId, resolutionEnumId: resolution}
+                if (current.statusId !== row.statusId) {
+                    // the type of the file may have given the item another flow: a status is one that the flow it had goes to as well
+                    const refusal = ec.resource.script('component://mr-mantle/service/mantle/work/WorkRules.js').refusal(current, {purposeEnumId: fields.purposeEnumId, statusId: row.statusId})
+                    if (refusal) warningList.push(L('Status not changed: ${error}', {error: refusal}))
+                    else statusChange = {statusId: row.statusId, resolutionEnumId: resolution}
+                }
             } else {
                 const created = ec.service.sync().name('mantle.work.TaskServices.create#Task').parameters(Object.assign({}, fields, {rootWorkEffortId: rootWorkEffortId,
                     statusId: row.statusId, resolutionEnumId: resolution, sourceReferenceId: row.key ? String(row.key) : null, visibilityEnumId: visibilityEnumId,
@@ -563,7 +568,10 @@ along with this software (see the LICENSE.md file). If not, see
                     fromDate: stamp(fromDay) || ec.user.nowTimestamp, statusId: 'WeptAssigned'}).call()
             }
             if (row.assigneePartyId) party(row.assigneePartyId, 'Assignee', null)
-            if (row.reporterPartyId) party(row.reporterPartyId, 'Reporter', row.createdDay)
+            const roleRefusal = row.action === 'update' && row.reporterPartyId ? ec.resource.script('component://mr-mantle/service/mantle/work/WorkRules.js')
+                    .roleRefusal(ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', workEffortId).one(), 'Reporter') : null
+            if (roleRefusal) warningList.push(L('Reporter not set: ${error}', {error: roleRefusal}))
+            else if (row.reporterPartyId) party(row.reporterPartyId, 'Reporter', row.createdDay)
             if (ec.message.hasError()) return
             for (const labelId of row.labelIds || []) ec.service.sync().name('mantle.work.TaskServices.add#TaskLabel').parameters({workEffortId: workEffortId, workEffortCategoryId: labelId}).call()
             if (ec.message.hasError()) return
