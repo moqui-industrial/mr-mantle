@@ -640,6 +640,60 @@ feature("the case summary's customer copy holds the outward messages and shared 
     }
 })
 
+// an agent as an app's screen runs the send (the grant of that one service, held to the organization): the stored PDF is a file
+// of the case, which the mail client takes as the attachment of the draft all the same
+feature("the case summary is mailed to the customer with its stored PDF, by an agent under the app's own grant alone", {
+    when() {
+        const capture = ec.factory.getTool("MailCapture")
+        const {held} = ec.resource.script("component://mr-mantle/test/ServiceGrants.js")
+        svc("create#moqui.basic.email.EmailServer", {
+            emailServerId: prefix + "_MAIL",
+            smtpHost: "127.0.0.1",
+            smtpPort: 9,
+            smtpStartTls: "N"
+        })
+        svc("create#moqui.basic.email.EmailAccount", {
+            emailAccountId: prefix + "_ACCOUNT",
+            ownerPartyId: org,
+            accountKindEnumId: "EakShared",
+            emailServerId: prefix + "_MAIL",
+            emailAddress: "service@portal-spec.example.test",
+            accountName: "Portal spec service mail",
+            statusId: "EasActive",
+            recordFilingEnumId: "ErfLinkedOnly"
+        })
+        svc("create#moqui.basic.email.EmailAccountUser", {
+            emailAccountId: prefix + "_ACCOUNT",
+            userId: state.agent,
+            fromDate: since,
+            permissionEnumId: "EapSend"
+        })
+        const send = toAddress =>
+            held(state.agent, S + "send#CaseSummary", {
+                operationKey: opId(),
+                requestId: state.filed,
+                toAddress,
+                emailAccountId: prefix + "_ACCOUNT"
+            })
+        capture.enable()
+        try {
+            const sent = send("office@portal-customer.example.test")
+            const stranger = send("someone@else.example.test")
+            const attached = rows("moqui.basic.email.EmailMessageAttachment", {emailMessageId: sent.emailMessageId || "NONE"})
+            const stored = rows("mantle.record.RecordContent", {recordContentId: sent.requestContentId || "NONE"})
+            return {sent, stranger, attached, stored}
+        } finally {
+            capture.reset()
+        }
+    },
+    then({sent, stranger, attached, stored}) {
+        sent.error === "" && sent.status !== "failed"
+        stored.length === 1 && stored[0].contentLocation.endsWith("Case-" + state.filed + ".pdf")
+        attached.length === 1 && attached[0].fileName === "Case-" + state.filed + ".pdf"
+        stranger.error.includes("RECIPIENT_UNCHECKED")
+    }
+})
+
 feature("a queue's form token files a request that reads no case; a forged token finds nothing", {
     when() {
         const intake = token("Intake")
