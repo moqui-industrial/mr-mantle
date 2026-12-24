@@ -416,7 +416,8 @@ along with this software (see the LICENSE.md file). If not, see
             part is the return's customer's and organization's (ORDER_MISMATCH, the same as for a missing line: SEC-BAP-93); a
             cancelled, completed or manual-response return takes none, and one past Requested, whose new item is born approved,
             takes one only from an authorizer of the return's side (RETURN_AUTHORIZE, SUPPLIER_RETURN_AUTHORIZE; RETURN_NOT_OPEN). The new item takes the return's status;
-            a statusId given is taken only from a return authorizer (RETURN_NOT_OPEN otherwise).</description>
+            a statusId given is taken only from a return authorizer (RETURN_NOT_OPEN otherwise). A person returns more than
+            none (QUANTITY_INVALID).</description>
         <in-parameters>
             <parameter name="returnId" required="true"/>
             <parameter name="orderId" required="true"/>
@@ -437,6 +438,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <!-- a person's call: the return's side, its customer's own while open, or a receiver (requirePersonWrite) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').requirePersonWriteOf(returnId, {customerOwn: true})</script>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').requirePersonQuantity(returnQuantity, true)</script>
             <entity-find-one entity-name="mantle.order.return.ReturnHeader" value-field="returnHeader"/>
             <if condition="['ReturnCancelled', 'ReturnCompleted', 'ReturnManResp'].includes(returnHeader.statusId)">
                 <return error="true" message="Cannot add items to return in status ${returnHeader.status?.description}"/></if>
@@ -469,6 +471,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="allowAnyAmount" from="false"/>
                 <if condition="isProductItemType || responseAmount == null || toDecimal(responseAmount).isZero()">
                     <set field="responseAmount" from="null"/></if>
+                <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').requireBilledSign({invoiceTotal}, responseAmount)</script>
             </if>
             <set field="returnPrice" from="returnPrice != null &amp;&amp; !toDecimal(returnPrice).isZero() ? toDecimal(returnPrice) : toDecimal(orderItem.unitAmount ?? 0)"/>
             <set field="returnTotal" from="responseAmount != null ? toDecimal(responseAmount) :
@@ -1363,8 +1366,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="returnId" required="true"/>
             <parameter name="returnItemSeqId" required="true"/>
             <auto-parameters entity-name="mantle.order.return.ReturnItem" include="nonpk">
-                <!-- exclude automatically maintained fields -->
-                <exclude field-name="statusId"/>
+                <!-- exclude automatically maintained fields (what was received is the receipt's: receive#ReturnItem) -->
+                <exclude field-name="statusId"/><exclude field-name="receivedQuantity"/>
                 <exclude field-name="responseDate"/><exclude field-name="responseAmount"/>
                 <exclude field-name="replacementOrderId"/><exclude field-name="finAccountTransId"/>
                 <exclude field-name="refundPaymentId"/><exclude field-name="invoiceId"/>
@@ -1377,6 +1380,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <!-- a person's call: the return's side, its customer's own while open, or a receiver (ReturnHeaders.js requirePersonWrite) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').requirePersonWriteOf(returnId, {customerOwn: true})</script>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').requirePersonQuantity(returnQuantity)</script>
             <entity-find-one entity-name="mantle.order.return.ReturnItem" value-field="returnItem"/>
             <if condition="returnItem == null"><return error="true" message="Return item ${returnId}:${returnItemSeqId} not found"/></if>
             <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').asRead('mantle.order.return.ReturnItem',
@@ -1511,7 +1515,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <service-call name="create#mantle.shipment.ShipmentPackage" in-map="context" out-map="context"/>
             </if>
             <if condition="context.shipmentPackageSeqId &amp;&amp; context.shipmentRouteSegmentSeqId">
-                <service-call name="create#mantle.shipment.ShipmentPackageRouteSeg"
+                <service-call name="create#mantle.shipment.ShipmentPackageRouteSeg" disable-authz="true"
                         in-map="{shipmentId:shipmentId, shipmentPackageSeqId:shipmentPackageSeqId,
                                 shipmentRouteSegmentSeqId:shipmentRouteSegmentSeqId}"/>
             </if>

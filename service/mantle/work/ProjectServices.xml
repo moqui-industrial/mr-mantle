@@ -1916,7 +1916,9 @@ along with this software (see the LICENSE.md file). If not, see
             then its done items (Complete or Closed) that the user sees, by type, Features (new features and enhancements), Fixes and Other, each
             with its key and title in key order (openCount: how many are not done yet, which the notes leave out); then its merged
             merge requests (those linked to its items, WorkEffortGitMergeRequest), of the repositories the user may view. The
-            notes have no title of their own: title is the version and the date (released, else planned).</description>
+            notes are for more readers than the release has: a Restricted or Confidential item, and a merge request of such items
+            alone, is in no draft, whoever makes it (restrictedCount: how many done ones the user sees are left out; they may be
+            added by hand). The notes have no title of their own: title is the version and the date (released, else planned).</description>
         <in-parameters><parameter name="workEffortId" required="true"/></in-parameters>
         <out-parameters>
             <parameter name="notesText"/>
@@ -1925,10 +1927,11 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="dateText"/>
             <parameter name="itemCount" type="Integer"/>
             <parameter name="openCount" type="Integer"/>
+            <parameter name="restrictedCount" type="Integer"/>
             <parameter name="mergeRequestCount" type="Integer"/>
         </out-parameters>
         <actions><script><![CDATA[
-            notesText = ''; itemCount = 0; openCount = 0; mergeRequestCount = 0
+            notesText = ''; itemCount = 0; openCount = 0; restrictedCount = 0; mergeRequestCount = 0
             const release = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', workEffortId).one()
             const workAccess = ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js')
             if (release == null || release.workEffortTypeEnumId !== 'WetRelease' || !workAccess.seenWork([workEffortId]).size) { ec.message.addError(ec.resource.expand('Release ${workEffortId} not found', '', {workEffortId})); return }
@@ -1946,15 +1949,19 @@ along with this software (see the LICENSE.md file). If not, see
             const ids = Array.from(new Set(assocs.map((assoc) => assoc.toWorkEffortId)))
             // a user's draft names the items that user sees
             const seen = ec.user.userId && !ec.artifactExecution.authzDisabled() ? workAccess.seenByUser(ids) : new Set(ids)
-            const tasks = seen.size ? Array.from(ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', 'in', Array.from(seen)).list()) : []
+            const isDone = (task) => ['WeComplete', 'WeClosed'].includes(task.statusId)
+            const isRestricted = (task) => ['WevRestricted', 'WevConfidential'].includes(task.visibilityEnumId)
+            const all = seen.size ? Array.from(ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', 'in', Array.from(seen)).list()) : []
+            restrictedCount = all.filter((task) => isRestricted(task) && isDone(task)).length
+            const tasks = all.filter((task) => !isRestricted(task))
             const keyOrder = (left, right) => {
                 const split = (id) => { const match = /^(.*?)(\d+)$/.exec(String(id)); return match ? [match[1], Number(match[2])] : [String(id), 0] }
                 const [lp, ln] = split(left.workEffortId); const [rp, rn] = split(right.workEffortId)
                 return lp.localeCompare(rp) || ln - rn
             }
             tasks.sort(keyOrder)
-            const done = tasks.filter((task) => ['WeComplete', 'WeClosed'].includes(task.statusId))
-            const open = tasks.filter((task) => !['WeComplete', 'WeClosed', 'WeCancelled'].includes(task.statusId))
+            const done = tasks.filter(isDone)
+            const open = tasks.filter((task) => !isDone(task) && task.statusId !== 'WeCancelled')
             itemCount = done.length
             openCount = open.length
             const groups = [['Features', ['WepNewFeature', 'WepFeatureEnhance']], ['Fixes', ['WepFix']], ['Other', null]]
@@ -1970,7 +1977,8 @@ along with this software (see the LICENSE.md file). If not, see
             const mergeLines = []
             ec.message.pushErrors()
             try {
-                const links = seen.size ? Array.from(ec.entity.find('mantle.work.effort.WorkEffortGitMergeRequest').condition('workEffortId', 'in', Array.from(seen)).disableAuthz().list()) : []
+                const links = tasks.length ? Array.from(ec.entity.find('mantle.work.effort.WorkEffortGitMergeRequest')
+                        .condition('workEffortId', 'in', tasks.map((task) => task.workEffortId)).disableAuthz().list()) : []
                 const mrIds = Array.from(new Set(links.map((link) => link.mergeRequestId)))
                 const mrs = mrIds.length ? Array.from(ec.entity.find('moqui.resource.GitMergeRequest').condition('mergeRequestId', 'in', mrIds)
                         .condition('statusId', 'GmrMerged').disableAuthz().list()) : []

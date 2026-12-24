@@ -126,15 +126,29 @@ function requireEdit(pr) {
             "Purchase request " + pr.requestId + " is its requester's, or PURCHASE_ORDER_EDIT is required"
         )
 }
+// The request's status set by an action its service has checked: the requester's, a buyer's of the organization, or the approver's
+// whose step waits. A buyer or an approver need not be in the project the request is for, which their entity filters ask, so
+// the one write runs with authorization off.
+function setStatus(pr, statusId) {
+    ec.service
+        .sync()
+        .name("update#" + REQUEST)
+        .parameters({requestId: pr.requestId, statusId})
+        .disableAuthz()
+        .throwOnError(true)
+        .call()
+}
 // Whether these rules are a request's: a purchase request of an organization. The general request pages (mr-marble) send its
-// lines here (store#, delete#PurchaseRequestItem) and ask requirePeople of its parties; another request's are their own.
+// lines here (store#, delete#PurchaseRequestItem) and ask requirePeople of its parties, as the general request services and BOSS's
+// triage do; another request's are their own.
 function governs(requestId) {
     const request = blank(requestId) ? null : one(REQUEST, {requestId})
     return request?.requestTypeEnumId === purchaseType && !!request.organizationPartyId
 }
-// A change of a purchase request's people by those pages, before it is made. A party of the request may edit its lines, so its
-// people change as its lines do: by its requester or a buyer, and no more once it is approved, but for its assignee, who works
-// on it until it is closed. newPartyId: the one party the role is given (replace#RequestParty), no change when it holds it.
+// A change of a purchase request's people, before it is made: one rule for every page, service and REST. A party of the request may
+// edit its lines, so its people change as its lines do: by its requester or a buyer, and no more once it is approved, but for its
+// assignee, who works on it until it is closed. newPartyId: the one party the role is given (replace#RequestParty), no change when
+// it holds it.
 function requirePeople({requestId, roleTypeId, newPartyId}) {
     if (!governs(requestId)) return
     const holds = row => row.roleTypeId === roleTypeId && row.partyId === newPartyId && lib.active(row)
@@ -145,6 +159,52 @@ function requirePeople({requestId, roleTypeId, newPartyId}) {
     if (editableStatuses.includes(status) || (roleTypeId === "Assignee" && !closedStatuses.includes(status))) return
     denied("REQUEST_CLOSED", "Purchase request " + pr.requestId + " is " + requestText(status) + "; its parties are fixed")
 }
+// requirePeople for the one party a person's call of update#Request or replace#RequestParty gives a role; none given changes nothing.
+function requireParty(requestId, roleTypeId, newPartyId) {
+    if (lib.personCall() && !blank(newPartyId)) requirePeople({requestId, roleTypeId, newPartyId})
+}
+// Whether the user may give a request its assignee, for a page that offers it: requirePeople's answer, always for another request.
+function mayAssign(requestId) {
+    if (!governs(requestId)) return true
+    try {
+        requirePeople({requestId, roleTypeId: "Assignee"})
+        return true
+    } catch (error) {
+        if (error?.moquiRefusal) return false
+        throw error
+    }
+}
+// A change by update#Request of what a purchase request asked its approval for: by its requester or a buyer, and no more once it
+// is approved, as its lines; it stays a purchase request while it has lines (as an RFQ keeps its type). fields: those given, an
+// empty one of them cleared.
+const askedFields = {currencyUomId: "currency", facilityId: "facility", rootWorkEffortId: "project"}
+function requireFields(requestId, fields) {
+    if (!lib.personCall() || !governs(requestId)) return
+    const pr = purchaseRequest(requestId)
+    const changed = name => name in fields && String(fields[name] ?? "") !== String(pr.request[name] ?? "")
+    const type = !!fields.requestTypeEnumId && changed("requestTypeEnumId")
+    const names = Object.keys(askedFields).filter(changed)
+    if (!type && !names.length) return
+    requireEdit(pr)
+    if (type && itemsOf(pr.requestId).length)
+        denied("REQUEST_TYPE_FIXED", "Purchase request " + pr.requestId + " has lines, so it stays a purchase request")
+    if (!editableStatuses.includes(pr.request.statusId))
+        denied(
+            "REQUEST_CLOSED",
+            "Purchase request " +
+                pr.requestId +
+                " is " +
+                requestText(pr.request.statusId) +
+                "; its " +
+                (type ? "type" : names.map(name => askedFields[name]).join(", ")) +
+                " is fixed"
+        )
+}
+// Whether cancelling a request (its stored row) lets go of demand and budget, which its approval made: cancel's alone.
+const cancelReleases = request =>
+    request?.requestTypeEnumId === purchaseType &&
+    !!request.organizationPartyId &&
+    ![...editableStatuses, ...closedStatuses].includes(request.statusId)
 function requireRead(pr) {
     if (!pr.own && !readPermissions.some(permission => access.has(permission)))
         denied("PERMISSION_DENIED", "Purchase request " + pr.requestId + " is its people's, or " + readPermissions.join(" or "))
@@ -426,7 +486,7 @@ function submit(p) {
     for (const item of items)
         if (dec(item.quantity).compare(0) <= 0 || (!item.productId && blank(item.description)))
             denied("ITEM_INVALID", "Line " + item.requestItemSeqId + " needs a product or description and a quantity")
-    call("update#" + REQUEST, {requestId: pr.requestId, statusId: "ReqSubmitted"})
+    setStatus(pr, "ReqSubmitted")
     for (const item of items)
         call("update#" + ITEM, {requestId: pr.requestId, requestItemSeqId: item.requestItemSeqId, statusId: "ReqSubmitted"})
     const source = requestSource(purchaseRequest(pr.requestId))
@@ -603,7 +663,7 @@ function decide(p) {
         } else {
             result.requirementIds = requirementsOf(pr)
             result.reservedCount = reserveRequest(pr, source.revision, p.budgetOverrideReason)
-            call("update#" + REQUEST, {requestId: pr.requestId, statusId: "ReqInProgress"})
+            setStatus(pr, "ReqInProgress")
             for (const item of itemsOf(pr.requestId))
                 call("update#" + ITEM, {
                     requestId: pr.requestId,
@@ -629,7 +689,7 @@ function cancel(p) {
     if (closedStatuses.includes(pr.request.statusId))
         denied("REQUEST_CLOSED", "Purchase request " + pr.requestId + " is " + requestText(pr.request.statusId))
     ec.context.putAll({statusId_changeReason: reason})
-    call("update#" + REQUEST, {requestId: pr.requestId, statusId: "ReqCancelled"})
+    setStatus(pr, "ReqCancelled")
     const covered = planning().coveredOf
     for (const link of rows(REQUIREMENT_ITEM, {requestId: pr.requestId})) {
         const requirement = find(REQUIREMENT, {requirementId: link.requirementId}).forUpdate(true).one()
@@ -714,7 +774,7 @@ function complete(p) {
                 " not received in full"
         )
     ec.context.putAll({statusId_changeReason: reason || "Received in full"})
-    call("update#" + REQUEST, {requestId: pr.requestId, statusId: "ReqCompleted"})
+    setStatus(pr, "ReqCompleted")
     for (const line of lines.filter(each => each.short)) {
         if (line.sourced.compare(0) <= 0)
             call("update#" + REQUIREMENT, {requirementId: line.requirement.requirementId, statusId: "RqmtStRejected", reason})
@@ -1476,6 +1536,10 @@ const operations = {create, storeItem, removeItem, submit, decide, cancel, compl
     purchaseRequest,
     governs,
     requirePeople,
+    requireParty,
+    mayAssign,
+    requireFields,
+    cancelReleases,
     // Maintenance's get#PurchaseRequestWork reads a request under this rule (impl-maintenance P10 review)
     requireRead,
     convertOrderCommitments,

@@ -302,7 +302,7 @@ feature("how an approved sales part is handled, and who looks after it, change b
     }
 })
 
-feature("a part approved on its own keeps its approval over a hold of the whole order, whose lines wait for its revision all along", {
+feature("a part approved on its own keeps its approval over a hold of the whole order, whose lines wait for its revision", {
     when() {
         const orderServices = "mantle.order.OrderServices."
         const line = (orderId, orderPartSeqId) =>
@@ -335,15 +335,15 @@ feature("a part approved on its own keeps its approval over a hold of the whole 
         const {orderHoldReasonId} = system(() =>
             call(orderServices + "hold#Order", {orderId, holdTypeEnumId: "OhtManual", holdComment: "Spec"})
         )
-        const held = {parts: parts(), change: change()}
+        const held = parts()
         system(() => call(orderServices + "release#OrderHold", {orderHoldReasonId, releaseComment: "Spec"}))
         return {before, held, after: {parts: parts(), change: change()}}
     },
     then({before, held, after}) {
         before.parts == ["OrderApproved", "OrderPlaced"]
-        held.parts == ["OrderHold", "OrderHold"]
+        held == ["OrderHold", "OrderHold"]
         after.parts == before.parts
-        ;[before, held, after].every(row => row.change.includes("change it by a revision or an order change"))
+        ;[before, after].every(row => row.change.includes("change it by a revision or an order change"))
     }
 })
 

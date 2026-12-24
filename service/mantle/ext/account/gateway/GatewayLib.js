@@ -17,7 +17,7 @@
 // treasury check, the lock and recheck, begin#PaymentGatewayOperation before any profile is made, the payer's consent to
 // keep the card, and the state a page shows). Nothing here logs a request, an answer, a token or a credential.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {one, find, call} = lib
+const {one, find, call, uncheckedCall} = lib
 const P = "mantle.account.payment.Payment",
     PM = "mantle.account.method.PaymentMethod",
     R = "mantle.account.method.PaymentGatewayResponse"
@@ -37,7 +37,8 @@ const clip = (text, length = 255) => (text == null ? null : String(text).slice(0
 // ---- Responses ----
 
 // One PaymentGatewayResponse for this call, with every result flag set (N unless given). base: {gw, payment,
-// operationEnumId, idempotencyKey, amount, refundPaymentId, paymentMethodId}.
+// operationEnumId, idempotencyKey, amount, refundPaymentId, paymentMethodId}. Written past the filters of the user's grant,
+// once the calling service has answered for the payment or method: an answer on a card profile has no payment, so no organization.
 function record(base, fields) {
     const values = {
         paymentGatewayConfigId: base.gw.id,
@@ -53,7 +54,7 @@ function record(base, fields) {
     for (const flag of FLAGS) values[flag] = "N"
     Object.assign(values, fields)
     values.reasonMessage = clip(values.reasonMessage)
-    return call("create#" + R, values).paymentGatewayResponseId
+    return uncheckedCall("create#" + R, values).paymentGatewayResponseId
 }
 // Not sent: the gateway or the payment cannot be used for this operation (resultError, safe to send again once fixed).
 function refuse(base, reasonCode, message) {

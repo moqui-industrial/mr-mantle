@@ -24,7 +24,7 @@
 // only to the remote's API base. Requests, answers, addresses and tokens are never logged; the module logs ids and codes.
 // hemp: mr-mantle:interface/ShippingGateway
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {find, one, rows, denied, call, probe} = lib
+const {find, one, rows, denied, call, uncheckedProbe} = lib
 
 const CONFIG = "mantle.shipment.carrier.ShippingGatewayConfig",
     REMOTE = "moqui.service.message.SystemMessageRemote",
@@ -719,7 +719,7 @@ function fillLabel(gw, key, tx, rate, returnLabel, extra = {}) {
                 extra.insuranceCurrency
             )
     }
-    probe("update#" + ROUTE_SEG, values)
+    uncheckedProbe("update#" + ROUTE_SEG, values)
     return {trackingCode: tx.tracking_number || null, gatewayLabelId: tx.object_id}
 }
 // A transaction bought for a package, matched on the metadata Mantle sent (the request's, else any of the package's): by
@@ -751,7 +751,7 @@ function searchTransactions(gw, s) {
 function settleTransaction(gw, key, tx, rate, returnLabel, extra) {
     if (tx.status === "SUCCESS" || tx.status === "REFUNDREJECTED") return fillLabel(gw, key, tx, rate, returnLabel, extra)
     if (unfinished.includes(tx.status)) {
-        probe(
+        uncheckedProbe(
             "update#" + ROUTE_SEG,
             Object.assign({}, key, {
                 [fieldOf(returnLabel)("gatewayStatus")]: tx.status,
@@ -783,7 +783,7 @@ function buyPackage(gw, ctx, packageRow, p, returnLabel) {
     const f = fieldOf(returnLabel)
     let routeSeg = one(ROUTE_SEG, key)
     if (!routeSeg) {
-        probe("create#" + ROUTE_SEG, key)
+        uncheckedProbe("create#" + ROUTE_SEG, key)
         routeSeg = one(ROUTE_SEG, key)
     }
     if (hasLabel(routeSeg, returnLabel)) return {}
@@ -844,7 +844,7 @@ function buyPackage(gw, ctx, packageRow, p, returnLabel) {
                 messagesText(shipmentData.messages).replace(/^(.)/, ": $1")
         )
     // the rate and shipment recorded before buying, in their own transaction
-    probe(
+    uncheckedProbe(
         "update#" + ROUTE_SEG,
         Object.assign({}, key, {
             [f("gatewayRateId")]: rate.object_id,
@@ -1024,7 +1024,7 @@ function refundPackage(gw, routeSeg) {
         }
     }
     if (refund.status === "SUCCESS") {
-        probe(
+        uncheckedProbe(
             "update#" + ROUTE_SEG,
             Object.assign({}, key, {
                 gatewayRefundId: refund.object_id || routeSeg.gatewayRefundId,
@@ -1034,11 +1034,11 @@ function refundPackage(gw, routeSeg) {
         return {}
     }
     if (["QUEUED", "PENDING"].includes(refund.status)) {
-        if (refund.object_id) probe("update#" + ROUTE_SEG, Object.assign({}, key, {gatewayRefundId: refund.object_id}))
+        if (refund.object_id) uncheckedProbe("update#" + ROUTE_SEG, Object.assign({}, key, {gatewayRefundId: refund.object_id}))
         return {pending: true}
     }
     // an ERROR refund is not kept, so a later refund is asked for anew
-    if (!blank(routeSeg.gatewayRefundId)) probe("update#" + ROUTE_SEG, Object.assign({}, key, {gatewayRefundId: null}))
+    if (!blank(routeSeg.gatewayRefundId)) uncheckedProbe("update#" + ROUTE_SEG, Object.assign({}, key, {gatewayRefundId: null}))
     denied("REFUND_REFUSED", "Shippo refused the refund of " + label + " (" + (refund.status || "no status") + ")")
 }
 function refundLabels(p) {
@@ -1115,7 +1115,7 @@ function trackPackage(gw, routeSeg, returnLabel, event) {
         if (image) Object.assign(values, {[f("labelImage")]: image, [f("labelUrl")]: tx.label_url})
     }
     if (!Object.keys(values).length) return {changed: false, status}
-    probe("update#" + ROUTE_SEG, Object.assign({}, key, values))
+    uncheckedProbe("update#" + ROUTE_SEG, Object.assign({}, key, values))
     return {changed: true, status}
 }
 // track#ShippingLabels: each labelled package of the segment (or the one given), outbound and return; a package that fails

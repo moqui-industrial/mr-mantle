@@ -259,14 +259,15 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="bankName" type="text-medium"/>
         <field name="bankPartyId" type="id"/>
         <field name="typeEnumId" type="id"/>
-        <field name="routingNumber" type="text-short"/>
-        <field name="accountNumber" type="text-medium" encrypt="true"><description>Encrypted from Nov 16, 2026; a number stored
-            before then is encrypted by migrate#BankAccountNumbers. Never searched by value.</description></field>
+        <field name="routingNumber" type="text-short" enable-audit-log="update"/>
+        <field name="accountNumber" type="text-medium" encrypt="true" enable-audit-log="update"><description>Encrypted from Nov 16,
+            2026, in the audit log too; a number stored before then is encrypted by migrate#BankAccountNumbers. Never searched by
+            value.</description></field>
         <field name="lastCheckNumber" type="number-integer"/>
 
-        <field name="nachaImmedDest" type="text-short"><description>Must be 9 digits, generally assigned by bank,
+        <field name="nachaImmedDest" type="text-short" enable-audit-log="update"><description>Must be 9 digits, generally assigned by bank,
             usually bank routing/transit number</description></field>
-        <field name="nachaImmedOrig" type="text-short"><description>Must be 9 digits, generally assigned by bank,
+        <field name="nachaImmedOrig" type="text-short" enable-audit-log="update"><description>Must be 9 digits, generally assigned by bank,
             ID identifying company as source/origin for NACHA files</description></field>
         <field name="nachaImmedDestName" type="text-short"><description>Defaults to bankName, upper-cased;
             must not be more than 23 characters</description></field>
@@ -276,9 +277,9 @@ along with this software (see the LICENSE.md file). If not, see
             Defaults to companyNameOnAccount, upper-cased; must not be more than 16 characters for NACHA files</description></field>
         <field name="nachaDiscrData" type="text-short"><description>Discretionary data, may be sub account or other;
             must not be more than 20 characters</description></field>
-        <field name="nachaCompanyId" type="text-short"><description>Bank-assigned Company ID for ACH transactions;
+        <field name="nachaCompanyId" type="text-short" enable-audit-log="update"><description>Bank-assigned Company ID for ACH transactions;
             must not be more than 10 characters</description></field>
-        <field name="nachaOdfiId" type="text-short"><description>Batch ODFI ID (Originating Depository Financial Institution),
+        <field name="nachaOdfiId" type="text-short" enable-audit-log="update"><description>Batch ODFI ID (Originating Depository Financial Institution),
             8 digits, defaults to first 8 digits of nachaImmedDest (Immediate Destination ID)</description></field>
         <field name="nachaEntryDescription" type="text-short"><description>A description to be added to ACH transactions
             (such as Payroll, Order); must not be more than 10 characters</description></field>

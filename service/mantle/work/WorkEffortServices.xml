@@ -151,7 +151,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="ec.message.hasError()"><return/></if>
             <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkNumbers.js').free(workEffort.workEffortId)"><return/></if>
             <!-- <log level="warn" message="Cloning ${baseWorkEffortId} to ${workEffort.workEffortId}"/> -->
-            <entity-create value-field="workEffort"/>
+            <script>ec.resource.script(workAccess).createCopy(workEffort)</script>
             <set field="workEffortId" from="workEffort.workEffortId"/>
             <!-- the numbers of a project's copies and of its new tasks start at 1, unless clone#Project started them after the highest -->
             <if condition="workEffort.workEffortTypeEnumId == 'WetProject'">

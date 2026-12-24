@@ -340,6 +340,8 @@
     <moqui.basic.StatusItem statusId="UlstWaiting" statusTypeId="UserLifecycleStep" description="Waiting for a new owner" sequenceNum="2"/>
     <moqui.basic.StatusItem statusId="UlstFailed" statusTypeId="UserLifecycleStep" description="Failed" sequenceNum="3"/>
     <moqui.basic.StatusItem statusId="UlstSkipped" statusTypeId="UserLifecycleStep" description="Skipped" sequenceNum="4"/>
+    <!-- a separation's account closed on its date by People's daily job (PeopleServices.apply#DueAssignments) -->
+    <moqui.basic.StatusItem statusId="UlstScheduled" statusTypeId="UserLifecycleStep" description="On the date" sequenceNum="5"/>
 
     <!-- An operation is read under an app's organization filters by the organization it was requested for (the Users area's
         MANTLE_USER_ORG for the identity operator, MANTLE_ACTIVE_ORG for the administrator), beside the services' own checks; its

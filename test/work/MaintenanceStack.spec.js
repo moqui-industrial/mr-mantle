@@ -293,13 +293,19 @@ feature("Report a problem from a chat message reads it under the room check and 
 feature("a video call about a work order: an event related to it with the call link, the vendor and technician invited", {
     when() {
         const start = new Date(Date.now() + 2 * day)
-        const made = as(state.tech, M + "add#MaintenanceVideoCall", {
-            workEffortId: state.scheduled,
-            attendeePartyId: prefix + "_VENDOR",
-            startDate: start,
-            durationMinutes: 45,
-            note: "Bring the closer's model number"
-        })
+        // by a grant as the Maintenance app's, whose filters hold new work to maintenance work: the event is the technician's own
+        const grants = ec.resource.script("component://mr-mantle/test/ServiceGrants.js")
+        grants.services(state.tech, [M + "add#MaintenanceVideoCall"], ["MANTLE_USER_ORG", "MANTLE_MAINTENANCE"])
+        const made = grants.granted(state.tech, () =>
+            call(M + "add#MaintenanceVideoCall", {
+                workEffortId: state.scheduled,
+                attendeePartyId: prefix + "_VENDOR",
+                startDate: start,
+                durationMinutes: 45,
+                note: "Bring the closer's model number"
+            })
+        )
+        login("john.doe")
         const event = made.eventWorkEffortId
             ? ec.entity
                   .find("mantle.work.effort.WorkEffort")

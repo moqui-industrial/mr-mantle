@@ -25,7 +25,7 @@
 const recordNotes = ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const cases = ec.resource.script("component://mr-mantle/service/mantle/request/SupportCases.js")
-const {find, one, rows, call, denied, access, ms} = lib
+const {find, one, rows, call, uncheckedCall, denied, access, ms} = lib
 
 const REQUEST = "mantle.request.Request",
     PROFILE = "mantle.request.support.CaseProfile",
@@ -776,7 +776,12 @@ function reopen(request, profile) {
     const moves = movesOf(workflowId).length ? movesOf(workflowId) : movesOf("CwfDefault")
     const move = moves.find(row => row.toStatusId === "ReqInProgress") || moves[0]
     if (!move) return
-    call("update#" + REQUEST, {requestId: request.requestId, statusId: move.toStatusId, requestResolutionEnumId: "RrUnresolved"})
+    // the rule's move: the one whose reply was filed need not work for the case's organization
+    uncheckedCall("update#" + REQUEST, {
+        requestId: request.requestId,
+        statusId: move.toStatusId,
+        requestResolutionEnumId: "RrUnresolved"
+    })
     sla().attachReason(request.requestId, move.toStatusId, "The customer replied")
 }
 function queueFollowUp(requestId, communicationEventId) {

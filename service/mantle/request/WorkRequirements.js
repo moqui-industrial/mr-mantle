@@ -26,7 +26,7 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
 const maintenance = ec.resource.script("component://mr-mantle/service/mantle/work/MaintenanceAccess.js")
-const {find, one, rows, call, denied, access, dateText} = lib
+const {find, one, rows, call, uncheckedCall, denied, access, dateText} = lib
 const {blank, statusText, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const production = () => ec.resource.script("component://mr-mantle/service/mantle/work/Production.js")
 
@@ -76,6 +76,8 @@ const taskAccess = workEffortId =>
     call("mantle.work.TaskServices.get#TaskAccess", {workEffortId, need: "check", app: "projects"}) || {}
 
 // ===== the subjects =====
+// Who may change a requirement is its subject's rule (write below), and a project's team may be of several companies while the
+// requirement is the project's organization's: once the subject has answered, it is written past the filters of the user's grant.
 // Each subject kind reads its record (read), checks a change (write; answering the new requirement's organization) and checks
 // a work effort that would meet a requirement of it (work), answering the work effort.
 const kinds = {
@@ -214,7 +216,7 @@ function settle(requirementId) {
     let statusId = requirement.statusId
     if (allDone && fulfillableStatuses.includes(statusId)) statusId = fulfilled
     else if (!allDone && statusId === fulfilled) statusId = approved
-    if (statusId !== requirement.statusId) call("update#" + REQUIREMENT, {requirementId, statusId})
+    if (statusId !== requirement.statusId) uncheckedCall("update#" + REQUIREMENT, {requirementId, statusId})
     return statusId
 }
 // Each requirement a work effort meets, after the work effort's status changed (entity/Work.eecas.xml): one at a time, a failure
@@ -254,14 +256,14 @@ function store(p) {
         if (p.statusId === rejected && requirement.statusId !== rejected) fields.statusId = rejected
         else if (!blank(p.statusId) && p.statusId !== requirement.statusId)
             denied("STATUS_INVALID", "A requirement is withdrawn here; its work decides when it is fulfilled")
-        call("update#" + REQUIREMENT, fields)
+        uncheckedCall("update#" + REQUIREMENT, fields)
         return {requirementId, statusId: fields.statusId || requirement.statusId}
     }
     const subject = subjectOf(p)
     if (!description) denied("DESCRIPTION_REQUIRED", "Describe the requirement")
     const organizationPartyId = kinds[subject.kind].write(subject.id, p.organizationPartyId)
     const asset = subject.kind === "equipment" ? one(ASSET, {assetId: subject.id}) : null
-    const created = call("create#" + REQUIREMENT, {
+    const created = uncheckedCall("create#" + REQUIREMENT, {
         requirementTypeEnumId: workType,
         statusId: approved,
         organizationPartyId,
