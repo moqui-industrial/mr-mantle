@@ -211,6 +211,24 @@ spec({
                 visibilityEnumId: "SqvOrganization",
                 fromDate: since
             })
+            // a queue of Tea's team that takes warranty claims and privacy requests alone
+            make("mantle.request.RequestCategory", {requestCategoryId: "RQH_QT", description: "Typed", ownerPartyId: orgA})
+            make(SUPPORT + "ServiceQueue", {
+                serviceQueueId: "RQH_QT",
+                requestCategoryId: "RQH_QT",
+                responsibleTeamPartyId: "RQF_TEAM_A",
+                visibilityEnumId: "SqvTeam",
+                offeredTypeEnumIds: "RqtWarranty,RqtPrivacy",
+                fromDate: since
+            })
+            for (const requestTypeEnumId of ["RqtWarranty", "RqtPrivacy"])
+                make(SUPPORT + "ServiceRequestType", {
+                    serviceRequestTypeId: "RQH_" + requestTypeEnumId,
+                    organizationPartyId: orgA,
+                    requestTypeEnumId,
+                    serviceEnabled: "Y",
+                    fromDate: since
+                })
             make(SUPPORT + "ServicePolicy", {
                 servicePolicyId: "RQF_A",
                 organizationPartyId: orgA,
@@ -425,6 +443,51 @@ feature("an agent hands a part of a case, and a follow-up, to a restricted queue
         relation.canOpen == false
         relation.otherName == ""
         relation.otherQueueName == "Request filters A"
+    }
+})
+
+feature("a follow-up into a queue that does not take the case's type is of the type the agent chooses", {
+    when() {
+        const followUp = parameters =>
+            as("RQF_SAM", CASES + "create#FollowUpCase", {requestId: "RQH_ENDED", requestCategoryId: "RQH_QT", ...parameters})
+        const made = followUp({requestTypeEnumId: "RqtPrivacy"})
+        return {
+            unasked: followUp({}),
+            other: followUp({requestTypeEnumId: "RqtSupport"}),
+            made,
+            request: ec.entity.find(REQUEST).condition({requestId: made.requestId}).disableAuthz().one()
+        }
+    },
+    then({unasked, other, made, request}) {
+        unasked.requestId == null
+        unasked.problem.includes("The queue Typed does not take the type of the case: choose one of its types")
+        other.requestId == null
+        other.problem.includes("The queue Typed does not take this type")
+        made.problem == null
+        made.queueName == "Typed"
+        request.requestTypeEnumId == "RqtPrivacy"
+        request.requestCategoryId == "RQH_QT"
+    }
+})
+
+feature("the assignee of a part is somebody of a queue the agent works; another queue assigns it itself", {
+    when() {
+        const split = (requestCategoryId, assigneePartyId) =>
+            as("RQF_SAM", CASES + "split#Case", {
+                requestId: "RQH_SPLIT",
+                requestName: "Assigned",
+                requestCategoryId,
+                assigneePartyId,
+                operationKey: "RQH-" + requestCategoryId
+            })
+        const own = split("RQF_QO", "RQF_SAM")
+        return {own, people: peopleOf(own.requestId), other: split("RQF_QA", "RQF_TEA")}
+    },
+    then({own, people, other}) {
+        own.problem == null
+        people.includes("Assignee SAM")
+        other.requestId == null
+        other.problem.includes("The queue Request filters A assigns the case itself")
     }
 })
 

@@ -1060,8 +1060,8 @@ along with this software (see the LICENSE.md file). If not, see
             whose team the user is not in, a restricted one too: QUEUE_UNAVAILABLE, TYPE_NOT_OFFERED), priority (PRIORITY_INVALID) and description given; its clocks from the
             earliest chosen message's receipt, or from a start a manager gives with its reason (SUPPORT_CASE_MANAGE,
             START_REASON_REQUIRED, DATE_INVALID for a time ahead), else now; assigned by the queue's rules unless an assignee
-            is given (ASSIGNEE_UNAVAILABLE); no template values unless they are given (then checked:
-            TEMPLATE_VALUES_INVALID). The chosen messages are referenced on it with their audience (the same customer reads
+            is given (ASSIGNEE_UNAVAILABLE, for anybody when the user does not work the queue); no template values unless they
+            are given (then checked: TEMPLATE_VALUES_INVALID). The chosen messages are referenced on it with their audience (the same customer reads
             both cases), records and work linked, files listed; the relation (CrtSplit) and its items; the source stays open.
             Needs SUPPORT_CASE_EDIT (another agent's case SUPPORT_CASE_MANAGE), the case of the user's organizations
             (RECORD_UNAVAILABLE), open and not merged, an operation key (a retry answers the first result) and its revision
@@ -1103,7 +1103,9 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="create" noun="FollowUpCase">
         <description>An agent's follow-up case of a closed or cancelled case, or one past its reopen window (design
             StatusCategories: a cancelled case is only followed up): the same customer, organization and contact, the queue given
-            (any of the organization's, as split#Case has it: QUEUE_UNAVAILABLE) or the case's while it is one, assigned by its rules, linked by the relation (CrtFollowUp). Needs SUPPORT_CASE_EDIT and the
+            (any of the organization's, as split#Case has it: QUEUE_UNAVAILABLE) or the case's while it is one, the type given
+            (TYPE_UNAVAILABLE, TYPE_NOT_OFFERED) or the case's when the queue takes it (else TYPE_REQUIRED), assigned by the
+            queue's rules, linked by the relation (CrtFollowUp). Needs SUPPORT_CASE_EDIT and the
             case of the user's organizations (RECORD_UNAVAILABLE); refuses an open case (CASE_OPEN), one that can still be
             reopened (CASE_REOPENABLE) and a merged one (CASE_MERGED).</description>
         <in-parameters>
@@ -1111,6 +1113,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="requestName"/>
             <parameter name="description"/>
             <parameter name="requestCategoryId"/>
+            <parameter name="requestTypeEnumId"><description>Required when the queue does not take the case's type</description></parameter>
             <parameter name="reason"/>
         </in-parameters>
         <out-parameters>

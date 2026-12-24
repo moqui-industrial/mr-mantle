@@ -29,6 +29,7 @@
 const recordNotes = ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const cases = ec.resource.script("component://mr-mantle/service/mantle/request/SupportCases.js")
+const queueAccess = ec.resource.script("component://mr-mantle/service/mantle/request/QueueAccess.js")
 const {find, one, rows, call, uncheckedCall, denied, access, ms} = lib
 
 const REQUEST = "mantle.request.Request",
@@ -187,14 +188,42 @@ function targetQueue(requestCategoryId, organizationPartyId) {
         denied("QUEUE_UNAVAILABLE", "Choose a service queue of " + cases.partyName(organizationPartyId))
     return queue
 }
+const queueText = queue => queue.category.description || queue.queue.requestCategoryId
+function takesType(queue, requestTypeEnumId) {
+    const offered = cases.listOf(queue.queue.offeredTypeEnumIds)
+    return !offered.length || offered.includes(requestTypeEnumId)
+}
+function checkType(queue, requestTypeEnumId) {
+    if (!takesType(queue, requestTypeEnumId))
+        denied("TYPE_NOT_OFFERED", "The queue " + queueText(queue) + " does not take this type")
+}
+// The type of an agent's follow-up: the one they give, else the earlier case's. A queue that does not take the case's type
+// asks for one of its own (TYPE_REQUIRED, naming them): none is taken for the agent.
+function followUpType(queue, organizationPartyId, requestTypeEnumId, given) {
+    if (given) {
+        if (given !== requestTypeEnumId && cases.typeOf(organizationPartyId, given)?.serviceEnabled !== "Y")
+            denied("TYPE_UNAVAILABLE", "Type " + given + " is not a case type of " + cases.partyName(organizationPartyId))
+        checkType(queue, given)
+        return given
+    }
+    if (takesType(queue, requestTypeEnumId)) return requestTypeEnumId
+    const names = cases
+        .listOf(queue.queue.offeredTypeEnumIds)
+        .map(id => cases.typeOf(organizationPartyId, id))
+        .filter(type => type?.serviceEnabled === "Y")
+        .map(type => type.customerLabel || enumText(type.requestTypeEnumId))
+    return denied(
+        "TYPE_REQUIRED",
+        "The queue " + queueText(queue) + " does not take the type of the case: choose one of its types" +
+            (names.length ? " (" + names.join(", ") + ")" : "")
+    )
+}
 // Whether the user opens a case, by the rules of its page: its queue's (SupportCases.js caseOf) and the request's own.
 function opens(request) {
     if (!request) return false
     const assigneePartyId = cases.roleParty(cases.partiesOf(request.requestId), "Assignee")
     return (
-        ec.resource
-            .script("component://mr-mantle/service/mantle/request/QueueAccess.js")
-            .canWork(cases.queueOf(request.requestCategoryId)?.queue, request.organizationPartyId, assigneePartyId) &&
+        queueAccess.canWork(cases.queueOf(request.requestCategoryId)?.queue, request.organizationPartyId, assigneePartyId) &&
         ec.resource.script("component://mr-mantle/service/mantle/request/RequestScope.js").visible(request)
     )
 }
@@ -569,13 +598,16 @@ function split(p) {
     const requestTypeEnumId = text(p.requestTypeEnumId) || source.request.requestTypeEnumId || "RqtSupport"
     const requestCategoryId = text(p.requestCategoryId) || source.request.requestCategoryId
     const queue = targetQueue(requestCategoryId, organizationPartyId)
-    const offered = cases.listOf(queue.queue.offeredTypeEnumIds)
-    if (offered.length && !offered.includes(requestTypeEnumId))
-        denied("TYPE_NOT_OFFERED", "The queue " + (queue.category.description || requestCategoryId) + " does not take this type")
+    checkType(queue, requestTypeEnumId)
     const priority = blank(p.priority) ? Number(source.request.priority ?? 5) : Number(p.priority)
     if (!(priority >= 1 && priority <= 9)) denied("PRIORITY_INVALID", "A priority is 1 (highest) to 9 (lowest)")
     const assigneePartyId = text(p.assigneePartyId)
-    if (assigneePartyId) cases.checkAssignee(assigneePartyId, queue.queue, organizationPartyId)
+    if (assigneePartyId) {
+        // a queue the user does not work assigns the part itself, whoever is named
+        if (!queueAccess.canWork(queue.queue, organizationPartyId))
+            denied("ASSIGNEE_UNAVAILABLE", "The queue " + queueText(queue) + " assigns the case itself: leave the assignee empty")
+        cases.checkAssignee(assigneePartyId, queue.queue, organizationPartyId)
+    }
     const start = splitStart(evidence, p)
     // a split's case has no template values unless they are given (P7)
     let templateFormId = null,
@@ -684,9 +716,12 @@ function makeFollowUp(requestId, o = {}) {
     }
     if (!queue || queue.organizationPartyId !== organizationPartyId)
         denied("QUEUE_UNAVAILABLE", "No service queue of " + cases.partyName(organizationPartyId) + " takes a follow-up")
-    const offered = cases.listOf(queue.queue.offeredTypeEnumIds)
-    const requestTypeEnumId =
-        !offered.length || offered.includes(request.requestTypeEnumId) ? request.requestTypeEnumId : offered[0]
+    // a customer's reply has nobody to ask: a type of the queue, never one with a flow of its own, else the case's
+    const requestTypeEnumId = o.byAgent
+        ? followUpType(queue, organizationPartyId, request.requestTypeEnumId, text(o.requestTypeEnumId))
+        : takesType(queue, request.requestTypeEnumId)
+          ? request.requestTypeEnumId
+          : cases.listOf(queue.queue.offeredTypeEnumIds).find(id => !cases.ownedTypes.includes(id)) || request.requestTypeEnumId
     const name = text(o.requestName) || L("Follow-up") + ": " + (request.requestName || requestId)
     const newId = cases.createInQueue({
         organizationPartyId,
@@ -757,6 +792,7 @@ function createFollowUp(p) {
         makeFollowUp(theCase.requestId, {
             requestName: p.requestName,
             requestCategoryId: p.requestCategoryId,
+            requestTypeEnumId: p.requestTypeEnumId,
             description: p.description,
             reason: p.reason,
             byAgent: true
