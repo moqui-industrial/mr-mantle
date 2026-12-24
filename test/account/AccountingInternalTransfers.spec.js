@@ -205,6 +205,32 @@ feature("invalid transfers and users without payment edit are refused without an
         JSON.stringify(after) == JSON.stringify(before)
     }
 })
+// AccountingPolicy.paymentApprovalAmount: 0 asks a second person for every payment to another party
+feature("with a payment approval amount a transfer goes with a fee within it, and without a fee above it", {
+    when() {
+        const h = helper(),
+            limit = paymentApprovalAmount =>
+                h.call("mantle.ledger.LedgerServices.store#OrganizationSwitches", {
+                    organizationPartyId: f.org,
+                    settings: {paymentApprovalAmount},
+                    changeReason: "Spec amount"
+                }),
+            fee = {feeAmount: "2", feeGlAccountId: f.feeAccountId}
+        limit("5")
+        const within = h.confirm(h.preview(f, fee))
+        limit("0")
+        const refused = h.lifecycle.rejected("preview#InternalTransfer", h.request(f, fee))
+        const without = h.confirm(h.preview(f))
+        limit(null)
+        const status = paymentId => h.lib.one("mantle.account.payment.Payment", {paymentId}).statusId
+        return {refused, statuses: [within.paymentId, within.feePaymentId, without.paymentId].map(status), without}
+    },
+    then({refused, statuses, without}) {
+        refused.includes("TRANSFER_FEE_NEEDS_APPROVAL") && refused.includes("Transfer without the fee")
+        statuses == ["PmntDelivered", "PmntDelivered", "PmntDelivered"]
+        without.feePaymentId == null
+    }
+})
 feature("method and fee account searches page after filtering; a user without ledger read sees no postings", {
     when() {
         const h = helper(),

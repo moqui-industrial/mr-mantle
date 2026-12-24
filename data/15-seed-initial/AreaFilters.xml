@@ -4,7 +4,8 @@
     <!-- Bind only to the corresponding area's grants. A grant in another area must not give or remove access here. -->
     <moqui.security.EntityFilterSet entityFilterSetId="MANTLE_MAINTENANCE" description="Maintenance assignments, reports and bookable resources" allowMissingAlias="N">
         <filters entityFilterId="MA_MAINTENANCE_WorkEffort" entityName="mantle.work.effort.WorkEffort"
-                filterMap="ec.resource.script('component://mr-mantle/service/mantle/AreaFilters.js').maintenanceWork()"/>
+                filterMap="ec.resource.script('component://mr-mantle/service/mantle/AreaFilters.js').maintenanceWork()"
+                writeMap="ec.resource.script('component://mr-mantle/service/mantle/AreaFilters.js').procedureNew()"/>
         <filters entityFilterId="MA_MAINTENANCE_WorkEffortFacility" entityName="mantle.work.effort.WorkEffortFacility"
                 filterMap="ec.resource.script('component://mr-mantle/service/mantle/AreaFilters.js').booking('facility')"/>
         <filters entityFilterId="MA_MAINTENANCE_WorkEffortAssetAssign" entityName="mantle.work.effort.WorkEffortAssetAssign"
@@ -14,21 +15,27 @@
     </moqui.security.EntityFilterSet>
     <moqui.security.EntityFilterSet entityFilterSetId="MANTLE_SALES" description="Sales assignments, teams and forecasts" allowMissingAlias="N">
         <filters entityFilterId="MA_SALES_SalesOpportunity" entityName="mantle.sales.opportunity.SalesOpportunity"
-                filterMap="ec.resource.script('component://mr-mantle/service/mantle/AreaFilters.js').sales('opportunity')"/>
+                filterMap="ec.resource.script('component://mr-mantle/service/mantle/AreaFilters.js').sales('opportunity')"
+                writeMap="ec.resource.script('component://mr-mantle/service/mantle/AreaFilters.js').salesNew('opportunity')"/>
         <filters entityFilterId="MA_SALES_SalesForecast" entityName="mantle.sales.forecast.SalesForecast"
                 filterMap="ec.resource.script('component://mr-mantle/service/mantle/AreaFilters.js').sales('forecast')"/>
         <filters entityFilterId="MA_SALES_OrderHeader" entityName="mantle.order.OrderHeader"
-                filterMap="ec.resource.script('component://mr-mantle/service/mantle/AreaFilters.js').sales('orders')"/>
+                filterMap="ec.resource.script('component://mr-mantle/service/mantle/AreaFilters.js').sales('orders')"
+                writeMap="ec.resource.script('component://mr-mantle/service/mantle/AreaFilters.js').salesNew('order')"/>
         <filters entityFilterId="MA_SALES_OrderPart" entityName="mantle.order.OrderPart"
-                filterMap="ec.resource.script('component://mr-mantle/service/mantle/AreaFilters.js').sales('orders')"/>
+                filterMap="ec.resource.script('component://mr-mantle/service/mantle/AreaFilters.js').sales('orders')"
+                writeMap="ec.resource.script('component://mr-mantle/service/mantle/AreaFilters.js').salesNew('part')"/>
         <filters entityFilterId="MA_SALES_OrderItem" entityName="mantle.order.OrderItem"
-                filterMap="ec.resource.script('component://mr-mantle/service/mantle/AreaFilters.js').sales('orders')"/>
+                filterMap="ec.resource.script('component://mr-mantle/service/mantle/AreaFilters.js').sales('orders')"
+                writeMap="ec.resource.script('component://mr-mantle/service/mantle/AreaFilters.js').salesNew('part')"/>
         <filters entityFilterId="MA_SALES_OrderPartParty" entityName="mantle.order.OrderPartParty"
-                filterMap="ec.resource.script('component://mr-mantle/service/mantle/AreaFilters.js').sales('orders')"/>
+                filterMap="ec.resource.script('component://mr-mantle/service/mantle/AreaFilters.js').sales('orders')"
+                writeMap="ec.resource.script('component://mr-mantle/service/mantle/AreaFilters.js').salesNew('part')"/>
     </moqui.security.EntityFilterSet>
     <moqui.security.EntityFilterSet entityFilterSetId="MANTLE_PROJECT_STAFF" description="Projects staff visibility and restricted tasks" allowMissingAlias="N">
         <filters entityFilterId="MA_PROJECT_STAFF_WorkEffort" entityName="mantle.work.effort.WorkEffort"
-                filterMap="ec.resource.script('component://mr-mantle/service/mantle/AreaFilters.js').projects()"/>
+                filterMap="ec.resource.script('component://mr-mantle/service/mantle/AreaFilters.js').projects()"
+                writeMap="ec.resource.script('component://mr-mantle/service/mantle/AreaFilters.js').projectsNew()"/>
     </moqui.security.EntityFilterSet>
     <moqui.security.EntityFilterSet entityFilterSetId="MANTLE_PRICES" description="Selling prices, supplier prices and costs" allowMissingAlias="N">
         <filters entityFilterId="MA_PRICES_ProductPrice" entityName="mantle.product.ProductPrice"

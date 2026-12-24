@@ -101,6 +101,13 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="originalPaymentList" from="ec.resource.script('component://mr-mantle/service/mantle/account/PayrollOrigin.js')
                         .visibleRows(originalPaymentList, {payment:['paymentId']})"/>
             </if>
+            <!-- a payment that waits for a second person's approval goes in no file until it has it -->
+            <set field="waitingPaymentIds" from="ec.resource.script('component://mr-mantle/service/mantle/account/PaymentApprovals.js')
+                .waitingIds(originalPaymentList)"/>
+            <if condition="waitingPaymentIds.length">
+                <set field="originalPaymentList" from="Array.from(originalPaymentList).filter(row =&gt; !waitingPaymentIds.includes(row.paymentId))"/>
+                <message type="warning">Left out of the file until another person approves them: payments ${waitingPaymentIds.join(', ')}</message>
+            </if>
 
             <!-- no payments? return now with a message -->
             <if condition="!originalPaymentList?.length"><return message="No pending ACH payments found for payment method [${paymentMethodId}]"/></if>

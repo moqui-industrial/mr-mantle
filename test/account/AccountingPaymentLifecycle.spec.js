@@ -657,24 +657,38 @@ feature("a person's payment between two organizations starts promised, from thei
             paymentInstrumentEnumId: "PiCompanyCheck",
             statusId: "PmntDelivered"
         })
-        // a deposit from the sister organization the treasurer does not work for: the money has moved into their bank
-        const deposit = call("mantle.account.ReconciliationServices.create#TransPayment", {
-            paymentMethodId: f.methodId,
-            fitId: "LIFE_IN1",
-            fromPartyId: second,
-            toPartyId: f.org,
-            amount: "9",
-            amountUomId: "USD",
-            toPaymentMethodId: f.methodId,
-            effectiveDate: f.timestamp,
-            paymentInstrumentEnumId: "PiCompanyCheck",
-            statusId: "PmntDelivered"
-        }).paymentId
+        // a deposit from the sister organization the treasurer does not work for: the money has moved into their bank, and the
+        // sister's book says it has no ledger to post it in, by a grant whose filters hold the treasurer to their organization
+        const grants = ec.resource.script("component://mr-mantle/test/ServiceGrants.js")
+        const transPayment = "mantle.account.ReconciliationServices.create#TransPayment"
         login("john.doe")
-        return {between, promised, notMine, orderPayment, bankLine, deposit}
+        grants.services(f.users.treasury, [transPayment])
+        const deposit = grants.granted(f.users.treasury, () =>
+            call(transPayment, {
+                paymentMethodId: f.methodId,
+                fitId: "LIFE_IN1",
+                fromPartyId: second,
+                toPartyId: f.org,
+                amount: "9",
+                amountUomId: "USD",
+                toPaymentMethodId: f.methodId,
+                effectiveDate: f.timestamp,
+                paymentInstrumentEnumId: "PiCompanyCheck",
+                statusId: "PmntDelivered"
+            })
+        ).paymentId
+        login("john.doe")
+        const outcomes = Object.fromEntries(
+            h.settlement.lib
+                .rows("mantle.account.payment.PaymentOrganization", {paymentId: deposit})
+                .map(row => [row.organizationPartyId, row.acctgTransResultEnumId])
+        )
+        return {between, promised, notMine, orderPayment, bankLine, deposit, own: outcomes[f.org], sister: outcomes[second]}
     },
-    then({between, promised, notMine, orderPayment, bankLine, deposit}) {
+    then({between, promised, notMine, orderPayment, bankLine, deposit, own, sister}) {
         deposit != null
+        own == "AtrSuccess"
+        sister == "AtrNoAcctgPreference"
         between.includes("STATUS_FLOW")
         promised != null
         notMine.includes("ORGANIZATION_DENIED")

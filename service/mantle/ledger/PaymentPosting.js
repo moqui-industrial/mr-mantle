@@ -13,14 +13,6 @@ function movement(paymentId, role) {
     const {organizationPartyId, direction, overrideGlAccountId, overrideTypeGlAccountId} = book
     return {organizationPartyId, paymentMethodId: book.legPaymentMethodId, direction, overrideGlAccountId, overrideTypeGlAccountId}
 }
-function link(leg, acctgTransId) {
-    if (leg.acctgTransId !== acctgTransId)
-        books.setLeg({paymentLegId: leg.paymentLegId, acctgTransId})
-    const {organizationPartyId, direction, paymentId} = leg
-    const acctgTransResultEnumId = acctgTransId ? "AtrSuccess" : "AtrNoAcctgPreference"
-    if (books.requireSide(paymentId, organizationPartyId, direction).acctgTransResultEnumId !== acctgTransResultEnumId)
-        books.set({paymentId, organizationPartyId, direction, acctgTransResultEnumId})
-}
 function cash(paymentId, existing) {
     const legs = books.legs(paymentId)
     const found = {}
@@ -43,7 +35,7 @@ function cash(paymentId, existing) {
 // Links the movement this posting is of: the one of its capture, or the payment's only one
 function result(paymentId, existing, outgoing, incoming, captureResponseId = null) {
     for (const leg of books.legs(paymentId).filter(row => response(row) === (captureResponseId || null)))
-        link(leg, (out(leg) ? existing.from || outgoing : existing.to || incoming) || leg.acctgTransId || null)
+        books.posted(leg, (out(leg) ? existing.from || outgoing : existing.to || incoming) || leg.acctgTransId || null)
 }
 function unlink(paymentId, transactionId) {
     for (const leg of books.legs(paymentId)) {
