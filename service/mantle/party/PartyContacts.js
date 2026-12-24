@@ -372,7 +372,7 @@ function replace(p, row, newContactMechId, expireCurrent = true) {
 }
 
 // An address as every reader but the one who delivers to it gets it: without its door or gate code (PostalAddress.accessCode, encrypted),
-// which a service that answers the address would otherwise open for REST, an agent's tool or a page. The value is the reader's own
+// which a page or a script that a service answers the address to would otherwise open. The value is the reader's own
 // copy, so nothing stored changes; a save from what was read sends no code and keeps the stored one.
 function withoutAccessCode(address) {
     if (address) address.accessCode = null

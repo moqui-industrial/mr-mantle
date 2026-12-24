@@ -1,6 +1,7 @@
 // The payments and promotion codes of a sales order edited directly (mantle.order.SalesOrderServices, SalesOrderEdits.js): a payment
 // never more than the order's total, never authorized by an edit, a gateway that takes the money at once kept to PAYMENT_EDIT; a store
-// order's promotion code. PaymentAnswers has a payment its gateway has not answered, SalesOrderParts the order's parts and its record.
+// order's promotion code. PaymentAnswers has a payment its gateway has not answered, SalesOrderParts the order's parts, SalesOrderRecords
+// its record.
 // Standalone: SalesOrderEditFixtures.
 // Run: ./moq test mr-mantle --spec SalesOrderPayments
 const lib = ec.resource.script("component://mr-mantle/test/order/SalesOrderEditFixtures.js")
@@ -31,7 +32,13 @@ feature("payments: within the order's total, by its payer's method, authorized o
         const over = add({paymentMethodId: state.method, amount: 21})
         const added = add({paymentMethodId: state.method, amount: 12, operationKey: "sop-pay-1"})
         const repeated = add({paymentMethodId: state.method, amount: 12, operationKey: "sop-pay-1"})
-        const rest = add({paymentInstrumentEnumId: "PiPersonalCheck"})
+        // two entered side by side, each for the 8 that was unpaid when it was opened
+        const opened = {paymentInstrumentEnumId: "PiPersonalCheck", amount: 3, unpaidAmount: 8}
+        const beside = [add(opened), add(opened)]
+        const counted = paymentsOf().length
+        const besideId = beside[0].paymentId
+        call("mantle.account.PaymentServices.update#Payment", {paymentId: besideId, statusId: "PmntCancelled"})
+        const rest = add({paymentInstrumentEnumId: "PiPersonalCheck", unpaidAmount: "8.00"})
         const nothing = add({paymentInstrumentEnumId: "PiPersonalCheck"})
         const paymentId = added.paymentId
         const payment = () => one("mantle.account.payment.Payment", {paymentId})
@@ -43,6 +50,7 @@ feature("payments: within the order's total, by its payer's method, authorized o
                 Object.assign({paymentId, lastUpdated: payment().lastUpdatedStamp}, parameters)
             )
         const changed = change({amount: 11})
+        const nextStamp = [changed.lastUpdated, Number(payment().lastUpdatedStamp)].map(String)
         const stale = change({amount: 10, lastUpdated})
         const tooMuch = change({amount: 13})
         // an edit of the order leaves the payments as they are
@@ -111,6 +119,9 @@ feature("payments: within the order's total, by its payer's method, authorized o
             overAlerts: overTotalAlerts.map(alert => [alert.key, alert.action]),
             foreign,
             over,
+            beside,
+            counted,
+            nextStamp,
             added,
             repeated,
             rest,
@@ -174,9 +185,16 @@ feature("payments: within the order's total, by its payer's method, authorized o
                 ["paymentChanged", null],
                 ["paymentDifference", "changePayment"]
             ]
-        r.count === 3
+        // the second would have paid 3 twice
+        r.beside[0].error === ""
+        code(r.beside[1]) === "PAYMENTS_CHANGED"
+        r.beside[1].error.includes("$5.00")
+        r.counted === 2
+        r.nextStamp[0] === r.nextStamp[1]
+        r.count === 4
         r.options.paymentMethodOptions.length === 1
-        r.options.paymentMethodOptions[0].label.endsWith("1111")
+        // two cards of one number are told apart by when they expire
+        r.options.paymentMethodOptions[0].label.endsWith("ending 1111, expires 12/2030")
         r.optionsText.includes("4111") === false
         r.options.addressOptions.length >= 2
         r.options.addressOptions.some(row => row.value === state.foreignAddress) === false

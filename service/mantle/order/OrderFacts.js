@@ -7,6 +7,7 @@ const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/Enti
 const kinds = ec.resource.script("component://mr-mantle/service/mantle/order/OrderItemKinds.js")
 const lineUnits = ec.resource.script("component://mr-mantle/service/mantle/order/LineUnits.js")
 const orderGroups = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderGroups.js")
+const personPrivacy = () => ec.resource.script("component://mr-mantle/service/mantle/party/PersonPrivacy.js")
 const gatewaySends = () => ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js")
 const {find, one, rows, ms} = lib
 const {blank, enumText, statusText, rowsIn, unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
@@ -353,14 +354,18 @@ function invoicedState(invoices) {
     return live.every(row => row.statusId === "InvoicePmtRecvd") ? L("Paid") : L("Not paid")
 }
 
-// The current payment methods of the parties as choices, each its kind and last four digits, never a number.
+// The current payment methods of the parties as choices, each its kind, last four digits and expiry, never a number.
 function methodOptions(partyIds) {
     const methods = rowsIn("mantle.account.method.PaymentMethod", "ownerPartyId", partyIds).filter(row => !row.thruDate)
-    const texts = methodTexts(methods.map(row => row.paymentMethodId))
+    const texts = methodTexts(
+        methods.map(row => row.paymentMethodId),
+        true
+    )
     return methods.map(row => ({value: row.paymentMethodId, label: texts.get(row.paymentMethodId)}))
 }
-// Payment methods in words, by id: the card's or the method's type and, for a card, "ending" and its last four digits.
-function methodTexts(paymentMethodIds) {
+// Payment methods in words, by id: the card's or the method's type and, for a card, "ending" and its last four digits; with expiry
+// also when it expires, which tells two cards of the same number apart.
+function methodTexts(paymentMethodIds, expiry = false) {
     const ids = unique(paymentMethodIds)
     const cards = new Map(
         rowsIn("mantle.account.method.CreditCard", "paymentMethodId", ids).map(row => [row.paymentMethodId, row])
@@ -370,10 +375,8 @@ function methodTexts(paymentMethodIds) {
             const card = cards.get(method.paymentMethodId)
             const last4 = card?.cardNumber ? String(card.cardNumber).replace(/\D/g, "").slice(-4) : ""
             const kind = enumText(card?.creditCardTypeEnumId || method.paymentMethodTypeEnumId)
-            return [
-                method.paymentMethodId,
-                [kind, last4 ? L("ending") + " " + last4 : ""].filter(Boolean).join(" ") || L("Payment method")
-            ]
+            const name = [kind, last4 ? L("ending") + " " + last4 : ""].filter(Boolean).join(" ") || L("Payment method")
+            return [method.paymentMethodId, expiry && card?.expireDate ? name + ", " + L("expires") + " " + card.expireDate : name]
         })
     )
 }
@@ -418,6 +421,14 @@ function trackingOf(shipmentIds) {
 }
 
 // ===== the ship-to =====
+// The ids of a customer's current addresses and phone numbers, as the user may see them: without the private ones of a customer who is
+// an employee (PersonPrivacy.js).
+const contactIdsOf = partyId =>
+    unique(
+        personPrivacy()
+            .shownContacts(rows("mantle.party.contact.PartyContactMech", {partyId}).filter(row => lib.active(row)))
+            .map(row => row.contactMechId)
+    )
 const geoName = geoId => (blank(geoId) ? null : one("moqui.basic.Geo", {geoId})?.geoName || geoId)
 // An address in words.
 function addressText(contactMechId) {
@@ -462,7 +473,7 @@ function shipToOf(part) {
         contactMechId,
         text: addressText(contactMechId),
         trustLevelEnumId: mech?.trustLevelEnumId || null,
-        trustText: mech?.trustLevelEnumId ? enumText(mech.trustLevelEnumId) : L("Not checked"),
+        trustText: ["", "CmtlNew"].includes(mech?.trustLevelEnumId || "") ? L("Not checked") : enumText(mech.trustLevelEnumId),
         validateMessage: mech?.validateMessage || "",
         correction: correctionOf(part)
     }
@@ -491,6 +502,7 @@ function shipToOf(part) {
     methodTexts,
     shipmentsText,
     trackingOf,
+    contactIdsOf,
     addressText,
     correctionOf,
     shipToOf

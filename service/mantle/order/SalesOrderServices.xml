@@ -64,17 +64,19 @@ along with this software (see the LICENSE.md file). If not, see
         that was approved or sent before its hold is refused as an approved one. -->
     <!-- hemp: mr-mantle:process/EditOrder -->
     <service verb="store" noun="SalesOrderLine" allow-remote="false">
-        <description>A product or shipping charge line of an order, changed or new, as store#QuoteLine stores a quote's (the seller's
-            price for the customer unless one is entered with its reason; a free line under the approval rules). A placed order's
-            line keeps the price agreed unless a price is entered, its unit changes or the calculated one is asked for
-            (useCalculatedPrice); an unknown unit is refused (UOM_INVALID). Needs SALES_ORDER_EDIT on an order the caller may
-            change (RECORD_UNAVAILABLE, PERMISSION_DENIED). Refuses a stale revision (REVISION_CHANGED), an approved
+        <description>A product or shipping charge line of an order, changed or new, as store#QuoteLine stores a quote's (the
+            seller's price for the customer unless one is entered with its reason; a free line under the approval rules). A
+            placed order's line keeps the price agreed unless a price is entered, its unit changes or the calculated one is
+            asked for (useCalculatedPrice); an unknown unit is refused (UOM_INVALID). Needs SALES_ORDER_EDIT on an order the
+            caller may change (RECORD_UNAVAILABLE, PERMISSION_DENIED). Refuses a stale revision (REVISION_CHANGED), an approved
             or sent order, on hold too (ORDER_APPROVED: propose a change), such a part or another status (PART_NOT_EDITABLE,
-            ORDER_NOT_EDITABLE), a part on an invoice (PART_BILLED), and a line shipped (ALREADY_SHIPPED), picked (ACTIVE_PICK), billed
-            (BILLING_CONFLICT), returned (ALREADY_RETURNED), of a promotion (PROMOTION_LINE) or not on the order (ITEM_UNAVAILABLE).
-            A line planned on a shipment takes a new description or required-by date, not a quantity, unit or price
-            (LINE_ON_SHIPMENT). The part's promotions, tax and totals and the line's reservations follow, and the
-            order's revision moves.</description>
+            ORDER_NOT_EDITABLE), a part on an invoice (PART_BILLED), and a line shipped (ALREADY_SHIPPED), picked (ACTIVE_PICK),
+            billed (BILLING_CONFLICT), returned (ALREADY_RETURNED), of a promotion (PROMOTION_LINE) or not on the order
+            (ITEM_UNAVAILABLE). A line planned on a shipment takes a new description or required-by date, not a quantity, unit
+            or price (LINE_ON_SHIPMENT). Of a line that is there, a field left out stays as it is and a required-by date or
+            description given as null or blank is cleared; a blank quantity is refused (QUANTITY_REQUIRED), and a blank price
+            leaves the price. The part's promotions, tax and totals and the line's reservations follow, and the order's revision
+            moves.</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>
             <parameter name="orderRevision" required="true"/>
@@ -178,8 +180,8 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- hemp: mr-mantle:process/EditOrder -->
     <service verb="update" noun="SalesOrder" allow-remote="false">
         <description>An order's name, and its customer reference and settlement term on the part named, else on each part. A
-            field not given stays, and a blank one is cleared. A new term counts as a commercial change (PART_BILLED once the part is
-            on an invoice). Refuses as store#SalesOrderLine does.</description>
+            field left out stays as it is, and one given as null or blank is cleared. A new term counts as a commercial change
+            (PART_BILLED once the part is on an invoice). Refuses as store#SalesOrderLine does.</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>
             <parameter name="orderRevision" required="true"/>
@@ -202,11 +204,13 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <!-- hemp: mr-mantle:process/EditOrder -->
     <service verb="update" noun="SalesOrderPart" allow-remote="false">
-        <description>Where, how and when a part ships: a current address of its customer or a new one, the phone number, carrier and
-            method, the dates, instructions and gift. A field not given stays, and a blank one is cleared. A new address, phone,
-            carrier or method is refused once the part is on a shipment (PART_ON_SHIPMENT) or an invoice (PART_BILLED); the shipping
-            charge and tax of a store's order follow it. Refuses as store#SalesOrderLine does, and ADDRESS_INVALID, PHONE_INVALID,
-            METHOD_INVALID, CARRIER_INVALID and DATE_INVALID.</description>
+        <description>Where, how and when a part ships: a current address of its customer or a new one, the phone number, carrier
+            and method, the dates, the priority, instructions and gift. A field left out stays as it is, and one given as null
+            or blank is cleared: a date, the carrier and method, the phone number, the texts; a blank priority is the usual one,
+            and a blank address is refused (ADDRESS_REQUIRED). A new address, phone, carrier or method is refused once the part
+            is on a shipment (PART_ON_SHIPMENT) or an invoice (PART_BILLED); the shipping charge and tax of a store's order
+            follow it. Refuses as store#SalesOrderLine does, and ADDRESS_INVALID, PHONE_INVALID, METHOD_INVALID,
+            CARRIER_INVALID, DATE_INVALID and PRIORITY_INVALID.</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>
             <parameter name="orderRevision" required="true"/>
@@ -221,6 +225,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="shipBeforeDate" type="Timestamp"/>
             <parameter name="estimatedShipDate" type="Timestamp"/>
             <parameter name="estimatedDeliveryDate" type="Timestamp"/>
+            <parameter name="priority"><description>Its place in line for short stock, 1 the first to 9 the last, 5 the usual: stock reserved again goes by it before the date the order was placed, and the shipment takes it</description></parameter>
             <parameter name="shippingInstructions"/>
             <parameter name="giftMessage"/>
             <parameter name="isGift"/>
@@ -243,10 +248,12 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <!-- hemp: mr-mantle:process/EditOrder -->
     <service verb="add" noun="SalesOrderPayment" allow-remote="false">
-        <description>A promised payment of a part by its customer or bill-to party, for what the order still needs unless an amount is
-            given; nothing is sent to a gateway. The order's payments never come to more than its total (PAYMENT_EXCEEDS_ORDER,
-            NOTHING_DUE), and a method or account is a payer's (PAYMENT_METHOD_UNAVAILABLE). With an operationKey, a repeat answers
-            the first payment. Refuses as store#SalesOrderLine does.</description>
+        <description>A promised payment of a part by its customer or bill-to party, for what the order still needs unless an
+            amount is given; nothing is sent to a gateway. The order's payments never come to more than its total
+            (PAYMENT_EXCEEDS_ORDER, NOTHING_DUE), and a method or account is a payer's (PAYMENT_METHOD_UNAVAILABLE). With an
+            operationKey, a repeat answers the first payment. With unpaidAmount, what the order still needed as the caller read
+            it, the payment is refused when that is no longer so (PAYMENTS_CHANGED), as a payment does not move the order's
+            revision. Refuses as store#SalesOrderLine does.</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>
             <parameter name="orderRevision" required="true"/>
@@ -256,6 +263,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="finAccountId"/>
             <parameter name="amount" type="BigDecimal"/>
             <parameter name="comments"/>
+            <parameter name="unpaidAmount" type="BigDecimal"/>
             <parameter name="operationKey"/>
         </in-parameters>
         <out-parameters>
@@ -263,6 +271,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="orderRevision" type="Integer"/>
             <parameter name="statusId"><description>The order's status after the edit: a credit check may hold it, and the last open line closed cancels it</description></parameter>
             <parameter name="paymentId"/>
+            <parameter name="lastUpdated"><description>The payment's stamp after the edit, which its next change or authorization names</description></parameter>
         </out-parameters>
         <actions>
             <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesOrderEdits.js').execute('addPayment', context)"/>
@@ -270,13 +279,16 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="orderRevision" from="out.orderRevision"/>
             <set field="statusId" from="out.statusId"/>
             <set field="paymentId" from="out.paymentId"/>
+            <set field="lastUpdated" from="out.lastUpdated"/>
         </actions>
     </service>
     <!-- hemp: mr-mantle:process/EditOrder -->
     <service verb="update" noun="SalesOrderPayment" allow-remote="false">
         <description>The amount, instrument and method of an order's payment that is proposed or promised (PAYMENT_NOT_EDITABLE
-            otherwise). lastUpdated is the payment's stamp as read (REVISION_CHANGED when it changed since). Refuses as
-            add#SalesOrderPayment does, and a payment shared by the orders of a checkout (GROUP_PAYMENT).</description>
+            otherwise). lastUpdated is the payment's stamp as read (REVISION_CHANGED when it changed since). A field left out
+            stays as it is; a blank amount is refused (AMOUNT_REQUIRED), as is a payment left with no instrument, method or
+            account (INSTRUMENT_INVALID). Refuses as add#SalesOrderPayment does, and a payment shared by the orders of a
+            checkout (GROUP_PAYMENT).</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>
             <parameter name="orderRevision" required="true"/>
@@ -292,6 +304,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="orderRevision" type="Integer"/>
             <parameter name="statusId"><description>The order's status after the edit: a credit check may hold it, and the last open line closed cancels it</description></parameter>
             <parameter name="paymentId"/>
+            <parameter name="lastUpdated"><description>The payment's stamp after the edit, which its next change or authorization names</description></parameter>
         </out-parameters>
         <actions>
             <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesOrderEdits.js').execute('updatePayment', context)"/>
@@ -299,6 +312,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="orderRevision" from="out.orderRevision"/>
             <set field="statusId" from="out.statusId"/>
             <set field="paymentId" from="out.paymentId"/>
+            <set field="lastUpdated" from="out.lastUpdated"/>
         </actions>
     </service>
     <!-- hemp: mr-mantle:process/EditOrder -->
@@ -467,8 +481,10 @@ along with this software (see the LICENSE.md file). If not, see
         <description>The facility a Sales order part ships from (impl-sales follow-up 5; a part is given its seller's default,
             SalesPolicy.defaultFacilityId, when it is made), at the revision read: for a sales order, SALES_ORDER_EDIT on one the caller
             may change and Sales' own (a direct order, an accepted quote or a Sales recurring occurrence; a store's or another app's
-            order keeps its owner's facility: ORDER_NOT_SALES), a direct draft or one placed, approved or held (ORDER_NOT_OPEN) with nothing reserved or shipped
-            (FACILITY_LOCKED: a reservation is Warehouse's to move); for a quote, SALES_QUOTE_EDIT on a draft the caller may change
+            order keeps its owner's facility: ORDER_NOT_SALES), a direct draft or one placed, processing or held (ORDER_NOT_EDITABLE) and
+            not approved, before a hold neither (ORDER_APPROVED, PART_NOT_EDITABLE: a proposed change does not cover the facility,
+            Warehouse moves it), with nothing reserved or shipped (FACILITY_LOCKED: Warehouse moves its stock); whoever changes it does
+            not approve the order; for a quote, SALES_QUOTE_EDIT on a draft the caller may change
             (QUOTE_NOT_DRAFT). Refuses another organization's order as missing (RECORD_UNAVAILABLE), a stale revision
             (REVISION_CHANGED), no facility (FACILITY_REQUIRED) and one that is not a warehouse, store or plant of the seller
             (FACILITY_INVALID).</description>
@@ -528,11 +544,12 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="confirm" noun="SalesOrderAddress" allow-remote="false">
         <description>A person's confirmation of the carrier's correction of a sales order's ship-to (Big-Reviews1 E:C1-9):
             contactMechId must be the correction check#SalesOrderAddress answered (the newest address of the part's customer
-            replacing its ship-to; else ADDRESS_UNAVAILABLE). It goes to the order's parts that had the old ship-to through
-            set#OrderPartAddress and its checks, and then to each unshipped shipment of the order going there, so the order and
-            its shipment agree; a shipped shipment keeps the address it went to. A part that takes no address change (an approved
-            order's, whose address an order change changes) is PART_NOT_EDITABLE and nothing moves. Needs SALES_ORDER_EDIT on an
-            order the caller may change (RECORD_UNAVAILABLE, PERMISSION_DENIED), open or a direct draft (ORDER_NOT_OPEN).</description>
+            replacing its ship-to; else ADDRESS_UNAVAILABLE). It goes to the order's parts that had the old ship-to and take an
+            edit, and then to each unshipped shipment of those parts going there, so the order and its shipment agree; a shipped
+            shipment keeps the address it went to. An order or a part approved or sent, before a hold too, changes its address by a
+            proposed change (ORDER_APPROVED, PART_NOT_EDITABLE) and nothing moves. Whoever confirms is one of those who changed the
+            order, and does not approve it. Needs SALES_ORDER_EDIT on an order the caller may change (RECORD_UNAVAILABLE,
+            PERMISSION_DENIED), open or a direct draft (ORDER_NOT_OPEN).</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>
             <parameter name="orderPartSeqId"><description>The part, else the order's first</description></parameter>
@@ -545,7 +562,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="shipmentIds" type="List"/>
         </out-parameters>
         <actions>
-            <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesOrders.js').execute('confirmAddress', context)"/>
+            <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesOrderEdits.js').execute('confirmAddress', context)"/>
             <set field="orderId" from="out.orderId"/>
             <set field="contactMechId" from="out.contactMechId"/>
             <set field="orderPartSeqIds" from="out.orderPartSeqIds"/>
@@ -622,8 +639,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="release" noun="SalesOrderHold" allow-remote="false">
         <description>Release a Manual or a Change hold of an order the caller sees in Sales or changes at the order desk with a comment,
-            through release#OrderHold (the
-            type's permission, the order's organization; the order returns where it was once no other hold is open). Another
+            through release#OrderHold (the type's permission, or for a Manual hold of an order not approved yet the order
+            desk's; the order's organization; the order returns where it was once no other hold is open). Another
             type's hold is its owner's (HOLD_TYPE_DENIED); another organization's hold, or one of an order the caller does not see,
             answers as missing (HOLD_UNAVAILABLE).</description>
         <in-parameters>
@@ -646,8 +663,9 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="cancel" noun="SalesOrderRemainder" allow-remote="false">
         <description>Cancel what is left of an open order the caller may change (SALES_ORDER_EDIT on an assigned order): each line's
             quantity not yet issued, through cancel#OrderItem, the shipped and billed history kept (design §6). Refuses an order
-            that is not open (ORDER_NOT_OPEN), at the order desk an approved or sent one and for everyone one held after its approval
-            (ORDER_APPROVED: propose a change; PART_NOT_EDITABLE for a part of it with something left), a stale revision
+            that is not open (ORDER_NOT_OPEN), an approved or sent one at the order desk, and for everyone one of which nothing has
+            shipped or that was held after its approval (ORDER_APPROVED: propose a change; PART_NOT_EDITABLE for a part of it with
+            something left), a stale revision
             (REVISION_CHANGED) and one with nothing left (NOTHING_TO_CANCEL).</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>

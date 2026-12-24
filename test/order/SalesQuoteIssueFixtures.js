@@ -170,7 +170,7 @@ function setup(prefix) {
         make("moqui.security.ArtifactGroupMember", {
             artifactGroupId: prefix + "_SERVICES",
             artifactName:
-                "mantle\\.(order\\.Sales(Quote|Approval|QuoteIssue|Order|Recurrence)Services|sales\\.SalesWorkspaceServices)\\..*",
+                "mantle\\.(order\\.(Sales(Quote|Approval|QuoteIssue|Order|Recurrence)|OrderRecord)Services|sales\\.SalesWorkspaceServices)\\..*",
             artifactTypeEnumId: "AT_SERVICE",
             nameIsPattern: "Y",
             inheritAuthz: "Y"

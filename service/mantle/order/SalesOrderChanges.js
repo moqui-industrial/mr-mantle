@@ -33,7 +33,14 @@ const shippedStatuses = ["ShipShipped", "ShipDelivered"]
 const deadShipmentStatuses = ["ShipCancelled", "ShipRejected"]
 const openStatuses = ["ReqSubmitted", "ReqWaitingCustomer"]
 
-const {blank, textOrNull: text, statusText, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {
+    blank,
+    textOrNull: text,
+    statusText,
+    enumText,
+    unique,
+    rowsIn
+} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const {finishedRefusal} = ec.resource.script("component://mr-mantle/service/mantle/order/OrderFacts.js")
 const number = value => (value == null || value === "" ? 0 : Number(String(value)))
 const quantityText = value => ec.l10n.format(toDecimal(value ?? 0), "#,##0.###")
@@ -136,10 +143,26 @@ function validateSave(so, kind, lines, p) {
 function requireCustomerAddress(part, contactMechId) {
     if (!contactMechId) denied("ADDRESS_REQUIRED", "Choose the new ship-to address")
     const isAddress = !!one("mantle.party.contact.PostalAddress", {contactMechId})
-    const customerOwns = rows("mantle.party.contact.PartyContactMech", {partyId: part.customerPartyId, contactMechId}).some(row =>
-        lib.active(row)
-    )
-    if (!isAddress || !customerOwns) denied("ADDRESS_INVALID", "The address is not one of the customer's")
+    if (!isAddress || !orderFacts().contactIdsOf(part.customerPartyId).includes(contactMechId)) denied("ADDRESS_INVALID", "The address is not one of the customer's")
+}
+// What a proposed change of a part's delivery is chosen from, each what the checks here take: {value, label}.
+function deliveryOptions(so, orderPartSeqId) {
+    const part = partOf(so, orderPartSeqId)
+    const carrierIds = unique(rows("mantle.party.PartyRole", {roleTypeId: "Carrier"}).map(row => row.partyId))
+    const names = lib.partyNames(carrierIds)
+    return {
+        orderPartSeqId: part.orderPartSeqId,
+        addressOptions: rowsIn("mantle.party.contact.PostalAddress", "contactMechId", orderFacts().contactIdsOf(part.customerPartyId)).map(row => ({
+            value: row.contactMechId,
+            label: orderFacts().addressText(row.contactMechId)
+        })),
+        methodOptions: Array.from(
+            find("moqui.basic.Enumeration", {enumTypeId: "ShipmentMethod"}).orderBy("sequenceNum,description").list()
+        ).map(row => ({value: row.enumId, label: row.description})),
+        carrierOptions: carrierIds
+            .map(partyId => ({value: partyId, label: names[partyId] || partyId}))
+            .sort((a, b) => a.label.localeCompare(b.label))
+    }
 }
 function requireMethod(shipmentMethodEnumId) {
     const method = shipmentMethodEnumId ? one("moqui.basic.Enumeration", {enumId: shipmentMethodEnumId}) : null
@@ -793,6 +816,7 @@ function checkInvoice(p) {
     checkLines,
     effects,
     apply,
+    deliveryOptions,
     // the same checks of a direct edit (SalesOrderEdits.js)
     requireCustomerAddress,
     requireMethod,

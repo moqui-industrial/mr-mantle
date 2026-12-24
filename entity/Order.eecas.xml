@@ -24,6 +24,19 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><service-call name="mantle.order.OrderServices.handle#OrderPartChange" disable-authz="true" in-map="context"/></actions>
     </eeca>
 
+    <!-- A person's own write of an approved sales order's status, over the entity REST API too, is refused as the status services
+        refuse it (ApprovedOrders.js keepStatus) -->
+    <eeca id="OrderStatusKept" entity="mantle.order.OrderHeader" on-update="true" run-before="true"
+            get-entire-entity="true" get-original-value="true">
+        <condition><expression>statusId !== originalValue?.statusId || holdReturnStatusId !== originalValue?.holdReturnStatusId</expression></condition>
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/order/ApprovedOrders.js').keepStatus(entityValue)</script></actions>
+    </eeca>
+    <eeca id="OrderPartStatusKept" entity="mantle.order.OrderPart" on-update="true" run-before="true"
+            get-entire-entity="true" get-original-value="true">
+        <condition><expression>statusId !== originalValue?.statusId || holdReturnStatusId !== originalValue?.holdReturnStatusId</expression></condition>
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/order/ApprovedOrders.js').keepStatus(entityValue)</script></actions>
+    </eeca>
+
     <!-- Order Revision Triggers (note OrderItem handled in handle#OrderItemChange, OrderPart handled in handle#OrderPartChange) -->
     <!-- a file and a note are not commercial changes where the order counts those only (increment#OrderRevision); the
         issued purchase order's own PDF never counts (send#PurchaseOrder) -->

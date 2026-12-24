@@ -1151,7 +1151,8 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="create" noun="EntireOrderPartInvoice">
         <description>An invoice of an order part (for non-shipping orders or orders invoiced before shipping). Called by a person,
-            the checks of create#InvoiceFromSource: PAYABLE_EDIT (a purchase, its order approved) or RECEIVABLE_EDIT in the
+            the checks of create#InvoiceFromSource: PAYABLE_EDIT (a purchase, its order approved) or RECEIVABLE_EDIT (a sale, its
+            part neither cancelled nor rejected, and approved where the seller's approval setting is on) in the
             order's organization; with nothing left to bill it makes no invoice and answers no invoiceId; the lines are the
             order's, a bill stays a draft (approve#Payable approves it) and a sale's
             invoice is finalized by the guarded change (InvoiceWorkflow.js requestedState).</description>
@@ -5107,7 +5108,8 @@ along with this software (see the LICENSE.md file). If not, see
             order's unbilled lines (create#EntireOrderPartInvoice), on the received basis, for a purchase, the accepted
             quantity of its delivered receipts or of the receipt given (create#PurchaseShipmentInvoices, acceptedOnly). The
             order's payments are marked for the invoice and apply when it is approved or finalized. A bill takes the
-            supplier's payment term (checkSet#InvoiceDueDate). Refuses an order not approved, a source already invoiced
+            supplier's payment term (checkSet#InvoiceDueDate). Refuses a purchase whose order, or a sale whose
+            part, is not approved (ORDER_STATE_INVALID), a source already invoiced
             (SOURCE_ALREADY_INVOICED, naming the invoice) and nothing left to bill. Needs PAYABLE_EDIT for a purchase,
             RECEIVABLE_EDIT for a sale, in the organization. The same operationKey and request answers the first
             result.</description>

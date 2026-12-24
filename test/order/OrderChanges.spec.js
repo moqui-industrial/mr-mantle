@@ -305,7 +305,7 @@ feature("the sales commercial revision: under the flag a note and a hold do not 
             })
             call("mantle.order.OrderServices.update#OrderStatus", {orderId, statusId: "OrderApproved"})
             const beforeLine = revisionOfOrder(orderId)
-            call("mantle.order.OrderServices.update#OrderItem", {orderId, orderItemSeqId: "01", quantity: 3})
+            call("update#mantle.order.OrderItem", {orderId, orderItemSeqId: "01", quantity: 3})
             return {note: afterNote - start, hold: afterHold - afterNote, line: revisionOfOrder(orderId) - beforeLine}
         }
         return {
@@ -730,9 +730,9 @@ feature(
             const otherRead = run(state.outsider, S + "get#OrderChange", {requestId: price.requestId})
             const listed = run(state.requester, S + "find#OrderChanges", {orderId, state: "approved"})
             const otherList = run(state.outsider, S + "find#OrderChanges", {orderId})
-            // a stale order: the line changed after the approval
+            // a stale order: the line changed after the approval, as another applied change does
             const stale = approvedCancel(orderId, "01", 1)
-            call("mantle.order.OrderServices.update#OrderItem", {orderId, orderItemSeqId: "01", quantity: 3})
+            call("update#mantle.order.OrderItem", {orderId, orderItemSeqId: "01", quantity: 3})
             const staleOrder = applyChange(stale)
             // an expired approval
             const orderTwo = salesOrder([["OCH_A", 2, 5]])

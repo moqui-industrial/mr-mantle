@@ -287,8 +287,11 @@ feature("a cancelled balance shows in put back, and nothing moves until the pick
     when() {
         const shipmentId = state.shipment1
         const lineA = one("mantle.shipment.ShipmentItemSource", {shipmentItemSourceId: state.lineA})
+        // as an applied change does: no person cancels an approved order's line
+        ec.user.logoutUser()
         call("mantle.order.OrderServices.cancel#OrderItem", {orderId: lineA.orderId, orderItemSeqId: lineA.orderItemSeqId,
             cancelQuantity: 1})
+        login("john.doe")
         const flagged = one("mantle.shipment.ShipmentItemSource", {shipmentItemSourceId: state.lineA})
         const afterCancel = rows("mantle.product.issuance.AssetReservation", {orderId: lineA.orderId,
             orderItemSeqId: lineA.orderItemSeqId})
