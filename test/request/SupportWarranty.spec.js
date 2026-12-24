@@ -630,9 +630,17 @@ feature("a repair is an AssetMaintenance with its task; finishing it tells the a
         // before the repair starts, and it is cancelled without one
         const fan = {requestId, comments: "Replace the fan"}
         const elsewhere = code(run(state.agent, W + "link#WarrantyWork", Object.assign({facilityId: otherFacility}, fan)))
-        const second = run(state.agent, W + "link#WarrantyWork", Object.assign({facilityId: facility}, fan))
-        const move = statusId =>
-            run(state.agent, W + "update#WarrantyWork", {requestId, assetMaintenanceId: second.assetMaintenanceId, statusId})
+        const {assetId} = maintenance
+        const kept = facilityId => call("update#mantle.product.asset.Asset", {assetId, facilityId})
+        kept(otherFacility)
+        const [second, unplaced] = [Object.assign({facilityId: facility}, fan), fan].map(repair => run(state.agent, W + "link#WarrantyWork", repair))
+        kept(facility)
+        const places = [linked, second, unplaced].map(
+            ({taskWorkEffortId}) => one("mantle.work.effort.WorkEffort", {workEffortId: taskWorkEffortId}).facilityId || null
+        )
+        const move = (statusId, {assetMaintenanceId} = second) =>
+            run(state.agent, W + "update#WarrantyWork", {requestId, assetMaintenanceId, statusId})
+        move("AsMntCancelled", unplaced)
         const claimDate = new Date(Date.now() - 86400000)
         const redated = {
             noReason: code(claim(state.agent, {requestId, claimDate})),
@@ -674,6 +682,7 @@ feature("a repair is an AssetMaintenance with its task; finishing it tells the a
             request,
             again,
             elsewhere,
+            places,
             redated,
             plainDone,
             plainNotices
@@ -696,6 +705,7 @@ feature("a repair is an AssetMaintenance with its task; finishing it tells the a
         request,
         again,
         elsewhere,
+        places,
         redated,
         plainDone,
         plainNotices
@@ -718,6 +728,7 @@ feature("a repair is an AssetMaintenance with its task; finishing it tells the a
         request.statusId == statusBefore
         again == "STATUS_INVALID"
         elsewhere == "FACILITY_UNAVAILABLE"
+        places == [facility, facility, null]
         redated == {noReason: "REASON_REQUIRED", changed: true, start: "NOT_DECIDED", cancel: ""}
         plainDone.error == ""
         plainNotices == 0

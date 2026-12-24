@@ -1052,11 +1052,9 @@ function linkWork(p) {
         : null
     if (operation?.old) return lib.previous(operation)
     const facilityId = text(p.facilityId)
-    if (
-        facilityId &&
-        ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js").facilityOrganization(facilityId) !==
-            theCase.organizationPartyId
-    )
+    const {facilityOrganization} = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
+    const isOurs = id => facilityOrganization(id) === theCase.organizationPartyId
+    if (facilityId && !isOurs(facilityId))
         denied("FACILITY_UNAVAILABLE", "Choose a facility of " + partyName(theCase.organizationPartyId))
     let assetMaintenanceId = text(p.assetMaintenanceId)
     let taskWorkEffortId = null
@@ -1080,7 +1078,8 @@ function linkWork(p) {
             workEffortName: ("Warranty repair of " + assetText(asset) + " · claim " + theCase.requestId).substring(0, 255),
             description: requiredWork,
             ownerPartyId: theCase.organizationPartyId,
-            facilityId: facilityId || asset.facilityId || null,
+            // where the serial is, when that is a facility of the claim's organization
+            facilityId: facilityId || (asset.facilityId && isOurs(asset.facilityId) ? asset.facilityId : null),
             estimatedCompletionDate: p.dueDate || null
         }).workEffortId
         if (!blank(p.assigneePartyId))
@@ -1147,17 +1146,17 @@ function updateWork(p) {
     if (!maintenance || !evidence.maintenanceIds.includes(assetMaintenanceId))
         denied("MAINTENANCE_UNAVAILABLE", "Maintenance " + (assetMaintenanceId || "") + " is not a repair of this claim")
     assetOf(theCase, maintenance.assetId)
+    // started or finished only while the claim's decision allows its repair, read at the action; cancelled at any time
+    const blocker = p.statusId === "AsMntCancelled" ? null : decisionBlocker(theCase.request)
     // impl-maintenance P12: a managed repair moves through its work order's lifecycle, under the caller's maintenance permission
     const managed = Array.from(find(WORK_ORDER, {assetMaintenanceId}).limit(1).list())[0]
-    if (managed) return updateManaged(p, maintenance, managed)
+    if (managed) return updateManaged(p, maintenance, managed, blocker)
     const steps = maintenanceSteps[p.statusId]?.[maintenance.statusId]
     if (!steps)
         denied(
             "STATUS_INVALID",
             "The repair is " + statusText(maintenance.statusId) + " and cannot become " + (statusText(p.statusId) || "that")
         )
-    // started or finished only while the claim's decision allows its repair, read at the action; cancelled at any time
-    const blocker = p.statusId === "AsMntCancelled" ? null : decisionBlocker(theCase.request)
     if (blocker) denied(blocker.reasonCode, blocker.message)
     const result = text(p.comments)
     for (const statusId of steps)
@@ -1193,7 +1192,7 @@ const managedSteps = {
     AsMntCompleted: {WeApproved: ["start", "complete"], WeInProgress: ["complete"]},
     AsMntCancelled: {WeInPlanning: ["cancel"], WeApproved: ["cancel"], WeOnHold: ["cancel"]}
 }
-function updateManaged(p, maintenance, managed) {
+function updateManaged(p, maintenance, managed, blocker) {
     const root = one(WORK, {workEffortId: managed.workEffortId})
     const actions = managedSteps[p.statusId]?.[root?.statusId]
     if (!actions)
@@ -1206,6 +1205,7 @@ function updateManaged(p, maintenance, managed) {
                 " and cannot become " +
                 (statusText(p.statusId) || "that")
         )
+    if (blocker) denied(blocker.reasonCode, blocker.message)
     for (const action of actions)
         call("mantle.work.MaintenanceServices.transition#MaintenanceWorkOrder", {
             workEffortId: managed.workEffortId,
