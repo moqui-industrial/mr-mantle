@@ -1795,7 +1795,9 @@ along with this software (see the LICENSE.md file). If not, see
                     <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice">
                         <field-map field-name="invoiceId"/></entity-find-one>
                     <if condition="invoice.statusId == 'InvoiceInProcess'">
-                        <service-call name="update#mantle.account.invoice.Invoice" in-map="{invoiceId:invoiceId, statusId:'InvoiceFinalized'}"/>
+                        <service-call name="update#mantle.account.invoice.Invoice"
+                                in-map="{invoiceId:invoiceId, statusId:'InvoiceFinalized',
+                                    statusId_changeReason:ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js').reason()}"/>
                     </if>
                     <script>ec.resource.script('component://mr-mantle/service/mantle/account/GroupPayment.js')
                         .applyShipment({shipmentId, orderId, orderPartSeqId, invoiceId})</script>
@@ -5469,7 +5471,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <service-call name="mantle.account.InvoiceServices.checkSet#InvoiceDueDate" disable-authz="true"
                         in-map="{invoiceId:invoiceId, overrideExisting:true}"/>
                 <service-call name="update#mantle.account.invoice.Invoice"
-                        in-map="{invoiceId:invoiceId, statusId:'InvoiceFinalized'}"/>
+                        in-map="{invoiceId:invoiceId, statusId:'InvoiceFinalized',
+                            statusId_changeReason:ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js').reason()}"/>
                 <iterate list="Array.from(orderPartsByInvoice[invoiceId])" entry="orderPartKey">
                     <script>ec.resource.script('component://mr-mantle/service/mantle/account/GroupPayment.js')
                         .applyShipment({shipmentId, orderId:orderPartKey.split(':')[0],
