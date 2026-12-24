@@ -646,14 +646,22 @@ feature("the general request services give a purchase request its assignee by th
         const second = assignees()
         const byAnother = give(state.otherRequester, "replace#RequestParty", {roleTypeId: "Assignee", newPartyId: state.otherRequester})
         const third = assignees()
+        // named again, the one who alone holds the role is no change; beside another assignee the buyer ends the other's role
+        const again = give(state.otherRequester, "replace#RequestParty", {roleTypeId: "Assignee", newPartyId: state.buyer})
+        call("create#mantle.request.RequestParty", {requestId, roleTypeId: "Assignee", partyId: state.requester, fromDate: ec.user.nowTimestamp})
+        const both = assignees().length
+        const byItsBuyer = give(state.buyer, "replace#RequestParty", {roleTypeId: "Assignee", newPartyId: state.buyer})
+        const fourth = assignees()
         const period = rows("mantle.request.RequestParty", {requestId, roleTypeId: "Assignee"}).find(row => row.thruDate == null)
         const ended = give(state.buyer, "end#RequestPartyPeriod", {requestPartyId: period.requestPartyId})
-        return {byRequester, first, byBuyer, second, byAnother, third, ended, last: assignees()}
+        return {byRequester, first, byBuyer, second, byAnother, third, again, both, byItsBuyer, fourth, ended, last: assignees()}
     },
     then(r) {
         r.byRequester == "" && r.first == [state.requester]
         r.byBuyer == "" && r.second == [state.buyer]
         r.byAnother.includes("PERMISSION_DENIED") && r.third == [state.buyer]
+        r.again == ""
+        r.both == 2 && r.byItsBuyer == "" && r.fourth == [state.buyer]
         r.ended == "" && r.last == []
     }
 })
