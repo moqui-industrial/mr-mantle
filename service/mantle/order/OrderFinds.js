@@ -114,18 +114,22 @@ const lists = {
     all: () => ({condition: null, more: false})
 }
 // The orders of a list within the conditions given: {more, query(fields, orderBy), count()}, one row an order, of the order's own
-// fields. more: lines in another unit were left out of the comparison.
-function search(list, conditions = []) {
+// fields. more: lines in another unit were left out of the comparison. custom is the find and the order by the orders' custom fields
+// (CustomFieldFind.js of), which come before orderBy.
+function search(list, conditions = [], custom = null) {
     if (!Object.hasOwn(lists, list)) throw new Error("LIST_INVALID: Unknown order list " + list)
     const {condition, more} = lists[list](conditions)
     const start = () => {
         let query = find()
         for (const part of conditions.concat(condition || [])) query = query.condition(part)
-        return query
+        return custom ? custom.narrow(query) : query
     }
     return {
         more,
-        query: (fields, orderBy) => start().selectField(fields).distinct(true).orderBy(orderBy),
+        query(fields, orderBy) {
+            const query = start().selectField(fields).distinct(true)
+            return custom ? custom.distinct(query).orderBy(custom.orderBy.concat(orderBy).join(",")) : query.orderBy(orderBy)
+        },
         count: () => Number(start().selectField("orderId").distinct(true).count())
     }
 }
@@ -139,7 +143,8 @@ const among = (orderIds, conditions) =>
           ).map(row => row.orderId)
         : []
 // How many orders each list has within the conditions given, by its name.
-const counts = (names, conditions = []) => Object.fromEntries(names.map(name => [name, search(name, conditions).count()]))
+const counts = (names, conditions = [], custom = null) =>
+    Object.fromEntries(names.map(name => [name, search(name, conditions, custom).count()]))
 // When the late ones among a page of orders were due, {orderId: milliseconds}: the first day over of what has not shipped.
 function dueOf(orderIds) {
     const due = {}

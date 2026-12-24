@@ -174,6 +174,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="ORHD"/>
         <alias-all entity-alias="OPRT"><exclude field="statusId"/></alias-all>
         <alias name="partStatusId" entity-alias="OPRT" field="statusId"/>
+        <alias name="customFields" entity-alias="ORHD" default-select="false"/>
         <!-- how many of the order's parts meet the conditions on the each... fields, which apply within the sub-select -->
         <alias name="outsideParts" type="number-integer"><complex-alias>
             <complex-alias-field entity-alias="EACH" field="partCount" default-value="0"/></complex-alias></alias>

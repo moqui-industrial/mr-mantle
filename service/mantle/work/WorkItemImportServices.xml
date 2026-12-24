@@ -23,7 +23,8 @@ along with this software (see the LICENSE.md file). If not, see
         and labels are found by name in the project, and made when missing (createMissing). People are matched by user name,
         email or full name, else left unassigned. Each row is imported in its own transaction: a row that fails is logged and
         named with its reason, and the others are imported. The file comes as an upload (workItemFile), as text (fileText) or as
-        a resource location (fileLocation), so a large import can run later as a job on a stored file. -->
+        a resource location (fileLocation), so a large import can run later as a job on a stored file. A column that no target takes and
+        whose heading is the label or key of a custom field fills that (WorkCustomFields.js). -->
 
     <service verb="read" noun="WorkItemRows" type="script"
             location="component://mr-mantle/service/mantle/work/WorkItemImportServices/readWorkItemRows.js">
@@ -107,9 +108,9 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="plan" noun="WorkItemRows" allow-remote="false">
         <description>
             What each row of read#WorkItemRows will do in the project: action create, update or skip (an item of the project
-            with its original key in sourceReferenceId, by existingPolicy update or skip) or fail (its problems); the type and
-            priority; the status fitting the project's flow (In Review and In Testing are In Progress on the Default flow); the
-            assignee and reporter matched by user name, email or full name (one match only; else a warning and unassigned); the
+            with its original key in sourceReferenceId, by existingPolicy update or skip) or fail (its problems); the type (of a
+            row with none, the item's own in an update) and priority; the status fitting the project's flow (In Review and In
+            Testing are In Progress on the Default flow); the assignee and reporter matched by user name, email or full name (one match only; else a warning and unassigned); the
             parent (a row of the file by its key or id, else an item of the project by its original key or its own key; else a
             warning and the top level); the labels and the milestone, release, component and sprint by name in the project
             (missing ones made by the import when createMissing, else a warning and left out). Lookups are cached for the rows.
@@ -120,6 +121,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="allSourceKeys" type="List"><description>The keys and ids of every row of the file (a preview plans a few rows)</description></parameter>
             <parameter name="createMissing" type="Boolean" default="true"/>
             <parameter name="existingPolicy" default-value="skip"/>
+            <parameter name="customColumns" type="List"><description>The columns that fill a custom field (WorkCustomFields.js
+                columnsOf)</description></parameter>
         </in-parameters>
         <out-parameters><parameter name="plannedList" type="List"/></out-parameters>
         <actions><script><![CDATA[
@@ -197,15 +200,21 @@ along with this software (see the LICENSE.md file). If not, see
                 warnings.push(L('${kind} "${name}" is not in the project; left out', {kind: ec.l10n.localize(kindNames[type]), name}))
                 return null
             }
+            const customs = ec.resource.script('component://mr-mantle/service/mantle/work/WorkCustomFields.js')
+            const itemOf = (workEffortId) => ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', workEffortId).one()
             for (const row of rowList) {
                 const item = row.item || {}
-                const problems = Array.from(row.problems || [])
-                const warnings = Array.from(row.warnings || [])
                 const key = item.sourceKey || item.sourceId || null
                 const existingId = key ? existingByKey.get(String(key)) || null : null
+                // what the item there is keeps when the file does not say it
+                const existing = existingId && existingPolicy === 'update' ? itemOf(existingId) : null
+                const purposeEnumId = (item.typeValue ? null : existing?.purposeEnumId) || item.purposeEnumId || 'WepTask'
+                const custom = customs.ofRow(Array.from(customColumns || []), row.values, purposeEnumId, existing?.customFields)
+                const problems = Array.from(row.problems || []).concat(custom.problems)
+                const warnings = Array.from(row.warnings || []).concat(custom.warnings)
                 let action = problems.length ? 'fail' : (existingId ? (existingPolicy === 'update' ? 'update' : 'skip') : 'create')
                 let statusId = item.statusId || 'WeInPlanning'
-                if (!['WeComplete', 'WeClosed', 'WeCancelled'].includes(statusId)) statusId = openStatus(item.purposeEnumId || 'WepTask', statusId)
+                if (!['WeComplete', 'WeClosed', 'WeCancelled'].includes(statusId)) statusId = openStatus(purposeEnumId, statusId)
                 const assignee = person(item.assignee)
                 if (item.assignee && !assignee) warnings.push(L('No one matches the assignee "${name}"; left unassigned', {name: item.assignee}))
                 const reporter = person(item.reporter)
@@ -228,7 +237,7 @@ along with this software (see the LICENSE.md file). If not, see
                     else warnings.push(L('Label "${name}" is not there; left out', {name}))
                 }
                 plannedList.push({rowNumber: row.rowNumber, action: action, key: key, sourceId: item.sourceId || null, existingWorkEffortId: existingId,
-                    title: item.title || null, purposeEnumId: item.purposeEnumId || 'WepTask', statusId: statusId, priority: item.priority || 5,
+                    title: item.title || null, purposeEnumId, statusId: statusId, priority: item.priority || 5,
                     assigneePartyId: assignee?.partyId || null, assigneeName: assignee?.name || null, reporterPartyId: reporter?.partyId || null,
                     reporterName: reporter?.name || null, createdDay: item.createdDay || null, startDay: item.startDay || null, dueDay: item.dueDay || null,
                     resolvedDay: item.resolvedDay || null, estimate: item.estimate ?? null, points: item.points ?? null, description: item.description || null,
@@ -236,7 +245,7 @@ along with this software (see the LICENSE.md file). If not, see
                     milestone: planOf('WetMilestone', item.milestone, warnings), release: planOf('WetRelease', item.release, warnings),
                     component: planOf('WetComponent', item.component, warnings), sprint: planOf('WetSprint', item.sprint, warnings),
                     earlierSprints: Array.from(item.earlierSprints || []).map((name) => planOf('WetSprint', name, warnings)).filter((plan) => plan),
-                    problems: problems, warnings: warnings, values: row.values || {}})
+                    custom: custom.values, problems: problems, warnings: warnings, values: row.values || {}})
             }
         ]]></script></actions>
     </service>
@@ -258,11 +267,14 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="createMissing" type="Boolean" default="true"/>
             <parameter name="existingPolicy" default-value="skip"/>
             <parameter name="maxRows" type="Integer" default="50"/>
+            <parameter name="customPlace"><description>The screen whose custom fields a column may fill, by its heading: a path below the apps
+                root. None: those of any screen</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="rowCount" type="Integer"/>
             <parameter name="previewList" type="List"/>
             <parameter name="counts" type="Map"/>
+            <parameter name="customColumnList" type="List"><description>The columns that fill a custom field: {column, label}</description></parameter>
         </out-parameters>
         <actions><script><![CDATA[
             const read = ec.service.sync().name('mantle.work.WorkItemImportServices.read#WorkItemRows').parameters({workItemFile: workItemFile,
@@ -271,10 +283,13 @@ along with this software (see the LICENSE.md file). If not, see
             if (ec.message.hasError()) return
             rowCount = read.rowCount
             const rows = Array.from(read.rowList || [])
+            const customs = ec.resource.script('component://mr-mantle/service/mantle/work/WorkCustomFields.js')
+            const customColumns = customs.columnsOf(read, customPlace)
+            customColumnList = customColumns.map(({column, field}) => ({column, label: customs.labelOf(field)}))
             const keys = []
             for (const row of rows) { if (row.item?.sourceKey) keys.push(row.item.sourceKey); if (row.item?.sourceId) keys.push(row.item.sourceId) }
             const planned = Array.from(ec.service.sync().name('mantle.work.WorkItemImportServices.plan#WorkItemRows').parameters({rowList: rows,
-                rootWorkEffortId: rootWorkEffortId, allSourceKeys: keys, createMissing: createMissing, existingPolicy: existingPolicy}).call()?.plannedList || [])
+                rootWorkEffortId: rootWorkEffortId, allSourceKeys: keys, createMissing: createMissing, existingPolicy: existingPolicy, customColumns}).call()?.plannedList || [])
             if (ec.message.hasError()) return
             counts = {rows: rowCount, create: 0, update: 0, skip: 0, fail: 0, warned: 0}
             for (const row of planned) { counts[row.action] = (counts[row.action] || 0) + 1; if (row.warnings.length) counts.warned++ }
@@ -311,6 +326,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="existingPolicy" default-value="skip"><description>skip or update the rows already imported</description></parameter>
             <parameter name="progressUserId"/>
             <parameter name="progressKey"/>
+            <parameter name="customPlace"><description>As in preview#WorkItems</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="rowCount" type="Integer"/>
@@ -337,7 +353,8 @@ along with this software (see the LICENSE.md file). If not, see
             rowCount = read.rowCount
             const rows = Array.from(read.rowList || [])
             const planned = Array.from(ec.service.sync().name('mantle.work.WorkItemImportServices.plan#WorkItemRows').parameters({rowList: rows,
-                rootWorkEffortId: rootWorkEffortId, createMissing: createMissing, existingPolicy: existingPolicy}).call()?.plannedList || [])
+                rootWorkEffortId: rootWorkEffortId, createMissing: createMissing, existingPolicy: existingPolicy,
+                customColumns: ec.resource.script('component://mr-mantle/service/mantle/work/WorkCustomFields.js').columnsOf(read, customPlace)}).call()?.plannedList || [])
             if (ec.message.hasError()) return
             const errorText = (err) => String(err && err.message ? err.message : err).trim()
             // writes before the rows go in transactions of their own, so a row's transaction does not wait on this one
@@ -445,7 +462,8 @@ along with this software (see the LICENSE.md file). If not, see
                         const isNew = row.action === 'create'
                         const refusal = isNew && fieldRules.refusal({rootWorkEffortId, purposeEnumId: row.purposeEnumId, statusId: row.statusId}, {description: row.description,
                             start: row.startDay, due: row.dueDay, estimate: row.estimate, remaining: row.estimate, points: row.points, parent: row.parentKey, milestone: row.milestoneId,
-                            release: row.releaseId, component: row.componentId, sprint: row.sprintId, labels: Array.from(row.labelIds || []), assignees: row.assigneePartyId, resolution: 'WerCompleted'})
+                            release: row.releaseId, component: row.componentId, sprint: row.sprintId, labels: Array.from(row.labelIds || []), assignees: row.assigneePartyId, resolution: 'WerCompleted',
+                            ...fieldRules.customChanges(row.custom, row.purposeEnumId)})
                         if (refusal) throw new Error(refusal)
                         const out = isNew ? fieldRules.settled(null, write) : write()
                         if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
@@ -554,7 +572,7 @@ along with this software (see the LICENSE.md file). If not, see
                 if (current == null) { ec.message.addError(L('Work item ${id} not found', {id: workEffortId})); return }
                 const changes = {workEffortId: workEffortId}
                 for (const [name, value] of Object.entries(fields)) if (value != null) changes[name] = value
-                const refusal = fieldRules.updateRefusal(workEffortId, (name) => changes[name])
+                const refusal = fieldRules.updateRefusal(workEffortId, (name) => name === 'customFields' ? row.custom : changes[name])
                 if (refusal) { ec.message.addError(refusal); return }
                 ec.service.sync().name('update#mantle.work.effort.WorkEffort').parameters(changes).call()
                 if (ec.message.hasError()) return
@@ -572,6 +590,10 @@ along with this software (see the LICENSE.md file). If not, see
                 if (ec.message.hasError()) return
                 workEffortId = created.workEffortId
             }
+            // its custom fields: a new item has the defaults of the others
+            if (Object.keys(row.custom || {}).length) fieldRules.settled(workEffortId, () =>
+                ec.resource.script('component://mr-mantle/service/mantle/work/WorkCustomFields.js').storeRow(workEffortId, row.custom))
+            if (ec.message.hasError()) return
             const party = (partyId, roleTypeId, fromDay) => {
                 const there = ec.entity.find('mantle.work.effort.WorkEffortParty').condition('workEffortId', workEffortId).condition('partyId', partyId)
                         .condition('roleTypeId', roleTypeId).conditionDate('fromDate', 'thruDate', null).count()

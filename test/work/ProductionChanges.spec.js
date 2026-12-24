@@ -757,6 +757,7 @@ feature("a split moves 4 of 10 remaining to a backorder on the same method date,
             quantityUomId: "OTH_ea",
             fromDate: ec.user.nowTimestamp
         })
+        call("update#mantle.work.effort.WorkEffort", {workEffortId, customFields: {pchLine: "East"}})
         const source = one("mantle.work.production.WorkEffortAndProduction", {workEffortId})
         const readerPreview = run("pch_reader", P + "preview#ProductionSplit", {workEffortId, mode: "backorder", quantity: 4})
         const all = run("pch_planner", P + "preview#ProductionSplit", {workEffortId, mode: "split", quantity: 10})
@@ -794,6 +795,7 @@ feature("a split moves 4 of 10 remaining to a backorder on the same method date,
             retried,
             source,
             backorder: one("mantle.work.production.WorkEffortAndProduction", {workEffortId: newId}),
+            line: one("mantle.work.effort.WorkEffort", {workEffortId: newId}).customFields?.pchLine,
             sourceOutput: outputOf(workEffortId),
             newOutput: outputOf(newId),
             sourceRm1: lineOf(workEffortId, "PCH_RM1"),
@@ -826,6 +828,7 @@ feature("a split moves 4 of 10 remaining to a backorder on the same method date,
         x.backorder.statusId === "WeApproved"
         x.backorder.productionSourceRunId === x.source.workEffortId
         x.backorder.productionSourceEnumId === "PsoBackorder"
+        x.line === "East"
         x.newOps.length === 2
         n(x.sourceOutput.stockQuantity) === 6
         n(x.newOutput.stockQuantity) === 4
@@ -1047,6 +1050,7 @@ feature("a clone is a new draft through create#ProductionOrder with no postings"
     when() {
         const workEffortId = state.substituteRun
         const cloneKey = key()
+        call("update#mantle.work.effort.WorkEffort", {workEffortId, customFields: {pchLine: "West"}})
         const cloned = run("pch_planner", P + "clone#ProductionOrder", {operationKey: cloneKey, workEffortId})
         const again = run("pch_planner", P + "clone#ProductionOrder", {operationKey: cloneKey, workEffortId})
         const reader = run("pch_reader", P + "clone#ProductionOrder", {operationKey: key(), workEffortId})
@@ -1056,6 +1060,7 @@ feature("a clone is a new draft through create#ProductionOrder with no postings"
             again,
             reader,
             copy: one("mantle.work.production.WorkEffortAndProduction", {workEffortId: newId}),
+            line: one("mantle.work.effort.WorkEffort", {workEffortId: newId}).customFields?.pchLine,
             lines: rows(LINE, {workEffortId: newId}),
             issuances: rows(ISSUANCE, {workEffortId: newId})
         }
@@ -1067,6 +1072,7 @@ feature("a clone is a new draft through create#ProductionOrder with no postings"
         x.reader.error.includes("PERMISSION_DENIED")
         x.copy.statusId === "WeInPlanning"
         x.copy.productionSourceEnumId === "PsoClone"
+        x.line === "West"
         // the method's lines (the substitute is not copied), no posting
         x.lines.length === 3
         !x.lines.some(line => line.productId === "PCH_ALT")
