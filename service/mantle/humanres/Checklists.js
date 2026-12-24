@@ -598,7 +598,8 @@ function openReturnTasks(assetId, partyId, roleTypeId) {
 }
 // complete#ReturnTasks (Mantle's rule on an AssetPartyAssignment ended, whoever ends it): the open return tasks of the asset,
 // holder and role completed through set#TaskStatus, each in a transaction and error frame of its own, so a task that cannot be
-// completed never marks the custody change's transaction for rollback nor touches its caller's messages (P7 review). Never
+// completed never marks the custody change's transaction for rollback nor touches its caller's messages (P7 review). As the
+// system: the task is of no organization, so who ends the holding (Warehouse, Maintenance, People) need not find it. Never
 // refuses: a failure is logged by task and the custody change stands.
 function completeReturnTasks(p) {
     let completed = 0
@@ -610,7 +611,9 @@ function completeReturnTasks(p) {
     }
     for (const workEffortId of taskIds) {
         try {
-            lib.probe("mantle.work.TaskServices.set#TaskStatus", {workEffortId, statusId: "WeComplete"})
+            ec.artifactExecution.runAsSystem(() =>
+                lib.probe("mantle.work.TaskServices.set#TaskStatus", {workEffortId, statusId: "WeComplete"})
+            )
             completed++
         } catch (error) {
             ec.logger.error(

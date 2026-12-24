@@ -1047,8 +1047,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="complete" noun="ReturnTasks" allow-remote="false">
         <description>Mantle's rule on the end of an AssetPartyAssignment (PeopleChecklist.eecas.xml; F45, F52): the open equipment
             return tasks of the asset, holder and role completed through mantle.work.TaskServices.set#TaskStatus, whoever ends the
-            holding (People's return#Equipment, Warehouse's or Maintenance's custody change). Never refuses: a failure is logged
-            and the custody change stands.</description>
+            holding (People's return#Equipment, Warehouse's or Maintenance's custody change), as the system. Never refuses: a
+            failure is logged and the custody change stands.</description>
         <in-parameters>
             <parameter name="assetId" required="true"/>
             <parameter name="partyId" required="true"/>
