@@ -227,8 +227,10 @@
             filterMap="({organizationPartyId:(filterOrgIds || [])})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_3R" entityName="mantle.order.return.ReturnHeader"
             filterMap="({_join:'or', _list:[{organizationPartyId:(filterOrgIds || [])}, {intercompany:'Y', vendorPartyId:(filterOrgIds || [])}, {intercompany:'Y', customerPartyId:(filterOrgIds || [])}]})"/>
-    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_4" entityName="mantle.shipment.Shipment" joinOr="Y"
-            filterMap="({fromPartyId: (filterOrgIds || []), toPartyId: (filterOrgIds || [])})"/>
+    <!-- a shipment is its parties', and the facility's it is sent to: a warehouse receives for a sister organization -->
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_4" entityName="mantle.shipment.Shipment"
+            filterMap="({_join:'or', _list:[{fromPartyId:(filterOrgIds || [])}, {toPartyId:(filterOrgIds || [])},
+                {_exists:'mantle.shipment.ShipmentRouteSegment', _on:{shipmentId:'shipmentId'}, _where:{destinationFacilityId:(filterFacilityIds || [])}}]})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_5" entityName="mantle.account.financial.FinancialAccount" filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
     <!-- Accounting. The template chart and defaults are shared, balances and activity are scoped to their organization. -->
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_CustomerCreditPolicy" entityName="mantle.account.billing.CustomerCreditPolicy"
@@ -249,6 +251,21 @@
             filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_BankReconciliation" entityName="mantle.account.method.BankReconciliation"
             filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
+    <!-- A payment method is held as its owner is, a party every organization may deal with; another internal organization's own
+        bank accounts and cards are that organization's -->
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_PaymentMethod" someRecordsOnly="Y" entityName="mantle.account.method.PaymentMethod"
+            filterMap="({ownerPartyId: ec.resource.script('component://mr-mantle/service/mantle/OrganizationScope.js').others(filterOrgIds), _comp: 'not-in'})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_PaymentGateway" entityName="mantle.account.method.PaymentGatewayConfig"
+            filterMap="({paymentGatewayConfigId: ec.resource.script('component://mr-mantle/service/mantle/account/PaymentScope.js').othersGateways(filterOrgIds), _comp: 'not-in'})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_EdiInterchange" entityName="mantle.edi.EdiInterchange"
+            filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_ProductStandardCost" entityName="mantle.product.cost.ProductStandardCost"
+            filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_InspectionTemplate" entityName="mantle.product.quality.InspectionTemplate"
+            filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
+    <!-- An inspection in a facility with no owner of its own has no organization, and is held by the facility -->
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_QualityInspection" entityName="mantle.product.quality.QualityInspection"
+            filterMap="({_join:'or', _list:[{organizationPartyId:filterOrgIds || []}, {facilityId:filterFacilityIds || []}]})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_PaymentGatewayOrganization" entityName="mantle.account.method.PaymentGatewayOrganization"
             filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_StatementImport" entityName="mantle.account.method.StatementImport"
@@ -699,8 +716,9 @@
             filterMap="({organizationPartyId:activeOrgId})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_3R" entityName="mantle.order.return.ReturnHeader"
             filterMap="({_join:'or', _list:[{organizationPartyId:activeOrgId}, {intercompany:'Y', vendorPartyId:activeOrgId}, {intercompany:'Y', customerPartyId:activeOrgId}]})"/>
-    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_4" entityName="mantle.shipment.Shipment" joinOr="Y"
-            filterMap="({fromPartyId: activeOrgId, toPartyId: activeOrgId})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_4" entityName="mantle.shipment.Shipment"
+            filterMap="({_join:'or', _list:[{fromPartyId:activeOrgId}, {toPartyId:activeOrgId},
+                {_exists:'mantle.shipment.ShipmentRouteSegment', _on:{shipmentId:'shipmentId'}, _where:{destinationFacilityId:(activeFacilityIds || [])}}]})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_5" entityName="mantle.account.financial.FinancialAccount" filterMap="({organizationPartyId: activeOrgId})"/>
     <!-- Accounting. The template chart and defaults are shared, balances and activity are scoped to their organization. -->
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_CustomerCreditPolicy" entityName="mantle.account.billing.CustomerCreditPolicy"
@@ -721,6 +739,21 @@
             filterMap="({organizationPartyId: activeOrgId})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_BankReconciliation" entityName="mantle.account.method.BankReconciliation"
             filterMap="({organizationPartyId: activeOrgId})"/>
+    <!-- A payment method is held as its owner is, a party every organization may deal with; another internal organization's own
+        bank accounts and cards are that organization's -->
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_PaymentMethod" someRecordsOnly="Y" entityName="mantle.account.method.PaymentMethod"
+            filterMap="({ownerPartyId: ec.resource.script('component://mr-mantle/service/mantle/OrganizationScope.js').others([activeOrgId]), _comp: 'not-in'})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_PaymentGateway" entityName="mantle.account.method.PaymentGatewayConfig"
+            filterMap="({paymentGatewayConfigId: ec.resource.script('component://mr-mantle/service/mantle/account/PaymentScope.js').othersGateways([activeOrgId]), _comp: 'not-in'})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_EdiInterchange" entityName="mantle.edi.EdiInterchange"
+            filterMap="({organizationPartyId: activeOrgId})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_ProductStandardCost" entityName="mantle.product.cost.ProductStandardCost"
+            filterMap="({organizationPartyId: activeOrgId})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_InspectionTemplate" entityName="mantle.product.quality.InspectionTemplate"
+            filterMap="({organizationPartyId: activeOrgId})"/>
+    <!-- An inspection in a facility with no owner of its own has no organization, and is held by the facility -->
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_QualityInspection" entityName="mantle.product.quality.QualityInspection"
+            filterMap="({_join:'or', _list:[{organizationPartyId:activeOrgId}, {facilityId:activeFacilityIds || []}]})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_PaymentGatewayOrganization" entityName="mantle.account.method.PaymentGatewayOrganization"
             filterMap="({organizationPartyId: activeOrgId})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_StatementImport" entityName="mantle.account.method.StatementImport"
@@ -939,9 +972,16 @@
             filterMap="({ownerPartyId: activeOrgId})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_CLST" entityName="mantle.marketing.contact.ContactList"
             filterMap="({_join: 'or', _list: [{contactListTypeEnumId: 'MAILBOX'}, {ownerPartyId: activeOrgId}]})"/>
-    <!-- allow these for 3rd party facilities regardless of active org:
+    <!-- The active organization's facilities and stock, as MANTLE_USER_ORG_F, _AST and _CNTR: a third party's facility is found
+        whatever organization is active -->
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_F" entityName="mantle.facility.Facility"
-            filterMap="({ownerPartyId: (activeOrgId ? [activeOrgId, '_NA_'] : null)})"/> -->
+            filterMap="({_join:'or', _list:[{facilityId:activeFacilityIds || []}, {facilityId:thirdPartyFacilityIds || []}]})"
+            writeMap="({_join:'or', _list:[{ownerPartyId:ec.resource.script('component://mr-mantle/service/mantle/OrganizationScope.js').others([activeOrgId]), _comp:'not-in'},
+                {ownerPartyId:null, parentFacilityId:null}, {ownerPartyId:null, parentFacilityId:(activeFacilityIds || []).concat(thirdPartyFacilityIds || [])}]})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_AST" entityName="mantle.product.asset.Asset"
+            filterMap="({_join:'or', _list:[{ownerPartyId:activeOrgId}, {facilityId:activeFacilityIds || []}, {assetId:null}]})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_CNTR" entityName="mantle.product.asset.Container"
+            filterMap="(activeFacilityIds?.length &amp;&amp; ec.user.hasPermission('STOCK_MOVE') ? {_join:'or', _list:[{facilityId:activeFacilityIds}, {facilityId:null}]} : {facilityId:activeFacilityIds || []})"/>
 
     <!-- Personal contacts on their own, for an app whose authz has the active organization filter: that set applies only
         while an organization is active, and a personal contact must stay hidden from other users without one too. The

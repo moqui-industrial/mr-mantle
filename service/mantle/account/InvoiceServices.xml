@@ -256,7 +256,9 @@ along with this software (see the LICENSE.md file). If not, see
                 fields needed but is compatible with the TransactionCache -->
             <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="totalInvoice">
                 <select-field field-name="currencyUomId"/></entity-find-one>
-            <entity-find entity-name="mantle.account.invoice.InvoiceItem" list="invoiceItemList">
+            <if condition="totalInvoice == null"><return error="true" message="INVOICE_UNAVAILABLE: Invoice ${invoiceId} not found"/></if>
+            <!-- the caller has the invoice: its lines and what is applied to it are totalled whole, as the total is stored on it -->
+            <entity-find entity-name="mantle.account.invoice.InvoiceItem" list="invoiceItemList" disable-authz="true">
                 <econdition field-name="invoiceId"/></entity-find>
             <!-- each line rounded to the invoice currency's digits, as its order's lines and its GL entries are, so order,
                 invoice and payment agree; one posted at two digits before keeps them (InvoiceRounding.js; mr-moqui
@@ -267,7 +269,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- PaymentApplication by invoiceId (expect either paymentId to toInvoiceId to be populated) -->
             <!-- PaymentApplication by toInvoiceId (expect invoiceId to be populated) -->
-            <entity-find entity-name="mantle.account.payment.PaymentApplication" list="paymentApplicationList">
+            <entity-find entity-name="mantle.account.payment.PaymentApplication" list="paymentApplicationList" disable-authz="true">
                 <econditions combine="or">
                     <econdition field-name="invoiceId"/>
                     <econdition field-name="toInvoiceId" from="invoiceId"/>
@@ -286,7 +288,8 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters><parameter name="invoiceId" required="true"/></in-parameters>
         <actions>
             <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice"/>
-            <service-call name="mantle.account.InvoiceServices.get#InvoiceTotal" in-map="{invoiceId:invoiceId}" out-map="totalOut"/>
+            <service-call name="mantle.account.InvoiceServices.get#InvoiceTotal" in-map="{invoiceId:invoiceId}" out-map="totalOut"
+                    disable-authz="true"/>
             <set field="invoice.invoiceTotal" from="totalOut.invoiceTotal"/>
             <set field="invoice.appliedPaymentsTotal" from="totalOut.appliedPaymentsTotal"/>
             <set field="invoice.unpaidTotal" from="totalOut.unpaidTotal"/>
@@ -1316,15 +1319,20 @@ along with this software (see the LICENSE.md file). If not, see
 
                 <!-- look for existing OrderItemBilling quantity: quantity already billed minus quantity on order shipments -->
                 <!-- bill only quantity not already billed -->
-                <set field="billingList" from="orderItem.billings"/>
+                <!-- all of the order item's billings and shipments, whoever may see them -->
+                <entity-find entity-name="mantle.order.OrderItemBilling" list="billingList" disable-authz="true">
+                    <econdition field-name="orderId" from="orderItem.orderId"/>
+                    <econdition field-name="orderItemSeqId" from="orderItem.orderItemSeqId"/></entity-find>
                 <set field="billedQuantity" from="Array.from(billingList).reduce((total, it) => total.add(it.quantity ?? 0), toDecimal(0))"/>
-                <set field="allItemSources" from="orderItem.shipmentSources"/>
+                <entity-find entity-name="mantle.shipment.ShipmentItemSource" list="allItemSources" disable-authz="true">
+                    <econdition field-name="orderId" from="orderItem.orderId"/>
+                    <econdition field-name="orderItemSeqId" from="orderItem.orderItemSeqId"/></entity-find>
                 <set field="allShippedQuantity" from="Array.from(allItemSources).reduce((total, it) => total.add(it.quantity ?? 0), toDecimal(0))"/>
                 <!-- get shippedNotBilled from this OrderItem's quantity on all shipments, including this one, minus billedQuantity -->
                 <!-- only bill up to the quantity on this shipment -->
                 <set field="shippedNotBilled" from="allShippedQuantity.subtract(billedQuantity)"/>
                 <set field="quantityToBill" from="toDecimal(shipmentItemSource.quantity).compare(shippedNotBilled) &gt; 0 ? shippedNotBilled : shipmentItemSource.quantity"/>
-                <if condition="toDecimal(quantityToBill).isZero()"><continue/></if>
+                <if condition="toDecimal(quantityToBill).compare(0) &lt;= 0"><continue/></if>
 
                 <set field="sourceVendorPartyId" from="shipmentItemSource.vendorPartyId || orderItem['mantle.order.OrderPart']?.vendorPartyId"/>
                 <set field="invoiceDay" from="entityLib.bookDay(null, invoiceDate, sourceVendorPartyId)"/>

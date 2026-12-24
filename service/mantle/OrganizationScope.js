@@ -170,4 +170,12 @@ function inherit(row, original, parent, key) {
     if (owner) row.organizationPartyId = owner
 }
 
-;({request, orderChange, requirement, work, newWorkOrganization, registration, inherit, internal, checkRequestOwner})
+// The internal organizations but these: whose own records a filter hides among those of the parties every organization deals
+// with.
+function others(organizationIds) {
+    const own = new Set(Array.from(organizationIds || []))
+    const roles = find("mantle.party.PartyRole", {roleTypeId: "OrgInternal"}).selectField("partyId").list()
+    return Array.from(roles, role => role.partyId).filter(partyId => !own.has(partyId)).sort()
+}
+
+;({request, orderChange, requirement, work, newWorkOrganization, registration, inherit, internal, checkRequestOwner, others})

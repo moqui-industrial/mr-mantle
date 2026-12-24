@@ -2471,10 +2471,12 @@ along with this software (see the LICENSE.md file). If not, see
                 approverPartyIdList = Array.from(guarded.approval.approverPartyIdList)
                 requiresApproval = !!guarded.approval.requiresApproval
             } else {
+                // every approver, also one the user does not find: who books does not decide whether a booking is asked for
                 approverPartyIdList = Array.from(new Set(Array.from((facilityId
                         ? ec.entity.find('mantle.facility.FacilityParty').condition('facilityId', facilityId)
                         : ec.entity.find('mantle.product.asset.AssetPartyAssignment').condition('assetId', assetId))
-                        .condition('roleTypeId', 'BookingApprover').condition(cf.makeConditionDate('fromDate', 'thruDate', null)).list())
+                        .condition('roleTypeId', 'BookingApprover').condition(cf.makeConditionDate('fromDate', 'thruDate', null))
+                        .disableAuthz().list())
                         .map((row) => row.partyId)))
                 requiresApproval = approverPartyIdList.length > 0 && !approverPartyIdList.includes(userPartyId)
             }
@@ -2644,10 +2646,12 @@ along with this software (see the LICENSE.md file). If not, see
                     conflicts.length = 0
                     conflicts.push(...Array.from(guarded.conflicts))
                 }
+                // every approver, as in the booking itself
                 const approvers = guarded.approval ? Array.from(guarded.approval.approverPartyIdList) : Array.from(new Set(Array.from((facilityId
                         ? ec.entity.find('mantle.facility.FacilityParty').condition('facilityId', facilityId)
                         : ec.entity.find('mantle.product.asset.AssetPartyAssignment').condition('assetId', assetId))
-                        .condition('roleTypeId', 'BookingApprover').condition(cf.makeConditionDate('fromDate', 'thruDate', null)).list())
+                        .condition('roleTypeId', 'BookingApprover').condition(cf.makeConditionDate('fromDate', 'thruDate', null))
+                        .disableAuthz().list())
                         .map((approver) => approver.partyId)))
                 const needsApproval = guarded.approval ? !!guarded.approval.requiresApproval : approvers.length > 0 && !approvers.includes(userPartyId)
                 const assigned = facilityId ? 'WefAssigned' : 'WeaaAssigned'

@@ -754,7 +754,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <order-by field-name="orderItemSeqId"/>
             </entity-find>
             <service-call name="mantle.order.ReturnServices.calculate#OrderItemReturnable" out-map="returnableOut"
-                    in-map="{orderId:orderItem.orderId, orderItemSeqId:orderItem.orderItemSeqId, orderItemBillingList:orderItemBillingList, returnItemList:returnItemList}"/>
+                    in-map="{orderId:orderItem.orderId, orderItemSeqId:orderItem.orderItemSeqId}"/>
             <set field="returnIdSet" from="[]"/>
             <iterate list="returnItemList" entry="returnItem">
                 <if condition="returnItem.orderItemSeqId != orderItemSeqId"><continue/></if>

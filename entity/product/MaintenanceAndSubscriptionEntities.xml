@@ -37,7 +37,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="purchaseOrderId" type="id"/>
         <field name="userId" type="id" default="ec.user.userId"/>
         <field name="comments" type="text-long"/>
-        <relationship type="one" related="mantle.product.asset.Asset"/>
+        <relationship type="one" related="mantle.product.asset.Asset" filter-through="all"/>
         <relationship type="one" title="AssetMaintenance" related="moqui.basic.StatusItem"/>
         <relationship type="one" title="MaintenanceType" related="moqui.basic.Enumeration">
             <key-map field-name="maintenanceTypeEnumId"/></relationship>
@@ -91,7 +91,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="assetMaintenanceId" type="id" is-pk="true"/>
         <field name="orderId" type="id" is-pk="true"/>
         <field name="orderItemSeqId" type="id" is-pk="true"/>
-        <relationship type="one" related="mantle.product.maintenance.AssetMaintenance"/>
+        <relationship type="one" related="mantle.product.maintenance.AssetMaintenance" filter-through="all"/>
         <relationship type="one" related="mantle.order.OrderHeader"/>
         <relationship type="one-nofk" related="mantle.order.OrderItem">
             <key-map field-name="orderId"/>
@@ -112,7 +112,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="assetMaintenanceId" type="id"/>
         <field name="workEffortId" type="id"/>
         <field name="userId" type="id" default="ec.user.userId"/>
-        <relationship type="one" related="mantle.product.asset.Asset"/>
+        <relationship type="one" related="mantle.product.asset.Asset" filter-through="all"/>
         <relationship type="one" related="mantle.product.maintenance.AssetMaintenance"/>
         <relationship type="one" related="mantle.product.maintenance.ProductMeterType"/>
         <relationship type="one" related="moqui.security.UserAccount"/>
@@ -144,7 +144,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="govAgencyPartyId" type="id"/>
         <field name="registrationNumber" type="text-medium"/>
         <field name="licenseNumber" type="text-medium"/>
-        <relationship type="one" related="mantle.product.asset.Asset"/>
+        <relationship type="one" related="mantle.product.asset.Asset" filter-through="all"/>
         <relationship type="one" title="GovAgency" related="mantle.party.Party">
             <key-map field-name="govAgencyPartyId"/></relationship>
     </entity>

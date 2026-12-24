@@ -1174,15 +1174,28 @@ General Order Placement and eCommerce Usage
                     partShipmentIdSet.sort()
                 ]]></script>
 
+                <!-- the shipments the caller finds are changed below; one of another organization counts here and stays as it is -->
+                <entity-find entity-name="mantle.shipment.Shipment" list="ownShipmentList">
+                    <econdition field-name="shipmentId" operator="in" from="partShipmentIdSet"/>
+                    <select-field field-name="shipmentId"/></entity-find>
+                <set field="ownShipmentIds" from="Array.from(ownShipmentList, (it) =&gt; it.shipmentId)"/>
+                <set field="otherShipmentOpen" from="false"/>
                 <!-- Update shipment method and shipping address on the last route segment(s) of this order part -->
                 <iterate list="partShipmentIdSet" entry="shipmentId">
-                    <entity-find-one entity-name="mantle.shipment.Shipment" value-field="shipment"/>
-                    <if condition="['ShipRejected', 'ShipCancelled'].includes(shipment.statusId)"><continue/></if>
-                    <if condition="['ShipPacked', 'ShipShipped', 'ShipDelivered'].includes(shipment.statusId)">
-                        <message type="danger" public="true">Not updating shipping info, Shipment ${shipmentId} is ${shipment.status?.description}</message>
+                    <entity-find-one entity-name="mantle.shipment.Shipment" value-field="shipment" disable-authz="true"/>
+                    <if condition="shipment == null || ['ShipRejected', 'ShipCancelled'].includes(shipment.statusId)"><continue/></if>
+                    <set field="ownShipment" from="ownShipmentIds.includes(shipmentId)"/>
+                    <if condition="['ShipPacked', 'ShipShipped', 'ShipDelivered'].includes(shipment.statusId)"><then>
+                        <message type="danger" public="true">Not updating shipping info, ${ownShipment ? 'Shipment ' + shipmentId : 'a shipment you do not have access to'} is ${shipment.status?.description}</message>
                         <set field="canUpdateShippingInfo" from="false"/>
-                    </if>
+                    </then><else-if condition="!ownShipment">
+                        <set field="otherShipmentOpen" from="true"/>
+                    </else-if></if>
                 </iterate>
+                <if condition="canUpdateShippingInfo &amp;&amp; otherShipmentOpen &amp;&amp;
+                        (shippingPostalContactMechId || shippingTelecomContactMechId || carrierAndShipmentMethod || shipmentMethodEnumId)">
+                    <message type="warning" public="true">A shipment you do not have access to keeps its shipping info</message></if>
+                <set field="partShipmentIdSet" from="ownShipmentIds.sort()"/>
             </if>
 
             <if condition="canUpdateShippingInfo">

@@ -573,6 +573,7 @@ along with this software (see the LICENSE.md file). If not, see
                     ec.user.context.filterOrgIds = []
                     ec.user.context.filterFacilityIds = []
                     ec.user.context.thirdPartyFacilityIds = []
+                    ec.user.context.activeFacilityIds = []
                     ec.user.context.activeOrgId = null
                 </script>
                 <set field="userOrgIds" from="[]"/>
@@ -589,7 +590,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- set userOrgIds, filterOrgIds, and activeOrgId in user context -->
             <script><![CDATA[
                 filterFacilityIds = ec.resource.script('component://mr-mantle/service/mantle/facility/FacilityScope.js')
-                    .setupFacilityFilters(filterOrgIds)
+                    .setupFacilityFilters(filterOrgIds, activeOrgId)
                 ec.user.context.userOrgIds = userOrgIds
                 ec.user.context.filterOrgIds = filterOrgIds
                 ec.user.context.activeOrgId = activeOrgId

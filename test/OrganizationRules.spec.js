@@ -116,7 +116,7 @@ feature("a view that may have none of a held record has a main record an organiz
             open: found.filter(name => !listed.includes(name)),
             stale: listed.filter(name => definition(name) && !found.includes(name)),
             unreached: Object.entries(reasons.reached).filter(([name, {entityName, alias}]) => definition(name)
-                && !(listed.includes(name) && definition(name).names.includes(alias) && members.every(set => holds(set, entityName))))
+                && !(listed.includes(name) && definition(name).names.includes(alias) && organizations.every(set => holds(set, entityName))))
                 .map(([name]) => name)
         }
     },

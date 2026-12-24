@@ -176,7 +176,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="shipmentId" required="true"/>
             <parameter name="productId" required="true"/>
             <auto-parameters entity-name="mantle.shipment.ShipmentItem" include="nonpk"/>
-            <auto-parameters entity-name="mantle.shipment.ShipmentItemSource" include="nonpk"/>
+            <auto-parameters entity-name="mantle.shipment.ShipmentItemSource" include="nonpk">
+                <!-- a return's items go on a shipment by add#ReturnToShipment, which checks the return -->
+                <exclude field-name="returnId"/><exclude field-name="returnItemSeqId"/></auto-parameters>
             <!-- Java's default="SisPending" is a Groovy expression naming an unset field, so it is null: the
                 ShipmentItemSource gets no status unless one is passed, as on Java. -->
             <parameter name="statusId"/>
@@ -207,7 +209,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="shipmentId" required="true"/>
             <parameter name="productId" required="true"/>
             <auto-parameters entity-name="mantle.shipment.ShipmentItem" include="nonpk"/>
-            <auto-parameters entity-name="mantle.shipment.ShipmentItemSource"/>
+            <auto-parameters entity-name="mantle.shipment.ShipmentItemSource">
+                <!-- as create#ShipmentItem: a return's items go on a shipment by add#ReturnToShipment -->
+                <exclude field-name="returnId"/><exclude field-name="returnItemSeqId"/></auto-parameters>
             <parameter name="quantity" type="BigDecimal" required="true"/>
         </in-parameters>
         <out-parameters><parameter name="shipmentItemSourceId"/></out-parameters>
@@ -276,8 +280,8 @@ along with this software (see the LICENSE.md file). If not, see
                     <set field="increaseRemaining" from="quantityChange"/>
 
                     <iterate list="orderSisList" entry="sis">
-                        <!-- get quantity for all ShipmentItemSource records for the order item -->
-                        <entity-find entity-name="mantle.shipment.ShipmentItemSource" list="itemSisList">
+                        <!-- get quantity for all ShipmentItemSource records for the order item, whoever shipped them -->
+                        <entity-find entity-name="mantle.shipment.ShipmentItemSource" list="itemSisList" disable-authz="true">
                             <econdition field-name="orderId" from="sis.orderId"/>
                             <econdition field-name="orderItemSeqId" from="sis.orderItemSeqId"/>
                             <select-field field-name="quantity"/>
@@ -675,7 +679,8 @@ along with this software (see the LICENSE.md file). If not, see
                         (orderItem.selectedAmount == null || toDecimal(orderItem.selectedAmount).isZero())
                             ? 1 : orderItem.selectedAmount)
                         .multiply(stockUnit.stockFactor)"/>
-                <entity-find entity-name="mantle.shipment.ShipmentAndItemSource" list="existingSisList">
+                <!-- on every shipment, whoever sent it: another organization may have shipped part of the line -->
+                <entity-find entity-name="mantle.shipment.ShipmentAndItemSource" list="existingSisList" disable-authz="true">
                     <econdition field-name="orderId"/><econdition field-name="orderItemSeqId" from="orderItem.orderItemSeqId"/>
                     <econdition field-name="shipmentStatusId" operator="not-in" value="ShipRejected,ShipCancelled"/>
                     <econdition field-name="statusId" operator="not-equals" value="SisCancelled"/>
@@ -691,7 +696,15 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="totalQtyToShip" from="totalQtyToShip.add(quantityNotShipped)"/>
             </iterate>
             <if condition="totalQtyToShip.isZero()">
-                <return type="warning" message="Order ${orderId} part ${orderPartSeqId} is already on shipments [${activeShipmentIds.slice().sort().join(', ')}]"/></if>
+                <!-- names the shipments the caller finds, and says when there are others -->
+                <entity-find entity-name="mantle.shipment.Shipment" list="ownShipmentList">
+                    <econdition field-name="shipmentId" operator="in" from="activeShipmentIds"/>
+                    <select-field field-name="shipmentId"/><order-by field-name="shipmentId"/></entity-find>
+                <set field="shipmentsText" from="'shipments [' + Array.from(ownShipmentList, (it) =&gt; it.shipmentId).join(', ') + ']'"/>
+                <if condition="ownShipmentList.length &lt; activeShipmentIds.length">
+                    <set field="shipmentsText" from="ownShipmentList.length ? shipmentsText + ' and on others you do not have access to'
+                            : 'shipments you do not have access to'"/></if>
+                <return type="warning" message="Order ${orderId} part ${orderPartSeqId} is already on ${shipmentsText}"/></if>
 
             <!-- is this an outgoing Shipment (use ShpTpSales) or incoming (use ShpTpPurchase) order based on internal org? -->
             <!-- TODO: what to do if both are internal orgs? need a flag or something for which side we're dealing with... -->
@@ -840,7 +853,8 @@ along with this software (see the LICENSE.md file). If not, see
                         (orderItem.selectedAmount == null || toDecimal(orderItem.selectedAmount).isZero())
                             ? 1 : orderItem.selectedAmount)
                         .multiply(stockUnit.stockFactor)"/>
-                <entity-find entity-name="mantle.shipment.ShipmentAndItemSource" list="existingSisList">
+                <!-- on every shipment, whoever sent it: another organization may have shipped part of the line -->
+                <entity-find entity-name="mantle.shipment.ShipmentAndItemSource" list="existingSisList" disable-authz="true">
                     <econdition field-name="orderId"/><econdition field-name="orderItemSeqId" from="orderItem.orderItemSeqId"/>
                     <econdition field-name="shipmentStatusId" operator="not-in" value="ShipRejected,ShipCancelled"/>
                     <econdition field-name="statusId" operator="not-equals" value="SisCancelled"/>

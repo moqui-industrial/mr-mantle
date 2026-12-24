@@ -32,6 +32,34 @@ moqui load location=runtime/components/addon/mr-mantle/data/15-seed-initial/Orga
 The second writes the rows of the filter sets as shipped, so redo a deployment's own changes to those sets afterwards. Until it is
 loaded these records are found as before. With MR BOSS load its Projects file too (mr-boss `docs/Upgrading.md`).
 
+## Organization filters: the parts of money, shipments and stock (December 2026)
+
+A user held to their organizations finds the parts of a record as they find the record, and changes them so: the entries of a
+transaction, the bank account or card of a payment method, the steps of an approval, the items and packages of a shipment, the
+locations of a facility, the serial numbers and maintenance of an asset, and the like. The entity says by which record
+(`filter-through` on the relationship), so nothing has to be loaded for that. New filters in
+`data/15-seed-initial/OrganizationFilters.xml`, initial data, which a seed load leaves out:
+
+- `PaymentMethod`: another internal organization's own bank accounts and cards are not found. Those of customers, suppliers and
+  employees are, as the party is.
+- `PaymentGateway`: a payment gateway only other organizations use is not found. One in no use yet is.
+- `EdiInterchange`, `ProductStandardCost`, `InspectionTemplate` and `QualityInspection`: by their organization, an inspection by
+  its facility too.
+- `Shipment`: one sent to a facility of the user's organizations is found too, so a warehouse receives what comes for another
+  organization, with its items and packages. The orders and returns behind it stay their organization's.
+- `MANTLE_ACTIVE_ORG_F`, `_AST` and `_CNTR`: with an organization chosen, an administrator finds that organization's facilities,
+  stock and containers, and third parties' facilities. With none chosen they find every organization's, as before.
+
+On a database made before, load the file with the server stopped:
+
+```
+moqui load location=runtime/components/addon/mr-mantle/data/15-seed-initial/OrganizationFilters.xml
+```
+
+It writes the rows of the filter sets as shipped, so redo a deployment's own changes to those sets afterwards. Until it is
+loaded, the records these filters are on, and their parts, are found as before. With MR Marble load its groups' file as well
+(mr-marble `docs/Upgrading.md`).
+
 ## A second person for a payment above an amount (December 2026)
 
 An organization may set an amount above which a single outgoing payment is delivered only once another person approved it (the owner's
@@ -175,8 +203,7 @@ moqui load location=runtime/components/addon/mr-mantle/data/15-seed-initial/Orga
 
 They write the rows of the filter sets as shipped, so redo a deployment's own changes to those sets afterwards. Without them
 each such record a user of a filtered grant makes is refused, as `write-filters` is `refuse` by default: load them before the
-new version starts. This holds for MR BOSS's and MR Marble's users alike, since both apps' grants carry these filters; MR
-Marble has two filters of its own besides (mr-marble `docs/Upgrading.md`).
+new version starts. This holds for MR BOSS's and MR Marble's users alike, since both apps' grants carry these filters.
 
 What a person sees when a write is refused, the line the log has for it, and how to let such writes go on
 (`write-filters="log"`, or `off`, and a restart) are in mr-moqui `docs/Run-Deploy.md`, Upgrading. A filter of the installation's
@@ -552,6 +579,12 @@ The older `ShipmentServices` and `CarrierServices` ask the step's permission (`S
 shipment `STOCK_RECEIVE`) and a shipment of the user's organizations. `create#ProductionRun` needs `PRODUCTION_PLAN`, and
 `issue#AssetToWorkEffort` and `issue#AnyAssetToWorkEffort` `STOCK_ISSUE`. A planned product of a run is changed or ended by
 `WorkEffortServices.update#WorkEffortProduct`, which asks what `add#WorkEffortProduct` does.
+
+`create#ShipmentItem` and `update#ShipmentItem` no longer take `returnId` and `returnItemSeqId`: a return's items go on a shipment by
+`add#ReturnToShipment`, which needs the return's edit permission or `STOCK_RECEIVE`, and the shipment's step. `receive#ReturnItem`
+records what the receipts of the item's shipment have and no more than the return authorizes; without a shipment it is for who may
+change the return. A delivery that receives another organization's return records up to what was authorized; what came beyond that
+stays in the receipt.
 
 An invoice made from an order or a shipment part, and one made or changed by `create#Invoice` and `update#Invoice`, needs
 `RECEIVABLE_EDIT` or `PAYABLE_EDIT` in its organization, so Order Detail's Invoice button is accounting's. A customer credit memo

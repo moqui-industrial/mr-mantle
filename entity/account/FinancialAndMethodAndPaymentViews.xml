@@ -80,7 +80,9 @@ along with this software (see the LICENSE.md file). If not, see
     <view-entity entity-name="PaymentMethodDetail" package="mantle.account.method">
         <member-entity entity-alias="PMD" entity-name="mantle.account.method.PaymentMethod"/>
         <member-relationship entity-alias="PMTE" join-from-alias="PMD" relationship="methodType"/>
-        <member-relationship entity-alias="PGC" join-from-alias="PMD" relationship="gatewayConfig" join-optional="true"/>
+        <!-- the gateway a method names is read with the method -->
+        <member-relationship entity-alias="PGC" join-from-alias="PMD" relationship="gatewayConfig" join-optional="true"
+                filter-through="PMD"/>
         <member-relationship entity-alias="PTY" join-from-alias="PMD" relationship="ownerParty"/>
         <alias-all entity-alias="PMD"/>
         <alias name="typeDescription" entity-alias="PMTE" field="description"/>
