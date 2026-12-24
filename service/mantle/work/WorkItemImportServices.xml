@@ -129,7 +129,14 @@ along with this software (see the LICENSE.md file). If not, see
             const project = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', rootWorkEffortId).one()
             if (project == null || project.workEffortTypeEnumId !== 'WetProject') { ec.message.addError(L('Project ${workEffortId} not found', {workEffortId: rootWorkEffortId})); return }
             const rules = ec.resource.script('component://mr-mantle/service/mantle/work/WorkRules.js')
-            const flowStatusIds = rules.statusesOf(rules.flowOf(project))
+            // the statuses of the flow that a type of the project has
+            const flowStatuses = new Map()
+            // an open status, or In Progress for one that the flow has not, else its first
+            const openStatus = (purposeEnumId, statusId) => {
+                if (!flowStatuses.has(purposeEnumId)) flowStatuses.set(purposeEnumId, rules.statusesOf(rules.flowOf({rootWorkEffortId, purposeEnumId})))
+                const statusIds = flowStatuses.get(purposeEnumId)
+                return [statusId, 'WeInProgress'].find((id) => statusIds.includes(id)) || statusIds[0] || statusId
+            }
             // the project's items by their original keys, and their own ids
             const existingByKey = new Map()
             const ownIds = new Set()
@@ -198,7 +205,7 @@ along with this software (see the LICENSE.md file). If not, see
                 const existingId = key ? existingByKey.get(String(key)) || null : null
                 let action = problems.length ? 'fail' : (existingId ? (existingPolicy === 'update' ? 'update' : 'skip') : 'create')
                 let statusId = item.statusId || 'WeInPlanning'
-                if (['WeInReview', 'WeInTesting'].includes(statusId) && !flowStatusIds.includes(statusId)) statusId = 'WeInProgress'
+                if (!['WeComplete', 'WeClosed', 'WeCancelled'].includes(statusId)) statusId = openStatus(item.purposeEnumId || 'WepTask', statusId)
                 const assignee = person(item.assignee)
                 if (item.assignee && !assignee) warnings.push(L('No one matches the assignee "${name}"; left unassigned', {name: item.assignee}))
                 const reporter = person(item.reporter)
@@ -539,7 +546,12 @@ along with this software (see the LICENSE.md file). If not, see
                 for (const [name, value] of Object.entries(fields)) if (value != null) changes[name] = value
                 ec.service.sync().name('update#mantle.work.effort.WorkEffort').parameters(changes).call()
                 if (ec.message.hasError()) return
-                if (current.statusId !== row.statusId) statusChange = {statusId: row.statusId, resolutionEnumId: resolution}
+                if (current.statusId !== row.statusId) {
+                    // the type of the file may have given the item another flow: a status is one that the flow it had goes to as well
+                    const refusal = ec.resource.script('component://mr-mantle/service/mantle/work/WorkRules.js').refusal(current, {purposeEnumId: fields.purposeEnumId, statusId: row.statusId})
+                    if (refusal) warningList.push(L('Status not changed: ${error}', {error: refusal}))
+                    else statusChange = {statusId: row.statusId, resolutionEnumId: resolution}
+                }
             } else {
                 const created = ec.service.sync().name('mantle.work.TaskServices.create#Task').parameters(Object.assign({}, fields, {rootWorkEffortId: rootWorkEffortId,
                     statusId: row.statusId, resolutionEnumId: resolution, sourceReferenceId: row.key ? String(row.key) : null, visibilityEnumId: visibilityEnumId,
@@ -556,7 +568,10 @@ along with this software (see the LICENSE.md file). If not, see
                     fromDate: stamp(fromDay) || ec.user.nowTimestamp, statusId: 'WeptAssigned'}).call()
             }
             if (row.assigneePartyId) party(row.assigneePartyId, 'Assignee', null)
-            if (row.reporterPartyId) party(row.reporterPartyId, 'Reporter', row.createdDay)
+            const roleRefusal = row.action === 'update' && row.reporterPartyId ? ec.resource.script('component://mr-mantle/service/mantle/work/WorkRules.js')
+                    .roleRefusal(ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', workEffortId).one(), 'Reporter') : null
+            if (roleRefusal) warningList.push(L('Reporter not set: ${error}', {error: roleRefusal}))
+            else if (row.reporterPartyId) party(row.reporterPartyId, 'Reporter', row.createdDay)
             if (ec.message.hasError()) return
             for (const labelId of row.labelIds || []) ec.service.sync().name('mantle.work.TaskServices.add#TaskLabel').parameters({workEffortId: workEffortId, workEffortCategoryId: labelId}).call()
             if (ec.message.hasError()) return

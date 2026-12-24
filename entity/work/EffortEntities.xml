@@ -450,7 +450,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- for the tasks of a software project (WorkEffort.statusFlowId of the project): work in progress goes to review and
                 testing before it is complete, with the moves back when a review or a test sends it back -->
             <moqui.basic.StatusFlow statusFlowId="WorkEffortDevelopment" statusTypeId="WorkEffort"
-                    description="Development: In Progress, In Review, In Testing, Complete"/>
+                    description="Development"/>
             <moqui.basic.StatusFlowTransition statusFlowId="WorkEffortDevelopment" statusId="WeInPlanning" toStatusId="WeApproved" transitionName="Approve"/>
             <moqui.basic.StatusFlowTransition statusFlowId="WorkEffortDevelopment" statusId="WeInPlanning" toStatusId="WeInProgress" transitionName="Begin"/>
             <moqui.basic.StatusFlowTransition statusFlowId="WorkEffortDevelopment" statusId="WeInPlanning" toStatusId="WeCancelled" transitionName="Cancel"/>
@@ -1130,6 +1130,54 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="descriptionTemplate" type="text-very-long"/>
         <relationship type="one" title="Organization" related="mantle.party.Party">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+    </entity>
+
+    <!-- The status flows of projects' work items (moqui.basic.StatusFlow has the moves; service/mantle/work/WorkRules.js holds an item
+        to its flow): which flows are theirs, the flow of a type in a project, and who may make a move -->
+    <entity entity-name="WorkFlow" package="mantle.work.effort" use="configuration" cache="true">
+        <description>A status flow that is the projects' own: made and changed in Projects' settings and chosen by a project. Its
+            moves are for work items, so a move that only such flows have is no move of other work (a run, a work order, a
+            shipment, a project itself).</description>
+        <field name="statusFlowId" type="id" is-pk="true"/>
+        <field name="thruDate" type="date-time" enable-audit-log="true"><description>When the flow ended: no project takes it
+            from then, and those that have it keep it.</description></field>
+        <relationship type="one" related="moqui.basic.StatusFlow" short-alias="flow"/>
+        <relationship type="many" related="mantle.work.effort.WorkFlowMoveRole" short-alias="moveRoles">
+            <key-map field-name="statusFlowId"/></relationship>
+        <seed-data>
+            <mantle.work.effort.WorkFlow statusFlowId="WorkEffortDevelopment"/>
+        </seed-data>
+    </entity>
+    <entity entity-name="WorkFlowMoveRole" package="mantle.work.effort" use="configuration" cache="true">
+        <description>A role whose holders make a move of a flow of WorkFlow. With no row for the move whoever may change the
+            item makes it. The managers of the item's project make every move of its flow.</description>
+        <field name="statusFlowId" type="id" is-pk="true"/>
+        <field name="statusId" type="id" is-pk="true"/>
+        <field name="toStatusId" type="id" is-pk="true"/>
+        <field name="roleOfEnumId" type="id" is-pk="true"><description>Where the role is held: on the project or on the
+            item.</description></field>
+        <field name="roleTypeId" type="id" is-pk="true" enable-audit-log="true"/>
+        <relationship type="one" related="mantle.work.effort.WorkFlow" short-alias="workFlow"/>
+        <relationship type="one" related="moqui.basic.StatusFlowTransition" short-alias="move"/>
+        <relationship type="one" title="WorkRuleRoleOf" related="moqui.basic.Enumeration" short-alias="roleOfEnum">
+            <key-map field-name="roleOfEnumId" related="enumId"/></relationship>
+        <relationship type="one" related="mantle.party.RoleType" short-alias="roleType"/>
+        <seed-data>
+            <moqui.basic.EnumerationType description="Role Of a Work Rule" enumTypeId="WorkRuleRoleOf"/>
+            <moqui.basic.Enumeration enumId="WrrProject" description="On the project" sequenceNum="1" enumTypeId="WorkRuleRoleOf"/>
+            <moqui.basic.Enumeration enumId="WrrItem" description="On the item" sequenceNum="2" enumTypeId="WorkRuleRoleOf"/>
+        </seed-data>
+    </entity>
+    <entity entity-name="WorkTypeFlow" package="mantle.work.effort" cache="true">
+        <description>The status flow of a project's work items of a type; without a row they have the project's own (its
+            statusFlowId, else Default). An item with a statusFlowId of its own keeps that.</description>
+        <field name="workEffortId" type="id" is-pk="true"><description>The project</description></field>
+        <field name="purposeEnumId" type="id" is-pk="true"/>
+        <field name="statusFlowId" type="id" not-null="true" enable-audit-log="true"/>
+        <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort" filter-through="all"/>
+        <relationship type="one" title="WorkEffortPurpose" related="moqui.basic.Enumeration" short-alias="purpose">
+            <key-map field-name="purposeEnumId"/></relationship>
+        <relationship type="one" related="moqui.basic.StatusFlow" short-alias="flow"/>
     </entity>
 
     <!-- A project's settings that are lists or name a record (plans/archive/Data-Model-Review.md M4, #29). ProjectPolicy is an
