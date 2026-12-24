@@ -81,8 +81,6 @@ const teamRole = "OrgTeam"
 const assigneeRole = "Assignee"
 // a plan's work reminds its assignees a day before its due date (P14 review)
 const dueReminderMinutes = 1440
-// the relationships that make a person one of an organization's people for assignment
-const memberRelationships = ["PrtEmployee", "PrtAgent"]
 const facilityDepth = 12
 const homeLimit = 2000
 const minuteMs = 60 * 1000
@@ -391,19 +389,7 @@ function requireTeam(organizationPartyId, partyId) {
         denied("TEAM_UNAVAILABLE", "Team " + partyId + " is not one of the organization's teams")
     return partyId
 }
-// One of the organization's people now: a person with a current employee or agent relationship to it.
-function requireMember(organizationPartyId, partyId) {
-    const person = one("mantle.party.Person", {partyId})
-    const member =
-        !!person &&
-        find("mantle.party.PartyRelationship")
-            .condition({fromPartyId: partyId, toPartyId: organizationPartyId})
-            .condition("relationshipTypeEnumId", "in", memberRelationships)
-            .conditionDate("fromDate", "thruDate", ec.user.nowTimestamp)
-            .count() > 0
-    if (!member) denied("ASSIGNEE_UNAVAILABLE", "Person " + partyId + " does not work for the organization")
-    return partyId
-}
+const {requireMember} = maintenanceAccess
 function currentParties(workEffortId, roleTypeId) {
     return Array.from(
         find(PARTY, {workEffortId, roleTypeId})
@@ -665,7 +651,7 @@ function makeOrder(userScope, target, p, options) {
     const teamId = text(p.teamPartyId) || policy.defaultTeamPartyId
     if (teamId) requireTeam(target.organizationPartyId, teamId)
     // from a procedure (P6): the root and its steps made through the checked path, in this transaction; the procedure is the
-    // work's organization's, and the people named for its roles are the organization's
+    // work's organization's, and the people named for its roles are the organization's (instantiateWith)
     let instantiatedId = null
     if (templateId) {
         if (template?.isTemplate === "Y" && template.organizationPartyId && template.organizationPartyId !== target.organizationPartyId)
@@ -674,7 +660,7 @@ function makeOrder(userScope, target, p, options) {
         const named = p.roleParties && typeof p.roleParties === "object" ? p.roleParties : {}
         for (const roleTypeId of Object.keys(named)) {
             const partyId = text(named[roleTypeId])
-            if (partyId) roleParties[roleTypeId] = requireMember(target.organizationPartyId, partyId)
+            if (partyId) roleParties[roleTypeId] = partyId
         }
         instantiatedId = procedures().instantiateWith(userScope, {
             templateWorkEffortId: templateId,

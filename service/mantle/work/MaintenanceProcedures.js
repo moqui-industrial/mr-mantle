@@ -1541,7 +1541,9 @@ function storeDocument(found) {
 // The caller makes work of a procedure (MAINTENANCE_PLAN or _SUPERVISE in its organization; create#MaintenanceWorkOrder calls it in
 // its transaction): approved (PROCESS_NOT_APPROVED; a retired one PROCESS_RETIRED), effective at the creation time
 // (PROCESS_NOT_EFFECTIVE) and applicable to the target (assetId or facilityId; PROCESS_NOT_APPLICABLE); then People's two-pass
-// copy, and the requirements copied after it. A retry under operationKey answers the first root.
+// copy, and the requirements copied after it. The work is the procedure's organization's or another's the caller works for
+// (ORGANIZATION_DENIED), and the people named for its roles are that organization's (ASSIGNEE_UNAVAILABLE). A retry under
+// operationKey answers the first root.
 function instantiateProcedure(p) {
     return instantiateWith(scopeWithAny(["plan", "supervise"]), p)
 }
@@ -1557,6 +1559,10 @@ function instantiateWith(userScope, p) {
     const target = targetOf(userScope, p)
     const refused = applicabilityRefusal(policy, target)
     if (refused) denied("PROCESS_NOT_APPLICABLE", "Procedure " + root.workEffortId + " does not apply: " + refused)
+    const ownerPartyId = text(p.rootFields?.ownerPartyId) || found.organizationPartyId
+    if (ownerPartyId !== found.organizationPartyId) maintenanceAccess.requireOrganization(userScope, ownerPartyId)
+    for (const partyId of Object.values(p.roleParties || {}))
+        if (text(partyId)) maintenanceAccess.requireMember(ownerPartyId, text(partyId))
     const out = workProcesses.instantiate(p)
     if (!out.repeated) copyRequirements(out.idMap)
     return out
