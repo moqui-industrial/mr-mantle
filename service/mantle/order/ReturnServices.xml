@@ -1480,9 +1480,12 @@ along with this software (see the LICENSE.md file). If not, see
                         &amp;&amp; !ec.resource.script('component://mr-mantle/service/mantle/order/ReturnHeaders.js').authorizes(returnHeader)">
                     <return error="true" message="RETURN_NOT_OPEN: Return ${returnId} is ${returnHeader.status?.description}; only a return authorizer raises an item's quantity"/></if>
                 <service-call name="mantle.order.ReturnServices.calculate#OrderItemReturnable" out-map="returnable"
-                        in-map="{orderId:returnItem.orderId, orderItemSeqId:returnItem.orderItemSeqId}"/>
-                <set field="otherReturned" from="toDecimal(returnable.returnedQuantity ?? 0).subtract(toDecimal(returnItem.returnQuantity ?? 0))"/>
-                <if condition="returnable.isProductItemType &amp;&amp; otherReturned.add(toDecimal(returnQuantity)).compare(toDecimal(returnable.invoiceQuantity ?? 0)) &gt; 0">
+                        in-map="{orderId:returnItem.orderId, orderItemSeqId:returnItem.orderItemSeqId,
+                            exceptReturnId:returnId, exceptReturnItemSeqId:returnItemSeqId}"/>
+                <set field="otherReturned" from="toDecimal(returnable.returnedQuantity ?? 0)"/>
+                <!-- what was billed in the line's unit may miss what was shipped by the rounding of the unit (LineUnits.js covers) -->
+                <set field="units" from="ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js').of(returnable.isProductItemType ? lockedOrderItem : null)"/>
+                <if condition="returnable.isProductItemType &amp;&amp; !units.covers(returnable.invoiceQuantity ?? 0, otherReturned.add(toDecimal(returnQuantity)))">
                     <return error="true" message="Tried to return more than is returnable; quantity billed ${returnable.invoiceQuantity}, already returned ${otherReturned}, tried to return ${returnQuantity}"/></if>
                 <script><![CDATA[
                     const product = returnItem.productId ? ec.entity.find('mantle.product.Product').condition('productId', returnItem.productId).disableAuthz().one() : null
