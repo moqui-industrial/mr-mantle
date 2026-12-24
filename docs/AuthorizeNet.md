@@ -102,7 +102,9 @@ when there is no other approval.
 **Hosted profile page** (Shop P6, F40): `get#HostedProfileForm` gives a payer's frontend a form token of
 `getHostedProfilePageRequest` (the customer profile made when it has none) with the
 canonical return address; after the page, `sync#CustomerProfile` reads the profile (`getCustomerProfileRequest`, by the
-kept reference) and keeps each new payment profile as a masked card method.
+kept reference) and keeps a payment profile that is new since the page was given out as a masked card method. The page is a
+card entry, as one that staff open is: neither is given out while the other may still take a card (`CARD_ENTRY_BUSY`, with the
+time), and a card that could be a staff entry's is left to it.
 
 **A card staff add** (`CardEntries.js`, [AccountingImplementation](AccountingImplementation.md)) is typed in the same page, in a
 window of its own: `prepare#CardEntry` gives its form token, for cards alone, with the gateway's `validationMode` as the page's

@@ -65,9 +65,31 @@ const choose = (username, paymentCardEntryId, choice = "visa") =>
     lib.run(username, "mantle.account.PaymentTestServices.add#EnteredTestCard", {paymentCardEntryId, choice})
 const status = (username, paymentCardEntryId, windowState) =>
     lib.run(username, S + "status#CardEntry", {paymentCardEntryId, windowState})
+const cameBack = (username, paymentCardEntryId, returnKey) =>
+    code(lib.run(username, S + "check#CardEntryReturn", {paymentCardEntryId, returnKey})) || "ok"
 const store = (username, paymentCardEntryId, paymentToken) =>
     lib.run(username, S + "store#CardEntry", {paymentCardEntryId, paymentToken})
-const job = () => lib.run("john.doe", S + "finish#CardEntries", {})
+const job = (values = {}) => lib.run("john.doe", S + "finish#CardEntries", values)
+// work as a user in a transaction of its own, or the error's text
+function as(username, work) {
+    login(username)
+    ec.artifactExecution.disableAuthz()
+    try {
+        return ec.transaction.runRequireNew(60, "Error in a card entry", work)
+    } catch (error) {
+        return {error: String(error.message || error)}
+    } finally {
+        ec.message.clearErrors()
+        login("john.doe")
+        ec.artifactExecution.disableAuthz()
+    }
+}
+// the customer's own page, as the Shop opens it, and their coming back from it
+const ownPage = (username, partyId, work = () => ({token: "page"})) =>
+    as(username, () => cards().customerPage({paymentGatewayConfigId: PAGE, partyId, minutes: 15}, work))
+const ownReturn = (username, partyId) => as(username, () => cards().customerReturned({paymentGatewayConfigId: PAGE, partyId}))
+const inVault = (partyId, testCardId, lastFour) =>
+    call("create#" + VAULT, {testCardId, paymentGatewayConfigId: PAGE, partyId, lastFour})
 
 spec({
     setupSpec() {
@@ -112,6 +134,13 @@ feature("a card typed at the gateway becomes the customer's method, as the gatew
         const early = status(first, paymentCardEntryId)
         const others = [page, status, choose].map(work => code(work(second, paymentCardEntryId)))
         const shown = page(first, paymentCardEntryId)
+        const {returnKey} = entryOf(paymentCardEntryId)
+        const returns = [
+            cameBack(first, paymentCardEntryId, returnKey),
+            cameBack(first, paymentCardEntryId, returnKey + "x"),
+            cameBack(first, paymentCardEntryId, null),
+            cameBack(second, paymentCardEntryId, returnKey)
+        ]
         choose(first, paymentCardEntryId)
         // while the window is open only our row is read
         const waiting = status(first, paymentCardEntryId)
@@ -128,6 +157,8 @@ feature("a card typed at the gateway becomes the customer's method, as the gatew
             early,
             others,
             shown,
+            returnKey,
+            returns,
             waiting,
             done,
             again,
@@ -145,6 +176,8 @@ feature("a card typed at the gateway becomes the customer's method, as the gatew
         r.early.state === "open"
         r.others == ["CARD_ENTRY_UNAVAILABLE", "CARD_ENTRY_UNAVAILABLE", "CARD_ENTRY_UNAVAILABLE"]
         r.shown.kind === "page"
+        r.shown.pageFields.returnUrl === "http://localhost/back?returnKey=" + r.returnKey && r.returnKey.length >= 32
+        r.returns == ["ok", "CARD_ENTRY_UNAVAILABLE", "CARD_ENTRY_UNAVAILABLE", "CARD_ENTRY_UNAVAILABLE"]
         r.waiting.state === "waiting"
         r.done.state === "done"
         r.again.paymentMethodId === r.done.paymentMethodId
@@ -206,6 +239,163 @@ feature("two people adding a card for one customer: each card belongs to one ent
         r.methods === 3
     }
 })
+
+feature(
+    "a page given out may save a card until its time is over: nobody begins with another agreement, and one's own order goes on",
+    {
+        when() {
+            const partyId = customer()
+            const [one1, two] = [order(partyId), order(partyId)]
+            const given = (username, values) => {
+                const out = open(username, partyId, values)
+                if (!out.error) page(username, out.paymentCardEntryId)
+                return out
+            }
+            const mine = given(first, {keepCard: "N", ...one1})
+            const id = mine.paymentCardEntryId
+            const said = status(first, id, "closed")
+            const refused = [
+                open(second, partyId, two),
+                open(first, partyId, two),
+                // kept for later is more than the customer agreed to for the window before
+                open(first, partyId, one1)
+            ]
+            const again = given(first, {keepCard: "N", ...one1})
+            status(first, id, "closed")
+            // the card comes from the window that was closed; whoever begins next has it read
+            choose(first, id)
+            const next = given(second, two)
+            const late = entryOf(id)
+            // for this order only takes the place of keeping
+            const stricter = given(second, {keepCard: "N", ...two})
+            status(second, stricter.paymentCardEntryId, "closed")
+            const at = minutes => {
+                set(stricter.paymentCardEntryId, {expiresDate: ago(minutes)})
+                return open(first, partyId, one1)
+            }
+            const [soon, over] = [at(1), at(3)]
+            return {
+                said,
+                refused,
+                id,
+                orderId: one1.orderId,
+                same: again.paymentCardEntryId,
+                late,
+                next,
+                stricter: entryOf(stricter.paymentCardEntryId),
+                soon,
+                over
+            }
+        },
+        then(r) {
+            r.said.state === "ended" && r.said.reasonText === "No card was added"
+            r.refused.map(code) == ["CARD_ENTRY_BUSY", "CARD_ENTRY_BUSY", "CARD_ENTRY_BUSY"]
+            r.refused[0].error.includes("is adding a card for this customer. Try again when that is done, or after ")
+            r.refused[1].error.includes(
+                "The card page you opened for this customer on order " + r.orderId + " may still save a card"
+            )
+            r.refused[1].error.includes("Until then use another way to pay")
+            r.same === r.id
+            r.late.statusId === "PceDone" && r.late.keepCard === "N" && r.late.orderId === r.orderId
+            r.stricter.paymentCardEntryId === r.next.paymentCardEntryId
+            r.stricter.keepCard === "N" && r.stricter.consentText.startsWith("Use it for this order only")
+            r.stricter.statusId === "PceEnded"
+            code(r.soon) === "CARD_ENTRY_BUSY"
+            !r.over.error
+        }
+    }
+)
+
+feature(
+    "the customer's own page and staff's wait for each other, and a card that could be of two entries is for one order only",
+    {
+        when() {
+            const partyId = customer()
+            const own = lib.user("CDENT_OWN", [], org)
+            find("moqui.security.UserAccount", {username: own}).updateAll({partyId})
+            const made = order(partyId)
+            const staff = open(first, partyId, {keepCard: "N", ...made})
+            page(first, staff.paymentCardEntryId)
+            const shut = ownPage(own, partyId)
+            // the customer comes back from a page of before, and a payment of theirs has a card on its way
+            choose(first, staff.paymentCardEntryId)
+            const early = ownReturn(own, partyId)
+            const methodsEarly = rows(METHOD, {ownerPartyId: partyId}).length
+            const lost = (entryPartyId, values) =>
+                call("create#" + ENTRY, {
+                    statusId: "PceUnknown",
+                    paymentGatewayConfigId: PAGE,
+                    partyId: entryPartyId,
+                    keepCard: "Y",
+                    openedDate: ago(5),
+                    sentDate: ago(5),
+                    expiresDate: ago(5),
+                    ...values
+                }).paymentCardEntryId
+            const paying = lost(partyId)
+            job()
+            const waits = [entryOf(paying).statusId, rows(METHOD, {ownerPartyId: partyId}).length]
+            const storing = lost(partyId, {statusId: "PceSent", sentDate: ago(0), expiresDate: ago(0)})
+            const during = status(first, staff.paymentCardEntryId, "returned").state
+            find(ENTRY, {paymentCardEntryId: storing}).deleteAll()
+            const done = status(first, staff.paymentCardEntryId, "returned")
+            job()
+            // their own page, once no other may have a card
+            const failed = ownPage(own, partyId, () => {
+                throw new Error("HOSTED_FORM_UNAVAILABLE: no page")
+            })
+            const form = ownPage(own, partyId)
+            const busy = open(first, partyId, made)
+            choose(first, staff.paymentCardEntryId)
+            inVault(partyId, "CDENT_THREE", "0009")
+            const back = ownReturn(own, partyId)
+            const twice = ownReturn(own, partyId)
+            const kept = rows(ENTRY, {partyId, statusId: "PceDone"}).map(row =>
+                [cardOf(row.paymentMethodId).cardNumber, row.userId, row.keepCard].join(" ")
+            )
+            // two pages at once, which nothing here gives out: the one that keeps its card leaves it to the other
+            const both = customer()
+            const known = {knownReferences: "[]", statusId: "PceSent", sentDate: ago(1), expiresDate: ago(-10)}
+            const keeps = lost(both, {...known, userId: "CDENT_FIRST"})
+            const strict = lost(both, {...known, userId: "CDENT_SECOND", ...order(both), keepCard: "N"})
+            inVault(both, "CDENT_BOTH", "0010")
+            status(first, keeps, "returned")
+            const left = entryOf(keeps).statusId
+            status(second, strict, "returned")
+            return {
+                shut,
+                early,
+                methodsEarly,
+                waits,
+                during,
+                done,
+                failed,
+                form,
+                busy,
+                back,
+                twice,
+                kept,
+                left,
+                strict: entryOf(strict)
+            }
+        },
+        then(r) {
+            code(r.shut) === "CARD_ENTRY_BUSY" && r.shut.error.includes("A card is being added for you at the payment provider")
+            !r.shut.error.includes("CDENT")
+            r.early.added === 0 && r.methodsEarly === 0
+            r.waits == ["PceUnknown", 0]
+            r.during !== "done"
+            r.done.state === "done"
+            r.failed.error.includes("HOSTED_FORM_UNAVAILABLE")
+            r.form.token === "page"
+            code(r.busy) === "CARD_ENTRY_BUSY" && r.busy.error.includes("The customer is adding a card themselves")
+            r.back.added === 1 && r.twice.added === 0
+            r.kept.sort() == ["XXXX0009 CDENT_OWN Y", "XXXX1111 CDENT_FIRST N"]
+            r.left === "PceSent"
+            r.strict.statusId === "PceDone" && r.strict.keepCard === "N"
+        }
+    }
+)
 
 feature("with the gateway's fields a refused card may be tried again, a lost answer is looked for, and no card number is taken", {
     when() {
@@ -313,8 +503,8 @@ feature("the job: a card saved after the window was closed is kept, an entry wit
 feature("a card of one order pays for that order alone, and leaves the gateway when its payments are done or none names it", {
     when() {
         const partyId = customer()
-        const added = (values = {}) => {
-            const made = order(partyId)
+        const added = (values = {}, statusId = "OrderPlaced") => {
+            const made = order(partyId, statusId)
             const {paymentCardEntryId} = open(
                 first,
                 partyId,
@@ -337,6 +527,10 @@ feature("a card of one order pays for that order alone, and leaves the gateway w
                 statusId
             }).paymentId
         const [paid, unused, fresh, declined, waiting] = [added(), added(), added(), added(), added()]
+        // of orders that are not placed: 31 days old with a payment declined, with one promised, and 29 days old
+        const [never, promised, young] = [added({}, "OrderOpen"), added({}, "OrderProposed"), added({}, "OrderOpen")]
+        // and one the customer keeps themselves meanwhile
+        const theirs = added()
         const authorize = paymentId =>
             lib.run("john.doe", "mantle.account.PaymentServices.authorize#SinglePayment", {
                 paymentId,
@@ -350,7 +544,20 @@ feature("a card of one order pays for that order alone, and leaves the gateway w
         pay(declined, "PmntDeclined")
         pay(waiting, "PmntDeclined")
         find("mantle.order.OrderHeader", {orderId: declined.orderId}).updateAll({statusId: "OrderCancelled"})
-        for (const {paymentCardEntryId} of [unused, declined, waiting]) set(paymentCardEntryId, {finishedDate: ago(1500)})
+        for (const {paymentCardEntryId} of [unused, declined, waiting, theirs]) set(paymentCardEntryId, {finishedDate: ago(1500)})
+        pay(never, "PmntDeclined")
+        pay(promised)
+        pay(young, "PmntDeclined")
+        for (const [{paymentCardEntryId}, days] of [
+            [never, 31],
+            [promised, 31],
+            [young, 29]
+        ])
+            set(paymentCardEntryId, {openedDate: ago(days * 1440), finishedDate: ago(days * 1440)})
+        const {gatewayCimId, gatewayCustomerId} = methodOf(theirs.paymentMethodId)
+        const gatewayLib = ec.resource.script("component://mr-mantle/service/mantle/ext/account/gateway/GatewayLib.js")
+        const kept = as("john.doe", () => gatewayLib.keptMethod(partyId, FIELDS, {gatewayCimId, gatewayCustomerId}))
+        const onAnother = authorize(pay({orderId: fresh.orderId, paymentMethodId: theirs.paymentMethodId}))
         const out = job()
         const state = ({paymentCardEntryId, paymentMethodId}) => {
             const method = methodOf(paymentMethodId)
@@ -364,6 +571,9 @@ feature("a card of one order pays for that order alone, and leaves the gateway w
             elsewhere,
             own,
             out,
+            unplaced: [never, promised, young].map(state),
+            kept: kept.paymentMethodId === theirs.paymentMethodId && state(theirs),
+            onAnother,
             states: [paid, unused, fresh, declined, waiting].map(state),
             vault: rows(VAULT, {partyId}).length
         }
@@ -373,7 +583,67 @@ feature("a card of one order pays for that order alone, and leaves the gateway w
         !r.own.error
         r.out.failed === 0
         r.states == ["ended removed true", "ended removed true", "current kept false", "ended removed true", "current kept false"]
-        r.vault === 2
+        r.unplaced == ["ended removed true", "current kept false", "current kept false"]
+        // the customer's own from then on: for any order, and no job removes it
+        r.kept === "current kept false" && !r.onAnother.error
+        r.vault === 5
+    }
+})
+
+feature("the job gives every row its turn, whatever waits or fails before it", {
+    when() {
+        const partyId = customer()
+        const row = values =>
+            call("create#" + ENTRY, {
+                paymentGatewayConfigId: PAGE,
+                partyId,
+                keepCard: "N",
+                openedDate: ago(60),
+                ...values
+            }).paymentCardEntryId
+        const {orderId} = order(partyId)
+        const method = gatewayCimId =>
+            call("create#" + METHOD, {
+                paymentMethodTypeEnumId: "PmtCreditCard",
+                ownerPartyId: partyId,
+                fromDate: ago(60),
+                gatewayCimId
+            }).paymentMethodId
+        // a card that waits for its order, before one that is gone already
+        const waits = row({statusId: "PceDone", orderId, paymentMethodId: method("TEST-CARD-CDENT"), finishedDate: ago(60)})
+        const gone = row({
+            statusId: "PceDone",
+            orderId,
+            paymentMethodId: method(null),
+            finishedDate: ago(50),
+            openedDate: ago(50)
+        })
+        // an entry whose gateway is not there any more, before one whose time is over
+        const sent = {statusId: "PceSent", sentDate: ago(60), expiresDate: ago(45)}
+        const fails = row({...sent, paymentGatewayConfigId: "CDENT_GONE"})
+        const over = row({...sent, openedDate: ago(50), knownReferences: "[]"})
+        const others = conditions => rows(ENTRY, conditions).length
+        const most = Math.max(
+            others({statusId: "PceDone", keepCard: "N"}),
+            others({statusId: "PceSent"}),
+            others({statusId: "PceOpen"})
+        )
+        const failed = []
+        for (let turn = 0; turn < most; turn++) failed.push(job({limit: 1}).failed)
+        return {
+            failed: failed.reduce((sum, count) => sum + count, 0),
+            waits: entryOf(waits),
+            gone: entryOf(gone).removedDate,
+            fails: entryOf(fails),
+            over: entryOf(over).statusId
+        }
+    },
+    then(r) {
+        r.failed === 1
+        !r.waits.removedDate && r.waits.lookupDate != null
+        r.gone != null
+        r.fails.statusId === "PceSent" && r.fails.lookupDate != null
+        r.over === "PceEnded"
     }
 })
 

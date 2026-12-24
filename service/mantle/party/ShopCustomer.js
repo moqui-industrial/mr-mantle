@@ -21,6 +21,7 @@ const catalog = () => ec.resource.script("component://mr-mantle/service/mantle/p
 const carts = () => ec.resource.script("component://mr-mantle/service/mantle/order/ShopCart.js")
 const settings = () => ec.resource.script("component://mr-mantle/service/mantle/product/StoreCheckout.js")
 const publicApps = () => ec.resource.script("component://mr-mantle/service/mantle/public/PublicApps.js")
+const cardEntries = () => ec.resource.script("component://mr-mantle/service/mantle/account/CardEntries.js")
 const {find, one, rows, call, ms} = lib
 const ownership = ec.resource.script("component://mr-mantle/service/mantle/product/StoreOwnership.js")
 const C = "mantle.order.StoreCheckout"
@@ -782,6 +783,8 @@ function beginPaymentMethodSetup(p) {
         })
     } catch (error) {
         ec.logger.warn("Shop payment method setup for party " + partyId + ": " + String(error.message).split("\n")[0])
+        const [, busy] = /CARD_ENTRY_BUSY: ([^\n]+)/.exec(error.message) || []
+        if (busy) refuse("Unavailable", "CARD_ENTRY_BUSY", busy)
         refuse("Unavailable", "PROVIDER_UNAVAILABLE", "The card page cannot be opened now. Try again in a moment")
     }
     return {

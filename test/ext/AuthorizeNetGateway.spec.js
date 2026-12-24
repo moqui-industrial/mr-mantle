@@ -1287,6 +1287,7 @@ feature("Accept Hosted profile page: a form token for a new customer profile; th
         const requests = sent()
         return {
             form,
+            entry: entries({partyId}).map(row => [row.statusId, row.keepCard, row.orderId || ""].join(" ")),
             synced,
             again,
             byMerchant: requests.find(body => body.getCustomerProfileRequest)?.getCustomerProfileRequest,
@@ -1295,7 +1296,8 @@ feature("Accept Hosted profile page: a form token for a new customer profile; th
             )
         }
     },
-    then({form, synced, again, byMerchant, methods}) {
+    then({form, entry, synced, again, byMerchant, methods}) {
+        entry == ["PceDone Y "]
         form.fields.token == "spec-profile-token-1"
         form.formUrl == "https://test.authorize.net/customer/addPayment"
         // Shop P8 (F97): read by the profile this instance made, never by merchantCustomerId
@@ -1408,7 +1410,7 @@ feature(
             const settings = Object.fromEntries(
                 pageRequest.hostedProfileSettings.setting.map(row => [row.settingName, row.settingValue])
             )
-            settings.hostedProfileReturnUrl == "https://boss.example.test/back"
+            settings.hostedProfileReturnUrl.startsWith("https://boss.example.test/back?returnKey=")
             settings.hostedProfileValidationMode == "testMode"
             settings.hostedProfilePaymentOptions == "showCreditCard"
             unmasked == true

@@ -24,6 +24,7 @@
 // hemp: mr-mantle:interface/AuthorizeNet
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const G = ec.resource.script("component://mr-mantle/service/mantle/ext/account/gateway/GatewayLib.js")
+const cardEntries = () => ec.resource.script("component://mr-mantle/service/mantle/account/CardEntries.js")
 const {one, rows, find, call, ms} = lib
 const {clip, record, refuse, describe, isRefund, authorizedTransaction} = G
 const P = "mantle.account.payment.Payment",
@@ -1188,8 +1189,13 @@ function ensureCustomerProfile(gw, partyId) {
 }
 const isHttps = url => /^https:\/\//.test(String(url || ""))
 // get#HostedProfileForm: a form token of the hosted profile page (getHostedProfilePageRequest) where the payer adds a card
-// to their customer profile, returning to returnUrl; never stored. {formUrl, fields: {token}}.
-const hostedProfileForm = p => profilePageForm(p)
+// to their customer profile, returning to returnUrl; never stored. {formUrl, fields: {token}}. It is a card entry (CardEntries.js
+// customerPage), so it is refused (CARD_ENTRY_BUSY) while the page of another may still take a card.
+const hostedProfileForm = p =>
+    cardEntries().customerPage(
+        {paymentGatewayConfigId: p.paymentGatewayConfigId, partyId: p.partyId, minutes: PROFILE_PAGE_MINUTES},
+        () => profilePageForm(p)
+    )
 function profilePageForm(p, settings = []) {
     const gw = gateway(p.paymentGatewayConfigId)
     if (gw.problem) throw new Error("GATEWAY_NOT_AVAILABLE: " + gw.problem)
@@ -1213,21 +1219,12 @@ function profilePageForm(p, settings = []) {
         fields: {token: String(sent.data.token)}
     }
 }
-// sync#CustomerProfile: the party's customer profile read, each payment profile not kept yet kept as a masked card method. {added}.
+// sync#CustomerProfile: the card of the payer's own page, read from their customer profile and kept masked (CardEntries.js
+// customerReturned). {added}. What the gateway cannot say now is asked again by the job.
 function syncCustomerProfile(p) {
     const gw = gateway(p.paymentGatewayConfigId)
     if (gw.problem) throw new Error("GATEWAY_NOT_AVAILABLE: " + gw.problem)
-    const found = profileCards(gw, p.partyId)
-    if (found.problem) throw new Error("DETAILS_UNAVAILABLE: " + clip(found.problem, 200))
-    let added = 0
-    for (const card of found.cards) {
-        const {gatewayCimId, gatewayCustomerId, lastFour, creditCardTypeEnumId, expireDate} = card
-        if (one(PM, {paymentGatewayConfigId: gw.id, gatewayCimId})) continue
-        const references = {paymentGatewayConfigId: gw.id, gatewayCimId, gatewayCustomerId}
-        G.createCardMethod(p.partyId, references, lastFour, creditCardTypeEnumId, expireDate)
-        added++
-    }
-    return {added}
+    return cardEntries().customerReturned({paymentGatewayConfigId: gw.id, partyId: p.partyId})
 }
 // The cards of the party's own customer profiles, as find#EnteredCards answers them, or the problem of reading them.
 function profileCards(gw, partyId) {

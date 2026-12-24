@@ -227,9 +227,16 @@ is for opens the entry (`PaymentCardEntry`), which keeps what the customer agree
 `open#SalesOrderCardEntry` (`SalesOrderCards.js`), for its editor and a payer of the part, at the gateway its store
 takes cards through, or for an order of no store at the organization's only one that takes them. Its page is BOSS's
 (mr-boss `OrderCards.js`). A card for one order alone pays for nothing else and is removed at the gateway once the
-order's payments are done, or a day after it was added when none names it. The job `finish_CardEntries` (every five
-minutes) does that and looks for a card whose answer was lost or whose window was closed early. At a gateway's own page
-one entry at a time is open for a customer, so each card belongs to one entry.
+order's payments are done, a day after it was added when none names it, or 30 days after when the order is not placed
+and no payment is promised or authorized with it. The job `finish_CardEntries` (every five minutes) does that and looks
+for a card whose answer was lost or whose window was closed early.
+
+A gateway's own page goes on taking a card until its time is over, also when this server was told that its window is
+closed, and the gateway does not say which page a card came from. So one page at a time is given out for a customer
+there: until its card is found or its time and two minutes more are over (about 17 minutes in all), another entry is
+refused with the time (`CARD_ENTRY_BUSY`), whoever asks. The page where a customer keeps a card in the Shop is an entry too
+(`customerPage`). Only the same user goes on with their own entry for the same order, which may then become one for this
+order only, never the other way round. A card that could be of two entries is for one order only when one of them is.
 
 **Searches and shared payments.** `find#PaymentGatewayTransactions` and `find#PaymentGatewayProviders` search the
 responses. Real gateways (Braintree, PayTrace, Authorize.Net) implement the same interfaces. Only a payment shared by a

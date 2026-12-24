@@ -21,7 +21,8 @@ along with this software (see the LICENSE.md file). If not, see
             values are for that window alone and are kept nowhere.</description>
         <in-parameters>
             <parameter name="paymentCardEntryId" required="true"/>
-            <parameter name="returnUrl"><description>Where the gateway's page sends the user back to</description></parameter>
+            <parameter name="returnUrl"><description>Where the gateway's page sends the user back to; returnKey is added to it
+                (check#CardEntryReturn)</description></parameter>
             <parameter name="siteUrl"><description>The address the user has this server open at; the request's own by
                 default</description></parameter>
         </in-parameters>
@@ -37,6 +38,16 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/account/CardEntries.js')
             .execute('page', {paymentCardEntryId, returnUrl, siteUrl}))</script></actions>
+    </service>
+    <service verb="check" noun="CardEntryReturn" allow-remote="false">
+        <description>Refuses (CARD_ENTRY_UNAVAILABLE) a return from the gateway's page that does not have the random value page#CardEntry
+            put in the return address of the user's own entry. It writes nothing and asks nothing of the gateway.</description>
+        <in-parameters>
+            <parameter name="paymentCardEntryId" required="true"/>
+            <parameter name="returnKey"/>
+        </in-parameters>
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/account/CardEntries.js')
+            .execute('cameBack', {paymentCardEntryId, returnKey})</script></actions>
     </service>
     <service verb="store" noun="CardEntry" allow-remote="false">
         <description>Stores the card of a token the gateway's fields gave, under the entry's own label there, and keeps the card the
@@ -73,7 +84,8 @@ along with this software (see the LICENSE.md file). If not, see
             transaction-timeout="1800">
         <description>The finish_CardEntries job: asks the gateways about the entries nobody waits for any more (a window closed, a time
             that is over, an answer that was lost) and keeps the cards they have, and removes, here and at the gateway, the cards that
-            were for one order once its payments are done, or a day after they were added when none names them.</description>
+            were for one order: once its payments are done, a day after they were added when none names them, or 30 days after when the
+            order is not placed and no payment is promised or authorized with them.</description>
         <in-parameters><parameter name="limit" type="Integer" default="100"/></in-parameters>
         <out-parameters>
             <parameter name="added" type="Integer"/>

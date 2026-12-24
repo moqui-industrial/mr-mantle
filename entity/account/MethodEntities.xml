@@ -587,8 +587,11 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="expiresDate" type="date-time"><description>Until when the gateway's page or fields take a card.</description></field>
         <field name="sentDate" type="date-time"><description>When the gateway's page was given out, or the token of its fields was
             sent to be stored.</description></field>
-        <field name="closedDate" type="date-time"><description>When the user's window was closed or came back.</description></field>
-        <field name="lookupDate" type="date-time"><description>When the job last asked the gateway.</description></field>
+        <field name="closedDate" type="date-time"><description>When the user's window was closed or came back, as it
+            said.</description></field>
+        <field name="returnKey" type="text-short"><description>The random value in the address the gateway's page returns
+            to.</description></field>
+        <field name="lookupDate" type="date-time"><description>When the job last looked at it.</description></field>
         <field name="finishedDate" type="date-time"/>
         <field name="removedDate" type="date-time"><description>For a card of one order: when the gateway no longer had
             it.</description></field>
