@@ -51,7 +51,9 @@ spec({
         grants.services("WIA_TEAM", [
             PS + "create#Component",
             PS + "update#Milestone",
-            "mantle.work.WorkEffortServices.add#WorkEffortParty"
+            "mantle.work.WorkEffortServices.add#WorkEffortParty",
+            "mantle.work.TaskServices.create#Task",
+            "mantle.work.TaskServices.get#TaskAccess"
         ])
         for (const userId of [state.rita, "EX_JOHN_DOE"])
             call("create#moqui.security.UserGroupMember", {userGroupId: "WIAN_SCREEN", userId, fromDate: 0})
@@ -95,6 +97,36 @@ feature("a comment is added by one who sees the task or the project, not by anot
         unsaid == []
         errors == [null, null]
         left == [0, 0, 0, 0, 1, 1]
+    }
+})
+
+feature("who makes a restricted task of a project is its reporter and sees it; one who takes it themself, or makes another kind, has no such part", {
+    when() {
+        const make = fields => {
+            const made = {}
+            const error = errorOfAs("wia.tess", "mantle.work.TaskServices.create#Task", {
+                rootWorkEffortId: "WIAWG",
+                workEffortName: "Tess's own",
+                ...fields
+            })
+            made.workEffortId = ec.entity.find("mantle.work.effort.WorkEffort").condition({rootWorkEffortId: "WIAWG", workEffortName: "Tess's own"})
+                .orderBy("-lastUpdatedStamp,-workEffortId").list()[0]?.workEffortId
+            const roles = Array.from(ec.entity.find("mantle.work.effort.WorkEffortParty").condition("workEffortId", made.workEffortId).list(),
+                row => row.roleTypeId + " " + (row.partyId === state.Tess))
+            const {visible} = as("wia.tess", () => call("mantle.work.TaskServices.get#TaskAccess", {workEffortId: made.workEffortId, need: "check", app: "projects"}))
+            call("update#mantle.work.effort.WorkEffort", {workEffortId: made.workEffortId, workEffortName: "Made"})
+            return {error, roles, visible}
+        }
+        return {
+            made: make({visibilityEnumId: "WevRestricted"}),
+            taken: make({visibilityEnumId: "WevRestricted", assignToPartyId: state.Tess}),
+            open: make({visibilityEnumId: "WevWorkGroup"})
+        }
+    },
+    then({made, taken, open}) {
+        made == {error: null, roles: ["Reporter true"], visible: true}
+        taken == {error: null, roles: ["Assignee true"], visible: true}
+        open == {error: null, roles: [], visible: true}
     }
 })
 

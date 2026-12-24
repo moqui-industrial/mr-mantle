@@ -667,7 +667,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>For a ref-update event of the default branch: complete (and resolve) each task a commit the branch
             gained names after Fixes, Closes or Resolves. Only commits made after the repository was linked to the task's
             project count, so the first fetch of a mirror does not complete tasks from old history; a task already
-            complete, closed or cancelled, or whose status flow has no way to Complete from where it is, is left.</description>
+            complete, closed or cancelled, or whose status flow has no way to Complete from where it is that whoever pushed may
+            take, is left.</description>
         <implements service="org.moqui.GitServices.process#GitEca"/>
         <actions>
             <if condition="!ec.artifactExecution.authzDisabled()">
@@ -691,17 +692,19 @@ along with this software (see the LICENSE.md file). If not, see
                     <!-- a commit time has whole seconds -->
                     <if condition="!link || Number(found.commit.committerDate) + 999 &lt; Number(link.fromDate)"><continue/></if>
                     <service-call name="mantle.work.GitServices.complete#TaskFromCommit" disable-authz="true"
-                            in-map="{workEffortId:reference.workEffortId, commitId:commitId}"/>
+                            in-map="{workEffortId:reference.workEffortId, commitId:commitId, actorUserId:(userId || '_NA_')}"/>
                 </iterate>
             </iterate>
         </actions>
     </service>
     <service verb="complete" noun="TaskFromCommit">
-        <description>Complete and resolve a task when its status flow allows it from where it is and nothing under it or
-            blocking it is open (WorkClosing.js).</description>
+        <description>Complete and resolve a task when its status flow allows it from where it is, by who may make the move
+            (WorkRules.js), and nothing under it or blocking it is open (WorkClosing.js).</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="commitId"/>
+            <parameter name="actorUserId"><description>From Mantle's service of a git event: the account that pushed or merged, _NA_ when
+                none is known, which makes no move that is kept for roles. Else, and when empty, the current user.</description></parameter>
         </in-parameters>
         <out-parameters><parameter name="completed" type="Boolean"/></out-parameters>
         <actions>
@@ -711,7 +714,9 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="task"/>
             <if condition="task == null || ['WeComplete', 'WeClosed', 'WeCancelled'].includes(task.statusId)"><return/></if>
             <set field="rules" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkRules.js')"/>
-            <if condition="!rules.movesFrom(rules.flowOf(task), task.statusId).some(move =&gt; move.toStatusId == 'WeComplete')">
+            <!-- another account is named by Mantle's own service of a git event alone -->
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').mantleBeneath()"><set field="actorUserId" from="null"/></if>
+            <if condition="!rules.mayMoveAs(task, 'WeComplete', actorUserId)">
                 <log level="info" message="Task ${workEffortId} named by commit ${commitId} cannot go from ${task.statusId} to WeComplete"/>
                 <return/>
             </if>
@@ -725,7 +730,7 @@ along with this software (see the LICENSE.md file). If not, see
                 const write = ec.service.sync().name('update#mantle.work.effort.WorkEffort')
                     .parameters({workEffortId:workEffortId, statusId:'WeComplete', resolutionEnumId:'WerCompleted'})
                 if (ec.artifactExecution.authzDisabled()) write.disableAuthz()
-                write.call()
+                rules.asked(workEffortId, 'WeComplete', () => write.call())
             ]]></script>
             <set field="completed" from="true"/>
         </actions>
@@ -869,12 +874,17 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- hemp: mr-mantle:process/LinkCodeToWork -->
     <service verb="complete" noun="MergeRequestItems">
         <description>On a merged merge request, complete (and resolve) its work items linked with completeOnMerge Y, each
-            where its status flow allows (complete#TaskFromCommit, with the merge commit); an item that does not complete is
-            logged and the others still do.</description>
-        <in-parameters><parameter name="mergeRequestId" required="true"/></in-parameters>
+            where its status flow allows whoever merged (complete#TaskFromCommit, with the merge commit); an item that does not
+            complete is logged and the others still do.</description>
+        <in-parameters>
+            <parameter name="mergeRequestId" required="true"/>
+            <parameter name="actorUserId"><description>Who merged; the current user when empty</description></parameter>
+        </in-parameters>
         <out-parameters><parameter name="completedIdList" type="List"/></out-parameters>
         <actions><script><![CDATA[
             completedIdList = []
+            // another account is named by Mantle's own service of the event alone
+            if (!ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').mantleBeneath()) actorUserId = null
             const mr = ec.entity.find('moqui.resource.GitMergeRequest').condition('mergeRequestId', mergeRequestId).disableAuthz().one()
             if (mr == null || mr.statusId !== 'GmrMerged') return
             for (const link of Array.from(ec.entity.find('mantle.work.effort.WorkEffortGitMergeRequest').condition('mergeRequestId', mergeRequestId)
@@ -882,7 +892,7 @@ along with this software (see the LICENSE.md file). If not, see
                 ec.message.pushErrors()
                 try {
                     const out = ec.service.sync().name('mantle.work.GitServices.complete#TaskFromCommit').parameters({workEffortId: link.workEffortId,
-                        commitId: mr.mergeCommitId || mr.headCommitId}).disableAuthz().call()
+                        commitId: mr.mergeCommitId || mr.headCommitId, actorUserId}).disableAuthz().call()
                     if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
                     if (out?.completed) completedIdList.push(link.workEffortId)
                 } catch (err) {
@@ -893,13 +903,19 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="move" noun="MergeRequestItemsToReview">
         <description>A merge request opened or marked ready: its linked work items in progress (or approved) move to In Review
-            where their status flow has it (set#TaskStatus), when their project's WstMergeRequestMoves is Y. An item that
-            does not move is logged and the others still do.</description>
-        <in-parameters><parameter name="mergeRequestId" required="true"/></in-parameters>
+            where their status flow has it for whoever opened it (set#TaskStatus), when their project's WstMergeRequestMoves is Y.
+            An item that does not move is logged and the others still do.</description>
+        <in-parameters>
+            <parameter name="mergeRequestId" required="true"/>
+            <parameter name="actorUserId"><description>Who opened it or marked it ready; the current user when empty</description></parameter>
+        </in-parameters>
         <out-parameters><parameter name="movedIdList" type="List"/></out-parameters>
         <actions><script><![CDATA[
             movedIdList = []
+            // another account is named by Mantle's own service of the event alone
+            if (!ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').mantleBeneath()) actorUserId = null
             const moves = {}
+            const rules = ec.resource.script('component://mr-mantle/service/mantle/work/WorkRules.js')
             for (const link of Array.from(ec.entity.find('mantle.work.effort.WorkEffortGitMergeRequest').condition('mergeRequestId', mergeRequestId).disableAuthz().list())) {
                 const task = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', link.workEffortId).disableAuthz().one()
                 if (task == null || !['WeInProgress', 'WeApproved'].includes(task.statusId) || !task.rootWorkEffortId) continue
@@ -908,9 +924,9 @@ along with this software (see the LICENSE.md file). If not, see
                 if (!moves[task.rootWorkEffortId]) continue
                 ec.message.pushErrors()
                 try {
-                    const flow = ec.service.sync().name('mantle.work.TaskServices.get#TaskStatusFlow').parameters({workEffortId: task.workEffortId}).disableAuthz().call()
-                    if (!Array.from(flow?.transitionList || []).some((transition) => transition.toStatusId === 'WeInReview')) continue
-                    ec.service.sync().name('mantle.work.TaskServices.set#TaskStatus').parameters({workEffortId: task.workEffortId, statusId: 'WeInReview'}).disableAuthz().call()
+                    if (!rules.mayMoveAs(task, 'WeInReview', actorUserId)) continue
+                    rules.asked(task.workEffortId, 'WeInReview', () => ec.service.sync().name('mantle.work.TaskServices.set#TaskStatus')
+                            .parameters({workEffortId: task.workEffortId, statusId: 'WeInReview'}).disableAuthz().call())
                     if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
                     movedIdList.push(task.workEffortId)
                 } catch (err) {
@@ -953,7 +969,7 @@ along with this software (see the LICENSE.md file). If not, see
                     {mergeRequestId, kind, change, actorUserId: actor, userIdList: userIds || null}))
             if (['opened', 'updated', 'ready', 'reopened'].includes(action)) rule('the work item links', () => call('mantle.work.GitServices.link#MergeRequestItems', {mergeRequestId}))
             if ((action === 'opened' || action === 'ready') && mr.statusId === 'GmrOpen') {
-                rule('the move to In Review', () => call('mantle.work.GitServices.move#MergeRequestItemsToReview', {mergeRequestId}))
+                rule('the move to In Review', () => call('mantle.work.GitServices.move#MergeRequestItemsToReview', {mergeRequestId, actorUserId: actor || '_NA_'}))
                 notify('review', null, null)
             }
             if (action === 'review_requested' && mr.statusId === 'GmrOpen') {
@@ -967,7 +983,7 @@ along with this software (see the LICENSE.md file). If not, see
                 if (asked.length) notify('review', null, asked)
             }
             if (action === 'merged' && mr.statusId === 'GmrMerged') {
-                rule('the work items completed', () => call('mantle.work.GitServices.complete#MergeRequestItems', {mergeRequestId}))
+                rule('the work items completed', () => call('mantle.work.GitServices.complete#MergeRequestItems', {mergeRequestId, actorUserId: actor || '_NA_'}))
                 notify('update', 'merged', null)
             }
             if (action === 'synchronize') {
