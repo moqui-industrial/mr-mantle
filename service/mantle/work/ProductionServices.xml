@@ -2577,9 +2577,9 @@ along with this software (see the LICENSE.md file). If not, see
             its lines (the moved shares), the source's lines lowered by them with a target change event, both runs'
             WeptConsume/WeptProduce rows, the RequirementSupply links moved (ended and started again, so the sums stay); a
             released source's new run is released at the same method date (release#ProductionOrder with the method kept) with
-            its own operations, a draft's stays a draft. A backorder with complete (PRODUCTION_SUPERVISE) completes the running
-            source in the same transaction (P7's reconciliation, acceptMaterialVariance as there). Receipts, issues, time and
-            WIP stay on the source. A retry with the same operation key answers the same runs. Requires PRODUCTION_PLAN;
+            its own operations, a draft's stays a draft. The new run has the source's custom fields. A backorder with complete
+            (PRODUCTION_SUPERVISE) completes the running source in the same transaction (P7's reconciliation,
+            acceptMaterialVariance as there). Receipts, issues, time and WIP stay on the source. A retry with the same operation key answers the same runs. Requires PRODUCTION_PLAN;
             refuses what preview#ProductionSplit refuses, a changed revision (REVISION_REQUIRED, REVISION_CHANGED), no preview
             or a changed one (PREVIEW_REQUIRED, PREVIEW_CHANGED), a missing reason (REASON_REQUIRED, REASON_INVALID), a
             facility of another owner (FACILITY_OWNER), a completion of a run not running (STATUS_INVALID) and the completion's
@@ -2674,8 +2674,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="clone" noun="ProductionOrder" allow-remote="false">
         <description>A new draft like a run (design-manufacturing WorkOrderDetail clone): create#ProductionOrder with the
             run's organization, product, quantity (or the one given), unit, facility (or the one given), BOM and routing, as of
-            now; it copies no posting, manual line or timer, and names the run it was cloned from (PsoClone). A retry with the
-            same operation key answers the first. Requires PRODUCTION_PLAN; refuses a run outside the user's organizations
+            now, with its custom fields; it copies no posting, manual line or timer, and names the run it was cloned from
+            (PsoClone). A retry with the same operation key answers the first. Requires PRODUCTION_PLAN; refuses a run outside the user's organizations
             (RECORD_UNAVAILABLE) and what create#ProductionOrder refuses.</description>
         <in-parameters>
             <parameter name="operationKey" required="true"/>

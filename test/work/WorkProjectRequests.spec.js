@@ -31,11 +31,13 @@ spec({
         login("john.doe")
     },
     cleanupSpec() {
-        // the account was john.doe's: its rules and its mail would be among his for the specs after this one
+        // the account was john.doe's: its rules and its mail would be among his for the specs after this one, and its flow
+        // among those that a project is offered
         ec.artifactExecution.disableAuthz()
         try {
             ec.entity.find("moqui.basic.email.EmailRule").condition("emailAccountId", "RQP_ACCOUNT").deleteAll()
             ec.entity.find("moqui.basic.email.EmailAccount").condition("emailAccountId", "RQP_ACCOUNT").updateAll({ ownerUserId: null })
+            ec.entity.find("mantle.work.effort.WorkFlow").condition("statusFlowId", "RQP_RULED").updateAll({ thruDate: 1000 })
         } finally { ec.artifactExecution.enableAuthz() }
     },
 })

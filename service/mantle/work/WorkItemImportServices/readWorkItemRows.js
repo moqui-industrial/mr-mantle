@@ -14,7 +14,7 @@
 
 // mantle.work.WorkItemImportServices.read#WorkItemRows: a work item file's columns, and each row read into a work item's
 // values (the text of each target field, with the type, status and priority through their value maps, dates as days,
-// estimates as hours) and the problems of the row. Nothing is looked up in the database here: plan#WorkItemRows does that.
+// estimates as hours) and the problems of the row. The items, people and plan items are looked up by plan#WorkItemRows.
 //
 // A target field takes one column, by its name (columnMapping: target to column name). A name the file repeats (Jira's
 // Labels, Sprint, Fix Version/s, Component/s) is one column whose values are all the non-empty ones of the row, in order:
@@ -126,11 +126,15 @@ const genericWords = {sourceKey: /^(key|id|issue( key)?|#|number|ticket)$/i, tit
     description: /^(description|details|body|notes)$/i, parentKey: /^(parent|parent key|parent id|parent task)$/i, epicKey: /^(epic|epic link)$/i,
     labels: /^(labels|tags|label|tag)$/i, milestone: /^milestone$/i, release: /^(release|version|fix version|target version)$/i, sprint: /^(sprint|iteration)$/i,
     component: /^(component|components|category|area)$/i}
+// the headings of the work item list's export, in the user's language
+const listHeads = {sourceKey: "Key", title: "Title", type: "Type", status: "Status", priority: "Priority", assignee: "Assignee", reporter: "Reporter", created: "Created",
+    start: "Start", due: "Due", resolved: "Closed", estimate: "Est.", points: "Points", parentKey: "Parent", labels: "Labels", milestone: "Milestone", release: "Release",
+    sprint: "Sprint", component: "Component"}
 const presetMapping = {}
 for (const [target] of targets) {
     let column = null
     if (presetMaps[presetId] && presetMaps[presetId][target]) column = firstOf(...presetMaps[presetId][target])
-    if (!column) column = names.find((name) => genericWords[target] && genericWords[target].test(name)) || null
+    if (!column) column = names.find((name) => genericWords[target] && genericWords[target].test(name)) || (listHeads[target] && firstOf(listHeads[target], ec.l10n.localize(listHeads[target])))
     if (column) presetMapping[target] = column
 }
 const mapping = {}
@@ -179,12 +183,28 @@ const priorityWord = (value) => {
     if (/low|minor|p4/.test(text)) return 7
     return 5
 }
+// a type or status by its own name, as the list's export has it, before the words that trackers use
+const named = {
+    type: {entity: "moqui.basic.Enumeration", id: "enumId", of: {enumTypeId: "WorkEffortPurpose"},
+        has: (row) => row.parentEnumId === "WetTask" || ["WepSupport", "WepResearch", "WepDevelopment", "WepDeployment"].includes(row.enumId)},
+    status: {entity: "moqui.basic.StatusItem", id: "statusId", of: {statusTypeId: "WorkEffort"}, has: () => true}
+}
+const idsByName = {}
+const idNamed = (kind, text) => {
+    if (!named[kind]) return null
+    if (!idsByName[kind]) {
+        idsByName[kind] = new Map()
+        for (const row of Array.from(ec.entity.find(named[kind].entity).condition(named[kind].of).useCache(true).list()).filter(named[kind].has))
+            for (const name of [row.description, ec.l10n.localize(row.description)]) idsByName[kind].set(String(name).toLowerCase(), row[named[kind].id])
+    }
+    return idsByName[kind].get(text.toLowerCase())
+}
 const givenMaps = valueMaps || {}
 const mapOf = (kind, value, guess) => {
     const given = givenMaps[kind] || {}
     const key = String(value).trim()
     if (Object.prototype.hasOwnProperty.call(given, key) && given[key] !== "" && given[key] != null) return given[key]
-    return guess(key)
+    return idNamed(kind, key) || guess(key)
 }
 valueMapsUsed = {type: {}, status: {}, priority: {}}
 
@@ -248,7 +268,8 @@ dataRecords.forEach((rec, index) => {
     const warnings = []
     const values = {}
     for (const name of names) { const cells = cellsOf(rec, name); values[name] = cells.length > 1 ? cells.join("; ") : (cells[0] ?? null) }
-    const title = one(rec, "title")
+    // the list marks a repeating item after its title
+    const title = one(rec, "title")?.replace(/ ↻$/, "")
     if (!title) problems.push(L("No title"))
     const purposeEnumId = typeValue ? mapOf("type", typeValue, typeWord) : "WepTask"
     const statusId = statusValue ? mapOf("status", statusValue, statusWord) : "WeInPlanning"

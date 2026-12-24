@@ -26,6 +26,7 @@ const salesAccess = ec.resource.script("component://mr-mantle/service/mantle/sal
 const {find, one, rows, denied, call, ms} = lib
 const orderFacts = ec.resource.script("component://mr-mantle/service/mantle/order/OrderFacts.js")
 const lineUnits = ec.resource.script("component://mr-mantle/service/mantle/order/LineUnits.js")
+const customFinds = ec.resource.script("component://mr-mantle/service/mantle/record/CustomFieldFind.js")
 const orderFinds = ec.resource.script("component://mr-mantle/service/mantle/order/OrderFinds.js")
 const {addressText, correctionOf, shipToOf} = orderFacts
 const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/order/SalesApprovals.js")
@@ -669,10 +670,12 @@ function findOrders(p) {
             )
         )
     if (none) conditions.push(factory.makeCondition("orderId", "equals", "_NONE_"))
+    const custom = customFinds.of(ORDER, p.customFind)
     const within = name =>
         orderFinds.search(
             lineLists[name] || "all",
-            lists[name] ? conditions.concat(factory.makeCondition("statusId", "in", lists[name])) : conditions
+            lists[name] ? conditions.concat(factory.makeCondition("statusId", "in", lists[name])) : conditions,
+            custom
         )
     const search = within(list)
     // the order's own fields and its first part's, so an order is one row whatever its parts name
@@ -743,7 +746,7 @@ function findOrders(p) {
     })
     const result = Object.assign({}, paged)
     delete result.rows
-    result.orderList = orderList
+    result.orderList = custom ? custom.onto(orderList) : orderList
     result.more = search.more
     const {hold: canHold, release: canRelease} = batchAllowed(userScope)
     Object.assign(result, {canHold, canRelease})
