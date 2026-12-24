@@ -38,6 +38,23 @@ function during(first, second) {
         return ""
     }, {calls: [first, second]}, {timeout: 30, transaction: false})
 }
+// The calls started one after the other while the order's row of the entity is locked, so that the first of them gets it first
+function queued(entity, {orderId}, calls) {
+    return parallel(calls.length + 1, (threadNum, args) => {
+        login("john.doe")
+        try {
+            ec.transaction.runRequireNew(30, "Not done", () => {
+                ec.artifactExecution.disableAuthz()
+                sleep(threadNum * 250)
+                if (threadNum) return call(...args.calls[threadNum - 1])
+                ec.entity.find(args.entity).condition("orderId", args.orderId).forUpdate(true).list()
+                sleep(900)
+                return 1
+            })
+        } catch (e) { ec.message.clearErrors(); return String(e.message) }
+        return ""
+    }, {calls, entity, orderId}, {timeout: 30, transaction: false})
+}
 // an approved order with `lines` lines of two at 5.00, their stock received in `lots` lots, and a charge of 4.00
 function sold({lines = 1, lots = 1} = {}) {
     for (let i = 0; i < lots; i++) call("mantle.product.AssetServices.receive#Asset", {productId, quantity: 2 * lines / lots, facilityId,
@@ -84,21 +101,18 @@ feature("a line and its order's charge are billed once by a shipment and an invo
 feature("an order is invoiced from its page while its shipment is packed: the pack waits, and it is billed once", {
     when() {
         const key = sold()
-        const errors = parallel(3, (threadNum, args) => {
-            login("john.doe")
-            try {
-                ec.transaction.runRequireNew(30, "Not done", () => {
-                    ec.artifactExecution.disableAuthz()
-                    sleep(threadNum * 250)
-                    if (threadNum) return call(...args.calls[threadNum - 1])
-                    ec.entity.find("mantle.order.OrderHeader").condition("orderId", args.orderId).forUpdate(true).one()
-                    sleep(900)
-                    return 1
-                })
-            } catch (e) { ec.message.clearErrors(); return String(e.message) }
-            return ""
-        }, {calls: [[invoicing + "create#InvoiceFromSource", key], pack(picked([key]))], orderId: key.orderId}, {timeout: 30, transaction: false})
+        const errors = queued("mantle.order.OrderHeader", key, [[invoicing + "create#InvoiceFromSource", key], pack(picked([key]))])
         return {errors, total: total(key)}
+    },
+    then({errors, total}) {
+        errors == ["", "", ""]
+        total == 14
+    }
+})
+feature("a part shipped at once while an invoice of it waits for the same part: the shipping waits, and it is billed once", {
+    when() {
+        const key = sold()
+        return {errors: queued("mantle.order.OrderPart", key, [whole(key), [shipping + "ship#OrderPart", key]]), total: total(key)}
     },
     then({errors, total}) {
         errors == ["", "", ""]
