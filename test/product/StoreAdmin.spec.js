@@ -120,6 +120,9 @@ spec({
             make("moqui.resource.wiki.WikiSpace", {wikiSpaceId: prefix + "_PUBLIC", description: "Public pages"})
             users.reader = user("reader", orgA, ["COMMERCE_VIEW"])
             users.manager = user("manager", orgA, ["COMMERCE_VIEW", "COMMERCE_STORE_EDIT"])
+            // the manager administers the public pages, not another team's
+            make("moqui.resource.wiki.WikiSpace", {wikiSpaceId: prefix + "_TEAM", description: "Another team's pages", restrictUpdate: "Y"})
+            make("moqui.resource.wiki.WikiSpaceUser", {wikiSpaceId: prefix + "_PUBLIC", userId: users.manager, allowAdmin: "Y"})
             users.other = user("other", orgB, ["COMMERCE_VIEW", "COMMERCE_STORE_EDIT"])
             users.limited = user("limited", orgA, ["COMMERCE_VIEW", "COMMERCE_STORE_EDIT"])
             users.editor = user("editor", orgA, ["COMMERCE_STORE_EDIT"])
@@ -296,6 +299,11 @@ feature(
                 spaceTypeEnumId: "PstFull",
                 wikiSpaceId: prefix + "_PRIVATE"
             })
+            const teamSpace = run(users.manager, A + "store#StoreContentBinding", {
+                productStoreId: ids.store,
+                spaceTypeEnumId: "PstFull",
+                wikiSpaceId: prefix + "_TEAM"
+            })
             const space = run(users.manager, A + "store#StoreContentBinding", {
                 productStoreId: ids.store,
                 spaceTypeEnumId: "PstFull",
@@ -330,6 +338,7 @@ feature(
                 document,
                 wrongDocument,
                 privateSpace,
+                teamSpace,
                 space,
                 reader,
                 read,
@@ -359,6 +368,7 @@ feature(
             r.document.error == ""
             code(r.wrongDocument) == "DOCUMENT_NOT_REGISTERED"
             code(r.privateSpace) == "SPACE_PRIVATE"
+            code(r.teamSpace) == "SPACE_NOT_ADMINISTERED"
             r.space.error == ""
             code(r.reader) == "PERMISSION_DENIED"
             r.read.staff.map(row => row.partyId).sort() == [prefix + "_CLERK", users.limited].sort()
