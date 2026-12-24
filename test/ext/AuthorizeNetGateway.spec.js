@@ -1606,19 +1606,13 @@ feature("a hosted payment's card the payer asked to keep is the method there is,
             messages: failed("E00039", "A duplicate customer payment profile already exists.")
         })
         const again = keep("60801")
-        const read = (entity, key) =>
-            ec.entity
-                .find("mantle.account.method." + entity)
-                .condition(key)
-                .one()
-                .getMap()
         return {
             paymentMethodId,
             named,
             again,
             count: ec.entity.find("mantle.account.method.PaymentMethod").condition({gatewayCimId: "80800"}).count(),
-            method: read("PaymentMethod", {paymentMethodId}),
-            entry: read("PaymentCardEntry", {paymentCardEntryId})
+            method: ec.entity.find("mantle.account.method.PaymentMethod").condition({paymentMethodId}).one().getMap(),
+            entry: ec.entity.find("mantle.account.method.PaymentCardEntry").condition({paymentCardEntryId}).one().getMap()
         }
     },
     then({paymentMethodId, named, again, count, method, entry}) {
