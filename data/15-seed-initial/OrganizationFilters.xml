@@ -488,6 +488,29 @@
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_CLST" entityName="mantle.marketing.contact.ContactList"
             filterMap="({_join: 'or', _list: [{contactListTypeEnumId: 'MAILBOX'}, {ownerPartyId: filterOrgIds || [], _comp: 'in'}]})"/>
 
+    <!-- ===== requests and customer service: a policy, rule, route or setting is its organization's; the parts of a request
+        are held as the request is (relationship@filter-through) ===== -->
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_ServiceAssignmentRule" entityName="mantle.request.support.ServiceAssignmentRule"
+            filterMap="({organizationPartyId: filterOrgIds || []})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_ServicePolicy" entityName="mantle.request.support.ServicePolicy"
+            filterMap="({organizationPartyId: filterOrgIds || []})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_ServiceRequestType" entityName="mantle.request.support.ServiceRequestType"
+            filterMap="({organizationPartyId: filterOrgIds || []})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_ServiceRoute" entityName="mantle.request.support.ServiceRoute"
+            filterMap="({organizationPartyId: filterOrgIds || []})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_ServiceKnowledgeSource" entityName="mantle.request.support.ServiceKnowledgeSource"
+            filterMap="({organizationPartyId: filterOrgIds || []})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_FeedbackDeliveryPolicy" entityName="mantle.request.support.FeedbackDeliveryPolicy"
+            filterMap="({organizationPartyId: filterOrgIds || []})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_ArticleFeedback" entityName="mantle.request.support.ArticleFeedback"
+            filterMap="({organizationPartyId: filterOrgIds || []})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_SupportAppSetting" entityName="mantle.request.support.SupportAppSetting"
+            filterMap="({organizationPartyId: filterOrgIds || []})"/>
+    <!-- a saved reply of no organization is its owner's, and the group's its text is shared with -->
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_SavedReply" entityName="mantle.request.support.SavedReply"
+            filterMap="({_join:'or', _list:[{organizationPartyId: filterOrgIds || []}, {organizationPartyId: null, _exists: 'moqui.basic.email.EmailTextBlock',
+                _on: {emailTextBlockId: 'emailTextBlockId'}, _where: {_join:'or', _list:[{ownerUserId: ec.user.userId || null}, {userGroupId: Array.from(ec.user.userGroupIdSet)}]}}]})"/>
+
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_RequestCategory" entityName="mantle.request.RequestCategory"
             filterMap="({_join:'or',_list:[{ownerPartyId:null},{ownerPartyId:['_NA_',activeOrgId]}]})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_Requirement" entityName="mantle.request.requirement.Requirement"
@@ -942,6 +965,27 @@
     <!-- allow these for 3rd party facilities regardless of active org:
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_F" entityName="mantle.facility.Facility"
             filterMap="({ownerPartyId: (activeOrgId ? [activeOrgId, '_NA_'] : null)})"/> -->
+
+    <!-- requests and customer service, as in MANTLE_USER_ORG -->
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_ServiceAssignmentRule" entityName="mantle.request.support.ServiceAssignmentRule"
+            filterMap="({organizationPartyId: activeOrgId})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_ServicePolicy" entityName="mantle.request.support.ServicePolicy"
+            filterMap="({organizationPartyId: activeOrgId})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_ServiceRequestType" entityName="mantle.request.support.ServiceRequestType"
+            filterMap="({organizationPartyId: activeOrgId})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_ServiceRoute" entityName="mantle.request.support.ServiceRoute"
+            filterMap="({organizationPartyId: activeOrgId})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_ServiceKnowledgeSource" entityName="mantle.request.support.ServiceKnowledgeSource"
+            filterMap="({organizationPartyId: activeOrgId})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_FeedbackDeliveryPolicy" entityName="mantle.request.support.FeedbackDeliveryPolicy"
+            filterMap="({organizationPartyId: activeOrgId})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_ArticleFeedback" entityName="mantle.request.support.ArticleFeedback"
+            filterMap="({organizationPartyId: activeOrgId})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_SupportAppSetting" entityName="mantle.request.support.SupportAppSetting"
+            filterMap="({organizationPartyId: activeOrgId})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_SavedReply" entityName="mantle.request.support.SavedReply"
+            filterMap="({_join:'or', _list:[{organizationPartyId: activeOrgId}, {organizationPartyId: null, _exists: 'moqui.basic.email.EmailTextBlock',
+                _on: {emailTextBlockId: 'emailTextBlockId'}, _where: {_join:'or', _list:[{ownerUserId: ec.user.userId || null}, {userGroupId: Array.from(ec.user.userGroupIdSet)}]}}]})"/>
 
     <!-- Personal contacts on their own, for an app whose authz has the active organization filter: that set applies only
         while an organization is active, and a personal contact must stay hidden from other users without one too. The

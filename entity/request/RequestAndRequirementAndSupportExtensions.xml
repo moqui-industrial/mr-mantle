@@ -107,7 +107,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="requestId" type="id" is-pk="true"/>
         <field name="revision" type="number-integer" enable-audit-log="true"><description>Counted once by each change of its
             product, asset, order, invoice or agreement (save#WarrantyClaim). A WarrantyDecision is bound to it.</description></field>
-        <relationship type="one" related="mantle.request.Request" short-alias="request"/>
+        <relationship type="one" related="mantle.request.Request" short-alias="request" filter-through="all"/>
     </entity>
 
 <!-- The shared supply plan (design-crosscut CX-PLANNING, §3.20 and §4.2; design-manufacturing §7 SupplyPlanning;

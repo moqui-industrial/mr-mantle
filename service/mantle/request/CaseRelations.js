@@ -136,32 +136,41 @@ function receiptOf(event) {
 }
 // A relation's items, written in order; an item is written before the link it explains, so the rules on the other case see a
 // referenced message as the source's (no new reply or response).
+// What a merge, split or follow-up writes goes past the user's filters: the operation checked the source case (a merge the kept
+// one too) and the queue, and a new case may be in a queue whose team the user is not in.
 function itemWriter(caseRelationId, toRequestId) {
     let seq = 0
     return fields => {
         seq++
-        call(
+        uncheckedCall(
             "create#" + ITEM,
             Object.assign({caseRelationId, caseRelationItemSeqId: String(seq).padStart(3, "0"), toRequestId}, fields)
         )
     }
 }
 function linkMessage(requestId, communicationEventId) {
-    if (!one(COMM_LINK, {requestId, communicationEventId})) call("create#" + COMM_LINK, {requestId, communicationEventId})
+    if (!one(COMM_LINK, {requestId, communicationEventId}))
+        uncheckedCall("create#" + COMM_LINK, {requestId, communicationEventId})
 }
 function linkRecord(requestId, recordEntityName, recordId) {
     if (!one(RECORD, {requestId, recordEntityName, recordId}))
         call(R + "link#RequestRecord", {requestId, recordEntityName, recordId})
 }
 function linkWork(requestId, workEffortId) {
-    if (!one(WORK, {requestId, workEffortId})) call("create#" + WORK, {requestId, workEffortId})
+    if (!one(WORK, {requestId, workEffortId})) uncheckedCall("create#" + WORK, {requestId, workEffortId})
 }
 // The new case's contact (Reporter), unless it is already (create#Request makes the filer one)
 function setReporter(requestId, partyId) {
     if (!partyId || cases.roleParty(cases.partiesOf(requestId), "Reporter") === partyId) return
     call(R + "replace#RequestParty", {requestId, roleTypeId: "Reporter", newPartyId: partyId})
 }
-const comment = (requestId, body) => call(R + "add#RequestComment", {requestId, body, contentType: "text/plain"})
+const comment = (requestId, body) =>
+    recordNotes.create(
+        REQUEST,
+        requestId,
+        {body, contentType: "text/plain", audienceEnumId: "RecInternal"},
+        {linkUnchecked: true}
+    )
 // The case revisions a merge was previewed at: a map, or text "id:revision,id:revision".
 function revisionMap(value) {
     if (value == null || value === "") return {}
@@ -299,7 +308,7 @@ function previewMerge(p) {
 // carried, and the source no longer worked.
 function mergeOne(source, target, reason, operationKey) {
     const at = now()
-    const caseRelationId = call("create#" + RELATION, {
+    const caseRelationId = uncheckedCall("create#" + RELATION, {
         fromRequestId: source.requestId,
         toRequestId: target.requestId,
         relationTypeEnumId: "CrtMerge",
@@ -561,7 +570,7 @@ function split(p) {
         skipAssignment: !!assigneePartyId
     })
     if (!made.isCase) denied("NOT_A_CASE", "Request " + requestId + " is not a case: " + (made.reason || ""))
-    const caseRelationId = call("create#" + RELATION, {
+    const caseRelationId = uncheckedCall("create#" + RELATION, {
         fromRequestId: source.requestId,
         toRequestId: requestId,
         relationTypeEnumId: "CrtSplit",
@@ -666,7 +675,7 @@ function makeFollowUp(requestId, o = {}) {
             emailMessageId: o.emailMessageId
         }).communicationEventId
     else if (communicationEventId) linkMessage(newId, communicationEventId)
-    const caseRelationId = call("create#" + RELATION, {
+    const caseRelationId = uncheckedCall("create#" + RELATION, {
         fromRequestId: requestId,
         toRequestId: newId,
         relationTypeEnumId: "CrtFollowUp",

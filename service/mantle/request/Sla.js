@@ -186,10 +186,11 @@ function deadlines(ctx, schedule, startMs, targetMinutes, warningMinutes) {
 }
 
 // ===== events =====
-// An event, once by its key (a rule or a scan run twice records once).
+// An event, once by its key (a rule or a scan run twice records once). Clocks and events are the rules' writes, whoever's
+// change they follow (that change was checked), so also when it is made by one who does not see the case.
 function addEvent(fields) {
     if (fields.eventKey && one(EVENT, {eventKey: fields.eventKey})) return null
-    return call("create#" + EVENT, Object.assign({eventDate: ec.user.nowTimestamp, userId: ec.user.userId || null}, fields))
+    return uncheckedCall("create#" + EVENT, Object.assign({eventDate: ec.user.nowTimestamp, userId: ec.user.userId || null}, fields))
         .caseSlaEventId
 }
 // The case's request locked FOR UPDATE before any of its clocks is written: the order update#Case, transition#Case and
@@ -310,7 +311,7 @@ function startEpisode(p) {
         if (minutes == null) continue
         const {dueMs, warningMs} = deadlines(ctx, schedule, intakeMs, minutes, target.warningMinutes)
         made.push(
-            call("create#" + EPISODE, {
+            uncheckedCall("create#" + EPISODE, {
                 requestId,
                 clockEnumId,
                 sequenceNum: 1,
@@ -388,7 +389,7 @@ function recordStatus(p) {
             if (last && (lastPolicy?.reopenEnumId || "SrpNewEpisode") === "SrpNewEpisode") {
                 const schedule = scheduleOfEpisode(last)
                 const {dueMs, warningMs} = deadlines(ctx, schedule, at, last.targetMinutes, last.warningMinutes)
-                const episodeId = call("create#" + EPISODE, {
+                const episodeId = uncheckedCall("create#" + EPISODE, {
                     requestId,
                     clockEnumId: RESOLUTION,
                     sequenceNum: Number(last.sequenceNum || 1) + 1,
@@ -606,7 +607,7 @@ function carryOnMerge(sourceRequestId, targetRequestId, caseRelationId) {
         if (openStates.includes(episode.statusId)) {
             const fields = lib.map(episode)
             for (const field of ["caseSlaEpisodeId", "lastUpdatedStamp"]) delete fields[field]
-            const copyId = call(
+            const copyId = uncheckedCall(
                 "create#" + EPISODE,
                 Object.assign(fields, {
                     requestId: targetRequestId,

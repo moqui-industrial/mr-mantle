@@ -55,6 +55,7 @@
             "mantle.ledger.transaction.AcctgTransTemplateEntry", "mantle.other.tax.TaxAuthorityParty"
         ],
         "no page or service of a person finds it": [
+            "mantle.request.support.ServiceAssignmentCursor",
             "mantle.account.method.PaymentGatewayAccessToken", "mantle.edi.EdiControlSequence",
             "mantle.humanres.attendance.KioskDeviceNotice", "mantle.marketing.tracking.MarketingTrackingToken",
             "mantle.shipment.carrier.TestCarrierLabel"
@@ -91,13 +92,7 @@
             "mantle.product.asset.FixedAssetClass", "mantle.product.cost.ProductCostCalculation",
             "mantle.product.cost.ProductStandardCost", "mantle.product.quality.InspectionTemplate",
             "mantle.product.quality.QualityInspection", "mantle.request.PeopleCase", "mantle.request.requirement.PlanSchedule",
-            "mantle.request.requirement.PlanningRun", "mantle.request.support.ArticleFeedback",
-            "mantle.request.support.CaseRelation", "mantle.request.support.CaseSlaEpisode",
-            "mantle.request.support.FeedbackDeliveryPolicy", "mantle.request.support.FeedbackFollowUp",
-            "mantle.request.support.SavedReply", "mantle.request.support.ServiceAssignmentRule",
-            "mantle.request.support.ServiceKnowledgeSource", "mantle.request.support.ServicePolicy",
-            "mantle.request.support.ServiceRequestType", "mantle.request.support.ServiceRoute",
-            "mantle.request.support.SupportAppSetting", "mantle.request.support.WarrantyDecision",
+            "mantle.request.requirement.PlanningRun",
             "mantle.sales.opportunity.SalesLeadIntake", "mantle.sales.opportunity.SalesLeadSourceBinding",
             "mantle.sales.opportunity.SalesLeadSourceMap", "mantle.sales.opportunity.SalesPipeline",
             "mantle.sales.policy.SalesPolicy", "mantle.sales.quote.SalesQuoteIssue", "mantle.sales.quote.SalesQuoteResponse",
@@ -251,19 +246,6 @@
             "mantle.public.PublicSiteParty", "mantle.public.PublicSiteProfile", "mantle.public.PublicSiteRedirect",
             "mantle.public.PublicSubscriptionBinding", "mantle.public.PublicThemeBinding", "mantle.public.PublicThemePreview"
         ],
-        "its service decides, as its area has no rule through a parent yet: requests": [
-            "mantle.request.InventoryRequestAllocation", "mantle.request.RequestCommEvent", "mantle.request.RequestEmailMessage",
-            "mantle.request.RequestItem", "mantle.request.RequestItemAssoc", "mantle.request.RequestItemOrder",
-            "mantle.request.RequestParty", "mantle.request.RequestRecord", "mantle.request.RequestWorkEffort",
-            "mantle.request.WikiPageRequest", "mantle.request.support.CaseProfile", "mantle.request.support.CaseRelationItem",
-            "mantle.request.support.CaseSlaEvent", "mantle.request.support.FeedbackDeliveryPolicyQueue",
-            "mantle.request.support.SavedReplyAction", "mantle.request.support.ServiceAssignmentCondition",
-            "mantle.request.support.ServiceAssignmentCursor", "mantle.request.support.ServiceAssignmentRuleParty",
-            "mantle.request.support.ServiceLevelTarget", "mantle.request.support.ServiceQueue",
-            "mantle.request.support.ServiceRouteState", "mantle.request.support.ServiceTeamParticipation",
-            "mantle.request.support.SupportAppQueue", "mantle.request.support.SupportAppWikiSpace",
-            "mantle.request.support.WarrantyClaim"
-        ],
         "a repository's roles decide": [
             "mantle.smithy.SmithyAccount", "mantle.smithy.SmithyAgreementSignature", "mantle.smithy.SmithyGithubLink",
             "mantle.smithy.SmithyGroup", "mantle.smithy.SmithyGroupParty", "mantle.smithy.SmithyImportMap",
@@ -352,6 +334,9 @@
             "mantle.product.asset.AssetLocationProductUomDetail", "mantle.product.asset.AssetLocationSummary",
             "mantle.product.asset.AssetLotAndMfgParty", "mantle.product.asset.ContainerAndAsset",
             "mantle.product.issuance.AssetAndReservationSummary", "mantle.work.effort.WorkEffortShipmentLoadFind"
+        ],
+        "its main record is a request, which MANTLE_PRIVATE_CONTACT holds beside the active organization's filters": [
+            "mantle.request.RequestAndParty", "mantle.request.support.CaseRequestClock"
         ],
         "its main record is work, which the organization filters do not hold yet": [
             "mantle.work.effort.PartyTaskSummary", "mantle.work.effort.WorkEffortPartyAsset",

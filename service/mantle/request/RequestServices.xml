@@ -62,14 +62,16 @@ along with this software (see the LICENSE.md file). If not, see
                 a case from its start, else none (the Default flow); never the caller's -->
             <set field="statusFlowId" from="ec.resource.script('component://mr-mantle/service/mantle/request/SupportCases.js').caseFlowOf(context)"/>
             <service-call name="create#mantle.request.Request" out-map="context" in-map="context"/>
-            <if condition="filedByPartyId"><service-call name="create#mantle.request.RequestParty"
+            <!-- the people the new request starts with, past the user's filters: its own create was held to them, and one who sees
+                a request only as one of its people (a seller an RFQ, a handler a report) sees it from these rows on -->
+            <if condition="filedByPartyId"><service-call name="create#mantle.request.RequestParty" disable-authz="true"
                     in-map="{requestId:requestId, partyId:filedByPartyId, roleTypeId:'Reporter', fromDate:ec.user.nowTimestamp}"/></if>
-            <if condition="assignToPartyId"><service-call name="create#mantle.request.RequestParty"
+            <if condition="assignToPartyId"><service-call name="create#mantle.request.RequestParty" disable-authz="true"
                     in-map="{requestId:requestId, partyId:assignToPartyId, roleTypeId:'Assignee', fromDate:ec.user.nowTimestamp}"/></if>
-            <if condition="customerPartyId"><service-call name="create#mantle.request.RequestParty"
+            <if condition="customerPartyId"><service-call name="create#mantle.request.RequestParty" disable-authz="true"
                     in-map="{requestId:requestId, partyId:customerPartyId, roleTypeId:'Customer', fromDate:ec.user.nowTimestamp}"/></if>
             <!-- the client is a Customer too: one row when it is the customer (plans/archive/Data-Model-Review.md, fault B5) -->
-            <if condition="clientPartyId &amp;&amp; clientPartyId != customerPartyId"><service-call name="create#mantle.request.RequestParty"
+            <if condition="clientPartyId &amp;&amp; clientPartyId != customerPartyId"><service-call name="create#mantle.request.RequestParty" disable-authz="true"
                     in-map="{requestId:requestId, partyId:clientPartyId, roleTypeId:'Customer', fromDate:ec.user.nowTimestamp}"/></if>
             <if condition="createOperation"><script>ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
                 .complete(createOperation, 'mantle.request.Request', requestId, {requestId:requestId})</script></if>
@@ -321,9 +323,10 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
 
             <service-call name="create#mantle.request.Request" out-map="context" in-map="context"/>
-            <service-call name="create#mantle.request.RequestParty"
+            <!-- as in create#Request: past the filters of the user, if there is one -->
+            <service-call name="create#mantle.request.RequestParty" disable-authz="true"
                     in-map="{requestId:requestId, partyId:filedByPartyId, roleTypeId:'Reporter', fromDate:ec.user.nowTimestamp}"/>
-            <service-call name="create#mantle.request.RequestParty"
+            <service-call name="create#mantle.request.RequestParty" disable-authz="true"
                     in-map="{requestId:requestId, partyId:customerPartyId, roleTypeId:'Customer', fromDate:ec.user.nowTimestamp}"/>
 
             <message public="true" type="success">Thank you, we have received your request. Your request number is ${requestId}</message>
@@ -568,7 +571,8 @@ along with this software (see the LICENSE.md file). If not, see
                     ec.message.addError('You may delete only your own comments'); return }
                 // a support case's comment a merge or split referenced on another case is evidence on both: deleting it here
                 // would delete it there too (impl-customer-service P8, F-P8-4)
-                const item = Array.from(ec.entity.find('mantle.request.support.CaseRelationItem')
+                // (asked past the user's filters: also when the other case is one they do not see)
+                const item = Array.from(ec.entity.find('mantle.request.support.CaseRelationItem').disableAuthz()
                         .condition('communicationEventId', communicationEventId).limit(1).list())[0]
                 if (item) { ec.message.addError(`Comment ${communicationEventId} is on case ${item.toRequestId} too, by a merge or split; it stays`); return }
             } else if (!isAuthor) { ec.message.addError('You may change only your own comments'); return }
@@ -1070,7 +1074,7 @@ along with this software (see the LICENSE.md file). If not, see
                     salesChannelEnumId: 'ScWeb', senderVerified: 'N'}).call()
                 if (org) ec.service.sync().name('mantle.request.RequestServices.add#RequestComment').parameters({requestId: requestId, body: ec.resource.expand('Organization (as the requester gave it): ${org}', '', {org})}).call()
                 if (settings.triagePartyId) ec.service.sync().name('create#mantle.request.RequestParty').parameters({requestId: requestId,
-                    partyId: settings.triagePartyId, roleTypeId: 'Assignee', fromDate: ec.user.nowTimestamp}).call()
+                    partyId: settings.triagePartyId, roleTypeId: 'Assignee', fromDate: ec.user.nowTimestamp}).disableAuthz().call()
                 // each file on its own: one that cannot be kept is logged and the request stands
                 files.forEach((file, index) => {
                     try {
@@ -1451,10 +1455,12 @@ along with this software (see the LICENSE.md file). If not, see
                 // the reporter in effect now, not any that ever was (plans/archive/Data-Model-Review.md, fault S7)
                 const sender = Array.from(ec.entity.find('mantle.request.RequestParty').condition('requestId', requestId).condition('roleTypeId', 'Reporter')
                     .conditionDate('fromDate', 'thruDate', null).orderBy('-fromDate').limit(1).list())[0] || null
+                // the links are past the user's filters: this service is internal and its callers chose the request (a mail rule, a
+                // case's reply, an agent's follow-up), which the mailbox's user need not see
                 step('link', () => {
                     if (ec.entity.find('mantle.request.RequestEmailMessage').condition('requestId', requestId).condition('emailMessageId', emailMessageId).count() > 0) return
                     ec.service.sync().name('create#mantle.request.RequestEmailMessage').parameters({requestId: requestId, emailMessageId: emailMessageId,
-                        partyId: sender?.partyId || null}).call()
+                        partyId: sender?.partyId || null}).disableAuthz().call()
                 })
                 step('conversation', () => {
                     const out = ec.service.sync().name('mantle.party.CommunicationServices.create#EmailCommunicationEvent').parameters({emailMessageId: emailMessageId,
@@ -1466,7 +1472,7 @@ along with this software (see the LICENSE.md file). If not, see
                             communicationEventId: communicationEventId, purposeEnumId: 'CpAcknowledgement'}).call()
                     if (communicationEventId && ec.entity.find('mantle.request.RequestCommEvent').condition('requestId', requestId)
                             .condition('communicationEventId', communicationEventId).count() === 0)
-                        ec.service.sync().name('create#mantle.request.RequestCommEvent').parameters({requestId: requestId, communicationEventId: communicationEventId}).call()
+                        ec.service.sync().name('create#mantle.request.RequestCommEvent').parameters({requestId: requestId, communicationEventId: communicationEventId}).disableAuthz().call()
                 })
                 for (const file of ec.entity.find('moqui.basic.email.EmailMessageAttachment').condition('emailMessageId', emailMessageId).list()) {
                     if (!file.attachmentLocation || file.isInline === 'Y') continue
@@ -1560,7 +1566,7 @@ along with this software (see the LICENSE.md file). If not, see
                     hasAttachment: 'N'}, true, null, null)
                 draft.create()
                 emailMessageId = draft.emailMessageId
-                ec.service.sync().name('create#mantle.request.RequestEmailMessage').parameters({requestId: requestId, emailMessageId: emailMessageId}).call()
+                ec.service.sync().name('create#mantle.request.RequestEmailMessage').parameters({requestId: requestId, emailMessageId: emailMessageId}).disableAuthz().call()
                 // Only the acknowledgement just generated by the intake flow can be delivered for this account.
                 const sent = ec.service.sync().name('org.moqui.mail.EmailClientServices.deliver#DraftMessage').parameters({emailMessageId: emailMessageId,
                     fromStatusIdList: ['ES_DRAFT']}).disableAuthz().call()
