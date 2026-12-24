@@ -614,7 +614,9 @@ function effects(ch, checked, amounts) {
         creditText: "",
         beforeText: amounts ? money(before, currency) : null,
         afterText: amounts ? money(after, currency) : null,
-        deltaText: amounts ? money(delta, currency) : null
+        deltaText: amounts ? money(delta, currency) : null,
+        // the change of a total found holds the shipping and tax too
+        deltaLabel: ec.l10n.localize(found ? "with its shipping and tax" : "lines")
     }
     // the customer's credit standing only for a reader of it (Accounting's CUSTOMER_CREDIT_VIEW, a finance reader) or an approver, who
     // sees an order's credit warning when approving it (impl-sales P11); to others only that the check runs again (P14 review)

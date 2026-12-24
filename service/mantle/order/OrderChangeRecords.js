@@ -23,6 +23,8 @@ const changeFields = [
     "carrierPartyId",
     "caseRequestId",
     "foundTotal",
+    "foundCharges",
+    "approvedTotal",
     "appliedDate"
 ]
 const itemFields = ["changeActionEnumId", "orderItemSeqId", "proposedUnitAmount", "itemTypeEnumId", "pickExceptionId"]

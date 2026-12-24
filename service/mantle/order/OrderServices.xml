@@ -2495,6 +2495,11 @@ General Order Placement and eCommerce Usage
             <if condition="allCancelled"><then>
                 <service-call name="update#mantle.order.OrderHeader" out-map="context" in-map="{orderId:orderId, statusId:'OrderCancelled'}"/>
             </then><else-if condition="anyCompleted &amp;&amp; allCancelledOrCompleted">
+                <!-- the last open part cancelled on hold, as an applied change does: the order leaves its hold and is then complete -->
+                <entity-find-one entity-name="mantle.order.OrderHeader" value-field="orderHeader"/>
+                <if condition="orderHeader.statusId == 'OrderHold'">
+                    <service-call name="update#mantle.order.OrderHeader" in-map="{orderId:orderId, statusId:'OrderApproved',
+                        approvedDate:orderHeader.approvedDate || ec.user.nowTimestamp}"/></if>
                 <service-call name="update#mantle.order.OrderHeader" out-map="context" in-map="{orderId:orderId, statusId:'OrderCompleted'}"/>
             </else-if></if>
         </actions>
@@ -2546,8 +2551,9 @@ General Order Placement and eCommerce Usage
                     in-map="{orderId:orderId, orderPartSeqId:orderPartSeqId, statusId:'OrderCompleted', statusId_changeReason:changeReason}"/>
             <set field="allComplete" from="true"/>
             <entity-find entity-name="mantle.order.OrderPart" list="orderPartList"><econdition field-name="orderId"/></entity-find>
+            <!-- a part cancelled before is no part left to complete -->
             <iterate list="orderPartList" entry="orderPart">
-                <if condition="orderPart.statusId != 'OrderCompleted'"><set field="allComplete" from="false"/></if>
+                <if condition="!['OrderCompleted', 'OrderCancelled', 'OrderRejected'].includes(orderPart.statusId)"><set field="allComplete" from="false"/></if>
             </iterate>
             <if condition="allComplete">
                 <service-call name="update#mantle.order.OrderHeader" out-map="context"
@@ -2621,14 +2627,14 @@ General Order Placement and eCommerce Usage
             <!-- cancel or complete order header -->
             <service-call name="update#mantle.order.OrderHeader" out-map="context"
                     in-map="{orderId:orderId, statusId:targetStatusId, statusId_changeReason:changeReason}"/>
+            <!-- what the order's payments have left over now pays its unpaid invoices -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/GroupPayment.js').settleOrder(orderId)</script>
         </actions>
     </service>
     <service verb="cancel" noun="OrderPart">
         <in-parameters>
             <parameter name="orderId" required="true"/>
             <parameter name="orderPartSeqId" required="true"/>
-            <!-- what the order's payments have left over now pays its unpaid invoices -->
-            <script>ec.resource.script('component://mr-mantle/service/mantle/account/GroupPayment.js').settleOrder(orderId)</script>
         </in-parameters>
         <actions>
             <!-- a person's call: the order's organization and the edit permission of its direction (OrderNotes.js) -->
@@ -2666,9 +2672,13 @@ General Order Placement and eCommerce Usage
             <set field="targetStatusId" from="hasIssuedQuantity ? 'OrderCompleted' : 'OrderCancelled'"/>
             <service-call name="update#mantle.order.OrderPart" out-map="context"
                     in-map="{orderId:orderId, orderPartSeqId:orderPartSeqId, statusId:targetStatusId}"/>
+            <if condition="targetStatusId == 'OrderCancelled'">
+                <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderParts.js').cancelled(orderId, orderPartSeqId)</script></if>
 
             <!-- if all parts Cancelled set header Cancelled, if any Completed and all others Completed or Cancelled set header Completed -->
             <service-call name="mantle.order.OrderServices.checkCancelComplete#Order" in-map="{orderId:orderId}"/>
+            <!-- what the order's payments have left over now pays its unpaid invoices -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/GroupPayment.js').settleOrder(orderId)</script>
         </actions>
     </service>
     <!-- hemp: mr-mantle:process/CompleteOrder -->
@@ -2677,8 +2687,6 @@ General Order Placement and eCommerce Usage
             <parameter name="orderId" required="true"/>
             <parameter name="orderItemSeqId" required="true"/>
             <parameter name="cancelQuantity" type="BigDecimal">
-            <!-- what the order's payments have left over now pays its unpaid invoices -->
-            <script>ec.resource.script('component://mr-mantle/service/mantle/account/GroupPayment.js').settleOrder(orderId)</script>
                 <description>Defaults to quantity not yet issued, if greater than quantity not issued will be reduced to quantity not issued</description></parameter>
             <parameter name="orderItem" type="EntityValue"/>
             <parameter name="fullAssetIssuanceList" type="List"><parameter name="assetIssuance" type="EntityValue"/></parameter>
@@ -2864,6 +2872,7 @@ General Order Placement and eCommerce Usage
                     <if condition="partItemQtyOverZeroCount == 0"><then>
                         <service-call name="update#mantle.order.OrderPart" out-map="context"
                                       in-map="{orderId:orderId, orderPartSeqId:orderItem.orderPartSeqId, statusId:'OrderCancelled'}"/>
+                        <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderParts.js').cancelled(orderId, orderItem.orderPartSeqId)</script>
                         <!-- if all parts Cancelled set header Cancelled, if any Completed and all others Completed or Cancelled set header Completed -->
                         <service-call name="mantle.order.OrderServices.checkCancelComplete#Order" in-map="{orderId:orderId}"/>
                     </then><else>
@@ -2904,6 +2913,8 @@ General Order Placement and eCommerce Usage
                                 assetIdList:pickedContainerAssetIds}"/>
                 </if>
             </else></if>
+            <!-- what the order's payments have left over now pays its unpaid invoices -->
+            <script>if (checkCancelPart) ec.resource.script('component://mr-mantle/service/mantle/account/GroupPayment.js').settleOrder(orderId)</script>
         </actions>
     </service>
 
@@ -2913,8 +2924,6 @@ General Order Placement and eCommerce Usage
             If partially shipped all items will be reduced to shipped quantity and the order will be Rejected.</description>
         <implements service="mantle.order.OrderServices.change#OrderStatusInterface"/>
         <actions>
-            <!-- what the order's payments have left over now pays its unpaid invoices -->
-            <script>if (checkCancelPart) ec.resource.script('component://mr-mantle/service/mantle/account/GroupPayment.js').settleOrder(orderId)</script>
             <!-- a person's call: the order's organization and the edit permission of its direction (OrderNotes.js) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonEdit(orderId, orderPartSeqId)</script>
             <!-- a sales quote not yet placed is its own verbs' (SalesQuoteGuard.js) -->

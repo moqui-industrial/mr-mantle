@@ -44,9 +44,13 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="shipmentMethodEnumId" type="id" enable-audit-log="true"/>
         <field name="carrierPartyId" type="id" enable-audit-log="true"/>
         <field name="caseRequestId" type="id"><description>The case it was asked for from, when any</description></field>
-        <field name="foundTotal" type="currency-amount"><description>The order's total with the change, its shipping and tax worked
+        <field name="foundTotal" type="currency-amount" enable-audit-log="true"><description>The order's total with the change, its shipping and tax worked
             out, when that met an approval rule nobody approved it for and the change was undone: what its approvers decide on, in
             place of the estimate. Empty until then and again once the proposal is saved.</description></field>
+        <field name="foundCharges" type="currency-amount"><description>The shipping and tax that foundTotal holds</description></field>
+        <field name="approvedTotal" type="currency-amount"><description>The first foundTotal approved. Shipping and tax that come to a
+            little more when the change is applied are approved with it (OrderChanges.js judgeTotal). Empty again once the proposal is
+            saved.</description></field>
         <field name="appliedDate" type="date-time"/>
         <relationship type="one" related="mantle.request.Request" short-alias="request"/>
         <relationship type="one" related="mantle.order.OrderHeader" filter-through="all" short-alias="order"/>

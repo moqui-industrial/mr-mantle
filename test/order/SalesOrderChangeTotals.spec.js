@@ -4,11 +4,12 @@
 // rules on what a change says itself. Standalone: SalesOrderEditFixtures.
 // Run: ./moq test mr-mantle --spec SalesOrderChangeTotals
 const lib = ec.resource.script("component://mr-mantle/test/order/SalesOrderEditFixtures.js")
-const {O, since, one, rows, n, code, user, run, orderOf, itemOf, revisionOf} = lib
+const {S, O, since, one, rows, n, code, user, run, orderOf, itemOf, revisionOf} = lib
 const fx = lib.fixtures("SOX")
 const {org, customer, productA, productB, state, salesOrder, edit} = fx
 const C = "mantle.order.OrderChangeServices."
-const store = "SOX_STORE"
+const store = "SOX_STORE",
+    freeFrom100 = "SOX_FREE"
 let keySeq = 0
 
 const totalOf = orderId => n(orderOf(orderId).grandTotal)
@@ -34,9 +35,9 @@ function applyChange(username, change) {
     })
 }
 // an order of the store, whose shipping is 5 by ground and 60 by the next day, with a discount of 1; approved unless told otherwise
-function storeOrder(lines, approved = true) {
+function storeOrder(lines, approved = true, productStoreId = store) {
     const {orderId} = call(O + "create#Order", {
-        ...{vendorPartyId: org, customerPartyId: customer, productStoreId: store},
+        ...{vendorPartyId: org, customerPartyId: customer, productStoreId},
         currencyUomId: "USD",
         facilityId: "SOX_FAC"
     })
@@ -82,6 +83,8 @@ spec({
         ]
         state.all = user("SOX_ALL", all, org)
         state.boss = user("SOX_BOSS", all, org)
+        // who may also cancel by a change
+        state.third = user("SOX_THIRD", all.concat(["ORDER_CHANGE_APPROVE", "ORDER_CHANGE_APPLY"]), org)
         state.config = user("SOX_CONFIG", ["SALES_VIEW", "SALES_CONFIGURE"], org)
         state.plain = user("SOX_PLAIN", ["ORDER_CHANGE_REQUEST"], org)
         call("create#mantle.request.support.ServicePolicy", {
@@ -89,6 +92,11 @@ spec({
             orderChangeSelfApproval: "Y",
             fromDate: since
         })
+        for (const productId of [productA, productB])
+            call("mantle.product.AssetServices.receive#Asset", {
+                ...{productId, quantity: 200, facilityId: "SOX_FAC", locationSeqId: "PICK1", ownerPartyId: org},
+                ...{assetTypeEnumId: "AstTpInventory", statusId: "AstAvailable", acquireCost: 2, acquireCostUomId: "USD"}
+            })
         const P = "mantle.product.store."
         call("create#" + P + "ProductStore", {productStoreId: store, organizationPartyId: org})
         const rate = {productStoreId: store, carrierPartyId: "_NA_"}
@@ -100,6 +108,18 @@ spec({
             call("create#" + P + "ProductStoreShippingRate", {
                 ...{...rate, shipmentMethodEnumId, shippingAmount, currencyUomId: "USD"},
                 ...{geoId: "USA", priority: 1, fromDate: since}
+            })
+        // another store ships for 30, and for nothing from 100 of goods
+        call("create#" + P + "ProductStore", {productStoreId: freeFrom100, organizationPartyId: org})
+        const free = {productStoreId: freeFrom100, carrierPartyId: "_NA_"}
+        call("create#" + P + "ProductStoreShippingGateway", {...free, shippingGatewayConfigId: "NA_LOCAL"})
+        for (const [fromAmount, thruAmount, shippingAmount] of [
+            [0, 99.99, 30],
+            [100, 99999, 0]
+        ])
+            call("create#" + P + "ProductStoreShippingRate", {
+                ...{...free, fromAmount, thruAmount, shippingAmount, shipmentMethodEnumId: "ShMthGround"},
+                ...{currencyUomId: "USD", geoId: "USA", priority: 1, fromDate: since}
             })
         const {storePromotionId} = call("create#" + P + "ProductStorePromotion", {
             ...{productStoreId: store, itemDescription: "One off", serviceRegisterId: "FlatDiscount"},
@@ -147,11 +167,13 @@ feature(
                     total: totalOf(later),
                     holds: rows("mantle.order.OrderHoldReason", {orderId: later}).length
                 }
+                const stale = decide(state.boss, change)
+                Object.assign(change, {sourceRevision: readChange(state.boss, change).sourceRevision})
                 const second = decide(state.boss, change)
                 const raised = storeOrder([[productA, 13, 7]])
                 const more = propose(state.all, raised, "OckQuantity", {orderItemSeqId: "01", quantity: 14}, true)
                 return {
-                    ...{before, atOnce, after, own, decided, applied, total, first, refused, waiting, second, more},
+                    ...{before, atOnce, after, own, decided, applied, total, first, refused, waiting, stale, second, more},
                     rules: Array.from(read.rules),
                     laterApplied: applyChange(state.all, change),
                     laterTotal: totalOf(later),
@@ -172,6 +194,8 @@ feature(
             code(r.refused) == "NOT_APPROVED" && r.refused.error.includes("$143.00")
             r.waiting.state == "requested" && r.waiting.rules.length == 1
             r.waiting.total == 88 && r.waiting.holds == 0
+            // the total is another than the one its approver read before
+            code(r.stale) == "STALE_REVISION"
             r.second.error == "" && r.laterApplied.error == "" && r.laterTotal == 143
             r.more.outcome == "waiting" && r.raisedTotal == 95
         }
@@ -240,6 +264,77 @@ feature(
         }
     }
 )
+
+// the next day's shipping of the store, as its carrier's rate would move
+function nextDayRate(shippingAmount) {
+    const key = {productStoreId: store, shipmentMethodEnumId: "ShMthNextDay"}
+    const {productStoreShippingRateId} = one("mantle.product.store.ProductStoreShippingRate", key)
+    call("update#mantle.product.store.ProductStoreShippingRate", {productStoreShippingRateId, shippingAmount})
+}
+feature("a cancel asks nobody, unless the order's total rises by it over an amount rule", {
+    when() {
+        return withRules([from100, {ruleTypeEnumId: "SarDiscount", discountPercent: 20}], () => {
+            const cancel = (orderId, quantity) =>
+                propose(state.third, orderId, "OckCancel", {orderItemSeqId: "01", quantity}, true)
+            // 15 of 7 ship free: one less ships for 30
+            const dearer = storeOrder([[productA, 15, 7]], true, freeFrom100)
+            const raised = cancel(dearer, 1)
+            const kept = totalOf(dearer)
+            const decided = decide(state.boss, raised)
+            const applied = applyChange(state.third, raised)
+            const cheaper = storeOrder([[productA, 20, 7]], true, freeFrom100)
+            return {
+                ...{raised, kept, decided, applied, total: totalOf(dearer)},
+                cancelled: cancel(cheaper, 2),
+                left: totalOf(cheaper)
+            }
+        })
+    },
+    then({raised, kept, decided, applied, total, cancelled, left}) {
+        raised.outcome == "waiting" && raised.reason.includes("$128.00") && raised.reason.includes("Total at or above")
+        kept == 105
+        decided.error == "" && applied.error == "" && total == 128
+        cancelled.outcome == "applied"
+        left == 126
+    }
+})
+
+feature("a total found and approved covers a little more shipping and tax, counted from the first one approved", {
+    when() {
+        return withRules([from100], () => {
+            try {
+                const orderId = storeOrder([[productA, 12, 7]])
+                const change = propose(state.all, orderId, "OckShipMethod", null, true, nextDay)
+                // the rate the change is asked for again with, as the page reads it then
+                const tried = rate => {
+                    nextDayRate(rate)
+                    const {sourceRevision} = readChange(state.boss, change)
+                    return applyChange(state.all, {...change, sourceRevision})
+                }
+                const again = () => decide(state.boss, {...change, sourceRevision: readChange(state.boss, change).sourceRevision})
+                const first = decide(state.boss, change)
+                const more = tried(61.01)
+                // who reads the change as it was does not decide the new total
+                const stale = decide(state.boss, change)
+                const second = again()
+                const later = tried(61.02)
+                const third = again()
+                const down = tried(61)
+                return {...{first, more, stale, second, later, third, down}, total: totalOf(orderId)}
+            } finally {
+                nextDayRate(60)
+            }
+        })
+    },
+    then({first, more, stale, second, later, third, down, total}) {
+        first.error == ""
+        code(more) == "NOT_APPROVED" && more.error.includes("$144.01")
+        code(stale) == "STALE_REVISION"
+        second.error == ""
+        code(later) == "NOT_APPROVED" && later.error.includes("$144.02")
+        third.error == "" && down.error == "" && total == 144
+    }
+})
 
 feature("who does not see an order's amounts is told of a change and of its rules without them", {
     when() {

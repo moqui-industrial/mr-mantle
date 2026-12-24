@@ -49,7 +49,7 @@ along with this software (see the LICENSE.md file). If not, see
             The proposal goes to its approvers (OrderChangeApproval): ORDER_CHANGE_APPROVE holders for cancel and substitute,
             SALES_APPROVE holders for the commercial kinds. One of an approved order that meets the seller's rules for sales orders
             (kind SapOrder: discount, price floor, amount, free line), judged by what it alters, goes to who decides those
-            rules on an order instead. Requires ORDER_CHANGE_REQUEST and an order of the user's
+            rules on an order instead; a cancel meets only an amount rule, and only when the order's total rose by it. Requires ORDER_CHANGE_REQUEST and an order of the user's
             organizations, or for a commercial kind (impl-sales P14) SALES_ORDER_CHANGE or the order's editor in Sales or at
             the order desk (SALES_ORDER_EDIT on an order they may change); without them a customer contact (the customer's own party, or a current contact or employee of it)
             may file a cancel of their own order, which under the organization's ServicePolicy.customerImmediateCancel (off by
@@ -324,7 +324,9 @@ along with this software (see the LICENSE.md file). If not, see
             (Forbidden: a commercial kind, applied by the order's owner) and CLOSED_PERIOD (ClosedPeriod: the organization's
             fiscal period of today is closed); also STALE_REVISION (the proposal changed since its approval, naming the
             current revision), NOT_APPROVED (also of a change whose total, with its shipping and tax worked out, meets a rule of the
-            seller it is not approved for: it then waits for that rule with that total), CHANGE_CLOSED and PREVIEW_REQUIRED. Requires ORDER_CHANGE_APPLY
+            seller it is not approved for: it then waits for that rule with that total, at a new revision; shipping and tax that come to at most
+            1 % or 1.00 more than the first such total approved are approved with it), NOT_SAVED (the proposal was written by the
+            caller's own transaction, which this one does not see), CHANGE_CLOSED and PREVIEW_REQUIRED. Requires ORDER_CHANGE_APPLY
             (PERMISSION_DENIED) and an order of the user's organizations; it never calls release#ShipmentDraftInvoice or
             refund#OrderPayment. A commercial kind (impl-sales P14, SalesOrderChanges.js) is applied by the order's owner,
             SALES_ORDER_CHANGE in the seller's sales scope (FORBIDDEN without it, as before), with the same checks under the

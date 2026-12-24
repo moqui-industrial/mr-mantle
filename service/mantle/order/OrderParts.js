@@ -1,7 +1,7 @@
 // An order part made like another, the lines that move between two, and the payment of what moved: for a line sent by a supplier
 // (DropShip.js route) and for lines sent to another address or part (SalesOrderEdits.js moveLines). Who calls these has checked the
 // caller, the order and what may move, and holds the order's locks.
-const {one, rows, call, map} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {one, rows, call, map, active} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const PART = "mantle.order.OrderPart",
     ITEM = "mantle.order.OrderItem",
     copied = ["mantle.order.OrderPartParty", "mantle.order.OrderPartContactMech", "mantle.order.OrderPartTerm"]
@@ -44,5 +44,32 @@ function payLike(payment, orderPartSeqId, amount = null) {
         )
     )
 }
+// After a part was cancelled with nothing of it shipped: its shipping, tax and other charges not billed leave the order's total, and a
+// promotion it had goes to another part of the order that qualifies. The parts of an approved order are worked out again only while a
+// change of it is applied, when it is on hold.
+function cancelled(orderId, orderPartSeqId) {
+    const shared = ec.context.sharedMap,
+        quiet = "OrderCancel" + orderId,
+        before = shared[quiet]
+    shared[quiet] = true
+    try {
+        for (const {orderItemSeqId, quantity, quantityCancelled} of rows(ITEM, {orderId, orderPartSeqId})) {
+            const left = toDecimal(quantity ?? 1)
+            if (left.isZero() || rows("mantle.order.OrderItemBilling", {orderId, orderItemSeqId}).length) continue
+            const values = {quantity: 0, quantityCancelled: left.add(quantityCancelled ?? 0)}
+            call("update#" + ITEM, {orderId, orderItemSeqId, ...values})
+        }
+        const {productStoreId, statusId} = one("mantle.order.OrderHeader", {orderId})
+        const promotions = productStoreId ? rows("mantle.product.store.ProductStorePromotion", {productStoreId}) : []
+        const fixed = ["OrderApproved", "OrderSent", "OrderCompleted", "OrderRejected", "OrderCancelled"]
+        if (fixed.includes(statusId) || !promotions.some(row => active(row))) return
+        for (const part of rows(PART, {orderId}).sort((a, b) => a.orderPartSeqId.localeCompare(b.orderPartSeqId)))
+            if (!fixed.includes(part.statusId))
+                call("mantle.order.OrderServices.handle#OrderMajorChange", {orderId, orderPartSeqId: part.orderPartSeqId})
+    } finally {
+        if (before) shared[quiet] = before
+        else delete shared[quiet]
+    }
+}
 
-;({newPart, moveLines, payLike})
+;({newPart, moveLines, payLike, cancelled})
