@@ -854,3 +854,104 @@ feature(
         }
     }
 )
+
+feature("an order line keeps its calculated price, and an entered one who entered it, whichever service adds the line", {
+    when() {
+        login("john.doe")
+        const O = "mantle.order.OrderServices."
+        const run = (verb, parameters) => system(() => call(O + verb, parameters))
+        const {orderId, orderPartSeqId} = run("create#Order", {
+            vendorPartyId: orgA,
+            customerPartyId: accounts.a,
+            currencyUomId: "USD"
+        })
+        const add = unitAmount =>
+            run("create#OrderItem", {
+                orderId,
+                orderPartSeqId,
+                productId: product,
+                itemTypeEnumId: "ItemProduct",
+                quantity: 1,
+                unitAmount
+            })
+        const itemOf = out => one("mantle.order.OrderItem", {orderId, orderItemSeqId: out.orderItemSeqId})
+        const calculated = itemOf(add(null)),
+            entered = itemOf(add("90"))
+        run("update#OrderItem", {
+            orderId,
+            orderItemSeqId: calculated.orderItemSeqId,
+            itemDescription: "Renamed"
+        })
+        return {calculated, entered, renamed: itemOf(calculated), userId: ec.user.userId}
+    },
+    then({calculated, entered, renamed, userId}) {
+        toDecimal(calculated.unitAmount).toNumber() == 100 && toDecimal(calculated.calculatedUnitAmount).toNumber() == 100
+        !["manual", "free"].includes(calculated.priceSource)
+        renamed.itemDescription == "Renamed" && renamed.priceSource == calculated.priceSource
+        toDecimal(entered.unitAmount).toNumber() == 90 && toDecimal(entered.calculatedUnitAmount).toNumber() == 100
+        entered.priceSource == "manual" && entered.priceOverrideUserId == userId
+    }
+})
+
+feature("an order rule on discounts reads a line's price, selected amount and quantity: list price passes, a discount line waits", {
+    when() {
+        const measured = prefix + "_MEASURED"
+        return system(() => {
+            make("mantle.product.Product", {
+                productId: measured,
+                productName: "Sold by the metre",
+                productTypeEnumId: "PtService",
+                amountRequire: "Y"
+            })
+            make("mantle.product.ProductPrice", {
+                productId: measured,
+                vendorPartyId: orgA,
+                pricePurposeEnumId: "PppPurchase",
+                priceTypeEnumId: "PptCurrent",
+                fromDate: 0,
+                minQuantity: 1,
+                priceUomId: "USD",
+                price: "10"
+            })
+            call(service + "store#SalesApprovalPolicy", {
+                organizationPartyId: orgA,
+                purposeEnumId: "SapOrder",
+                ruleTypeEnumId: "SarDiscount",
+                discountPercent: "10",
+                changeReason: "Order discounts"
+            })
+            const O = "mantle.order.OrderServices."
+            const {orderId, orderPartSeqId} = call(O + "create#Order", {
+                vendorPartyId: orgA,
+                customerPartyId: accounts.a,
+                currencyUomId: "USD"
+            })
+            const line = {orderId, orderPartSeqId, quantity: 2}
+            call(O + "create#OrderItem", Object.assign({productId: measured, itemTypeEnumId: "ItemProduct", selectedAmount: 3}, line))
+            const discountsOf = () => {
+                const order = one("mantle.order.OrderHeader", {orderId})
+                const part = one("mantle.order.OrderPart", {orderId, orderPartSeqId})
+                return ec.resource
+                    .script("component://mr-mantle/service/mantle/order/SalesApprovals.js")
+                    .orderRequirements(order, part)
+                    .filter(row => row.ruleTypeEnumId === "SarDiscount")
+            }
+            const total = one("mantle.order.OrderHeader", {orderId}).grandTotal
+            const atList = discountsOf().length
+            call(
+                O + "create#OrderItem",
+                Object.assign({itemTypeEnumId: "ItemDiscount", itemDescription: "Agreed discount", unitAmount: -5}, line)
+            )
+            return {
+                total,
+                atList,
+                discounted: one("mantle.order.OrderHeader", {orderId}).grandTotal,
+                waiting: discountsOf().map(row => row.state)
+            }
+        })
+    },
+    then({total, atList, discounted, waiting}) {
+        toDecimal(total).toNumber() == 60 && atList == 0
+        toDecimal(discounted).toNumber() == 50 && waiting.join() == "required"
+    }
+})

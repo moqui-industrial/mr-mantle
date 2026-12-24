@@ -34,6 +34,7 @@ const {
     isOperator,
     isSiteStaff,
     joinedMember,
+    heldOut,
     site,
     revision,
     bump,
@@ -464,23 +465,18 @@ methods.joinSite = (p) => {
     if (!verifiedAddress(ua.userId))
         fail('Unauthorized', 'Verify your email before joining')
     const old = member(p.siteId)
-    if (old && old.statusId === 'PspActive')
+    if (active(old) && old.statusId === 'PspActive')
         return { state: 'active', revision: Number(old.revision) }
     // Staff suspensions and removals stand until staff change them.
-    if (
-        old &&
-        (old.statusId === 'PspSuspended' ||
-            (old.statusId === 'PspEnded' &&
-                old.stateSetByPartyId &&
-                old.stateSetByPartyId !== partyId))
-    )
-        fail('Unauthorized', 'Joining is not permitted')
+    if (heldOut(old)) fail('Unauthorized', 'Joining is not permitted')
     const fields = {
         siteId: p.siteId,
         partyId,
         statusId: s.approvalRequired === 'Y' ? 'PspPending' : 'PspActive',
         roleEnumId: 'PsroMember',
         joinedDate: now(),
+        // the end a member who left gave it
+        thruDate: null,
         stateSetByPartyId: partyId,
         revision: Number(old?.revision || 0) + 1,
     }
@@ -501,10 +497,12 @@ methods.leaveSite = (p) => {
     if (!m) missing()
     if (m.roleEnumId === 'PsroOwner') protectOwner(p.siteId, m.partyId)
     revision(m, p.expectedRevision)
+    // a membership staff suspended or ended keeps their decision: leaving adds its end only
     update(m, {
-        statusId: 'PspEnded',
+        ...(heldOut(m)
+            ? {}
+            : { statusId: 'PspEnded', stateSetByPartyId: m.partyId }),
         thruDate: now(),
-        stateSetByPartyId: m.partyId,
         revision: Number(m.revision) + 1,
     })
     bump(p.siteId)
@@ -556,6 +554,9 @@ methods.setMembership = (p) => {
         p.state !== 'ended'
     )
         fail('Conflict', 'This member left the site; only they can join again')
+    // of one who left while staff held them out, staff lift their decision, and the member may join again
+    const lifted =
+        heldOut(m) && !active(m) && ['active', 'pending'].includes(p.state)
     if (m.roleEnumId === 'PsroOwner' && p.state !== 'active')
         protectOwner(p.siteId, m.partyId)
     // an owner's membership takes away or gives back an owner's rights, as a role change does
@@ -572,8 +573,8 @@ methods.setMembership = (p) => {
         Number(m.revision) + 1,
     )
     update(m, {
-        statusId: idOf('memberStatus', p.state),
-        stateSetByPartyId: me(),
+        statusId: lifted ? 'PspEnded' : idOf('memberStatus', p.state),
+        stateSetByPartyId: lifted ? m.partyId : me(),
         revision: Number(m.revision) + 1,
     })
     bump(p.siteId)
@@ -2627,20 +2628,15 @@ methods.redeemInvitation = (p) => {
         )
     // A staff suspension or removal stands until staff change it, as joinSite says (SEC-PSS-43): an invitation, which
     // another actor may send (an internal user inviting a contact to Billing, Supplier, Support or Sales), does not end it.
-    if (
-        old &&
-        (old.statusId === 'PspSuspended' ||
-            (old.statusId === 'PspEnded' &&
-                old.stateSetByPartyId &&
-                old.stateSetByPartyId !== partyId))
-    )
-        fail('Unauthorized', 'Joining is not permitted')
+    if (heldOut(old)) fail('Unauthorized', 'Joining is not permitted')
     const values = {
         siteId: p.siteId,
         partyId,
         statusId: 'PspActive',
         roleEnumId: 'PsroMember',
         joinedDate: now(),
+        thruDate: null,
+        stateSetByPartyId: partyId,
         revision: Number(old?.revision || 0) + 1,
     }
     old ? update(old, values) : create(S + 'PublicSiteParty', values)

@@ -19,7 +19,7 @@
 // kinds have no topic, so the engine sends none.
 // hemp: mr-mantle:process/PlanProject
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {find, one, rows, call, denied} = lib
+const {find, one, rows, uncheckedCall, denied} = lib
 
 const engine = () => ec.resource.script("component://mr-mantle/service/mantle/approval/Approvals.js")
 const approvers = () => ec.resource.script("component://mr-mantle/service/mantle/account/AccountingApprovers.js")
@@ -409,7 +409,7 @@ function milestoneRequestsAwaiting(approverPartyId, limit = 50) {
 // A milestone's gate asked of its approver by the caller, with the comments and the file put to them (the estimate).
 function askMilestone(workEffortId, approverPartyId, comments = null, workEffortContentId = null) {
     const asked = ask("WakMilestone", workEffortId, comments)
-    call("create#" + MILESTONE_FACT, {
+    uncheckedCall("create#" + MILESTONE_FACT, {
         approvalId: asked.approvalId,
         organizationPartyId: organizationOf("WakMilestone", workEffortId),
         workEffortId: text(workEffortId),

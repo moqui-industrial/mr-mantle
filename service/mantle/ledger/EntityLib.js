@@ -20,7 +20,9 @@ const {
     check,
     errorsError,
     call,
+    uncheckedCall,
     probe,
+    uncheckedProbe,
     json
 } = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 // a Date's own millis: its text has none, so Date.parse of it would move it to the start of its second
@@ -170,6 +172,29 @@ function amount(value, currencyUomId) {
     if (!decimal.eq(ec.l10n.roundCurrency(decimal, currencyUomId)))
         denied("CURRENCY_PRECISION", "The amount exceeds the currency's precision")
     return decimal
+}
+// How many or how much is given of a record's line, by these names: none is below zero (QUANTITY_INVALID), since a line lowers a
+// total only by its price, as a discount does, which the approval rules judge, stock is moved the other way by its own service, and
+// time is corrected on its own entry. One not given is the service's own to default. requirePersonQuantity asks it of a person's
+// call alone; Mantle's own services may write a reversal.
+const quantityLabels = {
+    quantity: "The quantity",
+    selectedAmount: "The selected amount",
+    returnQuantity: "The return quantity",
+    maximumAmount: "The maximum amount",
+    rateAmount: "The rate",
+    hours: "The hours",
+    breakHours: "The break's hours",
+    pieceCount: "The number of pieces"
+}
+function requireQuantity(p) {
+    for (const [name, label] of Object.entries(quantityLabels)) {
+        const value = p[name]
+        if (value != null && value !== "" && toDecimal(value).compare(0) < 0) denied("QUANTITY_INVALID", label + " cannot be below zero")
+    }
+}
+function requirePersonQuantity(p) {
+    if (personCall()) requireQuantity(p)
 }
 // A date or stamp as display text in the user's time zone: the day alone at midnight, else with the time.
 function dateText(value) {
@@ -579,10 +604,14 @@ function previous(op) {
     check,
     errorsError,
     call,
+    uncheckedCall,
     probe,
+    uncheckedProbe,
     json,
     money,
     amount,
+    requireQuantity,
+    requirePersonQuantity,
     dateText,
     calendarDateText,
     bookDay,

@@ -300,4 +300,4 @@ function mayDecideNotDuplicate(partyId, otherPartyId) {
 const organizationsWith = partyId =>
     Array.from(new Set(counterparties(partyId).filter(isInternal).concat(dependencyOrganizations(partyId))))
 
-;({guard, check, guardNotDuplicate, mayDecideNotDuplicate, organizationsWith})
+;({guard, check, guardNotDuplicate, mayDecideNotDuplicate, organizationsWith, membershipsOf})

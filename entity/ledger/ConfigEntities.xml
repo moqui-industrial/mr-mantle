@@ -587,8 +587,8 @@ along with this software (see the LICENSE.md file). If not, see
     <entity entity-name="AccountingPolicy" package="mantle.ledger.config">
         <description>An organization's accounting switches from a date: the posting guard and its required dimensions, the
             forward reposts of issuances and receipts, project cost posting, inventory revaluation, receipt bills for
-            self-billing suppliers only, the return settlement, the write-off tolerance, the sales tax gateway, the invoice
-            payment gateway and the exchange rate provider. One row is in effect at a time.</description>
+            self-billing suppliers only, the return settlement, the write-off tolerance, the amount above which a single payment
+            needs a second person, the sales tax gateway, the invoice payment gateway and the exchange rate provider. One row is in effect at a time.</description>
         <field name="accountingPolicyId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id" not-null="true" enable-audit-log="true"/>
         <!-- hemp: mr-mantle:data-statement/AccountingSettings#dpruh -->
@@ -622,6 +622,9 @@ along with this software (see the LICENSE.md file). If not, see
             amount, in the base currency, a user without INVOICE_APPROVE writes off on a settlement or credits against an issued
             invoice without an approver (SEC-BOS-127); empty or 0: every write-off and linked customer credit needs an
             approver</description></field>
+        <field name="paymentApprovalAmount" type="currency-amount" enable-audit-log="true"><description>The largest single
+            outgoing payment, in the base currency, delivered without the approval of a second person (PaymentApprovals.js);
+            empty: no payment needs one, 0: every payment does. Payments each within it are not added up</description></field>
         <field name="taxGatewayConfigId" type="id" enable-audit-log="true">
             <description>The sales tax gateway for the organization's invoices without a store, or whose store has
                 none.</description></field>

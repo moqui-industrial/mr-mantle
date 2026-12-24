@@ -11,7 +11,9 @@
 //   PRODUCTION_SUPERVISE, QUALITY_INSPECT or QUALITY_VERIFY, in the user's organizations (FacilityScope.js); met by a production
 //   run of the requirement's organization (Production.js runOf).
 // - a project (rootWorkEffortId): Projects' access (get#ProjectAccess, get#TaskAccess with app projects). Read by those who see
-//   the project; changed by those who work in it (canUpdate); met by a work item of the project the user may change.
+//   the project, but not by its client's contacts, whom a requirement and its work are not shared with; changed by those who
+//   work in it (canUpdate); met by a work item of the project the user may change. A linked work item the reader may not open
+//   (a restricted or confidential one) is only counted (hiddenWorkCount).
 //
 // The requirement's status follows its work (settle): when every linked work effort is done (Complete or Closed; a Cancelled
 // one counts as neither, and at least one must be done) an Approved or Ordered requirement is Fulfilled, and a Fulfilled one
@@ -24,7 +26,7 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
 const maintenance = ec.resource.script("component://mr-mantle/service/mantle/work/MaintenanceAccess.js")
-const {find, one, rows, call, denied, access, dateText} = lib
+const {find, one, rows, call, uncheckedCall, denied, access, dateText} = lib
 const {blank, statusText, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const production = () => ec.resource.script("component://mr-mantle/service/mantle/work/Production.js")
 
@@ -74,6 +76,8 @@ const taskAccess = workEffortId =>
     call("mantle.work.TaskServices.get#TaskAccess", {workEffortId, need: "check", app: "projects"}) || {}
 
 // ===== the subjects =====
+// Who may change a requirement is its subject's rule (write below), and a project's team may be of several companies while the
+// requirement is the project's organization's: once the subject has answered, it is written past the filters of the user's grant.
 // Each subject kind reads its record (read), checks a change (write; answering the new requirement's organization) and checks
 // a work effort that would meet a requirement of it (work), answering the work effort.
 const kinds = {
@@ -136,6 +140,7 @@ const kinds = {
         read(rootWorkEffortId) {
             const found = projectAccess(rootWorkEffortId)
             if (!found.canView) unavailable("Project", rootWorkEffortId)
+            if (found.isClient) denied("PERMISSION_DENIED", "A project's requirements are its team's")
             return found.project.organizationPartyId || found.project.ownerPartyId || null
         },
         write(rootWorkEffortId) {
@@ -211,7 +216,7 @@ function settle(requirementId) {
     let statusId = requirement.statusId
     if (allDone && fulfillableStatuses.includes(statusId)) statusId = fulfilled
     else if (!allDone && statusId === fulfilled) statusId = approved
-    if (statusId !== requirement.statusId) call("update#" + REQUIREMENT, {requirementId, statusId})
+    if (statusId !== requirement.statusId) uncheckedCall("update#" + REQUIREMENT, {requirementId, statusId})
     return statusId
 }
 // Each requirement a work effort meets, after the work effort's status changed (entity/Work.eecas.xml): one at a time, a failure
@@ -251,14 +256,14 @@ function store(p) {
         if (p.statusId === rejected && requirement.statusId !== rejected) fields.statusId = rejected
         else if (!blank(p.statusId) && p.statusId !== requirement.statusId)
             denied("STATUS_INVALID", "A requirement is withdrawn here; its work decides when it is fulfilled")
-        call("update#" + REQUIREMENT, fields)
+        uncheckedCall("update#" + REQUIREMENT, fields)
         return {requirementId, statusId: fields.statusId || requirement.statusId}
     }
     const subject = subjectOf(p)
     if (!description) denied("DESCRIPTION_REQUIRED", "Describe the requirement")
     const organizationPartyId = kinds[subject.kind].write(subject.id, p.organizationPartyId)
     const asset = subject.kind === "equipment" ? one(ASSET, {assetId: subject.id}) : null
-    const created = call("create#" + REQUIREMENT, {
+    const created = uncheckedCall("create#" + REQUIREMENT, {
         requirementTypeEnumId: workType,
         statusId: approved,
         organizationPartyId,
@@ -330,6 +335,24 @@ function defaultTypeOf(kind, work) {
     )
 }
 const workStatus = (kind, statusId) => (kind === "equipment" ? maintenance.workStatusText(statusId) : statusText(statusId))
+// Whether the reader may see a work item of a project, for many of them: the rule of a find of tasks (get#VisibleProjectInfo)
+// decides most, and get#TaskAccess, which reads each one's own parties and shares, the rest.
+function workItemShown() {
+    const info = call("mantle.work.ProjectServices.get#VisibleProjectInfo", {}) || {}
+    const ids = name => new Set(Array.from(info[name] || []).map(String))
+    const projects = ids("visibleProjectIds"),
+        managed = ids("managedProjectIds"),
+        own = ids("restrictedItemIds"),
+        hidden = ids("hiddenItemIds")
+    return ({workEffortId, rootWorkEffortId, visibilityEnumId}) =>
+        !hidden.has(workEffortId) &&
+        (!!info.allProjects ||
+            (projects.has(rootWorkEffortId) &&
+                (!["WevRestricted", "WevConfidential"].includes(visibilityEnumId) ||
+                    managed.has(rootWorkEffortId) ||
+                    own.has(workEffortId))) ||
+            taskAccess(workEffortId).visible === true)
+}
 // The rows of requirements with their links, names and texts, in one read of each kind of record.
 function requirementRows(requirements, kind, forWorkEffortId) {
     const ids = requirements.map(row => row.requirementId)
@@ -338,6 +361,8 @@ function requirementRows(requirements, kind, forWorkEffortId) {
     const works = {}
     if (workIds.length)
         for (const row of find(WORK).condition("workEffortId", "in", workIds).list()) works[row.workEffortId] = row
+    const shown = kind === "project" && workIds.length ? workItemShown() : () => true
+    const hiddenIds = new Set(workIds.filter(id => works[id] && !shown(works[id])))
     const assetIds = requirements.map(row => row.assetId).filter(Boolean)
     const assets = {}
     if (assetIds.length) for (const row of find(ASSET).condition("assetId", "in", assetIds).list()) assets[row.assetId] = row
@@ -346,7 +371,9 @@ function requirementRows(requirements, kind, forWorkEffortId) {
     if (productIds.length)
         for (const row of find(PRODUCT).condition("productId", "in", productIds).list()) products[row.productId] = row
     return requirements.map(requirement => {
-        const own = links.filter(row => row.requirementId === requirement.requirementId)
+        const linked = links.filter(row => row.requirementId === requirement.requirementId)
+        const own = linked.filter(row => !hiddenIds.has(row.workEffortId))
+        const hiddenWorkCount = linked.length - own.length
         const linkRows = own.map(row => {
             const work = works[row.workEffortId]
             return {
@@ -378,8 +405,10 @@ function requirementRows(requirements, kind, forWorkEffortId) {
             productName: product ? product.productName || product.productId : "",
             rootWorkEffortId: requirement.rootWorkEffortId || null,
             linkList: linkRows,
+            hiddenWorkCount,
             workText: linkRows
                 .map(row => row.workEffortName + " (" + row.fulfillmentTypeText + ", " + row.statusText + ")")
+                .concat(hiddenWorkCount ? [hiddenWorkCount + (linkRows.length ? " more" : "") + " not shown to you"] : [])
                 .join("; "),
             doneCount: linkRows.filter(row => row.done).length,
             fulfillmentTypeEnumId: forThis?.fulfillmentTypeEnumId || null,

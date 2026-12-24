@@ -26,6 +26,7 @@ const obligationKinds = ids =>
         ? ec.resource.script("component://mr-mantle/service/mantle/humanres/PayrollObligations.js").obligationKinds(ids)
         : {}
 const payrollOrigin = () => ec.resource.script("component://mr-mantle/service/mantle/account/PayrollOrigin.js")
+const postingGuard = () => ec.resource.script("component://mr-mantle/service/mantle/ledger/PostingGuard.js")
 // the run's approval on the one approval model (AakPaymentRun): its decision, its approved total and its void
 const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceApprovals.js")
 
@@ -1047,15 +1048,118 @@ function requireMethods({payment, payers, payee, outgoing}, changes) {
 // only while it is proposed or promised, as PaymentLifecycle edits it (PAYMENT_NOT_EDITABLE); its methods are checked
 // against its stored parties (requireMethods). A system administrator keeps the legacy update of its parties, status and
 // amount.
+// Who: PAYMENT_EDIT, for a payment of the user's organizations, or the edit permission of its order while it is not
+// authorized (requirePersonEdit). The fields Mantle's services keep are not changed (PAYMENT_FIELD_FIXED); an order's editor
+// changes its amount, type, due date, methods and notes; a gateway, invoice or order named is one the user has.
+const keptFields = [
+    "payrollOrigin",
+    "feeForPaymentId",
+    "refundForPaymentId",
+    "isGroupPayment",
+    "distGroupEnumId",
+    "appliedTotal",
+    "unappliedTotal",
+    "finAccountAuthId",
+    "finAccountTransId",
+    "overrideOrgPartyId",
+    "partyRelationshipId",
+    "timePeriodId",
+    "presentFlag",
+    "swipedFlag",
+    "processAttempt",
+    "needsNsfRetry",
+    "visitId"
+]
+// PAYMENT_EDIT's: the original amount is the bank's, which reconciliation matches by
+const financeFields = [
+    "originalCurrencyAmount",
+    "originalCurrencyUomId",
+    "paymentGatewayConfigId",
+    "orderId",
+    "orderPartSeqId",
+    "orderItemSeqId",
+    "forInvoiceId",
+    "effectiveDate",
+    "settlementDate",
+    "paymentAuthCode",
+    "paymentRefNum",
+    "amountUomId"
+]
+// compared as numbers: a form sends 100 back as "100.00"
+const numberFields = ["appliedTotal", "unappliedTotal", "originalCurrencyAmount", "processAttempt"]
+const orderNotes = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderNotes.js")
+function requireOrganization(payment) {
+    const {ids} = lib.access.scope("ACCOUNTING")
+    if (ids && ![payment.fromPartyId, payment.toPartyId, payment.overrideOrgPartyId].some(partyId => ids.includes(partyId)))
+        denied("ORGANIZATION_DENIED", "The payment belongs to another organization")
+}
+function requirePersonEdit(payment) {
+    if (has("PAYMENT_EDIT")) {
+        requireOrganization(payment)
+        return true
+    }
+    if (!payment.orderId) denied("PERMISSION_DENIED", "PAYMENT_EDIT is required")
+    orderNotes().requirePersonEdit(payment.orderId, payment.orderPartSeqId)
+    return false
+}
+const unsent = payment => ["PmntProposed", "PmntPromised"].includes(payment.statusId)
+// What the refunds of a payment take of it (except one of them): every one but a cancelled, void or declined one, a pending one too.
+// One with no amount above zero returns nothing, so it takes nothing and makes no room for another.
+function refundTotal(paymentId, exceptPaymentId = null) {
+    const query = find(P, {refundForPaymentId: paymentId})
+        .condition("statusId", "not-in", ["PmntCancelled", "PmntVoid", "PmntDeclined"])
+        .condition("amount", "greater", toDecimal(0))
+    return Array.from(query.list())
+        .filter(row => row.paymentId !== exceptPaymentId)
+        .reduce((total, row) => total.add(row.amount), toDecimal(0))
+}
+// The amount a person gives a payment is not below zero: money the other way is a payment of its own. A refund's changed amount is
+// above zero and within what its original has left.
+function requireAmount(amount) {
+    if (amount != null && String(amount) !== "" && toDecimal(amount).compare(0) < 0)
+        denied("AMOUNT_INVALID", "The amount of a payment cannot be below zero")
+}
+function requireRefundAmount(refund, amount) {
+    const original = one(P, {paymentId: refund.refundForPaymentId})
+    const left = toDecimal(original?.amount ?? 0).subtract(refundTotal(refund.refundForPaymentId, refund.paymentId))
+    if (toDecimal(amount).compare(0) <= 0 || toDecimal(amount).compare(left) > 0)
+        denied(
+            "REFUND_AMOUNT_INVALID",
+            "Refund more than zero and at most what payment " + refund.refundForPaymentId + " has left to refund"
+        )
+}
+const requireFinance = () => denied("PERMISSION_DENIED", "PAYMENT_EDIT is required to change an authorized payment")
 function requirePersonUpdate(payment, p) {
     if (!payment) return
-    const changed = name => p[name] != null && String(p[name]) !== String(payment[name] ?? "")
+    const changed = name => {
+        const given = p[name],
+            stored = payment[name]
+        // a null given takes the payment off its invoice, as an empty one does
+        if (given == null && !(name === "forInvoiceId" && given === null && name in p)) return false
+        if (numberFields.includes(name) && stored != null && String(given) !== "") return !toDecimal(given).eq(toDecimal(stored))
+        return String(given ?? "") !== String(stored ?? "")
+    }
+    const finance = requirePersonEdit(payment)
+    payrollOrigin().requirePayment(payment)
     // a system administrator keeps Mantle's legacy update of a payment's parties, status and amount (the ported flows, REST);
     // its methods are checked for anyone
     const admin = ec.resource.script("component://mr-mantle/service/mantle/product/ProductAccess.js").systemAdmin()
     for (const name of admin ? [] : ["fromPartyId", "toPartyId"])
         if (changed(name))
             denied("PAYMENT_PARTY_FIXED", "Payment " + payment.paymentId + "'s " + name + " is not changed by an update")
+    const fixed = (admin ? [] : finance ? keptFields : [...keptFields, ...financeFields]).find(changed)
+    if (fixed) denied("PAYMENT_FIELD_FIXED", "Payment " + payment.paymentId + "'s " + fixed + " is not changed by an update")
+    if (changed("paymentGatewayConfigId") && p.paymentGatewayConfigId) {
+        const hidden = ec.resource
+            .script("component://mr-mantle/service/mantle/account/GatewayConnections.js")
+            .paymentGatewayHidden(p.paymentGatewayConfigId)
+        if (hidden) denied("RECORD_UNAVAILABLE", "This payment gateway is not available")
+    }
+    if (changed("forInvoiceId")) {
+        ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceSettlement.js").requireReleasable(payment)
+        if (p.forInvoiceId) lib.invoice({invoiceId: p.forInvoiceId})
+    }
+    if (changed("orderId") && p.orderId) orderNotes().inScope(p.orderId)
     if (!admin && changed("statusId"))
         denied("STATUS_FLOW", "Payment " + payment.paymentId + "'s status changes through change#PaymentState, not an update")
     if (
@@ -1063,9 +1167,12 @@ function requirePersonUpdate(payment, p) {
         p.amount != null &&
         String(p.amount) !== "" &&
         (payment.amount == null || !toDecimal(p.amount).eq(toDecimal(payment.amount))) &&
-        !["PmntProposed", "PmntPromised"].includes(payment.statusId)
+        !unsent(payment)
     )
         denied("PAYMENT_NOT_EDITABLE", "Payment " + payment.paymentId + " is " + payment.statusId + "; its amount stays")
+    requireAmount(p.amount)
+    if (payment.refundForPaymentId && changed("amount")) requireRefundAmount(payment, p.amount)
+    if (!finance && !unsent(payment)) requireFinance()
     const internal = partyId => !!partyId && !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
     requireMethods(
         {
@@ -1082,17 +1189,20 @@ function requirePersonUpdate(payment, p) {
 // - money that leaves one of the organizations (from an internal organization to another party, one of the organizations
 //   included) starts proposed or promised (STATUS_FLOW), and the user works for the paying organization
 //   (ORGANIZATION_DENIED); a payment received from a party that is not internal may be recorded at any status;
+// - its amount is not below zero (AMOUNT_INVALID);
 // - the methods are checked as an update's against the payers (p.payers, else the from party) and the payee
 //   (requireMethods: the paying method and financial account of a payer, the receiving method of the payee, and a payment
 //   to a party that is not internal the payee's current bank account, so a person's refund names no card;
 //   PAYMENT_METHOD_UNAVAILABLE).
-// Such a payment moves on by the reviewed services, not by an update: a payment draft by change#PaymentState, a bill by a
-// payment run or preview#Settlement and apply#Settlement, a refund by preview#PaymentRefund and refund#ReviewedPayment.
+// Such a payment moves on by the reviewed services, not by an update: a payment draft by change#PaymentState, then applied by
+// preview#Settlement and apply#Settlement or apply#InvoicePayment; one made for a bill (forInvoiceId) is taken off it first
+// (update#Payment); bills together by a payment run; a refund by preview#PaymentRefund and refund#ReviewedPayment.
 // A system administrator keeps the legacy status and any organization (accounting administrator access any organization);
-// the methods are checked for anyone. p: fromPartyId, toPartyId, statusId (none for the methods alone), the methods, and
-// received: a payment recorded on the payee's side (a deposit's bank line, create#TransPayment), whose payer's staff the
-// user need not be.
+// the amount and the methods are checked for anyone. p: fromPartyId, toPartyId, statusId (none for the methods alone), amount,
+// the methods, and received: a payment recorded on the payee's side (a deposit's bank line, create#TransPayment), whose payer's
+// staff the user need not be.
 function requirePersonPayment(p) {
+    requireAmount(p.amount)
     const internal = partyId => !!partyId && !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
     const fromInternal = internal(p.fromPartyId)
     const leaves = fromInternal && p.fromPartyId !== p.toPartyId
@@ -1114,15 +1224,87 @@ function requirePersonPayment(p) {
         p
     )
 }
+// Whether a person calls the running payment service: not another Mantle service, nor a rule of a payment's or an invoice's own
+// service (AccountingPayment.secas.xml, AccountingInvoice.secas.xml), whose change was asked.
+function personal() {
+    const {personCall, ruleBeneath} = lib.entityLib
+    return personCall() && !ruleBeneath()
+}
+// What a person's call that applies, unapplies, links or numbers payments (apply#PaymentToPayment, apply#OrderPaymentsToInvoice,
+// unapply#PaymentApplication, set#PaymentRefundFor, assign#BankAccountCheckNumber; Marble, REST) asks of each payment, found as the
+// user: update#Payment's PAYMENT_EDIT in its organization, or its order's edit permission while it is not authorized. One the user
+// is not shown (payroll's, PayrollOrigin.js) is not available.
+function shownPayment(paymentId) {
+    const payment = one(P, {paymentId})
+    if (!payment) denied("PAYMENT_UNAVAILABLE", "Payment " + paymentId + " is not available")
+    payrollOrigin().requirePayment(payment)
+    return payment
+}
+function personPayments(...paymentIds) {
+    if (!personal()) return
+    for (const paymentId of paymentIds.filter(Boolean)) {
+        const payment = shownPayment(paymentId)
+        if (!requirePersonEdit(payment) && !unsent(payment)) requireFinance()
+    }
+}
+// apply#InvoicePayment's check for a person's call: the edit permission of the invoice's side in its organization, as a reviewed
+// settlement asks (PaymentSettlement.js apply), or what personPayments asks. The two have the same parties.
+function personApply(paymentId, side) {
+    if (!personal()) return
+    shownPayment(paymentId)
+    payrollOrigin().requireInvoice(side.invoiceId)
+    if (!has("PAYMENT_EDIT") && has(lib.invoice(side).permission)) return
+    personPayments(paymentId)
+}
+// void#Payment's check for a person's call (REST): the payment's, and ACCOUNTING_POSTED_EDIT when it is posted, as
+// cancel#PaymentWithInvoices asks.
+function personVoid(paymentId) {
+    if (!personal()) return
+    personPayments(paymentId)
+    if (find("mantle.ledger.transaction.AcctgTrans", {paymentId, isPosted: "Y"}).count() > 0)
+        postingGuard().requirePostedEdit("Voiding a posted payment")
+}
+// post#Payment's check for a person's call (Edit Payment's Post, REST), of a payment whose delivery did not post it: payment edit,
+// which delivers it, or the ledger's authority over a document's posting (PostingGuard.js mayPostDocument), in its organization.
+// The rule that posts a delivered payment (AccountingLedger.secas.xml) goes on.
+function personPost(payment) {
+    if (!personal()) return
+    payrollOrigin().requirePayment(payment)
+    if (!has("PAYMENT_EDIT") && !postingGuard().mayPostDocument())
+        denied("PERMISSION_DENIED", "PAYMENT_EDIT or ACCOUNTING_GL_POST is required to post a payment")
+    requireOrganization(payment)
+}
+// send#PromisedPayment's check for a person's call (Edit Invoice's Send & Apply, REST), of the payment found as the user: what
+// update#Payment asks of the values given, and the status as of a payment a person makes (requirePersonPayment): money that leaves
+// the organization is sent by the reviewed services.
+function personSend(payment, p) {
+    if (!personal()) return
+    if (!payment) denied("PAYMENT_UNAVAILABLE", "The payment is not available")
+    const {amount, effectiveDate, paymentRefNum, comments} = p
+    requirePersonUpdate(payment, {amount, effectiveDate, paymentRefNum, comments})
+    requirePersonPayment({fromPartyId: payment.fromPartyId, toPartyId: payment.toPartyId, statusId: p.statusId})
+}
 // authorize#SinglePayment's check for a person's call (Order Detail, Edit Payment, REST), of the payment it found as the user:
 // PAYMENT_EDIT, or for an order's payment who may edit the order. Answers whether the caller names the gateway themselves: an
 // instance administrator only, for anyone else it is the payment's, its method's or its store's.
 function personAuthorize(payment) {
     if (!ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js").personCall()) return true
-    if (!has("PAYMENT_EDIT")) {
-        if (!payment.orderId) denied("PERMISSION_DENIED", "PAYMENT_EDIT is required")
-        ec.resource.script("component://mr-mantle/service/mantle/order/OrderNotes.js").requirePersonEdit(payment.orderId, payment.orderPartSeqId)
-    }
+    requirePersonEdit(payment)
     return ec.resource.script("component://mr-mantle/service/mantle/party/Identity.js").scope().all === true
 }
-;({execute: run, version, supplierBank, requireMethods, requirePersonUpdate, requirePersonPayment, personAuthorize})
+// The check of capture# and release#SinglePayment and get#SinglePaymentGatewayDetails for a person's call, of the payment found as
+// the user: as authorize#'s, PAYMENT_EDIT, or for an order's payment who may edit the order.
+function personGateway(payment) {
+    if (ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js").personCall()) requirePersonEdit(payment)
+}
+// A refund a person makes by hand, recorded (create#RefundPayment) or through the gateway (refund#SinglePayment), of the payment it
+// gives back: PAYMENT_EDIT in the payment's organization, an order's payment too, whoever edits the order. The refunds of a return,
+// an order change or a ticket ask their own services' permissions.
+function personRefund(payment) {
+    if (!ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js").personCall()) return
+    if (!has("PAYMENT_EDIT")) denied("PERMISSION_DENIED", "PAYMENT_EDIT is required to refund a payment")
+    payrollOrigin().requirePayment(payment)
+    requireOrganization(payment)
+}
+;({execute: run, version, supplierBank, requireMethods, refundTotal, requirePersonUpdate, requirePersonPayment, personAuthorize,
+    personGateway, personRefund, personal, personPayments, personApply, personPost, personVoid, personSend})

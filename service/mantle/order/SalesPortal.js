@@ -448,7 +448,6 @@ function accountCard(p) {
 //   only), invoices with their open amount (Billing's InvoicePay for a signed-in account where the site mounts Billing; the page
 //   never takes payment), Support's pages for a change, cancel or return where the site mounts Support (each app checks its own
 //   access), and the stored confirmation's PDF (streamed by the facade, its location never answered). Read only.
-const CONTENT = "mantle.order.OrderContent"
 const orderStatuses = ["OrderPlaced", "OrderProcessing", "OrderApproved", "OrderSent", "OrderCompleted", "OrderHold"]
 // P19: a placed order since cancelled is shown too (never counted open)
 const cancelledStatus = "OrderCancelled"
@@ -632,9 +631,7 @@ function orderActions(o, siteId) {
 // The order's newest confirmation (Customer Service's stored PDF, OctOrderConfirmation, the one the last confirmation mail attached),
 // or null: never made here.
 const orderDocument = orderId =>
-    rows(CONTENT, {orderId, orderContentTypeEnumId: "OctOrderConfirmation"}).sort(
-        (a, b) => Number(ms(b.contentDate)) - Number(ms(a.contentDate))
-    )[0] || null
+    ec.resource.script("component://mr-mantle/service/mantle/order/OrderConfirmations.js").storedOf(orderId)
 const contentFileName = location => String(location || "").substring(String(location || "").lastIndexOf("/") + 1)
 // The quote the order was accepted from (a placed quote: its accepted issue and response), or null.
 function acceptedQuoteOf(order) {

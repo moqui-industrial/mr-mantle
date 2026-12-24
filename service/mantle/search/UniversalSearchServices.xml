@@ -16,7 +16,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="search" noun="Universal" authenticate="true">
         <description>
-            One search over the authorized Mantle documents in an index: parties, products, facilities, orders, invoices,
+            One search over the authorized Mantle documents of the mantle index: parties, products, facilities, orders, invoices,
             shipments, assets, communications, and wiki pages.
 
             The document types are those whose primary entity the user may view. When the user has an organization
@@ -39,6 +39,10 @@ along with this software (see the LICENSE.md file). If not, see
             The limit is a trusted filter: it applies before ranking, totals, facets and highlights, and the query cannot
             widen it. Each result is checked against the entity database before it is returned.
 
+            An order's total, an invoice's totals and a product's prices are for those their own records show them to
+            (SearchScope.js amountScope): the words, field:value and filters find nothing by one the user is not shown, and the
+            attributes of a result do not have it.
+
             mode is lexical (the default; words match as prefixes, quotes make a phrase, field:value searches a field),
             autocomplete (the title starts with the text, or each word starts a title word), semantic, or hybrid; semantic
             and hybrid need those search capabilities. near ({terms, distance}) needs the proximity capability. facets
@@ -55,7 +59,6 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="limit" type="Integer" default="20"/>
             <parameter name="facets" type="List"/>
             <parameter name="highlight" type="Boolean" default="true"/>
-            <parameter name="indexName" default-value="mantle"/>
             <parameter name="linkSet" default-value="boss"/>
         </in-parameters>
         <out-parameters>
@@ -83,6 +86,8 @@ along with this software (see the LICENSE.md file). If not, see
             const searchScope = ec.resource.script('component://mr-mantle/service/mantle/search/SearchScope.js')
             const scopes = searchScope.scopes
             const orgIds = searchScope.organizationLimit()
+            // the amounts the user is not shown: not found by, and not in a result
+            const amounts = searchScope.amountScope()
 
             // the clauses that show a type's records under the limit, any one of them; none leaves the type out
             const userPartyId = ec.user.userAccount?.partyId || null
@@ -98,7 +103,7 @@ along with this software (see the LICENSE.md file). If not, see
             // the document types the user may see: view authz on the primary entity, and an organization scope under a limit
             const requested = entityType ? String(entityType).split(',').map((type) => type.trim()).filter((type) => type) : null
             const documents = {}
-            for (const documentId of ec.search.documentTypes({indexName: indexName})) {
+            for (const documentId of ec.search.documentTypes({indexName: 'mantle'})) {
                 if (requested && !requested.includes(documentId)) continue
                 if (['MantlePayment','MantleGlAccount','MantleAcctgTrans'].includes(documentId)) {
                     const finance = ec.resource.script('component://mr-mantle/service/mantle/ledger/AccountingPolicy.js')
@@ -179,7 +184,8 @@ along with this software (see the LICENSE.md file). If not, see
             // the caller's field filters narrow too; they do not score
             for (const [name, value] of Object.entries(filters || {})) {
                 if (value == null || value === '') continue
-                filterClauses.push(Array.isArray(value) ? {field: {name: name, op: 'in', values: value}} : {field: {name: name, op: 'eq', value: value}})
+                filterClauses.push(amounts.withhold(Array.isArray(value) ? {field: {name: name, op: 'in', values: value}}
+                        : {field: {name: name, op: 'eq', value: value}}))
             }
             const filter = {bool: {all: filterClauses}}
 
@@ -189,7 +195,7 @@ along with this software (see the LICENSE.md file). If not, see
                 ec.message.addError(`${what} is not available: the search backend does not have the ${capability} capability`)
                 return false
             }
-            let lexicalQuery = query.trim() ? ec.search.parseQuery(elasticQueryAutoWildcard(query, false)) : 'match_all'
+            let lexicalQuery = query.trim() ? amounts.withhold(ec.search.parseQuery(elasticQueryAutoWildcard(query, false))) : 'match_all'
             if (types.includes('MantleParty') && query.trim() && mode !== 'autocomplete' && !near) {
                 const matched = ec.resource.script('component://mr-mantle/service/mantle/party/PartyNoteSearch.js').notesMatched(query)
                 const ids = matched.partyIds
@@ -202,7 +208,8 @@ along with this software (see the LICENSE.md file). If not, see
             const request = {documentType: types, filter: filter, offset: offset, limit: limit}
             if (near && near.terms) {
                 if (!needs('proximity', 'A near search')) return
-                lexicalQuery = {near: {terms: Array.isArray(near.terms) ? near.terms.join(' ') : String(near.terms), distance: near.distance || 0}}
+                lexicalQuery = amounts.withhold({near: {terms: Array.isArray(near.terms) ? near.terms.join(' ') : String(near.terms),
+                        distance: near.distance || 0}})
             }
             if (mode === 'autocomplete') {
                 if (!needs('autocomplete', 'Autocomplete')) return
@@ -234,7 +241,7 @@ along with this software (see the LICENSE.md file). If not, see
             const invoiceMemo = {}
             for (const hit of page.hits) {
                 const document = documents[hit.documentId]
-                const body = hit.body || {}
+                const body = amounts.shown(hit.documentId, hit.id, hit.body || {})
                 // the entity database decides: a record now gone or outside the user's filters is not returned
                 const keys = ec.entity.makeValue(document.primaryEntityName).getPrimaryKeys()
                 const keyNames = Object.keys(keys)

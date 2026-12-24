@@ -247,10 +247,18 @@ feature("a paid break's child entry and a deletion with its child entries ask wh
         const past = effectiveTime - 6 * 3600000
         const entry = id => ec.entity.find("mantle.work.time.TimeEntry").condition("timeEntryId", id).useCache(false).one()
         const miaEntry = () => call(STORE, {partyId: parties.Mia, workEffortId: "WTTWG-1", fromDate: past, hours: 1}).timeEntryId
-        // Mia's entry named as the child of Pat's own paid break
+        // Mia's entry named as the child of Pat's own paid break, on a task of a project every user sees
         const target = miaEntry()
+        call("mantle.work.ProjectServices.create#Project", {
+            workEffortId: "WTTGEN",
+            workEffortName: "Time access for everyone",
+            visibilityEnumId: "WevGeneral",
+            ownerPartyId: "WTT_ORG",
+            statusId: "WeInProgress"
+        })
+        const openTask = call("mantle.work.TaskServices.create#Task", {rootWorkEffortId: "WTTGEN", workEffortName: "Open task"}).workEffortId
         const adopt = errorOfAs("wtt.pat", "mantle.work.TimeServices.store#WorkEffortPartyTime", {
-            workEffortId: "WTTWG-1",
+            workEffortId: openTask,
             partyId: parties.Pat,
             fromDate: past,
             hours: 1,
@@ -378,7 +386,8 @@ feature(
                         rateTypeEnumId: "RatpNoCharge"
                     }).timeEntryId
             )
-            // a holder of TIME_ENTRY_RATE: the rate with an invoice or another timesheet is no change of the rate alone
+            // a holder of TIME_ENTRY_RATE: the rate with another timesheet or the task's hours is no change of the rate alone; an
+            // entry's invoice is the billing's to set, so one named here is not taken
             const patSheet = ec.entity
                 .find("mantle.work.time.TimeEntry")
                 .condition("partyId", parties.Pat)
@@ -443,7 +452,7 @@ feature(
             nateForPat.includes("PERMISSION_DENIED")
             nateClocksPat.includes("PERMISSION_DENIED")
             after.olga == before.olga && after.pat == before.pat
-            rateAndInvoice.includes("PERMISSION_DENIED")
+            rateAndInvoice == null
             rateAndSheet.includes("PERMISSION_DENIED")
             rateAndTask.includes("PERMISSION_DENIED")
             miaEntry.invoiceId == null
@@ -534,3 +543,51 @@ feature(
         }
     }
 )
+
+feature("time entries' rates are found again for a person or a work item, by one who manages money and keeps their rates", {
+    when() {
+        const ENTRIES = "mantle.work.TimeServices.resetAndGet#TimeEntryRates",
+            PROJECT = "mantle.work.TimeServices.resetAndGet#ProjectTimeEntryRates"
+        const mia = {partyId: parties.Mia, workEffortId: "WTTWG-1"}
+        const reset = (first, name, params) => errorOfAs(`wtt.${first}`, name, params)
+        return {
+            entries: reset("nate", ENTRIES, mia),
+            project: reset("nate", PROJECT, {rootWorkEffortId: "WTTWG"}),
+            unlimited: reset("nate", ENTRIES, {}),
+            member: reset("mia", ENTRIES, mia),
+            otherEntries: reset("olga", ENTRIES, mia),
+            otherProject: reset("olga", PROJECT, {rootWorkEffortId: "WTTWG"})
+        }
+    },
+    then({entries, project, unlimited, member, otherEntries, otherProject}) {
+        entries == null
+        project == null
+        unlimited.includes("Choose a person or a work item")
+        member.includes("manage money")
+        otherEntries.includes("PERMISSION_DENIED")
+        otherProject != null
+    }
+})
+
+feature("a person's time goes on work they see: their project's, an open project's, their own task or none", {
+    when() {
+        const STORE = "mantle.work.TimeServices.store#TimeEntry"
+        const at = hours => effectiveTime - hours * 3600000
+        const open = call("mantle.work.TaskServices.create#Task", {rootWorkEffortId: "WTTGEN", workEffortName: "For everyone"}).workEffortId
+        const own = call("mantle.work.TaskServices.create#Task", {workEffortName: "Pat's own work", ownerPartyId: parties.Pat}).workEffortId
+        return {
+            onOpen: errorOfAs("wtt.pat", STORE, {workEffortId: open, fromDate: at(30), hours: 1}),
+            onOwn: errorOfAs("wtt.pat", "mantle.work.TaskServices.add#TaskTime", {workEffortId: own, fromDate: at(29), hours: 1}),
+            onNone: errorOfAs("wtt.pat", STORE, {fromDate: at(28), hours: 1}),
+            member: errorOfAs("wtt.mia", STORE, {workEffortId: "WTTWG-1", fromDate: at(30), hours: 1}),
+            outside: errorOfAs("wtt.pat", STORE, {workEffortId: "WTTWG-1", fromDate: at(27), hours: 1})
+        }
+    },
+    then({onOpen, onOwn, onNone, member, outside}) {
+        onOpen == null
+        onOwn == null
+        onNone == null
+        member == null
+        outside.includes("Work item WTTWG-1 is not available")
+    }
+})

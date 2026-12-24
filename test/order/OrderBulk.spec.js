@@ -100,6 +100,48 @@ feature("a same or older revision is refused; a newer one updates items, adds no
     },
 })
 
+feature("a revision that names no seller keeps its order's", {
+    when() {
+        const customerPartyId = Array.from(ec.entity.find("mantle.party.PartyIdentification").condition("idValue", "BULK-CUST-1").list())[0].partyId
+        const revised = call("mantle.order.OrderBulkServices.store#Order", purchaseOrder({
+            header: { externalId: "EXT-PO-1", otherPartyOrderId: "PO-1001", externalRevision: "3", customerPartyId }, notes: [],
+            items: [{ productId: "DEMO_1_1", itemTypeEnumId: "ItemProduct", externalItemSeqId: "1", quantity: 4, unitAmount: 10 }],
+        }))
+        return { revised, part: ec.entity.find("mantle.order.OrderPart").condition("orderId", orderId).one(), list: items(orderId) }
+    },
+    then({ revised, part, list }) {
+        revised.orderId == orderId
+        part.vendorPartyId == vendorId
+        list.length == 1 && n(list[0].quantity) == 4
+    },
+})
+
+feature("the prices a person stores are entered ones, judged as on the screens; an integration account's are the external order's", {
+    when() {
+        const customerPartyId = Array.from(ec.entity.find("mantle.party.PartyIdentification").condition("idValue", "BULK-CUST-1").list())[0].partyId
+        const store = (externalId, externalRevision, unitAmount) => call("mantle.order.OrderBulkServices.store#Order", purchaseOrder({
+            header: { externalId, externalRevision, placedDate: effectiveTime, vendorPartyId: vendorId, facilityId, customerPartyId }, notes: [], parties: [],
+            items: [{ productId: "DEMO_1_1", itemTypeEnumId: "ItemProduct", externalItemSeqId: "1", quantity: 1, unitAmount }],
+        })).orderId
+        const line = (id) => items(id)[0].getMap()
+        const person = store("EXT-PO-P", "1", 9)
+        const entered = line(person)
+        store("EXT-PO-P", "2", 8)
+        const revised = line(person)
+        call("create#moqui.service.message.SystemMessageRemote", { systemMessageRemoteId: "OBULK_PARTNER", description: "Order Bulk partner",
+                receiveUserId: ec.user.userId })
+        const partner = store("EXT-PO-I", "1", 9)
+        store("EXT-PO-I", "2", 8)
+        call("delete#moqui.service.message.SystemMessageRemote", { systemMessageRemoteId: "OBULK_PARTNER" })
+        return { entered, revised, external: line(partner), userId: ec.user.userId }
+    },
+    then({ entered, revised, external, userId }) {
+        entered.priceSource == "manual" && entered.priceOverrideUserId == userId
+        revised.priceSource == "manual" && n(revised.unitAmount) == 8
+        external.priceSource == "external" && n(external.unitAmount) == 8
+    },
+})
+
 feature("change the status of order parts in bulk: place, approve and cancel", {
     when() {
         const { orderId: second } = (() => {

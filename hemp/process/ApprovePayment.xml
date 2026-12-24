@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="A payment above an amount is approved by a second person" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <link type="designs" ref="story/PayBills#aq7vd"/>
+    <link type="implements" artifact="service:mantle.account.PaymentServices.request#PaymentApproval"/>
+    <link type="implements" artifact="service:mantle.account.PaymentServices.approve#Payment"/>
+    <link type="implements" artifact="service:mantle.account.PaymentServices.deliver#RefundPayment"/>
+    <link type="implements" artifact="seca:component://mr-mantle/service/AccountingPayment.secas.xml#SecondPersonForPayment"/>
+    <link type="code" file="service/mantle/account/PaymentApprovals.js"/>
+    <trigger>Someone is to deliver a payment to another party that is above the amount the organization set. Without an amount
+        set, no payment needs an approval.</trigger>
+    <step id="tq3xm"><text>The payment stays Promised: it is not delivered, its check is neither numbered nor printed, no
+        bank file takes it and no payment processor is asked.</text></step>
+    <step id="t5hwz"><text>Those who may approve payments of the organization are told when the approval is asked for; for a
+        refund it is asked for at once.</text></step>
+    <step id="tk8ro"><text>Someone who neither made nor changed the payment approves it as they read it, unless the
+        organization allows its maker to.</text></step>
+    <step id="tu2nc"><text>Any change of its amount, currency, parties or way of payment takes the approval back, a changed
+        bank account of the payee too.</text></step>
+    <step id="tb6je"><text>Once approved it is delivered as any other payment.</text></step>
+    <step id="tw9ly"><text>A payment of an approved run while it pays what the run was approved for, of a pay period, between
+        the organization's own accounts or back to the card it came from needs no approval of its own.</text></step>
+</process-outline>

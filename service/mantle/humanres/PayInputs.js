@@ -40,6 +40,7 @@ const {find, one, rows, denied, call, dateText} = lib
 const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Approvals.js")
 const leave = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Leave.js")
 const schedules = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Schedules.js")
+const assignments = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/PayrollAssignments.js")
 const expense = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Expense.js")
 const obligations = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/PayrollObligations.js")
 
@@ -1395,7 +1396,8 @@ const adjustmentAnswer = (lead, repeated) => ({
     repeated
 })
 // A waiting adjustment changed (its amount or quantity, component, evidence or reason; the date of a one-off one) and asked for
-// again, or withdrawn (void) while it is not finalized; at the series' revision.
+// again, or withdrawn (void) while it is not finalized, an approved one of the caller's own pay by another payroll editor
+// (SELF_APPROVAL: PayrollAssignments.js notOwnPay); at the series' revision.
 function changeAdjustment(userScope, p) {
     const found = readableInput(userScope, p.payrollInputId)
     if (found.isAdjustment !== "Y") denied("NOT_ADJUSTMENT", "A prepared input changes with its source, not here")
@@ -1410,6 +1412,7 @@ function changeAdjustment(userScope, p) {
             denied("INPUT_FINALIZED", "A finalized input is corrected, not voided")
         const live = series.filter(input => input.statusId === "PinProposed" || input.statusId === "PinApproved")
         if (!live.length) denied("NOT_LIVE", "This adjustment is " + (statusTexts[lead.statusId] || lead.statusId).toLowerCase())
+        if (live.some(input => input.statusId === "PinApproved")) assignments().notOwnPay(lead.partyId)
         if (!reason) denied("REASON_REQUIRED", "Give the reason for withdrawing it")
         for (const input of live) releaseInput(input, "PinVoided", reason)
         approvals().recordChanged(KIND, lead.payrollInputId, true)

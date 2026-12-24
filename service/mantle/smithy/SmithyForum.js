@@ -465,24 +465,34 @@ kit => {
         })
         return {...filed, repositoryPath: repo.repositoryPath}
     }
+    function reportRoute(routeId) {
+        const route = one(F + "ForumMailRoute", {forumMailRouteId: routeId})
+        if (!route || !forum.isReport(route) || route.disabled === "Y") invalid("This address takes no reports now")
+        return route
+    }
     /* file#MailReport (the forum's mail in, for a report address): as the account whose confirmed address sent it. */
     function fileMailReport(p) {
-        const route = one(F + "ForumMailRoute", {forumMailRouteId: p.routeId})
-        if (!route || !forum.isReport(route) || route.disabled === "Y") invalid("This address takes no reports now")
-        // as the sender's account, and then as who was signed in again (a request's own user is never signed out)
-        return forum.asUser(p.username, () =>
-            receipt(
-                {siteId: route.siteId, routeId: p.routeId, title: p.title, body: p.body, operationId: p.operationId},
-                "fileMailReport",
-                () => {
-                    const filed = fileReport(route.targetRecordId, {
-                        title: p.title,
-                        body: p.body,
-                        mailVerdict: p.spam ? {spam: true, reason: text(p.spamReason)} : undefined
-                    })
-                    return {issueNumber: filed.issueNumber, rootCommEventId: filed.rootCommEventId, state: filed.state}
-                }
-            )
+        reportRoute(p.routeId)
+        const {username, ...report} = p
+        // in a scope of the sender's login, which has no grant of this call: file#SenderReport has its own
+        return forum.asUser(username, () =>
+            ec.service.sync().name("mantle.smithy.SmithyIssueServices.file#SenderReport").parameters(report).throwOnError(true).call()
+        )
+    }
+    /* file#SenderReport: the report as the signed-in account's own. */
+    function fileSenderReport(p) {
+        const route = reportRoute(p.routeId)
+        return receipt(
+            {siteId: route.siteId, routeId: p.routeId, title: p.title, body: p.body, operationId: p.operationId},
+            "fileMailReport",
+            () => {
+                const filed = fileReport(route.targetRecordId, {
+                    title: p.title,
+                    body: p.body,
+                    mailVerdict: p.spam ? {spam: true, reason: text(p.spamReason)} : undefined
+                })
+                return {issueNumber: filed.issueNumber, rootCommEventId: filed.rootCommEventId, state: filed.state}
+            }
         )
     }
     methods.claimHeldReport = p => {
@@ -521,5 +531,5 @@ kit => {
         forum.gateCommit(gated)
         return {allowed: true}
     }
-    return {applyForum, narrow, follow, forumView, mailRouteView, fileMailReport, countPipelineRun}
+    return {applyForum, narrow, follow, forumView, mailRouteView, fileMailReport, fileSenderReport, countPipelineRun}
 }

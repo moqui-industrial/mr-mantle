@@ -16,6 +16,7 @@ const engine = () => ec.resource.script("component://mr-mantle/service/mantle/ap
 const exceptionKind = "RakReturnException"
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
 const {find, one, rows, call, denied, access, ms} = lib
+const returnHeaders = () => ec.resource.script("component://mr-mantle/service/mantle/order/ReturnHeaders.js")
 
 const HEADER = "mantle.order.return.ReturnHeader",
     ITEM = "mantle.order.return.ReturnItem",
@@ -740,6 +741,7 @@ function saveItem(p, nested = false) {
                 returnReasonEnumId: reasonEnumId,
                 returnResponseEnumId: responseEnumId
             })
+            returnHeaders().noteLineAuthor(header.returnId)
             return {returnId: header.returnId, returnItemSeqId: existing.returnItemSeqId}
         }
         const created = call("create#" + ITEM, {
@@ -754,6 +756,7 @@ function saveItem(p, nested = false) {
             returnResponseEnumId: responseEnumId,
             responseImmediate: "N"
         })
+        returnHeaders().noteLineAuthor(header.returnId)
         return {returnId: header.returnId, returnItemSeqId: created.returnItemSeqId, unreferenced: true}
     }
     // a line of the sale: the sale must be the return's customer's, under the line's lock
@@ -1069,7 +1072,7 @@ function requestException(p) {
         denied("RETURN_NOT_OPEN", "Return " + header.returnId + " is " + statusText(header.statusId))
     return requestExceptionCore(header.returnId, p.reason)
 }
-// Who entered the return (the first status of its audit log): a contributor of its exception, who does not decide it.
+// Who entered the return (the first status of its audit log): an author of it, who does not decide its exception.
 function entererOf(returnId) {
     const entered = Array.from(
         find("moqui.entity.EntityAuditLog", {changedEntityName: HEADER, changedFieldName: "statusId", pkPrimaryValue: returnId})
@@ -1090,7 +1093,7 @@ const latestException = returnId =>
 // decide#ReturnException (RETURN_EXCEPTION_APPROVE): a manager approves or refuses the exceptions of an open return at its
 // revision; a stale revision is refused naming the current one (STALE_REVISION), and from a topic a message with no revision
 // is refused (REVISION_REQUIRED, F46). A refusal needs a reason. The engine decides who may: a holder on the organization's staff
-// (in the policy's exception group when it names one), not who asked for it nor who entered the return unless the
+// (in the policy's exception group when it names one), not who asked for it, entered the return or changed its lines unless the
 // organization's ServicePolicy allows it (returnExceptionSelfApproval, off by default; SEC-BAP-112: SELF_APPROVAL). An exception
 // nobody asked for is asked as the return's own (no requester) and decided at once; one approved at this revision answers
 // another approval.
@@ -1886,9 +1889,9 @@ function send(p) {
 // answer#ApprovalKind (mantle.approval.ApprovalServices define#Kind) of RakReturnException: the return's revision (revisionOf),
 // its notice's words (ReturnExceptionApproval's message: the return, revision, organization, customer, the exceptions asked for,
 // the reason and who asked, never an amount), self-approval where the organization's ServicePolicy allows it
-// (returnExceptionSelfApproval), who entered the return as the author of every step (it does not decide it), and the default
-// step's candidates: the holders of RETURN_EXCEPTION_APPROVE who work for the organization, in the policy's exception group
-// when it names one.
+// (returnExceptionSelfApproval), who entered the return and who added, changed or removed its lines (ReturnHeaders.js
+// noteLineAuthor) as the authors of every step (they do not decide it), and the default step's candidates: the holders of
+// RETURN_EXCEPTION_APPROVE who work for the organization, in the policy's exception group when it names one.
 function answerKind(p) {
     const returnId = p.recordId == null ? null : String(p.recordId)
     const header = returnId ? one(HEADER, {returnId}) : null
@@ -1935,8 +1938,9 @@ function answerKind(p) {
             const servicePolicy = organizationPartyId
                 ? ec.resource.script("component://mr-mantle/service/mantle/request/SupportCases.js").policyOf(organizationPartyId)
                 : null
-            const enterer = returnId ? entererOf(returnId) : null
-            const authors = enterer ? [enterer] : []
+            const authors = returnId
+                ? Array.from(new Set([entererOf(returnId), ...engine().contributorsOf(HEADER, returnId)].filter(Boolean)))
+                : []
             const byPolicy = {default: authors}
             for (const approvalPolicyId of Array.from(p.approvalPolicyIds || [])) byPolicy[approvalPolicyId] = authors
             return {

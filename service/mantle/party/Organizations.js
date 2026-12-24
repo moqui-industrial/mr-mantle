@@ -218,7 +218,15 @@ function createInternalOrganization(p) {
         roleTypeId: "OrgInternal"
     })
     const partyId = created.partyId
-    call("update#mantle.party.Party", {partyId, ownerPartyId: partyId})
+    // The new organization is not among the caller's yet, so their entity filters would refuse it as the owner. The caller's
+    // permission and the parent are checked above.
+    ec.service
+        .sync()
+        .name("update#mantle.party.Party")
+        .parameters({partyId, ownerPartyId: partyId})
+        .disableAuthz()
+        .throwOnError(true)
+        .call()
     if (parentPartyId) linkParent(partyId, parentPartyId, nowMs())
     return {applied: true, organizationPartyId: partyId}
 }
