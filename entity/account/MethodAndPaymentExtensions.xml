@@ -79,6 +79,10 @@ along with this software (see the LICENSE.md file). If not, see
             it is released there.</description></field>
         <field name="voidedThereDate" type="date-time"><description>On the approval a payment's money was taken by: when a lookup found
             it voided at the provider, with no refund here that says why (GatewaySends.js noteVoided).</description></field>
+        <field name="takenThereDate" type="date-time"><description>On an authorization or a lost capture: when a lookup found that the
+            provider took money by it that is not recorded here, as it is another amount or the provider does not say how much
+            (GatewaySends.js takenOther).</description></field>
+        <field name="takenThereAmount" type="currency-amount"><description>What it took, when it said so.</description></field>
         <field name="lookupDate" type="date-time"><description>When the provider was last asked for the outcome and could
             not tell (lookup#PaymentGatewayDetails, run#PaymentGatewayLookups). A day after the operation was sent, its outcome
             may then be recorded by hand.</description></field>

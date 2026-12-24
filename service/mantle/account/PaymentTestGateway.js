@@ -1,26 +1,35 @@
 // The test gateway with transactions of its own (PaymentTestServices.xml ledger#*), for a spec that compares what a gateway
-// holds and took with the books. They are in the execution context, not in the database: a rollback of the caller leaves them,
-// as at a real one.
+// holds and took with the books. They are in a cache of the server, not in the database: a rollback of the caller leaves them, and
+// a worker's call finds them, as at a real one.
 //
 // A spec reads and writes its state with load and save:
 // - tx: the authorizations {ref, key, gw, kind: "auth", paymentId, amount, state, captured, refunded, captures} and the refunds
-//   (kind "refund"). An authorization is review, authorized, captured, voided, expired or declined.
+//   (kind "refund"); told, the reference a lookup answers in place of its own. An authorization is review, authorized, captured, voided, expired or declined.
 // - mode: how each operation answers, by its name (authorize, capture, release, refund, details): "ok", or
 //   decline, error                    refused
 //   held, lostHeld                    an authorization under review, its answer given or lost
 //   lostDone, lostNot                 done or not, its answer lost
 //   throwAfter, throwBefore, silent   done, not done or done, and the adapter throws or says nothing
 //   dup                               refused as a duplicate, with the reference of another transaction
-//   and of a lookup, fail (it throws) and nothing (it cannot tell).
+//   and of a lookup, fail (it throws), nothing (it cannot tell) and noAmount (it does not say how much was taken).
 // - failRefs: the references of the transactions whose lookup throws.
 // - log: every operation asked for.
 const STATE = "mantle.testGateway"
 const R = "mantle.account.method.PaymentGatewayResponse"
 const PAYMENT = "mantle.account.payment.Payment"
 const load = () =>
-    Object.assign({tx: [], next: 1, mode: {}, failRefs: [], log: []}, JSON.parse(ec.context.sharedMap[STATE] || "{}"))
-const save = state => {
-    ec.context.sharedMap[STATE] = JSON.stringify(state)
+    Object.assign({tx: [], next: 1, mode: {}, failRefs: [], log: []}, JSON.parse(ec.cache.getCache(STATE).get("state") || "{}"))
+const save = state => ec.cache.getCache(STATE).put("state", JSON.stringify(state))
+// One operation at a time reads and writes the state
+function alone(work) {
+    const cache = ec.cache.getCache(STATE)
+    const until = Date.now() + 5000
+    while (!cache.putIfAbsent("busy", "Y") && Date.now() < until);
+    try {
+        return work()
+    } finally {
+        cache.remove("busy")
+    }
 }
 const number = value => (value == null ? null : Number(String(value)))
 const paymentOf = paymentId => ec.entity.find(PAYMENT).condition({paymentId}).useCache(false).disableAuthz().one()
@@ -84,13 +93,16 @@ function perform(state, operation, p, mode) {
     return add({kind: "refund", state: "refunded"})
 }
 function run(operation, p) {
-    const state = load()
-    const mode = state.mode[operation] || "ok"
-    state.log.push([operation, mode, p.paymentId, p.idempotencyKey].join(" "))
-    // the same key again is the same operation
-    const before = state.tx.find(row => row.key === p.idempotencyKey && row.gw === p.paymentGatewayConfigId)
-    const {tx, refused} = before ? {tx: before} : nothingDone.includes(mode) ? {} : perform(state, operation, p, mode)
-    save(state)
+    const {state, mode, tx, refused} = alone(() => {
+        const state = load()
+        const mode = state.mode[operation] || "ok"
+        state.log.push([operation, mode, p.paymentId, p.idempotencyKey].join(" "))
+        // the same key again is the same operation
+        const before = state.tx.find(row => row.key === p.idempotencyKey && row.gw === p.paymentGatewayConfigId)
+        const done = before ? {tx: before} : nothingDone.includes(mode) ? {} : perform(state, operation, p, mode)
+        save(state)
+        return {state, mode, ...done}
+    })
     if (mode.startsWith("throw")) throw new Error("TEST_GATEWAY: the adapter threw")
     if (mode === "silent") return {}
     if (mode.startsWith("lost")) return answer(p, operation, {resultUnknown: "Y", reasonCode: "TIMEOUT"})
@@ -111,10 +123,13 @@ const statusOf = {
 // A lookup, as the real adapters answer it (get#PaymentGatewayDetails).
 function details(p) {
     const {paymentId, idempotencyKey, referenceNum, paymentOperationEnumId, paymentGatewayConfigId: gw} = p
-    const state = load()
-    const mode = state.mode.details || "ok"
-    state.log.push(["details", mode, paymentId, idempotencyKey || "", referenceNum || ""].join(" "))
-    save(state)
+    const {state, mode} = alone(() => {
+        const state = load()
+        const mode = state.mode.details || "ok"
+        state.log.push(["details", mode, paymentId, idempotencyKey || "", referenceNum || ""].join(" "))
+        save(state)
+        return {state, mode}
+    })
     if (mode === "fail" || state.failRefs.includes(referenceNum)) throw new Error("TEST_GATEWAY: the lookup failed")
     if (mode === "nothing") return {}
     const payment = paymentOf(paymentId)
@@ -124,8 +139,9 @@ function details(p) {
         operationFound: true,
         operationEnded: ["voided", "expired", "declined"].includes(tx.state),
         gatewayStatusId: tx.state === "voided" ? voided : statusOf[tx.state] || null,
-        referenceNum: tx.ref,
-        approvalCode: tx.kind === "auth" ? "AP" + tx.ref : null
+        referenceNum: tx.told || tx.ref,
+        approvalCode: tx.kind === "auth" ? "AP" + tx.ref : null,
+        capturedAmount: tx.state === "captured" && mode !== "noAmount" ? tx.captured : null
     })
     const own = state.tx.find(row => row.ref === payment.paymentRefNum && row.gw === gw)
     if (!idempotencyKey) return own ? told(own) : {}

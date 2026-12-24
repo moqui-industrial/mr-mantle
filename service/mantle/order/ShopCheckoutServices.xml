@@ -224,18 +224,20 @@
     </service>
     <service verb="check" noun="CaptureOutcome" authenticate="anonymous-all" allow-remote="false">
         <description>Called by the ShopCheckoutCaptureHold SECA after capture#SinglePayment: a capture of a Shop checkout's
-            payment that was declined or refused after its order was placed holds the order (OhtPayment, released with
+            payment that was declined or refused after its order was placed, or not sent as the gateway took another amount already
+            (reasonCode GATEWAY_TAKEN_OTHER), holds the order (OhtPayment, released with
             PAYMENT_HOLD_RELEASE). Any other payment, or a capture still pending or unknown, is left alone.</description>
         <in-parameters>
             <parameter name="paymentId"/>
             <parameter name="paymentGatewayResponseId"/>
+            <parameter name="reasonCode"/>
         </in-parameters>
         <out-parameters>
             <parameter name="held" type="Boolean"/>
         </out-parameters>
         <actions>
             <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/order/ShopCheckout.js')
-                .execute('checkCaptureOutcome', {paymentId:paymentId, paymentGatewayResponseId:paymentGatewayResponseId})"/>
+                .execute('checkCaptureOutcome', {paymentId:paymentId, paymentGatewayResponseId:paymentGatewayResponseId, reasonCode:reasonCode})"/>
             <set field="held" from="!!out.held"/>
         </actions>
     </service>
