@@ -302,7 +302,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="amount" type="number-decimal"/>
         <field name="recurringAmount" type="number-decimal"/>
         <field name="featureProductId" type="id"><description>For Optional features represented by a Product (lightweight product configuration)</description></field>
-        <relationship type="one" related="mantle.product.Product" short-alias="product"/>
+        <relationship type="one" related="mantle.product.Product" short-alias="product" filter-through="all"/>
         <relationship type="one" related="mantle.product.feature.ProductFeature" short-alias="feature"/>
         <relationship type="one" title="ProductFeatureApplType" related="moqui.basic.Enumeration">
             <key-map field-name="applTypeEnumId"/></relationship>
@@ -349,7 +349,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp" audit-identity="true" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="applTypeEnumId" type="id"/>
-        <relationship type="one" related="mantle.product.category.ProductCategory" short-alias="category"/>
+        <relationship type="one" related="mantle.product.category.ProductCategory" short-alias="category" filter-through="all"/>
         <relationship type="one" related="mantle.product.feature.ProductFeatureGroup" short-alias="group"/>
         <relationship type="one" title="ProductFeatureApplType" related="moqui.basic.Enumeration" short-alias="type">
             <key-map field-name="applTypeEnumId"/></relationship>
@@ -380,7 +380,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="fromDate" type="date-time" not-null="true" default="ec.user.nowTimestamp" audit-identity="true" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="sequenceNum" type="number-integer"/>
-        <relationship type="one" related="mantle.product.feature.ProductFeatureGroup" short-alias="group"/>
+        <relationship type="one" related="mantle.product.feature.ProductFeatureGroup" short-alias="group" filter-through="all"/>
         <relationship type="one" related="mantle.product.feature.ProductFeature" short-alias="feature"/>
         <index name="PFGA_PERIOD"><index-field name="productFeatureGroupId"/><index-field name="productFeatureId"/><index-field name="fromDate"/></index>
         <index name="PFGA_REVERSE"><index-field name="productFeatureId"/><index-field name="productFeatureGroupId"/></index>
@@ -400,7 +400,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="productFeatureId"/></relationship>
         <relationship type="one" title="To" related="mantle.product.feature.ProductFeature" short-alias="toFeature">
             <key-map field-name="toProductFeatureId"/></relationship>
-        <relationship type="one" related="mantle.product.Product"/>
+        <relationship type="one" related="mantle.product.Product" filter-through="all" filter-empty="shared"/>
         <seed-data>
             <!-- Product Feature Iactn Type -->
             <moqui.basic.EnumerationType description="Product Feature Interaction Type" enumTypeId="ProductFeatureIactnType"/>

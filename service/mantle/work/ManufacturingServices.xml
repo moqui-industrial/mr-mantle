@@ -172,7 +172,8 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
 
             <!-- make sure a WorkEffort is needed -->
-            <entity-find entity-name="mantle.shipment.ShipmentItemAssocView" list="assemblyItemList">
+            <!-- the parts of the shipment's own kits, whichever organization has it -->
+            <entity-find entity-name="mantle.shipment.ShipmentItemAssocView" list="assemblyItemList" disable-authz="true">
                 <date-filter/>
                 <econdition field-name="shipmentId"/>
                 <econdition field-name="itemProductTypeEnumId" value="PtPickAssembly"/>
@@ -307,7 +308,8 @@ along with this software (see the LICENSE.md file). If not, see
             </iterate>
 
             <!-- get BOM data for all Produce products -->
-            <entity-find entity-name="mantle.work.effort.WorkEffortProductAssoc" list="produceBomAssocList">
+            <!-- the parts of what this job makes, whichever organization has it -->
+            <entity-find entity-name="mantle.work.effort.WorkEffortProductAssoc" list="produceBomAssocList" disable-authz="true">
                 <date-filter/>
                 <date-filter from-field-name="componentFromDate" thru-field-name="componentThruDate"/>
                 <econdition field-name="workEffortId"/>
@@ -517,7 +519,8 @@ along with this software (see the LICENSE.md file). If not, see
                 </entity-find>
             </if>
 
-            <entity-find entity-name="mantle.product.ProductAssoc" list="bomAssocList">
+            <!-- of the document's own product, whichever organization has it -->
+            <entity-find entity-name="mantle.product.ProductAssoc" list="bomAssocList" disable-authz="true">
                 <date-filter valid-date="unissueDate"/>
                 <econdition field-name="productId" from="assemblyProductId"/>
                 <econdition field-name="productAssocTypeEnumId" value="PatMfgBom"/>
@@ -646,7 +649,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="workEffortId"/></entity-find>
 
             <!-- get BOM data for all Produce products -->
-            <entity-find entity-name="mantle.work.effort.WorkEffortProductAssoc" list="produceBomAssocList">
+            <!-- the parts of what this job makes, whichever organization has it -->
+            <entity-find entity-name="mantle.work.effort.WorkEffortProductAssoc" list="produceBomAssocList" disable-authz="true">
                 <date-filter/>
                 <date-filter from-field-name="componentFromDate" thru-field-name="componentThruDate"/>
                 <econdition field-name="workEffortId"/>
@@ -848,7 +852,8 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions>
             <!-- BOM assoc is from Product to Produce and to its various Products to Consume -->
-            <entity-find entity-name="mantle.product.ProductAssoc" list="bomAssocList" cache="true">
+            <!-- of the document's own product, whichever organization has it -->
+            <entity-find entity-name="mantle.product.ProductAssoc" list="bomAssocList" cache="true" disable-authz="true">
                 <date-filter valid-date="asOfDate"/>
                 <econdition field-name="productId"/>
                 <econdition field-name="productAssocTypeEnumId" value="PatMfgBom"/>
@@ -860,7 +865,8 @@ along with this software (see the LICENSE.md file). If not, see
 
                 <!-- see if the associated product is a variant of anything, if so include that too -->
                 <!-- Variant assoc is from virtual to variant, so search by to product -->
-                <entity-find entity-name="mantle.product.ProductAssoc" list="variantAssocList" cache="true">
+                <!-- of the document's own product, whichever organization has it -->
+                <entity-find entity-name="mantle.product.ProductAssoc" list="variantAssocList" cache="true" disable-authz="true">
                     <date-filter valid-date="asOfDate"/>
                     <econdition field-name="toProductId" from="bomAssoc.toProductId"/>
                     <econdition field-name="productAssocTypeEnumId" value="PatVariant"/>
@@ -874,7 +880,8 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- no BOM? also allow variant assoc for sorting setups -->
             <if condition="!bomDetailList.length">
-                <entity-find entity-name="mantle.product.ProductAssoc" list="varAssocList" cache="true">
+                <!-- of the document's own product, whichever organization has it -->
+                <entity-find entity-name="mantle.product.ProductAssoc" list="varAssocList" cache="true" disable-authz="true">
                     <date-filter valid-date="asOfDate"/>
                     <econdition field-name="toProductId" from="productId"/>
                     <econdition field-name="productAssocTypeEnumId" value="PatVariant"/>

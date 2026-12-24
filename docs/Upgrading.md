@@ -63,6 +63,21 @@ These changes now write audit rows: an own bank account's routing and account nu
 account number encrypted, also in the audit log), a `RateAmount`'s amount, currency, unit and dates, and the person of a user account
 (`UserAccount.partyId`). Nothing is to do.
 
+## Organization filters: what a product and a category have is found as they are (December 2026)
+
+Under the organization filters a user finds the identifications, associations, contents, parties, features, categories, dimensions,
+meters, maintenance, subscription resources and ledger accounts of a product, the identifications, contents, feature groups and place in
+the tree of a category, the items of a bill of materials and the rules and parties of a price list when they find the product, category,
+bill or list: one of their own organizations' or a shared one. Before, a find of these records by itself was not limited, so a list,
+look-up or REST call of them no longer has those of a product only another organization has, and writes to such rows are refused. An
+interaction of features without a product is everybody's.
+
+A document's own product keeps what the document needs of it, whichever organization has the product: a kit's parts for stock,
+shipments and production, its supplier, its subscription and its ledger account.
+
+The marks of the entities need nothing loaded. A find they limit is not read from the entity cache: a deployment's own page that reads
+these records with `cache="true"` for many products, each found under the user's filters before, can read them with `disable-authz="true"`.
+
 ## Organization filters: contact books, labels and followers are their user's (December 2026)
 
 Under the organization filters a user finds their own personal contact books, and of the shared books those that a current share opens
