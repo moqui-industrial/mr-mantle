@@ -1887,7 +1887,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             The find: partyId, rootWorkEffortId (the project's entries and its items'), workEffortId (one item), noWorkItem,
             clientPartyId, workTypeEnumId, facilityId, emplPositionClassId, rateTypeEnumId, hasModifiedRates (Y or N), billable (Y
-            or N), clientInvoiced and workerInvoiced (Y or N), sheetStatus (open:
+            or N), clientInvoiced and workerInvoiced (Y or N), running (Y: clocked in, with no thruDate; N), sheetStatus (open:
             In-Process or none, returned, submitted, approved, locked: submitted or approved), fromDate and thruDate (an entry
             whose fromDate is in the period), text (in the comments), timeEntryIds. orderByField one of fromDate, thruDate, hours,
             breakHours, pieceCount, partyId, workEffortId, clientPartyId, facilityId, workTypeEnumId, emplPositionClassId,
@@ -1926,6 +1926,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="billable"/>
             <parameter name="clientInvoiced"/>
             <parameter name="workerInvoiced"/>
+            <parameter name="running"><description>Y or N</description></parameter>
             <parameter name="sheetStatus"/>
             <parameter name="fromDate" type="Timestamp"/>
             <parameter name="thruDate" type="Timestamp"/>
@@ -2023,6 +2024,8 @@ along with this software (see the LICENSE.md file). If not, see
                 if (clientInvoiced === 'N') conds.push(cf.makeCondition('invoiceId', 'is-null', null))
                 if (workerInvoiced === 'Y') conds.push(cf.makeCondition('vendorInvoiceId', 'is-not-null', null))
                 if (workerInvoiced === 'N') conds.push(cf.makeCondition('vendorInvoiceId', 'is-null', null))
+                if (running === 'Y') conds.push(cf.makeCondition('thruDate', 'is-null', null))
+                if (running === 'N') conds.push(cf.makeCondition('thruDate', 'is-not-null', null))
                 if (fromDate != null) conds.push(cf.makeCondition('fromDate', 'greater-equals', new Date(toMillis(fromDate))))
                 if (thruDate != null) conds.push(cf.makeCondition('fromDate', 'less-than', new Date(toMillis(thruDate))))
                 // an item kept to its people and its project's managers is not told of here either (get#VisibleProjectInfo)
