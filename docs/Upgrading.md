@@ -1170,7 +1170,8 @@ payments, and the functions that take them. A component's service that locks mor
 Mantle's: call `OrderLocks.js` `order(orderId)` or `shipment(shipmentId)` first. One that locks a payment and then
 captures, refunds or delivers it calls `GatewaySends.js` `organizationsFirst(paymentId, "capture")` before the lock.
 `OrderChanges.js` no longer has `lockShipmentsOf`.
-`ship#OrderPart` with nothing left to ship is refused as `NOTHING_TO_SHIP`.
+`ship#OrderPart` with nothing left to ship is refused as `NOTHING_TO_SHIP`, and `receive#ShipmentProduct` on a cancelled shipment as
+`SHIPMENT_CANCELLED`.
 
 ## What was added to an order after its invoice is billed (December 2026)
 

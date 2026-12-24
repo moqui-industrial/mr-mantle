@@ -33,7 +33,7 @@ feature("a line is changed, or priced again, while its order is invoiced: the in
         plain == [["", ""], 19]
     }
 })
-feature("a purchase is cancelled while it is received: neither fails on the other's lock, and one received before is not cancelled", {
+feature("a purchase is cancelled while it is received: the first is done and the second refused in plain words", {
     when() {
         const run = receivedFirst => {
             const o = fx.order([[0, 2, 5]], [], {buy: true}), {orderId} = o
@@ -46,8 +46,9 @@ feature("a purchase is cancelled while it is received: neither fails on the othe
         return {cancelled: run(false), kept: run(true)}
     },
     then({cancelled, kept}) {
-        cancelled.errors == ["", ""]
-        cancelled.statusId == "OrderCancelled"
+        cancelled.errors[0] == ""
+        cancelled.errors[1].includes("SHIPMENT_CANCELLED")
+        [cancelled.statusId, cancelled.received] == ["OrderCancelled", 0]
         kept.errors[0] == ""
         kept.errors[1].includes("ORDER_NOT_OPEN")
         [kept.statusId, kept.received] == ["OrderCompleted", 1]
