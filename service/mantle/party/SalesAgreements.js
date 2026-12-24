@@ -629,6 +629,7 @@ function createAgreement(p) {
         currencyUomId,
         isTemplate: isTemplate ? "Y" : "N",
         templateAgreementId: template?.agreementId || null,
+        customFields: template?.customFields || null,
         agreementRevision: 1,
         revisionDate: ec.user.nowTimestamp
     })
@@ -1120,6 +1121,7 @@ function renewAgreement(p) {
         currencyUomId: source.currencyUomId,
         isTemplate: "N",
         templateAgreementId: source.templateAgreementId || null,
+        customFields: source.customFields || null,
         agreementRevision: 1,
         revisionDate: ec.user.nowTimestamp
     })
