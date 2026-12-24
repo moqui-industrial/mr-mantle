@@ -355,6 +355,7 @@ feature("a recurring task: the next is made when one completes, on the rule's ne
         const first = task("PWX", "Monthly report", { estimatedCompletionDate: due, estimatedStartDate: due - 2 * 3600000, assignToPartyId: parties.Wendy,
                 priority: 3, estimatedWorkTime: 2 })
         call(`${TASK}.add#TaskLabel`, { workEffortId: first, workEffortCategoryId: "PWI_LBL" })
+        call("update#mantle.work.effort.WorkEffort", { workEffortId: first, customFields: { pwiShift: "Early" } })
         call(`${TASK}.set#TaskRecurrence`, { workEffortId: first, rrule: "RRULE:FREQ=MONTHLY;BYMONTHDAY=2", timeZone: "UTC" })
         call(`${TASK}.set#TaskStatus`, { workEffortId: first, statusId: "WeComplete" })
         const link1 = Array.from(ec.entity.find("mantle.work.effort.WorkEffortRecurrenceInstance").condition("seriesWorkEffortId", first).list())
@@ -380,6 +381,7 @@ feature("a recurring task: the next is made when one completes, on the rule's ne
     },
     then({ secondRow, second, afterAgain, third, linkCount, finalCount, rule, assignees, labels }) {
         secondRow.workEffortName == "Monthly report"
+        secondRow.customFields.pwiShift == "Early"
         secondRow.statusId == "WeInPlanning"
         secondRow.rootWorkEffortId == "PWX"
         Number(String(secondRow.estimatedCompletionDate)) == Date.UTC(2026, 11, 2, 17, 0, 0)

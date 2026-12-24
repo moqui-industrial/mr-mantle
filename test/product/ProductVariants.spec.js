@@ -59,6 +59,7 @@ spec({
 feature("preview is paged, selected creation is canonical and repeatable, and empty selections never invoke all combinations", {
     when() {
         source("V4_BASE")
+        call("update#" + P + "Product", {productId: "V4_BASE", customFields: {v4Rating: "EI 30"}})
         const preview = call(PS + "preview#VariantProducts", {productId: "V4_BASE", pageSize: 2, pageIndex: 1})
         const args = {productId: "V4_BASE", selectedFeatureSets: [["V4_BLUE", "V4_S"]], previewRevision: preview.previewRevision}
         const first = invoke(PS + "create#VariantProducts", args),
@@ -73,9 +74,11 @@ feature("preview is paged, selected creation is canonical and repeatable, and em
             ),
             empty = invoke(PS + "create#VariantProducts", {productId: "V4_BASE", selectedFeatureSets: []})
         const info = call(PS + "get#VariantProductsInfo", {productId: "V4_BASE", includePrices: false})
-        return {preview, first, again, empty, info}
+        const variant = ec.entity.find(P + "Product").condition("productId", first.results[0].productId).one()
+        return {preview, first, again, empty, info, rating: variant.customFields?.v4Rating}
     },
-    then({preview, first, again, empty, info}) {
+    then({preview, first, again, empty, info, rating}) {
+        rating == "EI 30"
         preview.totalCount == 4
         preview.rows.length == 2
         preview.pageIndex == 1

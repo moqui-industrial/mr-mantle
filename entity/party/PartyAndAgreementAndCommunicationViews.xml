@@ -323,6 +323,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="PTY"/>
         <alias-all entity-alias="PER"><exclude field="birthDate"/><exclude field="gender"/></alias-all>
         <alias-all entity-alias="ORG"/>
+        <alias name="customFields" entity-alias="PTY" default-select="false"/>
         <alias entity-alias="PTRL" name="roleTypeId"/>
     </view-entity>
 
