@@ -619,6 +619,7 @@ function previous(op) {
     mantleBeneath,
     mantleInStack,
     personCall,
+    isInternalParty,
     ruleBeneath,
     inLogin,
     denied,

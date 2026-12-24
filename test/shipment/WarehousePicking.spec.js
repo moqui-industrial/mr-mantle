@@ -104,6 +104,27 @@ function salesOrder(lines) {
     call("mantle.order.OrderServices.approve#Order", {orderId: created.orderId})
     return created.orderId
 }
+// an approved order of one line between two parties at the facility, its rows as they stand
+function approvedOrder(vendorPartyId, customerPartyId) {
+    const {orderId} = call("create#mantle.order.OrderHeader", {statusId: "OrderApproved", currencyUomId: "USD"})
+    const part = {orderId, orderPartSeqId: "01"}
+    call("create#mantle.order.OrderPart", {
+        ...part,
+        vendorPartyId,
+        customerPartyId,
+        facilityId: facility,
+        statusId: "OrderApproved"
+    })
+    call("create#mantle.order.OrderItem", {
+        ...part,
+        orderItemSeqId: "01",
+        itemTypeEnumId: "ItemProduct",
+        productId: "WPK_A",
+        quantity: 1,
+        unitAmount: 5
+    })
+    return orderId
+}
 const sourcesOf = shipmentId => rows("mantle.shipment.ShipmentItemSource", {shipmentId})
 const sourceOf = (shipmentId, productId) => sourcesOf(shipmentId).find(row => row.productId === productId)
 const onHandAt = (productId, locationSeqId) =>
@@ -370,6 +391,22 @@ feature("a new outgoing shipment needs SHIPMENT_LOAD_EDIT and an order that is n
         held.error.includes("ORDER_HELD")
         picker.error.includes("PERMISSION_DENIED")
         outsider.error.includes("RECORD_UNAVAILABLE")
+    }
+})
+
+feature("a purchase order is received, never shipped out; an order between two of our organizations ships", {
+    when() {
+        const [purchase, internal] = as("john.doe", () => [approvedOrder(customer, org), approvedOrder(org, "WPK_OTHER")])
+        const ship = orderId => run("wpk_supervisor", T + "create#OutgoingShipment", {operationKey: key(), orderId})
+        return {
+            purchase: ship(purchase),
+            sources: rows("mantle.shipment.ShipmentItemSource", {orderId: purchase}).length,
+            internal: ship(internal)
+        }
+    },
+    then({purchase, sources, internal}) {
+        purchase.error.includes("IS_PURCHASE") && sources === 0
+        internal.error === "" && internal.result.resultCode === "CREATED"
     }
 })
 
