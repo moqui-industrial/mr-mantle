@@ -169,8 +169,9 @@ along with this software (see the LICENSE.md file). If not, see
             stock request is moved to or from approved (In Progress, Completed) by a person only with the permission that
             approves it (RequestApproval.js). A purchase request's type, currency, facility, project and customer are changed by its
             requester or a buyer until it is approved, its type only while it has no line, its assignee by them until it is closed,
-            and an approved one's cancel is cancel#PurchaseRequest's and its completion complete#PurchaseRequest's (changeReason
-            the reason of either), which release its demand and the budget of what was not bought (PurchaseRequests.js).</description>
+            and an approved one's cancel is cancel#PurchaseRequest's and, while it has demand or budget to release, its completion
+            complete#PurchaseRequest's (changeReason the reason of either), which release its demand and the budget of what was
+            not bought (PurchaseRequests.js).</description>
         <in-parameters>
             <auto-parameters include="nonpk"><exclude field-name="organizationPartyId"/><exclude field-name="filedByPartyId"/></auto-parameters>
             <parameter name="description" allow-html="any"><description>Text or markdown, so it may have a &lt;: what shows it escapes
@@ -232,10 +233,10 @@ along with this software (see the LICENSE.md file). If not, see
                 purchaseRequests.requireParty(requestId, 'Assignee', assignToPartyId)
                 for (const partyId of [customerPartyId, clientPartyId]) purchaseRequests.requireParty(requestId, 'Customer', partyId)
             ]]></script>
-            <if condition="statusId == 'ReqCancelled' &amp;&amp; purchaseRequests.closeReleases(caseRequest)">
+            <if condition="statusId == 'ReqCancelled' &amp;&amp; purchaseRequests.cancelReleases(caseRequest)">
                 <service-call name="mantle.request.PurchaseRequestServices.cancel#PurchaseRequest"
                         in-map="{requestId:requestId, reason:changeReason || ec.l10n.localize('Cancelled')}"/></if>
-            <if condition="statusId == 'ReqCompleted' &amp;&amp; purchaseRequests.closeReleases(caseRequest)">
+            <if condition="statusId == 'ReqCompleted' &amp;&amp; purchaseRequests.completeReleases(caseRequest)">
                 <service-call name="mantle.request.PurchaseRequestServices.complete#PurchaseRequest"
                         in-map="{requestId:requestId, reason:changeReason || ec.l10n.localize('Completed')}"/></if>
             <if condition="ec.message.hasError()"><return/></if>

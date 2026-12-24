@@ -735,6 +735,9 @@ feature("the general request services file, name, submit and cancel a purchase r
         const blanked = update(state.requester, {statusId: ""})
         const blankedStatus = statusOf(requestId)
         const cancelled = update(state.requester, {statusId: "ReqCancelled"})
+        // one In Progress with no demand or budget (bought outside the system) is completed on its form as any request is
+        const outsideId = one(REQUEST, {requestName: "Paper in progress", organizationPartyId: org}).requestId
+        const outside = {done: ask(state.requester, "update#Request", {requestId: outsideId, statusId: "ReqCompleted"}), status: statusOf(outsideId)}
         // an approved request with its demand: its currency stays, its name may change, and its cancel lets the demand go
         const heldId = submittedRequest("Held supplies", [[supplierA, 2, 25]])
         approve(heldId)
@@ -763,6 +766,7 @@ feature("the general request services file, name, submit and cancel a purchase r
             blanked,
             blankedStatus,
             cancelled,
+            outside,
             status: statusOf(requestId),
             held
         }
@@ -772,6 +776,7 @@ feature("the general request services file, name, submit and cancel a purchase r
         r.filed[1].includes("is approved by those who approve requests of its type")
         r.filed[2] == ""
         r.filedStatuses == ["ReqSubmitted", "none", "ReqInProgress"]
+        r.outside.done == "" && r.outside.status == "ReqCompleted"
         r.named == ""
         r.started.includes("is approved by those who approve requests of its type")
         r.row.requestName == "Spare parts"
