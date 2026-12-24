@@ -309,6 +309,13 @@ feature(
             })
             const resold = coverage(state.agent, resoldClaim.requestId)
             const delivered = run(state.agent, W + "find#DeliveredItems", {customerPartyId: customer}).deliveredList || []
+            // the claim's queue for a team the agent is not in: that a claim is open, and no more
+            const queue = one("mantle.request.support.ServiceQueue", {requestCategoryId: request.requestCategoryId})
+            const shown = {visibilityEnumId: queue.visibilityEnumId, responsibleTeamPartyId: queue.responsibleTeamPartyId}
+            const restrict = fields => call("update#mantle.request.support.ServiceQueue", {serviceQueueId: queue.serviceQueueId, ...fields})
+            restrict({visibilityEnumId: "SqvRestricted", responsibleTeamPartyId: otherOrg})
+            const closed = run(state.agent, W + "find#DeliveredItems", {customerPartyId: customer}).deliveredList || []
+            restrict(shown)
             const listed = run(state.agent, W + "find#WarrantyClaims", {customerPartyId: customer}).claimList || []
             return {
                 made,
@@ -324,6 +331,7 @@ feature(
                 after,
                 thermostatAfter,
                 delivered,
+                closed,
                 listed,
                 resold
             }
@@ -342,6 +350,7 @@ feature(
             after,
             thermostatAfter,
             delivered,
+            closed,
             listed,
             resold
         }) {
@@ -383,6 +392,7 @@ feature(
             after.coverageEndText == dayText(nowMs() + 365 * dayMs)
             thermostatAfter.basisEnumId == "WcbProductWarranty"
             delivered.some(row => row.assetId === state.recent.assetId && row.covered && row.claimRequestId === made.requestId)
+            closed.some(row => row.assetId === state.recent.assetId && row.claimOpen && !row.claimRequestId)
             delivered.some(row => row.assetId === state.old.assetId && !row.covered)
             !delivered.some(row => row.assetId === state.theirs.assetId)
             !delivered.some(row => row.assetId === state.resold.assetId || row.assetId === state.otherSale.assetId)

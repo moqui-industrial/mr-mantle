@@ -1795,7 +1795,8 @@ function findClaims(p) {
     return lib.pageList(rowsOut, p, "claimList")
 }
 // find#DeliveredItems: the serials and lots the user's organizations delivered to a customer (crosscut §3.2 DeliveredItems),
-// newest first, each with its order, ship date, coverage end and its source, and an open claim on it.
+// newest first, each with its order, ship date, coverage end and its source, and whether it has an open claim (claimOpen), with
+// the claim's id for a user who may open it.
 function deliveredItems(p) {
     requireRead()
     if (blank(p.customerPartyId)) denied("CUSTOMER_REQUIRED", "Name the customer")
@@ -1852,7 +1853,8 @@ function deliveredItems(p) {
         }
         // a serial returned and sold again to another customer is no longer this customer's
         if (found && asset.serialNumber && !found.saleOrderId) continue
-        const claim = claimsOf(asset.assetId)[0] || null
+        const claims = claimsOf(asset.assetId)
+        const claim = claims.find(request => cases().opens(request, cases().partiesOf(request.requestId)))
         deliveredList.push({
             assetId: asset.assetId,
             productId: asset.productId,
@@ -1870,6 +1872,7 @@ function deliveredItems(p) {
             coverageSourceText: found ? found.coverageEndSourceText || found.basisText : "",
             covered: !!found?.covered,
             coveredText: found ? (found.covered ? "Covered" : "Not covered") : "",
+            claimOpen: claims.length > 0,
             claimRequestId: claim?.requestId || null
         })
         if (deliveredList.length >= 200) break

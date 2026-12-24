@@ -443,6 +443,14 @@ function confirmSender(requestId, by, newTransaction = false) {
         return false
     }
 }
+// Whether the user may open a case, with its parties: of one of their organizations, in a queue they may work
+function opens(request, parties) {
+    const {organizationPartyId, requestCategoryId} = request
+    if (!organizationPartyId || !facilityScope.owns(facilityScope.requestScope(), organizationPartyId)) return false
+    const current = queueOf(requestCategoryId)
+    if (current && current.organizationPartyId !== organizationPartyId) return false
+    return queueAccess.canWork(current?.queue, organizationPartyId, roleParty(parties, "Assignee"), requestCategoryId)
+}
 // A case of one of the user's organizations; a missing request, one that is not a case and another organization's are
 // refused alike (RECORD_UNAVAILABLE).
 function caseOf(requestId, lock = false) {
@@ -452,11 +460,8 @@ function caseOf(requestId, lock = false) {
     const profile = request ? one(PROFILE, {requestId}) : null
     if (!profile) unavailable()
     const parties = partiesOf(requestId)
+    if (!opens(request, parties)) unavailable()
     const organizationPartyId = request.organizationPartyId
-    if (!organizationPartyId || !facilityScope.owns(facilityScope.requestScope(), organizationPartyId)) unavailable()
-    const current = queueOf(request.requestCategoryId)
-    if ((current && current.organizationPartyId !== organizationPartyId) ||
-        !queueAccess.canWork(current?.queue, organizationPartyId, roleParty(parties, "Assignee"), request.requestCategoryId)) unavailable()
     return {
         request,
         profile,
@@ -1332,6 +1337,7 @@ const operations = {
     // M9: create#Request's statusFlowId
     caseFlowOf,
     caseOf,
+    opens,
     policyOf,
     servedCustomer,
     customerSidesOf,
