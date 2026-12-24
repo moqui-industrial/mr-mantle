@@ -276,15 +276,20 @@ along with this software (see the LICENSE.md file). If not, see
             if (String(collectionId).startsWith('projected-')) { status = 403; return }
             // one card, which in vCard 2.1 may hold others (AGENT): a file of many is refused before it is read
             if ((String(data).match(/^BEGIN:VCARD\b/gim) || []).length > 10) { status = 400; return }
-            // the card's photo by the malware scan, when the server has a scanner, before a database connection is held: a photo it
-            // refuses is left out, and the rest of the card is stored
+            // the card's photo by the rules for files that arrive and the malware scan, when one is on, before a database connection is
+            // held: a photo they refuse is left out, and the rest of the card is stored
             let photoRefused = false
-            if (ec.factory.getConfValue('resource-facade/malware-scan@address') && ec.factory.getToolFactory('VCard') != null) {
+            let photoKept = null
+            const scan = ec.resource.script('component://framework/service/org/moqui/resource/MalwareScan.js')
+            if (scan.isOn() && ec.factory.getToolFactory('VCard') != null) {
                 const photo = Array.from(ec.factory.getTool('VCard').parse(String(data)) || [])[0]?.photo
                 let content = null
                 try { content = photo ? StringUtilities.base64Decode(String(photo).replace(/\s+/g, '')) : null } catch (err) { /* store#CardPhoto says so */ }
-                if (content?.length) photoRefused = !!ec.service.sync().name('org.moqui.resource.MalwareServices.scan#File').parameters({content,
-                    fileName: `${objectName} PHOTO`, place: `DAV address book ${collectionId}`}).call()?.message
+                if (content?.length) {
+                    const given = {content, fileName: `${objectName} PHOTO`}
+                    photoRefused = !!scan.refused([given], `DAV address book ${collectionId}`)
+                    if (given.content !== content) photoKept = StringUtilities.base64Encode(given.content)
+                }
             }
             const cf = ec.entity.conditionFactory
             const userId = ec.user.userId
@@ -456,8 +461,8 @@ along with this software (see the LICENSE.md file). If not, see
             // photo the card is served with (get#CardPhotos): a device that never had the photo (no card.png, an original over 512 KB
             // or a WebP) cannot have removed it
             const card = cards[0]
-            const photoData = card.photo ? String(card.photo).replace(/\s+/g, '') : ''
-            if (photoRefused) ec.logger.warn(`The photo of the card ${objectName} of party ${partyId} was refused by the malware scan; the photo is kept as it was`)
+            const photoData = photoKept || (card.photo ? String(card.photo).replace(/\s+/g, '') : '')
+            if (photoRefused) ec.logger.warn(`The photo of the card ${objectName} of party ${partyId} was refused; the photo is kept as it was`)
             else if (photoData) {
                 const served = ec.service.sync().name('mantle.party.ContactDavServices.match#CardPhoto').parameters({partyId: partyId, photoData: photoData}).call()
                 if (!served?.matches) ec.service.sync().name('mantle.party.ContactDavServices.store#CardPhoto').parameters({partyId: partyId,

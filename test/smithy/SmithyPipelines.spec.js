@@ -144,7 +144,10 @@ feature(
             const heldHead = check("SPL_REPORTER").decision
             lib.set("moqui.resource.GitMergeRequest", {mergeRequestId: "SPL_MERGED"}, {mergedByUserId: "SPL_REPORTER"})
             const selfMerged = check("SPL_REPORTER").decision
-            lib.set("moqui.resource.GitMergeRequest", {mergeRequestId: "SPL_MERGED"}, {mergedByUserId: "SPL_MAINT"})
+            // merged by a push of the maintainer's that held its head: nobody looked at it
+            lib.set("moqui.resource.GitMergeRequest", {mergeRequestId: "SPL_MERGED"}, {mergedByUserId: "SPL_MAINT", mergeUpdateId: "SPL_PUSH"})
+            const pushMerged = check("SPL_REPORTER").decision
+            lib.set("moqui.resource.GitMergeRequest", {mergeRequestId: "SPL_MERGED"}, {mergedByUserId: "SPL_MAINT", mergeUpdateId: null})
             const contributor = check("SPL_REPORTER")
             // an outside run of more jobs than the site allows
             const manyJobs = check("SPL_REPORTER", {jobCount: 11})
@@ -207,6 +210,7 @@ feature(
                 fork,
                 heldHead,
                 selfMerged,
+                pushMerged,
                 contributor,
                 manyJobs,
                 before,
@@ -236,6 +240,7 @@ feature(
             fork.trusted == false
             out.heldHead == "wait"
             out.selfMerged == "wait"
+            out.pushMerged == "wait"
             contributor.decision == "allow"
             contributor.trusted == false
             out.manyJobs.decision == "refuse"

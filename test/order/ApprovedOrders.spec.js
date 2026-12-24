@@ -290,7 +290,12 @@ feature("where someone else approves, a change before it makes its author, and a
         const salesPolicyId = "SAO_POLICY"
         const inProcessing = () => {
             const orderId = salesOrder([[productA, 2, 5]])
+            // as the system: where someone approves no person puts it in processing
+            logout()
+            ec.artifactExecution.disableAuthz()
             call(O + "update#OrderStatus", {orderId, statusId: "OrderProcessing"})
+            login("john.doe")
+            ec.artifactExecution.disableAuthz()
             const line = {orderId, orderItemSeqId: "01"}
             const each = [
                 edit("store#SalesOrderLine", orderId, {orderItemSeqId: "01", quantity: 3}),

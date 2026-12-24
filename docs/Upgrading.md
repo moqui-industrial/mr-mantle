@@ -22,7 +22,9 @@ write of the entity took a move that any flow had, so an item of the Development
 - A word in a commit (`Fixes PROJ-12`) completes an item only for who pushed it and may change the item: a member of one project
   of a shared repository no longer completes another project's. `WstKeywordComplete` N, on the project or its organization, now turns the words off, in
   merge requests too. A commit acts once on an item, also after a rebase, and a revert not at all. Who pushed is told of what was not done on
-  the topic `CommitCommandRefused`. `move#TaskFromCommit` takes the place of `complete#TaskFromCommit`, and only git events call it.
+  the topic `CommitCommandRefused`, and of the time that a push logged on `CommitTimeLogged`. `move#TaskFromCommit` takes the place of `complete#TaskFromCommit`, and only git events call it.
+- `Fixes PROJ-12, PROJ-13` completes both items; only the first was. A word counts right before the item, not across a full stop. An organization
+  may have words and statuses of its own (`WorkCommitWord`); without them the nine forms of Fix, Close and Resolve complete an item as before.
 - A person gives a project (`statusFlowId`), a type of it (`store#ProjectTypeFlows`) or an item a flow that projects take: Default or one with
   a `WorkFlow` row that has not ended; an item's is given by a manager of its project. Marble shows a project's own status along Default, and
   its flow as that of its tasks.
@@ -1143,3 +1145,11 @@ The overview of consents (`find#Consents`) names the memberships of the user's o
 entities directly finds less for a user limited to an organization, and nothing of a list, segment, campaign, deal or delivery that names
 no organization. A person's own membership of a list is still theirs to end, and an unsubscribe link still works, whatever the
 list's organization.
+
+## An order is approved by its approval alone (December 2026)
+
+A person's call that gives an order the status Approved runs `approve#Order`, whose checks (the approver's permission, the decisions the
+rules ask for, open holds, the customer's credit) stand on every way there: `update#OrderStatus` calls it; a hold told to
+return to Approved before the approval, and a write or a new row of `OrderHeader` or `OrderPart` over the entity REST API with an approved
+status, are refused (`APPROVAL_REQUIRED`). Where the seller's or the buyer's approval setting is on, so is a move of an order not approved
+yet to Processing, which counts as approved there. Mantle's own services, the system and scripts with authorization off are not held to it.

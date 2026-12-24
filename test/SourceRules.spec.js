@@ -194,3 +194,48 @@ feature("v5.0.0-14.2.3: a BOSS or PASS page loads nothing from another host, but
         own == 0
     }
 })
+
+// JavaScript's == and != convert their operands before they compare ("0" == 0, ["Y"] == "Y"); the scripts and the client
+// pages of BOSS and Mantle compare with === and !== only, but against null, where == null also takes undefined, by intent.
+// PASS's own are in mr-pass SourceRules.
+// Does not prove: the XML actions, screen expressions and templates, which compare loosely throughout, nearly always with a
+// literal (mr-boss docs/ASVS-Matrix.md has how many).
+const looseComparisons = text => {
+    const found = []
+    for (const operator of ["==", "!="])
+        for (let at = text.indexOf(operator); at >= 0; at = text.indexOf(operator, at + 2)) {
+            const before = text[at - 1] || " "
+            // === and !== are strict; <=, >= and => are no equality
+            if ("=!<>".includes(before) || text[at + 2] === "=") continue
+            // an entity condition's operator, written as a string
+            if (`"'`.includes(before) && text[at + 2] === before) continue
+            if (/\bnull\s*$/.test(text.slice(Math.max(0, at - 12), at)) || /^\s*null\b/.test(text.slice(at + 2, at + 14))) continue
+            found.push(at)
+        }
+    return found
+}
+feature("v5.0.0-15.3.5: the scripts and client pages of BOSS and Mantle compare strictly: no loose == or != but against null", {
+    when() {
+        const found = []
+        const scripts = eachSource(
+            (path, text) => {
+                for (const at of looseComparisons(text)) found.push(path + ":" + lineOf(text, at) + " " + text.slice(Math.max(0, at - 30), at + 30).trim())
+            },
+            ["mr-mantle/script", "mr-mantle/service", "mr-boss/service", "mr-boss/screen", "mr-boss/template"],
+            /\.(?:js|qvue)$/
+        )
+        return {
+            scripts,
+            found,
+            control: ["a == b", "a != 'x'", "n == 0"].map(text => looseComparisons(text).length),
+            strict: ["a === b", "a !== b", "a == null", "null != a", "a >= b", 'condition("x", "!=", y)'].map(text => looseComparisons(text).length)
+        }
+    },
+    then({scripts, found, control, strict}) {
+        found.join("\n") == ""
+        // the control: the scripts were read, and a loose comparison is found where there is one
+        scripts > 300
+        control.every(count => count == 1)
+        strict.every(count => count == 0)
+    }
+})

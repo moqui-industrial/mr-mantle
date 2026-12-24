@@ -391,8 +391,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="amountApplied" type="currency-amount" enable-audit-log="update"/>
         <field name="amountOriginallyApplied" type="currency-amount"/>
         <field name="takenOffByUserId" type="id"><description>Who took the payment off the invoice by hand (unapply#PaymentApplication); an
-            order's own payment then stays off its invoices until a person applies it again (OrderSettlement.js). Empty when it came off by
-            another change, and once the payment is applied again.</description></field>
+            order's own payment then stays off its invoices until a person applies it to this one again (OrderSettlement.js). Empty when it
+            came off by another change, and once the payment is applied again.</description></field>
         <field name="appliedDate" type="date-time" enable-audit-log="update"/>
         <field name="acctgTransResultEnumId" type="id"/>
         <relationship type="one" related="mantle.account.payment.Payment" short-alias="payment">

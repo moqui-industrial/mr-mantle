@@ -475,7 +475,7 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="store" noun="PaymentMethod" allow-remote="false">
         <description>Create an organization payment method (type other) or change one's name, dates, currency and gateway;
             no numbers or credentials are accepted. Refuses a user without finance administration, a method of another
-            owner, a stale revision, a gateway not enabled for the organization, a missing name, an end before the start
+            owner, a stale revision, another start or a later end of a bank account without a recent sign-in, a gateway not enabled for the organization, a missing name, an end before the start
             and a unit that is not a currency.</description>
         <in-parameters>
             <parameter name="organizationPartyId"/>
@@ -533,6 +533,12 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="methodValues" from="Object.assign({ownerPartyId:scope.organizationPartyId},
                     policy.pick(context, methodFields), currencyUomId ? {currencyUomId:currencyUomId} : {},
                     paymentMethod ? {paymentMethodId:paymentMethod.paymentMethodId} : {paymentMethodTypeEnumId:'PmtOther'})"/>
+            <!-- the write below has authorization off, where the entity's rule (RecentAuth.eecas.xml) asks nobody -->
+            <if condition="paymentMethod &amp;&amp; ec.resource.script('component://mr-mantle/service/mantle/account/RecentAuthRules.js')
+                    .asks('PaymentMethod', ec.entity.makeValue('mantle.account.method.PaymentMethod').setFields(methodValues, true, null, null),
+                        paymentMethod, 'update')">
+                <script>UserSecurityChecks.assertRecentAuth()</script>
+            </if>
             <script>policy.audit(Object.keys(methodValues), changeReason)</script>
             <if condition="paymentMethod">
                 <then>

@@ -1438,7 +1438,8 @@ General Order Placement and eCommerce Usage
             SalesQuoteGuard.js asQuoteVerb: any other call is refused (QUOTE_VERB_REQUIRED), as is place#Order's. A person's call
             needs the order's edit permission, and takes no approval of a sales order back: approved or sent, on hold too, or in
             processing where its seller's approval setting is on, it changes by a proposed change (ORDER_APPROVED,
-            PART_NOT_EDITABLE, ORDER_NOT_EDITABLE). A purchase order goes back to Placed.</description>
+            PART_NOT_EDITABLE, ORDER_NOT_EDITABLE). A purchase order goes back to Placed. A person's call to Approved is approve#Order's,
+            with its checks, and none makes an order count as approved another way (APPROVAL_REQUIRED).</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>
             <parameter name="orderPartSeqId"><description>With none, the order and its parts, but for those cancelled or rejected
@@ -1457,7 +1458,13 @@ General Order Placement and eCommerce Usage
             <!-- nor does a person take a sales order's approval back (ApprovedOrders.js) -->
             <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()"><script>
                 ec.resource.script('component://mr-mantle/service/mantle/order/ApprovedOrders.js').requireStatus(orderId, orderPartSeqId, statusId, holdReturnStatusId)
-            </script></if>
+            </script>
+                <if condition="statusId == 'OrderApproved'">
+                    <service-call name="mantle.order.OrderServices.approve#Order" out-map="context"
+                            in-map="Object.assign({orderId:orderId, orderPartSeqId:orderPartSeqId}, approvedDate == null ? {} : {approvedDate:approvedDate})"/>
+                    <return/>
+                </if>
+            </if>
             <!-- the parts, then the header: the lock order of a hold, a pack and an edit -->
             <entity-find entity-name="mantle.order.OrderPart" list="orderPartList" for-update="true">
                 <econdition field-name="orderId"/>
@@ -2634,7 +2641,7 @@ General Order Placement and eCommerce Usage
             <service-call name="update#mantle.order.OrderHeader" out-map="context"
                     in-map="{orderId:orderId, statusId:targetStatusId, statusId_changeReason:changeReason}"/>
             <!-- what the order's payments have left over now pays its unpaid invoices -->
-            <script>ec.resource.script('component://mr-mantle/service/mantle/account/OrderSettlement.js').settleLater(orderId)</script>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/OrderSettlement.js').settleLater(orderId, 'Order ' + orderId + ' was cancelled')</script>
         </actions>
     </service>
     <service verb="cancel" noun="OrderPart">
@@ -2684,7 +2691,7 @@ General Order Placement and eCommerce Usage
             <!-- if all parts Cancelled set header Cancelled, if any Completed and all others Completed or Cancelled set header Completed -->
             <service-call name="mantle.order.OrderServices.checkCancelComplete#Order" in-map="{orderId:orderId}"/>
             <!-- what the order's payments have left over now pays its unpaid invoices -->
-            <script>ec.resource.script('component://mr-mantle/service/mantle/account/OrderSettlement.js').settleLater(orderId)</script>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/OrderSettlement.js').settleLater(orderId, 'Part ' + orderPartSeqId + ' of the order was cancelled')</script>
         </actions>
     </service>
     <!-- hemp: mr-mantle:process/CompleteOrder -->
@@ -2920,7 +2927,7 @@ General Order Placement and eCommerce Usage
                 </if>
             </else></if>
             <!-- what the order's payments have left over now pays its unpaid invoices -->
-            <script>if (checkCancelPart) ec.resource.script('component://mr-mantle/service/mantle/account/OrderSettlement.js').settleLater(orderId)</script>
+            <script>if (checkCancelPart) ec.resource.script('component://mr-mantle/service/mantle/account/OrderSettlement.js').settleLater(orderId, 'Line ' + orderItemSeqId + ' of the order was cancelled')</script>
         </actions>
     </service>
 

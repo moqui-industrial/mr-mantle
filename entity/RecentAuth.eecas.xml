@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<!-- Who changes where money goes, or what a payroll adjustment takes or adds, confirms who they are (a sign-in of the last five
+    minutes; mr-moqui docs/security/Recent-Auth.md, "Money"), whatever screen, service, REST call or tool writes it: a bank account
+    made or changed (its number, routing, bank, NACHA setup), one given another owner, purpose (payroll's) or start or taken up again,
+    the older payroll's adjustments, and a payment run, pay run or pay adjustment set to approved. RecentAuthRules.js says which
+    writes; a load, work with authorization off and what Mantle does for itself are not asked. Payment runs, pay runs and pay periods
+    ask in their services too. -->
+<eecas xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-entity-eca.xsd">
+    <eeca id="RecentAuthBankAccount" entity="mantle.account.method.BankAccount"
+            on-create="true" on-update="true" run-before="true" get-original-value="true">
+        <actions><script>if (!UserSecurityChecks.seedLoadRunning() &amp;&amp;
+            ec.resource.script('component://mr-mantle/service/mantle/account/RecentAuthRules.js')
+                .asks('BankAccount', entityValue, originalValue, eecaOperation)) UserSecurityChecks.assertRecentAuth()</script></actions>
+    </eeca>
+    <eeca id="RecentAuthPaymentMethod" entity="mantle.account.method.PaymentMethod"
+            on-update="true" run-before="true" get-original-value="true">
+        <actions><script>if (!UserSecurityChecks.seedLoadRunning() &amp;&amp;
+            ec.resource.script('component://mr-mantle/service/mantle/account/RecentAuthRules.js')
+                .asks('PaymentMethod', entityValue, originalValue, eecaOperation)) UserSecurityChecks.assertRecentAuth()</script></actions>
+    </eeca>
+    <eeca id="RecentAuthPayrollAdjustment" entity="mantle.humanres.employment.PayrollAdjustment"
+            on-create="true" on-update="true" on-delete="true" run-before="true" get-original-value="true">
+        <actions><script>if (!UserSecurityChecks.seedLoadRunning() &amp;&amp;
+            ec.resource.script('component://mr-mantle/service/mantle/account/RecentAuthRules.js')
+                .asks('PayrollAdjustment', entityValue, originalValue, eecaOperation)) UserSecurityChecks.assertRecentAuth()</script></actions>
+    </eeca>
+    <eeca id="RecentAuthPayrollAdjustmentDetail" entity="mantle.humanres.employment.PayrollAdjustmentDetail"
+            on-create="true" on-update="true" on-delete="true" run-before="true" get-original-value="true">
+        <actions><script>if (!UserSecurityChecks.seedLoadRunning() &amp;&amp;
+            ec.resource.script('component://mr-mantle/service/mantle/account/RecentAuthRules.js')
+                .asks('PayrollAdjustmentDetail', entityValue, originalValue, eecaOperation)) UserSecurityChecks.assertRecentAuth()</script></actions>
+    </eeca>
+    <eeca id="RecentAuthPayrollAdjustmentExempt" entity="mantle.humanres.employment.PayrollAdjustmentExempt"
+            on-create="true" on-update="true" on-delete="true" run-before="true" get-original-value="true">
+        <actions><script>if (!UserSecurityChecks.seedLoadRunning() &amp;&amp;
+            ec.resource.script('component://mr-mantle/service/mantle/account/RecentAuthRules.js')
+                .asks('PayrollAdjustmentExempt', entityValue, originalValue, eecaOperation)) UserSecurityChecks.assertRecentAuth()</script></actions>
+    </eeca>
+    <eeca id="RecentAuthPayrollAdjustmentFedStts" entity="mantle.humanres.employment.PayrollAdjustmentFedStts"
+            on-create="true" on-update="true" on-delete="true" run-before="true" get-original-value="true">
+        <actions><script>if (!UserSecurityChecks.seedLoadRunning() &amp;&amp;
+            ec.resource.script('component://mr-mantle/service/mantle/account/RecentAuthRules.js')
+                .asks('PayrollAdjustmentFedStts', entityValue, originalValue, eecaOperation)) UserSecurityChecks.assertRecentAuth()</script></actions>
+    </eeca>
+    <eeca id="RecentAuthPayrollAdjustmentStateStts" entity="mantle.humanres.employment.PayrollAdjustmentStateStts"
+            on-create="true" on-update="true" on-delete="true" run-before="true" get-original-value="true">
+        <actions><script>if (!UserSecurityChecks.seedLoadRunning() &amp;&amp;
+            ec.resource.script('component://mr-mantle/service/mantle/account/RecentAuthRules.js')
+                .asks('PayrollAdjustmentStateStts', entityValue, originalValue, eecaOperation)) UserSecurityChecks.assertRecentAuth()</script></actions>
+    </eeca>
+    <eeca id="RecentAuthPaymentRunApproved" entity="mantle.account.payment.PaymentRun" on-create="true" on-update="true" run-before="true">
+        <condition><expression>statusId == 'PrunApproved'</expression></condition>
+        <actions><script>if (!UserSecurityChecks.seedLoadRunning() &amp;&amp;
+            ec.resource.script('component://mr-mantle/service/mantle/account/RecentAuthRules.js')
+                .asks('PaymentRun', entityValue, null, eecaOperation)) UserSecurityChecks.assertRecentAuth()</script></actions>
+    </eeca>
+    <eeca id="RecentAuthPayrollRunApproved" entity="mantle.humanres.payroll.PayrollRun" on-create="true" on-update="true" run-before="true">
+        <condition><expression>statusId == 'PrnApproved'</expression></condition>
+        <actions><script>if (!UserSecurityChecks.seedLoadRunning() &amp;&amp;
+            ec.resource.script('component://mr-mantle/service/mantle/account/RecentAuthRules.js')
+                .asks('PayrollRun', entityValue, null, eecaOperation)) UserSecurityChecks.assertRecentAuth()</script></actions>
+    </eeca>
+    <eeca id="RecentAuthPayrollInputApproved" entity="mantle.humanres.payroll.PayrollInput" on-create="true" on-update="true" run-before="true">
+        <condition><expression>statusId == 'PinApproved'</expression></condition>
+        <actions><script>if (!UserSecurityChecks.seedLoadRunning() &amp;&amp;
+            ec.resource.script('component://mr-mantle/service/mantle/account/RecentAuthRules.js')
+                .asks('PayrollInput', entityValue, null, eecaOperation)) UserSecurityChecks.assertRecentAuth()</script></actions>
+    </eeca>
+</eecas>

@@ -223,6 +223,13 @@ the payment and on its order) until a person records its refund, or a lookup fin
 each later than the time before and the longest not asked first, and logs which; `poll#PaymentGatewayDetails`, paused as
 seeded, asks for all of them and for every authorized and delivered payment.
 
+**An order's money over its invoices** (`OrderSettlement.js`). Money taken on a sales order goes to the order's own issued,
+undisputed invoices right after the change that made it possible is committed: an invoice issued, a payment taken or posted, a part
+cancelled. That runs as the system; the invoice's status history says what set it off and which user did. The daily job
+`settle_WaitingOrderPayments` applies what a stopped server or another change in the way left. It charges no card. Money that
+waits (its posting is in the error journal, a person took it off an invoice, another party paid it, it is in another
+currency, or its gateway's answer is not known) stays, and the order says so.
+
 **A new card for a customer** (`CardEntries.js`, `mantle.account.CardEntryServices`). The number is typed at the
 gateway, in its own page or in its fields, and never reaches this server. A gateway takes part by services on its
 `PaymentGatewayConfig`: `cardEntryServiceName` (`prepare#CardEntry`: whether it can, and what the user's window shows),
@@ -586,7 +593,9 @@ operation key; the bank file; its approval is an `AakPaymentRun` approval of the
 its total in `PaymentRunApprovalFact`, its creator and changers its contributors) and `PaymentRunItem` (a bill, its supplier
 and the supplier's bank account, due and discount dates, open, discount and payment amounts, in the run or left out with
 a `PaymentRunExclusion` reason, and at execution its payment and `PaymentRunResult`). `mantle.account.PaymentRunServices`
-(logic in `account/PaymentRuns.js`):
+(logic in `account/PaymentRuns.js`; approving, executing and writing the bank file ask for a sign-in of the last five minutes, as a
+change of a bank account and the operations of payroll do, mr-moqui
+[Recent sign-in](https://github.com/moqui/mr-moqui/blob/master/docs/security/Recent-Auth.md#money)):
 - `create#Run` and `select#Bills` (`PAYABLE_EDIT`): the organization's approved bills open in the base currency, due
   through the date or with a discount open on the pay date, at most 500. A held bill (`PrxHeld`, naming its holds), one
   in another open run (`PrxInOtherRun`) and, for ACH, one whose supplier has no current bank account
