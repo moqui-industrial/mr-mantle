@@ -352,6 +352,25 @@ function requirePersonPackAsset(named) {
     if (lib.personCall())
         ec.resource.script("component://mr-mantle/service/mantle/product/StockScope.js").requirePackTakes(named)
 }
+// issue#Asset's check for a person's call: requirePersonPack; an order named is on the shipment, or a sale of the user's
+// organizations; the asset named is of the user's organizations and stock its seller may take (StockScope.js requireTakes).
+function requirePersonIssue({shipmentId, orderId, orderItemSeqId, assetId, quantity}) {
+    if (!lib.personCall()) return
+    lib.requirePersonQuantity({quantity})
+    requirePersonPack(shipmentId)
+    const stockScope = ec.resource.script("component://mr-mantle/service/mantle/product/StockScope.js")
+    const userScope = stockScope.scope()
+    if (
+        !blank(orderId) &&
+        !lib.rows("mantle.shipment.ShipmentItemSource", {shipmentId, orderId}).length &&
+        !stockScope.ownerAllowed(userScope, stockScope.sellerOf({orderId, orderItemSeqId}))
+    )
+        denied("RECORD_UNAVAILABLE", "Order " + orderId + " is not available")
+    if (blank(assetId)) return
+    if (!stockScope.assetAllowed(userScope, one("mantle.product.asset.Asset", {assetId})))
+        denied("RECORD_UNAVAILABLE", "Asset " + assetId + " is not available")
+    stockScope.requireTakes(assetId, [{orderId, orderItemSeqId, shipmentId}])
+}
 // unpack#ShipmentItemIssuance's check for a person's call: requirePersonPack for the shipment the issuance was packed on (an
 // issuance not found, or of no shipment, is refused as not available)
 function requirePersonPackIssuance(assetIssuanceId) {
@@ -469,6 +488,7 @@ function wasUndelivered(shipmentId) {
     requirePersonPack,
     requirePersonPackSource,
     requirePersonPackAsset,
+    requirePersonIssue,
     requirePersonPackIssuance,
     requirePersonProduce,
     requirePersonReceive,

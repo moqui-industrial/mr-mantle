@@ -106,6 +106,7 @@ const byLine = (shipmentId, assetId) => {
     return as(SHIPMENTS + "pack#ShipmentItemSource", {shipmentItemSourceId, assetId, quantity: 1})
 }
 const byScan = (shipmentId, assetId) => as(SHIPMENTS + "pack#ShipmentProductScan", {shipmentId, scanInput: assetId, quantity: 1})
+const byIssue = (shipmentId, assetId) => as(ASSETS + "issue#Asset", {shipmentId, assetId, quantity: 1})
 const atWarehouse = parameters => (shipmentId, assetId) =>
     as(WAREHOUSE + "pack#ShipmentStock", {operationKey: "pns-" + ++sequence, shipmentId, quantity: 1, ...parameters(assetId)})
 
@@ -176,7 +177,7 @@ spec({
         grants.services(packer, [
             ...["pack#ShipmentProduct", "pack#ShipmentItemSource", "pack#ShipmentProductScan"].map(name => SHIPMENTS + name),
             ...["pack#ShipmentStock", "pack#ShipmentAssembly"].map(name => WAREHOUSE + name),
-            ...["move#AssetReservation", "reserve#AssetForOrderItem"].map(name => ASSETS + name)
+            ...["move#AssetReservation", "reserve#AssetForOrderItem", "issue#Asset"].map(name => ASSETS + name)
         ])
     },
     setup() {
@@ -195,10 +196,20 @@ feature("a pack issues the asset named for it: our own, our parent company's, an
             own: packed(org, org, shop, byProduct),
             parents: packed(org, parent, shop, byLine),
             sisters: packed(org, sister, shared, byProduct),
-            scanned: packed(org, parent, shop, byScan)
+            scanned: packed(org, parent, shop, byScan),
+            issued: packed(org, org, shop, byIssue),
+            notShared: packed(org, sister, shop, (shipmentId, assetId) => {
+                try {
+                    byIssue(shipmentId, assetId)
+                } catch (error) {
+                    if (!String(error.message).includes("OTHER_OWNER")) throw error
+                }
+            })
         }
     },
-    then({own, parents, sisters, scanned}) {
+    then({own, parents, sisters, scanned, issued, notShared}) {
+        issued[1] == issued[0]
+        notShared[1] == ""
         own[1] == own[0]
         parents[1] == parents[0]
         sisters[1] == sisters[0]

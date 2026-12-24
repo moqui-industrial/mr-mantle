@@ -307,6 +307,7 @@ feature("the older pack is then the newest and reverses too; a kit unit already 
             fromPartyId: org,
             toPartyId: other
         }).shipmentId
+        call("create#mantle.shipment.ShipmentRouteSegment", {shipmentId, shipmentRouteSegmentSeqId: "01", originFacilityId: facility})
         call("mantle.product.AssetServices.issue#Asset", {assetId: state.older, shipmentId, quantity: 1})
         const sold = preview("sak_super", state.older, 2)
         const shown = preview("sak_super", state.older, 1)
