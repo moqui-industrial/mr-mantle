@@ -391,6 +391,12 @@ function readinessOf(facts, at) {
                 "PROFILE_MISSING",
                 "No tax profile for " + (localization.localizationName || localization.payrollLocalizationId)
             )
+        if (profile.isUnreadable("profileValues"))
+            return out(
+                "failed",
+                "PROFILE_UNREADABLE",
+                "The tax profile " + profile.payrollTaxProfileId + " could not be decrypted: store it again"
+            )
         const values = lib.json(profile.profileValues, {}) || {}
         const missing = requiredFields.filter(field => blank(values[field.fieldName]))
         if (missing.length)

@@ -781,7 +781,7 @@ along with this software (see the LICENSE.md file). If not, see
             structure or readiness (ready, attention or unassigned), paged: each employment with its primary assignment in effect
             (else the next one), its structure, pay basis, group and dates, its salary and pay rate references, and its readiness
             (NO_ASSIGNMENT, STRUCTURE_NOT_IN_EFFECT, GROUP_ENDED, SALARY_MISSING, RATE_MISSING, CURRENCY_MISMATCH, PROFILE_MISSING,
-            PROFILE_INCOMPLETE, else ready for a preview run). With partyRelationshipId, that employment (any dates) and every
+            PROFILE_INCOMPLETE, PROFILE_UNREADABLE, else ready for a preview run). With partyRelationshipId, that employment (any dates) and every
             assignment it has had (history: structure, group, kind, dates, inputs, elected lines, state, revision, canEnd). Refuses a
             caller without PAYROLL_VIEW (PERMISSION_DENIED), an employer outside the scope (ORGANIZATION_DENIED), another employer's
             employment (RECORD_UNAVAILABLE) and an unknown filter (FILTER_INVALID).</description>
