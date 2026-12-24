@@ -1161,7 +1161,7 @@ General Order Placement and eCommerce Usage
             <set field="canUpdateShippingInfo" from="true"/>
             <set field="partShipmentIdSet" from="[]"/>
             <!-- Find the shipment IDs for this order part -->
-            <entity-find entity-name="mantle.shipment.ShipmentItemSource" list="shipmentItemSourceList">
+            <entity-find entity-name="mantle.shipment.ShipmentItemSource" list="shipmentItemSourceList" disable-authz="true">
                 <econdition field-name="orderId"/></entity-find>
             <if condition="(shipmentItemSourceList?.length > 0)">
                 <entity-find entity-name="mantle.order.OrderItem" list="partOrderItemList">
@@ -2174,7 +2174,7 @@ General Order Placement and eCommerce Usage
             </entity-find>
             <entity-find entity-name="mantle.product.issuance.AssetIssuance" list="orderAssetIssuanceList" disable-authz="true">
                 <econdition field-name="orderId"/></entity-find>
-            <entity-find entity-name="mantle.product.receipt.AssetReceipt" list="orderAssetReceiptList">
+            <entity-find entity-name="mantle.product.receipt.AssetReceipt" list="orderAssetReceiptList" disable-authz="true">
                 <econdition field-name="orderId"/></entity-find>
 
             <entity-find entity-name="mantle.order.OrderItem" list="orderItemList">
@@ -2256,7 +2256,7 @@ General Order Placement and eCommerce Usage
                     </else></if>
                     <!-- NOTE: the Groovy version queried AssetIssuance into currentAssetIssuanceList here (copy and paste), so receipts were never counted; query AssetReceipt -->
                     <if condition="orderAssetReceiptList == null"><then>
-                        <entity-find entity-name="mantle.product.receipt.AssetReceipt" list="currentAssetReceiptList">
+                        <entity-find entity-name="mantle.product.receipt.AssetReceipt" list="currentAssetReceiptList" disable-authz="true">
                             <econdition field-name="orderId"/><econdition field-name="orderItemSeqId"/></entity-find>
                     </then><else>
                         <filter-map-list list="orderAssetReceiptList" to-list="currentAssetReceiptList">
@@ -3278,7 +3278,7 @@ General Order Placement and eCommerce Usage
             <if condition="itemBillingCount">
                 <return error="true" message="Order ${orderId} has been invoiced (billed), cannot make recurring"/></if>
 
-            <entity-find-count entity-name="mantle.shipment.ShipmentItemSource" count-field="shipmentSourceCount">
+            <entity-find-count entity-name="mantle.shipment.ShipmentItemSource" count-field="shipmentSourceCount" disable-authz="true">
                 <econdition field-name="orderId"/></entity-find-count>
             <if condition="shipmentSourceCount">
                 <return error="true" message="Order ${orderId} has been shipped, cannot make recurring"/></if>

@@ -296,7 +296,8 @@ along with this software (see the LICENSE.md file). If not, see
 
                 <set field="returnedQuantity" from="toDecimal(0)"/>
                 <set field="returnedTotal" from="toDecimal(0)"/>
-                <entity-find entity-name="mantle.order.return.ReturnItemQuantity" list="riqList">
+                <!-- what counts is all of it, whoever may see it: the caller has the order -->
+                <entity-find entity-name="mantle.order.return.ReturnItemQuantity" list="riqList" disable-authz="true">
                     <econdition field-name="orderId" from="item.orderId"/>
                     <econdition field-name="orderItemSeqId" from="item.orderItemSeqId"/>
                     <econdition field-name="statusId" operator="not-equals" value="ReturnCancelled"/>
@@ -364,10 +365,11 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="productItemTypes" from="Array.from(productItemTypeEgms, (egm) =&gt; egm.enumId)"/>
             <set field="isProductItemType" from="productItemTypes.includes(orderItem.itemTypeEnumId)"/>
 
+            <!-- billed and returned count whole, whoever may see them: the caller has the order item -->
             <set field="invoiceQuantity" from="toDecimal(0)"/>
             <set field="invoiceTotal" from="toDecimal(0)"/>
             <if condition="orderItemBillingList == null">
-                <entity-find entity-name="mantle.order.OrderItemBilling" list="orderItemBillingList">
+                <entity-find entity-name="mantle.order.OrderItemBilling" list="orderItemBillingList" disable-authz="true">
                     <econdition field-name="orderId"/><econdition field-name="orderItemSeqId"/></entity-find>
             </if>
             <iterate list="orderItemBillingList" entry="oib">
@@ -378,7 +380,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="invQuantity" from="toDecimal(oib.quantity ?? 1)"/>
                 <set field="invoiceQuantity" from="invoiceQuantity.add(invQuantity)"/>
 
-                <entity-find-one entity-name="mantle.account.invoice.InvoiceItem" value-field="invoiceItem">
+                <entity-find-one entity-name="mantle.account.invoice.InvoiceItem" value-field="invoiceItem" disable-authz="true">
                     <field-map field-name="invoiceId" from="oib.invoiceId"/>
                     <field-map field-name="invoiceItemSeqId" from="oib.invoiceItemSeqId"/>
                 </entity-find-one>
@@ -388,7 +390,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="returnedQuantity" from="toDecimal(0)"/>
             <set field="returnedTotal" from="toDecimal(0)"/>
             <if condition="returnItemList == null">
-                <entity-find entity-name="mantle.order.return.ReturnItem" list="returnItemList">
+                <entity-find entity-name="mantle.order.return.ReturnItem" list="returnItemList" disable-authz="true">
                     <econdition field-name="orderId"/><econdition field-name="orderItemSeqId"/>
                     <econdition field-name="statusId" operator="not-equals" value="ReturnCancelled"/>
                     <order-by field-name="orderItemSeqId"/>
@@ -664,7 +666,7 @@ along with this software (see the LICENSE.md file). If not, see
                             receivedQuantity:receiptSummary.quantityAccepted}"/>
             </iterate>
             -->
-            <entity-find entity-name="mantle.product.receipt.AssetReceipt" list="receiptList">
+            <entity-find entity-name="mantle.product.receipt.AssetReceipt" list="receiptList" disable-authz="true">
                 <econdition field-name="shipmentId"/>
                 <select-field field-name="returnId"/><select-field field-name="returnItemSeqId"/>
                 <select-field field-name="quantityAccepted"/>
@@ -1319,7 +1321,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <entity-find entity-name="mantle.shipment.ShipmentItemSource" list="shipmentSourceList">
                     <econdition field-name="shipmentId" from="returnShipmentId"/></entity-find>
                 <if condition="Array.from(shipmentSourceList).some((sis) =&gt; sis.returnId != returnId)"><continue/></if>
-                <entity-find-count entity-name="mantle.product.receipt.AssetReceipt" count-field="returnReceiptCount">
+                <entity-find-count entity-name="mantle.product.receipt.AssetReceipt" count-field="returnReceiptCount" disable-authz="true">
                     <econdition field-name="shipmentId" from="returnShipmentId"/></entity-find-count>
                 <if condition="returnReceiptCount &gt; 0"><continue/></if>
                 <service-call name="mantle.shipment.ShipmentServices.cancel#Shipment"

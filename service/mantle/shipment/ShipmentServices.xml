@@ -224,7 +224,7 @@ along with this software (see the LICENSE.md file). If not, see
             </entity-find>
             <if condition="(issuanceSummaryList?.length > 0) &amp;&amp; toDecimal(issuanceSummaryList[0].quantity ?? 0).compare(quantity) &gt; 0">
                 <return error="true" message="Quantity cannot be reduced below packed/issued quantity ${issuanceSummaryList[0].quantity}"/></if>
-            <entity-find entity-name="mantle.product.receipt.AssetReceiptSummary" list="receiptSummaryList">
+            <entity-find entity-name="mantle.product.receipt.AssetReceiptSummary" list="receiptSummaryList" disable-authz="true">
                 <econdition field-name="shipmentId"/>
                 <econdition field-name="productId"/>
                 <select-field field-name="quantityAccepted,quantityRejected"/>
@@ -370,7 +370,8 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <entity-find-one entity-name="mantle.shipment.ShipmentItem" value-field="shipmentItem"/>
             <if condition="shipmentItem"><then>
-                <entity-find-one entity-name="mantle.shipment.ShipmentItemDetail" value-field="shipmentItemDetail">
+                <!-- what counts is all of it, whoever may see it: the caller has the shipment item -->
+                <entity-find-one entity-name="mantle.shipment.ShipmentItemDetail" value-field="shipmentItemDetail" disable-authz="true">
                     <field-map field-name="shipmentId"/><field-map field-name="productId"/>
                 </entity-find-one>
                 <set field="quantityRemaining" from="toDecimal(shipmentItem.quantity ?? 0).subtract(shipmentItemDetail?.quantityAcceptedTotal ?? 0).subtract(shipmentItemDetail?.quantityRejectedTotal ?? 0)"/>
@@ -1890,7 +1891,8 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- a person's call: STOCK_RECEIVE, an incoming shipment without a guarded receipt of its own, its destination in
                 the user's organizations (ShipmentRecords.js requirePersonReceive); the lines' receive#ShipmentProduct beneath passes -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonReceive(shipmentId, facilityId, null)</script>
-            <entity-find entity-name="mantle.shipment.ShipmentItemDetail" list="shipmentItemDetailList">
+            <!-- what counts is all of it, whoever may see it: the caller has the shipment -->
+            <entity-find entity-name="mantle.shipment.ShipmentItemDetail" list="shipmentItemDetailList" disable-authz="true">
                 <econdition field-name="shipmentId"/><order-by field-name="productId"/></entity-find>
             <iterate list="shipmentItemDetailList" entry="sid">
                 <set field="quantityRemaining" from="toDecimal(sid.quantity ?? 0).subtract(sid.quantityAcceptedTotal ?? 0).subtract(sid.quantityRejectedTotal ?? 0)"/>
@@ -1949,7 +1951,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="updateQuantityNotHandled" from="toDecimal(shipmentItemSource.quantityNotHandled ?? 0).compare(0) &gt; 0"/>
                 <!-- to handle transfer shipments with issuance before receipt and generally more flexible calc quantityNotHandled instead of getting from SIS -->
                 <set field="quantityNotHandled" from="toDecimal(shipmentItemSource.quantity ?? 0)"/>
-                <entity-find entity-name="mantle.product.receipt.AssetReceipt" list="assetReceiptList">
+                <entity-find entity-name="mantle.product.receipt.AssetReceipt" list="assetReceiptList" disable-authz="true">
                     <econdition field-name="shipmentItemSourceId" from="shipmentItemSource.shipmentItemSourceId"/></entity-find>
                 <iterate list="assetReceiptList" entry="assetReceipt">
                     <set field="quantityNotHandled" from="quantityNotHandled.subtract(assetReceipt.quantityAccepted ?? 0).subtract(assetReceipt.quantityRejected ?? 0)"/>
@@ -2495,7 +2497,8 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- validations to make sure nothing left hanging -->
             <!-- NOTE: due to an old bug setting the wrong shipmentItemSourceId on AssetIssuance records this needs to work on a sum of quantity and quantityNotHandled -->
             <!-- old approach was count on ShipmentItemSource where quantity > quantityNotHandled and if record count greater than 0 blow up -->
-            <entity-find entity-name="mantle.shipment.ShipmentItemSourceSummary" list="sisAfterList">
+            <!-- what counts is all of it, whoever may see it: the caller has the shipment -->
+            <entity-find entity-name="mantle.shipment.ShipmentItemSourceSummary" list="sisAfterList" disable-authz="true">
                 <econdition field-name="shipmentId"/>
                 <select-field field-name="quantity,quantityNotHandled"/>
             </entity-find>
@@ -2504,7 +2507,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <return error="true" message="Shipment ${shipmentId} has items already handled, cannot cancel."/></if>
 
             <if condition="isIncoming || isTransfer">
-                <entity-find-count entity-name="mantle.product.receipt.AssetReceipt" count-field="assetReceiptCount">
+                <entity-find-count entity-name="mantle.product.receipt.AssetReceipt" count-field="assetReceiptCount" disable-authz="true">
                     <econdition field-name="shipmentId"/><econdition field-name="quantityAccepted" operator="greater" from="toDecimal(0)"/></entity-find-count>
                 <if condition="assetReceiptCount">
                     <return error="true" message="Incoming shipment ${shipmentId} has items already received, cannot cancel."/></if>
