@@ -1322,6 +1322,7 @@ const operations = {
 ;({
     // Big-Reviews1 6.11 (B-8): whether a case may take a type, for Customer Service's suggested type
     retypeRefusal,
+    ownedTypes,
     // for the record visibility rule and Customer Service's reads
     restrictedTeam,
     isTeamMember,

@@ -104,6 +104,12 @@ The queue's team is told by the queue's rules. The agent sees the new case only 
 `canOpen` and `queueName`, and a page opens the new case only with `canOpen`. In `get#CaseLineage` a relation has `canOpen` as well, and
 `otherName` and `otherStatusText` are empty for a case the user does not see; `otherQueueName` names its queue.
 
+A follow-up into a queue that does not take the earlier case's type needs one of the queue's types: `create#FollowUpCase` takes
+`requestTypeEnumId`, and refuses with `TYPE_REQUIRED` (no type), `TYPE_NOT_OFFERED` or `TYPE_UNAVAILABLE`. It took the queue's first
+type before. A follow-up made for a customer's reply still takes a type of the queue by itself, but never a warranty claim's or a
+people case's. `split#Case` takes no `assigneePartyId` for a queue the user does not work (`ASSIGNEE_UNAVAILABLE`): its rules assign
+the case.
+
 ## A purchase request's assignee (December 2026)
 
 An organization's purchase request is given its assignee, and its other parties, by its requester (who filed it, or is one of its
