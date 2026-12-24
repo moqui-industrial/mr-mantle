@@ -141,9 +141,7 @@ function startsInFlow(p) {
 }
 /* a new task (p) has the fields that its flow requires in its first status (WorkFieldRules.js) */
 function startsComplete(p) {
-    const {firstStatus} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkRules.js")
-    const {newRefusal} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkFieldRules.js")
-    const refusal = newRefusal(Object.assign({}, p, {statusId: p.statusId || firstStatus(p)}))
+    const refusal = ec.resource.script("component://mr-mantle/service/mantle/work/WorkFieldRules.js").newRefusal(p)
     return !refusal || refused(refusal)
 }
 /* whether the user may make someone the reporter or the owner of an item (row), a role that its flow may keep a move for (WorkRules.js

@@ -458,9 +458,9 @@ along with this software (see the LICENSE.md file). If not, see
                     }
                     // nor one that the flow's field rules refuse (WorkFieldRules.js)
                     const given = {description: fields.description, estimatedStartDate: fields.estimatedStartDate, estimatedCompletionDate: fields.estimatedCompletionDate,
-                        priority: fields.priority ?? undefined, statusId: next || undefined,
-                        resolutionEnumId: {WeComplete: 'WerCompleted', WeCancelled: 'WerWontComplete'}[next]}
-                    const fieldRefusal = ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js').updateRefusal(existing.workEffortId, (name) => given[name])
+                        priority: fields.priority ?? undefined, statusId: next || undefined}
+                    const fieldRules = ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js')
+                    const fieldRefusal = fieldRules.updateRefusal(existing.workEffortId, (name) => given[name], fieldRules.workedOut(next))
                     if (fieldRefusal) {
                         status = 409
                         ec.logger.info(`CalDAV tasks/${objectName}: ${fieldRefusal}`)
@@ -475,7 +475,8 @@ along with this software (see the LICENSE.md file). If not, see
                     ec.service.sync().name('mantle.work.TaskServices.update#Task').parameters(changes).call()
                     if (ec.message.hasError()) return
                     if (next) {
-                        ec.service.sync().name('mantle.work.TaskServices.set#TaskStatus').parameters({workEffortId: existing.workEffortId, statusId: next}).call()
+                        fieldRules.settled(existing.workEffortId, () =>
+                            ec.service.sync().name('mantle.work.TaskServices.set#TaskStatus').parameters({workEffortId: existing.workEffortId, statusId: next}).call())
                         if (ec.message.hasError()) return
                     }
                 }

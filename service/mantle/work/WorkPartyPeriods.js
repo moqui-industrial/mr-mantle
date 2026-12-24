@@ -48,8 +48,8 @@ const lengthens = (row, p) => Object.keys(p).includes("thruDate") && (ms(p.thruD
 // Why the change (update#WorkEffortParty) is not made of an assignment, by the field rules of the item: it takes on or off an assignee.
 function assigneeRefusal(row, p) {
     const {AWAY, assigneeRefusal: refusal} = fieldRules()
-    const thruDate = Object.keys(p).includes("thruDate") ? p.thruDate : row.thruDate
-    const isOff = AWAY.includes(p.statusId || row.statusId) || (thruDate && ms(thruDate) <= ms(ec.user.nowTimestamp))
+    // an end in the future is asked now, as nobody is when it comes
+    const isOff = AWAY.includes(p.statusId || row.statusId) || !!(Object.keys(p).includes("thruDate") ? p.thruDate : row.thruDate)
     return refusal(row.workEffortId, row.roleTypeId, ids => (isOff ? ids.filter(id => id !== row.partyId) : ids.concat(row.partyId)))
 }
 // remove#WorkEffortParty: a scheduled assignment is cancelled at its start only when its ID is given.

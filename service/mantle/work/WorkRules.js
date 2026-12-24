@@ -5,8 +5,8 @@
 // The flow of an item is its own (statusFlowId), else that of its type in its project (WorkTypeFlow), else its project's, else
 // Default. A move is one of the flow, from where the item is. One with roles (WorkFlowMoveRole) is made by who has one of them on the
 // project or on the item, by a manager of the project and by an administrator of Projects: nobody passes the flow, managers pass
-// the roles. Another type, project or own flow is another way round a role, so while a flow of the item's keeps a move for roles, or has rules of fields,
-// only a manager gives it another flow, but for an item still at the start of both (flowRefusal); and only a manager makes
+// the roles. Another type, project or own flow is another way round a role, so while a flow of the item's keeps a move for roles
+// or has rules of fields, only a manager gives it another flow, but for an item still at the start of both (flowRefusal); and only a manager makes
 // someone the reporter or the owner of an item whose flow keeps a move for that role or leaves it out of a rule (roleRefusal).
 //
 // A flow holds for work items alone. The framework lets other work (a project, a run, a work order) make a move that any flow has;

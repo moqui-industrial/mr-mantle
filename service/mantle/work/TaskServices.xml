@@ -488,6 +488,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="ec.message.hasError()"><return/></if>
             <!-- who may change it, and put it there (WorkAccess.js requireTaskUpdate; Mantle's own callers pass) -->
             <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireTaskUpdate(context)"><return/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js').lock(workEffortId)</script>
             <set field="refusal" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkRules.js').refusalOf(workEffortId,
                     {statusId, purposeEnumId, rootWorkEffortId, statusFlowId})
                     || ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js').updateRefusal(workEffortId, name =&gt; context.containsKey(name) ? context[name] : undefined)"/>
@@ -1099,6 +1100,8 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireTask(workEffortId)"><return/></if>
             <service-call name="mantle.work.ProcessServices.check#ManagedWork" in-map="{workEffortId:workEffortId}"/>
             <if condition="ec.message.hasError()"><return/></if>
+            <set field="fieldRules" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js')"/>
+            <script>fieldRules.lock(workEffortId)</script>
             <!-- past the user's filters: requireTask has answered for the task -->
             <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="task" disable-authz="true"/>
             <if condition="task == null"><return error="true" message="Task ${workEffortId} not found"/></if>
@@ -1114,7 +1117,6 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="refusal"><script>ec.message.addError(refusal)</script><return/></if>
             <set field="refusal" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkClosing.js').refusal(workEffortId, statusId)"/>
             <if condition="refusal"><script>ec.message.addError(refusal)</script><return/></if>
-            <set field="fieldRules" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js')"/>
             <set field="refusal" from="fieldRules.refusal(task, {status:statusId, ...(resolutionEnumId ? {resolution:resolutionEnumId} : {})})"/>
             <if condition="refusal"><script>ec.message.addError(refusal)</script><return/></if>
             <script><![CDATA[
@@ -1561,8 +1563,10 @@ along with this software (see the LICENSE.md file). If not, see
             for (const wep of ec.entity.find('mantle.work.effort.WorkEffortParty').condition('workEffortId', workEffortId)
                     .conditionDate('fromDate', 'thruDate', null).disableAuthz().list()) {
                 if (['WeptDeclined', 'WeptUnassigned'].includes(wep.statusId)) continue
-                ec.service.sync().name('mantle.work.WorkEffortServices.add#WorkEffortParty').parameters({workEffortId: newWorkEffortId, partyId: wep.partyId,
-                    roleTypeId: wep.roleTypeId, statusId: wep.statusId}).disableAuthz().call()
+                // copied from the task, so no field rule of the first status holds it (WorkFieldRules.js)
+                ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js').settled(newWorkEffortId, () =>
+                    ec.service.sync().name('mantle.work.WorkEffortServices.add#WorkEffortParty').parameters({workEffortId: newWorkEffortId, partyId: wep.partyId,
+                        roleTypeId: wep.roleTypeId, statusId: wep.statusId}).disableAuthz().call())
             }
             for (const appl of ec.entity.find('mantle.work.effort.WorkEffortCategoryAppl').condition('workEffortId', workEffortId).disableAuthz().list())
                 ec.service.sync().name('create#mantle.work.effort.WorkEffortCategoryAppl').parameters({workEffortId: newWorkEffortId,

@@ -554,6 +554,8 @@ along with this software (see the LICENSE.md file). If not, see
                 if (current == null) { ec.message.addError(L('Work item ${id} not found', {id: workEffortId})); return }
                 const changes = {workEffortId: workEffortId}
                 for (const [name, value] of Object.entries(fields)) if (value != null) changes[name] = value
+                const refusal = fieldRules.updateRefusal(workEffortId, (name) => changes[name])
+                if (refusal) { ec.message.addError(refusal); return }
                 ec.service.sync().name('update#mantle.work.effort.WorkEffort').parameters(changes).call()
                 if (ec.message.hasError()) return
                 if (current.statusId !== row.statusId) {

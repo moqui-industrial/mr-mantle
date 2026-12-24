@@ -299,3 +299,103 @@ feature("a calendar client's change that a rule refuses is answered 409 and noth
         movedCount == 1
     },
 })
+
+feature("what a move works out or brings is no obstacle: the next item of a series, a field to fill in the move, a resolution by commit or calendar; and a move to another project clears nothing read only", {
+    allowMessageErrors: true,
+    when() {
+        const flow = { statusFlowId: "WFR_TWO" }
+        call("create#moqui.basic.StatusFlow", { ...flow, statusTypeId: "WorkEffort", description: "Ruled too" })
+        call("create#mantle.work.effort.WorkFlow", flow)
+        for (const [statusId, toStatusId] of [["WeInPlanning", "WeInProgress"], ["WeInProgress", "WeInReview"], ["WeInProgress", "WeComplete"]])
+            call("create#moqui.basic.StatusFlowTransition", { ...flow, statusId, toStatusId })
+        for (const id of ["WFT", "WFU"]) project(id, "WFR_TWO")
+        call("create#moqui.entity.CustomField", { customFieldId: "WFR_SIZE", entityName: WORK, fieldKey: "wfrSize", label: "Size", fieldTypeEnumId: "CftDecimal" })
+        call("create#moqui.entity.CustomField", { customFieldId: "WFR_AREAS", entityName: WORK, fieldKey: "wfrAreas", label: "Areas", fieldTypeEnumId: "CftChoices" })
+        rule("assignees", "WfrReadOnly", { ...flow, statusId: "WeInPlanning" })
+        rule("budget", "WfrRequired", { ...flow, statusId: "WeInPlanning" })
+        for (const field of ["estimate", "resolution", "milestone", "due", "custom:wfrSize", "custom:wfrAreas"]) rule(field, "WfrReadOnly", { ...flow, statusId: "WeInProgress" })
+        for (const field of ["estimate", "points"]) rule(field, "WfrRequired", { ...flow, statusId: "WeInReview" })
+        rule("resolution", "WfrRequired", { ...flow, statusId: "WeComplete" })
+        const day = (text) => ec.l10n.parseTimestamp(text, "yyyy-MM-dd HH:mm")
+        const johns = { partyId: ec.user.userAccount.partyId, roleTypeId: "Assignee", fromDate: 0, statusId: "WeptAssigned" }
+        const made = (more) => {
+            const id = item("WeInProgress", { totalTimeAllowed: 8, ...more }, "WFT")
+            call("create#" + WORK + "Party", { workEffortId: id, ...johns })
+            return id
+        }
+        const complete = (workEffortId, more) => errorOf(() => call(`${TASK}.set#TaskStatus`, { workEffortId, statusId: "WeComplete", ...more }))
+        const task = (workEffortId, more) => errorOf(() => call(`${TASK}.update#Task`, { workEffortId, ...more }))
+
+        const weekly = made({ estimatedCompletionDate: day("2026-06-01 00:00") })
+        call(`${TASK}.set#TaskRecurrence`, { workEffortId: weekly, rrule: "FREQ=WEEKLY" })
+        const series = [complete(weekly, { resolutionEnumId: "WerCompleted" }), ec.entity.find(WORK + "RecurrenceInstance").condition("seriesWorkEffortId", weekly).count()]
+
+        const [empty, given] = [made({ estimatedPoints: 1 }), made({ estimatedPoints: 1, estimatedWorkTime: 2 })]
+        const fills = [task(empty, { estimatedWorkTime: 3 }), task(empty, { estimatedWorkTime: 3, statusId: "WeInReview" }), task(given, { estimatedWorkTime: 3, statusId: "WeInReview" })]
+
+        const [pushed, phoned] = [made(), made({ universalId: "wfr-two" })]
+        call("mantle.work.GitServices.move#TaskFromCommit", { workEffortId: pushed, statusId: "WeComplete" })
+        const { name } = Array.from(call("mantle.work.CalendarDavServices.get#TaskObjectTags").objectList).find((object) => object.workEffortId === phoned)
+        const answer = call("mantle.work.CalendarDavServices.put#DavObject", { collectionId: "tasks", objectName: name,
+            data: ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Test//EN", "BEGIN:VTODO", "UID:wfr-two", "SUMMARY:Ruled item", "STATUS:COMPLETED", "END:VTODO", "END:VCALENDAR", ""].join("\r\n") }).status
+
+        const planned = made()
+        const milestone = call("mantle.work.ProjectServices.create#Milestone", { rootWorkEffortId: "WFT", workEffortName: "Kept" }).workEffortId
+        call("create#" + WORK + "Assoc", { workEffortId: milestone, toWorkEffortId: planned, workEffortAssocTypeEnumId: "WeatMilestone", fromDate: 0 })
+        const leaves = [task(planned, { rootWorkEffortId: "WFU" }), task(made(), { rootWorkEffortId: "WFU" })]
+
+        const requestId = call("mantle.request.RequestServices.create#Request", { requestName: "Ruled request", requestTypeEnumId: "RqtSupport", rootWorkEffortId: "WFT" }).requestId
+        const asked = errorOf(() => call("mantle.request.RequestServices.make#RequestWorkItem", { requestId }))
+
+        // the same value however it is written
+        const valued = made({ estimatedCompletionDate: day("2026-06-01 17:30"), customFields: { wfrSize: "2.5", wfrAreas: ["a", "b"] } })
+        const custom = (customFields) => errorOf(() => call("update#" + WORK, { workEffortId: valued, customFields }))
+        const same = [custom({ wfrSize: "2.50" }), custom({ "wfrSize:number-decimal": 2.5 }), custom({ wfrAreas: ["b", "a"] }), task(valued, { estimatedCompletionDate: day("2026-06-01 17:30") })]
+        const other = [custom({ wfrSize: "2.6" }), custom({ wfrAreas: ["a"] }), task(valued, { estimatedCompletionDate: day("2026-06-01 00:00") }),
+            errorOf(() => call("update#" + WORK, { workEffortId: valued, workEffortTypeEnumId: "WetEvent" }))]
+        return { series, fills, moved: [pushed, phoned].map(statusOf), answer, leaves, asked, same, other }
+    },
+    then({ series, fills, moved, answer, leaves, asked, same, other }) {
+        series == [null, 1]
+        !!fills[0]?.includes("Estimate cannot be changed in status In Progress")
+        fills[1] == null
+        !!fills[2]?.includes("Estimate cannot be changed in status In Progress")
+        moved == ["WeComplete", "WeComplete"]
+        answer == null
+        !!leaves[0]?.includes("Milestone cannot be changed in status In Progress")
+        leaves[1] == null
+        !!asked?.includes("Hours budget is required in status In Planning")
+        same == [null, null, null, null]
+        other.map((error) => /(Size|Areas|Due) cannot be changed|keeps its kind/.test(error || "")) == [true, true, true, true]
+    },
+})
+
+feature("of two saves at once the second is asked about what the first wrote; an assignee whom the status requires is given no end", {
+    allowMessageErrors: true,
+    when() {
+        const id = item("WeInProgress", { estimatedWorkTime: 2 })
+        const futures = []
+        ec.transaction.runRequireNew(null, "The item was not held", () => {
+            ec.entity.find(WORK).condition("workEffortId", id).forUpdate(true).one()
+            grants.granted(people.Mona.username, () => {
+                for (const [name, more] of [["set#TaskStatus", { statusId: "WeInReview" }], ["update#Task", { estimatedWorkTime: "" }]])
+                    futures.push(ec.service.async().name(`${TASK}.${name}`).parameters({ workEffortId: id, ...more }).callFuture())
+            }, PASSWORD)
+            const until = Date.now() + 700
+            while (Date.now() < until) { /* both reach the item */ }
+        })
+        login("john.doe")
+        ec.artifactExecution.disableAuthz()
+        for (const future of futures) try { future.get() } catch (error) { /* the one refused */ }
+        ec.message.clearErrors()
+        rule("assignees", "WfrRequired", { statusFlowId: "WFR_TWO", statusId: "WeInProgress" })
+        const staffed = item("WeInProgress", {}, "WFT")
+        const { workEffortPartyId } = call("create#" + WORK + "Party", { workEffortId: staffed, partyId: people.Pat.partyId, roleTypeId: "Assignee", fromDate: 0, statusId: "WeptAssigned" })
+        const ends = errorOf(() => call(`${EFFORT}.update#WorkEffortParty`, { workEffortId: staffed, workEffortPartyId, thruDate: new Date(Date.now() + 60000) }))
+        return { estimate: row(id).estimatedWorkTime, status: statusOf(id), ends }
+    },
+    then({ estimate, status, ends }) {
+        (status == "WeInReview") == (estimate != null)
+        !!ends?.includes("Assignee is required in status In Progress")
+    },
+})

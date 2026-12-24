@@ -2,8 +2,8 @@
 // required, or read only, in a status and for a type, or in all, but for those who hold a role of the rule. The Default flow has none.
 //
 // Read only is judged by the status, type and flow that the item has before a save, required by those it has after it, so one save may
-// fill a field and move the item on. A save is asked for what it writes, and for all that is required when the item goes to another status or
-// type, or into a project. An item that lacks a field made required since is still read, commented, planned and moved on. Where one
+// fill a field and move the item on: one too that is read only and empty, when the status it goes to requires it. A save is asked for what
+// it writes, and for all that is required when the item goes to another status or type, or into a project. An item that lacks a field made required since is still read, commented, planned and moved on. Where one
 // field is both for a user, it is read only.
 //
 // The services of a change ask refusal first, for all of its fields at once, and write what they asked for in settled. A rule of
@@ -15,7 +15,7 @@
 const {find, one, blank, toMillis, statusText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const {denied, mantleInStack} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {WORK, DONE, itemOf, ownAccess} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkItems.js")
-const {flowOf, rolesOf} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkRules.js")
+const {flowOf, rolesOf, firstStatus} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkRules.js")
 const RULE = "mantle.work.effort.WorkFieldRule"
 const SETTLED = "WorkFieldRules|settled"
 const ALL = "_ALL_"
@@ -105,6 +105,7 @@ const isSettled = workEffortId => {
 }
 // Runs body, whose writes of a task (none given: of any) have been asked for, or are worked out by the service.
 function settled(workEffortId, body) {
+    if (!hasRules()) return body()
     const before = ec.context.sharedMap[SETTLED] ?? null
     ec.context.sharedMap[SETTLED] = Array.from(before || []).concat(workEffortId || ALL)
     try {
@@ -112,6 +113,11 @@ function settled(workEffortId, body) {
     } finally {
         ec.context.sharedMap[SETTLED] = before
     }
+}
+// Holds a task until the transaction is over, so that of two saves at once the second is asked about what the first wrote.
+function lock(workEffortId) {
+    if (ec.user.userId && !isSettled(workEffortId) && hasRules())
+        ec.resource.script("component://mr-mantle/service/mantle/work/WorkPeriods.js").lockWork(workEffortId)
 }
 const onTask = (entity, field, workEffortId) => find(WORK + entity, {[field]: workEffortId})
 // The assignees of a task now, party ids.
@@ -144,7 +150,7 @@ const isEmpty = (field, value) =>
     blank(value) || (typeof value === "object" && value.length === 0) || (field === "resolution" && value === "WerUnresolved")
 const labelOf = field => {
     const custom = customField(field)
-    return custom ? L(custom.maySee ? custom.label : "A field that you may not see") : L(FIELDS[field][0])
+    return custom ? L(custom.maySee ? custom.label : "A field that you may not see") : L(FIELDS[field]?.[0] || field)
 }
 const statusName = statusId => ec.l10n.localize(statusText(statusId))
 const readOnlyText = (field, statusId) =>
@@ -156,8 +162,8 @@ const textsOf = task =>
     Object.entries(rulesAt(task)).map(([field, rule]) => (rule === READ_ONLY ? readOnlyText : requiredText)(field, task.statusId))
 /* What the rules have against a user's save of a task: {field, ruleEnumId, text} each; none within settled. task is its row, or for a new
  * one a map with no workEffortId. changes are the new values of the fields that the save changes, by their names, project and flow (their
- * ids) among them. now has the values as they are, where the caller has read them, and saved names the fields that a form gives back too, changed or
- * not. holds says whether a role is the user's, where that is not to be read. */
+ * ids) among them. now has the values as they are, where the caller has read them or works them out, and saved names the fields that a
+ * form gives back too, changed or not. holds says whether a role is the user's, where that is not to be read. */
 function problems(task, changes, {now = {}, saved = []} = {}, holds = null) {
     if (isSettled(task.workEffortId) || !hasRules()) return []
     const isNew = !task.workEffortId
@@ -185,28 +191,33 @@ function problems(task, changes, {now = {}, saved = []} = {}, holds = null) {
     const arrives = isNew || goes || ruledAnew
     const holdsNow = holds || rolesOf(before)
     const held = isNew ? {} : rulesAt(before, holdsNow)
-    const found = Object.keys(changes)
-        .filter(field => held[field] === READ_ONLY)
-        .map(field => ({field, ruleEnumId: READ_ONLY, text: readOnlyText(field, before.statusId)}))
     const wanted = arrives ? rulesAt(after, holds || (moved ? rolesOf(after) : holdsNow)) : held
     // a save that gives the item another type, project or flow with the status has what the status requires where the item was, too
     if (goes && ruledAnew && !isNew)
         for (const [field, ruleEnumId] of Object.entries(rulesAt({...before, statusId: after.statusId}, holdsNow)))
             if (ruleEnumId === REQUIRED) wanted[field] ??= REQUIRED
+    const valueNow = field => (Object.hasOwn(now, field) ? now[field] : storedValue(task, field))
     // a move between projects ends the plan items of the item, which it cannot give anew
-    const givable = field => !moved || !before.rootWorkEffortId || kindOf(field) !== "plan"
-    for (const field of arrives ? Object.keys(wanted).filter(givable) : new Set([...Object.keys(changes), ...saved])) {
-        if (wanted[field] !== REQUIRED || (held[field] === READ_ONLY && has(field))) continue
-        const value = has(field) ? changes[field] : Object.hasOwn(now, field) ? now[field] : storedValue(task, field)
-        if (isEmpty(field, value)) found.push({field, ruleEnumId: REQUIRED, text: requiredText(field, after.statusId)})
+    const ends = field => moved && !!before.rootWorkEffortId && kindOf(field) === "plan"
+    const found = []
+    for (const field of Object.keys(held).filter(name => held[name] === READ_ONLY)) {
+        if (!(has(field) || (ends(field) && !isEmpty(field, valueNow(field))))) continue
+        // one that the status it goes to requires is filled with the move
+        if (goes && wanted[field] === REQUIRED && isEmpty(field, valueNow(field))) continue
+        found.push({field, ruleEnumId: READ_ONLY, text: readOnlyText(field, before.statusId)})
+    }
+    for (const field of arrives ? Object.keys(wanted) : new Set([...Object.keys(changes), ...saved])) {
+        if (wanted[field] !== REQUIRED || ends(field) || found.some(problem => problem.field === field)) continue
+        if (isEmpty(field, has(field) ? changes[field] : valueNow(field)))
+            found.push({field, ruleEnumId: REQUIRED, text: requiredText(field, after.statusId)})
     }
     return found
 }
 // The resolution that a move to a status brings by itself (set#TaskStatus), as a value there is and no write of the user.
 const workedOut = statusId =>
     statusId === "WeComplete" ? {resolution: "WerCompleted"} : statusId === "WeCancelled" ? {resolution: "WerWontComplete"} : {}
-// Why a user's save of a task (problems) is not made, or with holds one of no user; null when it is, and for work that is no work item. One outside the organization is
-// told of no field.
+// Why a user's save of a task (problems) is not made, or with holds one of no user; null when it is, and for work that is no work item.
+// One outside the organization is told of no field.
 function refusal(task, changes, given, holds) {
     if (!ec.user.userId && !holds) return null
     const found = problems(task, changes, given, holds)
@@ -215,26 +226,30 @@ function refusal(task, changes, given, holds) {
         return L("The rules of the project do not allow this change now")
     return found.map(({text}) => text).join("; ")
 }
-// Why a user does not make a task of the parameters of create#Task (p), its first status in statusId; null when they do. others are the
-// values of the fields that are no parameter there and that it is given next.
-function newRefusal(p, others = {}) {
-    if (!ec.user.userId || isSettled(null) || !hasRules()) return null
-    const {statusFlowId, rootWorkEffortId, statusId, ownerPartyId, milestoneWorkEffortId: milestone, assignToPartyId} = p
-    const row = {statusFlowId, rootWorkEffortId, statusId, ownerPartyId, purposeEnumId: p.purposeEnumId || "WepTask"}
+// A task to be made of the parameters of create#Task (p), as refusal and problems take it: [row, changes]. others are the values of the
+// fields that are no parameter there and that it is given next.
+function newTask(p, others = {}) {
+    const {statusFlowId, rootWorkEffortId, ownerPartyId, milestoneWorkEffortId: milestone, assignToPartyId} = p
+    const row = {statusFlowId, rootWorkEffortId, ownerPartyId, purposeEnumId: p.purposeEnumId || "WepTask"}
+    row.statusId = p.statusId || firstStatus(row)
     const isAssigned = assignToPartyId && (p.assignRoleTypeId || "Assignee") === "Assignee"
-    return refusal(row, {
+    const changes = {
         ...changesOf({}, name => p[name]),
         project: rootWorkEffortId,
         milestone,
-        assignees: isAssigned ? [assignToPartyId] : [],
-        ...others
-    })
+        assignees: isAssigned ? [assignToPartyId] : []
+    }
+    return [row, {...changes, ...others}]
 }
+// Why a user does not make it; null when they do.
+const newRefusal = (p, others) => (ec.user.userId && !isSettled(null) && hasRules() ? refusal(...newTask(p, others)) : null)
+// What it lacks for one who holds no role, in a sentence each: for an item that is made all the same.
+const newLacks = p => problems(...newTask(p), {}, () => false).map(({text}) => text)
 // The same of a task by its id, for a service of its people, labels or plan items: changesOf(task) are its changes.
-function refusalOf(workEffortId, changesOf) {
+function refusalOf(workEffortId, changesOf, given) {
     if (!ec.user.userId || isSettled(workEffortId) || !hasRules()) return null
     const task = one(WORK, {workEffortId})
-    return task?.workEffortTypeEnumId === "WetTask" ? refusal(task, changesOf(task)) : null
+    return task?.workEffortTypeEnumId === "WetTask" ? refusal(task, changesOf(task), given) : null
 }
 
 // The same for a change of who has a role on a task: change(the assignees now) gives those it leaves.
@@ -248,17 +263,16 @@ const assigneeRefusal = (workEffortId, roleTypeId, change) =>
           })
 
 // ---- a write of the row ----
-// Whether a value given is the one there is: a day, as a form gives it, is that of a time in it.
+// Whether a value given is the one there is, whatever its form: a number is a number, a date has its time, and a list no order.
 function isSame(kind, given, stored) {
     if (blank(given) || blank(stored)) return blank(given) && blank(stored)
-    if (kind === "day") {
-        const [day, there] = [given, stored].map(value => ec.l10n.format(new Date(toMillis(value)), "yyyy-MM-dd HH:mm:ss"))
-        return toMillis(given) === toMillis(stored) || day === there.slice(0, 10) + " 00:00:00"
-    }
+    if (kind === "day") return toMillis(given) === toMillis(stored)
     if (kind === "number") return toDecimal(given).eq(toDecimal(stored))
     return String(given).replace(/\r\n?/g, "\n").trim() === String(stored).replace(/\r\n?/g, "\n").trim()
 }
-const customText = value => (value == null ? "" : typeof value === "object" ? JSON.stringify(Array.from(value)) : String(value))
+const customKind = {CftInteger: "number", CftDecimal: "number", CftDateTime: "day"}
+const textOf = value =>
+    value != null && typeof value === "object" && value.length !== undefined ? Array.from(value, String).sort().join("\n") : value
 // The changes that fields given for a row make of it, by the names of FIELDS: given(name) is the value given for a field of the entity,
 // undefined for one that is not given.
 function changesOf(row, given) {
@@ -277,16 +291,21 @@ function changesOf(row, given) {
     }
     for (const [typed, value] of Object.entries(given("customFields") || {})) {
         const key = typed.split(":")[0]
-        if (customText(value) !== customText(row.customFields?.[key])) changes[CUSTOM + key] = value
+        const kind = customKind[customField(CUSTOM + key)?.type]
+        if (!isSame(kind, textOf(value), textOf(row.customFields?.[key]))) changes[CUSTOM + key] = value
     }
     return changes
 }
-// Why the fields given for a task, as an update of its row takes them (given, as in changesOf), are not written; null when they are.
-const updateRefusal = (workEffortId, given) => refusalOf(workEffortId, task => changesOf(task, given))
+// Why the fields given for a task, as an update of its row takes them (given, as in changesOf), are not written; null when they are. now is
+// as in problems.
+const updateRefusal = (workEffortId, given, now) => refusalOf(workEffortId, task => changesOf(task, given), {now})
 // Refuses a user's write of a task that the rules do not allow and no service has asked for. original is the row as it was, null for a new
 // one, which Mantle's services make as they see fit.
 function guard(value, original) {
     if (!ec.user.userId || !hasRules() || isSettled(value.workEffortId) || (!original && mantleInStack())) return
+    const kind = value.isFieldSet("workEffortTypeEnumId") ? value.workEffortTypeEnumId : null
+    if (original && kind && kind !== original.workEffortTypeEnumId && cached(RULE, {statusFlowId: flowOf(original)}).length)
+        denied("FIELD_RULE", L("Work effort ${workEffortId} keeps its kind", {workEffortId: value.workEffortId}))
     const row = original || {statusFlowId: value.statusFlowId, ownerPartyId: value.ownerPartyId}
     const changes = changesOf(row, name => (original && !value.isFieldSet(name) ? undefined : (value[name] ?? null)))
     const message = Object.keys(changes).length ? refusal(row, changes) : null
@@ -310,10 +329,13 @@ function guard(value, original) {
     labelsOf,
     problems,
     readOnlyText,
+    labelOf,
     refusal,
     workedOut,
     refusalOf,
     newRefusal,
+    newLacks,
+    lock,
     assigneeRefusal,
     updateRefusal,
     guard
