@@ -1508,7 +1508,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Tells the users of a party newly assigned to a task of a project (WorkEffortParty Assignee, not by
             themselves) on the topic WorkItemAssigned: workEffortId, workEffortName, rootWorkEffortId, projectName, assignedByName,
             and the task as the record (the app's record link opens it); of a confidential issue's task, only the users who are
-            Owners of its repository (design-smithy §8.3). Run by the WorkEffortParty rule of WorkEffort.secas.xml;
+            Owners of its repository (design-smithy §8.3). What a change of several items assigns is told once for all, when it is
+            done (notify#TasksAssigned). Run by the WorkEffortParty rule of WorkEffort.secas.xml;
             a failure is logged, not the assignment's. A task of People's lifecycle work (its root's process policy People's, WppPeopleChecklist) goes to
             mantle.humanres.PeopleServices.notify#PeopleTaskAssigned instead, whose title names nothing private. Managed work (a
             maintenance work order's steps) is not told here: Maintenance tells its assignees on MaintenanceWork.</description>
@@ -1530,22 +1531,9 @@ along with this software (see the LICENSE.md file). If not, see
                             .parameters({workEffortId: workEffortId, partyId: partyId}).disableAuthz().call()
                     return
                 }
-                // a confidential issue's task is told only to the users who may see it, its repository's Owners (design-smithy §8.3)
-                const hiddenFrom = (userId) => Array.from(ec.service.sync().name('mantle.smithy.SmithyIssueServices.get#HiddenTaskIds')
-                        .parameters({userId: userId, workEffortIdList: [workEffortId]}).disableAuthz().call()?.workEffortIdList || []).includes(workEffortId)
-                const userIds = Array.from(ec.entity.find('moqui.security.UserAccount').condition('partyId', partyId).selectField('userId')
-                        .disableAuthz().list()).map((account) => account.userId).filter((userId) => userId !== ec.user.userId && !hiddenFrom(userId))
-                if (!userIds.length) return
-                const project = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', task.rootWorkEffortId).one()
-                const me = ec.user.userAccount?.partyId ? ec.entity.find('mantle.party.PartyDetail').condition('partyId', ec.user.userAccount.partyId).one() : null
-                const assignedByName = me ? (me.organizationName || [me.firstName, me.lastName].filter((part) => part).join(' ') || me.partyId) : (ec.user.username || 'System')
-                const nm = ec.makeNotificationMessage().topic('WorkItemAssigned').userIds(userIds).message({workEffortId: workEffortId,
-                    workEffortName: task.workEffortName || workEffortId, rootWorkEffortId: task.rootWorkEffortId,
-                    projectName: project?.workEffortName || task.rootWorkEffortId, assignedByName: assignedByName,
-                    recordEntityName: 'mantle.work.effort.WorkEffort', recordId: workEffortId})
-                if (typeof nm.reasonEnumId === 'function') nm.reasonEnumId('NrAssignment')
-                if (typeof nm.record === 'function') nm.record('mantle.work.effort.WorkEffort', workEffortId)
-                nm.send()
+                const assignment = {workEffortId, partyId}
+                if (!ec.resource.script('component://mr-mantle/service/mantle/work/WorkNotices.js').assigned(assignment))
+                    ec.resource.script('component://mr-mantle/service/mantle/work/WorkAssigned.js').send([assignment], ec.user.userId)
             } catch (err) {
                 ec.logger.error(`Work item ${workEffortId} assigned to ${partyId}: notification not sent: ${err && err.message ? err.message : err}`)
             }
@@ -1577,6 +1565,20 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkClosing.js')
             .completeDuplicates(workEffortId, resolutionEnumId)</script></actions>
+    </service>
+    <service verb="notify" noun="TasksAssigned" authenticate="anonymous-all" allow-remote="false">
+        <description>Tells the users of the parties assigned by a change of several work items, but the one who made it, each once: of
+            one item as notify#TaskAssigned does, of several with their number (itemCount) and the first of them (summary)
+            (WorkAssigned.js, which has it run once they are committed). An assignment that is no longer in place is left out.</description>
+        <in-parameters>
+            <parameter name="assignments" type="List"><parameter name="assignment" type="Map"><parameter name="workEffortId"/><parameter name="partyId"/></parameter></parameter>
+            <parameter name="authorUserId"/>
+        </in-parameters>
+        <actions><script>
+            const assigned = ec.resource.script('component://mr-mantle/service/mantle/work/WorkAssigned.js')
+            const standing = assigned.standing(Array.from(assignments || [], ({workEffortId, partyId}) => ({workEffortId, partyId})))
+            if (standing.length) assigned.send(standing, authorUserId)
+        </script></actions>
     </service>
     <service verb="notify" noun="WorkItemChanged" authenticate="anonymous-all" allow-remote="false" transaction-timeout="600">
         <description>Tells of the changes that one save, or each of a bulk action or an import (WorkNotices.js together), made to
