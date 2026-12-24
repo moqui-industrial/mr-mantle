@@ -36,6 +36,8 @@ function result(name, params) {
 }
 function as(username, action) {
     ec.user.internalLoginUser(username)
+    // an import whose rows give access asks for a recent sign-in as it is applied (mr-moqui docs/security/Recent-Auth.md)
+    signedInAgo()
     ec.artifactExecution.enableAuthz()
     try {
         return action()

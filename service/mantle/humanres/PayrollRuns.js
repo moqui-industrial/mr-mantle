@@ -1559,6 +1559,8 @@ function decideRun(p, decision) {
     // repeat of the decision that approved it, which record#Decision answers
     if (run.statusId !== "PrnReview" && run.statusId !== "PrnApproved")
         denied("NOT_IN_REVIEW", "Only a run in review is approved or returned")
+    // an approval asks for a recent sign-in (mr-moqui docs/security/Recent-Auth.md, "Money"); a return to review does not
+    if (decision === "approve" && run.statusId === "PrnReview") UserSecurityChecks.assertRecentAuth()
     const decided = call("mantle.humanres.PeopleApprovalServices.record#Decision", {
         approvalKindEnumId: KIND,
         approvalId: text(p.approvalId) || text(message.approvalId) || null,

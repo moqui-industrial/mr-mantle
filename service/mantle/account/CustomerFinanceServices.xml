@@ -485,6 +485,8 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!bankFields.description">
                 <set field="bankFields.description" from="(bankName || 'Bank account') +
                     (accountNumber ? ' ' + ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').masked(accountNumber) : '')"/></if>
+            <!-- a change writes the entities itself, with authorization off below, where their rule (RecentAuth.eecas.xml) asks nobody -->
+            <script>UserSecurityChecks.assertRecentAuth()</script>
             <service-call name="mantle.account.PaymentMethodServices.${paymentMethodId ? 'update' : 'create'}#BankAccount"
                     in-map="bankFields" out-map="saved" disable-authz="true"/>
             <set field="paymentMethodId" from="saved.paymentMethodId || paymentMethodId"/>

@@ -905,13 +905,16 @@ feature("a payroll editor adds and changes an employee's payroll bank account; o
             routing: code(run(state.payroll, B, Object.assign({}, add, {routingNumber: "12345"}))),
             missing: code(run(state.payroll, B, {partyRelationshipId: state.anaEmp, bankName: "Ana Bank"}))
         }
+        const {as, asked} = ec.resource.script("component://mr-mantle/test/RecentAuthCalls.js")
+        const unconfirmed = asked(as(state.payroll, 6, B, add))
         const added = run(state.payroll, B, add)
         const read = () => JSON.parse(JSON.stringify(run(state.payroll, G + "get#Compensation", {partyId: state.ana})))
         const first = read()
         const row = first.paymentMethods.find(method => method.paymentMethodId == added.paymentMethodId)
         const change = {partyRelationshipId: state.anaEmp, paymentMethodId: added.paymentMethodId, bankName: "Ana New Bank"}
         const stale = code(run(state.payroll, B, Object.assign({lastUpdatedStamp: 1}, change)))
-        const changed = run(state.payroll, B, Object.assign({lastUpdatedStamp: row.lastUpdatedStamp}, change))
+        const changeUnconfirmed = asked(as(state.payroll, 6, B, Object.assign({lastUpdatedStamp: row.lastUpdatedStamp}, change)))
+        const changed = as(state.payroll, 1, B, Object.assign({lastUpdatedStamp: row.lastUpdatedStamp}, change))
         const kitMethod = call("mantle.account.PaymentMethodServices.create#BankAccount", {
             ownerPartyId: state.kit,
             bankName: "Kit Bank",
@@ -937,6 +940,7 @@ feature("a payroll editor adds and changes an employee's payroll bank account; o
         const bank = id => rows("mantle.account.method.BankAccount", {paymentMethodId: id})[0]
         return {
             refusals,
+            unconfirmed: [unconfirmed, changeUnconfirmed],
             added: added.error,
             row,
             firstText: JSON.stringify(first),
@@ -968,6 +972,7 @@ feature("a payroll editor adds and changes an employee's payroll bank account; o
                 routing: "ROUTING_NUMBER_INVALID",
                 missing: "BANK_DETAILS_REQUIRED"
             }
+        result.unconfirmed == [true, true]
         result.added == ""
         result.row.payroll == true
         result.row.referenceText == "Ana Bank •••• 6789"

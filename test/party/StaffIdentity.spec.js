@@ -289,7 +289,13 @@ feature(
                     }),
                     recovery: result(S + "request#FactorRecovery", proof),
                     lock: result(S + "reset#Authentication", {userId: users.Both, resetKind: "lock"}),
-                    password: result(S + "reset#Authentication", {userId: users.Both, resetKind: "password", reason: "Forgot it"})
+                    password: result(S + "reset#Authentication", {userId: users.Both, resetKind: "password", reason: "Forgot it"}),
+                    // addresses no sign-in reads: the framework's rule (admin/Identity.js ipAllowedRefusal), as a refusal
+                    addresses: result(S + "store#Account", {
+                        userId: users.One,
+                        expectedRevision: result(S + "get#Account", {userId: users.One}).account.revision,
+                        ipAllowed: "10.1.0.0/16"
+                    })
                 }
             })
             const after = rows("moqui.security.UserAccount", {userId: users.Both})[0]
@@ -318,6 +324,7 @@ feature(
             after.emailAddress == before.emailAddress
             // reset#Password: a reset password for the user to change, the current password kept
             operator.password.applied == true
+            operator.addresses.applied == false && operator.addresses.reasonCode == "IP_INVALID"
             after.resetPassword != null && after.currentPassword == before.currentPassword
             global.reset.applied == false && global.reset.reasonCode == "FACTOR_RECOVERY"
             global.asked.applied == true
