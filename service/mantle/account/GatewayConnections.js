@@ -96,7 +96,7 @@ const paymentTypes = {
             releaseServiceName: ext + "PayTraceServices.release#Payment",
             refundServiceName: ext + "PayTraceServices.refund#Payment",
             detailsServiceName: ext + "PayTraceServices.get#PaymentGatewayDetails",
-            // no cardEntryServiceName: new cards on orders are turned on at the connection (paymentDefinition cardEntry)
+            // no cardEntryServiceName: an administrator turns new cards on at the connection (paymentDefinition cardEntry)
             cardStoreServiceName: ext + "PayTraceServices.store#EnteredCard",
             cardFindServiceName: ext + "PayTraceServices.find#EnteredCards"
         },
@@ -291,6 +291,23 @@ const paymentDefinition = {
                 label: "Lookup grace (seconds)",
                 kind: "number",
                 validate: seconds("The lookup grace", 86400)
+            },
+            {
+                name: "cardEntry",
+                column: "cardEntryServiceName",
+                label: "Staff add customers' new cards",
+                kind: "choice",
+                only: parts => parts.main.paymentGatewayTypeEnumId === "PgtPayTrace",
+                read: parts => (parts.main.cardEntryServiceName ? "Y" : "N"),
+                options: () => [
+                    {value: "N", label: ec.l10n.localize("Off")},
+                    {value: "Y", label: ec.l10n.localize("On")}
+                ],
+                // the one service it stands for, never a name that was entered
+                validate: value => (text(value) === "Y" ? ext + "PayTraceServices.prepare#CardEntry" : ""),
+                help:
+                    "Not checked against PayTrace's live service yet. Before you turn it on, add a card with a sandbox account: " +
+                    "PayTrace's fields appear, the order's payment shows the card's last four digits, and PayTrace lists the customer once"
             },
             {name: "sendEnhancedData", part: "payTrace", label: "Send level 2/3 data", kind: "flag"},
             {

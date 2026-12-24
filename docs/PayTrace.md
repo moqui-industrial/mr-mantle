@@ -121,7 +121,7 @@ window that holds nothing else, on an https address only. `store#EnteredCard` ma
 label, `card-entry-` and its id, and reads the masked card from PayTrace. When the answer is lost `find#EnteredCards` looks for
 the label: the export (`POST /v3/customer/export`) says whether there is one, and the account's customer list (`GET
 /v3/customer`, 500 at a time, 20,000 at most) has its id. Nobody has checked this against PayTrace yet, so a gateway is started
-without it, and staff read that it keeps no cards. An administrator turns it on at the connection, after these checks with a
+without it, and staff read that it keeps no cards. An administrator turns it on at the connection (Admin > Integrations, "Staff add customers' new cards"), after these checks with a
 sandbox account:
 
 1. The fields appear, and the browser's console names no address that the window's content policy refused.
