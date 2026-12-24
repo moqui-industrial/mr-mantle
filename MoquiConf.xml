@@ -105,6 +105,8 @@
         <login sso-linked-service="mantle.smithy.SmithyImportServices.handle#SsoLinked"/>
         <!-- who could approve the recovery of a lost second factor: administrators are limited to organizations here -->
         <factor-recovery approver-scope-service="mantle.party.IdentityServices.filter#AdministratorsInReach"/>
+        <!-- a customer's notices about their sign-in name their site and link to its pages -->
+        <account-notices site-service="mantle.public.SiteServices.get#AccountSite"/>
         <!-- Organization scope follows protected root grants. A queued service restores the
              submitting user's selected organization after checking its current authority. -->
         <authz queued-context-service="mantle.party.PartyServices.setup#QueuedContext">
