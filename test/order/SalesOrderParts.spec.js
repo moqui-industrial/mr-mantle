@@ -6,7 +6,7 @@
 // Run: ./moq test mr-mantle --spec SalesOrderParts
 const lib = ec.resource.script("component://mr-mantle/test/order/SalesOrderEditFixtures.js")
 const {S, O, since, find, one, rows, n, code, run, orderOf, partOf, itemOf, revisionOf, hold, release} = lib
-const fx = lib.fixtures("SOT")
+const fx = lib.fixtures("SOZ")
 const {org, otherOrg, customer, productA, productB, state, salesOrder, edit} = fx
 
 spec({
@@ -309,7 +309,7 @@ feature(
             })
             const agent = propose(state.agent, 4)
             const outsider = propose(state.outsider, 4)
-            const missing = propose(state.outsider, 4, {orderId: "SOT_MISSING", expectedOrderRevision: 1})
+            const missing = propose(state.outsider, 4, {orderId: "SOZ_MISSING", expectedOrderRevision: 1})
             const keyed = kind =>
                 Object.assign({operationKey: "sot-propose-key", orderChangeKindEnumId: kind, lines: [], orderPartSeqId: "01"})
             const asked = propose(state.agent, 4, Object.assign(keyed("OckShipMethod"), {shipmentMethodEnumId: "ShMthNextDay"}))
@@ -354,7 +354,7 @@ feature(
             r.waiting.statusId === "ReqSubmitted"
             // an order that is not there for the user reads as one that does not exist
             code(r.outsider) === "RECORD_UNAVAILABLE"
-            r.outsider.error.split(r.orderId).join("SOT_MISSING") === r.missing.error
+            r.outsider.error.split(r.orderId).join("SOZ_MISSING") === r.missing.error
             // the same key with another method is another request
             r.asked.error === ""
             code(r.askedAgain) === "OPERATION_KEY_CONFLICT"

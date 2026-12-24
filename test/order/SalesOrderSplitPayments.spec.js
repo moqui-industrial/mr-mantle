@@ -5,7 +5,7 @@
 // Run: ./moq test mr-mantle --spec SalesOrderSplitPayments
 const lib = ec.resource.script("component://mr-mantle/test/order/SalesOrderEditFixtures.js")
 const {S, O, one, rows, n, orderOf} = lib
-const fx = lib.fixtures("SOP")
+const fx = lib.fixtures("SOY")
 const {productA, productB, state, salesOrder, edit} = fx
 const PAYMENT = "mantle.account.payment.Payment"
 const BILL = "mantle.account.InvoiceServices.create#EntireOrderPartInvoice"
@@ -128,7 +128,7 @@ function shipBoth(orderId, parts) {
 }
 // a supplier's order of parts not billed yet, with a payment promised at a gateway
 function supplierOrder(count) {
-    const vendorPartyId = "SOP_SUPPLIER"
+    const vendorPartyId = "SOY_SUPPLIER"
     call("create#mantle.party.Party", {partyId: vendorPartyId, partyTypeEnumId: "PtyOrganization"})
     call("create#mantle.party.Organization", {partyId: vendorPartyId, organizationName: "Split payments supplier"})
     call("create#mantle.party.PartyRole", {partyId: vendorPartyId, roleTypeId: "Supplier"})
