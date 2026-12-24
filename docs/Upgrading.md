@@ -50,9 +50,13 @@ reads of amounts:
 - An order's `grandTotal` and `currencyUomId` are in a result for a reader of that side's amounts (`PRICE_VIEW`,
   `RECEIVABLE_VIEW` or `ACCOUNTING_VIEW` for a sale; a purchaser, an approver of purchases, `SUPPLIER_PRICE_VIEW` or
   `ACCOUNTING_VIEW` for a purchase), and for one Sales or Commerce opens the order to.
-- A search by an amount (`grandTotal:`, `invoiceTotal:`, `unpaidTotal:`, `prices.price:`, or a number among the words) finds an
-  order or an invoice of a side whose amounts the user reads, and a product for a reader of both sales and supplier prices.
-  Other searches find what they found before.
+- A search by an amount that names its field (`grandTotal:`, `invoiceTotal:`, `unpaidTotal:`) finds an order or an invoice of a
+  side whose amounts the user reads; `prices.price:` finds a product for a reader of both sales and supplier prices. A plain
+  number among the words finds a record by its amount only for a reader of both sides: a reader of one side, such as Marble's
+  Sell group or a receivables clerk, names the field (`grandTotal:24000`). Other searches find what they found before.
+- `search#Party`, the product lookups and the sales and stock reports read the shipped documents (`MantleParty`,
+  `MantleProduct` and the reports' own). A site that set another in a screen (`searchPartyDocType`, `searchProductDocType`) or
+  passed one to them now gets the shipped one, with no message.
 
 An integration that reads totals from the search signs in as a user with these permissions. The index is not changed.
 

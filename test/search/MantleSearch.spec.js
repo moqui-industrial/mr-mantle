@@ -22,7 +22,8 @@ spec({
 // two customers (one wholesale), three orders from the retail org (one cancelled), two invoices, and a payment applied
 // before the first invoice's date; and a user employed by the retail org whose group may run the general search with the
 // user organization filter, which administrators may run without it, and the party search with an app's own filter set on
-// filterOrgIds (administrators with the active organization's); and a party of the retail org, a shared and another's
+// filterOrgIds (administrators with the active organization's); a colleague of theirs who reads sales prices too; and a party
+// of the retail org, a shared and another's
 function fixture() {
     const [d8, d9, d15, d30] = [day(8), day(9), day(15), day(3650)]
     return `<entity-facade-xml>
@@ -75,6 +76,17 @@ function fixture() {
     </mantle.party.Party>
     <moqui.security.UserGroup userGroupId="SF_ORG_GROUP" description="Search fixture org users"/>
     <moqui.security.UserGroupMember userGroupId="SF_ORG_GROUP" userId="SF_ORG_USER" fromDate="${d30}"/>
+    <mantle.party.Party partyId="SF_SELLER" partyTypeEnumId="PtyPerson">
+        <mantle.party.Person firstName="Sela" lastName="Saleside"/>
+        <mantle.party.PartyRole roleTypeId="Employee"/>
+    </mantle.party.Party>
+    <mantle.party.PartyRelationship partyRelationshipId="SF_SELLER_REL" relationshipTypeEnumId="PrtEmployee" fromPartyId="SF_SELLER"
+            fromRoleTypeId="Employee" toPartyId="ORG_ZIZI_RETAIL" toRoleTypeId="OrgInternal" fromDate="${d30}"/>
+    <moqui.security.UserAccount userId="SF_SALE_USER" username="sf.sale.user" partyId="SF_SELLER" userFullName="Sela Saleside"/>
+    <moqui.security.UserGroup userGroupId="SF_SALE_GROUP" description="Search fixture readers of sales prices"/>
+    <moqui.security.UserGroupPermission userGroupId="SF_SALE_GROUP" userPermissionId="PRICE_VIEW" fromDate="${d30}"/>
+    <moqui.security.UserGroupMember userGroupId="SF_ORG_GROUP" userId="SF_SALE_USER" fromDate="${d30}"/>
+    <moqui.security.UserGroupMember userGroupId="SF_SALE_GROUP" userId="SF_SALE_USER" fromDate="${d30}"/>
     <moqui.security.ArtifactGroup artifactGroupId="SF_SEARCH" description="General search, limited to the user's organizations">
         <artifacts artifactName="mantle.GeneralServices.search#MantleFiltered" artifactTypeEnumId="AT_SERVICE" inheritAuthz="Y"/>
         <artifacts artifactName="mantle.party.PartyServices.setup#UserOrganizationInfo" artifactTypeEnumId="AT_SERVICE" inheritAuthz="Y"/>
@@ -491,6 +503,32 @@ feature("a reader of the books finds an order by its total and is shown it; a co
         colleague.result.attributes.grandTotal == null
         colleague.document.parts.length == 1
         colleague.document.grandTotal == null
+    },
+})
+
+feature("a reader of sales prices finds their organization's sale by its total and is shown it", {
+    when() {
+        ec.user.internalLoginUser("sf.sale.user")
+        ec.artifactExecution.enableAuthz()
+        try {
+            call("mantle.party.PartyServices.setup#UserOrganizationInfo", {})
+            const query = "grandTotal:18 AND orderId:SF_ORD_1"
+            return {
+                results: call("mantle.search.UniversalSearchServices.search#Universal", { q: query, entityType: "MantleOrder" }).results || [],
+                documents: call("mantle.GeneralServices.search#MantleFiltered",
+                    { indexName: "mantle", documentType: "MantleOrder", queryString: query }).documentList || []
+            }
+        } finally {
+            ec.artifactExecution.disableAuthz()
+            for (const name of ["userOrgIds", "filterOrgIds", "activeOrgId"]) delete ec.user.context[name]
+            login("john.doe")
+        }
+    },
+    then({ results, documents }) {
+        results.map((result) => result.id).join() == "SF_ORD_1"
+        num(results[0].attributes.grandTotal) == 18
+        documents.map((document) => document._id).join() == "SF_ORD_1"
+        num(documents[0].grandTotal) == 18
     },
 })
 
