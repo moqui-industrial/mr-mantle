@@ -19,15 +19,18 @@ function atOnce(calls) {
         return ""
     }, {calls}, {timeout: 30, transaction: false})
 }
-// The first [service, parameters] holds its transaction open while the second starts and waits for it; their errors.
+// The first [service, parameters] holds its transaction open while the second starts and waits for it; their errors. One with
+// a third element runs as the system, as an applied change of an approved order does.
 function during(first, second) {
     return parallel(2, (threadNum, args) => {
         login("john.doe")
         try {
             ec.transaction.runRequireNew(30, "Not done", () => {
+                const [service, parameters, asSystem] = args.calls[threadNum]
+                if (asSystem) logout()
                 ec.artifactExecution.disableAuthz()
                 if (threadNum) sleep(200)
-                call(...args.calls[threadNum])
+                call(service, parameters)
                 if (!threadNum) sleep(500)
                 return 1
             })
@@ -253,7 +256,7 @@ feature("a person bills a shipment, sold or bought, while a finance operation ha
 feature("a line cut while an invoice waits for it is billed for what is left of it", {
     when() {
         const [invoiced, applied] = [sold(), sold()]
-        const cut = ({orderId}) => [order + "cancel#OrderItem", {orderId, orderItemSeqId: "01", cancelQuantity: 1}]
+        const cut = ({orderId}) => [order + "cancel#OrderItem", {orderId, orderItemSeqId: "01", cancelQuantity: 1}, true]
         const {invoiceId} = call(invoicing + "create#Invoice", {fromPartyId: seller, toPartyId: customer, invoiceTypeEnumId: "InvoiceSales", currencyUomId: "USD"})
         const {invoiceItemSeqId} = call(invoicing + "create#InvoiceItem", {invoiceId, itemTypeEnumId: "ItemProduct", productId, quantity: 2, amount: 5})
         return {
