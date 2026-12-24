@@ -303,7 +303,7 @@ feature("another type, project or flow is no way round a move kept for a role, n
             const id = item("PFR", statusId, more)
             const errors = ["update#Task", "mantle.work.WorkEffortServices.update#WorkEffort"].map((name) => triedByPat(name, { workEffortId: id, ...change }))
             const { purposeEnumId, rootWorkEffortId, statusId: after } = row(id)
-            return { way, passed: !/keeps a move for a role|Status change not allowed/.test(errors[0] || "") || !errors[1], same: [purposeEnumId, rootWorkEffortId, after].join() == [more ? "WepDocument" : "WepTask", "PFR", statusId].join() }
+            return { way, passed: !/other rules for its moves and fields|Status change not allowed/.test(errors[0] || "") || !errors[1], same: [purposeEnumId, rootWorkEffortId, after].join() == [more ? "WepDocument" : "WepTask", "PFR", statusId].join() }
         })
         const own = item("PFX", "WeInReview", { statusFlowId: "PF_REVIEW" })
         const emptied = [triedByPat("update#Task", { workEffortId: own, statusFlowId: "" }), row(own).statusFlowId]
@@ -325,7 +325,7 @@ feature("another type, project or flow is no way round a move kept for a role, n
     },
     then({ refused, emptied, free, manager, copies, imported, failures, warnings }) {
         refused.filter(({ passed, same }) => passed || !same) == []
-        emptied[0].includes("keeps a move for a role")
+        emptied[0].includes("other rules for its moves and fields")
         emptied[1] == "PF_REVIEW"
         free == [null, "WepDocument"]
         manager == null
@@ -333,7 +333,7 @@ feature("another type, project or flow is no way round a move kept for a role, n
         copies[1] == "WeInPlanning"
         imported == [["Flow item", "WepTask", "WeInReview"], ["Two", "WepDocument", "WeInPlanning"]]
         failures.length == 1
-        failures[0].startsWith("IMP-1 ") && failures[0].includes("keeps a move for a role")
+        failures[0].startsWith("IMP-1 ") && failures[0].includes("other rules for its moves and fields")
         warnings.some((warning) => warning.startsWith("IMP-2 ") && warning.includes("Status not changed"))
     },
 })
@@ -358,10 +358,10 @@ feature("where the flow keeps a move for an item's reporter, a manager says who 
         return { reporter, again, assignee, elsewhere, owner, owned: row(id).ownerPartyId === me, roles }
     },
     then({ reporter, again, assignee, elsewhere, owner, owned, roles }) {
-        [reporter, again].every((error) => error?.includes("keeps a move for the Reporter of an item"))
+        [reporter, again].every((error) => error?.includes("has a rule for the Reporter of an item"))
         assignee == null
         elsewhere == null
-        owner.includes("keeps a move for the Owner of an item")
+        owner.includes("has a rule for the Owner of an item")
         !owned
         roles == ["Reporter true"]
     },

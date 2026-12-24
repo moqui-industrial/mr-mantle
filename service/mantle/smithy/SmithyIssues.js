@@ -192,14 +192,11 @@ kit => {
                 if (!subtree.includes(child.workEffortId)) subtree.push(child.workEffortId)
         if (subtree.slice(1).some(workEffortId => one(M + "SmithyIssue", {workEffortId})))
             invalid("This issue's task has a sub-task that is an issue of its own; move that out in Projects first")
-        // the project and the audience of the task follow the issue's, whatever its field rules say
-        fieldRules().settled(issue.workEffortId, () =>
-            call("update#" + WORK + "WorkEffort", {
-                workEffortId: issue.workEffortId,
-                rootWorkEffortId: target,
-                visibilityEnumId: confidential ? "WevConfidential" : "WevGeneral"
-            })
-        )
+        call("update#" + WORK + "WorkEffort", {
+            workEffortId: issue.workEffortId,
+            rootWorkEffortId: target,
+            visibilityEnumId: confidential ? "WevConfidential" : "WevGeneral"
+        })
         call("mantle.work.TaskServices.move#TaskSubtreeProject", {
             workEffortId: issue.workEffortId,
             rootWorkEffortId: target,
@@ -208,9 +205,7 @@ kit => {
         if (confidential) {
             // nothing internal follows the sub-tasks in as public, and nobody but an Owner stays a party of the task
             for (const workEffortId of subtree.slice(1))
-                fieldRules().settled(workEffortId, () =>
-                    update(one(WORK + "WorkEffort", {workEffortId}), {visibilityEnumId: "WevConfidential"})
-                )
+                update(one(WORK + "WorkEffort", {workEffortId}), {visibilityEnumId: "WevConfidential"})
             syncConfidentialMembers(one(M + "SmithyRepository", {repositoryId: repo.repositoryId}))
         }
     }
@@ -884,8 +879,9 @@ kit => {
         color: label.colorName || "grey"
     })
     const fieldRules = () => ec.resource.script("component://mr-mantle/service/mantle/work/WorkFieldRules.js")
-    // Refuses a change of a field of the issue's task that the field rules of its flow do not allow the caller.
-    function allowField(issue, field, value) {
+    // Refuses another value of a field of the issue's task, a list, than it has when the field rules of its flow do not allow it.
+    function allowField(issue, field, value, before) {
+        if (value.length === before.length && value.every(id => before.includes(id))) return
         const refusal = fieldRules().refusalOf(issue.workEffortId, () => ({[field]: value}))
         if (refusal) invalid(refusal)
     }
@@ -895,8 +891,7 @@ kit => {
         const key = {workEffortId: issue.workEffortId}
         const had = rows(WORK + "WorkEffortCategoryAppl", key, 200)
         const before = had.map(appl => appl.workEffortCategoryId)
-        const after = before.filter(id => !known.has(id) || labelIds.includes(id)).concat(labelIds.filter(id => !before.includes(id)))
-        if (after.join() !== before.join()) allowField(issue, "labels", after)
+        allowField(issue, "labels", before.filter(id => !known.has(id)).concat(labelIds), before)
         for (const appl of had)
             if (known.has(appl.workEffortCategoryId) && !labelIds.includes(appl.workEffortCategoryId)) appl.delete()
         for (const labelId of labelIds)
@@ -919,8 +914,7 @@ kit => {
                 .conditionDate("fromDate", "thruDate", null)
                 .list()
         )
-        if (current.length !== partyIds.length || current.some(row => !partyIds.includes(row.partyId)))
-            allowField(issue, "assignees", partyIds)
+        allowField(issue, "assignees", partyIds, current.map(row => row.partyId))
         for (const row of current) if (!partyIds.includes(row.partyId)) update(row, {thruDate: now()})
         for (const partyId of partyIds)
             if (!current.some(row => row.partyId === partyId))
@@ -947,15 +941,7 @@ kit => {
                 workEffortId: issue.workEffortId,
                 milestoneWorkEffortId: milestoneId
             })
-        } else {
-            const ending = Array.from(
-                find(WORK + "WorkEffortAssoc", {toWorkEffortId: issue.workEffortId, workEffortAssocTypeEnumId: "WeatMilestone"})
-                    .conditionDate("fromDate", "thruDate", null)
-                    .list()
-            )
-            if (ending.length) allowField(issue, "milestone", null)
-            for (const assoc of ending) update(assoc, {thruDate: now()})
-        }
+        } else call("mantle.work.TaskServices.set#TaskPlanItem", {workEffortId: issue.workEffortId, assocTypeEnumId: "WeatMilestone"})
     }
     const itemOf = issue => publicItems([issue.workEffortId], false).get(issue.workEffortId) || missing()
     methods.setIssueLabels = p => {
@@ -1013,7 +999,9 @@ kit => {
                 // as it is: the task's visibility follows, the approved posts become public and a staff post stays staff
                 update(issue, {confidential: confidential ? "Y" : "N"})
                 // the task moves to the companion project, or back to the tracker's
-                moveTask(one(M + "SmithyRepository", {repositoryId: r.repo.repositoryId}, true), issue, confidential)
+                const repo = one(M + "SmithyRepository", {repositoryId: r.repo.repositoryId}, true)
+                // the project and the audience of the task follow the issue's, whatever its field rules say
+                fieldRules().settled(null, () => moveTask(repo, issue, confidential))
                 forum.audit(
                     p.siteId,
                     held.topic?.contactListId || null,

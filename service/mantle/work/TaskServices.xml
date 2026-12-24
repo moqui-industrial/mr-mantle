@@ -935,7 +935,6 @@ along with this software (see the LICENSE.md file). If not, see
             const stamp = (day, old) => day ? ec.l10n.parseTimestamp(day + ' ' + timeOf(old), 'yyyy-MM-dd HH:mm:ss.SSS') : null
             const addDays = (text, days) => { const d = new Date(text + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + days); return d.toISOString().substring(0, 10) }
             const daysBetween = (from, to) => Math.round((Date.parse(to + 'T12:00:00Z') - Date.parse(from + 'T12:00:00Z')) / 86400000)
-            const fieldRules = ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js')
             const write = (row, start, due) => {
                 const fields = {workEffortId: row.workEffortId}
                 const oldStart = dayOf(row.estimatedStartDate)
@@ -943,8 +942,7 @@ along with this software (see the LICENSE.md file). If not, see
                 if (start !== undefined && start !== oldStart) fields.estimatedStartDate = stamp(start, row.estimatedStartDate)
                 if (due !== undefined && due !== oldDue) fields.estimatedCompletionDate = stamp(due, row.estimatedCompletionDate)
                 if (Object.keys(fields).length === 1) return false
-                const refusal = fieldRules.refusal(row, {...('estimatedStartDate' in fields ? {start: fields.estimatedStartDate} : {}),
-                    ...('estimatedCompletionDate' in fields ? {due: fields.estimatedCompletionDate} : {})})
+                const refusal = ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js').updateRefusal(row.workEffortId, (name) => fields[name])
                 if (refusal) { ec.message.addError(row === item ? refusal : row.workEffortId + ': ' + refusal); return false }
                 ec.service.sync().name('update#mantle.work.effort.WorkEffort').parameters(fields).disableAuthz().call()
                 if (ec.message.hasError()) return false

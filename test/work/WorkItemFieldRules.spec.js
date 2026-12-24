@@ -208,6 +208,35 @@ feature("a rule is of a type and leaves out its roles; an ended field's does not
     },
 })
 
+feature("another type with other rules, and a role that a rule leaves out, are a manager's to give once work has begun, whatever the flow", {
+    allowMessageErrors: true,
+    when() {
+        const due = ec.l10n.parseTimestamp("2026-06-09 00:00:00.000", "yyyy-MM-dd HH:mm:ss.SSS")
+        const id = item("WeInReview", { estimatedWorkTime: 1, ownerPartyId: people.Mona.partyId })
+        const retype = (workEffortId, purposeEnumId) => () => call(`${TASK}.update#Task`, { workEffortId, purposeEnumId })
+        // the due date stays for a Task, not for a Document
+        const round = [by("Pat", retype(id, "WepDocument")), by("Pat", () => call(`${TASK}.update#Task`, { workEffortId: id, purposeEnumId: "WepDocument", estimatedCompletionDate: due }))]
+        const bug = item("WeInProgress", { purposeEnumId: "WepFix" })
+        const roles = [by("Pat", () => call(`${EFFORT}.add#WorkEffortParty`, { workEffortId: bug, partyId: people.Pat.partyId, roleTypeId: "Reporter" })),
+            by("Mona", () => call(`${EFFORT}.add#WorkEffortParty`, { workEffortId: bug, partyId: people.Pat.partyId, roleTypeId: "Reporter" }))]
+        const free = [by("Pat", retype(item("WeInPlanning"), "WepDocument")), by("Mona", retype(id, "WepDocument"))]
+        // a status that no move leaves is written by the service itself, which asks for the field too
+        call("create#moqui.basic.StatusItem", { statusId: "WFR_WAIT", statusTypeId: "WorkEffort", description: "Rules waiting" })
+        const waits = item("WFR_WAIT")
+        const stuck = [errorOf(() => call(`${EFFORT}.update#WorkEffort`, { workEffortId: waits, statusId: "WeInReview" })), statusOf(waits),
+            errorOf(() => call(`${EFFORT}.update#WorkEffort`, { workEffortId: waits, statusId: "WeInReview", estimatedWorkTime: 1 })), statusOf(waits)]
+        return { round, roles, free, stuck }
+    },
+    then({ round, roles, free, stuck }) {
+        round.every((error) => !!error?.includes("a manager of its project changes it"))
+        !!roles[0]?.includes("The status flow has a rule for the Reporter of an item")
+        roles[1] == null
+        free == [null, null]
+        !!stuck[0]?.includes(NEEDED)
+        stuck.slice(1) == ["WFR_WAIT", null, "WeInReview"]
+    },
+})
+
 feature("a new item has what its first status requires, made by a person, a copy or an import, and one that comes into the project; the user's filters hide no rule", {
     allowMessageErrors: true,
     when() {
