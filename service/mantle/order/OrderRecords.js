@@ -28,6 +28,7 @@ const holdRules = () => ec.resource.script("component://mr-mantle/service/mantle
 const confirmations = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderConfirmations.js")
 const storeOperations = () => ec.resource.script("component://mr-mantle/service/mantle/order/StoreOperations.js")
 const gatewaySends = () => ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js")
+const personPrivacy = () => ec.resource.script("component://mr-mantle/service/mantle/party/PersonPrivacy.js")
 const delays = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderDelays.js")
 const {find, one, rows, denied, ms, access} = lib
 const {blank, text, enumText, statusText, rowsIn, unique, dayText, quantityText} = ec.resource.script(
@@ -89,8 +90,16 @@ function fulfillmentText(order, shipments, digital = []) {
     if (order.statusId === "OrderCompleted") return L("Completed")
     return openStatuses.includes(order.statusId) ? L("Not shipped") : ""
 }
-// The newest stored confirmation and the sends of any: each with its recipient, when, which one it was, and the result on its
-// message.
+// The email addresses of these people that the user is not shown (PersonPrivacy.js), in lower case.
+function privateAddresses(partyIds) {
+    const privacy = personPrivacy().contactPrivacy(partyIds)
+    const mechIds = partyIds.flatMap(partyId => Array.from(privacy.leftOutMechs(partyId)))
+    return rowsIn("mantle.party.contact.ContactMech", "contactMechId", unique(mechIds)).map(row =>
+        text(row.infoString).trim().toLowerCase()
+    )
+}
+// The newest stored confirmation and the sends of any: each with its recipient, by name alone where the address is private, when,
+// which one it was, and the result on its message.
 function confirmationOf(orderId, timeText = dateText) {
     const versions = rows("mantle.order.OrderContent", {orderId, orderContentTypeEnumId: "OctOrderConfirmation"}).sort(
         (a, b) => ms(a.contentDate) - ms(b.contentDate)
@@ -105,13 +114,16 @@ function confirmationOf(orderId, timeText = dateText) {
         rowsIn("moqui.basic.email.EmailMessage", "emailMessageId", unique(sent.map(row => row.emailMessageId))),
         "emailMessageId"
     )
-    const names = lib.partyNames(unique(sent.map(row => row.partyId)))
+    const recipientIds = unique(sent.map(row => row.partyId))
+    const names = lib.partyNames(recipientIds)
+    const hidden = recipientIds.length ? privateAddresses(recipientIds) : []
     const sends = sent
         .map(row => {
             const message = messages.get(row.emailMessageId)
+            const address = text(message?.toAddresses).trim()
             return {
                 emailMessageId: row.emailMessageId,
-                recipient: message?.toAddresses || "",
+                recipient: hidden.includes(address.toLowerCase()) ? names[row.partyId] || "" : address,
                 recipientName: row.partyId ? names[row.partyId] || "" : "",
                 sentText: timeText(message?.sentDate || message?.messageDate),
                 sortDate: ms(message?.sentDate || message?.messageDate) || 0,
@@ -737,7 +749,7 @@ function duplicatesOf(facts, audience) {
 // Whether an order may still turn out to be a double: open, and not approved yet.
 const undecided = facts =>
     openStatuses.includes(facts.order.statusId) && !orderFacts.approvedStatuses.includes(orderFacts.standingStatus(facts))
-// The email the order's confirmation goes to and whose it is: {address, partyId}.
+// The email the order's confirmation goes to, as the user is shown it, and whose it is: {address, partyId}.
 function emailOf(facts) {
     const part = facts.parts[0]
     if (!part) return {address: "", partyId: null}
@@ -747,7 +759,7 @@ function emailOf(facts) {
     if (!partyId) return {address: "", partyId: null}
     const {emailAddress} = lib.call(
         "mantle.party.ContactServices.get#PrimaryEmailAddress",
-        store ? {partyId, purposeIds: ["EmailOrder", "EmailPrimary"]} : {partyId, anyPurpose: true}
+        Object.assign({partyId, shownOnly: true}, store ? {purposeIds: ["EmailOrder", "EmailPrimary"]} : {anyPurpose: true})
     )
     return {address: String(emailAddress || "").trim(), partyId}
 }

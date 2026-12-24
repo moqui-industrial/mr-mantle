@@ -44,7 +44,7 @@ function party(partyId, name, roleTypeId, typeId = "PtyOrganization") {
     else call("create#mantle.party.Person", {partyId, firstName: name, lastName: "Spec"})
     if (roleTypeId) call("create#mantle.party.PartyRole", {partyId, roleTypeId})
 }
-function email(partyId, address) {
+function email(partyId, address, contactMechPurposeId = "EmailPrimary") {
     const contactMechId = call("create#mantle.party.contact.ContactMech", {
         contactMechTypeEnumId: "CmtEmailAddress",
         infoString: address
@@ -52,7 +52,7 @@ function email(partyId, address) {
     call("create#mantle.party.contact.PartyContactMech", {
         partyId,
         contactMechId,
-        contactMechPurposeId: "EmailPrimary",
+        contactMechPurposeId,
         fromDate: since
     })
 }
@@ -439,3 +439,54 @@ feature(
         }
     }
 )
+
+feature("the private address of a contact who is also an employee is not on the order, not offered, not sent to and not in its sends", {
+    when() {
+        const orderId = prefix + "_SO"
+        const [employee, atWork, atHome] = [prefix + "_EMPLOYEE", "erin@confirmation-org.example", "erin@home.example"]
+        const rep = user("REP", ["SALES_TEAM_VIEW", "SALES_ORDER_EDIT", "SUPPORT_CASE_EDIT"], org)
+        party(employee, "Erin", null, "PtyPerson")
+        email(employee, atHome)
+        for (const relationshipTypeEnumId of ["PrtEmployee", "PrtContact"])
+            call("create#mantle.party.PartyRelationship", {
+                relationshipTypeEnumId,
+                fromPartyId: employee,
+                toPartyId: relationshipTypeEnumId === "PrtContact" ? customer : org,
+                fromDate: since
+            })
+        call("create#mantle.order.OrderPartParty", {orderId, orderPartSeqId: "01", partyId: employee, roleTypeId: "Contact"})
+        const {emailMessageId} = call("create#moqui.basic.email.EmailMessage", {toAddresses: atHome, statusId: "ES_SENT"})
+        const {orderContentId} = call("create#mantle.order.OrderContent", {
+            orderId,
+            orderContentTypeEnumId: "OctOrderConfirmation",
+            contentLocation: "dbresource://spec/confirmation.pdf",
+            contentDate: "2020-01-01 00:00:00"
+        })
+        call("create#mantle.order.OrderEmailMessage", {orderId, emailMessageId, orderContentId, partyId: employee})
+        const shown = () => {
+            const {order, can, confirmation, error} = run(rep, "mantle.order.OrderRecordServices.get#OrderRecord", {orderId})
+            return {
+                error,
+                address: order?.emailAddress,
+                offered: can?.resendConfirmation.recipientOptions.map(row => row.value).filter(value => value.startsWith("erin@")),
+                sentTo: confirmation?.sends.find(row => row.emailMessageId === emailMessageId)?.recipient
+            }
+        }
+        // with no work address the only one there is stays shown
+        const before = shown()
+        email(employee, atWork, "EmailWork")
+        const after = shown()
+        const refused = code(run(rep, S + "resend#OrderConfirmation", {orderId, toAddress: atHome, operationKey: prefix + "-home"}))
+        return {before, after, refused, atWork, atHome}
+    },
+    then({before, after, refused, atWork, atHome}) {
+        before.error == ""
+        before.address == atHome
+        before.offered == [atHome]
+        before.sentTo == atHome
+        after.address == atWork
+        after.offered == [atWork]
+        after.sentTo.startsWith("Erin")
+        refused == "RECIPIENT_UNCHECKED"
+    }
+})

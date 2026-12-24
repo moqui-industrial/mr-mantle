@@ -317,17 +317,18 @@ function contentResult(so, stored) {
 
 // ===== recipients =====
 // The addresses a confirmation may go to: the current emails of the order's customers and of their current contacts and
-// employees, lower case, each with its party.
+// employees, lower case, each with its party; without those of an employee that the user is not shown (PersonPrivacy.js).
 function allowedRecipients(customerPartyIds) {
     const partyIds = new Set(customerPartyIds)
     for (const customerPartyId of customerPartyIds)
         for (const row of rows("mantle.party.PartyRelationship", {toPartyId: customerPartyId}))
             if (contactRelationships.includes(row.relationshipTypeEnumId) && lib.active(row)) partyIds.add(row.fromPartyId)
+    const {shown} = ec.resource.script("component://mr-mantle/service/mantle/party/PersonPrivacy.js").contactPrivacy(partyIds)
     const allowed = new Map()
     for (const partyId of partyIds) {
-        const mechIds = rows("mantle.party.contact.PartyContactMech", {partyId})
-            .filter(row => lib.active(row))
-            .map(row => row.contactMechId)
+        const mechIds = shown(rows("mantle.party.contact.PartyContactMech", {partyId}).filter(row => lib.active(row))).map(
+            row => row.contactMechId
+        )
         if (!mechIds.length) continue
         for (const mech of find("mantle.party.contact.ContactMech")
             .condition("contactMechId", "in", mechIds)
