@@ -450,7 +450,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- for the tasks of a software project (WorkEffort.statusFlowId of the project): work in progress goes to review and
                 testing before it is complete, with the moves back when a review or a test sends it back -->
             <moqui.basic.StatusFlow statusFlowId="WorkEffortDevelopment" statusTypeId="WorkEffort"
-                    description="Development: In Progress, In Review, In Testing, Complete"/>
+                    description="Development"/>
             <moqui.basic.StatusFlowTransition statusFlowId="WorkEffortDevelopment" statusId="WeInPlanning" toStatusId="WeApproved" transitionName="Approve"/>
             <moqui.basic.StatusFlowTransition statusFlowId="WorkEffortDevelopment" statusId="WeInPlanning" toStatusId="WeInProgress" transitionName="Begin"/>
             <moqui.basic.StatusFlowTransition statusFlowId="WorkEffortDevelopment" statusId="WeInPlanning" toStatusId="WeCancelled" transitionName="Cancel"/>

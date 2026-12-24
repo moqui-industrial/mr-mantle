@@ -128,6 +128,16 @@ function takesFlow(p, row = null) {
     const project = kind === "WetTask" && (row?.rootWorkEffortId || p.rootWorkEffortId)
     return !project || rules.manages(project) || refused("PERMISSION_DENIED: The status flow of an item is set by a manager of its project")
 }
+/* a new task (p) starts in a first status of its flow (WorkRules.js firstStatuses): else making it goes round the flow */
+function startsInFlow(p) {
+    if (!p.statusId) return true
+    const {flowOf, firstStatuses} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkRules.js")
+    const first = firstStatuses(flowOf(p))
+    if (!first.length || first.includes(p.statusId)) return true
+    const {statusText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+    const names = first.map(statusId => ec.l10n.localize(statusText(statusId))).join(", ")
+    return refused(ec.resource.expand("A new item starts in one of the first statuses of its flow: ${names}", "", {names}))
+}
 /* a task (row) changed by the fields given (p) goes into another project, by its root or under a parent there, only where the user
  * may make one (requireTaskProject); one that stays in its project passes */
 function entersProject(row, p) {
@@ -324,7 +334,7 @@ function taskOrganization(p) {
  * (requireRequest). */
 function requireCreate(p) {
     if (systemCall()) return true
-    if (!requireRequest(p.requestId) || !takesFlow(p)) return false
+    if (!requireRequest(p.requestId) || !takesFlow(p) || !startsInFlow(p)) return false
     const refuse = message => {
         ec.message.addError("PERMISSION_DENIED: " + message)
         return false

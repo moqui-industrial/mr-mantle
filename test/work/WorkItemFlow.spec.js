@@ -18,7 +18,7 @@ spec({
         const { userId } = call("mantle.party.PartyServices.create#PartyUserAccount", { partyId: state.flora, emailAddress: "pf.flora@example.com",
             username: "pf.flora", newPassword: "Lantern-quartz-41!", newPasswordVerify: "Lantern-quartz-41!" })
         grants.workItemScreen("PF_SCREEN")
-        grants.services("PF_SCREEN", [`${TASK}.set#TaskStatus`, `${TASK}.update#Task`, `${TASK}.get#TaskStatusFlow`])
+        grants.services("PF_SCREEN", [`${TASK}.set#TaskStatus`, `${TASK}.update#Task`, `${TASK}.get#TaskStatusFlow`, `${TASK}.create#Task`])
         call("create#moqui.security.ArtifactGroupMember", { artifactGroupId: "PF_SCREEN", artifactName: WORK, artifactTypeEnumId: "AT_ENTITY",
             nameIsPattern: "N", inheritAuthz: "Y" })
         call("create#moqui.security.UserGroupMember", { userGroupId: "PF_SCREEN", fromDate: "0", userId })
@@ -188,6 +188,28 @@ feature("a move kept for roles is made by who has one on the project or the item
         [reporter, lead, manager].map(({ offered }) => offered) == [["WeInProgress", "WeComplete"], ["WeInProgress", "WeComplete"], ["WeInProgress", "WeComplete"]]
         [reporter, lead, manager].map(({ error }) => error) == [null, null, null]
         commits == [[false, "WeInReview"], [false, "WeInReview"], [true, "WeComplete"]]
+    },
+})
+
+feature("a person makes an item in a first status of its flow, any open one when none is marked; one given none starts in the first", {
+    when() {
+        const make = (statusId) => {
+            let made = null
+            const error = grants.granted("pf.pat", () => errorOf(() => { made = call(`${TASK}.create#Task`, { rootWorkEffortId: "PFR", workEffortName: "Started", statusId }).workEffortId }),
+                "Lantern-quartz-41!")
+            return error || statusOf(made)
+        }
+        const unmarked = [make(), make("WeInReview"), make("WeComplete")]
+        call("create#moqui.basic.StatusFlowItem", { statusFlowId: "PF_REVIEW", statusId: "WeInProgress", isInitial: "Y" })
+        const marked = [make(), make("WeInProgress"), make("WeInPlanning")]
+        call("delete#moqui.basic.StatusFlowItem", { statusFlowId: "PF_REVIEW", statusId: "WeInProgress" })
+        return { unmarked, marked }
+    },
+    then({ unmarked, marked }) {
+        unmarked.slice(0, 2) == ["WeInPlanning", "WeInReview"]
+        unmarked[2].includes("A new item starts in one of the first statuses of its flow: In Planning, In Progress, In Review")
+        marked.slice(0, 2) == ["WeInProgress", "WeInProgress"]
+        marked[2].includes("first statuses of its flow: In Progress")
     },
 })
 

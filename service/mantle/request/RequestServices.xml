@@ -1755,8 +1755,8 @@ along with this software (see the LICENSE.md file). If not, see
             A request follows its work (design-projects.md §6 RequestDetail Actions), when the item and the request are a project's
             and the request's project has the setting WstRequestFromWork Y, or has not set it and has the Requests module; a
             request of no project, a task with no project (Commons' tasks on a request) or a project outside Projects moves
-            nothing: when a linked work item (RequestWorkEffort, a task) starts (In Progress, In Review or
-            In Testing) an open request not yet in progress moves to In Progress; when every linked item is done (Complete or
+            nothing: when a linked work item (RequestWorkEffort, a task) starts (In Progress, or an open
+            status after it such as In Review) an open request not yet in progress moves to In Progress; when every linked item is done (Complete or
             Closed; a Cancelled one counts as neither, and at least one must be done) it moves to Completed with the resolution
             Fixed for a bug, else Completed. The followers of the request and its Reporter's and Assignee's users are told on the
             topic RequestUpdate. Run by the WorkEffort status rule of entity/Work.eecas.xml for the item whose status changed;
@@ -1772,7 +1772,9 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters><parameter name="changedList" type="List"/></out-parameters>
         <actions><script><![CDATA[
             changedList = []
-            const STARTED = ['WeInProgress', 'WeInReview', 'WeInTesting']
+            // work has started in In Progress and in the open statuses after it (In Review, one made in Projects' settings), but On Hold
+            const place = (id) => Number(String(ec.entity.find('moqui.basic.StatusItem').condition('statusId', id).useCache(true).one()?.sequenceNum ?? 0))
+            const isStarted = (id) => !!id && !['WeOnHold', 'WeCancelled'].includes(id) && place(id) >= place('WeInProgress')
             const DONE = ['WeComplete', 'WeClosed']
             const wasDisabled = ec.artifactExecution.disableAuthz()
             try {
@@ -1826,7 +1828,7 @@ along with this software (see the LICENSE.md file). If not, see
                         const live = items.filter((row) => row.statusId !== 'WeCancelled')
                         let toStatusId = null
                         if (live.length && live.every((row) => DONE.includes(row.statusId))) toStatusId = 'ReqCompleted'
-                        else if (request.statusId !== 'ReqInProgress' && items.some((row) => STARTED.includes(row.statusId) || DONE.includes(row.statusId))) toStatusId = 'ReqInProgress'
+                        else if (request.statusId !== 'ReqInProgress' && items.some((row) => isStarted(row.statusId))) toStatusId = 'ReqInProgress'
                         if (!toStatusId || toStatusId === request.statusId) continue
                         const fields = {requestId: request.requestId, statusId: toStatusId}
                         if (toStatusId === 'ReqCompleted') fields.requestResolutionEnumId = request.requestTypeEnumId === 'RqtBugFix' ? 'RrFixed' : 'RrCompleted'

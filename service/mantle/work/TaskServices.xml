@@ -334,7 +334,8 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- text as written, encoded where it is shown -->
             <parameter name="workEffortName" required="true" allow-html="any"/>
             <parameter name="description" allow-html="any"/>
-            <parameter name="statusId" default-value="WeInPlanning"/>
+            <parameter name="statusId"><description>The first of its status flow when none is given (WorkRules.js firstStatus); a person
+                gives one of the first ones</description></parameter>
             <parameter name="resolutionEnumId" default-value="WerUnresolved"/>
             <parameter name="priority" type="Long" default="5"/>
             <parameter name="purposeEnumId" default-value="WepTask"/>
@@ -359,6 +360,8 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <!-- who may create it (WorkAccess.js requireCreate: the projects rule or Commons'; Mantle's own callers pass) -->
             <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireCreate(context)"><return/></if>
+            <set field="statusId" from="statusId || ec.resource.script('component://mr-mantle/service/mantle/work/WorkRules.js')
+                    .firstStatus({statusFlowId, rootWorkEffortId, purposeEnumId})"/>
             <set field="createOperation" from="operationKey ? ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
                     .operation(context, 'TaskCreate', null, {rootWorkEffortId:rootWorkEffortId, parentWorkEffortId:parentWorkEffortId, workEffortName:workEffortName}) : null"/>
             <if condition="createOperation?.old"><set field="workEffortId" from="createOperation.old.resultRecordId"/>
@@ -408,7 +411,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="description" allow-html="any"><description>Markdown, so it may have a &lt;: what shows it escapes or
                 cleans it</description></parameter>
             <parameter name="workEffortName" required="true"/>
-            <parameter name="statusId" default-value="WeInPlanning"/>
+            <parameter name="statusId"><description>The first of its status flow when none is given (WorkRules.js firstStatus); a person
+                gives one of the first ones</description></parameter>
             <parameter name="resolutionEnumId" default-value="WerUnresolved"/>
             <parameter name="priority" type="Long" default="5"/>
             <parameter name="purposeEnumId" default-value="WepTask"/>
@@ -427,6 +431,8 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <!-- who may create it (WorkAccess.js requireCreate, as create#Task; Mantle's own callers pass) -->
             <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireCreate(context)"><return/></if>
+            <set field="statusId" from="statusId || ec.resource.script('component://mr-mantle/service/mantle/work/WorkRules.js')
+                    .firstStatus({statusFlowId, rootWorkEffortId, purposeEnumId})"/>
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
             <!-- a task's parent is a task (impl-people follow-up 2: never a goal, an event, a project or a milestone) -->
@@ -1513,7 +1519,7 @@ along with this software (see the LICENSE.md file). If not, see
                 parentWorkEffortId: task.parentWorkEffortId, purposeEnumId: task.purposeEnumId, priority: task.priority, visibilityEnumId: task.visibilityEnumId,
                 statusFlowId: task.statusFlowId, estimatedWorkTime: task.estimatedWorkTime, remainingWorkTime: task.estimatedWorkTime,
                 estimatedPoints: task.estimatedPoints, totalTimeAllowed: task.totalTimeAllowed, timeUomId: task.timeUomId, ownerPartyId: task.ownerPartyId,
-                statusId: 'WeInPlanning', resolutionEnumId: 'WerUnresolved', sequenceNum: task.sequenceNum}
+                resolutionEnumId: 'WerUnresolved', sequenceNum: task.sequenceNum}
             if (dueMs != null) fields.estimatedCompletionDate = new Date(next)
             if (startMs != null) fields.estimatedStartDate = new Date(dueMs != null ? next - (dueMs - startMs) : next)
             newWorkEffortId = ec.service.sync().name('mantle.work.TaskServices.create#Task').parameters(fields).disableAuthz().call()?.workEffortId || null

@@ -70,6 +70,20 @@ const movesOf = statusFlowId =>
 // The work statuses of a flow, in order: Default has the moves of every type of status.
 const statusesOf = statusFlowId =>
     Array.from(new Set(movesOf(statusFlowId).flatMap(move => [move.statusId, move.toStatusId]))).sort(inOrder)
+// The statuses that a person makes an item in, of a flow, in order: those marked as its first (StatusFlowItem.isInitial), else its open
+// ones.
+function firstStatuses(statusFlowId) {
+    const open = statusesOf(statusFlowId).filter(statusId => !DONE.includes(statusId))
+    const marked = cached("moqui.basic.StatusFlowItem", {statusFlowId, isInitial: "Y"}).map(row => row.statusId)
+    const first = open.filter(statusId => marked.includes(statusId))
+    return first.length ? first : open
+}
+// The status of a new item that is given none: In Planning where the flow starts there, else the first of its first ones. fields as
+// flowOf takes them.
+function firstStatus(fields) {
+    const first = firstStatuses(flowOf(fields))
+    return first.includes("WeInPlanning") || !first.length ? "WeInPlanning" : first[0]
+}
 // The moves of a flow from a status, {toStatusId, transitionName}, in the order of the statuses they go to; one with a permission for
 // its holder alone. From a status that the flow has not (its project's flow was changed) an item goes to any of the flow's open
 // ones, so it is not stuck.
@@ -215,11 +229,17 @@ function asked(workEffortId, toStatusId, body) {
     }
 }
 // Whether other work goes from a status to another: by a move of a flow that is not the projects' own, or of the one the record
-// names. A project names the flow of its items, not its own.
+// names, whose permission, if it has one, the user holds. A project names the flow of its items, not its own.
 function otherWorkMoves(row, toStatusId) {
     const named = row.workEffortTypeEnumId === "WetProject" ? null : row.statusFlowId
-    const flows = cached(MOVE, {statusId: row.statusId, toStatusId}).map(move => move.statusFlowId)
-    return !flows.length || flows.some(statusFlowId => statusFlowId === named || !isWorkFlow(statusFlowId))
+    const moves = cached(MOVE, {statusId: row.statusId, toStatusId})
+    return (
+        !moves.length ||
+        moves.some(
+            ({statusFlowId, userPermissionId}) =>
+                (statusFlowId === named || !isWorkFlow(statusFlowId)) && (!userPermissionId || ec.user.hasPermission(userPermissionId))
+        )
+    )
 }
 // Refuses a write of a status that the rules have no move to. original is the row as it was: a flow or a project given with the
 // status does not allow it.
@@ -231,4 +251,4 @@ function guard(workEffortId, original, toStatusId) {
     if (!otherWorkMoves(original, toStatusId)) denied("STATUS_FLOW", notAllowed(original.statusId, toStatusId))
 }
 
-;({flowOf, statusesOf, choices, isChoice, strandedCount, manages, movesOfUser, mayMoveAs, refusalOf, moveRefusal, asked, guard})
+;({flowOf, statusesOf, firstStatuses, firstStatus, choices, isChoice, strandedCount, manages, movesOfUser, mayMoveAs, refusalOf, moveRefusal, asked, guard})

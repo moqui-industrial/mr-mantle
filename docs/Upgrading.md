@@ -22,6 +22,8 @@ write of the entity took a move that any flow had, so an item of the Development
 - A person gives a project (`statusFlowId`), a type of it (`store#ProjectTypeFlows`) or an item a flow that projects take: Default or one with
   a `WorkFlow` row that has not ended; an item's is given by a manager of its project. Marble shows a project's own status along Default, and
   its flow as that of its tasks.
+- A person makes a task (`create#Task`, `create#SimpleTask`) in one of the first statuses of its flow (`StatusFlowItem.isInitial`), or in any open
+  one when none is marked: a task is not made Complete by REST or a form any more. One given no status gets the flow's first.
 - Who makes a restricted or confidential task of a project (`create#Task`) is its reporter, so they see what they made.
 
 ## Organization filters: people, pay and rates (December 2026)
