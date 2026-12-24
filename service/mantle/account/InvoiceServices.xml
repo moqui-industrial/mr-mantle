@@ -1045,7 +1045,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <return error="true" message="Invoice ${invoiceId} is not in a status that allows change"/></if>
 
             <!-- make sure not associated with ShipmentItem -->
-            <entity-find-count entity-name="mantle.shipment.ShipmentItemSource" count-field="shipmentSourceCount">
+            <entity-find-count entity-name="mantle.shipment.ShipmentItemSource" count-field="shipmentSourceCount" disable-authz="true">
                 <econdition field-name="invoiceId"/>
                 <econdition field-name="invoiceItemSeqId"/>
             </entity-find-count>
@@ -1551,7 +1551,8 @@ along with this software (see the LICENSE.md file). If not, see
                             <continue/>
                         </if>
 
-                        <entity-find entity-name="mantle.order.OrderItemBillingTotal" list="childItemBillingList">
+                        <!-- what counts is all of it, whoever may see it: the caller has the order -->
+                        <entity-find entity-name="mantle.order.OrderItemBillingTotal" list="childItemBillingList" disable-authz="true">
                             <econdition field-name="orderId" from="childOrderItem.orderId"/>
                             <econdition field-name="orderItemSeqId" from="childOrderItem.orderItemSeqId"/>
                             <select-field field-name="quantity,amount"/>
@@ -1659,7 +1660,7 @@ along with this software (see the LICENSE.md file). If not, see
                             <continue/>
                         </if>
 
-                        <entity-find entity-name="mantle.order.OrderItemBillingTotal" list="childItemBillingList">
+                        <entity-find entity-name="mantle.order.OrderItemBillingTotal" list="childItemBillingList" disable-authz="true">
                             <econdition field-name="orderId" from="childOrderItem.orderId"/>
                             <econdition field-name="orderItemSeqId" from="childOrderItem.orderItemSeqId"/>
                             <select-field field-name="quantity,amount"/>
@@ -2968,14 +2969,15 @@ along with this software (see the LICENSE.md file). If not, see
 
             <set field="invoiceQtyOrig" from="toDecimal(invoiceItem.quantity != null ? invoiceItem.quantity : 1)"/>
             <set field="invoiceQtyRemaining" from="invoiceQtyOrig"/>
-            <entity-find entity-name="mantle.order.OrderItemBillingQuantity" list="oibqList">
+            <!-- what counts is all of it, whoever may see it: the caller has the invoice and the order -->
+            <entity-find entity-name="mantle.order.OrderItemBillingQuantity" list="oibqList" disable-authz="true">
                 <econdition field-name="invoiceId"/><econdition field-name="invoiceItemSeqId"/><select-field field-name="quantity"/></entity-find>
             <set field="invoiceBilledQuantity" from="toDecimal(oibqList?.[0]?.quantity ?? 0)"/>
             <set field="invoiceQtyRemaining" from="invoiceQtyRemaining.subtract(invoiceBilledQuantity)"/>
             <if condition="invoiceQtyRemaining.compare(0) &lt;= 0"><return message="Invoice ${invoiceId} item ${invoiceItemSeqId} already fully applied to orders"/></if>
 
             <iterate list="orderItemList" entry="orderItem">
-                <entity-find entity-name="mantle.order.OrderItemBillingQuantity" list="oibqList">
+                <entity-find entity-name="mantle.order.OrderItemBillingQuantity" list="oibqList" disable-authz="true">
                     <econdition field-name="orderId"/><econdition field-name="orderItemSeqId" from="orderItem.orderItemSeqId"/>
                     <select-field field-name="quantity"/>
                 </entity-find>

@@ -1183,7 +1183,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <script>otherPartyProductIdByProductId[orderItem.productId] = orderItem.otherPartyProductId</script></iterate>
 
                 <!-- get total quantity shipped across all orders in shipment (including this one) -->
-                <entity-find entity-name="mantle.shipment.ShipmentItemSourceSummary" list="sisSummaryList">
+                <entity-find entity-name="mantle.shipment.ShipmentItemSourceSummary" list="sisSummaryList" disable-authz="true">
                     <econdition field-name="orderId" operator="in" from="orderIdSet"/>
                     <econdition field-name="productId" operator="is-not-null"/>
                     <select-field field-name="productId,quantityShipped"/>
