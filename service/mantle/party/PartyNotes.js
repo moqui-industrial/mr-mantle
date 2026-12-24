@@ -141,8 +141,8 @@ function worksIn(organizationPartyIds) {
 }
 const refused = (partyId, needs) => denied("PERMISSION_DENIED", "Changing party " + partyId + " needs " + needs)
 // Whether a party is a shared (owned by none, _NA_) customer or supplier and nothing else: each of its roles one the user's own
-// permission edits (SALES_ACCOUNT_EDIT, SUPPLIER_PROFILE_EDIT), no account, no internal organization or unit of one, and working
-// for none of the organizations. The one rule for who corrects such a party besides the contact admin (requirePartyEdit, and
+// permission edits (SALES_ACCOUNT_EDIT, SUPPLIER_PROFILE_EDIT), no account, no internal organization or unit of one, working
+// for none of the organizations and never employed by one. The one rule for who corrects such a party besides the contact admin (requirePartyEdit, and
 // BOSS's check#ContactAccess for its pages); whether the user reads the party is the caller's to check.
 const tradeKinds = ["SALES_ACCOUNT_EDIT", "SUPPLIER_PROFILE_EDIT"]
 function tradeOnly(partyId) {
@@ -151,6 +151,8 @@ function tradeOnly(partyId) {
     const kinds = rows("mantle.party.PartyRole", {partyId}).map(row => roleKind(row.roleTypeId))
     if (!kinds.length || !kinds.every(kind => tradeKinds.includes(kind) && access.has(kind))) return false
     if (rows("moqui.security.UserAccount", {partyId}).length || internalAbove(partyId).length) return false
+    const employers = rows("mantle.party.PartyRelationship", {fromPartyId: partyId, relationshipTypeEnumId: "PrtEmployee"})
+    if (employers.some(row => internalAbove(row.toPartyId).length)) return false
     return !ec.resource.script("component://mr-mantle/service/mantle/party/PartyMerge.js").membershipsOf(partyId).length
 }
 // Whether the user may change the party (refuses otherwise); the party. With correction, its name, details or contact information
