@@ -540,8 +540,8 @@ function findResponses(p) {
     }
 }
 // get#Response: one response submitted to a Marketing publication of the scope, with the form as of its submission (its questions,
-// option texts and scores then); anything else (a case's feedback, a response of no Marketing publication, another organization's)
-// answers RECORD_UNAVAILABLE.
+// option texts and scores then), the typed answers of a lead form or registration questions to an audience reader only; anything
+// else (a case's feedback, a response of no Marketing publication, another organization's) answers RECORD_UNAVAILABLE.
 function getResponse(p) {
     const userScope = readScope()
     const submission = blank(p.formResponseId) ? null : one(SUBMISSION, {formResponseId: text(p.formResponseId)})
@@ -558,6 +558,11 @@ function getResponse(p) {
     if (!forms().canView(registration)) denied("RECORD_UNAVAILABLE", "Response " + p.formResponseId + " is not available")
     const publication = one(PUBLICATION, {formPublicationId: submission.formPublicationId})
     const answers = answerMapOf(submission.formResponseId)
+    // what a person types in a lead form or registration questions says who they are (a name, an address, a phone number): shown
+    // to an audience reader, as the respondent's name is; another reader has the choices and the score
+    const typedShown = !!userScope.capabilities.audienceRead || form.purposeEnumId === "DbfpSurvey"
+    const valueOf = answer =>
+        typedShown || forms().TYPES[answer.fieldTypeEnumId]?.choice ? answer.displayText : L("Answered; shown to an audience reader")
     const fields = forms().formAt(submission.formId, submission.submittedDate, false)
     const score = scoreOfResponse(fields, answers)
     const versions = new Set(
@@ -584,7 +589,7 @@ function getResponse(p) {
             effectsText: submission.effectsText || "",
             answers: forms()
                 .answersOf(submission.formId, submission.submittedDate, answers)
-                .map(answer => ({title: answer.title, valueText: answer.displayText}))
+                .map(answer => ({title: answer.title, valueText: valueOf(answer)}))
         }
     }
 }

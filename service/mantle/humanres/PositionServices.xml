@@ -300,7 +300,8 @@ along with this software (see the LICENSE.md file). If not, see
             another employer's (RECORD_UNAVAILABLE), an end on or before the start (DATES_INVALID), hours outside 0 to 168
             (HOURS_INVALID), an end before a holder's last day (OCCUPIED_AFTER_END), a start after a holder's first
             (OCCUPIED_BEFORE_START) and a revision other than the one read (REVISION_CHANGED). P5: a change supersedes an
-            activation request made at the earlier revision (its notices read; the activation is asked for again).</description>
+            activation request made at the earlier revision (its notices read; the activation is asked for again). Who
+            plans a position or changes its terms does not decide its activation.</description>
         <in-parameters>
             <parameter name="emplPositionId"/>
             <parameter name="organizationPartyId"/>

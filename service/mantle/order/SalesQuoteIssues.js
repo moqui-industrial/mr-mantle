@@ -457,6 +457,7 @@ function proposeQuote(p) {
             productId: item.productId,
             usage: "Sell",
             quantity: item.quantity ?? 1,
+            quantityUomId: item.quantityUomId,
             productStoreId: order.productStoreId || null,
             vendorPartyId: quote.organizationPartyId,
             customerPartyId: quote.customerPartyId

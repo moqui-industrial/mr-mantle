@@ -258,8 +258,8 @@ feature("past due emails: nothing is sent without a billing address, an old unpa
         const other = call("mantle.party.PartyServices.create#Organization", { organizationName: "Never Billed", roleTypeId: "Customer" }).partyId
         call("mantle.party.ContactServices.store#PartyContactInfo", { partyId: other, emailAddress: "never@example.com", emailContactMechPurposeId: "EmailBilling" })
         const none = call("mantle.account.InvoiceServices.send#CustomerPastDueEmail", { fromPartyId: orgId, toPartyId: other })
-        // an address given in the call is used without the lookup; the store the invoice came from decides the template, and this one has none
-        const noStore = call("mantle.account.InvoiceServices.send#CustomerPastDueEmail", { fromPartyId: orgId, toPartyId: customerId, toAddresses: "ap@example.com" })
+        // an address of the customer given in the call is used without the lookup; the store the invoice came from decides the template, and this one has none
+        const noStore = call("mantle.account.InvoiceServices.send#CustomerPastDueEmail", { fromPartyId: orgId, toPartyId: customerId, toAddresses: "billing@example.com" })
         // a payment from the customer that covers the invoice
         const covering = call("mantle.account.PaymentServices.create#Payment", { fromPartyId: customerId, toPartyId: orgId, amount: 200, amountUomId: "USD",
                 paymentInstrumentEnumId: "PiCompanyCheck", statusId: "PmntDelivered", effectiveDate: effectiveTime - 3600000 }).paymentId

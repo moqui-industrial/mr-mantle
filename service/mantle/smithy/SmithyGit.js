@@ -503,7 +503,7 @@ kit => {
         const account = userId ? one("moqui.security.UserAccount", {userId}) : null
         if (!account || !core.confirmed(account.userId))
             return what + " needs an account with a confirmed email address. Confirm yours at " + accountUrl(repo.siteId)
-        if (account.partyId && sanctioned(repo.siteId, account.partyId, null, "suspend"))
+        if (core.suspendedOn(repo.siteId, account.partyId))
             return "Your account is suspended on this site"
         if (!core.mounted(repo.siteId)) return "This site no longer hosts repositories: this one is read only"
         if (one(GIT_REPOSITORY, {repositoryId: repo.repositoryId})?.archivedDate)

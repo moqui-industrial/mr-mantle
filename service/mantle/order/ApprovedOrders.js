@@ -52,14 +52,12 @@ const HANDLING = [
 
 // Whether an order of these parts is approved by someone else: a part's organization has its setting on
 const gated = parts => purchases().gatedParts(parts).length > 0 || sales().gatedParts(parts).length > 0
-// Whether the order, or a part of it, is approved, or on a hold that returns to an approved status
+// Whether the order, or a part of it, is approved, or on a hold that returns to an approved status: a hold of the whole order
+// gives each part its own status back (OrderFacts.js standingStatus)
 function approved(order, parts) {
-    return (
-        [order, ...parts].some(row => approvedStatuses.includes(row.statusId)) ||
-        rows("mantle.order.OrderHoldReason", {orderId: order.orderId}).some(
-            hold => !hold.releasedDate && approvedStatuses.includes(hold.returnStatusId)
-        )
-    )
+    const orderFacts = ec.resource.script("component://mr-mantle/service/mantle/order/OrderFacts.js")
+    const facts = orderFacts.factsOf(order.orderId)
+    return [null, ...parts].some(part => approvedStatuses.includes(orderFacts.standingStatus(facts, part)))
 }
 // Whether an order, or the part of it given, counts as completed or as one the order page takes as settled (OrderFacts.js
 // standingStatus)

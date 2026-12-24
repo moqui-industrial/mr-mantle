@@ -242,6 +242,8 @@ spec({
         receive("OCH_A", 40)
         receive("OCH_B", 10)
         receive("OCH_D", 16)
+        call("create#moqui.basic.Uom", {uomId: "OCH_BOX3", uomTypeEnumId: "UT_OTHER_MEASURE", description: "Box of 3"})
+        call("create#moqui.basic.UomConversion", {uomId: "OCH_BOX3", toUomId: "OTH_ea", conversionFactor: 3, fromDate: since})
         call("create#moqui.basic.Uom", {uomId: "OCH_BOX", uomTypeEnumId: "UT_OTHER_MEASURE", description: "Box of 4"})
         call("create#moqui.basic.UomConversion", {
             uomId: "OCH_BOX",
@@ -589,6 +591,53 @@ feature("between pack and ship the package is reopened, its lines reduced (one b
         billed == [[2, 5]]
         code(shippedCancel) === "ALREADY_SHIPPED"
         shippedCancel.error.includes("2 shipped; only 0")
+    }
+})
+
+feature("of two boxes of three with two pieces shipped and billed the rest can be cancelled, and is shown in boxes", {
+    when() {
+        const orderId = salesOrder([
+            ["OCH_A", 1, 5, "OCH_BOX3"],
+            ["OCH_D", 2, 5, "OCH_BOX3"]
+        ])
+        const {shipmentId, shipmentPackageSeqId} = shipmentOf(orderId)
+        call("mantle.shipment.ShipmentServices.pack#ShipmentProduct", {
+            shipmentId,
+            shipmentPackageSeqId,
+            productId: "OCH_D",
+            quantity: 2
+        })
+        for (const verb of ["pack", "ship"]) call("mantle.shipment.ShipmentServices." + verb + "#Shipment", {shipmentId})
+        const {invoiceId, invoiceItemSeqId} = rows("mantle.order.OrderItemBilling", {orderId, orderItemSeqId: "02"})[0]
+        // the other line's box billed by the piece, each of its thirds rounded on its own: nothing is left to bill
+        for (const quantity of [0.333333, 0.333333, 0.333333])
+            call("create#mantle.order.OrderItemBilling", {
+                orderId,
+                orderItemSeqId: "01",
+                invoiceId,
+                invoiceItemSeqId,
+                quantity,
+                amount: 5
+            })
+        const facts = ec.resource.script("component://mr-mantle/service/mantle/order/OrderFacts.js")
+        return {
+            notBilled: ["01", "02"].map(seqId => facts.lineFacts(orderId, seqId).notBilled),
+            lines: run("john.doe", "mantle.order.OrderRecordServices.get#OrderRecord", {orderId}).parts[0].lines,
+            cancel: run(state.requester, S + "save#OrderChange", {
+                orderId,
+                orderChangeKindEnumId: "OckCancel",
+                lines: [{orderItemSeqId: "02", quantity: 1.333333}]
+            })
+        }
+    },
+    then({notBilled, lines, cancel}) {
+        notBilled == [false, true]
+        cancel.error === ""
+        const line = lines.find(row => row.orderItemSeqId === "02")
+        line.shippedText == "0.667"
+        // the reservation of six pieces keeps what was issued of it
+        line.reservedText == "2"
+        line.shipments.map(row => row.quantityText) == ["0.667"]
     }
 })
 

@@ -35,9 +35,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="orderItemSeqId" type="id"/>
         <field name="partyId" type="id"><description>The Party the content is for</description></field>
         <field name="roleTypeId" type="id"/>
-        <field name="contentLocation" type="text-medium"/>
-        <field name="contentHash" type="text-medium"><description>SHA-256 of the file at contentLocation as it was stored, lowercase
-            hex (Order.eecas.xml OrderContentHash)</description></field>
+        <field name="contentLocation" type="text-medium" enable-audit-log="update"/>
+        <field name="contentHash" type="text-medium" enable-audit-log="update"><description>SHA-256 of the file at contentLocation as
+            it was stored, lowercase hex (Order.eecas.xml OrderContentHash)</description></field>
         <field name="description" type="text-long"/>
         <field name="contentDate" type="date-time" default="ec.user.nowTimestamp"/>
         <field name="viewedDate" type="date-time" enable-audit-log="true"/>
@@ -340,12 +340,15 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="itemDescription" type="text-medium"/>
         <field name="comments" type="text-medium"/>
 
-        <field name="quantity" type="number-decimal" enable-audit-log="true"/>
+        <field name="quantity" type="number-decimal" enable-audit-log="true"><description>In quantityUomId, the line's unit, and
+            unitAmount is for one of it. What is ordered and billed (OrderItemBilling, InvoiceItem, ReturnItemBilling) is in
+            this unit; what is moved (reservations, shipment sources, issuances, receipts, return items) is in the product's
+            stock unit (Product.amountUomId). service/mantle/order/LineUnits.js goes from one to the other.</description></field>
         <field name="quantityUomId" type="id"/>
         <field name="quantityCancelled" type="number-decimal"><description>What was cancelled of the item, for information.
             It is already off quantity (cancel#OrderItem lowers the one as it raises the other), so what is still ordered is
             quantity alone.</description></field>
-        <field name="selectedAmount" type="number-decimal"/>
+        <field name="selectedAmount" type="number-decimal" enable-audit-log="true"/>
         <field name="priority" type="number-integer"><description>NOTE: this may be deprecated in favor of OrderPart.priority</description></field>
         <field name="requiredByDate" type="date-time" enable-audit-log="update"/>
 
@@ -458,8 +461,16 @@ along with this software (see the LICENSE.md file). If not, see
             to find the Shipment but for adjustments and such, possibly prorated for a particular Shipment, this is
             the way to find it.</description></field>
         <!-- hemp: mr-mantle:data-statement/Invoice#doj11 -->
-        <field name="quantity" type="number-decimal"/>
+        <field name="quantity" type="number-decimal"><description>What the invoice line bills of the order line, in the
+            order line's unit, also when it bills a shipment, whose quantities are in the product's stock unit. The parts of a
+            line add up to the line: a third of a box is 0.333333, 0.333334 and 0.333333.</description></field>
         <field name="amount" type="currency-precise"/>
+        <!-- hemp: mr-mantle:data-statement/Invoice#doj11 -->
+        <field name="partAmount" type="currency-amount"><description>What this part of the order line came to when it was
+            billed, without a discount, charge or tax under it: what the next part of the line is counted from, whatever a
+            person changes on the invoice. Only of a line whose unit is not the product's stock unit. Empty for any other
+            line, for a link made by hand and for one with nothing billed any more: the part is then quantity times amount,
+            rounded.</description></field>
         <relationship type="one" related="mantle.order.OrderItem" short-alias="orderItem">
             <key-map field-name="orderId"/><key-map field-name="orderItemSeqId"/></relationship>
         <relationship type="one" related="mantle.account.invoice.InvoiceItem" short-alias="invoiceItem">

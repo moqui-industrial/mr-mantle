@@ -329,6 +329,7 @@ function analysis(p) {
             )
         return rows.get(key)
     }
+    const lineUnits = ec.resource.script("component://mr-mantle/service/mantle/order/LineUnits.js")
     for (const item of orderItems) {
         if (!sales.has(item.itemTypeEnumId)) continue
         const part = partOf.get(item.orderId + ":" + item.orderPartSeqId)
@@ -338,7 +339,8 @@ function analysis(p) {
         total.orderedValue = total.orderedValue.add(quantity.multiply(dec(item.unitAmount)))
         const shipped = dec(issued[item.orderId + ":" + item.orderItemSeqId])
         total.issuedQuantity = total.issuedQuantity.add(shipped)
-        total.issuedValue = total.issuedValue.add(shipped.multiply(dec(item.unitAmount)))
+        // issued and returned in stock units, priced in the line's unit
+        total.issuedValue = total.issuedValue.add(lineUnits.of(item).line(shipped).multiply(dec(item.unitAmount)))
         // a cost in another currency than the sale's, or none, is unknown: never converted, never zero
         for (const cost of issuedCost[item.orderId + ":" + item.orderItemSeqId] || []) {
             if (cost.amount == null || (cost.currencyUomId && cost.currencyUomId !== part.currencyUomId)) total.costUnknown = true
@@ -353,12 +355,13 @@ function analysis(p) {
         total.invoicedQuantity = total.invoicedQuantity.add(quantity)
         total.invoicedValue = total.invoicedValue.add(quantity.multiply(dec(item.amount)))
     }
+    const unitsOf = lineUnits.ofReturnItems(returnItems)
     for (const item of returnItems) {
         const header = returnOf.get(item.returnId)
         const total = row(groupOf(item.productId, header.customerPartyId), header.currencyUomId)
         const quantity = dec(item.returnQuantity)
         total.returnedQuantity = total.returnedQuantity.add(quantity)
-        total.returnedValue = total.returnedValue.add(quantity.multiply(dec(item.returnPrice)))
+        total.returnedValue = total.returnedValue.add(unitsOf(item).line(quantity).multiply(dec(item.returnPrice)))
     }
     const analysisRows = [...rows.values()]
         .map(total =>

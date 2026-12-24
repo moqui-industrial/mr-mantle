@@ -715,6 +715,14 @@ feature(
                 P + "complete#ProductionOperation",
                 Object.assign({operationKey: key(), operationWorkEffortId: r.pack}, quantities)
             )
+            // the operator's time on the last operation is of last week, submitted: the operation completes, its pieces are not on it
+            const lastWeek = run("psf_operator", "mantle.work.TimeServices.store#TimeEntry", {
+                workEffortId: r.pack,
+                workTypeEnumId: "WktpProductionRun",
+                fromDate: new Date(Date.now() - 7 * 86400000),
+                hours: 1
+            }).timeEntryId
+            const lastSheet = run("psf_operator", T + "submit#Timesheet", {timesheetId: one(TIME, {timeEntryId: lastWeek}).timesheetId})
             const completeKey = key()
             const packed = run(
                 "psf_operator",
@@ -741,6 +749,8 @@ feature(
                 entryId,
                 assembled,
                 noStock,
+                lastSheet,
+                lastEntry: one(TIME, {timeEntryId: lastWeek}),
                 packed,
                 receipts,
                 retried,
@@ -781,6 +791,10 @@ feature(
             x.packed.result.outputOperation == true
             x.packed.result.quantity.resultCode == "RECORDED"
             x.packed.result.operationsLeft == 0
+            x.lastSheet.error == "" && x.lastEntry.pieceCount == null
+            x.packed.result.pieceCountEntryId == null
+            x.packed.result.message.includes("its week is submitted")
+            x.assembled.result.pieceCountEntryId == x.entryId
             x.receipts == 1
             x.retried.result.alreadyApplied == true
             x.receiptsAfter == 1

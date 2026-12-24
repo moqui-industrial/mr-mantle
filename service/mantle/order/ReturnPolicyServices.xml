@@ -309,8 +309,8 @@ along with this software (see the LICENSE.md file). If not, see
             decision pattern, F45): approve or refuse (a refusal needs a reason, REASON_REQUIRED) at the return's revision; a
             stale one is refused naming the current revision (STALE_REVISION); a return needing none is refused (NO_EXCEPTION).
             The decision is the approval engine's (kind RakReturnException; an exception nobody asked for is asked as the return's
-            own and decided at once): who asked for it or entered the return does not decide it unless the organization's
-            ServicePolicy.returnExceptionSelfApproval is Y (SELF_APPROVAL), nor one off the organization's staff or outside the
+            own and decided at once): who asked for it, entered the return or added, changed or removed a line of it does not
+            decide it unless the organization's ServicePolicy.returnExceptionSelfApproval is Y (SELF_APPROVAL), nor one off the organization's staff or outside the
             policy's exception group (NOT_APPROVER); an approval of an exception approved at the revision answers it (repeated)
             and a refusal of one is NOT_PENDING. The approvers' notices are read and the assignee told. Needs
             RETURN_EXCEPTION_APPROVE and the return's organization.</description>
@@ -340,8 +340,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>The hook of a return exception's kind of approval (ApprovalKind RakReturnException; ReturnPolicies.js
             answerKind), which the approval engine calls with authorization disabled: the return's revision, its notice's words
             (ReturnExceptionApproval: the return, revision, organization, customer, the exceptions, the reason and who asked,
-            never an amount), self-approval where ServicePolicy.returnExceptionSelfApproval is Y, who entered the return as an
-            author who does not decide it, and the default step's candidates: holders of RETURN_EXCEPTION_APPROVE who work for
+            never an amount), self-approval where ServicePolicy.returnExceptionSelfApproval is Y, who entered the return
+            and who changed its lines as authors who do not decide it, and the default step's candidates: holders of RETURN_EXCEPTION_APPROVE who work for
             the organization, in the policy's exception group when it names one.</description>
         <implements service="mantle.approval.ApprovalServices.define#Kind"/>
         <actions>

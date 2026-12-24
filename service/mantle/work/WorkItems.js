@@ -174,4 +174,18 @@ function openable(workEffortIds) {
 // A task and its name as a message says it: IRON-3 Expand and collapse rows.
 const nameOf = row => row.workEffortId + (blank(row.workEffortName) ? "" : " " + row.workEffortName)
 
-;({WORK, DONE, itemsOf, itemOf, visibleProjects, accessOf, mayName, employed, askOwnAccess, ownAccess, openable, nameOf})
+;({
+    WORK,
+    DONE,
+    OTHER_WORK,
+    itemsOf,
+    itemOf,
+    visibleProjects,
+    accessOf,
+    mayName,
+    employed,
+    askOwnAccess,
+    ownAccess,
+    openable,
+    nameOf
+})

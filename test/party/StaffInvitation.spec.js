@@ -441,6 +441,7 @@ feature("an existing account is linked after it signs in, not duplicated; a prop
         anonymous.summary.accountMode == "signIn"
         anonymous.accept.reasonCode == "ACCOUNT_EXISTS"
         linked.applied == true && linked.accountCreated == false && linked.userId == users.Existing
+        invitation(invitations.existing).statusId == "UinvAccepted"
         rows("moqui.security.UserAccount", {emailAddress: "sinv.existing." + run + "@example.com"}).length == 1
         rows("mantle.party.PartyRelationship", {fromPartyId: parties.Existing, toPartyId: orgId}).length == 1
         tampered.applied == false && tampered.reasonCode == "GRANT_CHANGED"
@@ -505,6 +506,8 @@ feature("a holder of a sealed permission (ADMIN) invites into a group that grant
         sent.applied == true
         accepted.applied == true
         rows("moqui.security.UserGroupMember", {userId: accepted.userId, userGroupId: "SINV_SEALED"}).length == 1
+        invitation(invitations.sealedHolder).statusId == "UinvAccepted"
+        invitation(invitations.sealedHolder).userId == accepted.userId
     }
 })
 

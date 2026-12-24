@@ -4,6 +4,125 @@ The table check adds new tables and columns on start, but never changes a primar
 `docs/Run-Deploy.md`, Upgrading). A Mantle entity whose key changed needs its table rebuilt once on a database made
 before the change. A new database needs nothing.
 
+## A line sold or bought in another unit is billed in that unit (December 2026)
+
+An order line whose unit is not the product's stock unit (a box of four of a product stocked by the piece) is shipped,
+reserved and received in stock units, and now billed, matched, credited and costed in the line's unit: two boxes at 5.00 are
+billed 10.00, where the shipment's invoice billed eight at 5.00. A line in the stock unit, or in a unit with no
+`UomConversion` to it, changes nothing.
+
+Records made before are not changed. A database may have such records when it has lines with `OrderItem.quantityUomId` set,
+not the product's `amountUomId`, and a conversion between them. The examples are of two boxes of four at 5.00, with 8 as the
+quantity of the old billing link. Do the steps for a line in the order given here, an invoice before the credit of its
+return. The services are run by an administrator (Tools, Service Run).
+
+**An invoice made from a shipment** has the stock quantity at the line's price: 40.00, not 10.00. Its order line counts as
+billed beyond what was ordered, so a later shipment of the line bills nothing.
+
+- In an open period, in this order:
+  1. Cancel all of the line's old invoices with `mantle.account.InvoiceServices.cancel#Invoice`. While one of them stands,
+     the line counts as billed: a shipment that is billed too early bills nothing or too little, with no error.
+  2. Bill each shipment of the line, also one that billed nothing, with `create#SalesShipmentInvoices` (a supplier's:
+     `create#PurchaseShipmentInvoices`) and its `shipmentId`. Two boxes in one shipment make an invoice of 10.00.
+  3. Check that the order's invoices come to the order's total, or, of an order shipped in part, to that part's. If they come
+     to less, do step 2 again for each shipment.
+
+  A change that a person made on an invoice (a price, a discount, a line) is lost when it is cancelled: note it first, and make
+  it again on the new one. A payment that was applied is unapplied by the cancel: apply it to the new invoice, and refund or
+  keep on account what is left of it.
+- In a closed period do not cancel: the invoice is cancelled, but its reversal stays unposted, also when the period is opened
+  again. The same goes for an invoice that must stand as it was sent. Credit the difference, 30.00, with
+  `create#InvoiceCreditMemo` (`linkToOriginal`, `allocateToLines`). Do not bill the shipment again after a credit: nothing is
+  made, as the line still counts as billed. For the same reason a later shipment of the line needs an invoice written by
+  hand, put on the shipment with `apply#InvoiceToShipment`.
+
+**A credit of a return** has the stock quantity at the line's price: 20.00 for one box, not 5.00.
+
+- Where the organization settles its returns (`returnSettlementRequired`), cancel it (in an open period) and settle the return
+  again: 5.00.
+- Where returns are responded to on receipt, no step makes it again. Cancel it (in an open period) and credit 5.00 with
+  `create#InvoiceCreditMemo` on the invoice that stands.
+- If it was used or refunded, or its period is closed, a person decides whether to invoice the customer for the difference,
+  15.00, by hand.
+- A return made after the upgrade credits 5.00 for a box, whatever the old invoice says.
+
+**An asset received on a purchase line** has the price of a box as the cost of each piece.
+
+- `mantle.product.AssetServices.update#AssetAcquireCost` with the `assetId` and the cost of one piece, to four decimals,
+  posts its receipt, issues and count variances again. It keeps no reason.
+- `mantle.ledger.AssetBookServices.repair#ProductAcquireCost` (`ACCOUNTING_ADMIN`) does the same and keeps the reason, but it
+  gives all of the organization's stock of the product, or of a facility, one cost. Use it only when all of that stock was
+  bought at that cost.
+- Both refuse an asset with a posting in a closed period, and change nothing. What is left of its stock is brought to the right
+  cost in the open period with a revaluation: `preview#Revaluation` and `post#Revaluation` of `AssetBookServices`, from an
+  approved standard cost of one piece. The organization needs its `inventoryRevaluationEnabled` switch on and an account of
+  the type `GatInventoryRevaluation`. It revalues all of the organization's stock of the product (or of a facility), and what
+  was issued stays posted at the old cost: a person posts that difference by hand, or leaves it.
+- `mantle.ledger.AssetBookServices.repair#AcquireCost` is for fixed assets and refuses stock.
+
+**A reservation of an open order** is for the line's quantity, two pieces for two boxes.
+`mantle.product.AssetServices.reserve#AssetForOrderItem` with `resetReservations` reserves all eight, less what is packed
+already, and says what is not available. It does nothing for a completed order, which needs nothing.
+
+## A second person for a payment above an amount (December 2026)
+
+An organization may set an amount above which a single outgoing payment is delivered only once another person approved it (the owner's
+decision of December 2026): `AccountingPolicy.paymentApprovalAmount`, in its base currency, set with a reason beside the write-off
+tolerance (`store#OrganizationSwitches`; Marble's Accounting Preference, BOSS's Accounting Preferences) by who may change those. **It is
+off until an amount is set**, so nothing changes with the upgrade; 0 asks it of every payment. The table check adds the field. The
+approval's kind is seed data and its notification topic and BOSS's grants are initial data, so before an amount is set on a database
+made before, load them with the server stopped:
+
+```
+moqui load types=seed
+moqui load location=runtime/components/addon/mr-mantle/data/15-seed-initial/Accounting.xml
+```
+
+and with MR BOSS its `data/BossAccountingSetupData.xml` and `data/BossSetupOperationGrantsData.xml` the same way.
+
+Once it is set, whatever delivers such a payment without its approval is refused (`APPROVAL_REQUIRED`), a system administrator and a
+REST client too: keep it promised, ask with `request#PaymentApproval` and have a holder of `PAYMENT_RUN_APPROVE` who neither made nor
+changed it call `approve#Payment`. A refund above the amount stays promised, asked for, and is delivered by `deliver#RefundPayment`. What
+the amount does not cover is in [AccountingImplementation](AccountingImplementation.md) (Payment approval).
+
+## A person's orders by REST follow the discount rule (December 2026)
+
+An order that a person writes with `PUT /rest/s1/mantle/orders` (`OrderBulkServices.store#Order`), new or revised, is judged by the
+seller's approval rules as one typed on the screens (the owner's decision of December 2026): the unit prices it gives are entered
+prices, so one below the discount limit makes the order wait for an approval. A price that is the calculated one, and a revised line
+that keeps its price, are judged as they were.
+
+**Which calls count as a person's:** every call of the service by a signed-in user, with a password, a login key or another credential,
+whatever the client. Not a person's are the call of an account that is the `receiveUserId` of a message connection
+(`SystemMessageRemote`), which is a partner's own integration account, and an order that a Mantle service reads out of a message (EDI):
+their prices stay the external order's and go on as before. So before upgrading look which accounts your integrations use for it: an
+account of their own that no connection names yet is named as the `receiveUserId` of its partner's connection. Name one account for
+each partner, and never the account of a person who also enters orders.
+
+## A purchase request's assignee (December 2026)
+
+An organization's purchase request is given its assignee, and its other parties, by its requester (who filed it, or is one of its
+parties) or a holder of `PURCHASE_ORDER_EDIT` everywhere (the owner's decision of December 2026). Marble asked this before; now
+`RequestServices.replace#RequestParty`, `update#Request` (`assignToPartyId`, `customerPartyId`), and by REST `update#` and
+`end#RequestPartyPeriod` (`requests/{requestId}/parties/{requestPartyId}`) do too, in place of the project team's or
+`PROJECT_MANAGE`'s right. The assignee may change until the request is closed, another party until it is approved. A request of
+another type is as before. A page of a component offers the assignee by `PurchaseRequests.js` `mayAssign`, and asks `requirePeople`
+before it ends one itself.
+
+## An order's issued files are kept, and more changes are audited (December 2026)
+
+An order's confirmation, issued quote and purchase order, applied change, a supplier's quote, acknowledgement and delivery report and
+accepted service work are files its own services store (`order/OrderFiles.js` names their types). A person no longer adds a file as one
+of these types (`CONTENT_TYPE_RESERVED`) nor replaces, retypes or removes one (`CONTENT_KEPT`), in `create#`, `update#` and
+`save#OrderContent...`, on the entity and in BOSS's files of a record; its description may change. A file of the type that a person added
+before stays, and is kept too. The order's confirmation that the customer, staff and a resend get is the newest one generated for the
+order that is still as it was stored; one that is not is left out, with a warning in the log, and a confirmation is made again. A copy
+of an order (`clone#Order`) has none of these files.
+
+These changes now write audit rows: an own bank account's routing and account number and bank-assigned identifiers changed in place (the
+account number encrypted, also in the audit log), a `RateAmount`'s amount, currency, unit and dates, and the person of a user account
+(`UserAccount.partyId`). Nothing is to do.
+
 ## Organization filters: which ones hold some records only, and a party's files (December 2026)
 
 `EntityFilter` has a new field, `someRecordsOnly`, which the table check adds. It is `Y` on the filters that limit some kinds of an
@@ -23,6 +142,39 @@ Until then reports that list messages, contacts or parties are offered as before
 a party's files are not filtered. The file writes the rows of the filter sets as shipped, so redo a deployment's own changes to those
 sets afterwards. With MR Marble load its groups' file as well (mr-marble `docs/Upgrading.md`).
 
+## Who sees, changes and brings in people (December 2026)
+
+Rules that change what some people can do from the day of the upgrade. No data has to change.
+
+- HR of a former employer no longer reads the private data of a person whom another internal organization employs now; the
+  record of the ended employment stays with it.
+- A person known only by a job application (no other role, no relationship, no account) is found by the recruiters and the
+  interview panel of the application alone, in every look-up and in Contacts.
+- A party's classifications and identifications are changed by who may change the party.
+- Where there are several internal organizations, making a member or a staff account of a person none of the operator's
+  organizations knows (by a relationship, an application or an owner) needs `ADMIN_IDENTITY_GLOBAL`. A staff invitation sent
+  before for such a person is refused when it is accepted, and says so: the permission's holder adds the person.
+- A member whom staff suspended or ended on a site loses its Smithy projects too, until staff reinstate them.
+- Who drafted or changed an offer of employment, or planned or changed a position, does not decide its approval. With two HR
+  officers only, give the approval rule `selfApprovalAllowed` or assign the step to somebody else. An approved purchase
+  request line whose description, maximum amount or an emptied field changes is asked again.
+- A contact whose relationship to a customer or supplier ends loses their access to its records on the public sites, and gets
+  it again by an invitation.
+
+## Searches and amounts (December 2026)
+
+`search#Universal` (Mantle's REST `search`, BOSS's Commons Search) and `search#MantleFiltered` (Marble's search) follow the user's
+reads of amounts:
+
+- An order's `grandTotal` and `currencyUomId` are in a result for a reader of that side's amounts (`PRICE_VIEW`,
+  `RECEIVABLE_VIEW` or `ACCOUNTING_VIEW` for a sale; a purchaser, an approver of purchases, `SUPPLIER_PRICE_VIEW` or
+  `ACCOUNTING_VIEW` for a purchase), and for one Sales or Commerce opens the order to.
+- A search by an amount (`grandTotal:`, `invoiceTotal:`, `unpaidTotal:`, `prices.price:`, or a number among the words) finds an
+  order or an invoice of a side whose amounts the user reads, and a product for a reader of both sales and supplier prices.
+  Other searches find what they found before.
+
+An integration that reads totals from the search signs in as a user with these permissions. The index is not changed.
+
 ## The test carrier answers nothing on a production instance (December 2026)
 
 On an instance whose `instance@purpose` is `production` the test carrier (`TEST_SHIPPING`,
@@ -31,6 +183,39 @@ come from it shows "Delivery options cannot be read now" at checkout, and the wa
 it (the log says `TEST_GATEWAY_PRODUCTION`). Connect the store to a real carrier's gateway. A public demo sets
 `mantle@allow-test-gateways` to `true` (`MoquiConf.xml`), which allows the test payment gateways too: they approve without a
 charge, so never on a store that sells.
+
+## Entity filters hold writes: what a user may create (December 2026)
+
+The filters of a user's grant now hold their writes as they hold their lists, as the conf's `write-filters` says (mr-moqui
+`docs/dev/Practices-App-Dev.md`, Entity filters hold writes too). `EntityFilter` has a new field, `writeMap`, which the table
+check adds: the rows a user may create that a filter which lists their rows by id cannot name yet. It is on these filters, all
+of them initial data, which a seed load leaves out:
+
+- `data/15-seed-initial/AreaFilters.xml`: maintenance procedures (`MA_MAINTENANCE_WorkEffort`), project work
+  (`MA_PROJECT_STAFF_WorkEffort`), and sales opportunities and orders (`MA_SALES_SalesOpportunity`, `MA_SALES_OrderHeader`,
+  `MA_SALES_OrderPart`, `MA_SALES_OrderItem`, `MA_SALES_OrderPartParty`);
+- `data/15-seed-initial/OrganizationFilters.xml`: requests (`MANTLE_USER_ORG_Request`), posting operations
+  (`MANTLE_USER_ORG_PostingOperation`, `MANTLE_ACTIVE_ORG_PostingOperation`) and facilities (`MANTLE_USER_ORG_F`,
+  `MANTLE_STOCK_FACILITY_F`).
+
+On a database made before, load both files with the server stopped:
+
+```
+moqui load location=runtime/components/addon/mr-mantle/data/15-seed-initial/AreaFilters.xml
+moqui load location=runtime/components/addon/mr-mantle/data/15-seed-initial/OrganizationFilters.xml
+```
+
+They write the rows of the filter sets as shipped, so redo a deployment's own changes to those sets afterwards. Without them
+each such record a user of a filtered grant makes is refused, as `write-filters` is `refuse` by default: load them before the
+new version starts. This holds for MR BOSS's and MR Marble's users alike, since both apps' grants carry these filters; MR
+Marble has two filters of its own besides (mr-marble `docs/Upgrading.md`).
+
+What a person sees when a write is refused, the line the log has for it, and how to let such writes go on
+(`write-filters="log"`, or `off`, and a restart) are in mr-moqui `docs/Run-Deploy.md`, Upgrading. A filter of the installation's
+own that lists records by their ids needs a `writeMap` too, or no user under it can make such a record.
+
+An accepted staff invitation and an author's change to a maintenance procedure that an earlier version left unstored for
+such a user are not made good: the invitation still shows as open, and the procedure is changed again.
 
 ## Mail to a list that does not name it waits for a moderator (December 2026)
 
@@ -346,7 +531,9 @@ URL slugs needs `PRODUCT_CATALOG_EDIT` over the owner of the product or category
 (`service/mantle/product/CatalogPolicy.js`, `Content.js`): one of an organization of theirs, a shared product or the content of
 a shared category by a system administrator, and another change of a shared category with `PRODUCT_CATALOG_ADMIN`. A clone of a
 shared product is of the user's organization, and `clone#Product` leaves out, with a message, the categories, features,
-associations and prices the user could not add. A new document takes only an editor's fields from the call.
+associations and prices the user could not add. A price with neither a vendor nor a customer, as a list price often is, is
+among them for all but a system administrator, `PRICE_EDIT` or not: give the clone a price with their organization as vendor.
+A new document takes only an editor's fields from the call.
 `delete#Product` and `delete#VariantProducts` take a `callOutServiceName` only from another Mantle service: do the work before
 the delete in the component's own service. `StoreServices.clone#ProductStore` needs `COMMERCE_STORE_EDIT`, stays in the base
 store's organization and takes only `storeName` from the call.
@@ -368,4 +555,147 @@ A person's call of `LedgerServices` `recalculate#GlAccountOrgTimePeriodAmounts` 
 `FISCAL_CLOSE` in the period's organization, `reopen#FinancialTimePeriod` `FISCAL_REOPEN` there, and
 `recalculate#GlAccountOrgSummaries` `FISCAL_CLOSE`: with no organization given it recalculates the active one, else each of
 the user's; the hourly job still recalculates every one. `post#GlJournal` with `closeJournal` leaves a journal open that has
-a transaction not posted.
+a transaction not posted. A transaction and its entries are entered, changed and deleted by `LedgerServices` in an organization the
+user works for, and a posted transaction stays in its organization's books.
+
+A person's call of `OrderServices`, `OrderBulkServices.store#Order` and `PromotionServices`' code services needs the edit
+permission of the order's direction in an organization of theirs (`service/mantle/order/OrderNotes.js`): `SALES_ORDER_EDIT` where
+it sells, `PURCHASE_ORDER_EDIT` where it buys. Stock reserved for a line and a part's shipment go with a warehouse permission
+too. A customer's own call changes the shipping and payment of their cart only; a shop changes its lines through `ShopCart.js`. An
+approved order's lines, parties and terms wait for its revision where the organization has orders approved
+(`ApprovedOrders.js`), and `calculatedUnitAmount` and `priceSource` of a line are the server's. So the user of a REST client
+that enters or changes orders needs that permission and an organization of theirs as the seller or buyer; the status and totals it
+sends are dropped, and a new order starts open.
+
+Where a sales approval rule on a discount is in effect, a line with an entered price of a product that has no calculated price waits
+for the approver, whatever the rule's percent; so do an entered discount line and a product entered under another line that meet the
+rule. This holds for the quotes and orders open at the upgrade too: an organization that prices products by hand gives them a list
+price, or expects these approvals.
+
+The rules judge a line by what it adds to the order: its price, selected amount and quantity. The quantity and the selected amount
+a person gives a line, and the quantity a person gives an invoice line or its part, the older stock, shipment and packing services,
+a client or worker rate and a request's line, are not below zero (`QUANTITY_INVALID`), also in `store#Order`: a REST client that lowers
+an order or an invoice writes a line with a price below zero, and one that corrects stock uses its adjustment or its count. A time
+entry's hours, break and pieces are not below zero either, whoever stores it: a wrong entry is changed, on a week reopened when it was
+approved. A return takes a quantity above zero, and a price or an amount below zero
+only for a line billed below zero; `update#ReturnItem` no longer takes `receivedQuantity`, which is the receipt's.
+
+The older `ShipmentServices` and `CarrierServices` ask the step's permission (`SHIPMENT_PACK`, `SHIPMENT_SHIP`, for an incoming
+shipment `STOCK_RECEIVE`) and a shipment of the user's organizations. `create#ProductionRun` needs `PRODUCTION_PLAN`, and
+`issue#AssetToWorkEffort` and `issue#AnyAssetToWorkEffort` `STOCK_ISSUE`. A planned product of a run is changed or ended by
+`WorkEffortServices.update#WorkEffortProduct`, which asks what `add#WorkEffortProduct` does.
+
+An invoice made from an order or a shipment part, and one made or changed by `create#Invoice` and `update#Invoice`, needs
+`RECEIVABLE_EDIT` or `PAYABLE_EDIT` in its organization, so Order Detail's Invoice button is accounting's. A customer credit memo
+that names no invoice is finalized or applied with `INVOICE_APPROVE`; give it to who issues such credits. `update#Payment` needs
+`PAYMENT_EDIT`, or the order's edit permission for its payment not yet authorized. Who adds or changes a line of a draft by the
+older services counts as its author, so another user approves it, unless the organization allows self-approval. A return item's
+price is at most what was billed for its order line; the price of an item of no order line is not changed. A payment term another
+organization uses is changed by the finance administration of every organization. A payment or shipping gateway is made and renamed in
+Marble with `ADMIN_CONNECTION_MANAGE`, which `MarbleErpFull` does not have.
+
+The split of an invoice line by facility, asset or party is changed as the draft's lines are, by that permission: `create#`,
+`update#`, `delete#` and `distribute#InvoiceItemDetail` of `InvoiceServices` need an invoice in a status in which its lines change,
+with no posting. A client that changed a part by the entity's own operations calls `update#` and `delete#InvoiceItemDetail` with
+its `invoiceItemDetailId`.
+
+`reverse#Invoice` needs the permission of the side the invoice is on.
+
+`capture#` and `release#SinglePayment`, and `get#SinglePaymentGatewayDetails`, whose answer may change the payment, need `PAYMENT_EDIT`
+in the payment's organization, or for an order's payment the order's edit permission, as `authorize#SinglePayment` does. A refund by hand, recorded with `create#RefundPayment` or made through the gateway
+with `refund#SinglePayment`, needs `PAYMENT_EDIT`, whoever may edit the order (the owner's decision of December 2026): give it to
+who refunds customers from an order. A return, an order change and a ticket are refunded by their own services' permissions.
+
+The amount a person gives a payment is not below zero (`AMOUNT_INVALID`), in `create#Payment`, `create#InvoicePayment`,
+`create#RefundPayment`, `add#OrderPartPayment` and `update#Payment`. A proposed or promised refund's amount is changed within what its
+original payment has left to refund (`REFUND_AMOUNT_INVALID`), and a refund with no amount above zero does not count against it.
+
+A person's or a REST client's own call of these older services needs a permission too:
+
+- `apply#InvoicePayment`, `apply#PaymentToPayment`, `apply#OrderPaymentsToInvoice`, `unapply#PaymentApplication`,
+  `set#PaymentRefundFor`, `assign#BankAccountCheckNumber`, `send#PromisedPayment` and `void#Payment`: `PAYMENT_EDIT` in the
+  payment's organization (an order's payment not yet authorized: the order's edit permission). `apply#InvoicePayment` takes the
+  edit permission of the invoice's side too, as a settlement does. A posted payment is voided with `ACCOUNTING_POSTED_EDIT` too.
+  A payroll payment or invoice is not available there, nor changed by `update#Payment`, without `PAYROLL_VIEW`.
+- `send#PromisedPayment` delivers a receipt; for a payment from the organization it is a system administrator's. Others deliver
+  one by `change#PaymentState` and apply it then (`apply#Settlement`, `apply#InvoicePayment`). One made for a bill
+  (`forInvoiceId`) is taken off the bill before that, by `update#Payment` with an empty `forInvoiceId` (Marble's Edit Payment,
+  Take off invoice), and no sooner than the bill is approved where it needs an approval the user does not give by paying it. A
+  payment run makes the payments of approved bills itself.
+- `post#Payment` and `post#Invoice` (Marble's Post Payment and Post Invoice): the edit permission of the payment or of the
+  invoice's side, `ACCOUNTING_GL_POST` or `ACCOUNTING_ADMIN`, in its organization.
+- the movements and holds of a stored-value account (`FinancialAccountServices` `adjust#`, `deposit#`, `withdraw#`, `transfer#`,
+  `disburse#`, `replenish#`, `authorize#`, `reverse#FinancialAccountTrans`, `expire#FinancialAccountAuth`): `PAYMENT_EDIT` and
+  `PAYMENT_VIEW` in the account's organization.
+- `apply#` and `unapply#` of an invoice or its lines to an order or a shipment: the edit permission of the invoice's side.
+  `send#CustomerPastDueEmail`: `RECEIVABLE_EDIT`, to an address of the customer or of its contacts.
+- `calculateAndPost#FixedAssetDepreciation` and `calculateAndPost#AllFixedAssetDepreciations`: `ACCOUNTING_GL_POST` in the
+  period's organization.
+- Marble's request pages change the lines of an organization's purchase request by `store#` and `delete#PurchaseRequestItem`, and
+  its parties by the same rule: its requester or a holder of `PURCHASE_ORDER_EDIT`, until it is approved. A buyer still chooses an
+  approved line's supplier, and an approved request's assignee may change until it is closed. `RequestServices.update#Request` (those
+  pages, REST) changes or clears such a request's currency, facility and project by the same rule, keeps its type while it has lines
+  (`REQUEST_TYPE_FIXED`), and cancels an approved one as `cancel#PurchaseRequest` does, with its demand and budget released; give
+  the reason as `changeReason`.
+- `EquipmentServices.create#AssetMaintenance` and `update#AssetMaintenance` (new, in place of the entity's own update):
+  `MAINTENANCE_RESOURCE_EDIT`, and an asset of the user's maintenance scope.
+
+## Moving a task needs the project's team (December 2026)
+
+A task moves into a project, or under a task of it, only for someone who may add a task there: a member of the project or one
+who manages it, and never while it is closed (`mantle.work.TaskServices.update#Task` and the other services that change a
+work effort). Before, seeing the project was enough. Someone who moves tasks between projects joins both teams.
+
+## A week on another organization's project goes to the line manager (December 2026)
+
+Under the project approval policy, a week of time that nobody of the person's own projects approves, with time on a project
+of an organization they do not work for, is now approved by the person's line manager
+(`mantle.work.TimesheetServices.get#TimesheetApprovers`). Before, only an administrator could approve it. Weeks already
+submitted are approved by the new rule. It needs the line in People (the employment's manager): a person with none still
+waits for an administrator.
+
+## A store's case without its internal notes (December 2026)
+
+`mantle.order.StoreOperationsServices.get#StoreRequest`, which Commerce's case page shows, answers the messages exchanged with
+the customer, no internal note or message of the case; its entries have no `note` any more.
+`add#StoreRequestNote` still writes an internal note, which Customer Service reads.
+
+## A separation closes the account (December 2026)
+
+A People separation closes the person's account on its date, unless HR unticks it: the account is disabled, and its sessions,
+keys, app passwords, SSH keys and phones end. `EmploymentChange` has a new field, `closeAccount`, which the table check
+adds; a caller of `mantle.humanres.PeopleServices.apply#EmploymentChange` who does not give it closes the account, so
+send `N` to keep it open. Load the seed data for the step's new state, `UlstScheduled`
+(`data/10-seed/PartyAndIdentity.xml`). For a later date the job `apply_EmploymentDueAssignments` finishes it: keep it
+running. Somebody who works for another internal organization on the date keeps the account. A group membership that ended with
+the separation goes on only when the hire there gives that group; the identity operators there are told of the others. Of two
+employers' separations the last to take effect closes the account; the end of a fixed term, with no separation, does not. An
+account closed already for another reason stays closed, and the operators where the person works are told. An account restored before the date is not closed on it by itself: an identity operator is told, and decides. So are they of a step
+that fails on the date. Separations made before the upgrade, those waiting for approval too, end the group memberships only, as
+they did; disable such an account in Admin. A person hired again after their account closed needs it restored by an identity operator:
+the hire's account request waits for that and says so.
+
+## A draft of release notes leaves out Restricted items (December 2026)
+
+`generate#ReleaseNotes` names no Restricted or Confidential item, nor a merge request of such items alone, whoever makes the
+draft: published notes have more readers than the release. `restrictedCount` answers how many done ones that the user sees were
+left out; a line about one is added by hand. Notes that are already kept stay as they are.
+
+## A project's managers make its owner's labels (December 2026)
+
+`create#Label` takes the project the label is for (`rootWorkEffortId`). For one who manages it the label is the project owner's,
+whichever organization that is, by hand and by the work item import; they also find that owner's labels and put them on the
+project's items (`service/mantle/work/WorkLabels.js`). Anyone else makes labels of their own organizations, as before.
+
+## An asset named to pack is stock the order may take (December 2026)
+
+A pack, or the move of a reservation, that names or scans an asset of another internal organization is refused (`OTHER_OWNER`)
+unless the asset's facility has "Asset Allow Other Owner", the owner is a parent company of the seller, or the asset is reserved
+for the line: turn the setting on for a facility whose stock the companies share. `issue#AssetToWorkEffort` with a quantity of
+zero issues nothing; leave the quantity out for all that is available.
+
+## The text of a calendar's titles and links (December 2026)
+
+`get#FullCalendarData` of EventServices and TaskServices fills two places in `titleGString` and `urlGString`,
+`${workEffort.workEffortName}` and `${workEffort.workEffortId}`, each with the other one or a quoted text after `||` for when it is
+empty. A caller that gave another expression there puts its titles together from the answer instead.

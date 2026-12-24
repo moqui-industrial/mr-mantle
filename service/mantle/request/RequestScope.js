@@ -113,6 +113,19 @@ function rules(orgIds, row = null) {
 function filterMap(orgIds) {
     return rules(Array.from(orgIds))
 }
+// What the filter's user may create besides (the filter's write map), since the filter goes by the people a request has and
+// a new one has none yet: a confidential case the user files, which names no organization, and a request for a quote that a
+// seller files for an organization of theirs.
+function writeMap(orgIds) {
+    const me = ec.user.userAccount?.partyId
+    if (!me) return {requestId: []}
+    const filed = [{requestTypeEnumId: "RqtHrCase", filedByPartyId: me, organizationPartyId: null}]
+    const user = ec.resource.script(base + "sales/SalesAccess.js").scope()
+    if (user.capabilities.anyRead && user.capabilities.quoteEdit)
+        filed.push({requestTypeEnumId: "RqtQuote", filedByPartyId: me, organizationPartyId: Array.from(orgIds)
+            .filter(id => user.organizationPartyIds == null || user.organizationPartyIds.includes(id))})
+    return {_join: "or", _list: filed}
+}
 function clientMap(scope) {
     // A project client's own filing and contact rules cannot open a confidential case.
     return {_join: "and", _list: [scope, {_join: "or", _list: [
@@ -139,4 +152,15 @@ function visible(row) {
         .requestHidden(row, ec.user.userAccount?.partyId)) return false
     return rules(orgIds, row)
 }
-;({filterMap, clientMap, privacyMap, visible})
+// Whether Projects triages a request of no project: its organization (one of the user's; any of them for a request of none)
+// triages its type there, and it is in no service queue. ironstone.projects' list of requests asks the same in its find.
+function projectsTriage(row) {
+    const projects = ec.service.sync().name("mantle.work.ProjectServices.get#VisibleProjectInfo").disableAuthz().call()
+    const mine = projects?.allProjects ? null : Array.from(projects?.orgIds || [])
+    const {organizationPartyId} = row
+    if (organizationPartyId && mine && !mine.includes(organizationPartyId)) return false
+    if (!triageTypes(organizationPartyId ? [organizationPartyId] : mine).includes(row.requestTypeEnumId)) return false
+    const queues = ec.resource.script(base + "request/QueueAccess.js").currentQueues()
+    return !Array.from(queues).some(queue => queue.requestCategoryId === row.requestCategoryId)
+}
+;({filterMap, writeMap, clientMap, privacyMap, visible, projectsTriage})

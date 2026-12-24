@@ -5,6 +5,7 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js")
 const guard = ec.resource.script("component://mr-mantle/service/mantle/ledger/PostingGuard.js")
 const {find, one, rows, call, denied, has, hash} = lib
+const lineUnits = ec.resource.script("component://mr-mantle/service/mantle/order/LineUnits.js")
 const entityLib = lib.entityLib
 const RH = "mantle.order.return.ReturnHeader"
 const RI = "mantle.order.return.ReturnItem"
@@ -256,7 +257,7 @@ function returnScope(p, lock) {
     return {header, supplierReturn, organizationPartyId, counterpartyId, settlementRequired: !!mode.settlementRequired}
 }
 // The order line's billing on the side's invoices (sales invoices from the organization to the return's customer, bills to it
-// from the return's supplier), not cancelled.
+// from the return's supplier), not cancelled, in the order they billed it.
 function billingsOf(orderId, orderItemSeqId, scope) {
     if (!orderId) return []
     const billings = rows(OIB, {orderId, orderItemSeqId})
@@ -279,7 +280,8 @@ function billingsOf(orderId, orderItemSeqId, scope) {
             roleTypeId: scope.supplierReturn ? "VendorBillFrom" : "CustomerBillTo"
         }))
             counterparties.add(row.partyId)
-    return billings.filter(row => {
+    const order = row => String(row.orderItemBillingId).padStart(40, "0")
+    return billings.sort((a, b) => (order(a) < order(b) ? -1 : 1)).filter(row => {
         const invoice = invoices[row.invoiceId]
         return (
             invoice &&
@@ -291,11 +293,11 @@ function billingsOf(orderId, orderItemSeqId, scope) {
         )
     })
 }
-// What every return of the side credited of an order line: its items' standing billing links.
-function creditedOf(orderId, orderItemSeqId, scope) {
-    if (!orderId) return zero()
+// What every return of the side credited of an order line, in the line's unit: its items' standing billing links.
+function creditsOf(orderId, orderItemSeqId, scope) {
+    if (!orderId) return []
     const items = rows(RI, {orderId, orderItemSeqId})
-    if (!items.length) return zero()
+    if (!items.length) return []
     const headers = Object.fromEntries(
         Array.from(
             find(RH)
@@ -320,7 +322,199 @@ function creditedOf(orderId, orderItemSeqId, scope) {
             .condition("returnId", "in", [...new Set(items.map(row => row.returnId))])
             .list()
     ).filter(row => keys.has(row.returnId + ":" + row.returnItemSeqId))
-    return sum(standing(billings), "quantity")
+    return standing(billings)
+}
+// How what came back (in stock units) is credited: {share, quantity, amount} in the order line's unit at its price, counted
+// from what stands credited of the line's returns, so its parts come to the credit of the whole (LineUnits.js); stands is
+// what stands with it.
+function creditOf(units, credited, quantity, price, currencyUomId) {
+    if (!units.converted) return {share: quantity, quantity, amount: price}
+    return units.bill(credited, units.after(credited.quantity, quantity), price, currencyUomId)
+}
+// The invoice lines that billed an order line (billingsOf), each with what it billed and what stands credited of it. A
+// credit counts with the invoice line it names; one that names none, or more than its line billed, with the others.
+function originalsOf(units, billings, credits, currencyUomId) {
+    const originals = []
+    for (const row of billings.filter(link => !dec(link.quantity).isZero())) {
+        const known = originals.find(line => line.invoiceId === row.invoiceId && line.invoiceItemSeqId === row.invoiceItemSeqId)
+        if (known) known.links.push(row)
+        else originals.push({invoiceId: row.invoiceId, invoiceItemSeqId: row.invoiceItemSeqId, links: [row], credits: []})
+    }
+    const names = (row, line) => row.originalInvoiceId === line.invoiceId &&
+        (!row.originalInvoiceItemSeqId || row.originalInvoiceItemSeqId === line.invoiceItemSeqId)
+    for (const line of originals) {
+        const billed = units.standing(line.links, currencyUomId)
+        line.quantity = billed.quantity
+        line.price = averagePrice(line.links.map(row => ({share: dec(row.quantity), price: row.amount})))
+        // what the invoice line came to beside its quantity at its price, which a credit of all of it gives back
+        line.rounding = units.converted ? billed.money.subtract(billed.value) : null
+    }
+    const named = row => originals.some(line => names(row, line))
+    for (const row of [...credits.filter(named), ...credits.filter(row => !named(row))]) {
+        let left = dec(row.quantity),
+            money = row.partAmount
+        for (const line of [...originals.filter(own => names(row, own)), ...originals.filter(other => !names(row, other))]) {
+            const taken = min(left, line.quantity.subtract(sum(line.credits, "quantity")))
+            if (taken.compare(0) <= 0) continue
+            // the last of it is what is left of its money
+            const partAmount = money == null || taken.eq(left)
+                ? money
+                : ec.l10n.roundCurrency(taken.multiply(dec(row.amount)), currencyUomId)
+            line.credits.push({quantity: taken, amount: row.amount, partAmount})
+            left = left.subtract(taken)
+            money = money == null ? null : dec(money).subtract(partAmount)
+        }
+    }
+    return originals.map(({invoiceId, invoiceItemSeqId, quantity, price, rounding, credits: own}) =>
+        ({invoiceId, invoiceItemSeqId, quantity, price, rounding, credited: units.standing(own, currencyUomId)}))
+}
+// The one price of the parts of a line, or their average.
+function averagePrice(parts) {
+    if (parts.every(part => dec(part.price).eq(dec(parts[0].price)))) return dec(parts[0].price)
+    return parts.reduce((total, part) => total.add(part.share.multiply(dec(part.price))), zero())
+        .divide(sum(parts, "share")).setScale(6, "HALF_UP")
+}
+// The credit of what came back (in stock units) over the invoice lines that billed its order line, each for no more than what
+// is left of it and at no more than its price: a list of {share, quantity, amount} as creditOf() answers, with the price, the
+// stock units and the invoice line of each, and the invoice lines as they stand after it. Null where they have less left.
+function creditParts(units, originals, quantity, asked, currencyUomId) {
+    const parts = []
+    let left = quantity
+    const after = originals.map(line => {
+        const before = units.stock(line.credited.quantity),
+            all = units.stock(line.quantity)
+        if (units.covers(zero(), left) || units.covers(before, all)) return line
+        const moved = min(left, all.subtract(before))
+        const to = units.covers(before.add(moved), all) ? line.quantity : units.after(line.credited.quantity, moved)
+        const price = min(line.price, asked)
+        const shift = units.converted && price.eq(line.price) ? line.rounding : zero()
+        const from = units.converted
+            ? Object.assign({}, line.credited, {value: line.credited.value.add(shift)})
+            : line.credited
+        const {stands, ...credit} = units.bill(from, to, price, currencyUomId)
+        if (units.converted) stands.value = stands.value.subtract(shift)
+        parts.push(Object.assign(credit, {
+            price,
+            stock: moved,
+            originalInvoiceId: line.invoiceId,
+            originalInvoiceItemSeqId: line.invoiceItemSeqId
+        }))
+        left = left.subtract(moved)
+        return Object.assign({}, line, {credited: stands})
+    })
+    return units.covers(zero(), left) ? {parts, after} : null
+}
+const partMoney = (part, currencyUomId) =>
+    ec.l10n.roundCurrency(dec(part.quantity).multiply(dec(part.amount)), currencyUomId)
+const partsMoney = (parts, currencyUomId) =>
+    parts.reduce((total, part) => total.add(partMoney(part, currencyUomId)), zero())
+// An amount over the parts of a line, in proportion to their quantities.
+function spread(amount, parts, currencyUomId) {
+    const all = sum(parts, "share")
+    let share = zero(),
+        given = zero()
+    return parts.map(part => {
+        share = share.add(part.share)
+        const own = ec.l10n.roundCurrency(amount.multiply(share).divide(all, 12, "HALF_UP"), currencyUomId).subtract(given)
+        given = given.add(own)
+        return own
+    })
+}
+// What a billing link came to.
+const linkMoney = (row, currencyUomId) => row.partAmount != null ? dec(row.partAmount) : partMoney(row, currencyUomId)
+// The cents by which what so many invoices billed of an adjustment may differ from a credit's share of it: they are rounded apart.
+const centsApart = (count, currencyUomId) => lineUnits.smallest(currencyUomId).multiply(Math.max(2, count))
+// What each bill of an order line has left of the adjustments under the line, by invoice: what it billed of them, less what the
+// credits of its line took, into which they are netted. Null where no bill has any of them.
+function adjustmentsLeft(item, under, scope, currencyUomId) {
+    const billed = under.flatMap(child => billingsOf(child.orderId, child.orderItemSeqId, scope))
+    if (!billed.length) return null
+    const left = {}
+    const add = (invoiceId, money) => (left[invoiceId] = (left[invoiceId] || zero()).add(money))
+    for (const row of billed) add(row.invoiceId, linkMoney(row, currencyUomId))
+    for (const row of creditsOf(item.orderId, item.orderItemSeqId, scope)) {
+        const credit = one("mantle.account.invoice.InvoiceItem", {invoiceId: row.invoiceId, invoiceItemSeqId: row.invoiceItemSeqId})
+        add(row.originalInvoiceId, linkMoney(row, currencyUomId).subtract(partMoney(credit, currencyUomId)))
+    }
+    return left
+}
+// The credit of a line's adjustment (discount, charge, tax) over the invoices that billed the adjustment: with each part of
+// the line's credit its share, as far as that part's invoice billed as much of it, and the rest where some of it is left.
+// An invoice's share and a credit's may differ by a cent or two (centsApart). So the part that credits the last of an
+// invoice's line (whole(invoiceId)) takes the last the invoice has of the adjustment, and what no invoice billed is left off:
+// the credits of an invoice's line come to what it billed. A larger difference is no rounding and stays the return's.
+function adjustmentParts(child, amount, parts, scope, currencyUomId, given, whole) {
+    const money = row => linkMoney(row, currencyUomId)
+    const billed = []
+    for (const row of billingsOf(child.orderId, child.orderItemSeqId, scope)) {
+        const known = billed.find(line => line.invoiceId === row.invoiceId)
+        if (known) known.left = known.left.add(money(row))
+        else billed.push({invoiceId: row.invoiceId, invoiceItemSeqId: row.invoiceItemSeqId, left: money(row), given: zero()})
+    }
+    // of an amount, what a line has left
+    const take = (line, wanted) => {
+        const most = line && line.left.compare(0) === wanted.compare(0) ? line.left : zero()
+        const taken = most.abs().compare(wanted.abs()) < 0 ? most : wanted
+        if (line) line.left = line.left.subtract(taken)
+        return taken
+    }
+    const key = child.orderId + ":" + child.orderItemSeqId
+    for (const row of [...creditsOf(child.orderId, child.orderItemSeqId, scope), ...given.filter(own => own.key === key)]) {
+        const named = billed.find(line => line.invoiceId === row.originalInvoiceId)
+        let left = money(row)
+        if (named) named.left = named.left.subtract(left)
+        else for (const line of billed) left = left.subtract(take(line, left))
+    }
+    const give = (line, wanted) => {
+        const taken = take(line, wanted)
+        if (line) line.given = line.given.add(taken)
+        return wanted.subtract(taken)
+    }
+    const cents = centsApart(billed.length, currencyUomId)
+    const rounding = value => value.abs().compare(cents) <= 0
+    let rest = zero()
+    // all that is left: each invoice's own, also where a later one billed some of it back
+    if (sum(billed, "left").eq(amount)) for (const line of billed) line.given = line.left
+    else {
+        spread(amount, parts, currencyUomId).forEach((wanted, index) => {
+            const line = billed.find(own => own.invoiceId === parts[index].originalInvoiceId)
+            if (line && whole(line.invoiceId) && rounding(line.left.subtract(wanted))) give(line, line.left)
+            else rest = rest.add(give(line, wanted))
+        })
+        for (const line of billed) rest = give(line, rest)
+        if (billed.length && rounding(rest)) rest = zero()
+    }
+    // more than any invoice billed of it goes with the line, where the invoice's own total limits it
+    if (!rest.isZero()) {
+        const {originalInvoiceId} = parts[0]
+        const line = billed.find(own => own.invoiceId === originalInvoiceId)
+        if (line) line.given = line.given.add(rest)
+        else billed.push({invoiceId: originalInvoiceId, invoiceItemSeqId: null, given: rest})
+    }
+    const one = toDecimal(1)
+    return billed.filter(line => !line.given.isZero()).map(line => ({
+        share: one,
+        quantity: one,
+        amount: line.given,
+        price: line.given,
+        originalInvoiceId: line.invoiceId,
+        originalInvoiceItemSeqId: line.invoiceItemSeqId
+    }))
+}
+// The same for a customer return's item responded to with no settlement (respond#ReturnItems).
+function creditFor(header, item, orderItem, quantity, price) {
+    const units = lineUnits.of(item.parentItemSeqId ? null : orderItem)
+    const scope = {supplierReturn: false, organizationPartyId: header.vendorPartyId}
+    if (!units.converted) return creditOf(units, null, quantity, price)
+    const credits = creditsOf(item.orderId, item.orderItemSeqId, scope)
+    const {stands, ...credit} = creditOf(
+        units,
+        units.standing(credits, header.currencyUomId),
+        quantity,
+        price,
+        header.currencyUomId
+    )
+    return Object.assign(credit, {quantityUomId: orderItem.quantityUomId})
 }
 // The receipt a settled line links: the customer's latest receipt of the item, or the supplier receipt of the order line.
 function receiptOf(item, scope) {
@@ -345,15 +539,13 @@ function refundSources(orderIds, scope) {
             .list()
     ).filter(row => !row.refundForPaymentId && row.paymentTypeEnumId !== "PtRefund")
     return payments.map(payment => {
-        const refunds = Array.from(
-            find(PAY, {refundForPaymentId: payment.paymentId})
-                .condition("statusId", "not-in", ["PmntCancelled", "PmntVoid", "PmntDeclined"])
-                .list()
-        )
+        const refunded = ec.resource
+            .script("component://mr-mantle/service/mantle/account/PaymentRuns.js")
+            .refundTotal(payment.paymentId)
         return {
             paymentId: payment.paymentId,
             gateway: !!payment.paymentGatewayConfigId,
-            refundable: positive(dec(payment.amount).subtract(sum(refunds, "amount")))
+            refundable: positive(dec(payment.amount).subtract(refunded))
         }
     })
 }
@@ -396,28 +588,37 @@ function plan(p, lock) {
               ])
           )
         : {}
+    // the rows' quantities are in stock units, as the return's are, their unit amounts for one of the order line's unit
+    const lines = {},
+        askedUnits = {}
     const itemRows = items.map(item => {
         const orderItem = item.orderId
             ? one("mantle.order.OrderItem", {orderId: item.orderId, orderItemSeqId: item.orderItemSeqId})
             : null
         const askedUnit = dec([item.returnPrice, orderItem?.unitAmount].find(value => value != null && !dec(value).isZero()) ?? 0)
         // settled: what billing links credited or refunded, and what was replaced, which credits nothing
-        const credited = sum(
-            ownBillings.filter(row => row.returnItemSeqId === item.returnItemSeqId),
-            "quantity"
+        const units = lineUnits.of(orderItem)
+        const credited = units.stock(
+            sum(
+                ownBillings.filter(row => row.returnItemSeqId === item.returnItemSeqId),
+                "quantity"
+            )
         )
         const settled = credited.add(dec(item.replacedQuantity))
-        const billings = billingsOf(item.orderId, item.orderItemSeqId, scope)
-        const billed = sum(billings, "quantity")
-        // a credit is never above the unit price the original billed, whatever the return item says
-        const billedUnit = billed.isZero()
-            ? null
-            : billings
-                  .reduce((total, row) => total.add(dec(row.quantity).multiply(dec(row.amount))), zero())
-                  .divide(billed)
-                  .setScale(6, "HALF_UP")
-        const unitAmount = billedUnit && billedUnit.compare(askedUnit) < 0 ? billedUnit : askedUnit
-        const orderCap = positive(billed.subtract(creditedOf(item.orderId, item.orderItemSeqId, scope)))
+        const orderLine = item.orderId + ":" + item.orderItemSeqId
+        if (!lines[orderLine]) {
+            const billings = billingsOf(item.orderId, item.orderItemSeqId, scope),
+                credits = creditsOf(item.orderId, item.orderItemSeqId, scope)
+            const billed = units.stock(sum(billings, "quantity"))
+            lines[orderLine] = {
+                units,
+                orderItem,
+                billed,
+                open: positive(billed.subtract(units.stock(sum(credits, "quantity")))),
+                originals: originalsOf(units, billings, credits, currencyUomId)
+            }
+        }
+        const {billed: billedStock, open: orderCap, originals} = lines[orderLine]
         let basis
         if (item.statusId === "ReturnCancelled") basis = zero()
         else if (scope.supplierReturn)
@@ -425,8 +626,11 @@ function plan(p, lock) {
         else basis = receiptless ? dec(item.returnQuantity) : dec(item.receivedQuantity)
         const open = positive(basis.subtract(settled))
         const eligible = min(open, orderCap)
-        const original = billings[0] || null
         const receipt = receiptOf(item, scope)
+        const parts = creditParts(units, originals, eligible, askedUnit, currencyUomId)?.parts || []
+        const original = parts[0] ||
+            (originals[0] && {originalInvoiceId: originals[0].invoiceId, originalInvoiceItemSeqId: originals[0].invoiceItemSeqId})
+        askedUnits[item.returnItemSeqId] = askedUnit
         return {
             returnItemSeqId: item.returnItemSeqId,
             productId: item.productId,
@@ -441,13 +645,18 @@ function plan(p, lock) {
             settledQuantity: settled,
             creditedQuantity: credited,
             replacedQuantity: dec(item.replacedQuantity),
-            billedQuantity: billed,
+            billedQuantity: billedStock,
             unbilledQuantity: scope.supplierReturn ? positive(open.subtract(eligible)) : zero(),
             eligibleQuantity: eligible,
-            unitAmount,
-            eligibleAmount: ec.l10n.roundCurrency(eligible.multiply(unitAmount), currencyUomId),
-            originalInvoiceId: original?.invoiceId || null,
-            originalInvoiceItemSeqId: original?.invoiceItemSeqId || null,
+            // a credit is never above the unit price its invoice billed, whatever the return item says
+            unitAmount: parts.length
+                ? averagePrice(parts)
+                : originals.length
+                  ? min(averagePrice(originals.map(line => ({share: line.quantity, price: line.price}))), askedUnit)
+                  : askedUnit,
+            eligibleAmount: partsMoney(parts, currencyUomId),
+            originalInvoiceId: original?.originalInvoiceId || null,
+            originalInvoiceItemSeqId: original?.originalInvoiceItemSeqId || null,
             assetReceiptId: receipt?.assetReceiptId || null,
             itemStatusId: item.statusId,
             lastUpdatedStamp: entityLib.ms(item.lastUpdatedStamp)
@@ -464,13 +673,18 @@ function plan(p, lock) {
         ? requested
         : itemRows.filter(row => row.eligibleQuantity.compare(0) > 0).map(row => ({returnItemSeqId: row.returnItemSeqId}))
     const lineRows = []
+    // the credit of each line over the invoices that billed it, in its order line's unit, after what this settlement credits
+    // of the same order line before it
+    const billings = {}
     for (const line of asked) {
         const row = itemRows.find(item => item.returnItemSeqId === line.returnItemSeqId)
         if (!row)
             denied("RETURN_ITEM_UNAVAILABLE", "Return item " + line.returnItemSeqId + " is not on return " + header.returnId)
         const quantity = line.quantity == null || line.quantity === "" ? row.eligibleQuantity : dec(line.quantity)
         if (quantity.compare(0) <= 0) continue
-        if (quantity.compare(row.eligibleQuantity) > 0)
+        const orderLine = lines[row.orderId + ":" + row.orderItemSeqId]
+        // three thirds of a box, billed apart, are all of its pieces
+        if (!orderLine.units.covers(row.eligibleQuantity, quantity))
             denied(
                 "CREDIT_CAP_EXCEEDED",
                 "Return item " + row.returnItemSeqId + " may be settled for " + quantityText(row.eligibleQuantity) + " more"
@@ -482,40 +696,91 @@ function plan(p, lock) {
             denied("RECEIPTLESS_REPLACE", "A replacement waits for the return; credit or refund without receipt")
         if (scope.supplierReturn && !row.originalInvoiceId)
             denied("CREDIT_CAP_EXCEEDED", "Return item " + row.returnItemSeqId + " was not billed; it needs no credit")
+        const {units, orderItem} = orderLine
+        let amount, unitAmount, original
+        if (response === "RrspReplace") {
+            // a replacement credits nothing: what it replaces reads at the item's price
+            const none = {quantity: zero(), value: zero(), money: zero()}
+            amount = partMoney(creditOf(units, none, quantity, row.unitAmount, currencyUomId), currencyUomId)
+            unitAmount = row.unitAmount
+            original = row
+        } else {
+            const credit = creditParts(units, orderLine.originals, quantity, askedUnits[row.returnItemSeqId], currencyUomId)
+            if (!credit)
+                denied(
+                    "CREDIT_CAP_EXCEEDED",
+                    "The invoices of return item " + row.returnItemSeqId + " billed less than " + quantityText(quantity) + " more"
+                )
+            orderLine.originals = credit.after
+            if (units.converted) for (const part of credit.parts) part.quantityUomId = orderItem.quantityUomId
+            billings[row.returnItemSeqId] = credit.parts
+            amount = partsMoney(credit.parts, currencyUomId)
+            unitAmount = averagePrice(credit.parts)
+            original = credit.parts[0]
+        }
         lineRows.push({
             returnItemSeqId: row.returnItemSeqId,
             productName: row.productName,
             quantity,
             returnResponseEnumId: response,
             responseName: responseNames[response],
-            unitAmount: row.unitAmount,
-            amount: ec.l10n.roundCurrency(quantity.multiply(row.unitAmount), currencyUomId),
-            originalInvoiceId: row.originalInvoiceId,
-            originalInvoiceItemSeqId: row.originalInvoiceItemSeqId,
+            unitAmount,
+            amount,
+            originalInvoiceId: original.originalInvoiceId,
+            originalInvoiceItemSeqId: original.originalInvoiceItemSeqId,
             assetReceiptId: row.assetReceiptId
         })
     }
+    // whether an invoice's billing of a line is credited in full with this settlement
+    const whole = (row, invoiceId) => {
+        const {units, originals} = lines[row.orderId + ":" + row.orderItemSeqId]
+        return originals.filter(own => own.invoiceId === invoiceId)
+            .every(own => units.covers(units.stock(own.credited.quantity), units.stock(own.quantity)))
+    }
     // An item's adjustments (discount, tax) follow its credit or refund: each settlement credits the adjustment's total
     // times the share of the item credited so far, rounded, less what it credited before, so settling one unit at a
-    // time never credits more than the whole. A supplier credit nets them into the line's credit, which is linked to
-    // the bill line; a replacement carries none, as it credits nothing.
+    // time never credits more than the whole. A supplier credit nets them into the line's credit of each bill, which is
+    // linked to the bill line; a replacement carries none, as it credits nothing.
     if (scope.supplierReturn) {
+        // what this settlement credits of a line's adjustments on a bill before another item of the same line
+        const given = {}
         for (const line of lineRows) {
             const parent = items.find(item => item.returnItemSeqId === line.returnItemSeqId)
             const parentRow = itemRows.find(row => row.returnItemSeqId === line.returnItemSeqId)
+            const parts = billings[line.returnItemSeqId]
+            for (const part of parts) part.total = partMoney(part, currencyUomId)
             if (dec(parent.returnQuantity).isZero()) continue
             const shareOf = quantity => min(toDecimal(1), quantity.divide(dec(parent.returnQuantity)).setScale(9, "HALF_UP"))
-            for (const child of children.filter(row => row.parentItemSeqId === line.returnItemSeqId)) {
+            const under = children.filter(row => row.parentItemSeqId === line.returnItemSeqId)
+            for (const child of under) {
                 const childTotal = dec(child.returnQuantity ?? 1).multiply(dec(child.returnPrice))
                 const now = ec.l10n
                     .roundCurrency(childTotal.multiply(shareOf(parentRow.creditedQuantity.add(line.quantity))), currencyUomId)
                     .subtract(ec.l10n.roundCurrency(childTotal.multiply(shareOf(parentRow.creditedQuantity)), currencyUomId))
                 line.amount = line.amount.add(now)
+                spread(now, parts, currencyUomId).forEach((own, index) => (parts[index].total = parts[index].total.add(own)))
             }
-            if (line.amount.compare(0) <= 0)
+            // the last of a bill's line takes the last cents the bill has of them, as adjustmentParts() does
+            const left = adjustmentsLeft(parentRow, under, scope, currencyUomId)
+            for (const part of left ? parts : []) {
+                const bill = parentRow.orderId + ":" + parentRow.orderItemSeqId + ":" + part.originalInvoiceId
+                let own = part.total.subtract(partMoney(part, currencyUomId))
+                const off = dec(left[part.originalInvoiceId]).subtract(dec(given[bill])).subtract(own)
+                if (whole(parentRow, part.originalInvoiceId) &&
+                    off.abs().compare(centsApart(Object.keys(left).length, currencyUomId)) <= 0) {
+                    own = own.add(off)
+                    part.total = part.total.add(off)
+                    line.amount = line.amount.add(off)
+                }
+                given[bill] = dec(given[bill]).add(own)
+            }
+            // a bill may have billed its part at nothing
+            if (line.amount.compare(0) <= 0 || parts.some(part => part.total.compare(0) < 0))
                 denied("CREDIT_CAP_EXCEEDED", "Return item " + line.returnItemSeqId + " has no billed amount left to credit")
         }
     } else {
+        // what this settlement credits of an adjustment before another line's of the same one
+        const given = []
         for (const line of [...lineRows]) {
             if (line.returnResponseEnumId === "RrspReplace") continue
             const parent = items.find(item => item.returnItemSeqId === line.returnItemSeqId)
@@ -530,8 +795,13 @@ function plan(p, lock) {
                 const before = ownBillings
                     .filter(row => row.returnItemSeqId === child.returnItemSeqId)
                     .reduce((total, row) => total.add(dec(row.quantity).multiply(dec(row.amount))), zero())
-                const amount = ec.l10n.roundCurrency(childTotal.multiply(share), currencyUomId).subtract(before)
-                if (amount.isZero()) continue
+                const due = ec.l10n.roundCurrency(childTotal.multiply(share), currencyUomId).subtract(before)
+                const parts = adjustmentParts(child, due, billings[line.returnItemSeqId], scope, currencyUomId, given,
+                    invoiceId => whole(parentRow, invoiceId))
+                if (!parts.length) continue
+                const amount = partsMoney(parts, currencyUomId)
+                billings[child.returnItemSeqId] = parts
+                given.push(...parts.map(part => Object.assign({key: child.orderId + ":" + child.orderItemSeqId}, part)))
                 lineRows.push({
                     returnItemSeqId: child.returnItemSeqId,
                     parentItemSeqId: line.returnItemSeqId,
@@ -541,8 +811,8 @@ function plan(p, lock) {
                     responseName: line.responseName,
                     unitAmount: amount,
                     amount,
-                    originalInvoiceId: null,
-                    originalInvoiceItemSeqId: null,
+                    originalInvoiceId: parts[0].originalInvoiceId,
+                    originalInvoiceItemSeqId: parts[0].originalInvoiceItemSeqId,
                     assetReceiptId: line.assetReceiptId
                 })
             }
@@ -640,13 +910,14 @@ function plan(p, lock) {
             String(row.eligibleQuantity),
             String(row.unitAmount)
         ]),
-        lines: lineRows.map(row => [row.returnItemSeqId, String(row.quantity), row.returnResponseEnumId]),
+        lines: lineRows.map(row => [row.returnItemSeqId, String(row.quantity), row.returnResponseEnumId, String(row.amount)]),
         receiptless,
         refunds: refundSourceRows.map(row => [row.paymentId, String(row.amount)])
     })
     return {
         scope,
         header,
+        billings,
         receiptless,
         reason,
         approvalRequired: preference.invoiceApprovalRequired === "Y",
@@ -774,7 +1045,7 @@ function record(p) {
         })),
         alreadyApplied: false
     }
-    if (scope.supplierReturn) supplierCredits(out, scope, billingFields, result)
+    if (scope.supplierReturn) supplierCredits(out, planned, billingFields, result)
     else customerResponses(out, planned, billingFields, result)
     completeSettled(out, planned)
     // refunds without a gateway are paid now; a gateway refund stays promised for its own transaction (settle)
@@ -785,9 +1056,7 @@ function record(p) {
 
 function customerResponses(out, planned, billingFields, result) {
     const quantities = {}
-    const unitAmounts = {}
     const receipts = {}
-    const originals = {}
     for (const line of out.lineRows) {
         const item = one(RI, {returnId: out.returnId, returnItemSeqId: line.returnItemSeqId})
         if (item.returnResponseEnumId !== line.returnResponseEnumId)
@@ -797,18 +1066,14 @@ function customerResponses(out, planned, billingFields, result) {
                 returnResponseEnumId: line.returnResponseEnumId
             })
         quantities[line.returnItemSeqId] = line.quantity
-        unitAmounts[line.returnItemSeqId] = line.unitAmount
         if (!planned.receiptless && line.assetReceiptId) receipts[line.returnItemSeqId] = line.assetReceiptId
-        if (line.originalInvoiceId)
-            originals[line.returnItemSeqId] = {invoiceId: line.originalInvoiceId, invoiceItemSeqId: line.originalInvoiceItemSeqId}
     }
     const responded = call("mantle.order.ReturnServices.respond#ReturnItems", {
         returnId: out.returnId,
         settlement: {
             quantities,
-            unitAmounts,
+            billings: planned.billings,
             receipts,
-            originals,
             refundSources: out.refundSourceRows.map(row => ({paymentId: row.paymentId, amount: row.amount})),
             billingFields
         }
@@ -824,10 +1089,10 @@ function customerResponses(out, planned, billingFields, result) {
 }
 
 // The credit memo is issued through the invoice workflow (change#InvoiceState): its period, posting and the credit cap of
-// its original sales invoice when it has one; with approval required, approved by the settler (who may self-approve); a
-// credit without receipt carries the approval of its approver, the settler, stamped self-approved.
+// each sales invoice it credits, to which it is linked when that is one; with approval required, approved by the settler
+// (who may self-approve); a credit without receipt carries the approval of its approver, the settler, stamped self-approved.
 function issueCredit(invoiceId, out, planned) {
-    const originals = [...new Set(out.lineRows.map(row => row.originalInvoiceId).filter(Boolean))]
+    const originals = [...new Set(Object.values(planned.billings).flat().map(part => part.originalInvoiceId))]
     const fields = {invoiceId}
     if (originals.length === 1) fields.creditForInvoiceId = originals[0]
     call("update#" + INV, fields)
@@ -841,7 +1106,8 @@ function issueCredit(invoiceId, out, planned) {
     })
 }
 
-// A refund without a gateway is paid now, which applies it to the credit memo; one through a gateway is left for settle.
+// A refund without a gateway is paid now, which applies it to the credit memo, or stays promised with its approval asked for when it
+// is above the organization's amount for a second person (REFUND_PENDING); one through a gateway is left for settle.
 function deliverRefunds(out, op, result) {
     result.gatewayRefunds = []
     result.refundPaymentIds.forEach((refundPaymentId, index) => {
@@ -853,63 +1119,75 @@ function deliverRefunds(out, op, result) {
                 organizationPartyId: out.organizationPartyId,
                 operationKey: op.operationKey + "-" + (index + 1)
             })
-        else call("update#" + PAY, {paymentId: refundPaymentId, statusId: "PmntDelivered", effectiveDate: ec.user.nowTimestamp})
+        else if (!ec.resource.script("component://mr-mantle/service/mantle/account/PaymentApprovals.js").asksFirst(refundPaymentId))
+            call("update#" + PAY, {paymentId: refundPaymentId, statusId: "PmntDelivered", effectiveDate: ec.user.nowTimestamp})
     })
 }
 
-function supplierCredits(out, scope, billingFields, result) {
+function supplierCredits(out, planned, billingFields, result) {
+    const scope = planned.scope
     for (const line of out.lineRows) {
-        if (!line.originalInvoiceId || line.amount.compare(0) <= 0)
-            denied("CREDIT_CAP_EXCEEDED", "Return item " + line.returnItemSeqId + " has no billed amount to credit")
-        const credit = call("mantle.account.InvoiceServices.create#InvoiceCreditMemo", {
-            originalInvoiceId: line.originalInvoiceId,
-            linkToOriginal: true,
-            organizationPartyId: scope.organizationPartyId,
-            amount: line.amount,
-            description:
-                "Return " +
-                out.returnId +
-                " item " +
-                line.returnItemSeqId +
-                ": " +
-                quantityText(line.quantity) +
-                " " +
-                line.productName
-        })
-        const creditItem = find("mantle.account.invoice.InvoiceItem", {invoiceId: credit.invoiceId})
-            .orderBy("invoiceItemSeqId")
-            .one()
-        call(
-            "create#" + RIB,
-            Object.assign(
-                {
-                    returnId: out.returnId,
-                    returnItemSeqId: line.returnItemSeqId,
-                    invoiceId: credit.invoiceId,
-                    invoiceItemSeqId: creditItem.invoiceItemSeqId,
-                    assetReceiptId: line.assetReceiptId,
-                    quantity: line.quantity,
-                    amount: line.unitAmount,
-                    originalInvoiceId: line.originalInvoiceId,
-                    originalInvoiceItemSeqId: line.originalInvoiceItemSeqId
-                },
-                billingFields
-            )
-        )
         const item = one(RI, {returnId: out.returnId, returnItemSeqId: line.returnItemSeqId})
+        // a part billed at nothing has no credit of its own: it is a line of no amount on the first credit of the others
+        const parts = planned.billings[line.returnItemSeqId]
+        const free = parts.filter(part => part.total.isZero())
+        let first = null
+        for (const part of [...parts.filter(part => !free.includes(part)), ...free]) {
+            const description =
+                "Return " + out.returnId + " item " + line.returnItemSeqId + ": " + quantityText(part.stock) + " " + line.productName
+            let creditItem
+            if (free.includes(part)) {
+                const {invoiceId, itemTypeEnumId} = first
+                creditItem = {
+                    invoiceId,
+                    invoiceItemSeqId: call("create#mantle.account.invoice.InvoiceItem",
+                        {invoiceId, itemTypeEnumId, description, quantity: 1, amount: 0}).invoiceItemSeqId
+                }
+            } else {
+                const credit = call("mantle.account.InvoiceServices.create#InvoiceCreditMemo", {
+                    originalInvoiceId: part.originalInvoiceId,
+                    linkToOriginal: true,
+                    organizationPartyId: scope.organizationPartyId,
+                    amount: part.total,
+                    description
+                })
+                creditItem = find("mantle.account.invoice.InvoiceItem", {invoiceId: credit.invoiceId}).orderBy("invoiceItemSeqId").one()
+                if (!first) first = creditItem
+                result.creditInvoiceIds.push(credit.invoiceId)
+            }
+            call(
+                "create#" + RIB,
+                Object.assign(
+                    {
+                        returnId: out.returnId,
+                        returnItemSeqId: line.returnItemSeqId,
+                        invoiceId: creditItem.invoiceId,
+                        invoiceItemSeqId: creditItem.invoiceItemSeqId,
+                        assetReceiptId: line.assetReceiptId,
+                        quantity: part.share,
+                        amount: part.price,
+                        partAmount: part.partAmount,
+                        originalInvoiceId: part.originalInvoiceId,
+                        originalInvoiceItemSeqId: part.originalInvoiceItemSeqId
+                    },
+                    billingFields
+                )
+            )
+            // the bill's match reads the credited quantity
+            call(
+                "mantle.account.InvoiceMatchServices.queue#MatchReevaluation",
+                Object.assign(
+                    {invoiceId: part.originalInvoiceId, staleReason: "Supplier return " + out.returnId},
+                    item.orderId ? {orderId: item.orderId, orderItemSeqId: item.orderItemSeqId} : {}
+                )
+            )
+        }
         call("update#" + RI, {
             returnId: out.returnId,
             returnItemSeqId: line.returnItemSeqId,
             responseAmount: dec(item.responseAmount).add(line.amount),
             responseDate: ec.user.nowTimestamp
         })
-        result.creditInvoiceIds.push(credit.invoiceId)
-        // the bill's match reads the credited quantity
-        const orderItem = item.orderId ? {orderId: item.orderId, orderItemSeqId: item.orderItemSeqId} : {}
-        call(
-            "mantle.account.InvoiceMatchServices.queue#MatchReevaluation",
-            Object.assign({invoiceId: line.originalInvoiceId, staleReason: "Supplier return " + out.returnId}, orderItem)
-        )
     }
 }
 
@@ -917,15 +1195,13 @@ function supplierCredits(out, scope, billingFields, result) {
 // without receipt has its remainder closed first (Received), as a return authorizer closes it, and when that completes the
 // return its open shipment is closed: cancelled with nothing received on it, else delivered.
 function completeSettled(out, planned) {
-    const settledNow = standing(rows(RIB, {returnId: out.returnId}))
+    const creditedStock = lineUnits.creditedOf(out.itemRows, standing(rows(RIB, {returnId: out.returnId})))
+    const unitsOf = lineUnits.ofReturnItems(out.itemRows)
     const closing = []
     for (const line of out.lineRows.filter(row => !row.parentItemSeqId)) {
         const item = one(RI, {returnId: out.returnId, returnItemSeqId: line.returnItemSeqId})
-        const settled = sum(
-            settledNow.filter(row => row.returnItemSeqId === line.returnItemSeqId),
-            "quantity"
-        ).add(dec(item.replacedQuantity))
-        if (settled.compare(dec(item.returnQuantity)) < 0) continue
+        const settled = creditedStock(item).add(dec(item.replacedQuantity))
+        if (!unitsOf(item).covers(settled, item.returnQuantity)) continue
         if (item.statusId === "ReturnApproved" && !planned.receiptless) continue
         closing.push(...rows(RI, {returnId: out.returnId, parentItemSeqId: item.returnItemSeqId}), item)
     }
@@ -957,6 +1233,7 @@ function completeSettled(out, planned) {
 
 const operations = {receive, syncReceived, preview, settle, record}
 ;({
+    creditFor,
     execute: (operation, parameters) => {
         if (!operations[operation]) throw new Error("Unknown return operation " + operation)
         return operations[operation](parameters)

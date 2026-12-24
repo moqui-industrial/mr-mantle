@@ -6,7 +6,7 @@
 // Run: ./moq test mr-mantle --spec SalesOrderPayments
 const lib = ec.resource.script("component://mr-mantle/test/order/SalesOrderEditFixtures.js")
 const {S, O, find, one, rows, n, code, run, revisionOf} = lib
-const fx = lib.fixtures("SOP")
+const fx = lib.fixtures("SOPAY")
 const {customer, productA, state, addLines, shipTo, salesOrder, edit} = fx
 
 spec({
@@ -69,14 +69,14 @@ feature("payments: within the order's total, by its payer's method, authorized o
         const noMethod = authorize(rest.paymentId)
         // a gateway that authorizes and captures in one call: the money taken, which is PAYMENT_EDIT's
         call("create#mantle.account.method.PaymentGatewayConfig", {
-            paymentGatewayConfigId: "SOP_SALE",
+            paymentGatewayConfigId: "SOPAY_SALE",
             paymentGatewayTypeEnumId: "PgtTest",
             description: "Spec sale",
             authorizeServiceName: "mantle.account.PaymentTestServices.authorizeAndCapture#Payment"
         })
         const gateway = paymentGatewayConfigId =>
             call("update#mantle.account.method.PaymentMethod", {paymentMethodId: state.method, paymentGatewayConfigId})
-        gateway("SOP_SALE")
+        gateway("SOPAY_SALE")
         const sale = authorize()
         gateway("TEST_DECLINE")
         const declined = authorize()

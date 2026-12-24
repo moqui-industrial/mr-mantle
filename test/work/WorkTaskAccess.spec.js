@@ -272,6 +272,18 @@ feature("a new task and a task's parties by either rule: the projects rule or th
         const patForMia = errorOfAs("wta.pat", T, {workEffortName: "For Mia", ownerPartyId: parties.Mia})
         const nateForMia = made("wta.nate", {workEffortName: "Managed for Mia", ownerPartyId: parties.Mia})
         const olgaForMia = errorOfAs("wta.olga", T, {workEffortName: "Other organization", ownerPartyId: parties.Mia})
+        // a task's text is what was written, and it is handed to a colleague, not to another organization
+        const U = "mantle.work.TaskServices.update#Task"
+        const text = {workEffortName: "Keep cost < budget", description: "See <https://example.com/costs>"}
+        const errand = made("wta.pat", text)
+        const newText = {workEffortName: "Keep cost < 90% of budget", description: "See <https://example.com/budget>"}
+        const written = we(errand)
+        const handed = [
+            errorOfAs("wta.pat", U, Object.assign({workEffortId: errand}, newText)),
+            errorOfAs("wta.pat", U, {workEffortId: errand, ownerPartyId: "WTA_ORG2"}),
+            errorOfAs("wta.pat", U, {workEffortId: errand, ownerPartyId: parties.Quinn})
+        ]
+        const errandRow = we(errand)
         // an all-users project Pat sees and is not on, and Mia a client contact on it: neither adds a task to it
         call("mantle.work.ProjectServices.create#Project", {
             workEffortId: "WTAGEN",
@@ -325,6 +337,11 @@ feature("a new task and a task's parties by either rule: the projects rule or th
             patForMia,
             nateForMia,
             olgaForMia,
+            text,
+            written,
+            newText,
+            handed,
+            errandRow,
             nonMember,
             client,
             otherParent,
@@ -346,6 +363,11 @@ feature("a new task and a task's parties by either rule: the projects rule or th
         patForMia,
         nateForMia,
         olgaForMia,
+        text,
+        written,
+        newText,
+        handed,
+        errandRow,
         nonMember,
         client,
         otherParent,
@@ -367,6 +389,11 @@ feature("a new task and a task's parties by either rule: the projects rule or th
         patForMia.includes("PERMISSION_DENIED")
         we(nateForMia).ownerPartyId == parties.Mia
         olgaForMia.includes("PERMISSION_DENIED")
+        handed[0] == null && handed[2] == null
+        handed[1].includes("PERMISSION_DENIED: Work is given to organization WTA_ORG2 by one who works for it")
+        written.workEffortName == text.workEffortName && written.description == text.description
+        errandRow.workEffortName == newText.workEffortName && errandRow.description == newText.description
+        errandRow.ownerPartyId == parties.Quinn
         nonMember.includes("PERMISSION_DENIED") && client.includes("PERMISSION_DENIED")
         otherParent.includes("PERMISSION_DENIED") && simpleUnder.includes("PERMISSION_DENIED")
         patWatcher.includes("PERMISSION_DENIED")
@@ -508,3 +535,279 @@ feature("a Projects administrator sees every project and changes tasks outside p
         mia.update == false
     }
 })
+
+feature("the look-up by id, a project's drop-downs and the calendar name the work the user sees", {
+    when() {
+        call("create#moqui.security.ArtifactGroupMember", {
+            artifactGroupId: "WTA_SERVICES",
+            artifactName: "mantle.GeneralServices.lookup#ById",
+            artifactTypeEnumId: "AT_SERVICE",
+            nameIsPattern: "N",
+            inheritAuthz: "Y"
+        })
+        const due = effectiveTime + dayMillis
+        const day = days => ec.l10n.format(new Date(effectiveTime + days * dayMillis), "yyyy-MM-dd")
+        for (const [workEffortId, visibilityEnumId] of [
+            ["WTAWG-20", null],
+            ["WTAWG-21", "WevRestricted"]
+        ]) {
+            call("mantle.work.TaskServices.create#Task", {
+                rootWorkEffortId: "WTAWG",
+                workEffortId,
+                workEffortName: workEffortId + " due",
+                visibilityEnumId,
+                estimatedCompletionDate: due
+            })
+            call("create#mantle.work.effort.WorkEffortParty", {workEffortId, partyId: parties.Quinn, roleTypeId: "Assignee", fromDate: 0})
+        }
+        const own = call("mantle.work.TaskServices.create#Task", {workEffortName: "Pat's errand", ownerPartyId: parties.Pat}).workEffortId
+        // a picklist in the warehouse of another party, which ships for Pat's organization
+        call("create#mantle.party.Party", {partyId: "WTA_3PL", partyTypeEnumId: "PtyOrganization"})
+        call("create#mantle.facility.Facility", {
+            facilityId: "WTA_3PL_FAC",
+            ownerPartyId: "WTA_3PL",
+            facilityName: "Shipping partner",
+            facilityTypeEnumId: "FcTpWarehouse"
+        })
+        call("create#mantle.work.effort.WorkEffort", {
+            workEffortId: "WTA_LOAD",
+            workEffortTypeEnumId: "WetEvent",
+            purposeEnumId: "WepShipmentShip",
+            workEffortName: "Partner's picklist",
+            facilityId: "WTA_3PL_FAC",
+            statusId: "WeInProgress"
+        })
+        call("create#mantle.shipment.Shipment", {
+            shipmentId: "WTA_SHIPMENT",
+            shipmentTypeEnumId: "ShpTpOutgoing",
+            statusId: "ShipInput",
+            fromPartyId: "WTA_ORG",
+            shipWorkEffortId: "WTA_LOAD"
+        })
+        const reads = first =>
+            as(`wta.${first.toLowerCase()}`, () => {
+                const list = name => Array.from(call("mantle.work.ProjectServices." + name, {rootWorkEffortId: "WTAWG"}).resultList)
+                const found = id => call("mantle.GeneralServices.lookup#ById", {lookupId: id}).workEffortId || null
+                return {
+                    tasks: list("get#ProjectTasks").map(row => row.workEffortId),
+                    people: list("get#ProjectParties").length,
+                    calendar: Array.from(
+                        call("mantle.work.TaskServices.get#FullCalendarData", {
+                            partyId: parties.Quinn,
+                            start: day(0),
+                            end: day(2)
+                        }).eventList,
+                        event => event.id
+                    ),
+                    project: found("WTAWG"),
+                    task: found("WTAWG-20"),
+                    restricted: found("WTAWG-21"),
+                    own: found(own),
+                    picklist: found("WTA_LOAD")
+                }
+            })
+        return {mia: reads("Mia"), nate: reads("Nate"), pat: reads("Pat"), own}
+    },
+    then({mia, nate, pat, own}) {
+        // on the project: its tasks, not the restricted one of another; its manager: that one too
+        mia.tasks.includes("WTAWG-1") && mia.tasks.includes("WTAWG-20") && !mia.tasks.includes("WTAWG-21")
+        nate.tasks.includes("WTAWG-20") && nate.tasks.includes("WTAWG-21")
+        mia.people > 0 && nate.people > 0
+        mia.calendar.includes("WTAWG-20") && !mia.calendar.includes("WTAWG-21")
+        nate.calendar.includes("WTAWG-20") && nate.calendar.includes("WTAWG-21")
+        [mia.project, mia.task, mia.restricted] == ["WTAWG", "WTAWG-20", null]
+        [nate.project, nate.task, nate.restricted] == ["WTAWG", "WTAWG-20", "WTAWG-21"]
+        // not on it: none of it, and their own task
+        pat.tasks == [] && pat.people == 0 && pat.calendar == []
+        [pat.project, pat.task, pat.own] == [null, null, own]
+        // a picklist with a shipment of their organization's
+        pat.picklist == "WTA_LOAD"
+    }
+})
+
+feature("a task or an event made for a request joins one its maker sees", {
+    when() {
+        const request = (filedByPartyId, organizationPartyId) =>
+            call("create#mantle.request.Request", {
+                requestName: "Spec request",
+                requestTypeEnumId: "RqtNewFeature",
+                statusId: "ReqSubmitted",
+                organizationPartyId,
+                filedByPartyId
+            }).requestId
+        const mine = request(parties.Pat, "WTA_ORG"),
+            theirs = request(parties.Olga, "WTA_ORG2")
+        const linked = requestId => ec.entity.find("mantle.request.RequestWorkEffort").condition("requestId", requestId).disableAuthz().count()
+        const task = requestId =>
+            errorOfAs("wta.pat", "mantle.work.TaskServices.create#Task", {workEffortName: "For a request", ownerPartyId: parties.Pat, requestId})
+        const event = requestId =>
+            errorOfAs("wta.pat", "mantle.work.EventServices.create#Event", {
+                workEffortName: "About a request",
+                ownerPartyId: parties.Pat,
+                estimatedStartDate: effectiveTime,
+                estimatedCompletionDate: effectiveTime + 3600000,
+                requestId
+            })
+        const out = {task: task(mine), event: event(mine), other: task(theirs)}
+        return Object.assign(out, {mine: Number(linked(mine)), theirs: Number(linked(theirs))})
+    },
+    then({task, event, other, mine, theirs}) {
+        task == null
+        event == null
+        mine == 2
+        other.includes("is not available")
+        theirs == 0
+    }
+})
+
+feature("the staffing candidates are the people of the user's organizations and projects, and contractors on no other's alone", {
+    when() {
+        const contractor = (firstName, workEffortId) => {
+            const {partyId} = call("mantle.party.PartyServices.create#Person", {firstName, lastName: "Contractor"})
+            if (workEffortId) call("create#mantle.work.effort.WorkEffortParty", {workEffortId, partyId, roleTypeId: "Programmer", fromDate: 0})
+            else call("create#mantle.humanres.ability.PartySkill", {partyId, skillTypeEnumId: "WtaSkill", skillLevel: 3})
+            return partyId
+        }
+        call("create#moqui.basic.Enumeration", {enumId: "WtaSkill", enumTypeId: "SkillType", description: "Task access skill"})
+        call("mantle.work.ProjectServices.create#Project", {
+            workEffortId: "WTATWO",
+            workEffortName: "The other organization's project",
+            visibilityEnumId: "WevWorkGroup",
+            ownerPartyId: "WTA_ORG2",
+            statusId: "WeInProgress",
+            assignToPartyId: parties.Olga,
+            assignRoleTypeId: "Worker"
+        })
+        const people = {
+            mia: parties.Mia,
+            olga: parties.Olga,
+            ours: contractor("Cody", "WTAWG"),
+            theirs: contractor("Tara", "WTATWO"),
+            free: contractor("Fred")
+        }
+        const day = days => ec.l10n.format(new Date(effectiveTime + days * dayMillis), "yyyy-MM-dd")
+        const offers = first => {
+            const list = as(`wta.${first.toLowerCase()}`, () =>
+                call("mantle.work.ResourceServices.find#StaffingCandidates", {
+                    fromDate: day(7),
+                    thruDate: day(20),
+                    hoursPerWeek: 4,
+                    skillTypeEnumId: "WtaSkill",
+                    limit: 200
+                })
+            ).candidateList
+            return Object.keys(people).filter(key => list.some(one => one.partyId === people[key]))
+        }
+        // Cody, who works for no organization, manages the project they are on
+        const {userId} = call("mantle.party.PartyServices.create#PartyUserAccount", {
+            partyId: people.ours,
+            emailAddress: "wta.cody@example.com",
+            username: "wta.cody",
+            newPassword: "Lantern-quartz-41!",
+            newPasswordVerify: "Lantern-quartz-41!"
+        })
+        call("create#moqui.security.UserGroupMember", {userGroupId: "WTA_CALLERS", userId, fromDate: 0})
+        call("create#mantle.work.effort.WorkEffortParty", {
+            workEffortId: "WTAWG",
+            partyId: people.ours,
+            roleTypeId: "ProjectManager",
+            fromDate: 0
+        })
+        return {nate: offers("Nate"), olga: offers("Olga"), cody: offers("Cody")}
+    },
+    then({nate, olga, cody}) {
+        nate == ["mia", "ours", "free"]
+        olga == ["olga", "theirs", "free"]
+        // the people of the organization of the project they manage
+        cody == ["mia", "ours", "free"]
+    }
+})
+
+feature("a project's sprints and release are its team's to change, its settings and status updates its managers'", {
+    when() {
+        const PROJECT = "mantle.work.ProjectServices."
+        const release = call(PROJECT + "create#Release", {rootWorkEffortId: "WTAWG", workEffortName: "1.0"}).workEffortId
+        const steps = first => {
+            const user = `wta.${first.toLowerCase()}`
+            const sprint = errorOfAs(user, PROJECT + "create#Sprint", {rootWorkEffortId: "WTAWG", workEffortName: "Sprint of " + first})
+            const notes = errorOfAs(user, PROJECT + "store#ReleaseNotes", {workEffortId: release, notesText: "By " + first})
+            const setting = errorOfAs(user, PROJECT + "store#ProjectSetting", {
+                workEffortId: "WTAWG",
+                settingTypeEnumId: "WstSeveralSprints",
+                settingValue: "Y"
+            })
+            const update = errorOfAs(user, PROJECT + "post#ProjectUpdate", {
+                workEffortId: "WTAWG",
+                healthEnumId: "WehOnTrack",
+                body: "By " + first
+            })
+            return {sprint, notes, setting, update}
+        }
+        const answers = {nate: steps("Nate"), mia: steps("Mia"), pat: steps("Pat")}
+        const read = as("wta.mia", () => call(PROJECT + "get#ReleaseNotes", {workEffortId: release})).notesText
+        const setting = ec.entity
+            .find("mantle.work.effort.WorkEffortSetting")
+            .condition({workEffortId: "WTAWG", settingTypeEnumId: "WstSeveralSprints"})
+            .one()
+        const sprints = ec.entity.find("mantle.work.effort.WorkEffort").condition({rootWorkEffortId: "WTAWG", workEffortTypeEnumId: "WetSprint"})
+        return Object.assign(answers, {read, setting: setting?.settingValue, sprints: Number(sprints.count())})
+    },
+    then({nate, mia, pat, read, setting, sprints}) {
+        Object.values(nate).every(error => error == null)
+        mia.sprint == null && mia.notes == null
+        mia.setting.includes("Only the managers of WTAWG") && mia.update.includes("Only the managers of WTAWG")
+        Object.values(pat).every(error => String(error).includes("WTAWG is not available"))
+        read == "By Mia"
+        setting == "Y"
+        sprints == 2
+    }
+})
+
+feature(
+    "with writes held to a grant's filters, a project made from a template has its items, and a personal task goes by its assignee or its owner's organization",
+    {
+        when() {
+            const grants = ec.resource.script("component://mr-mantle/test/ServiceGrants.js")
+            for (const entityFilterSetId of ["MANTLE_USER_ORG", "MANTLE_PROJECT_STAFF"])
+                call("create#moqui.security.ArtifactAuthzFilter", {artifactAuthzId: "WTA_AUTHZ", entityFilterSetId})
+            // Pat makes projects, and sees those of everyone and their own alone
+            call("create#moqui.security.UserGroup", {userGroupId: "WTA_MAKERS", description: "Spec project makers"})
+            call("create#moqui.security.UserGroupPermission", {
+                userGroupId: "WTA_MAKERS",
+                userPermissionId: "PROJECT_MANAGE",
+                fromDate: 0
+            })
+            call("create#moqui.security.UserGroupMember", {userGroupId: "WTA_MAKERS", userId: users.Pat, fromDate: 0})
+            call("mantle.work.ProjectServices.create#Project", {
+                workEffortId: "WTATP",
+                workEffortName: "Template for makers",
+                visibilityEnumId: "WevGeneral",
+                ownerPartyId: "WTA_ORG",
+                isTemplate: "Y"
+            })
+            const create = "mantle.work.TaskServices.create#"
+            call(create + "Task", {rootWorkEffortId: "WTATP", workEffortName: "First step"})
+            const pat = grants.granted("wta.pat", () => ({
+                // seen by its members only, and Pat is put on it after
+                copy: call("mantle.work.ProjectServices.clone#Project", {
+                    baseWorkEffortId: "WTATP",
+                    workEffortId: "WTACP",
+                    workEffortName: "Made from the template",
+                    visibilityEnumId: "WevWorkGroup"
+                }).workEffortId,
+                own: call(create + "SimpleTask", {workEffortName: "Assigned to Pat", assignToPartyId: parties.Pat}).workEffortId,
+                forMia: call(create + "Task", {workEffortName: "Mia's own", ownerPartyId: parties.Mia}).workEffortId
+            }), "Lantern-quartz-41!")
+            login("john.doe")
+            const items = ec.entity.find("mantle.work.effort.WorkEffort").condition("rootWorkEffortId", "WTACP").list()
+            return {pat, items: Array.from(items, row => row.workEffortName), copy: we("WTACP"), own: we(pat.own), forMia: we(pat.forMia)}
+        },
+        then({pat, items, copy, own, forMia}) {
+            pat.copy == "WTACP"
+            copy.organizationPartyId == "WTA_ORG"
+            items == ["First step"]
+            own.workEffortName == "Assigned to Pat"
+            forMia.ownerPartyId == parties.Mia
+        }
+    }
+)

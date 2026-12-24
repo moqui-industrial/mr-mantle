@@ -33,11 +33,15 @@
 // approval and a return returns it; the last approval approves it and calls the hook's completed. A domain that authorized the
 // caller to enter another party's answer (decide's recordFor) records it as that party's decision, the caller recordedByUserId.
 // A requester the domain names (request's requestedByUserId: R40's supervisor naming who asked) is the requester, self as one.
+//
+// The requests and decisions are written past the entity filters of the user's grant, as the user still: the domain has answered
+// for who asks and the engine for who decides, and the record's organization need not be one the user works for, or there is none
+// (a milestone of a project staffed from several companies, or of a client's own).
 // hemp: mr-mantle:process/DecideApproval
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
 const receipts = ec.resource.script("component://framework/service/org/moqui/OperationReceipt.js")
-const {find, one, rows, denied, call, dateText} = lib
+const {find, one, rows, denied, call, uncheckedCall, dateText} = lib
 const ms = lib.ms
 
 const KIND = "mantle.approval.ApprovalKind"
@@ -1120,7 +1124,7 @@ function request(p) {
     }
     if (!requirementsOf(kind, facts, nowMs()).requirements.length)
         denied("POLICY_REQUIRED", "No approval rule is in effect for this " + describe(kind, recordId).label)
-    const created = call("create#" + APPROVAL, {
+    const created = uncheckedCall("create#" + APPROVAL, {
         approvalKindEnumId: kind.approvalKindEnumId,
         recordEntityName,
         recordId,
@@ -1146,7 +1150,7 @@ function request(p) {
 }
 // An approval closed: its status, the date, a reason, its active key released and its notices read.
 function close(approval, statusId, reason = null, kind = kindOf(approval.approvalKindEnumId)) {
-    call("update#" + APPROVAL, {
+    uncheckedCall("update#" + APPROVAL, {
         approvalId: approval.approvalId,
         statusId,
         closedDate: ec.user.nowTimestamp,
@@ -1200,7 +1204,7 @@ function keepWaiting(approvalKindEnumId, recordIds, work) {
     }
     const result = work()
     for (const approval of kept) {
-        call("update#" + APPROVAL, {approvalId: approval.approvalId, recordRevision: revisionOf(kind, approval.recordId)})
+        uncheckedCall("update#" + APPROVAL, {approvalId: approval.approvalId, recordRevision: revisionOf(kind, approval.recordId)})
         clearNotices(approval, kind)
         notify(one(APPROVAL, {approvalId: approval.approvalId}))
     }
@@ -1647,7 +1651,7 @@ function decide(p, options = {}) {
     }
     const recorded = mine.map(({item, candidate}) => {
         const requirement = item.requirement
-        const created = call("create#" + DECISION, {
+        const created = uncheckedCall("create#" + DECISION, {
             approvalId: approval.approvalId,
             organizationPartyId: approval.organizationPartyId || null,
             approvalStepId: item.step.approvalStepId,
@@ -1747,7 +1751,7 @@ function askUnmet(approvalKindEnumId, recordId, organizationPartyId = null) {
     if (approval.statusId === "ApvApproved") {
         const activeKey = activeKeyOf(kind, approval.recordId, approval.organizationPartyId)
         if (find(APPROVAL, {activeKey}).count()) denied("APPROVAL_PENDING", "Another request of it is waiting for approval")
-        call("update#" + APPROVAL, {
+        uncheckedCall("update#" + APPROVAL, {
             approvalId: approval.approvalId,
             statusId: "ApvPending",
             statusId_changeReason: "A requirement in force is not met",
@@ -1788,7 +1792,7 @@ function reask(approvalKindEnumId, recordId, organizationPartyId = null) {
             requirementsJson: JSON.stringify(Object.assign(asked, {withdrawn: true, withdrawnDate: nowMs()}))
         })
     }
-    call("update#" + APPROVAL, {
+    uncheckedCall("update#" + APPROVAL, {
         approvalId: approval.approvalId,
         statusId: "ApvPending",
         statusId_changeReason: "Asked again after a refusal",
@@ -1877,7 +1881,7 @@ function record(p) {
     const partyId = byPolicy ? null : ec.user.userAccount?.partyId || null
     const statusId = decisionEnumId === "AdrApproved" ? "ApvApproved" : closingStatus[decisionEnumId]
     const amount = p.amount == null || p.amount === "" ? null : toDecimal(p.amount)
-    const created = call("create#" + APPROVAL, {
+    const created = uncheckedCall("create#" + APPROVAL, {
         approvalKindEnumId: kind.approvalKindEnumId,
         recordEntityName,
         recordId,
@@ -1915,7 +1919,7 @@ function record(p) {
             }
         })
     })
-    const decided = call("create#" + DECISION, {
+    const decided = uncheckedCall("create#" + DECISION, {
         approvalId,
         organizationPartyId,
         approvalStepId: step.approvalStepId,

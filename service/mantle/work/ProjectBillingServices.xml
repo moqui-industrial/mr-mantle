@@ -125,12 +125,14 @@ along with this software (see the LICENSE.md file). If not, see
             if (noRate.length) { ec.message.addError(ec.resource.expand('${count} entries have no client rate: set the rates first (${ids})', '', {count: noRate.length,
                 ids: noRate.slice(0, 5).map((entry) => entry.timeEntryId).join(', ')})); return }
             if (invoiceId) {
-                const target = ec.entity.find('mantle.account.invoice.Invoice').condition('invoiceId', invoiceId).disableAuthz().one()
+                const target = ec.entity.find('mantle.account.invoice.Invoice').condition('invoiceId', invoiceId).forUpdate(true).disableAuthz().one()
                 if (!target || !Array.from(row.draftInvoiceList || []).some((inv) => inv.invoiceId === invoiceId)) {
                     ec.message.addError(ec.resource.expand('Invoice ${invoiceId} is not an open draft of this project to its client', '', {invoiceId})); return }
             }
             const wasDisabled = ec.artifactExecution.disableAuthz()
             try {
+                // the order lines of all the shares, locked before the first of them is billed (LineUnits.js)
+                ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js').lock(chosenShares)
                 // the shares first (a new invoice of them when none is given), then the time on the same invoice
                 const byMilestone = {}
                 for (const share of chosenShares) (byMilestone[share.workEffortId] || (byMilestone[share.workEffortId] = [])).push(share)

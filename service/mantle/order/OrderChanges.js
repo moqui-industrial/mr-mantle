@@ -387,7 +387,9 @@ function checkLines(ch, lineRows, strict) {
         const found = conflicts.length
         if (item.changeActionEnumId === "OclCancel") {
             const shipped = facts.inLineUnit(facts.shipped)
-            if (quantity > facts.quantity - shipped)
+            // whether it and what is shipped or billed are more than the line has, by more than the rounding of a unit
+            const beyond = taken => facts.units.exceeds(toDecimal(quantity).add(toDecimal(taken)), facts.quantity)
+            if (beyond(shipped))
                 conflict(
                     "ALREADY_SHIPPED",
                     "Line " +
@@ -398,14 +400,14 @@ function checkLines(ch, lineRows, strict) {
                         quantityText(Math.max(0, facts.quantity - shipped)) +
                         " can be cancelled, and a return handles the rest"
                 )
-            if (facts.billedFinal > facts.quantity - quantity)
+            if (beyond(facts.billedFinal))
                 conflict(
                     "BILLING_CONFLICT",
                     "Line " + orderItemSeqId + " has " + quantityText(facts.billedFinal) + " on a finalized invoice"
                 )
             entry.cancelQuantity = Math.min(quantity, Math.max(0, facts.quantity - shipped))
             // between pack and ship: the packed quantity comes off its package first, counted in stock units as a package is
-            let need = Math.max(0, entry.cancelQuantity - facts.open) * facts.stockFactor
+            let need = number(facts.units.stock(Math.max(0, entry.cancelQuantity - facts.open)))
             for (const [shipmentId, packedQuantity] of facts.packed) {
                 if (need <= 0) break
                 const invoices = packing()
@@ -1298,12 +1300,12 @@ function lineRowsOf(ch, checked) {
             productText: productText(f.productId),
             quantityText: quantityText(f.quantity),
             cancelledText: quantityText(f.cancelled),
-            reservedText: quantityText(f.reserved),
-            pickedText: quantityText(f.picked),
-            packedText: quantityText([...f.packed.values()].reduce((sum, value) => sum + value, 0)),
-            shippedText: quantityText(f.shipped),
+            reservedText: quantityText(f.inLineUnit(f.reserved)),
+            pickedText: quantityText(f.inLineUnit(f.picked)),
+            packedText: quantityText(f.inLineUnit([...f.packed.values()].reduce((sum, value) => sum + value, 0))),
+            shippedText: quantityText(f.inLineUnit(f.shipped)),
             billedText: quantityText(f.billedFinal + f.billedInProcess),
-            shortText: quantityText(f.short),
+            shortText: quantityText(f.inLineUnit(f.short)),
             proposedQuantityText: quantityText(line.quantity),
             cancelQuantityText: quantityText(line.cancelQuantity),
             // impl-sales P14: a commercial line says what it becomes (a price, a quantity, a date, a new line)

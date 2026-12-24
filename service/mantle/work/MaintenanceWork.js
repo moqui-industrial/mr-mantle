@@ -638,6 +638,19 @@ function previousCreate(userScope, operationKey, hash) {
         repeated: true
     }
 }
+// The WorkEffort of a new work order. The technician who completes a work order asks for its follow-up, which transitionWorkOrder
+// has checked is their work, and is not assigned to the follow-up: their entity filters list the work assigned to them, so that
+// one create runs with authorization off.
+function createRoot(rootFields, options) {
+    if (options.sourceEnumId !== "MsrcFollowUp") return call("create#" + WORK, rootFields)
+    return ec.service
+        .sync()
+        .name("create#" + WORK)
+        .parameters(rootFields)
+        .disableAuthz()
+        .throwOnError(true)
+        .call()
+}
 // The root, its row and the primary AssetMaintenance of new work (create and adoption share it).
 function makeOrder(userScope, target, p, options) {
     const templateId = text(p.templateWorkEffortId)
@@ -709,7 +722,7 @@ function makeOrder(userScope, target, p, options) {
     if (!instantiatedId) rootFields.estimatedWorkTime = hours
     const workEffortId = instantiatedId
         ? (call("update#" + WORK, Object.assign({workEffortId: instantiatedId}, rootFields)), instantiatedId)
-        : call("create#" + WORK, rootFields).workEffortId
+        : createRoot(rootFields, options).workEffortId
     let assetMaintenanceId = options.assetMaintenanceId || null
     if (target.assetId && !assetMaintenanceId) {
         const root = {

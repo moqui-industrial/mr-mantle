@@ -245,7 +245,11 @@ spec({
         login("john.doe")
         ec.artifactExecution.disableAuthz()
         state.requiredMs = Date.now() + 10 * dayMs
-        salesOrder("SPL_SO_FIN", "SPL_FIN", 5, new Date(state.requiredMs))
+        // one box of five, planned by the piece
+        call("create#moqui.basic.Uom", {uomId: "SPL_bx5", abbreviation: "bx5", uomTypeEnumId: "UT_OTHER_MEASURE"})
+        call("create#moqui.basic.UomConversion", {uomId: "SPL_bx5", toUomId: "OTH_ea", conversionFactor: 5})
+        salesOrder("SPL_SO_FIN", "SPL_FIN", 1, new Date(state.requiredMs))
+        call("update#mantle.order.OrderItem", {orderId: "SPL_SO_FIN", orderItemSeqId: "01", quantityUomId: "SPL_bx5"})
         salesOrder("SPL_SO_KIT", "SPL_KIT", 2, new Date(state.requiredMs))
         salesOrder("SPL_SO_OBS", "SPL_OBS", 1, new Date(state.requiredMs))
         salesOrder("SPL_SO_NOSRC", "SPL_NOSRC", 1, new Date(state.requiredMs))

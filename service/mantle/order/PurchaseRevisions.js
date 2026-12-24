@@ -50,6 +50,7 @@ const partFields = [
 const fieldLabels = {
     productId: "Product",
     quantity: "Quantity",
+    selectedAmount: "Selected amount",
     unitAmount: "Price",
     requiredByDate: "Required by",
     itemDescription: "Description",
@@ -72,7 +73,7 @@ const fieldLabels = {
     promisedQuantity: "Promised quantity"
 }
 const dateFields = ["requiredByDate", "estimatedDeliveryDate", "otherPartyOrderDate", "promisedDate"]
-const decimalFields = ["quantity", "unitAmount", "promisedQuantity", "quantityCancelled"]
+const decimalFields = ["quantity", "selectedAmount", "unitAmount", "promisedQuantity", "quantityCancelled"]
 const {blank, textOrNull: text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const zero = () => toDecimal(0)
 const dec = value => toDecimal(value ?? 0)
@@ -195,7 +196,9 @@ function lineFacts(po) {
             .filter(row => row.orderItemSeqId === item.orderItemSeqId)
             .reduce((sum, row) => sum.add(dec(row.quantityNotHandled)), zero())
         const lineBilled = billed[item.orderItemSeqId] || zero()
-        const lineReturned = returned[item.orderItemSeqId] || zero()
+        // a return is in stock units too
+        const returnedStock = returned[item.orderItemSeqId] || zero()
+        const lineReturned = factor.isZero() ? returnedStock : returnedStock.divide(factor, 6, "HALF_UP")
         const lineAccepted = accepted[item.orderItemSeqId] || zero()
         let floor = received
         for (const value of [lineBilled, lineReturned, lineAccepted]) if (value.compare(floor) > 0) floor = value
@@ -757,7 +760,7 @@ function revisionList(orderId) {
             .condition(
                 "changedFieldName",
                 "in",
-                itemFields.concat(partFields, ["currencyUomId", "quantityUomId", "quantityCancelled", "costCenterId"])
+                itemFields.concat(partFields, ["currencyUomId", "quantityUomId", "selectedAmount", "quantityCancelled", "costCenterId"])
             )
             .orderBy("changedDate")
             .limit(1000)

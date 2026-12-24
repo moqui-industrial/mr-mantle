@@ -1034,7 +1034,8 @@ function endLost(accountingCloseRunId) {
         const found = find(RUN, {accountingCloseRunId}).forUpdate(true).one()
         if (found?.statusId !== "CrnRequested" || isRunning(found)) return null
         const closedBefore = found.closedPeriodCount || 0
-        call("update#" + RUN, {
+        // the server's own work for whichever organization the close is of: the job's, or of a period the user may close (start)
+        lib.lib.uncheckedCall("update#" + RUN, {
             accountingCloseRunId,
             statusId: "CrnFailed",
             failureMessage:
@@ -1053,10 +1054,14 @@ function endLostCloses() {
     let endedCount = 0
     for (const run of rows(RUN, {statusId: "CrnRequested"})) {
         if (isRunning(run)) continue
+        ec.message.pushErrors()
         try {
             if (endLost(run.accountingCloseRunId)) endedCount++
         } catch (error) {
             ec.logger.error("Lost close " + run.accountingCloseRunId + " could not be ended: " + error.message)
+            ec.message.clearErrors()
+        } finally {
+            ec.message.popErrors()
         }
     }
     return {endedCount}
