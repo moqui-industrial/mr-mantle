@@ -2113,6 +2113,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="issuedDate" type="Timestamp" default="ec.user.nowTimestamp"/>
         </in-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').requirePersonQuantity({quantity})</script>
             <if condition="toDecimal(quantity).isZero()"><return type="warning" message="Not issuing zero quantity against AssetReservation ${assetReservation?.assetReservationId}"/></if>
 
             <if condition="toDecimal(quantity).compare(assetReservation.quantityNotIssued) &gt; 0">
@@ -2419,6 +2420,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="assetIssuanceId"/></out-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').requirePersonQuantity({quantity})</script>
             <!-- a person's call: STOCK_ISSUE, an asset and work of the user's organizations (StockScope.js), and no fields of the
                 issuance, which Mantle's production and maintenance services give -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/product/StockScope.js').requirePersonIssue({assetId, workEffortId})</script>
@@ -2532,6 +2534,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="assetIdList" type="List"><parameter name="assetId"/></parameter></out-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').requirePersonQuantity({quantity})</script>
             <!-- a person's call: STOCK_ISSUE, a facility and work of the user's organizations (StockScope.js) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/product/StockScope.js').requirePersonIssue({facilityId, workEffortId})</script>
             <entity-find entity-name="mantle.product.asset.Asset" list="assetList">
@@ -2983,6 +2986,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="assetDetailId"/>
         </out-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').requirePersonQuantity({quantity})</script>
             <if condition="toDecimal(quantity).isZero()"><return type="warning" message="Not receiving zero quantity for Product ${productId}"/></if>
 
             <entity-find-one entity-name="mantle.product.Product" value-field="product"><field-map field-name="productId"/></entity-find-one>
@@ -3371,6 +3375,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="assetIdList" type="List"><parameter name="assetId"/></parameter>
         </out-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').requirePersonQuantity({quantity})</script>
             <if condition="toScanLocation">
                 <service-call name="mantle.product.AssetServices.check#ScanLocation" out-map="toScanOut"
                         in-map="{facilityId:facilityId, locationSeqId:toLocationSeqId, containerId:toContainerId, scanLocation:toScanLocation}"/>
@@ -3564,6 +3569,7 @@ along with this software (see the LICENSE.md file). If not, see
                 another facility or pool, else the asset itself.</description></parameter>
         </out-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').requirePersonQuantity({quantity})</script>
             <entity-find-one entity-name="mantle.product.asset.Asset" value-field="asset" for-update="true"/>
             <if condition="asset == null"><message error="true">No asset found for ID ${assetId}</message></if>
             <if condition="!facilityId"><set field="facilityId" from="asset.facilityId"/></if>
@@ -3778,6 +3784,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="quantityChange" type="BigDecimal"/>
         </out-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').requirePersonQuantity({quantity})</script>
             <if condition="physicalInventoryCountId">
                 <service-call name="update#mantle.product.asset.PhysicalInventoryCount"
                         in-map="{physicalInventoryCountId:physicalInventoryCountId, quantityOnHand:quantity}"/>

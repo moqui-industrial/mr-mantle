@@ -280,11 +280,24 @@ function noteLineAuthor(returnId) {
         ec.resource.script("component://mr-mantle/service/mantle/approval/Approvals.js").contribute(HEADER, returnId)
 }
 
+// How many a person returns of a line: above zero for a new item, none below zero for a changed one.
+function requirePersonQuantity(returnQuantity, isNew = false) {
+    lib.requirePersonQuantity({returnQuantity})
+    if (isNew && lib.personCall() && toDecimal(returnQuantity ?? 0).isZero())
+        denied("QUANTITY_INVALID", "Give a return quantity above zero")
+}
+
 // ===== a return item's price given by a person (add#OrderItemToReturn, update#ReturnItem) =====
 // At most what was billed for one of a product line (before it is billed, the line's unit amount), and for a charge line its
 // billed amount in all: what the item credits, as a settlement caps it (ReturnSettlement.js). None given is the line's own.
+// Only a line billed below zero (a discount) is returned below zero, by its price or its amount.
 // line: the order line and calculate#OrderItemReturnable's isProductItemType, invoiceQuantity and invoiceTotal.
+function requireBilledSign(line, amount) {
+    if (amount != null && toDecimal(amount).compare(0) < 0 && toDecimal(line.invoiceTotal ?? 0).compare(0) >= 0)
+        denied("PRICE_INVALID", "The price or amount of a return cannot be below zero")
+}
 function priceOf(line, returnPrice, returnQuantity) {
+    requireBilledSign(line, returnPrice)
     const none = returnPrice == null || toDecimal(returnPrice).isZero()
     if (!line.isProductItemType) {
         if (!none && toDecimal(returnPrice).multiply(toDecimal(returnQuantity ?? 1)).compare(toDecimal(line.invoiceTotal ?? 0)) > 0)
@@ -326,12 +339,14 @@ const operations = {update}
         return operations[op](parameters)
     },
     requirePersonFromOrder,
+    requirePersonQuantity,
     requirePersonContacts,
     requirePersonStatus,
     requirePersonWrite,
     requirePersonWriteOf,
     noteLineAuthor,
     priceOf,
+    requireBilledSign,
     requirePersonPrice,
     authorizes
 })

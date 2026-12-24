@@ -375,6 +375,8 @@ General Order Placement and eCommerce Usage
             <parameter name="quantity" type="BigDecimal" default="1"/>
             <parameter name="requireInventory" type="Boolean">
                 <description>If true make sure inventory is available, if false don't check. If null defer to ProductStore setting.</description></parameter>
+            <parameter name="enteredPrice" type="Boolean"><description>The unitAmount is one a person entered, for a Mantle service that
+                calls this for them (store#Order): judged as the price of a person's own call is.</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="orderItemSeqId" required="true"/>
@@ -382,6 +384,7 @@ General Order Placement and eCommerce Usage
         <actions>
             <!-- a person's call: the order's organization and the edit permission of its direction (OrderNotes.js) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonEdit(orderId, orderPartSeqId)</script>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').requirePersonQuantity({quantity, selectedAmount})</script>
             <!-- a sales quote not yet placed is its own verbs' (SalesQuoteGuard.js; MR Upgrade round 2) -->
             <set field="quoteRefusal" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesQuoteGuard.js').refusalOf(orderId)"/>
             <if condition="quoteRefusal"><return error="true" message="${quoteRefusal}"/></if>
@@ -440,7 +443,7 @@ General Order Placement and eCommerce Usage
                 <set field="priceSource" from="priceMap.priceAvailable ? priceMap.priceSource || 'product-price' : null"/>
             </if>
             <!-- a person's entered price: what its approval is judged by is the server's (OrderNotes.js personPrice) -->
-            <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
+            <if condition="enteredPrice || ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
                 <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').personPrice(context, null, isProductItem))</script></if>
             <if condition="isProductItem"><script>
                 const snapshot = ec.resource.script('component://mr-mantle/service/mantle/product/Costs.js').orderSnapshot({orderId:orderId,orderPartSeqId:orderPartSeqId,productId:productId,quantityUomId:quantityUomId})
@@ -480,10 +483,13 @@ General Order Placement and eCommerce Usage
                 priceOverrideReason (PRICE_REASON_REQUIRED).</description></parameter>
             <parameter name="expectedOrderRevision" type="Integer"><description>The order's revision as the caller read it;
                 another is refused (REVISION_CHANGED).</description></parameter>
+            <parameter name="enteredPrice" type="Boolean"><description>The unitAmount is one a person entered, for a Mantle service that
+                calls this for them (store#Order): judged as the price of a person's own call is.</description></parameter>
         </in-parameters>
         <actions>
             <!-- a person's call: the order's organization and the edit permission of its direction (OrderNotes.js) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonEdit(orderId)</script>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').requirePersonQuantity({quantity, selectedAmount})</script>
             <!-- a sales quote not yet placed is its own verbs' (SalesQuoteGuard.js; MR Upgrade round 2) -->
             <set field="quoteRefusal" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesQuoteGuard.js').refusalOf(orderId)"/>
             <if condition="quoteRefusal"><return error="true" message="${quoteRefusal}"/></if>
@@ -678,7 +684,7 @@ General Order Placement and eCommerce Usage
             <if condition="context.containsKey('priceListId')"><set field="productPriceListId" from="priceListId"/></if>
             <if condition="context.containsKey('priceRuleId')"><set field="productPriceRuleId" from="priceRuleId"/></if>
             <!-- a person's entered price: what its approval is judged by is the server's (OrderNotes.js personPrice) -->
-            <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
+            <if condition="enteredPrice || ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
                 <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').personPrice(context, orderItem, isProductItem))</script></if>
             <service-call name="update#mantle.order.OrderItem" in-map="context"/>
             <!-- leave this out, may be nice to have a way to easily ignore messages from a specific service call: <message>Order item ${orderItemSeqId} updated</message> -->
@@ -887,6 +893,7 @@ General Order Placement and eCommerce Usage
                 </if>
                 <return/>
             </if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').requirePersonQuantity({quantity})</script>
 
             <!-- lookup orderPartSeqId if not passed in -->
             <if condition="!orderPartSeqId &amp;&amp; orderId">
@@ -1277,7 +1284,7 @@ General Order Placement and eCommerce Usage
                 OrderNotes.js requirePayer) -->
             <script>if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())
                 ec.resource.script('component://mr-mantle/service/mantle/account/PaymentRuns.js').requirePersonPayment(
-                    {fromPartyId, toPartyId, statusId, paymentMethodId, toPaymentMethodId, finAccountId,
+                    {fromPartyId, toPartyId, statusId, amount, paymentMethodId, toPaymentMethodId, finAccountId,
                         payers: [orderPart.customerPartyId].concat(Array.from(billToList || []).map((row) => row.partyId))})</script>
 
             <if condition="settlementTermId">
@@ -3186,10 +3193,11 @@ General Order Placement and eCommerce Usage
                 <iterate list="valueList" entry="value"><set field="value.orderId" from="orderId"/><entity-create value-field="value"/></iterate>
             </if>
             <if condition="copyContent">
-                <!-- but for its confirmations, which tell the base order's customer of the base order -->
+                <!-- but for the files its own services issued or took (OrderFiles.js), which tell of the base order -->
                 <entity-find entity-name="mantle.order.OrderContent" list="valueList">
                     <econdition field-name="orderId" from="baseOrderId"/>
-                    <econdition field-name="orderContentTypeEnumId" operator="not-equals" value="OctOrderConfirmation" or-null="true"/></entity-find>
+                    <econdition field-name="orderContentTypeEnumId" operator="not-in" or-null="true"
+                            from="ec.resource.script('component://mr-mantle/service/mantle/order/OrderFiles.js').issuedTypeIds"/></entity-find>
                 <iterate list="valueList" entry="value">
                     <set field="value.orderId" from="orderId"/>
                     <set field="value.orderContentId" from="null"/>
@@ -3809,8 +3817,9 @@ General Order Placement and eCommerce Usage
         </in-parameters>
         <out-parameters><parameter name="orderContentId"/></out-parameters>
         <actions>
-            <!-- a person's call: an order of the user's organizations (OrderNotes.js) -->
-            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonFile(orderId)</script>
+            <!-- a person's call: an order of the user's organizations, and a type no service of the order keeps for itself
+                (OrderNotes.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonFile(orderId, null, context)</script>
             <service-call name="create#mantle.order.OrderContent" in-map="context" out-map="context"/>
             <if condition="contentFile != null &amp;&amp; contentFile.size &gt; 0">
                 <service-call name="mantle.order.OrderServices.save#OrderContentFile" in-map="context"/></if>
@@ -3824,8 +3833,10 @@ General Order Placement and eCommerce Usage
             <parameter name="contentFile" type="FileItem"/>
         </in-parameters>
         <actions>
-            <!-- a person's call: a file of an order of the user's organizations, their own or with the edit permission (OrderNotes.js) -->
-            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonFile(null, orderContentId)</script>
+            <!-- a person's call: a file of an order of the user's organizations, their own or with the edit permission, and not one
+                kept as it was sent or received (OrderNotes.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonFile(null, orderContentId,
+                context, contentFile != null &amp;&amp; contentFile.size &gt; 0)</script>
             <if condition="contentFile != null &amp;&amp; contentFile.size &gt; 0">
                 <entity-find-one entity-name="mantle.order.OrderContent" value-field="orderContent"/>
                 <service-call name="mantle.order.OrderServices.save#OrderContentFile" out-map="context"
@@ -3843,8 +3854,8 @@ General Order Placement and eCommerce Usage
         </in-parameters>
         <out-parameters><parameter name="contentLocation"/><parameter name="contentHash"/></out-parameters>
         <actions>
-            <!-- a person's call: a file of an order of the user's organizations, their own or with the edit permission (OrderNotes.js) -->
-            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonFile(orderId, orderContentId)</script>
+            <!-- a person's call: as update#OrderContent's with a file (OrderNotes.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonFile(orderId, orderContentId, {}, true)</script>
             <set field="filename" from="contentFile.getName()"/>
             <if condition="ec.resource.isTextFilename(filename)"><then>
                 <set field="contentRoot" from="ec.factory.getConfValue('mantle@content-root') || 'dbresource://mantle/content'"/>

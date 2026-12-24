@@ -13,8 +13,10 @@
 //   in its currency), SarDiscount (a line's price at or beyond a percent under its calculated price, or entered where there
 //   is no calculated price; an entered discount line at or beyond the percent of what it reduces), SarPriceFloor (a line's price
 //   under the product's cost and a margin; a line whose cost is not known needs approval; the cost is read here and never answered)
-//   and SarFreeLine (a free or zero-price line). With no quote rule in effect, a manual price on a quote needs an approver other than
-//   its author (SarOverride, design §9 "until configured"): the kind's default step.
+//   and SarFreeLine (a free or zero-price line). A line is judged by what it adds to the order (its price, selected amount and
+//   quantity: amountOf), so one that takes from the total is a discount however it is written. With no quote rule in effect, a
+//   manual price on a quote needs an approver other than its author (SarOverride, design §9 "until configured"): the kind's
+//   default step.
 // - A requirement is a rule the order meets at its current revision; every one is required, in any order (parallel steps). Its
 //   approval is one mantle.approval Approval of the kind for the order's seller bound to the revision, a step per requirement, each
 //   decision with the facts it saw (SalesApprovalFact). A later revision supersedes a waiting approval and voids an approved one (the
@@ -725,11 +727,23 @@ function costOf(productId, organizationPartyId, currencyUomId) {
     }).filter(row => lib.active(row) && row.price != null)[0]
     return average ? toDecimal(average.price) : null
 }
-const unitOf = item => toDecimal(item.unitAmount ?? 0)
+// The selected amount of a line as get#OrderItemTotal reads it: none or zero counts as one.
+const selectedOf = item => {
+    const selected = toDecimal(item.selectedAmount ?? 0)
+    return selected.isZero() ? toDecimal(1) : selected
+}
+// The price of one of a line, to hold against its calculated price and its product's cost: a product sold by an amount
+// (amountRequire) is priced and costed by the amount's unit; any other's selected amount is part of its price.
+function unitOf(item) {
+    const unit = toDecimal(item.unitAmount ?? 0)
+    if (item.selectedAmount == null || selectedOf(item).eq(1)) return unit
+    const product = item.productId && one("mantle.product.Product", {productId: item.productId})
+    return product?.amountRequire === "Y" ? unit : unit.multiply(selectedOf(item))
+}
 // The lines the rules judge: the product lines, and what a person entered beside them (a product under another line, a
 // discount), which lowers what the customer pays as a line's own price does. Never the tax.
 const wasEntered = item => ["manual", "free"].includes(item.priceSource)
-const isDiscount = item => unitOf(item).compare(0) < 0
+const isDiscount = item => amountOf(item).compare(0) < 0
 const besideLines = orderId =>
     rows(ITEM, {orderId}).filter(
         item =>
@@ -739,15 +753,17 @@ const besideLines = orderId =>
             (isDiscount(item) || (item.productId && item.itemTypeEnumId === "ItemProduct"))
     )
 const lineLabel = item => L("Line") + " " + item.orderItemSeqId
-const amountOf = item => unitOf(item).multiply(toDecimal(item.quantity ?? 1))
+const amountOf = item => toDecimal(item.unitAmount ?? 0).multiply(selectedOf(item)).multiply(toDecimal(item.quantity ?? 1))
 // An entered discount against what it reduces, its line or the order's product lines: {amount, base, unit: its line's unit
-// price after it}.
+// price after it, as unitOf reads it}.
 function reduced(item, lines) {
     const on = lines.filter(row => !isDiscount(row) && (!item.parentItemSeqId || row.orderItemSeqId === item.parentItemSeqId))
     const base = on.reduce((sum, row) => sum.add(amountOf(row)), toDecimal(0))
     const quantity = item.parentItemSeqId && on.length ? toDecimal(on[0].quantity ?? 1) : toDecimal(0)
     const amount = amountOf(item).negate()
-    return {amount, base, line: on[0], unit: quantity.compare(0) > 0 ? base.subtract(amount).divide(quantity) : null}
+    const after = base.subtract(amount)
+    const unit = quantity.compare(0) <= 0 ? null : base.compare(0) > 0 ? unitOf(on[0]).multiply(after).divide(base) : after.divide(quantity)
+    return {amount, base, line: on[0], unit}
 }
 // What a rule finds on a line: null, or {lineText, author} (the inputs of the requirement, never a cost).
 function lineFinding(rule, item, context) {
@@ -809,8 +825,8 @@ function lineFinding(rule, item, context) {
     }
 }
 // The users who entered or changed the order's lines (all, or those of seqIds) since its last approval of the kind (the audit log
-// of OrderItem's quantity, price and product): each is an author of a requirement those lines meet, so an editor of a quote's
-// quantities does not approve its amount rule, a refusal between included (SEC-BAP-113).
+// of OrderItem's quantity, selected amount, price and product): each is an author of a requirement those lines meet, so an editor
+// of a quote's quantities does not approve its amount rule, a refusal between included (SEC-BAP-113).
 function lineEditors(orderId, purposeEnumId, seqIds = null) {
     const decided = engine()
         .decisionsOfRecord(ORDER, orderId, purposeEnumId)
@@ -819,7 +835,7 @@ function lineEditors(orderId, purposeEnumId, seqIds = null) {
     const since = decided.length ? Math.max(...decided) : 0
     let query = find("moqui.entity.EntityAuditLog")
         .condition({changedEntityName: "mantle.order.OrderItem", pkPrimaryValue: orderId})
-        .condition("changedFieldName", "in", ["quantity", "unitAmount", "productId"])
+        .condition("changedFieldName", "in", ["quantity", "selectedAmount", "unitAmount", "productId"])
     if (since) query = query.condition("changedDate", "greater", new Date(since))
     return Array.from(
         new Set(

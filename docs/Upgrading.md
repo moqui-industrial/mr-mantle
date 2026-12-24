@@ -4,6 +4,65 @@ The table check adds new tables and columns on start, but never changes a primar
 `docs/Run-Deploy.md`, Upgrading). A Mantle entity whose key changed needs its table rebuilt once on a database made
 before the change. A new database needs nothing.
 
+## A second person for a payment above an amount (December 2026)
+
+An organization may set an amount above which a single outgoing payment is delivered only once another person approved it (the owner's
+decision of December 2026): `AccountingPolicy.paymentApprovalAmount`, in its base currency, set with a reason beside the write-off
+tolerance (`store#OrganizationSwitches`; Marble's Accounting Preference, BOSS's Accounting Preferences) by who may change those. **It is
+off until an amount is set**, so nothing changes with the upgrade; 0 asks it of every payment. The table check adds the field. The
+approval's kind is seed data and its notification topic and BOSS's grants are initial data, so before an amount is set on a database
+made before, load them with the server stopped:
+
+```
+moqui load types=seed
+moqui load location=runtime/components/addon/mr-mantle/data/15-seed-initial/Accounting.xml
+```
+
+and with MR BOSS its `data/BossAccountingSetupData.xml` and `data/BossSetupOperationGrantsData.xml` the same way.
+
+Once it is set, whatever delivers such a payment without its approval is refused (`APPROVAL_REQUIRED`), a system administrator and a
+REST client too: keep it promised, ask with `request#PaymentApproval` and have a holder of `PAYMENT_RUN_APPROVE` who neither made nor
+changed it call `approve#Payment`. A refund above the amount stays promised, asked for, and is delivered by `deliver#RefundPayment`. What
+the amount does not cover is in [AccountingImplementation](AccountingImplementation.md) (Payment approval).
+
+## A person's orders by REST follow the discount rule (December 2026)
+
+An order that a person writes with `PUT /rest/s1/mantle/orders` (`OrderBulkServices.store#Order`), new or revised, is judged by the
+seller's approval rules as one typed on the screens (the owner's decision of December 2026): the unit prices it gives are entered
+prices, so one below the discount limit makes the order wait for an approval. A price that is the calculated one, and a revised line
+that keeps its price, are judged as they were.
+
+**Which calls count as a person's:** every call of the service by a signed-in user, with a password, a login key or another credential,
+whatever the client. Not a person's are the call of an account that is the `receiveUserId` of a message connection
+(`SystemMessageRemote`), which is a partner's own integration account, and an order that a Mantle service reads out of a message (EDI):
+their prices stay the external order's and go on as before. So before upgrading look which accounts your integrations use for it: an
+account of their own that no connection names yet is named as the `receiveUserId` of its partner's connection. Name one account for
+each partner, and never the account of a person who also enters orders.
+
+## A purchase request's assignee (December 2026)
+
+An organization's purchase request is given its assignee, and its other parties, by its requester (who filed it, or is one of its
+parties) or a holder of `PURCHASE_ORDER_EDIT` everywhere (the owner's decision of December 2026). Marble asked this before; now
+`RequestServices.replace#RequestParty`, `update#Request` (`assignToPartyId`, `customerPartyId`), and by REST `update#` and
+`end#RequestPartyPeriod` (`requests/{requestId}/parties/{requestPartyId}`) do too, in place of the project team's or
+`PROJECT_MANAGE`'s right. The assignee may change until the request is closed, another party until it is approved. A request of
+another type is as before. A page of a component offers the assignee by `PurchaseRequests.js` `mayAssign`, and asks `requirePeople`
+before it ends one itself.
+
+## An order's issued files are kept, and more changes are audited (December 2026)
+
+An order's confirmation, issued quote and purchase order, applied change, a supplier's quote, acknowledgement and delivery report and
+accepted service work are files its own services store (`order/OrderFiles.js` names their types). A person no longer adds a file as one
+of these types (`CONTENT_TYPE_RESERVED`) nor replaces, retypes or removes one (`CONTENT_KEPT`), in `create#`, `update#` and
+`save#OrderContent...`, on the entity and in BOSS's files of a record; its description may change. A file of the type that a person added
+before stays, and is kept too. The order's confirmation that the customer, staff and a resend get is the newest one generated for the
+order that is still as it was stored; one that is not is left out, with a warning in the log, and a confirmation is made again. A copy
+of an order (`clone#Order`) has none of these files.
+
+These changes now write audit rows: an own bank account's routing and account number and bank-assigned identifiers changed in place (the
+account number encrypted, also in the audit log), a `RateAmount`'s amount, currency, unit and dates, and the person of a user account
+(`UserAccount.partyId`). Nothing is to do.
+
 ## Organization filters: which ones hold some records only, and a party's files (December 2026)
 
 `EntityFilter` has a new field, `someRecordsOnly`, which the table check adds. It is `Y` on the filters that limit some kinds of an
@@ -453,6 +512,14 @@ for the approver, whatever the rule's percent; so do an entered discount line an
 rule. This holds for the quotes and orders open at the upgrade too: an organization that prices products by hand gives them a list
 price, or expects these approvals.
 
+The rules judge a line by what it adds to the order: its price, selected amount and quantity. The quantity and the selected amount
+a person gives a line, and the quantity a person gives an invoice line or its part, the older stock, shipment and packing services,
+a client or worker rate and a request's line, are not below zero (`QUANTITY_INVALID`), also in `store#Order`: a REST client that lowers
+an order or an invoice writes a line with a price below zero, and one that corrects stock uses its adjustment or its count. A time
+entry's hours, break and pieces are not below zero either, whoever stores it: a wrong entry is changed, on a week reopened when it was
+approved. A return takes a quantity above zero, and a price or an amount below zero
+only for a line billed below zero; `update#ReturnItem` no longer takes `receivedQuantity`, which is the receipt's.
+
 The older `ShipmentServices` and `CarrierServices` ask the step's permission (`SHIPMENT_PACK`, `SHIPMENT_SHIP`, for an incoming
 shipment `STOCK_RECEIVE`) and a shipment of the user's organizations. `create#ProductionRun` needs `PRODUCTION_PLAN`, and
 `issue#AssetToWorkEffort` and `issue#AnyAssetToWorkEffort` `STOCK_ISSUE`. A planned product of a run is changed or ended by
@@ -474,8 +541,14 @@ its `invoiceItemDetailId`.
 
 `reverse#Invoice` needs the permission of the side the invoice is on.
 
-`capture#`, `release#` and `refund#SinglePayment` need `PAYMENT_EDIT` in the payment's organization, or for an order's payment the
-order's edit permission, as `authorize#SinglePayment` does.
+`capture#` and `release#SinglePayment`, and `get#SinglePaymentGatewayDetails`, whose answer may change the payment, need `PAYMENT_EDIT`
+in the payment's organization, or for an order's payment the order's edit permission, as `authorize#SinglePayment` does. A refund by hand, recorded with `create#RefundPayment` or made through the gateway
+with `refund#SinglePayment`, needs `PAYMENT_EDIT`, whoever may edit the order (the owner's decision of December 2026): give it to
+who refunds customers from an order. A return, an order change and a ticket are refunded by their own services' permissions.
+
+The amount a person gives a payment is not below zero (`AMOUNT_INVALID`), in `create#Payment`, `create#InvoicePayment`,
+`create#RefundPayment`, `add#OrderPartPayment` and `update#Payment`. A proposed or promised refund's amount is changed within what its
+original payment has left to refund (`REFUND_AMOUNT_INVALID`), and a refund with no amount above zero does not count against it.
 
 A person's or a REST client's own call of these older services needs a permission too:
 
@@ -483,7 +556,7 @@ A person's or a REST client's own call of these older services needs a permissio
   `set#PaymentRefundFor`, `assign#BankAccountCheckNumber`, `send#PromisedPayment` and `void#Payment`: `PAYMENT_EDIT` in the
   payment's organization (an order's payment not yet authorized: the order's edit permission). `apply#InvoicePayment` takes the
   edit permission of the invoice's side too, as a settlement does. A posted payment is voided with `ACCOUNTING_POSTED_EDIT` too.
-  A payroll payment or invoice is not available there without `PAYROLL_VIEW`.
+  A payroll payment or invoice is not available there, nor changed by `update#Payment`, without `PAYROLL_VIEW`.
 - `send#PromisedPayment` delivers a receipt; for a payment from the organization it is a system administrator's. Others deliver
   one by `change#PaymentState` and apply it then (`apply#Settlement`, `apply#InvoicePayment`). One made for a bill
   (`forInvoiceId`) is taken off the bill before that, by `update#Payment` with an empty `forInvoiceId` (Marble's Edit Payment,
@@ -500,6 +573,9 @@ A person's or a REST client's own call of these older services needs a permissio
   period's organization.
 - Marble's request pages change the lines of an organization's purchase request by `store#` and `delete#PurchaseRequestItem`, and
   its parties by the same rule: its requester or a holder of `PURCHASE_ORDER_EDIT`, until it is approved. A buyer still chooses an
-  approved line's supplier, and an approved request's assignee may change until it is closed.
+  approved line's supplier, and an approved request's assignee may change until it is closed. `RequestServices.update#Request` (those
+  pages, REST) changes or clears such a request's currency, facility and project by the same rule, keeps its type while it has lines
+  (`REQUEST_TYPE_FIXED`), and cancels an approved one as `cancel#PurchaseRequest` does, with its demand and budget released; give
+  the reason as `changeReason`.
 - `EquipmentServices.create#AssetMaintenance` and `update#AssetMaintenance` (new, in place of the entity's own update):
   `MAINTENANCE_RESOURCE_EDIT`, and an asset of the user's maintenance scope.

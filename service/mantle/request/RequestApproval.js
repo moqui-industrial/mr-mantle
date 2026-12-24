@@ -1,7 +1,8 @@
 /* The status of an organization's purchase or stock request given through the general request services (create#Request,
  * update#Request). In Progress and Completed read as approved there, and approval is its own services' (PurchaseRequests.js decide,
  * InventoryRequests.js approve), so a person moves one to or from them only with the permission that approves it; anyone who may
- * change the request goes on submitting and cancelling it. A request of no organization is in no approval and follows its work.
+ * change the request goes on submitting and cancelling it (an approved purchase request's cancel is
+ * PurchaseRequests.js cancel). A request of no organization is in no approval and follows its work.
  * Mantle's own callers, work with authorization off and a call with no user pass. CC0 plus patent grant. */
 const base = "component://mr-mantle/service/mantle/"
 const approvers = {RqtPurchase: "PURCHASE_APPROVE", RqtInventory: "STOCK_POLICY_PLAN"}
