@@ -46,6 +46,14 @@ along with this software (see the LICENSE.md file). If not, see
         <condition><expression>rootWorkEffortId != null &amp;&amp; workEffortTypeEnumId == 'WetTask'</expression></condition>
         <actions><service-call name="mantle.work.TaskServices.update#ProjectTimeFromTask" disable-authz="true" in-map="context"/></actions>
     </eeca>
+    <!-- the field rules of a work item's flow, for a write that no service has asked for (WorkFieldRules.js); before the defaults, which
+        are no write of the user -->
+    <eeca id="WorkItemFieldRules" entity="mantle.work.effort.WorkEffort" on-create="true" on-update="true" run-before="true"
+            run-on-error="false" get-original-value="true">
+        <condition><expression>(originalValue || entityValue).workEffortTypeEnumId == 'WetTask'</expression></condition>
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js').guard(
+            entityValue, originalValue)</script></actions>
+    </eeca>
     <eeca id="WorkEffortTaskDefault" entity="mantle.work.effort.WorkEffort"
             on-create="true" on-update="true" on-delete="false" run-before="true" get-entire-entity="true">
         <condition><expression>workEffortTypeEnumId == 'WetTask'</expression></condition>

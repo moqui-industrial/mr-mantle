@@ -139,6 +139,11 @@ function startsInFlow(p) {
     const names = first.map(statusId => ec.l10n.localize(statusText(statusId))).join(", ")
     return refused(ec.resource.expand("A new item starts in one of the first statuses of its flow: ${names}", "", {names}))
 }
+/* a new task (p) has the fields that its flow requires in its first status (WorkFieldRules.js) */
+function startsComplete(p) {
+    const refusal = ec.resource.script("component://mr-mantle/service/mantle/work/WorkFieldRules.js").newRefusal(p)
+    return !refusal || refused(refusal)
+}
 /* whether the user may make someone the reporter or the owner of an item (row), a role that its flow may keep a move for (WorkRules.js
  * roleRefusal) */
 function givesRole(row, roleTypeId) {
@@ -157,7 +162,8 @@ function writeStatus(workEffortId, statusId) {
     const oldStatusId = row.statusId
     row.set("statusId", statusId)
     if (statusId === "WeInProgress" && !row.actualStartDate) row.set("actualStartDate", ec.user.nowTimestamp)
-    script("WorkRows.js").save(row)
+    // the services have asked the field rules for the status with the rest that they write
+    script("WorkFieldRules.js").settled(workEffortId, () => script("WorkRows.js").save(row))
     ec.service.sync().name("mantle.smithy.SmithyIssueServices.note#TaskStatus").parameters({workEffortId, oldStatusId}).disableAuthz().call()
 }
 /* a task (row) changed by the fields given (p) goes into another project, by its root or under a parent there, only where the user
@@ -356,7 +362,7 @@ function taskOrganization(p) {
  * (requireRequest). */
 function requireCreate(p) {
     if (systemCall()) return true
-    if (!requireRequest(p.requestId) || !takesFlow(p) || !startsInFlow(p)) return false
+    if (!requireRequest(p.requestId) || !takesFlow(p) || !startsInFlow(p) || !startsComplete(p)) return false
     const refuse = message => {
         ec.message.addError("PERMISSION_DENIED: " + message)
         return false

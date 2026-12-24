@@ -6,8 +6,8 @@
 // Default. A move is one of the flow, from where the item is. One with roles (WorkFlowMoveRole) is made by who has one of them on the
 // project or on the item, by a manager of the project and by an administrator of Projects: nobody passes the flow, managers pass
 // the roles. Another type, project or own flow is another way round a role, so while a flow of the item's keeps a move for roles
-// only a manager gives it another flow, but for an item still at the start of both (flowRefusal); and only a manager makes
-// someone the reporter or the owner of an item whose flow keeps a move for that role (roleRefusal).
+// or has rules of fields, only a manager gives it another flow, but for an item still at the start of both (flowRefusal); and only a manager makes
+// someone the reporter or the owner of an item whose flow keeps a move for that role or leaves it out of a rule (roleRefusal).
 //
 // A flow holds for work items alone. The framework lets other work (a project, a run, a work order) make a move that any flow has;
 // one that only the projects' own flows have (WorkFlow) is no move of it, but for a record that names the flow.
@@ -150,9 +150,9 @@ function manages(projectId) {
         (among(info.visibleProjectIds) && ec.user.hasPermission("PROJECT_MANAGE"))
     )
 }
-// What the user holds for a task, read once for all of its moves: (roles) => whether one of them is theirs, or needs none. A call
-// with no user holds every role.
-function holderOf(task) {
+// Whether the user holds a role on a task, or on its project: (role) => true or false, what decides it read once. Who makes a task
+// (one with no id yet) is its reporter.
+function rolesOf(task) {
     const partyId = ec.user.userAccount?.partyId
     const read = {}
     const once = (name, get) => read[name] ?? (read[name] = get())
@@ -161,13 +161,19 @@ function holderOf(task) {
         once("project", () => new Set(rolesOn(task.rootWorkEffortId, own).filter(roleTypeId => roleTypeId !== "OrgTeam")))
     const team = () => once("team", () => partyId && rolesOn(task.rootWorkEffortId, teamsOf(partyId)).includes("OrgTeam"))
     const item = () =>
-        once("item", () => new Set(rolesOn(task.workEffortId, own).concat(partyId && task.ownerPartyId === partyId ? ["Owner"] : [])))
-    const holds = ({roleOfEnumId, roleTypeId}) =>
+        once("item", () => new Set((task.workEffortId ? rolesOn(task.workEffortId, own) : ["Reporter"]).concat(partyId && task.ownerPartyId === partyId ? ["Owner"] : [])))
+    return ({roleOfEnumId, roleTypeId}) =>
         roleOfEnumId === ON_PROJECT
             ? project().has(roleTypeId) || (roleTypeId === "OrgTeam" && team())
             : item().has(roleTypeId)
+}
+// The same for the moves of a task: (roles) => whether one of them is the user's, or needs none, or the user manages the project. A
+// call with no user holds every role.
+function holderOf(task) {
+    const holds = rolesOf(task)
+    let managing
     return roles =>
-        !roles.length || !ec.user.userId || roles.some(holds) || once("manages", () => manages(task.rootWorkEffortId))
+        !roles.length || !ec.user.userId || roles.some(holds) || (managing ?? (managing = manages(task.rootWorkEffortId)))
 }
 // The moves the user may make of a task from where it is, {toStatusId, transitionName}.
 function movesOfUser(task) {
@@ -232,12 +238,22 @@ function isAtStart(statusFlowId, statusId) {
     const first = markedStatuses(statusFlowId)
     return (first.length ? first : statusesOf(statusFlowId).slice(0, 1)).includes(statusId)
 }
-// Why the user may not give a task the flow that the changes give it; null when they may.
+// The rules of fields of a flow (WorkFieldRules.js), which another type, project or flow would go round too, and so would a role that one
+// leaves out.
+const fieldRules = statusFlowId => cached("mantle.work.effort.WorkFieldRule", {statusFlowId})
+const isRuled = (statusFlowId, purposeEnumIds) =>
+    fieldRules(statusFlowId).some(rule => !purposeEnumIds || purposeEnumIds.includes(rule.purposeEnumId))
+// Why the user may not give a task the flow that the changes give it, or within one flow a type with rules of its own; null when they may.
 function flowRefusal(task, after) {
     const flows = [flowOf(task), flowOf(after)]
-    if (flows[0] === flows[1] || !flows.some(statusFlowId => keptMoves(statusFlowId).length)) return null
+    const types = [task.purposeEnumId, after.purposeEnumId]
+    const matters =
+        flows[0] === flows[1]
+            ? types[0] !== types[1] && isRuled(flows[0], types)
+            : flows.some(statusFlowId => keptMoves(statusFlowId).length || isRuled(statusFlowId))
+    if (!matters) return null
     if (flows.every(statusFlowId => isAtStart(statusFlowId, task.statusId)) || manages(task.rootWorkEffortId)) return null
-    return L("Another type or project gives ${workEffortId} another status flow, and one of the two keeps a move for a role: once work on it has begun a manager of its project changes it", {
+    return L("Another type or project gives ${workEffortId} other rules for its moves and fields: once work on it has begun a manager of its project changes it", {
         workEffortId: task.workEffortId
     })
 }
@@ -261,13 +277,18 @@ function refusalOf(workEffortId, given) {
     const flow = Object.fromEntries(FLOW_FIELDS.filter(field => given[field]).map(field => [field, given[field]]))
     return task ? refusal(task, {...flow, statusId}) : null
 }
-// Whether the flow of a task keeps a move for a role on the item.
-const keepsFor = (task, roleTypeId) => keptMoves(flowOf(task)).some(row => row.roleOfEnumId !== ON_PROJECT && row.roleTypeId === roleTypeId)
+// Whether the flow of a task keeps a move for a role on the item, or has a rule of a field that leaves the role out.
+function keepsFor(task, roleTypeId) {
+    const isIt = row => row.roleOfEnumId !== ON_PROJECT && row.roleTypeId === roleTypeId
+    const statusFlowId = flowOf(task)
+    const leftOut = ({workFieldRuleId}) => cached("mantle.work.effort.WorkFieldRuleRole", {workFieldRuleId})
+    return keptMoves(statusFlowId).some(isIt) || fieldRules(statusFlowId).some(rule => leftOut(rule).some(isIt))
+}
 // Why the user may not make someone the reporter or the owner of an item; null when they may, and for another role: whoever may
 // change an item may take it on as its assignee.
 function roleRefusal(task, roleTypeId) {
     if (roleTypeId === "Assignee" || !keepsFor(task, roleTypeId) || manages(task.rootWorkEffortId)) return null
-    return L("The status flow keeps a move for the ${role} of an item, so a manager of the project says who that is", {
+    return L("The status flow has a rule for the ${role} of an item, so a manager of the project says who that is", {
         role: ec.l10n.localize(find("mantle.party.RoleType", {roleTypeId}).useCache(true).one()?.description || roleTypeId)
     })
 }
@@ -320,5 +341,5 @@ function guard(original, row) {
 const isUnknownMove = (statusId, toStatusId) =>
     !cached(MOVE, {statusId, toStatusId}).some(move => !move.userPermissionId || ec.user.hasPermission(move.userPermissionId))
 
-;({flowOf, flowOfAll, statusesOf, isStop, firstStatuses, firstStatus, choices, isChoice, strandedCount, manages, movesOfUser, isOpenMove, reason, refusal, refusalOf, moveRefusal, keepsFor, roleRefusal,
+;({flowOf, rolesOf, flowOfAll, statusesOf, isStop, firstStatuses, firstStatus, choices, isChoice, strandedCount, manages, movesOfUser, isOpenMove, reason, refusal, refusalOf, moveRefusal, keepsFor, roleRefusal,
     isUnknownMove, asked, guard})
