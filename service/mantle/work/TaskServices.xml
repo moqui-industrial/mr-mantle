@@ -352,6 +352,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="assetId"/>
             <parameter name="operationKey"><description>At most 40 characters, one for each task wanted: a repeat of the same request
                 by the same user makes nothing and answers the first (alreadyApplied); none always makes one</description></parameter>
+            <parameter name="customDefaults" type="Boolean" default="true"><description>Its custom fields get their defaults, and none is asked
+                for. false for a caller that gives them itself: a form, a copy</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="workEffortId"/>
@@ -388,6 +390,9 @@ along with this software (see the LICENSE.md file). If not, see
             </else-if></if>
             <set field="workEffortId" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js')
                     .createTask(context)?.workEffortId"/>
+            <if condition="ec.message.hasError()"><return/></if>
+            <if condition="customDefaults"><script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js').settled(workEffortId, () =&gt;
+                ec.resource.script('component://mr-mantle/service/mantle/work/WorkCustomFields.js').setDefaults(workEffortId))</script></if>
             <if condition="ec.message.hasError()"><return/></if>
             <if condition="assignToPartyId">
                 <service-call name="create#mantle.work.effort.WorkEffortParty" disable-authz="true" in-map="{workEffortId:workEffortId, partyId:assignToPartyId,
@@ -1561,7 +1566,7 @@ along with this software (see the LICENSE.md file). If not, see
                 parentWorkEffortId: task.parentWorkEffortId, purposeEnumId: task.purposeEnumId, priority: task.priority, visibilityEnumId: task.visibilityEnumId,
                 statusFlowId: task.statusFlowId, estimatedWorkTime: task.estimatedWorkTime, remainingWorkTime: task.estimatedWorkTime,
                 estimatedPoints: task.estimatedPoints, totalTimeAllowed: task.totalTimeAllowed, timeUomId: task.timeUomId, ownerPartyId: task.ownerPartyId,
-                resolutionEnumId: 'WerUnresolved', sequenceNum: task.sequenceNum}
+                resolutionEnumId: 'WerUnresolved', sequenceNum: task.sequenceNum, customDefaults: false}
             if (dueMs != null) fields.estimatedCompletionDate = new Date(next)
             if (startMs != null) fields.estimatedStartDate = new Date(dueMs != null ? next - (dueMs - startMs) : next)
             newWorkEffortId = ec.service.sync().name('mantle.work.TaskServices.create#Task').parameters(fields).disableAuthz().call()?.workEffortId || null

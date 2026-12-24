@@ -16,7 +16,8 @@ moqui test mr-mantle --coverage                       # list the services no spe
 moqui test mr-mantle --keep --log-level info          # keep the scratch runtime, more on the console
 ```
 
-They run while working (the specs of what changed) and in `./moq test-apps` before a commit. Acceptance specs (a
+The specs of what changed run while working and before a commit, all of them in `./moq test-apps`, once at the end of a
+batch or work session. Acceptance specs (a
 scenario, a provider sandbox call) go in `acceptance/` beside this file (the component's `test/acceptance/`) and run with `./moq accept mr-mantle`: on a schedule, before
 a release, when asked, or after adding or changing one.
 

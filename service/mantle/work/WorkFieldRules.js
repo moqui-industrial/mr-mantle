@@ -226,6 +226,17 @@ function refusal(task, changes, given, holds) {
         return L("The rules of the project do not allow this change now")
     return found.map(({text}) => text).join("; ")
 }
+// The values that a new task of a type has of its custom fields, as changes: those given, by key, and the defaults of the others.
+function customChanges(given, purposeEnumId) {
+    const values = Object.fromEntries(Object.entries(given || {}).map(([typed, value]) => [typed.split(":")[0], value]))
+    const found = Array.from(ec.entity.getCustomFields(WORK, true))
+        .filter(
+            ({ended, typeFieldName, recordTypes}) =>
+                !ended && (!typeFieldName || !recordTypes.length || recordTypes.includes(purposeEnumId))
+        )
+        .map(({key, defaultValue}) => [CUSTOM + key, key in values ? values[key] : defaultValue])
+    return Object.fromEntries(found.filter(([, value]) => !blank(value)))
+}
 // A task to be made of the parameters of create#Task (p), as refusal and problems take it: [row, changes]. others are the values of the
 // fields that are no parameter there and that it is given next.
 function newTask(p, others = {}) {
@@ -234,6 +245,8 @@ function newTask(p, others = {}) {
     row.statusId = p.statusId || firstStatus(row)
     const isAssigned = assignToPartyId && (p.assignRoleTypeId || "Assignee") === "Assignee"
     const changes = {
+        // the defaults that create#Task gives it (WorkCustomFields.js setDefaults)
+        ...(p.customDefaults === false ? {} : customChanges(p.customFields, row.purposeEnumId)),
         ...changesOf({}, name => p[name]),
         project: rootWorkEffortId,
         milestone,
@@ -375,6 +388,7 @@ function guard(value, original) {
     refusalOf,
     subItemsRefusal,
     newRefusal,
+    customChanges,
     newLacks,
     lock,
     assigneeRefusal,

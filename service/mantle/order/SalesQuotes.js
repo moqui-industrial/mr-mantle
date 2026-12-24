@@ -740,17 +740,23 @@ function history(orderId, kind = "salesQuote") {
     const valueText = (row, value) =>
         value == null || value === ""
             ? ""
-            : row.changedFieldName === "statusId"
-              ? statusLabels().statusLabel(value, kindOf(row), kindOf(row) === "salesQuote" ? {cancelEnd} : {inRevision: false})
-              : String(value)
+            : isCustom(row)
+              ? changedValue(ORDER, row.changedFieldName, value)
+              : row.changedFieldName === "statusId"
+                ? statusLabels().statusLabel(value, kindOf(row), kindOf(row) === "salesQuote" ? {cancelEnd} : {inRevision: false})
+                : String(value)
+    // and the order's custom fields, but for the changes of one the reader does not see
+    const {changedText, changedValue} = ec.resource.script("component://mr-mantle/service/mantle/record/CustomFieldFind.js")
+    const isCustom = row => row.changedEntityName === ORDER && String(row.changedFieldName).startsWith("customFields.")
     const found = Array.from(
         find("moqui.entity.EntityAuditLog")
             .condition("changedEntityName", "in", Object.keys(historyFields))
+            .condition(ec.entity.customFieldAuditCondition(ORDER))
             .condition("pkPrimaryValue", orderId)
             .orderBy("-changedDate")
             .limit(50)
             .list()
-    ).filter(row => historyFields[row.changedEntityName]?.[row.changedFieldName])
+    ).filter(row => historyFields[row.changedEntityName]?.[row.changedFieldName] || isCustom(row))
     const users = {}
     for (const userId of Array.from(new Set(found.map(row => row.changedByUserId).filter(Boolean)))) {
         const account = one("moqui.security.UserAccount", {userId})
@@ -760,7 +766,9 @@ function history(orderId, kind = "salesQuote") {
         changedMs: ms(row.changedDate),
         changedText: lib.dateText(row.changedDate),
         fieldName: row.changedFieldName,
-        fieldText: L(historyFields[row.changedEntityName][row.changedFieldName]),
+        fieldText: L(
+            isCustom(row) ? changedText(ORDER, row.changedFieldName) : historyFields[row.changedEntityName][row.changedFieldName]
+        ),
         lineText: row.changedEntityName === "mantle.order.OrderItem" ? row.pkSecondaryValue || "" : "",
         oldText: valueText(row, row.oldValueText),
         newText: valueText(row, row.newValueText),

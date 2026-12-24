@@ -209,6 +209,52 @@ feature("a department's employee reaches its parent's and a sibling department's
     }
 })
 
+// Entity Watch (mr-moqui docs/logic/Entity-Watch.md): people who have the same record open see each other's full names when they
+// work for the same organization, the framework's same-organization hook that Mantle answers; others by their username, and not
+// by one that is an email address
+feature("people at one record are of the same organization by the top-level internal organization they work for", {
+    when() {
+        const users = {}
+        for (const key of ["Colleague", "Staff", "Outsider", "Sibling"]) {
+            const username = "prch." + key.toLowerCase() + "." + run + (key === "Outsider" ? "@example.com" : "")
+            users[key] = call(P + "create#PartyUserAccount", {
+                partyId: made[key],
+                emailAddress: "prch." + key.toLowerCase() + "." + run + "@example.com",
+                username,
+                newPassword: "Lantern-quartz-41!",
+                newPasswordVerify: "Lantern-quartz-41!"
+            }).userId
+            call("update#moqui.security.UserAccount", {userId: users[key], userFullName: key + " Reach"})
+        }
+        const member = {artifactGroupId: "PRCH_FILTERED", artifactTypeEnumId: "AT_SERVICE", artifactName: "org\\.moqui\\.(chat|ui)\\..*"}
+        if (ec.entity.find("moqui.security.ArtifactGroupMember").condition(member).count() == 0)
+            call("create#moqui.security.ArtifactGroupMember", Object.assign({nameIsPattern: "Y", inheritAuthz: "Y"}, member))
+        const same = () =>
+            Array.from(ec.resource.script("component://mr-mantle/service/mantle/party/PartyReach.js").sameOrganization(Object.values(users)))
+        const at = userId => ({userId, visible: true, editing: false})
+        // the one who asks may see the record, as an app's rule would have said a moment ago
+        const visible = userId =>
+            ec.cache.getCache("moqui.watch.record.visible").put([userId, "mantle.party.Party", made.own].join("|"), {at: Date.now(), visible: true})
+        for (const userId of [ec.user.userId, made.senderUserId]) visible(userId)
+        const seen = () =>
+            ec.resource
+                .script("component://framework/service/org/moqui/ui/WatchPeople.js")
+                .peopleAt("mantle.party.Party", made.own, {watchers: [ec.user.userId].concat(Object.values(users)).map(at)})
+                .people.map(person => [person.name, person.outside])
+        const sender = filteredAs("prch.sender." + run, () => ({same: same(), seen: seen()}))
+        const department = filteredAs("prch.deptsender." + run, () => ({same: same()}))
+        const admin = seen()
+        return {users, sender, department, admin}
+    },
+    then({users, sender, department, admin}) {
+        sender.same == [users.Colleague]
+        sender.seen == [["Colleague Reach", false], ["prch.sibling." + run, false], ["prch.staff." + run, false], [null, true]]
+        // another department of the same top-level organization
+        department.same == [users.Sibling]
+        admin.map(([name]) => name) == ["Colleague Reach", "Outsider Reach", "Sibling Reach", "Staff Reach"]
+    }
+})
+
 // SEC-DAT-88: with filterOrgIds unset a filter map's equality on it is IS NULL, which shows the rows of no organization; every
 // organization filter map names it as filterOrgIds || [] (an empty list matches none), and setup#UserOrganizationInfo sets
 // an empty list for an account with no party

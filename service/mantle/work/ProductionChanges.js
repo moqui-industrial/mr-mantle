@@ -1049,6 +1049,13 @@ function changes(p) {
     }
 }
 
+// Gives a run made from another the custom fields of that one as they are stored, those that the user does not see too: the same limits
+// hold on the new run.
+function copyCustomFields(fromRunId, workEffortId) {
+    const {customFields} = one(WORK, {workEffortId: fromRunId})
+    if (customFields) uncheckedCall("update#" + WORK, {workEffortId, customFields})
+}
+
 // ===== split and backorder =====
 const scale = (value, ratio) => dec(value).multiply(ratio).setScale(6, "HALF_UP")
 const lineQuantity = (line, stock) => {
@@ -1278,6 +1285,7 @@ function split(p) {
         productionSourceEnumId: origin
     })
     const newId = created.workEffortId
+    copyCustomFields(run.workEffortId, newId)
     const copied = new Map()
     const copyFields = [
         "lineRoleEnumId",
@@ -1612,6 +1620,7 @@ function clone(p) {
         productionSourceRunId: run.workEffortId,
         productionSourceEnumId: "PsoClone"
     })
+    copyCustomFields(run.workEffortId, created.workEffortId)
     return posting.complete(begun.op, run.ownerPartyId, WORK, created.workEffortId, {
         resultCode: "CLONED",
         workEffortId: created.workEffortId,

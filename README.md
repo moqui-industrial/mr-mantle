@@ -62,9 +62,8 @@ Read mr-moqui's [AGENTS.md](https://github.com/moqui/mr-moqui/blob/master/AGENTS
 [application practices](https://github.com/moqui/mr-moqui/blob/master/docs/dev/Practices-App-Dev.md) first.
 
 ```sh
-./moq test mr-mantle                              # The regression suite (test/), while working
-./moq test mr-mantle --spec OrderToCashBasicFlow  # One spec
-./moq test-apps                                   # Every app component's regression suite, before a commit
+./moq test mr-mantle --spec OrderToCashBasicFlow  # The specs you touched, while working and before a commit
+./moq test-apps                                   # Every app component's regression suite, once at the end of a batch or work session
 ./moq accept mr-mantle                            # The acceptance suite (test/acceptance/), when asked
 ```
 
