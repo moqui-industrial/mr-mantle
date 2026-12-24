@@ -101,13 +101,17 @@ feature("a move to a status that requires a field is refused on every way in whi
         })
         const both = item("WeInProgress")
         const filled = errorOf(() => call(`${TASK}.update#Task`, { workEffortId: both, statusId, estimatedWorkTime: 3 }))
-        // a commit has the rights of who pushed it, and leaves what lacks a field
+        // a merge has the rights of who merged, and leaves what lacks a field
         rule("estimate", "WfrRequired", { statusId: "WeComplete" }, [["WrrProject", "ProjectManager"]])
-        const pushed = (actorUserId, more) => {
-            const id = item("WeInProgress", more)
-            return [call("mantle.work.GitServices.complete#TaskFromCommit", { workEffortId: id, commitId: "abc", actorUserId }).completed, statusOf(id)]
+        call("create#moqui.resource.GitRepository", { repositoryId: "wfr" })
+        const merged = ([actorUserId, more], index) => {
+            const [id, mergeRequestId] = [item("WeInProgress", more), "WFR_MR" + index]
+            call("create#moqui.resource.GitMergeRequest", { mergeRequestId, repositoryId: "wfr", mergeRequestNum: index + 1, statusId: "GmrMerged", title: "Merged" })
+            call("create#" + WORK + "GitMergeRequest", { workEffortId: id, mergeRequestId, completeOnMerge: "Y" })
+            call("mantle.work.GitServices.handle#MergeRequestEvent", { mergeRequestId, action: "merged", actorUserId })
+            return statusOf(id)
         }
-        return { tried, filled, moved: statusOf(both), commits: [pushed(people.Pat.userId), pushed("_NA_"), pushed(people.Mona.userId), pushed(people.Pat.userId, { estimatedWorkTime: 1 })] }
+        return { tried, filled, moved: statusOf(both), commits: [[people.Pat.userId], [null], [people.Mona.userId], [people.Pat.userId, { estimatedWorkTime: 1 }]].map(merged) }
     },
     then({ tried, filled, moved, commits }) {
         tried.filter(({ error }) => !error?.includes(NEEDED)).map(({ way, error }) => [way, error]) == []
@@ -115,7 +119,7 @@ feature("a move to a status that requires a field is refused on every way in whi
         tried.map(({ otherError }) => otherError) == [null, null, null, null, null]
         tried.every(({ goes }) => goes == "WeInReview")
         [filled, moved] == [null, "WeInReview"]
-        commits == [[false, "WeInProgress"], [false, "WeInProgress"], [true, "WeComplete"], [true, "WeComplete"]]
+        commits == ["WeInProgress", "WeInProgress", "WeComplete", "WeComplete"]
     },
 })
 

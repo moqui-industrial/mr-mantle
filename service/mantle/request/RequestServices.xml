@@ -1261,7 +1261,7 @@ along with this software (see the LICENSE.md file). If not, see
                 const text = String(message.bodyText || StringUtilities.stripTags(String(message.body || ''), ' ')).trim()
                 const out = ec.service.sync().name('mantle.work.TaskServices.create#Task').parameters({rootWorkEffortId: project.workEffortId,
                     workEffortName: String(message.subject || '').trim().substring(0, 255) || ec.l10n.localize('(no subject)'), description: text.substring(0, 20000),
-                    purposeEnumId: 'WepTask', ownerPartyId: account.partyId, statusFlowId: project.statusFlowId || null}).call()
+                    purposeEnumId: 'WepTask', ownerPartyId: account.partyId}).call()
                 if (ec.message.hasError()) return
                 workEffortId = out.workEffortId
                 ec.service.sync().name('create#mantle.work.effort.WorkEffortParty').parameters({workEffortId: workEffortId, partyId: account.partyId,
@@ -1723,7 +1723,7 @@ along with this software (see the LICENSE.md file). If not, see
                 parentWorkEffortId: parentWorkEffortId || null, milestoneWorkEffortId: milestoneWorkEffortId || null,
                 workEffortName: String(workEffortName || request.requestName || requestId).trim().substring(0, 255), purposeEnumId: purpose,
                 priority: priority ?? request.priority ?? 5, estimatedCompletionDate: estimatedCompletionDate ?? request.responseRequiredDate ?? null,
-                estimatedWorkTime: estimatedWorkTime ?? null, description: description ?? request.description ?? null, statusFlowId: project.statusFlowId || null,
+                estimatedWorkTime: estimatedWorkTime ?? null, description: description ?? request.description ?? null,
                 assignToPartyId: assignToPartyId || null, requestId: requestId}).call()
             if (ec.message.hasError()) return
             workEffortId = out.workEffortId

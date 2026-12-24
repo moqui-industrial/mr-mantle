@@ -466,8 +466,9 @@ along with this software (see the LICENSE.md file). If not, see
             where they may make a task (create#Task: a member of the project or one who manages it, PERMISSION_DENIED; not a
             closed one, PROJECT_CLOSED), and under another task, or a root that is no project, only when they may change that one
             too (WorkAccess.js requireTaskUpdate). A status given is one that a work item's own flow goes to from where it is
-            (WorkRules.js); set#TaskStatus is the service of a change of status, with its resolution and dates. A field that the flow
-            has read only in the task's status keeps its value, and one it requires is not emptied (WorkFieldRules.js).</description>
+            (WorkRules.js), and by the flow that a type or project given with it brings too; past the start of the flows, another flow is
+            a manager's to give when one of the two keeps a move for a role. set#TaskStatus is the service of a change of status, with its resolution and dates. A field that the
+            flow has read only in the task's status keeps its value, and one it requires is not emptied (WorkFieldRules.js).</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <auto-parameters entity-name="mantle.work.effort.WorkEffort" include="nonpk"/>
@@ -487,7 +488,8 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="ec.message.hasError()"><return/></if>
             <!-- who may change it, and put it there (WorkAccess.js requireTaskUpdate; Mantle's own callers pass) -->
             <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireTaskUpdate(context)"><return/></if>
-            <set field="refusal" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkRules.js').refusalOf(workEffortId, statusId)
+            <set field="refusal" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkRules.js').refusalOf(workEffortId,
+                    {statusId, purposeEnumId, rootWorkEffortId, statusFlowId})
                     || ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js').updateRefusal(workEffortId, name =&gt; context.containsKey(name) ? context[name] : undefined)"/>
             <if condition="refusal"><script>ec.message.addError(refusal)</script><return/></if>
             <!-- a task's parent is a task (impl-people follow-up 2: never a goal, an event, a project or a milestone) -->
@@ -511,6 +513,7 @@ along with this software (see the LICENSE.md file). If not, see
                     </if>
                 </if>
             </if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').writeStatus(workEffortId, statusId)</script>
             <!-- past the user's filters: requireTaskUpdate above has answered for the task, its new owner and where it goes, and a
                 task handed to another person need not be the user's own any more -->
             <service-call name="update#mantle.work.effort.WorkEffort" out-map="context" in-map="context" disable-authz="true"/>

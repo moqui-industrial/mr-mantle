@@ -32,6 +32,9 @@ along with this software (see the LICENSE.md file). If not, see
     <link type="implements" artifact="service:mantle.ext.account.gateway.PayTraceServices.send#EnhancedData"/>
     <link type="implements" artifact="service:mantle.ext.account.gateway.PayTraceServices.store#CustomerPaymentProfile"/>
     <link type="implements" artifact="service:mantle.ext.account.gateway.PayTraceServices.submit#BrowserPaymentToken"/>
+    <link type="implements" artifact="service:mantle.ext.account.gateway.PayTraceServices.prepare#CardEntry"/>
+    <link type="implements" artifact="service:mantle.ext.account.gateway.PayTraceServices.store#EnteredCard"/>
+    <link type="implements" artifact="service:mantle.ext.account.gateway.PayTraceServices.find#EnteredCards"/>
     <link type="code" file="service/mantle/ext/account/gateway/PayTrace.js"/>
     <format>PayTrace's JSON API, version 3. Its enhanced data has the customer's order number, tax, freight and
         discount and, when they add up to the amount captured, each line of the invoice.</format>

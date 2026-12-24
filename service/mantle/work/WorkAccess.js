@@ -91,6 +91,7 @@ function othersOrganization(partyIds) {
 /* whether a project or another work effort (row) may get the owner given: the one it has or none, the user, an organization of
  * theirs, or another party they may put on a project of its organization (mayPutOn) */
 function takesOwner(row, ownerPartyId) {
+    if (row.workEffortTypeEnumId === "WetTask" && ownerPartyId && String(ownerPartyId) !== row.ownerPartyId && !givesRole(row, "Owner")) return false
     if (!ownerPartyId || [row.ownerPartyId, me()].includes(String(ownerPartyId))) return true
     if (othersOrganization([ownerPartyId]))
         return refused("PERMISSION_DENIED: Work is given to organization " + ownerPartyId + " by one who works for it")
@@ -144,6 +145,28 @@ function startsComplete(p) {
     const {newRefusal} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkFieldRules.js")
     const refusal = newRefusal(Object.assign({}, p, {statusId: p.statusId || firstStatus(p)}))
     return !refusal || refused(refusal)
+}
+/* whether the user may make someone the reporter or the owner of an item (row), a role that its flow may keep a move for (WorkRules.js
+ * roleRefusal) */
+function givesRole(row, roleTypeId) {
+    const why = ec.resource.script("component://mr-mantle/service/mantle/work/WorkRules.js").roleRefusal(row, roleTypeId)
+    return !why || refused("PERMISSION_DENIED: " + why)
+}
+/* Writes the status of a work item that no move of the server leads to (WorkRules.js isUnknownMove: from a status that no move leaves),
+ * which update#mantle.work.effort.WorkEffort refuses, before that service writes the rest; the rule on the entity refuses one that
+ * the item's flow does not allow. What follows a change of status there is done here: the start of the work and the line of a
+ * public issue. For update#Task and update#WorkEffort, once they have checked the user. */
+function writeStatus(workEffortId, statusId) {
+    const row = statusId ? workRow(workEffortId) : null
+    const script = name => ec.resource.script("component://mr-mantle/service/mantle/work/" + name)
+    if (!row?.statusId || row.statusId === statusId || !script("WorkRules.js").isUnknownMove(row.statusId, statusId)) return
+    if (!script("WorkItems.js").itemOf(workEffortId)) return
+    const oldStatusId = row.statusId
+    row.set("statusId", statusId)
+    if (statusId === "WeInProgress" && !row.actualStartDate) row.set("actualStartDate", ec.user.nowTimestamp)
+    // the services have asked the field rules for the status with the rest that they write
+    script("WorkFieldRules.js").settled(workEffortId, () => script("WorkRows.js").save(row))
+    ec.service.sync().name("mantle.smithy.SmithyIssueServices.note#TaskStatus").parameters({workEffortId, oldStatusId}).disableAuthz().call()
 }
 /* a task (row) changed by the fields given (p) goes into another project, by its root or under a parent there, only where the user
  * may make one (requireTaskProject); one that stays in its project passes */
@@ -402,12 +425,15 @@ function createTask(parameters) {
     const request = ec.entity.find("mantle.request.Request").condition("requestId", String(parameters.requestId)).disableAuthz().one()
     return forOrganization(request?.organizationPartyId, () => create(fields))
 }
-/* Puts the person who makes a restricted or confidential task of a project on it as its reporter, unless they have a part in it: only
- * its own people and the project's managers see it, and they made it. Nothing for Mantle's own work. */
+/* Puts the person who makes a task of a project on it as its reporter, where that says more than who made it: on a restricted or
+ * confidential one that they have no other part in, since only its own people and the project's managers see it, and on one whose
+ * flow keeps a move for the reporter. Nothing for Mantle's own work. */
 function putMakerOn(workEffortId, p) {
-    const self = me()
-    if (!self || !p.rootWorkEffortId || !["WevRestricted", "WevConfidential"].includes(p.visibilityEnumId) || systemCall()) return
-    if (p.assignToPartyId === self) return
+    if (!p.rootWorkEffortId || systemCall()) return
+    const own = ["WevRestricted", "WevConfidential"].includes(p.visibilityEnumId)
+    const kept = ec.resource.script("component://mr-mantle/service/mantle/work/WorkRules.js").keepsFor(p, "Reporter")
+    const self = own || kept ? me() : null
+    if (!self || (!kept && p.assignToPartyId === self)) return
     ec.service
         .sync()
         .name("create#mantle.work.effort.WorkEffortParty")
@@ -478,6 +504,8 @@ function requireParty(p) {
     if (!p.workEffortId || systemCall()) return true
     if (!requirePartyAdd(p)) return false
     const row = workRow(p.workEffortId)
+    if (row?.workEffortTypeEnumId === "WetTask" && !isOn(row.workEffortId, p.newPartyId || p.partyId, p.roleTypeId) && !givesRole(row, p.roleTypeId))
+        return false
     return row?.workEffortTypeEnumId !== "WetProject" || mayPutOn(p.newPartyId || p.partyId, row.organizationPartyId)
 }
 /* why the user may not put the party on a project of the organization; null when they may */
@@ -848,6 +876,7 @@ function requireCopy(workEffortId, p) {
         ["organizationPartyId", "rootWorkEffortId", "parentWorkEffortId"].every(field => !p[field] || p[field] === base[field]) &&
         (!p.ownerPartyId || [me(), base.ownerPartyId].includes(p.ownerPartyId))
     if (type === "WetTask") {
+        if (!startsInFlow({...copy, statusFlowId: p.statusFlowId || base.statusFlowId})) return false
         const access = {workEffortId: base.workEffortId, need: "check", app: "projects"}
         if (beside && quiet("mantle.work.TaskServices.get#TaskAccess", access).canUpdate) return true
         // under a project or parent the organization is theirs, as create#Task's
@@ -878,6 +907,8 @@ function requireCopy(workEffortId, p) {
     create,
     createTask,
     putMakerOn,
+    givesRole,
+    writeStatus,
     requirePartyAdd,
     requireParty,
     requireProjectParty,

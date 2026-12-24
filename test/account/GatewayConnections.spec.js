@@ -199,6 +199,21 @@ feature("a gateway is a registered provider type with that type's services, and 
             out.merchant = store("paymentGateway", ids.trace, {merchantId: "not-a-number"})
             out.currency = store("paymentGateway", ids.trace, {currencyUomId: "SPEC_NO_CURRENCY"})
             out.options = store("paymentGateway", ids.trace, {merchantId: "123456", integratorId: "SPEC1", currencyUomId: "USD"})
+            // new cards on orders are off until an administrator turns them on, by a choice and never by a service name
+            const entryService = () => one(CONFIG, {paymentGatewayConfigId: ids.trace}).cardEntryServiceName || ""
+            const field = key => get("paymentGateway", key).fieldList.find(row => row.name === "cardEntry")
+            out.cardEntry = [entryService(), field(ids.trace).value]
+            store("paymentGateway", ids.trace, {cardEntry: "spec.Evil#Service"})
+            out.cardEntry.push(entryService())
+            out.cardEntryLive = withConf("instance@purpose", "production", () =>
+                store("paymentGateway", ids.trace, {cardEntry: "Y"})
+            )
+            out.cardEntry.push(entryService())
+            store("paymentGateway", ids.trace, {cardEntry: "Y"})
+            out.cardEntry.push(entryService(), field(ids.trace).value)
+            store("paymentGateway", ids.trace, {cardEntry: "N"})
+            out.cardEntry.push(entryService())
+            out.cardEntryOther = [field(ids.anet), store("paymentGateway", ids.anet, {cardEntry: "N"}).error]
             // a shipping gateway serves every organization: only an instance administrator starts or changes one (SEC-PSS-83)
             out.shippoByManager = start("shippingGateway", {
                 connectionId: ids.shippo,
@@ -280,6 +295,9 @@ feature("a gateway is a registered provider type with that type's services, and 
         out.currency.error.includes("not a currency")
         out.options.applied === true
         out.traceOptions.merchantId === "123456" && out.traceOptions.currencyUomId === "USD"
+        out.cardEntry.join() === ",N,,,mantle.ext.account.gateway.PayTraceServices.prepare#CardEntry,Y,"
+        out.cardEntryLive.error.includes("cannot be turned on for a production instance yet")
+        out.cardEntryOther[0] == null && out.cardEntryOther[1].includes("cannot be set")
         out.shippo.applied === true
         out.shipping.requestLabelsServiceName === "mantle.ext.shipment.ShippoServices.request#ShippingLabels"
         out.shipping.testMode === "Y"

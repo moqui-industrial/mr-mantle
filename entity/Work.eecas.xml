@@ -76,13 +76,16 @@ along with this software (see the LICENSE.md file). If not, see
         <condition><expression>originalValue != null &amp;&amp; statusId != null &amp;&amp; originalValue.statusId != statusId</expression></condition>
         <actions><service-call name="mantle.request.WorkRequirementServices.update#RequirementFromWork" in-map="{workEffortId:workEffortId}"/></actions>
     </eeca>
-    <!-- the status of a work item goes along its own flow by who may make the move, and other work makes no move that only the
+    <!-- the status of a work item goes along its own flow by who may make the move, and another type, project or flow of it is no
+        way round that; other work makes no move that only the
         projects' own flows have, whatever writes it (WorkRules.js) -->
     <eeca id="WorkItemFlow" entity="mantle.work.effort.WorkEffort" on-update="true" run-before="true" run-on-error="false"
-            get-original-value="true">
-        <condition><expression>statusId &amp;&amp; originalValue != null &amp;&amp; originalValue.statusId != statusId</expression></condition>
-        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkRules.js').guard(
-            workEffortId, originalValue, statusId)</script></actions>
+            get-entire-entity="true" get-original-value="true">
+        <condition><expression>originalValue != null &amp;&amp; ((statusId &amp;&amp; originalValue.statusId != statusId)
+            || (originalValue.workEffortTypeEnumId == 'WetTask' &amp;&amp; (originalValue.purposeEnumId != purposeEnumId
+                || originalValue.rootWorkEffortId != rootWorkEffortId || originalValue.statusFlowId != statusFlowId)))</expression></condition>
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkRules.js').guard(originalValue, {workEffortId, statusId,
+            purposeEnumId: purposeEnumId ?? null, rootWorkEffortId: rootWorkEffortId ?? null, statusFlowId: statusFlowId ?? null})</script></actions>
     </eeca>
     <!-- the closing rules of a work item, whatever writes its status (WorkClosing.js): not completed with an open sub-item or
         blocker, not cancelled with an open sub-item, and its duplicates completed once it is committed, or at the end of the

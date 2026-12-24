@@ -12,7 +12,8 @@ write of the entity took a move that any flow had, so an item of the Development
 
 - A write by a user is refused with `STATUS_FLOW` and the message `set#TaskStatus` gives. A data load with no user passes.
 - `get#TaskStatusFlow` answers only the moves the user may make: one kept for a permission is left out for who does not hold it. From a status
-  that the flow does not have, it answers every open status of the flow, where it answered none.
+  that the flow does not have, or an open one that no move leaves, it answers the open statuses of the flow, but those that a kept move
+  leads to, where it answered none; `update#Task` and `set#TaskStatus` make each of them.
 - An integration that sends a status an item may not go to gets a 400. Move the item step by step, or give the project a flow with the move.
 - A flow with a `WorkFlow` row is the projects' own (WorkEffortDevelopment is). Other work (a project itself, a run, a work order) does not make a
   move that only such flows have, unless its record names the flow. Other flows of your own open their moves to it as before.
@@ -28,7 +29,13 @@ write of the entity took a move that any flow had, so an item of the Development
   one too, is required or read only in a status and for a type. No flow has any until one is added in Projects › Settings › Workflows. A write by a user
   that they refuse gets a 400 with the field's name from `update#Task`, `set#TaskStatus`, `create#Task`, `clone#WorkEffort`, the services of a task's
   people, labels and plan items, and `FIELD_RULE` from the entity. A service of your own that writes a value it works out runs the write in `settled`.
-- Who makes a restricted or confidential task of a project (`create#Task`) is its reporter, so they see what they made.
+- Where the flow an item has, or would get, keeps a move for a role, only a manager of the project changes its type, its project or its own
+  flow once work on it has begun (`STATUS_FLOW`), and only a manager makes someone its reporter or owner when that is the role. An
+  import leaves such a row and names it.
+- `clone#WorkEffort` starts a task's copy in the first status of its flow when none is given, and a person gives it a first one.
+- A task made from a request or an email has no flow of its own any more: it follows its type's or its project's.
+- Who makes a restricted or confidential task of a project (`create#Task`), or one whose flow keeps a move for the reporter, is its
+  reporter.
 
 ## Organization filters: people, pay and rates (December 2026)
 

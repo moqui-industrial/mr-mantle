@@ -704,8 +704,8 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="commitId"/>
-            <parameter name="actorUserId"><description>For a git event: the account that pushed or merged, _NA_ when none is
-                known, which makes no move that is kept for roles. Empty: the current user.</description></parameter>
+            <parameter name="actorUserId"><description>From Mantle's service of a git event: the account that pushed or merged, _NA_ when
+                none is known, which makes no move that is kept for roles. Else, and when empty, the current user.</description></parameter>
         </in-parameters>
         <out-parameters><parameter name="completed" type="Boolean"/></out-parameters>
         <actions>
@@ -715,6 +715,8 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="task"/>
             <if condition="task == null || ['WeComplete', 'WeClosed', 'WeCancelled'].includes(task.statusId)"><return/></if>
             <set field="rules" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkRules.js')"/>
+            <!-- another account is named by Mantle's own service of a git event alone -->
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').mantleBeneath()"><set field="actorUserId" from="null"/></if>
             <if condition="!rules.mayMoveAs(task, 'WeComplete', actorUserId)">
                 <log level="info" message="Task ${workEffortId} named by commit ${commitId} cannot go from ${task.statusId} to WeComplete"/>
                 <return/>
@@ -888,6 +890,8 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters><parameter name="completedIdList" type="List"/></out-parameters>
         <actions><script><![CDATA[
             completedIdList = []
+            // another account is named by Mantle's own service of the event alone
+            if (!ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').mantleBeneath()) actorUserId = null
             const mr = ec.entity.find('moqui.resource.GitMergeRequest').condition('mergeRequestId', mergeRequestId).disableAuthz().one()
             if (mr == null || mr.statusId !== 'GmrMerged') return
             for (const link of Array.from(ec.entity.find('mantle.work.effort.WorkEffortGitMergeRequest').condition('mergeRequestId', mergeRequestId)
@@ -915,6 +919,8 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters><parameter name="movedIdList" type="List"/></out-parameters>
         <actions><script><![CDATA[
             movedIdList = []
+            // another account is named by Mantle's own service of the event alone
+            if (!ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').mantleBeneath()) actorUserId = null
             const moves = {}
             const rules = ec.resource.script('component://mr-mantle/service/mantle/work/WorkRules.js')
             const fieldRules = ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js')
