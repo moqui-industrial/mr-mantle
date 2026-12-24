@@ -86,9 +86,12 @@ const readPermissions = [
 const ownerListPermission = "SALES_TEAM_VIEW"
 const amountPermissions = ["PRICE_VIEW", "ACCOUNTING_VIEW", "RECEIVABLE_VIEW", "ORDER_APPROVE"]
 const financePermissions = ["ACCOUNTING_VIEW", "RECEIVABLE_VIEW"]
-// a completed order may still have a package not shipped (pack#Shipment completes the part); its shipped lines are refused
-const changeableOrderStatuses = ["OrderOpen", "OrderPlaced", "OrderProcessing", "OrderApproved", "OrderHold", "OrderCompleted"]
+const changeableOrderStatuses = ["OrderOpen", "OrderPlaced", "OrderProcessing", "OrderApproved", "OrderHold"]
 const shippedStatuses = ["ShipShipped", "ShipDelivered"]
+// Whether an order takes a change of the kind. Packing completes an order, and until the package ships it is opened again for a line
+// cancelled or substituted (the lines' own checks say what of them): a completed order takes no other change.
+const isChangeable = ({order}, kind) =>
+    changeableOrderStatuses.includes(order.statusId) || (order.statusId === "OrderCompleted" && appliedKinds.includes(kind))
 const substituteTypes = ["PatEquivalent", "PatReplacement"]
 const defaultApprovalDays = 7
 
@@ -133,8 +136,9 @@ function lockShipmentsOf(orderId) {
 }
 // A sales order: every part sold by an internal organization to an outside party. Scoped, one of the user's organizations
 // sells it; a missing order, a purchase order and another organization's are refused alike (RECORD_UNAVAILABLE).
+const orderUnavailable = orderId => denied("RECORD_UNAVAILABLE", "Order " + (orderId || "") + " is not available")
 function orderOf(orderId, options = {}) {
-    const unavailable = () => denied("RECORD_UNAVAILABLE", "Order " + (orderId || "") + " is not available")
+    const unavailable = () => orderUnavailable(orderId)
     if (blank(orderId)) unavailable()
     if (options.lock) lockShipmentsOf(orderId)
     const order = options.lock ? find(ORDER, {orderId}).forUpdate(true).one() : one(ORDER, {orderId})
@@ -568,7 +572,14 @@ function save(p, ask = true) {
     else {
         // a customer contact's own order: unscoped, then checked as theirs
         so = orderOf(orderId, {lock: true, scoped: false})
-        if (!customerSide(so)) denied("PERMISSION_DENIED", "ORDER_CHANGE_REQUEST is required")
+        if (!customerSide(so)) {
+            // who does not see the order is told no more than for one that does not exist
+            if (!sales().seesOrder(orderId)) {
+                if (!hasAny(readPermissions)) orderUnavailable(orderId)
+                orderOf(orderId)
+            }
+            denied("PERMISSION_DENIED", "ORDER_CHANGE_REQUEST is required")
+        }
     }
     if (existing && !existing.own && !staff && !salesFiler) denied("PERMISSION_DENIED", "ORDER_CHANGE_REQUEST is required")
     const kind = text(p.orderChangeKindEnumId) || existing?.kind
@@ -580,13 +591,17 @@ function save(p, ask = true) {
               orderId,
               kind,
               lines: p.lines || [],
-              reason: p.reason || null
+              reason: p.reason || null,
+              part: Object.fromEntries(
+                  ["orderPartSeqId", "addressContactMechId", "shipmentMethodEnumId", "carrierPartyId"].map(name => [name, text(p[name])])
+              ),
+              customerConsentRef: text(p.customerConsentRef)
           })
         : null
     if (operation?.old) return lib.previous(operation)
     if (existing && !openStatuses.includes(existing.request.statusId))
         denied("CHANGE_CLOSED", "Order change " + existing.requestId + " is " + statusText(existing.request.statusId))
-    if (!changeableOrderStatuses.includes(so.order.statusId))
+    if (!isChangeable(so, kind))
         denied("ORDER_STATE", "Order " + so.orderId + " is " + statusText(so.order.statusId) + " and cannot be changed")
     // a quote not yet placed changes by its own verbs (SalesQuoteGuard.js), never an order change
     const quoteRefusal = ec.resource.script("component://mr-mantle/service/mantle/order/SalesQuoteGuard.js").refusalOf(so.orderId)
@@ -942,6 +957,14 @@ function proposals(orderId) {
             ? ""
             : "Order " + so.orderId + " is " + statusText(so.order.statusId) + " and takes no change"
     }
+}
+// get#OrderChangeOptions: what may be proposed for an order (proposals) and what its part's delivery is chosen from, for who may
+// propose one.
+function changeOptions(p) {
+    const so = orderOf(text(p.orderId))
+    const {kinds, reason} = proposals(so.orderId)
+    if (!kinds.length) denied("PERMISSION_DENIED", "You may not propose a change of order " + so.orderId)
+    return Object.assign({kinds, reason}, sales().deliveryOptions(so, p.orderPartSeqId || so.parts[0].orderPartSeqId))
 }
 // propose#OrderChange: a change filed from its order, and with applyNow also approved and applied, all in the one transaction and
 // by the same checks as the three steps. One that cannot go through at once (another approver decides, a conflict with the order as
@@ -1649,6 +1672,7 @@ const salesTools = {
 const operations = {
     save,
     propose,
+    changeOptions,
     withdraw,
     get,
     preview,

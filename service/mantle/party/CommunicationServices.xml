@@ -3778,7 +3778,7 @@ along with this software (see the LICENSE.md file). If not, see
             with the purpose WepPhoneCall, WepEmail, WepToDo or WepMeeting through RequestWorkEffort, WikiPageWorkEffort
             or WorkEffortRecord); its changes from the entity audit log, never of a field its entity marks ai-opt-out or
             encrypted or names as a password, secret or token (SEC-BAP-94), nor of an ownership field such as ownerPartyId or
-            privateOwnerUserId (SEC-BAP-141); its files (the *Content rows); and the messages of
+            privateOwnerUserId (SEC-BAP-141), nor of an order's revision, which counts the changes; its files (the *Content rows); and the messages of
             the chat room bound to it (org.moqui.chat.ChatServices.get#Timeline by the record: none when there is no room,
             the user may not read it or the room is end-to-end encrypted, as the server has no text for it). The open activities come apart in plannedActivities, soonest due first, with the
             assignee.
@@ -4018,8 +4018,8 @@ along with this software (see the LICENSE.md file). If not, see
                 plannedActivities.sort((left, right) => dueOf(left) - dueOf(right))
             })
 
-            // changes: the entity audit log of the record's enable-audit-log fields; a work item's by the save that made them
-            // (WorkHistory.js), but for a client contact, who reads its status alone
+            // changes: the entity audit log of the record's enable-audit-log fields, but for the count of an order's changes; a work
+            // item's by the save that made them (WorkHistory.js), but for a client contact, who reads its status alone
             if (wants('change')) runSource('auditLog', () => {
                 if (!clientMode && recordEntityName === 'mantle.work.effort.WorkEffort'
                         && ec.resource.script('component://mr-mantle/service/mantle/work/WorkItems.js').itemOf(recordId)) {
@@ -4039,6 +4039,7 @@ along with this software (see the LICENSE.md file). If not, see
                 }
                 let find = ec.entity.find('moqui.entity.EntityAuditLog').condition('changedEntityName', recordEntityName)
                         .condition('pkPrimaryValue', recordId).condition(cf.makeCondition('pkSecondaryValue', 'is-null', null))
+                        .condition(cf.makeCondition('changedFieldName', 'not-equals', 'orderRevision'))
                         .orderBy('-changedDate').limit(fetch).disableAuthz()
                 if (before) find = find.condition(cf.makeCondition('changedDate', 'less', before))
                 const statusDescription = (statusId) => {

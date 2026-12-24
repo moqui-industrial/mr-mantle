@@ -113,12 +113,15 @@ function writeAddress(shipment, p) {
     }
     return {shipmentRouteSegmentSeqIds: changed}
 }
-// A sales order's ship-to corrected by its carrier and confirmed by one who may change the order (SalesOrders.js
-// applyAddress, Big-Reviews1 E:C1-9): each still unshipped shipment carrying the order's lines takes the corrected address
-// where it had the old one, so the order and its shipment agree. A module function, reached only from Mantle's own service
-// after the order's check, never from a request; a shipped shipment keeps the address it went to.
-function followOrderAddress(orderId, fromContactMechId, toContactMechId) {
-    const shipmentIds = [...new Set(rows("mantle.shipment.ShipmentItemSource", {orderId}).map(row => row.shipmentId))].sort()
+// A sales order's ship-to corrected by its carrier and confirmed by one who may change the order (SalesOrderEdits.js
+// confirmAddress, Big-Reviews1 E:C1-9): each still unshipped shipment carrying lines of the order's parts named takes the
+// corrected address where it had the old one, so the order and its shipment agree. A module function, reached only from
+// Mantle's own service after the order's check, never from a request; a shipped shipment keeps the address it went to.
+function followOrderAddress(orderId, fromContactMechId, toContactMechId, orderPartSeqIds) {
+    const sources = rows("mantle.shipment.ShipmentItemSource", {orderId}).filter(
+        row => !row.orderPartSeqId || orderPartSeqIds.includes(row.orderPartSeqId)
+    )
+    const shipmentIds = [...new Set(sources.map(row => row.shipmentId))].sort()
     const changed = []
     for (const shipmentId of shipmentIds) {
         const shipment = find("mantle.shipment.Shipment", {shipmentId}).forUpdate(true).one()

@@ -2,57 +2,18 @@
 // Sales: a placed, a processing and a held order's lines, header and delivery changed at the revision read, an old revision
 // refused; an approved order, on hold too, and a line on a shipment, billed or returned, refused; another organization's order
 // answered as missing and Sales' reads still closed to the desk; the credit check of a raised total; edits and approvals at the
-// same moment. SalesOrderPayments has its payments, SalesOrderParts its parts. Standalone: SalesOrderEditFixtures.
+// same moment, and a part shipped or invoiced twice. SalesOrderPayments has its payments, SalesOrderParts its parts. Standalone: SalesOrderEditFixtures.
 // Run: ./moq test mr-mantle --spec SalesOrderEdits
 const lib = ec.resource.script("component://mr-mantle/test/order/SalesOrderEditFixtures.js")
-const {S, O, since, find, one, rows, n, code, user, run, orderOf, partOf, itemOf, revisionOf, reserved, hold, release} = lib
+const {S, O, since, find, one, rows, n, code, user, run, orderOf, partOf, itemOf, revisionOf, reserved, hold, release, race} = lib
 const fx = lib.fixtures("SOE")
 const {org, customer, otherCustomer, productA, productB, state, salesOrder, edit} = fx
-// Two calls at the same moment, each {username, service, parameters} in a transaction of its own: their error texts, "" for none. A
-// third thread holds the order's row until both wait, the second begun once the first does, so who holds what when the row is let
-// go is the same in every run. Each marks its connection by an advisory lock, as other work on the order may wait for the row too.
-const race = (orderId, calls) =>
-    parallel(
-        3,
-        (index, {orderId, calls}) => {
-            const mark = 20711
-            const count = text => Number(ec.entity.runSqlStatement("transactional", text, 1).records[0][0])
-            const marked = (thread, extra = "") =>
-                count(
-                    "SELECT count(*) FROM pg_locks m JOIN pg_database d ON d.oid = m.database WHERE m.locktype = 'advisory' AND " +
-                        `m.classid = ${mark} AND m.objid = ${thread} AND m.granted AND d.datname = current_database() ${extra}`
-                ) > 0
-            const waits = thread => marked(thread, "AND EXISTS (SELECT 1 FROM pg_locks w WHERE w.pid = m.pid AND NOT w.granted)")
-            const until = test => {
-                for (let waited = 0; !test(); waited += 10) {
-                    if (waited > 10000) throw new Error("The other calls did not come to wait")
-                    sleep(10)
-                }
-            }
-            const holding = 2
-            const {username, service, parameters} = calls[index] || {username: "john.doe"}
-            login(username)
-            ec.artifactExecution.disableAuthz()
-            if (index < holding) until(() => marked(holding) && (index === 0 || waits(0)))
-            let told = ""
-            try {
-                ec.transaction.runRequireNew(60, "Error in a race", () => {
-                    if (index === holding) ec.entity.find("mantle.order.OrderHeader").condition({orderId}).forUpdate(true).one()
-                    count(`SELECT 1 FROM (SELECT pg_advisory_xact_lock(${mark}, ${index})) l`)
-                    if (index === holding) until(() => waits(0) && waits(1))
-                    else ec.service.sync().name(service).parameters(parameters).call()
-                    if (ec.message.hasError()) told = ec.message.getErrorsString()
-                })
-            } catch (error) {
-                told = told || String(error.message || error)
-            } finally {
-                ec.message.clearErrors()
-            }
-            return told
-        },
-        {orderId, calls},
-        {transaction: false}
-    )
+// A person's release of a hold, in Sales or at the desk, or with O the one every app's release goes through.
+const releaseAs = (username, orderHoldReasonId, services = S) =>
+    run(username, services + (services === S ? "release#SalesOrderHold" : "release#OrderHold"), {
+        orderHoldReasonId,
+        releaseComment: "Spec"
+    })
 
 spec({
     setupSpec() {
@@ -131,7 +92,13 @@ feature("the order desk edits a placed order's lines at the revision it read, an
             closedAgain,
             closedItem: itemOf(orderId, secondId),
             closedReserved: reserved(orderId, secondId),
-            order: orderOf(orderId)
+            order: orderOf(orderId),
+            audited: rows("moqui.entity.EntityAuditLog", {pkPrimaryValue: orderId, changedFieldName: "orderRevision"}).length,
+            told: call("mantle.party.CommunicationServices.get#RecordTimeline", {
+                recordEntityName: "mantle.order.OrderHeader",
+                recordId: orderId,
+                kinds: "changes"
+            }).entryList.map(entry => entry.fieldName)
         }
     },
     then(r) {
@@ -168,6 +135,9 @@ feature("the order desk edits a placed order's lines at the revision it read, an
         r.closedReserved === 0
         n(r.order.grandTotal) === 27
         r.order.statusId === "OrderPlaced"
+        // the timeline tells what changed; that the order's revision went up with it stays in the audit log
+        r.audited > 5
+        r.told.includes("statusId") && !r.told.includes("orderRevision")
     }
 })
 
@@ -191,8 +161,17 @@ feature("a processing order takes edits; an approved one takes none, on hold too
             ["cancel#SalesOrderRemainder", {}]
         ]
         const approved = refusedAll(directEdits.slice(0, 2))
+        // what is left of an approved order is Sales' to cancel once some of it has shipped; before that it is the whole order
+        const remainderRead = () => run(state.sales, S + "get#SalesOrder", {orderId}).can.cancelRemainder
+        const unshipped = {can: remainderRead(), refused: code(edit("cancel#SalesOrderRemainder", orderId, {}, state.sales))}
+        const {assetId} = rows("mantle.product.asset.Asset", {productId: productA, ownerPartyId: org})[0]
+        const issuance = {orderId, orderItemSeqId: "01", assetId, productId: productA, quantity: 1}
+        const {assetIssuanceId} = call("create#mantle.product.issuance.AssetIssuance", issuance)
+        const partShipped = remainderRead()
+        find("mantle.product.issuance.AssetIssuance", {assetIssuanceId}).updateAll({quantity: 0})
         const orderHoldReasonId = hold(orderId)
         const held = refusedAll(directEdits)
+        const deskRelease = code(releaseAs(state.desk, orderHoldReasonId))
         const salesRemainder = code(edit("cancel#SalesOrderRemainder", orderId, {}, state.sales))
         const record = run(state.sales, "mantle.order.OrderRecordServices.get#OrderRecord", {orderId})
         const proposed = run(state.agent, "mantle.order.OrderChangeServices.propose#OrderChange", {
@@ -212,7 +191,10 @@ feature("a processing order takes edits; an approved one takes none, on hold too
         return {
             processing,
             approved,
+            unshipped,
+            partShipped,
             held,
+            deskRelease,
             salesRemainder,
             record,
             proposed,
@@ -225,7 +207,10 @@ feature("a processing order takes edits; an approved one takes none, on hold too
         r.processing.error === ""
         r.processing.statusId === "OrderProcessing"
         r.approved.every(value => value === "ORDER_APPROVED")
+        r.unshipped == {can: false, refused: "ORDER_APPROVED"}
+        r.partShipped === true
         r.held.every(value => value === "ORDER_APPROVED")
+        r.deskRelease === "PERMISSION_DENIED"
         r.salesRemainder === "ORDER_APPROVED"
         r.record.order.statusId === "OrderHold"
         r.record.can.edit.reason.includes("was approved before its hold; propose a change")
@@ -242,7 +227,7 @@ feature("a processing order takes edits; an approved one takes none, on hold too
     }
 })
 
-feature("an order held before its approval takes edits and goes back to Placed; its remainder is what its lines still ask for", {
+feature("an order held before its approval takes edits and goes back to Placed as the desk releases it; what its remainder is", {
     when() {
         const orderId = salesOrder([[productA, 7, 5]])
         call(O + "cancel#OrderItem", {orderId, orderItemSeqId: "01", cancelQuantity: 4})
@@ -254,7 +239,17 @@ feature("an order held before its approval takes edits and goes back to Placed; 
         const unknownUnit = code(edit("store#SalesOrderLine", orderId, {orderItemSeqId: "01", quantityUomId: "SOE_NONE"}))
         const unit = edit("store#SalesOrderLine", orderId, {orderItemSeqId: "01", quantityUomId: "OTH_A"})
         const item = itemOf(orderId, "01")
-        release(orderHoldReasonId)
+        // the desk releases a Manual hold of an order it may edit, and no other type's; who only sells it or is not its desk does not
+        const others = ["OhtCredit", "OhtPayment"].map(holdTypeEnumId =>
+            releaseAs(state.desk, call("create#mantle.order.OrderHoldReason", {orderId, holdTypeEnumId}).orderHoldReasonId, O)
+        )
+        const refused = others.concat([state.sales, state.outsider, state.agent].map(name => releaseAs(name, orderHoldReasonId)))
+        for (const holdTypeEnumId of ["OhtCredit", "OhtPayment"])
+            find("mantle.order.OrderHoldReason", {orderId, holdTypeEnumId}).deleteAll()
+        const releaser = username =>
+            run(username, "mantle.order.OrderRecordServices.get#OrderRecord", {orderId}).holds[0].releaserText
+        const releaserText = releaser(state.sales)
+        const deskRelease = releaseAs(state.desk, orderHoldReasonId)
         const released = orderOf(orderId).statusId
         hold(orderId)
         const remainder = edit("cancel#SalesOrderRemainder", orderId)
@@ -263,6 +258,9 @@ feature("an order held before its approval takes edits and goes back to Placed; 
             unknownUnit,
             unit,
             item,
+            refused: refused.map(code),
+            releaserText,
+            deskRelease,
             released,
             remainder,
             left: itemOf(orderId, "01"),
@@ -278,6 +276,9 @@ feature("an order held before its approval takes edits and goes back to Placed; 
         n(r.item.quantity) === 3
         n(r.item.unitAmount) === 70
         r.item.priceSource !== "manual"
+        r.refused == ["PERMISSION_DENIED", "PERMISSION_DENIED", "PERMISSION_DENIED", "HOLD_UNAVAILABLE", "HOLD_UNAVAILABLE"]
+        r.releaserText === "An order approver or the order desk releases it"
+        r.deskRelease.error === ""
         r.released === "OrderPlaced"
         r.remainder.error === ""
         r.remainder.cancelledCount === 1
@@ -402,6 +403,73 @@ feature("of two changes of an order at the same moment the first is done and the
     }
 })
 
+feature("of two people who ship or invoice a part at the same moment one does, and the second is told what there is", {
+    when() {
+        const username = user("SOE_SHIPS", ["SALES_TEAM_VIEW", "SHIPMENT_LOAD_EDIT", "RECEIVABLE_EDIT"], org)
+        const orderId = salesOrder([[productA, 2, 5]])
+        const calls = service => ["1", "2"].map(tried => ({username, service, parameters: {orderId, orderPartSeqId: "01", operationKey: service.slice(-9) + tried}}))
+        const ship = "mantle.shipment.WarehouseTaskServices.create#OutgoingShipment"
+        const invoice = "mantle.account.InvoiceServices.create#InvoiceFromSource"
+        const tried = () =>
+            calls(ship)
+                .concat(calls(invoice))
+                .map(({service, parameters}) => code(run(username, service, parameters)))
+        const early = tried()
+        // an order in processing is not approved either
+        call(O + "update#OrderStatus", {orderId, statusId: "OrderProcessing"})
+        const processing = tried()
+        call(O + "approve#Order", {orderId})
+        const canOf = () => run(username, "mantle.order.OrderRecordServices.get#OrderRecord", {orderId}).parts[0].can
+        const before = canOf()
+        // of an order of two parts the one approved before the other is shipped and invoiced, the other is not
+        const parted = salesOrder([[productA, 1, 5]], {part2: [[productB, 1, 6]]})
+        call(O + "approve#Order", {orderId: parted, orderPartSeqId: "02"})
+        const ofPart = (service, orderPartSeqId) =>
+            code(
+                run(username, service, {orderId: parted, orderPartSeqId, operationKey: service.slice(-9) + "p" + orderPartSeqId})
+            )
+        const byPart = {
+            header: orderOf(parted).statusId,
+            can: run(username, "mantle.order.OrderRecordServices.get#OrderRecord", {orderId: parted}).parts.map(
+                row => row.can.createInvoice.allowed
+            ),
+            invoice: [ofPart(invoice, "01"), ofPart(invoice, "02")],
+            ship: [ofPart(ship, "01"), ofPart(ship, "02")]
+        }
+        return {
+            early,
+            processing,
+            byPart,
+            before,
+            shipped: race(orderId, calls(ship)),
+            invoiced: race(orderId, calls(invoice)),
+            after: canOf(),
+            shipments: rows("mantle.shipment.ShipmentItemSource", {orderId}).length,
+            billings: rows("mantle.order.OrderItemBilling", {orderId})
+        }
+    },
+    then(r) {
+        r.early == ["NOT_APPROVED", "NOT_APPROVED", "ORDER_STATE_INVALID", "ORDER_STATE_INVALID"]
+        r.processing == r.early
+        r.byPart ==
+            {
+                header: "OrderPlaced",
+                can: [false, true],
+                invoice: ["ORDER_STATE_INVALID", ""],
+                ship: ["NOT_APPROVED", ""]
+            }
+        r.before.createShipment.allowed && r.before.createInvoice.allowed
+        r.shipped[0] === ""
+        r.shipped[1].includes("NOTHING_TO_SHIP: ")
+        r.shipments === 1
+        r.invoiced[0] === ""
+        r.invoiced[1].includes("SOURCE_ALREADY_INVOICED: This source is already invoiced as " + r.billings[0].invoiceId)
+        r.billings.length === 1
+        r.after.createShipment.allowed === false && r.after.createShipment.reason === "What is left to ship is on a shipment"
+        r.after.createInvoice.reason === "Nothing is left to invoice"
+    }
+})
+
 feature("a line on a shipment, billed or returned takes no edit, and a part on a shipment keeps its delivery", {
     when() {
         const orderId = salesOrder([
@@ -411,8 +479,9 @@ feature("a line on a shipment, billed or returned takes no edit, and a part on a
         call(O + "approve#Order", {orderId})
         const {shipmentId} = call("mantle.shipment.ShipmentServices.create#OrderPartShipment", {orderId, orderPartSeqId: "01"})
         const sourceOf = seq => rows("mantle.shipment.ShipmentItemSource", {orderId, orderItemSeqId: seq})[0]
-        // back to Placed: its approval withdrawn, its shipment still open
-        call(O + "update#OrderStatus", {orderId, statusId: "OrderPlaced"})
+        // placed with a shipment open: no service takes an approval back, so the statuses are written
+        for (const entity of ["mantle.order.OrderHeader", "mantle.order.OrderPart"])
+            find(entity, {orderId}).updateAll({statusId: "OrderPlaced"})
         const line = (seq, service = "store#SalesOrderLine") => code(edit(service, orderId, {orderItemSeqId: seq, quantity: 1}))
         const planned = {delete: line("02", "delete#SalesOrderLine")}
         planned.quantity = code(edit("store#SalesOrderLine", orderId, {orderItemSeqId: "02", quantity: 9}))
@@ -513,5 +582,48 @@ feature("a line on a shipment, billed or returned takes no edit, and a part on a
         r.billedName === ""
         r.part.shippingInstructions === "Ring twice"
         r.part.otherPartyOrderId === "PO 7"
+    }
+})
+feature("the home address of a customer who is an employee is no choice for their order, and no edit or proposal takes it", {
+    when() {
+        const orderId = salesOrder([[productA, 1, 5]])
+        const homeId = call("mantle.party.ContactServices.create#PostalAddress", {
+            partyId: customer,
+            address1: "9 Home Lane",
+            city: "Springfield",
+            postalCode: "11111",
+            countryGeoId: "USA",
+            contactMechPurposeId: "PostalHome"
+        }).contactMechId
+        const listed = () =>
+            run(state.desk, S + "get#SalesOrderEditOptions", {orderId}).addressOptions.map(option => option.value)
+        const before = listed()
+        call("create#mantle.party.PartyRelationship", {
+            relationshipTypeEnumId: "PrtEmployee",
+            fromPartyId: customer,
+            toPartyId: org,
+            fromDate: since
+        })
+        const after = listed()
+        const proposed = run(state.agent, "mantle.order.OrderChangeServices.propose#OrderChange", {
+            orderId,
+            orderChangeKindEnumId: "OckAddress",
+            reason: "Asked",
+            addressContactMechId: homeId
+        })
+        return {
+            before: before.includes(homeId),
+            after: after.includes(homeId),
+            others: before.length - after.length,
+            edited: code(edit("update#SalesOrderPart", orderId, {postalContactMechId: homeId})),
+            proposed: code(proposed)
+        }
+    },
+    then(r) {
+        r.before === true
+        r.after === false
+        r.others === 1
+        r.edited === "ADDRESS_INVALID"
+        r.proposed === "ADDRESS_INVALID"
     }
 })

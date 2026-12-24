@@ -555,8 +555,17 @@ function holdAllowed(orderId, orderPartSeqId, holdTypeEnumId, enumCode) {
         )
     )
 }
+// Whether the order desk releases a Manual hold: on an order (or the part) it may edit now, which is one not approved before its hold.
+function deskReleases(orderId, orderPartSeqId) {
+    if (!salesAccess().deskOrderOf(salesAccess().scope(), orderId)) return false
+    const {refusals} = ec.resource.script("component://mr-mantle/service/mantle/order/SalesOrderEdits.js")
+    const facts = ec.resource.script("component://mr-mantle/service/mantle/order/OrderFacts.js").factsOf(orderId)
+    if (!orderPartSeqId) return !refusals.order(facts)
+    const part = facts.parts.find(row => row.orderPartSeqId === orderPartSeqId)
+    return !!part && !refusals.part(facts, part)
+}
 // Whether the user releases an open hold reason (an OrderHoldReason row): the permission its type names; for a Manual one also
-// the approver of its part's side (manualHoldAllowed); for a Change one a person placed on a purchase order also who releases a
+// the approver of its part's side (manualHoldAllowed) and the order desk (deskReleases); for a Change one a person placed on a purchase order also who releases a
 // Purchase hold there (PURCHASE_HOLD_RELEASE), as its buyers place both. A revision's Change hold (startedRevision) is the revision's
 // lock, which its approval or cancel releases, so it keeps the type's permission alone.
 function releaseAllowed(reason) {
@@ -564,7 +573,7 @@ function releaseAllowed(reason) {
     const orderPartSeqId = reason.orderPartSeqId || null
     const enumCode = one("moqui.basic.Enumeration", {enumId: holdTypeEnumId})?.enumCode
     if (enumCode && ec.user.hasPermission(enumCode)) return true
-    if (holdTypeEnumId === "OhtManual") return manualHoldAllowed(orderId, orderPartSeqId)
+    if (holdTypeEnumId === "OhtManual") return manualHoldAllowed(orderId, orderPartSeqId) || deskReleases(orderId, orderPartSeqId)
     return (
         holdTypeEnumId === "OhtChange" &&
         blank(reason.startedRevision) &&

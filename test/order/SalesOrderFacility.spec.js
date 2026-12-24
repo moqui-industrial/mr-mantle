@@ -3,9 +3,9 @@
 // facility is published in its Sales defaults (a warehouse of its own, never another organization's or an office); a quote and a
 // direct order made, copied or placed with none ship from it, and an inventory product placed with no stock reserves there; a seller
 // with no default leaves its parts as they were; the facility is changed on the order by its editor, to a warehouse of the seller
-// only, at the order's revision, until the order is reserved, and only on Sales' own orders (a store's or another app's keeps its
-// owner's); a facility set on the part is kept when it is placed; another organization's order answers as missing. Standalone:
-// SalesQuoteIssueFixtures (A with a default, B without), spec-local users, facilities and an inventory product.
+// only, at the order's revision, until the order is reserved or approved, and only on Sales' own orders (a store's or another app's
+// keeps its owner's); a facility set on the part is kept when it is placed; another organization's order answers as missing.
+// Standalone: SalesQuoteIssueFixtures (A with a default, B without), spec-local users, facilities and an inventory product.
 // Run: ./moq test mr-mantle --spec SalesOrderFacility
 const fx = ec.resource.script("component://mr-mantle/test/order/SalesQuoteIssueFixtures.js")
 const {call, system, as, make, one, revision, status} = fx
@@ -20,12 +20,12 @@ const facilities = {}
 const partOf = orderId => one("mantle.order.OrderPart", {orderId, orderPartSeqId: "01"})
 const facilityOf = orderId => partOf(orderId)?.facilityId || null
 // a direct order of the seller for A's account with lines of the inventory kit: its id
-function draftOrder(quantity = 2) {
+function draftOrder(quantity = 2, productId = f.kit) {
     const orderId = as(users.seller, orders + "create#SalesOrder", {
         organizationPartyId: f.orgA,
         customerPartyId: f.accounts.a
     }).orderId
-    as(users.seller, orders + "store#SalesOrderLine", {orderId, orderRevision: revision(orderId), productId: f.kit, quantity})
+    as(users.seller, orders + "store#SalesOrderLine", {orderId, orderRevision: revision(orderId), productId, quantity})
     return orderId
 }
 const place = orderId => as(users.seller, orders + "place#SalesOrder", {orderId, orderRevision: revision(orderId)})
@@ -191,6 +191,20 @@ feature(
             })
             const notSales = changeFacility(users.seller, storeOrder, facilities.a)
             const storeShown = as(users.seller, orders + "get#SalesOrder", {orderId: storeOrder})
+            // a service's order, with nothing reserved: changed while it is placed, and no more once approved, on hold too
+            const service = draftOrder(1, f.product)
+            place(service)
+            const whilePlaced = changeFacility(users.seller, service, facilities.a2)
+            system(() => call("mantle.order.OrderServices.approve#Order", {orderId: service}))
+            const whileApproved = changeFacility(users.seller, service, facilities.a)
+            const recordOf = () => as(users.seller, "mantle.order.OrderRecordServices.get#OrderRecord", {orderId: service})
+            const approvedCan = recordOf().parts[0].can.changeFacility
+            system(() =>
+                call("mantle.order.OrderServices.hold#Order", {orderId: service, holdTypeEnumId: "OhtManual", holdComment: "Spec"})
+            )
+            const heldCan = recordOf().parts[0].can.changeFacility
+            const whileHeld = changeFacility(users.seller, service, facilities.a)
+            const serviceShown = as(users.seller, orders + "get#SalesOrder", {orderId: service})
             return {
                 byReader,
                 others,
@@ -204,7 +218,14 @@ feature(
                 placedStatus: status(orderId),
                 notSales,
                 storeShown,
-                storeFacility: facilityOf(storeOrder)
+                storeFacility: facilityOf(storeOrder),
+                whilePlaced,
+                whileApproved,
+                approvedCan,
+                heldCan,
+                whileHeld,
+                serviceShown,
+                serviceFacility: facilityOf(service)
             }
         },
         then(r) {
@@ -218,6 +239,12 @@ feature(
             r.placedStatus != "OrderOpen" && r.placedFacility == facilities.a2
             r.notSales.refused.includes("ORDER_NOT_SALES") && r.storeFacility == null
             r.storeShown.can.changeFacility == false
+            r.whilePlaced.refused == ""
+            r.whileApproved.refused.includes("ORDER_APPROVED") && r.whileApproved.refused.includes("Warehouse moves it")
+            r.approvedCan.shown == true && r.approvedCan.allowed == false && r.approvedCan.reason.includes("Warehouse moves it")
+            r.heldCan.allowed == false && r.whileHeld.refused.includes("ORDER_APPROVED")
+            r.serviceShown.can.changeFacility == false
+            r.serviceFacility == facilities.a2
         }
     }
 )

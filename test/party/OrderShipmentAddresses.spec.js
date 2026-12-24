@@ -360,7 +360,7 @@ feature("an order's ship-to is set by an editor of its organization while its pa
         unchanged == ids.old
         set.error == ""
         partOf(SALE, "01").postalContactMechId == ids.sale && partOf(SALE, "02").postalContactMechId == ids.sale
-        closed.error.includes("PART_NOT_EDITABLE") && partOf(DONE).postalContactMechId == ids.old
+        closed.error.includes("ORDER_NOT_EDITABLE") && partOf(DONE).postalContactMechId == ids.old
         otherOrder.error.includes("ORDER_UNAVAILABLE") && partOf(OTHER).postalContactMechId == ids.old
     }
 })
@@ -531,7 +531,7 @@ feature(
         then(r) {
             r.updateByBuyer.error.includes("PERMISSION_DENIED")
             r.infoByBuyer.error.includes("PERMISSION_DENIED")
-            r.closedUpdate.error.includes("PART_NOT_EDITABLE") && partOf(DONE).postalContactMechId == ids.old
+            r.closedUpdate.error.includes("ORDER_NOT_EDITABLE") && partOf(DONE).postalContactMechId == ids.old
             r.foreignInfo.error.includes("ADDRESS_UNAVAILABLE")
             r.foreignSet.error.includes("ADDRESS_UNAVAILABLE")
             r.afterRefusals == ids.sale
@@ -794,7 +794,7 @@ feature("a customer sets only the shipping of their own cart, and nobody a part'
         r.blank.error.includes("PERMISSION_DENIED")
         r.shipping.error == "" && partOf(prefix + "_CART").shippingInstructions == "OSADDR leave at the door"
         r.staffStatus.error.includes("STATUS_FLOW") && partOf(SALE).statusId == "OrderPlaced"
-        r.clearClosed.error.includes("PART_NOT_EDITABLE") && partOf(DONE).postalContactMechId == ids.old
+        r.clearClosed.error.includes("ORDER_NOT_EDITABLE") && partOf(DONE).postalContactMechId == ids.old
     }
 })
 

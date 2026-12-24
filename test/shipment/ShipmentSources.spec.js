@@ -135,6 +135,14 @@ function ship(key, quantity) {
         call("update#mantle.shipment.ShipmentItemSource", {shipmentItemSourceId: lines(shipmentId)[0].shipmentItemSourceId, quantity, quantityNotHandled: 0})
     return shipmentId
 }
+// the first line of the approved order changed by the system, as an applied change of it does
+function changeFirst({orderId}, quantity) {
+    logout()
+    ec.artifactExecution.disableAuthz()
+    call(order + "update#OrderItem", {orderId, orderItemSeqId: "01", quantity, unitAmount: 5})
+    login("john.doe")
+    ec.artifactExecution.disableAuthz()
+}
 const billed = orderId => rows("mantle.order.OrderItemBilling", {orderId})
 const totals = orderId => [...new Set(billed(orderId).map(row => row.invoiceId))]
     .map(invoiceId => rows("mantle.account.invoice.Invoice", {invoiceId})[0])
@@ -183,13 +191,13 @@ feature("two boxes of four shipped and returned by the piece are billed and cred
         const {shipmentId, shipmentPackageSeqId} = call(service + "create#OrderPartShipment", {...key, createPackage: true})
         // the line changed to one box and back changes the open shipment by the piece
         const changed = [1, 2].map(quantity => {
-            call(order + "update#OrderItem", {orderId: key.orderId, orderItemSeqId: "01", quantity, unitAmount: 5})
+            changeFirst(key, quantity)
             return String(lines(shipmentId)[0].quantity)
         })
         const shipped = lines(shipmentId)[0]
         call(service + "pack#ShipmentItemSource", {shipmentItemSourceId: shipped.shipmentItemSourceId, shipmentPackageSeqId, quantity: 8})
         // no less than the two boxes that are packed
-        call(order + "update#OrderItem", {orderId: key.orderId, orderItemSeqId: "01", quantity: 1, unitAmount: 5})
+        changeFirst(key, 1)
         const kept = rows("mantle.order.OrderItem", {orderId: key.orderId})[0].quantity
         call("mantle.account.InvoiceServices.create#SalesShipmentInvoices", {shipmentId, applyPayments: false})
         const billings = rows("mantle.order.OrderItemBilling", {orderId: key.orderId})
@@ -307,7 +315,7 @@ feature("a line of boxes with an amount for each keeps the quantity that is pack
         const key = soldIn("SHS_bx4", 2, 5, 20, {selectedAmount: 2.5})
         ship(key, 20)
         return {kept: [2, 1].map(quantity => {
-            call(order + "update#OrderItem", {orderId: key.orderId, orderItemSeqId: "01", quantity, unitAmount: 5})
+            changeFirst(key, quantity)
             return toDecimal(rows("mantle.order.OrderItem", {orderId: key.orderId})[0].quantity).toNumber()
         })}
     },

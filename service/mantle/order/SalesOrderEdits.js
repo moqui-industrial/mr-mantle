@@ -1,7 +1,7 @@
-// The edits of a sales order by one who may change it (SalesOrderServices.xml): its lines, header, delivery, payments and promotion
-// codes, and its cancel, for a direct order's draft and for an order placed, processing or held. An approved, sent or completed order
-// or part, one on hold that was approved or sent before it, and a line on a shipment, billed or returned change only by a proposed
-// change (OrderChanges.js).
+// The edits of a sales order by one who may change it (SalesOrderServices.xml): its lines, header, delivery, facility, payments and
+// promotion codes, and its cancel, for a direct order's draft and for an order placed, processing or held. An approved, sent or
+// completed order or part, one on hold that was approved or sent before it, and a line on a shipment, billed or returned change only by
+// a proposed change (OrderChanges.js).
 //
 // - Who: SalesAccess.js requireEditableOrder, the order's editor in Sales or at the order desk (SALES_ORDER_EDIT).
 // - Every edit runs in one frame (open, finish): the order's shipments, parts and header locked in Warehouse's lock order, so a pick,
@@ -23,6 +23,9 @@ const salesOrders = ec.resource.script("component://mr-mantle/service/mantle/ord
 const changes = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderChanges.js")
 const orderChangeRules = () => ec.resource.script("component://mr-mantle/service/mantle/order/SalesOrderChanges.js")
 const quotes = () => ec.resource.script("component://mr-mantle/service/mantle/order/SalesQuotes.js")
+const salesApprovals = () => ec.resource.script("component://mr-mantle/service/mantle/order/SalesApprovals.js")
+const shipmentRecords = () => ec.resource.script("component://mr-mantle/service/mantle/shipment/ShipmentRecords.js")
+const approvedOrders = () => ec.resource.script("component://mr-mantle/service/mantle/order/ApprovedOrders.js")
 const orderNotes = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderNotes.js")
 const paymentRuns = () => ec.resource.script("component://mr-mantle/service/mantle/account/PaymentRuns.js")
 const gatewaySends = () => ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js")
@@ -54,33 +57,41 @@ const refuse = found => {
     if (found) denied(found.code, found.message)
 }
 const moneyText = (value, currencyUomId) => ec.l10n.formatCurrency(lib.money(value, currencyUomId), currencyUomId)
-const given = (p, names) => names.filter(name => p[name] != null)
+// Of these fields the ones a call names: one it leaves out stays as it is, and null or a blank clears one that may be empty.
+const given = (p, names) => names.filter(name => name in p && p[name] !== undefined)
 
 // ===== what may be changed now =====
 // Every refusal below starts from the status the order, and its part, counts as (OrderFacts.js standingStatus): a held one that was
-// approved or sent before its hold is refused as an approved one.
-function statusRefusal(facts, code, name, {statusId}, standing) {
-    const approved = approvedStatuses.includes(standing)
+// approved or sent before its hold is refused as an approved one, with what may be done instead.
+const byProposal = "propose a change of it"
+// Whether what counts as this status is settled, and changes by a proposal: approved or sent, or in processing where a seller of the
+// order has the approval setting on, as an order in processing can be billed over REST (create#EntireOrderPartInvoice) and bought
+// from a supplier (DropShip.js route) before anyone approves it.
+const settled = (facts, standing) =>
+    approvedStatuses.includes(standing) || (standing === "OrderProcessing" && salesOrders.gatedParts(facts.parts).length > 0)
+function statusRefusal(facts, code, name, {statusId}, standing, instead) {
+    const proposed = settled(facts, standing)
+    const before = approvedStatuses.includes(standing) ? "approved" : "in processing"
     const state =
-        approved && statusId === "OrderHold"
-            ? " was approved before its hold"
+        proposed && statusId === "OrderHold"
+            ? " was " + before + " before its hold"
             : " is " + salesOrders.orderText(statusId, {orderId: facts.orderId})
-    return refusal(code, name + state + (approved ? "; propose a change of it" : " and takes no change"))
+    return refusal(code, name + state + (proposed ? "; " + instead : " and takes no change"))
 }
 // The order itself: a direct order's draft, or placed, processing or held.
-function orderRefusal(facts) {
+function orderRefusal(facts, instead = byProposal) {
     const {order} = facts
     const standing = orderFacts.standingStatus(facts)
-    if (editableStatuses.includes(standing) || salesOrders.isDirectDraft({order})) return null
+    if ((editableStatuses.includes(standing) && !settled(facts, standing)) || salesOrders.isDirectDraft({order})) return null
     const code = approvedStatuses.includes(standing) ? "ORDER_APPROVED" : "ORDER_NOT_EDITABLE"
-    return statusRefusal(facts, code, "Order " + facts.orderId, order, standing)
+    return statusRefusal(facts, code, "Order " + facts.orderId, order, standing, instead)
 }
-function partRefusal(facts, part) {
-    const refused = orderRefusal(facts)
+function partRefusal(facts, part, instead = byProposal) {
+    const refused = orderRefusal(facts, instead)
     const standing = orderFacts.standingStatus(facts, part)
-    if (refused || editableStatuses.concat("OrderOpen").includes(standing)) return refused
+    if (refused || (editableStatuses.concat("OrderOpen").includes(standing) && !settled(facts, standing))) return refused
     const name = "Part " + part.orderPartSeqId + " of order " + facts.orderId
-    return statusRefusal(facts, "PART_NOT_EDITABLE", name, part, standing)
+    return statusRefusal(facts, "PART_NOT_EDITABLE", name, part, standing, instead)
 }
 const itemsOfPart = (facts, part) => facts.items.filter(item => item.orderPartSeqId === part.orderPartSeqId)
 // What a part's lines come to (its products, promotions, tax and shipping): not once any of it is on an invoice, as its tax and
@@ -144,9 +155,12 @@ function deleteRefusal(facts, line) {
     if (refused) return refused
     const at = "Line " + line.orderItemSeqId
     if (onShipment(line))
-        return refusal("LINE_ON_SHIPMENT", at + " is on shipment " + line.sources[0].shipmentId + "; close it instead")
+        return refusal(
+            "LINE_ON_SHIPMENT",
+            at + " is on shipment " + line.sources[0].shipmentId + "; cancel what is left of it instead"
+        )
     return facts.recordedLines.has(line.orderItemSeqId)
-        ? refusal("LINE_RECORDED", at + " has reserved stock or is named by another record; close it instead")
+        ? refusal("LINE_RECORDED", at + " has reserved stock or is named by another record; cancel what is left of it instead")
         : null
 }
 function closeRefusal(line) {
@@ -177,6 +191,12 @@ function deliveryRefusal(facts, part) {
     }
     return null
 }
+// Where a part ships from, which no proposed change covers: not once stock of the order is reserved or on a shipment.
+function facilityRefusal(facts, part) {
+    const refused = partRefusal(facts, part, "a proposed change does not cover where it ships from, Warehouse moves it")
+    if (refused || !(facts.reservations.length || facts.sources.length)) return refused
+    return refusal("FACILITY_LOCKED", "Stock of order " + facts.orderId + " is reserved or shipped; Warehouse moves it")
+}
 // The order's promotion codes: a store's order, no part of it billed and no line of it shipped or picked.
 function promoRefusal(facts) {
     if (!facts.order.productStoreId) return refusal("PROMO_STORE_ONLY", "Promotion codes apply to a store's order")
@@ -201,10 +221,12 @@ function cancelRefusal(facts) {
     }
     return null
 }
-// What is left of an order (cancel#SalesOrderRemainder), by its open lines' parts. Sales closes the rest of an approved order at once;
-// the order desk only proposes it, and so does everyone for an order or a part held after its approval.
+// What is left of an order (cancel#SalesOrderRemainder), by its open lines' parts. Sales closes the rest of an approved order at once,
+// when some of it has shipped; before that it is the whole order, whose cancel is proposed. The order desk always proposes it, and so
+// does everyone for an order or a part held after its approval.
 function remainderRefusal(facts, orderDesk) {
-    const proposed = (row, standing) => approvedStatuses.includes(standing) && (orderDesk || row.statusId === "OrderHold")
+    const shipped = Array.from(facts.lines.values()).some(line => line.shipped > 0)
+    const proposed = (row, standing) => settled(facts, standing) && (orderDesk || !shipped || row.statusId === "OrderHold")
     if (proposed(facts.order, orderFacts.standingStatus(facts))) return orderRefusal(facts)
     const open = facts.parts.filter(part =>
         itemsOfPart(facts, part).some(item => item.productId && facts.lines.get(String(item.orderItemSeqId)).open > 0)
@@ -213,6 +235,7 @@ function remainderRefusal(facts, orderDesk) {
     return approved ? partRefusal(facts, approved) : null
 }
 // The order's payments: what is left to pay for, and whether one may be changed or authorized.
+// What the order still needs beyond its live payments, below zero when they come to more.
 const remainingOf = facts => toDecimal(facts.order.grandTotal ?? 0).subtract(orderFacts.paymentTotals(facts.payments).live)
 function addPaymentRefusal(facts) {
     const refused = orderRefusal(facts)
@@ -288,9 +311,9 @@ function authorizeRefusal(facts, payment) {
 }
 
 // ===== the frame of an edit =====
-// The order the caller changes, under its locks at the revision they read: {userScope, orderId, organizationPartyId, facts, revision,
-// partTotals}.
-function open(p) {
+// The order the caller changes, under its locks at the revision they read, unless refusalOf refuses it: {userScope, orderId,
+// organizationPartyId, facts, revision, partTotals}.
+function open(p, refusalOf = orderRefusal) {
     const userScope = salesAccess.scope()
     const {order: seen, organizationPartyId} = salesAccess.requireEditableOrder(userScope, text(p.orderId))
     const orderId = seen.orderId
@@ -298,7 +321,7 @@ function open(p) {
     const order = find(ORDER, {orderId}).forUpdate(true).one()
     salesOrders.requireRevision(order, p.orderRevision)
     const facts = orderFacts.factsOf(orderId)
-    refuse(orderRefusal(facts))
+    refuse(refusalOf(facts))
     return {
         userScope,
         orderId,
@@ -313,7 +336,7 @@ function partOf(edit, orderPartSeqId) {
     const {parts} = edit.facts
     if (blank(orderPartSeqId) && parts.length === 1) return parts[0]
     const part = parts.find(row => row.orderPartSeqId === String(orderPartSeqId ?? ""))
-    if (!part) denied("PART_REQUIRED", "Choose the part of order " + edit.orderId)
+    if (!part) denied("PART_REQUIRED", "Choose the part of order " + edit.facts.orderId)
     return part
 }
 // The line an edit is for, with its part.
@@ -325,8 +348,8 @@ function lineOf(edit, orderItemSeqId, orderPartSeqId) {
     refuse(linesRefusal(edit.facts, part))
     return {line: edit.facts.lines.get(String(item.orderItemSeqId)), part}
 }
-// The end of an edit. A commercial one moves the revision when its writes did not, and checks the credit of each part placed or
-// processing, or that a hold returns to that, whose total rose.
+// The end of an edit. A commercial one moves the revision when its writes did not, checks the credit of each part placed or
+// processing, or that a hold returns to that, whose total rose, and makes its editor one of those who may not approve the order.
 function finish(edit, commercial, extra) {
     const {orderId} = edit
     let order = one(ORDER, {orderId})
@@ -345,6 +368,7 @@ function finish(edit, commercial, extra) {
                     forEdit: true
                 })
         order = one(ORDER, {orderId})
+        approvedOrders().recordAuthor(order, after.parts)
     }
     return Object.assign({orderId, orderRevision: salesOrders.revisionOf(order), statusId: order.statusId}, extra)
 }
@@ -390,10 +414,13 @@ function storeLine(p) {
     } else {
         const found = lineOf(edit, p.orderItemSeqId, p.orderPartSeqId)
         part = found.part
+        if (found.line.productId && given(p, ["quantity"]).length && blank(p.quantity))
+            denied("QUANTITY_REQUIRED", "Give a quantity; to take the line off the order, remove it or cancel what is left")
         const refusalOf = detailsOnly(found.line.item, p) ? lineDetailsRefusal : changeLineRefusal
         refuse(refusalOf(edit.facts, part, found.line))
     }
-    const {orderItemSeqId} = quotes().writeLine(edit.userScope, targetOf(edit, part), p)
+    const cleared = given(p, ["requiredByDate", "itemDescription"]).filter(name => blank(p[name]))
+    const {orderItemSeqId} = quotes().writeLine(edit.userScope, targetOf(edit, part), p, cleared)
     if (!blank(p.orderItemSeqId)) {
         const {item} = edit.facts.lines.get(orderItemSeqId)
         const {quantity} = one(ITEM, {orderId: edit.orderId, orderItemSeqId})
@@ -452,7 +479,7 @@ function closeLine(p) {
     const {line} = lineOf(edit, p.orderItemSeqId)
     refuse(closeRefusal(line))
     if (salesOrders.isDirectDraft(edit.facts)) denied("ORDER_NOT_PLACED", "Delete the line of a draft instead")
-    call(ORDERS + "cancel#OrderItem", {orderId: edit.orderId, orderItemSeqId: line.orderItemSeqId})
+    salesOrders.cancelLine(edit.orderId, line.orderItemSeqId)
     return finish(edit, true)
 }
 
@@ -485,18 +512,19 @@ function writePart(edit, part, values) {
 function updateOrder(p) {
     const edit = open(p)
     const {facts} = edit
-    const terms = p.settlementTermId != null
+    const asked = given(p, ["orderName", "otherPartyOrderId", "settlementTermId"])
+    const terms = asked.includes("settlementTermId")
     if (
         !blank(p.settlementTermId) &&
         !one("mantle.account.invoice.SettlementTerm", {settlementTermId: String(p.settlementTermId)})
     )
         denied("TERM_INVALID", "Choose a settlement term")
-    if (p.orderName != null && (text(p.orderName) || "") !== (facts.order.orderName || ""))
+    if (asked.includes("orderName") && (text(p.orderName) || "") !== (facts.order.orderName || ""))
         call(ORDERS + "update#OrderHeader", {orderId: edit.orderId, orderName: text(p.orderName) || ""})
     let commercial = false
     for (const part of blank(p.orderPartSeqId) ? facts.parts : [partOf(edit, p.orderPartSeqId)]) {
         const values = {}
-        if (p.otherPartyOrderId != null) values.otherPartyOrderId = text(p.otherPartyOrderId)
+        if (asked.includes("otherPartyOrderId")) values.otherPartyOrderId = text(p.otherPartyOrderId)
         if (terms) values.settlementTermId = text(p.settlementTermId)
         if (!Object.keys(values).length) continue
         const newTerm = terms && (part.settlementTermId || "") !== (values.settlementTermId || "")
@@ -514,8 +542,16 @@ const dateFields = {
     estimatedDeliveryDate: "Estimated delivery"
 }
 const noteFields = ["shippingInstructions", "giftMessage", "isGift", "maySplit", "signatureRequiredEnumId"]
+// A part's place in line for short stock (reReserve#Assets, the shipment's priority), 1 the first and 9 the last; blank is the usual 5.
+function priorityOf(value) {
+    const priority = blank(value) ? 5 : Number(String(value))
+    if (!Number.isInteger(priority) || priority < 1 || priority > 9)
+        denied("PRIORITY_INVALID", "Give a priority from 1, first in line for short stock, to 9")
+    return priority
+}
 // update#SalesOrderPart: where, how and when a part ships: a current address of its customer or a new one (address: the postal
-// fields and a phone number, no other contact of the customer), the carrier and method, the dates, instructions and gift.
+// fields and a phone number, no other contact of the customer), the carrier and method, the dates, its priority, instructions and
+// gift.
 function updatePart(p) {
     const edit = open(p)
     const {facts} = edit
@@ -523,11 +559,12 @@ function updatePart(p) {
     refuse(partRefusal(facts, part))
     const values = {}
     for (const name of given(p, shipToFields.concat(noteFields))) values[name] = text(p[name])
-    if (!blank(p.carrierAndShipmentMethod)) {
-        const [carrierPartyId, shipmentMethodEnumId] = String(p.carrierAndShipmentMethod).split(":")
-        Object.assign(values, {carrierPartyId, shipmentMethodEnumId: shipmentMethodEnumId || null})
+    if (given(p, ["carrierAndShipmentMethod"]).length) {
+        const [carrierPartyId, shipmentMethodEnumId] = String(p.carrierAndShipmentMethod ?? "").split(":")
+        Object.assign(values, {carrierPartyId: carrierPartyId || null, shipmentMethodEnumId: shipmentMethodEnumId || null})
     }
     for (const name of given(p, Object.keys(dateFields))) values[name] = dateOf(p[name], dateFields[name])
+    if (given(p, ["priority"]).length) values.priority = priorityOf(p.priority)
     const next = Object.assign({}, lib.map(part), values)
     if (next.shipAfterDate && next.shipBeforeDate && ms(next.shipBeforeDate) < ms(next.shipAfterDate))
         denied("DATE_INVALID", "Ship by is before ship after")
@@ -537,8 +574,9 @@ function updatePart(p) {
     const rules = orderChangeRules()
     if (shipTo.includes("postalContactMechId")) rules.requireCustomerAddress(part, values.postalContactMechId)
     if (shipTo.includes("telecomContactMechId") && values.telecomContactMechId) requirePhone(part, values.telecomContactMechId)
-    if (shipTo.includes("shipmentMethodEnumId")) rules.requireMethod(values.shipmentMethodEnumId)
-    if (shipTo.includes("carrierPartyId")) rules.requireCarrier(values.carrierPartyId)
+    // the method, with its carrier, may be left open until the part ships; the address stays one of the customer's
+    if (shipTo.includes("shipmentMethodEnumId") && values.shipmentMethodEnumId) rules.requireMethod(values.shipmentMethodEnumId)
+    if (shipTo.includes("carrierPartyId") && values.carrierPartyId) rules.requireCarrier(values.carrierPartyId)
     if (address) {
         const {extras} = ec.resource.script("component://mr-mantle/service/mantle/party/PartyNotes.js").shipToContact(address, [])
         if (extras.length || address.partyId || address.postalContactMechId)
@@ -553,12 +591,53 @@ function updatePart(p) {
     writePart(edit, part, values)
     return finish(edit, shipTo.length > 0 || !!address, {orderPartSeqId: part.orderPartSeqId})
 }
+// confirm#SalesOrderAddress: the carrier's correction of a part's ship-to, confirmed. It goes to each part that had the old address and
+// takes an edit, and then to the unshipped shipments of those parts going there (ShipmentRecords.js followOrderAddress), which an
+// edit of the delivery does not change: the correction is of an address, not a delivery to another place.
+function confirmAddress(p) {
+    const target = salesOrders.addressTarget(p)
+    // what is confirmed is named by the correction, whatever else of the order changed since it was read
+    const edit = open({orderId: target.order.orderId, orderRevision: salesOrders.revisionOf(target.order)})
+    const {orderId, facts} = edit
+    const part = partOf(edit, target.part.orderPartSeqId)
+    refuse(partRefusal(facts, part))
+    const from = part.postalContactMechId
+    const correction = orderFacts.correctionOf(part)
+    if (!correction || correction.contactMechId !== text(p.contactMechId))
+        denied(
+            "ADDRESS_UNAVAILABLE",
+            "Address " + (p.contactMechId || "") + " is not the carrier's correction of order " + orderId + "'s ship-to"
+        )
+    const {contactMechId} = correction
+    const orderPartSeqIds = facts.parts
+        .filter(row => row.postalContactMechId === from && !partRefusal(facts, row))
+        .map(row => row.orderPartSeqId)
+    for (const orderPartSeqId of orderPartSeqIds)
+        call("update#" + PART, {orderId, orderPartSeqId, postalContactMechId: contactMechId})
+    const shipmentIds = shipmentRecords().followOrderAddress(orderId, from, contactMechId, orderPartSeqIds)
+    return finish(edit, true, {contactMechId, orderPartSeqIds, shipmentIds})
+}
+// update#SalesOrderFacility of an order: where a part of an order of Sales' own (the first when none is named) ships from, a warehouse,
+// store or plant of the seller (SalesApprovals.js facilityRefusal).
+function changeFacility(p) {
+    const {order} = salesAccess.requireOrder(salesAccess.scope(), text(p.orderId), true)
+    if (!salesOrders.salesOwned(order))
+        denied("ORDER_NOT_SALES", "Order " + order.orderId + " is a store's or another app's; it ships from where its owner set")
+    const partIn = facts => partOf({facts}, blank(p.orderPartSeqId) ? facts.parts[0].orderPartSeqId : p.orderPartSeqId)
+    const edit = open(p, facts => facilityRefusal(facts, partIn(facts)))
+    const part = partIn(edit.facts)
+    const facilityId = text(p.facilityId)
+    if (!facilityId) denied("FACILITY_REQUIRED", "Choose the facility to ship from")
+    const refused = salesApprovals().facilityRefusal(part.vendorPartyId, facilityId)
+    if (refused) denied("FACILITY_INVALID", refused)
+    const changed = part.facilityId !== facilityId
+    if (changed) call("update#" + PART, {orderId: edit.orderId, orderPartSeqId: part.orderPartSeqId, facilityId})
+    return finish(edit, changed, {facilityId})
+}
 function requirePhone(part, contactMechId) {
     const isPhone = !!one("mantle.party.contact.TelecomNumber", {contactMechId})
-    const owned = rows("mantle.party.contact.PartyContactMech", {partyId: part.customerPartyId, contactMechId}).some(row =>
-        lib.active(row)
-    )
-    if (!isPhone || !owned) denied("PHONE_INVALID", "The phone number is not one of the customer's")
+    if (!isPhone || !orderFacts.contactIdsOf(part.customerPartyId).includes(contactMechId))
+        denied("PHONE_INVALID", "The phone number is not one of the customer's")
 }
 
 // ===== payments =====
@@ -599,14 +678,26 @@ const operationOf = (p, operationType, names) =>
               Object.fromEntries(names.map(name => [name, p[name] == null ? null : String(p[name])]))
           )
 // add#SalesOrderPayment: a promised payment of the part by its customer, for what the order still needs unless an amount is given.
-// The same operation key answers the first payment.
+// The same operation key answers the first payment. With unpaidAmount, what the order still needed as the caller read it, a payment
+// added or changed meanwhile refuses this one, as payments do not move the order's revision.
 function addPayment(p) {
     const operation = operationOf(p, "SalesOrderPaymentAdd", paymentFields)
     if (operation?.old) return lib.previous(operation)
     const edit = open(p)
     const {facts} = edit
     const part = partOf(edit, p.orderPartSeqId)
-    refuse(partRefusal(facts, part) || addPaymentRefusal(facts))
+    refuse(partRefusal(facts, part))
+    const remaining = remainingOf(facts)
+    if (!blank(p.unpaidAmount) && remaining.compare(toDecimal(p.unpaidAmount)) !== 0)
+        denied(
+            "PAYMENTS_CHANGED",
+            "The payments of order " +
+                edit.orderId +
+                " changed; it needs " +
+                moneyText(remaining, facts.order.currencyUomId) +
+                " now"
+        )
+    refuse(addPaymentRefusal(facts))
     const values = {}
     for (const name of ["paymentMethodId", "finAccountId", "paymentInstrumentEnumId"]) values[name] = text(p[name])
     if (!values.paymentMethodId && !values.finAccountId && !values.paymentInstrumentEnumId)
@@ -614,7 +705,6 @@ function addPayment(p) {
     if (values.paymentInstrumentEnumId) requireInstrument(values.paymentInstrumentEnumId)
     const payers = payersOf(part)
     paymentRuns().requireMethods({payment: null, payers, payee: part.vendorPartyId, outgoing: false}, values)
-    const remaining = remainingOf(facts)
     const due = toDecimal(part.partTotal ?? 0).compare(remaining) < 0 ? toDecimal(part.partTotal ?? 0) : remaining
     const {paymentId} = call(
         ORDERS + "add#OrderPartPayment",
@@ -625,10 +715,12 @@ function addPayment(p) {
             comments: text(p.comments)
         })
     )
-    const result = finish(edit, false, {paymentId})
+    const result = finish(edit, false, {paymentId, lastUpdated: stampOf(paymentId)})
     if (operation) lib.complete(operation, PAYMENT, paymentId, result)
     return result
 }
+// a payment's stamp, which its next change or authorization names
+const stampOf = paymentId => ms(one(PAYMENT, {paymentId}).lastUpdatedStamp)
 const paymentFields = ["orderId", "orderPartSeqId", "paymentMethodId", "finAccountId", "paymentInstrumentEnumId", "amount"]
 // The order's own payment, as the caller read it (lastUpdated).
 function paymentOf(edit, p) {
@@ -654,12 +746,16 @@ function updatePayment(p) {
     for (const name of given(p, ["paymentMethodId", "finAccountId", "paymentInstrumentEnumId"]))
         values[name] = text(p[name]) || ""
     if (values.paymentInstrumentEnumId) requireInstrument(values.paymentInstrumentEnumId)
+    const next = Object.assign({}, lib.map(payment), values)
+    if (Object.keys(values).length && !next.paymentMethodId && !next.finAccountId && !next.paymentInstrumentEnumId)
+        denied("INSTRUMENT_INVALID", "Choose how it is paid")
+    if (given(p, ["amount"]).length && blank(p.amount)) denied("AMOUNT_REQUIRED", "Give the amount of the payment")
     const part = facts.parts.find(row => row.orderPartSeqId === payment.orderPartSeqId) || facts.parts[0]
     paymentRuns().requireMethods({payment, payers: payersOf(part), payee: payment.toPartyId, outgoing: false}, values)
     if (!blank(p.amount)) values.amount = paymentAmount(edit, p.amount, remainingOf(facts).add(payment.amount ?? 0))
     if (Object.keys(values).length)
         call("mantle.account.PaymentServices.update#Payment", Object.assign(values, {paymentId: payment.paymentId}))
-    return finish(edit, false, {paymentId: payment.paymentId})
+    return finish(edit, false, {paymentId: payment.paymentId, lastUpdated: stampOf(payment.paymentId)})
 }
 // authorize#SalesOrderPayment: the payment sent to its gateway for authorization. The gateway's answer is the outcome, never an error,
 // so what was sent stays recorded: authorized, declined, pending (its review or an answer not known yet) or failed. The same operation
@@ -766,13 +862,7 @@ function editOptions(p) {
     const orderId = order.orderId
     const part = blank(p.orderPartSeqId) ? parts[0] : parts.find(row => row.orderPartSeqId === String(p.orderPartSeqId))
     if (!part) denied("PART_REQUIRED", "Choose the part of order " + orderId)
-    const mechIds = Array.from(
-        new Set(
-            rows("mantle.party.contact.PartyContactMech", {partyId: part.customerPartyId})
-                .filter(row => lib.active(row))
-                .map(row => row.contactMechId)
-        )
-    )
+    const mechIds = orderFacts.contactIdsOf(part.customerPartyId)
     const phones = rowsIn("mantle.party.contact.TelecomNumber", "contactMechId", mechIds)
     const shipping = call("mantle.product.StoreServices.get#StoreShippingOptions", {
         productStoreId: order.productStoreId || null,
@@ -824,6 +914,8 @@ const operations = {
     closeLine,
     updateOrder,
     updatePart,
+    confirmAddress,
+    changeFacility,
     addPayment,
     updatePayment,
     authorizePayment,
@@ -833,6 +925,9 @@ const operations = {
     editOptions
 }
 ;({
+    remainingOf,
+    // for a person's change by an older service (ApprovedOrders.js)
+    settled,
     // why an action is not open now, for the order record (OrderRecords.js)
     refusals: {
         order: orderRefusal,
@@ -844,6 +939,7 @@ const operations = {
         deleteLine: (facts, part, line) => deleteRefusal(facts, line) || shippingRefusal(facts, part, line.item.itemTypeEnumId),
         closeLine: closeRefusal,
         delivery: deliveryRefusal,
+        facility: facilityRefusal,
         promo: promoRefusal,
         cancel: cancelRefusal,
         remainder: remainderRefusal,

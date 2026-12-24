@@ -21,8 +21,13 @@ along with this software (see the LICENSE.md file). If not, see
             priceListName, listText, calculatedText, priceReason, priceByName, priceDateText, priceHistory, placedByName, and the
             history's price rows, reason and userName) are empty where the app does not show them, as in Commerce. Each action of
             can is {shown, allowed, reason}: shown when the user holds what it needs, reason why its service would refuse it
-            now.</description>
-        <in-parameters><parameter name="orderId" required="true"/></in-parameters>
+            now. With orderItemSeqId, for a dialog of one line, only the order's own facts, the part of that line with it alone, and
+            can.proposeChange; orderFound false when the line is not on the order.</description>
+        <in-parameters>
+            <parameter name="orderId" required="true"/>
+            <parameter name="orderItemSeqId"/>
+            <parameter name="approvalWarnings" type="Boolean" default="true"><description>false leaves approval.warnings out, for a reader that does not show them</description></parameter>
+        </in-parameters>
         <out-parameters>
             <parameter name="orderFound" type="Boolean"/>
             <parameter name="amountsShown" type="Boolean"/>
@@ -43,9 +48,11 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="cases" type="List"/>
             <parameter name="changes" type="List"/>
             <parameter name="childOrders" type="List"/>
+            <parameter name="duplicates" type="List"><description>The orders of the same outside customer with the same customer reference the user sees, the newest 20 at most</description></parameter>
             <parameter name="confirmation" type="Map"/>
             <parameter name="history" type="List"/>
-            <parameter name="alerts" type="List"/>
+            <parameter name="alerts" type="List"><description>What stands out, each {key, level, text, action (of can) and what it is about}: a part that is late with its causes first
+                (OrderDelays.js); one alert an address, with all the parts that go there (orderPartSeqIds)</description></parameter>
             <parameter name="counts" type="Map"/>
             <parameter name="can" type="Map"><description>By action: shown, allowed and the reason when not</description></parameter>
         </out-parameters>
@@ -64,6 +71,26 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <set field="record" from="ec.resource.script('component://mr-mantle/service/mantle/order/OrderRecords.js').execute('getOrderRecord', context)"/>
             <script>ec.context.putAll(record)</script>
+        </actions>
+    </service>
+    <service verb="get" noun="OrderPrint" allow-remote="false" read-only="true">
+        <description>A placed order as it is now, to print from its page in Sales or Commerce: its lines, prices, total, status and
+            delivery as HTML for a PDF. Stores nothing and sends nothing; the confirmation the customer was sent is another document
+            (OrderConfirmationServices). Requires what get#OrderRecord does (else RECORD_UNAVAILABLE, or that app's PERMISSION_DENIED)
+            and that the app shows the user the order's amounts (PERMISSION_DENIED); refuses an order not placed
+            (ORDER_NOT_PLACED).</description>
+        <in-parameters>
+            <parameter name="orderId" required="true"/>
+            <parameter name="appRoot" default-value="Sales"><description>Sales or Commerce: whose access and amounts apply</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="printHtml"/>
+            <parameter name="fileName"/>
+        </out-parameters>
+        <actions>
+            <set field="printed" from="ec.resource.script('component://mr-mantle/service/mantle/order/OrderRecords.js').execute('getOrderPrint', context)"/>
+            <set field="printHtml" from="printed.printHtml"/>
+            <set field="fileName" from="printed.fileName"/>
         </actions>
     </service>
 </services>

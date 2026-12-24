@@ -23,7 +23,7 @@
     <moqui.basic.LocalizedMessage locale="default" original="OrderApproveNewCustomer"
             localized="Customer ${firstOrderPart.customerPartyId} is a new customer"/>
     <moqui.basic.LocalizedMessage locale="default" original="OrderApproveNearOrder"
-            localized="Found similar order ${nearOrder.orderId}:${nearOrder.orderPartSeqId} placed ${ec.l10n.format(nearOrder.placedDate, null)} (${ec.l10n.format(diffHours, '0.0')}h ${isFuture ? 'after' : 'before'}) with ${ec.l10n.format(nearItem.quantity, '0.##')} of product ${nearItem.productId}"/>
+            localized="The customer has other orders of these products within a day of this one: ${similarOrderIds.slice(0, 5).join(', ')}${similarOrderIds.length &gt; 5 ? ' and ' + (similarOrderIds.length - 5) + ' more' : ''}"/>
     <moqui.basic.LocalizedMessage locale="default" original="OrderApproveShippingAddressTrust"
             localized="Part ${orderPart.orderPartSeqId} shipping address ${postalCm.address1}, ${postalCm.postalCode || '-'} has trust level of ${trustLevelEnum.description}"/>
     <moqui.basic.LocalizedMessage locale="default" original="OrderDetailPartPaymentIncomplete"

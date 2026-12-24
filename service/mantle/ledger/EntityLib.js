@@ -86,16 +86,19 @@ const selectedOption = (options, term) => {
     return exact.length ? exact : options
 }
 const hash = value => ec.user.singleUseCodeHash(JSON.stringify(value))
+// The services running, the innermost first
+const serviceFrames = () =>
+    Array.from(ec.artifactExecution.getStackArray() || []).filter(frame => frame.typeEnumId === "AT_SERVICE")
+const mantleFrame = frame => String(frame.name).startsWith("mantle.")
 // Whether a Mantle service (mantle.*) is beneath the running service's own frame on the artifact stack: the call is that
 // service's own work, which it checks itself. Mantle's one reader of the call stack; ask it (and personCall) from the
 // service's own actions, never from a service it calls, whose frame would be the one beneath. The rule trusts the name's
 // prefix: a service another component defines under its own service/mantle/ directory counts as Mantle's too.
 function mantleBeneath() {
-    return Array.from(ec.artifactExecution.getStackArray() || [])
-        .filter(frame => frame.typeEnumId === "AT_SERVICE")
-        .slice(1)
-        .some(frame => String(frame.name).startsWith("mantle."))
+    return serviceFrames().slice(1).some(mantleFrame)
 }
+// The same asked by a rule of an entity (EECA), which runs in no service of its own: any Mantle service on the stack.
+const mantleInStack = () => serviceFrames().some(mantleFrame)
 // Whether the running service is a person's call (a screen, REST, a script, an app's service): a user, and no Mantle
 // service beneath (mantleBeneath). A Mantle service calling it checks its own, and a call with no user (a data load, a
 // job) is the system's (InvoiceWorkflow.js legacyEdit, WorkAccess.js). PostingGuard.requirePostedEdit asks mantleBeneath
@@ -107,8 +110,7 @@ function personCall() {
 // service. A rule run after the commit has that service alone beneath it and the user who made the change, so personCall
 // alone takes it for a person's call.
 function ruleBeneath() {
-    return Array.from(ec.artifactExecution.getStackArray() || [])
-        .filter(frame => frame.typeEnumId === "AT_SERVICE")
+    return serviceFrames()
         .slice(1)
         .some(frame => /^[a-z]+#mantle\./.test(String(frame.name)))
 }
@@ -600,6 +602,7 @@ function previous(op) {
     selectedOption,
     hash,
     mantleBeneath,
+    mantleInStack,
     personCall,
     ruleBeneath,
     inLogin,

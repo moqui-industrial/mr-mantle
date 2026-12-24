@@ -194,6 +194,11 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><return error="true" message="deadlock detected"/></actions>
     </service>
 
+    <service verb="broken" noun="PaymentAuthorization">
+        <description>An adapter that throws, with no word of whether the gateway was asked.</description>
+        <implements service="mantle.account.PaymentServices.authorize#Payment"/>
+        <actions><script>throw new Error('The adapter of the test gateway broke')</script></actions>
+    </service>
     <service verb="unsent" noun="PaymentAuthorization">
         <description>An adapter that says it prepares its request (GatewayLib.js start) and fails before it goes out: the
             gateway has nothing.</description>

@@ -196,9 +196,9 @@ spec({
             party(ids.customer2, false, "Second buyer", "Customer", orgA)
             party(ids.stranger, false, "Stranger", "Customer", orgA)
             users.reader = user("reader", orgA, ["COMMERCE_VIEW"])
-            users.operator = user("operator", orgA, ["COMMERCE_VIEW", "COMMERCE_ORDER_VIEW"])
+            users.operator = user("operator", orgA, ["COMMERCE_VIEW", "COMMERCE_ORDER_VIEW", "COMMERCE_RECOVERY"])
             users.staff = user("staff", orgA, ["COMMERCE_VIEW", "COMMERCE_ORDER_VIEW"])
-            users.other = user("other", orgB, ["COMMERCE_VIEW", "COMMERCE_ORDER_VIEW"])
+            users.other = user("other", orgB, ["COMMERCE_VIEW", "COMMERCE_ORDER_VIEW", "COMMERCE_RECOVERY"])
             // the staff member works only the first store of organization A (F51)
             make("mantle.product.store.ProductStoreParty", {
                 productStoreId: ids.storeA,
@@ -485,6 +485,10 @@ feature("Order again makes a new open order of the same store at today's price, 
             items: out.orderId ? list("mantle.order.OrderItem", {orderId: out.orderId}) : [],
             payments: out.orderId ? list("mantle.account.payment.Payment", {orderId: out.orderId}) : [],
             other: run(users.other, O + "reorder#StoreOrder", {orderId: ids.placed, operationKey: key + "_O"}),
+            // who only reads the store's orders
+            readers: [ids.placed, prefix + "_NONE"].map(orderId =>
+                run(users.staff, O + "reorder#StoreOrder", {orderId, operationKey: key + "_R"})
+            ),
             cart: run(users.operator, O + "reorder#StoreOrder", {orderId: ids.cart, operationKey: key + "_C"})
         }
     },
@@ -507,6 +511,7 @@ feature("Order again makes a new open order of the same store at today's price, 
         r.retry.alreadyApplied == true
         code(r.stale) == "STALE_REVISION"
         code(r.other) == "RECORD_UNAVAILABLE"
+        r.readers.map(code) == ["PERMISSION_DENIED", "PERMISSION_DENIED"]
         code(r.cart) == "RECORD_UNAVAILABLE"
     }
 })
