@@ -279,13 +279,14 @@ function storeItem(p) {
         )
         const changes = {orderId: po.orderId, orderItemSeqId: item.orderItemSeqId}
         // a charge keeps an amount and what it is for
-        if (!item.productId && unitAmount?.isZero()) denied("AMOUNT_INVALID", "Give the amount of the charge, above zero")
+        const charge = chargeTypes.includes(item.itemTypeEnumId)
+        if (charge && unitAmount?.isZero()) denied("AMOUNT_INVALID", "Give the amount of the charge, above zero")
         if (!blank(p.itemTypeEnumId) && text(p.itemTypeEnumId) !== item.itemTypeEnumId)
-            changes.itemTypeEnumId = requireItemType(text(p.itemTypeEnumId), item.productId ? productTypes : chargeTypes)
+            changes.itemTypeEnumId = requireItemType(text(p.itemTypeEnumId), charge ? chargeTypes : productTypes)
         if (!blank(p.quantity)) changes.quantity = decimal(p.quantity, "quantity", false)
         if (unitAmount != null) Object.assign(changes, {unitAmount, isModifiedPrice: "Y"})
         if (!blank(p.quantityUomId)) changes.quantityUomId = String(p.quantityUomId)
-        if (p.itemDescription !== undefined && (item.productId || !blank(p.itemDescription)))
+        if (p.itemDescription !== undefined && (!charge || !blank(p.itemDescription)))
             changes.itemDescription = text(p.itemDescription)
         if (p.requiredByDate !== undefined) changes.requiredByDate = blank(p.requiredByDate) ? null : p.requiredByDate
         if (p.costCenterId !== undefined) changes.costCenterId = costCenterId

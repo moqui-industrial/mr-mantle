@@ -17,8 +17,10 @@
 //   in a transaction of its own. So it never fails, holds up or locks what set it off, nor waits on a gateway: an application that
 //   cannot be made is logged and the money stays, which the order's page says. One another change is in the way of is tried
 //   again, and then by a worker. It charges nothing.
+// hemp: mr-mantle:process/InvoiceShipment
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {find, one, rows, call} = lib
+const {rowsIn, unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const {openStatuses} = ec.resource.script("component://mr-mantle/service/mantle/ledger/InvoiceBalances.js")
 const {lineTotal} = ec.resource.script("component://mr-mantle/service/mantle/order/OrderFacts.js")
 const guard = () => ec.resource.script("component://mr-mantle/service/mantle/ledger/PostingGuard.js")
@@ -30,9 +32,6 @@ const zero = toDecimal(0)
 const min = (a, b) => (a.compare(b) < 0 ? a : b)
 const above = value => (value.compare(0) > 0 ? value : zero)
 const sum = (list, value) => list.reduce((total, row) => total.add(value(row) ?? 0), zero)
-const unique = list => [...new Set(list.filter(Boolean))]
-const rowsIn = (entity, field, values) =>
-    values.length ? Array.from(find(entity).condition(field, "in", values).useCache(false).list()) : []
 const taken = p => ["PmntDelivered", "PmntConfirmed"].includes(p.statusId)
 const ended = part => ["OrderCancelled", "OrderRejected"].includes(part.statusId)
 

@@ -529,6 +529,7 @@ function shipToOf(part) {
     followingPayment,
     paymentState,
     openMoney,
+    shippedStatuses,
     invoicedState,
     voidPaymentStatuses,
     methodOptions,

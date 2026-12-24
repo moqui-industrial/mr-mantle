@@ -285,6 +285,20 @@ function orderRow(order, facts) {
 function findStoreOrders(p) {
     const s = scope()
     const storeIds = storesFor(s, p.productStoreId)
+    const found = storeOrdersFound(s, storeIds, p)
+    // how many each attention filter has within the rest of the find; none for a payment state, which is worked out for each order
+    if (p.withCounts && !p.payment)
+        found.counts = Object.fromEntries(
+            [null, ...Object.keys(attentionFilters)]
+                .map(attention => [
+                    attention || "all",
+                    Number(orderQuery(s, Object.assign({}, p, {attention}), storeIds).count())
+                ])
+                .concat([["stuck", stuckCheckouts(storeIds).filter(row => s.owned(row.orderId)).length]])
+        )
+    return found
+}
+function storeOrdersFound(s, storeIds, p) {
     if (p.attention && !Object.hasOwn(attentionFilters, p.attention)) denied("VALUE_INVALID", "Unknown filter " + p.attention)
     if (p.attention === "stuck") return stuckOrders(s, storeIds, p)
     if (p.payment) {

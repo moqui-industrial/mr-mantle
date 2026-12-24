@@ -22,8 +22,9 @@ along with this software (see the LICENSE.md file). If not, see
     to resolve. Refusals start with their reason code. -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
     <service verb="find" noun="StoreOrders" allow-remote="false">
-        <description>The submitted orders of the user's stores (or one store), newest first, never an open order (a cart): by number, name or external reference (term), customer, status, placed dates (fromDate, thruDate), an attention filter (paymentHold, hold, cancelRequest, notice; stuck lists the Shop placements waiting for staff, impl-shop F85, which are open orders) and a computed payment state (paid, authorized, promised, unpaid, held, none, notDue: a cancelled or rejected order). Each row: store, channel, customer, placed date, status, total, payment and fulfillment state, holds (the Payment hold read only) and a cancellation-proposal badge. COMMERCE_ORDER_VIEW and the store scope.</description>
+        <description>The submitted orders of the user's stores (or one store), newest first, never an open order (a cart): by number, name or external reference (term), customer, status, placed dates (fromDate, thruDate), an attention filter (paymentHold, hold, cancelRequest, notice; stuck lists the Shop placements waiting for staff, impl-shop F85, which are open orders) and a computed payment state (paid, authorized, promised, unpaid, held, none, notDue: a cancelled or rejected order). Each row: store, channel, customer, placed date, status, total, payment and fulfillment state, holds (the Payment hold read only) and a cancellation-proposal badge. With withCounts, counts is how many orders each attention filter has within the rest of the find, all for none; empty with a payment filter. COMMERCE_ORDER_VIEW and the store scope.</description>
         <in-parameters>
+            <parameter name="withCounts" type="Boolean"/>
             <parameter name="productStoreId"/>
             <parameter name="term"/>
             <parameter name="customerPartyId"/>
@@ -37,6 +38,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters>
             <parameter name="orders" type="List"/>
+            <parameter name="counts" type="Map"/>
             <parameter name="ordersCount" type="Integer"/>
             <parameter name="ordersPageIndex" type="Integer"/>
             <parameter name="ordersPageSize" type="Integer"/>
@@ -48,6 +50,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <set field="found" from="ec.resource.script('component://mr-mantle/service/mantle/order/StoreOperations.js').execute('findStoreOrders', context)"/>
             <set field="orders" from="found.orders"/>
+            <set field="counts" from="found.counts || null"/>
             <set field="ordersCount" from="found.ordersCount"/>
             <set field="ordersPageIndex" from="found.ordersPageIndex"/>
             <set field="ordersPageSize" from="found.ordersPageSize"/>
