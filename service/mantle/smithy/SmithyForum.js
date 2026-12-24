@@ -465,24 +465,45 @@ kit => {
         })
         return {...filed, repositoryPath: repo.repositoryPath}
     }
-    /* file#MailReport (the forum's mail in, for a report address): as the account whose confirmed address sent it. */
-    function fileMailReport(p) {
-        const route = one(F + "ForumMailRoute", {forumMailRouteId: p.routeId})
+    function reportRoute(routeId) {
+        const route = one(F + "ForumMailRoute", {forumMailRouteId: routeId})
         if (!route || !forum.isReport(route) || route.disabled === "Y") invalid("This address takes no reports now")
-        // as the sender's account, and then as who was signed in again (a request's own user is never signed out)
+        return route
+    }
+    /* file#MailReport (the forum's mail in, for a report address): as the account whose confirmed address sent it. In the
+       scope of its login nothing is inherited, so the work is a service's own (file#OwnMailReport), whose grant the services
+       it calls inherit. */
+    function fileMailReport(p) {
+        reportRoute(p.routeId)
         return forum.asUser(p.username, () =>
-            receipt(
-                {siteId: route.siteId, routeId: p.routeId, title: p.title, body: p.body, operationId: p.operationId},
-                "fileMailReport",
-                () => {
-                    const filed = fileReport(route.targetRecordId, {
-                        title: p.title,
-                        body: p.body,
-                        mailVerdict: p.spam ? {spam: true, reason: text(p.spamReason)} : undefined
-                    })
-                    return {issueNumber: filed.issueNumber, rootCommEventId: filed.rootCommEventId, state: filed.state}
-                }
-            )
+            ec.service
+                .sync()
+                .throwOnError(true)
+                .name("mantle.smithy.SmithyIssueServices.file#OwnMailReport")
+                .parameters({
+                    routeId: p.routeId,
+                    title: p.title,
+                    body: p.body,
+                    spam: p.spam,
+                    spamReason: p.spamReason,
+                    operationId: p.operationId
+                })
+                .call()
+        )
+    }
+    function fileOwnMailReport(p) {
+        const route = reportRoute(p.routeId)
+        return receipt(
+            {siteId: route.siteId, routeId: p.routeId, title: p.title, body: p.body, operationId: p.operationId},
+            "fileMailReport",
+            () => {
+                const filed = fileReport(route.targetRecordId, {
+                    title: p.title,
+                    body: p.body,
+                    mailVerdict: p.spam ? {spam: true, reason: text(p.spamReason)} : undefined
+                })
+                return {issueNumber: filed.issueNumber, rootCommEventId: filed.rootCommEventId, state: filed.state}
+            }
         )
     }
     methods.claimHeldReport = p => {
@@ -521,5 +542,5 @@ kit => {
         forum.gateCommit(gated)
         return {allowed: true}
     }
-    return {applyForum, narrow, follow, forumView, mailRouteView, fileMailReport, countPipelineRun}
+    return {applyForum, narrow, follow, forumView, mailRouteView, fileMailReport, fileOwnMailReport, countPipelineRun}
 }
