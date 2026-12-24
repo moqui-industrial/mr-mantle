@@ -95,6 +95,27 @@ feature("the order record has every part with its lines, totals, holds, payments
 })
 
 feature(
+    "only what ships is offered to ship",
+    {
+        when() {
+            const service = "SOR_SERVICE"
+            call("create#mantle.product.Product", {productId: service, productName: "Setup", productTypeEnumId: "PtService"})
+            const orderId = salesOrder([[productA, 3, 5]], {part2: [[service, 1, 50]]})
+            const reads = username => run(username, "mantle.order.OrderRecordServices.get#OrderRecord", {orderId})
+            call(O + "approve#Order", {orderId})
+            const shipper = lib.user("SOR_SHIPS", ["SALES_TEAM_VIEW", "SALES_ORDER_EDIT", "SHIPMENT_LOAD_EDIT"], org)
+            const offers = () => reads(shipper).parts.map(({can}) => [can.createShipment.allowed, can.createShipment.reason])
+            const offered = offers()
+            return {offered}
+        },
+        then(r) {
+            r.offered[0] == [true, ""]
+            r.offered[1] == [false, "Nothing is left to ship"]
+        }
+    }
+)
+
+feature(
     "a part is late the day after it was due in the reader's time zone, with what holds it back, first what the reader can act on",
     {
         when() {

@@ -7,11 +7,15 @@
 // - What holds it back is what the record shows its reader: a hold, a missing approval, the address, a payment, a shipment not sent yet
 //   and stock, first what the reader can do something about. Who may not see the payments is not told that nothing holds it back.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {ms} = lib
+const {ms, find} = lib
 const {unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const L = value => ec.l10n.localize(value)
 
 const shippingTypes = ["PtAsset", "PtDigitalAsset", "PtAssetUse", "PtPickAssembly"]
+// Whether a line is one that ships, as create#OrderPartShipment takes it: a product's line, of a product of these types
+const shipsLine = (item, product) =>
+    shippingTypes.includes(product?.productTypeEnumId) &&
+    !!find("moqui.basic.EnumGroupMember", {enumGroupEnumId: "EngItemsProduct", enumId: item.itemTypeEnumId}).useCache(true).one()
 const finishedStatuses = ["OrderCompleted", "OrderCancelled", "OrderRejected"]
 const sentStatuses = ["ShipShipped", "ShipDelivered"]
 // the alerts of a payment that keeps an order from being paid or authorized (OrderRecords.js alertsOf)
@@ -29,7 +33,7 @@ function lateOf(facts, part, products) {
     const lines = Array.from(facts.lines.values()).filter(
         ({item, quantity, shipped, inLineUnit}) =>
             item.orderPartSeqId === part.orderPartSeqId &&
-            shippingTypes.includes(products.get(item.productId)?.productTypeEnumId) &&
+            shipsLine(item, products.get(item.productId)) &&
             quantity - inLineUnit(shipped) > 0 &&
             (partOver || over(item.requiredByDate))
     )
@@ -119,4 +123,4 @@ function alertsOf(facts, record, products) {
     })
 }
 
-;({alertsOf})
+;({alertsOf, shipsLine})

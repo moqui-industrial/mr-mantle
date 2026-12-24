@@ -363,7 +363,9 @@ function partRow(facts, part, names, audience, children, order) {
     const lines = items
         .filter(item => !item.parentItemSeqId && itemKinds.kindOf(item) !== "tax")
         .map(item => lineRow(facts, facts.lines.get(String(item.orderItemSeqId)), names, audience, children, rights))
-    const productLines = items.filter(item => item.productId).map(item => facts.lines.get(String(item.orderItemSeqId)))
+    const productLines = items
+        .filter(item => delays().shipsLine(item, names.products.get(item.productId)))
+        .map(item => facts.lines.get(String(item.orderItemSeqId)))
     const toShip = productLines.some(line => line.open > 0)
     // a shipment that is not sent yet has its share of the part already
     const toPlan = productLines.some(line => line.open > 0 && line.quantity > line.inLineUnit(sumOf(line.sources, "quantity")))
