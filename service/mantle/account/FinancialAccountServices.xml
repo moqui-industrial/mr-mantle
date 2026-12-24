@@ -183,7 +183,7 @@ along with this software (see the LICENSE.md file). If not, see
             user check their own.</description>
         <in-parameters>
             <auto-parameters entity-name="mantle.account.financial.FinancialAccount" include="nonpk">
-                <exclude field-name="actualBalance"/><exclude field-name="availableBalance"/>
+                <exclude field-name="actualBalance"/><exclude field-name="availableBalance"/><exclude field-name="ownerChangedDate"/>
             </auto-parameters>
             <parameter name="finAccountTypeId" required="true"/>
             <parameter name="finAccountName" required="true"/>
@@ -225,7 +225,7 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="finAccountId" required="true"/>
             <auto-parameters entity-name="mantle.account.financial.FinancialAccount" include="nonpk">
-                <exclude field-name="actualBalance"/><exclude field-name="availableBalance"/></auto-parameters>
+                <exclude field-name="actualBalance"/><exclude field-name="availableBalance"/><exclude field-name="ownerChangedDate"/></auto-parameters>
             <parameter name="lastUpdatedStamp" type="Timestamp"/>
         </in-parameters>
         <actions>
@@ -247,6 +247,8 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- if needed adjust availableBalance -->
             <if condition="negativeBalanceLimit != null &amp;&amp; !toDecimal(negativeBalanceLimit).eq(financialAccount.negativeBalanceLimit ?? 0)">
                 <set field="availableBalance" from="toDecimal(financialAccount.availableBalance ?? 0).add(toDecimal(negativeBalanceLimit).subtract(financialAccount.negativeBalanceLimit ?? 0))"/></if>
+            <!-- an owner the account is given to sees its code whole only with the permission (EntityLib.js accountCodeText) -->
+            <set field="ownerChangedDate" from="ownerPartyId &amp;&amp; ownerPartyId != financialAccount.ownerPartyId ? ec.user.nowTimestamp : financialAccount.ownerChangedDate"/>
             <service-call name="update#mantle.account.financial.FinancialAccount" in-map="context" out-map="context"/>
         </actions>
     </service>
