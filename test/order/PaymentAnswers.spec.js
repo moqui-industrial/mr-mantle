@@ -329,6 +329,44 @@ feature("a capture and a void whose change was rolled back: pressed again, the g
     }
 })
 
+feature("a payment is authorized once: pressed again its approval answers, until it expires; a proposed one is promised first", {
+    when() {
+        const direct = ({paymentId}) => run("john.doe", P + "authorize#SinglePayment", {paymentId})
+        const count = ({paymentId}) => answers(paymentId).filter(row => row.paymentOperationEnumId === "PgoAuthorize").length
+        const order = paidOrder()
+        authorize(order, "TEST_APPROVE")
+        const [first] = answers(order.paymentId)
+        const again = direct(order)
+        const once = count(order)
+        call("update#mantle.account.method.PaymentGatewayResponse", {
+            paymentGatewayResponseId: first.paymentGatewayResponseId,
+            authorizationExpiresDate: new Date(100000)
+        })
+        direct(order)
+        const proposed = () => {
+            const made = paidOrder()
+            ec.entity.find(PAYMENT).condition({paymentId: made.paymentId}).updateAll({statusId: "PmntProposed"})
+            return made
+        }
+        const made = proposed(),
+            undoneOne = proposed()
+        const sent = direct(made)
+        undone(() => call(P + "authorize#SinglePayment", {paymentId: undoneOne.paymentId}))
+        const between = now(undoneOne.paymentId)
+        const retried = direct(undoneOne)
+        return {
+            again: [again.error, again.paymentGatewayResponseId === first.paymentGatewayResponseId, once, count(order)],
+            proposed: [sent.error, now(made.paymentId)],
+            undone: [between, retried.error, now(undoneOne.paymentId), count(undoneOne)]
+        }
+    },
+    then(r) {
+        r.again == ["", true, 1, 2]
+        r.proposed == ["", "PmntAuthorized 20"]
+        r.undone == ["PmntProposed 20", "", "PmntAuthorized 20", 1]
+    }
+})
+
 feature("an adapter that answers nothing: the outcome is unknown, never another payment's answer", {
     when() {
         const other = paidOrder(),

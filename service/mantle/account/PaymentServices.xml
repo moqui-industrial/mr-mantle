@@ -1926,6 +1926,9 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <!-- hemp: mr-mantle:process/TakeCardPayment -->
     <service verb="authorize" noun="SinglePayment">
+        <description>Send a payment to its gateway for authorization. A proposed one is promised first. One that is authorized
+            answers its approval and sends nothing until the approval expires (authorizationExpiresDate) or is
+            released.</description>
         <in-parameters>
             <parameter name="paymentGatewayConfigId"><description>A payment gateway config is required, but may be
                 determined by a default (such as from PaymentMethod, auto for FinancialAccount payments, etc)</description></parameter>
@@ -1979,8 +1982,15 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
 
-            <!-- if Payment.statusId is PmntDelivered, don't auth (if PmntAuthorized allow for re-auth) -->
-            <if condition="payment.statusId == 'PmntDelivered'">
+            <!-- one with an approval that stands answers it: a second would hold its amount twice. Release it first to send it again -->
+            <set field="gatewaySends" from="ec.resource.script('component://mr-mantle/service/mantle/account/GatewaySends.js')"/>
+            <set field="approval" from="gatewaySends.approval(payment)"/>
+            <if condition="approval">
+                <set field="paymentGatewayResponse" from="approval"/>
+                <set field="paymentGatewayResponseId" from="approval.paymentGatewayResponseId"/>
+                <return message="Payment ${paymentId} is authorized already, reference ${payment.paymentRefNum}"/></if>
+            <!-- nor is one whose money was taken -->
+            <if condition="['PmntDelivered', 'PmntConfirmed'].includes(payment.statusId)">
                 <log message="Not authorizing Payment ${paymentId}, already delivered (captured)"/>
                 <return/>
             </if>
@@ -1988,6 +1998,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <return message="Not authorizing cancelled or void Payment ${paymentId} [${payment.statusId}]"/></if>
 
             <if condition="payment.amount == null || toDecimal(payment.amount).isZero()">
+                <script>gatewaySends.promise(payment)</script>
                 <log message="Payment ${paymentId} has a zero amount, setting status to Authorized and Delivered without gateway authorization or capture"/>
                 <service-call name="update#mantle.account.payment.Payment" in-map="{paymentId:payment.paymentId, statusId:'PmntAuthorized'}"/>
                 <service-call name="update#mantle.account.payment.Payment"
@@ -2039,8 +2050,8 @@ along with this software (see the LICENSE.md file). If not, see
                     .busyOrChargeable({paymentId, organizationPartyId, direction})"/>
                 <if condition="busyRefusal"><set field="reasonCode" value="BILL_BUSY"/>
                     <message type="warning">Not sending Payment ${paymentId} to the gateway: ${busyRefusal}</message><return/></if></if>
+            <script>gatewaySends.promise(payment)</script>
             <!-- the send is recorded before it goes out and until its answer is, whatever becomes of this transaction -->
-            <set field="gatewaySends" from="ec.resource.script('component://mr-mantle/service/mantle/account/GatewaySends.js')"/>
             <set field="paymentGatewayResponse" from="gatewaySends.send({operation:'authorize', payment, config:paymentGatewayConfig,
                 organizationPartyId, parameters:{paymentId:payment.paymentId, cardSecurityCode, returnUrl,
                     paymentGatewayConfigId:paymentGatewayConfig.paymentGatewayConfigId, operationKey,

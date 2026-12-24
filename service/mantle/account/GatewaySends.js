@@ -299,6 +299,20 @@ const unrecorded = paymentId => sendsOf(paymentId).length > 0 || unknown(payment
 const approved = paymentId =>
     sendsOf(paymentId).some(row => authorizations.includes(row.paymentOperationEnumId) && row.resultSuccess === "Y") &&
     !unknownAnswers(paymentId).length
+// The approval an authorized payment has: the response of its last authorization, unless that has expired or the payment has no
+// reference to capture it by. Or null.
+function approval(payment) {
+    if (payment.statusId !== "PmntAuthorized" || !payment.paymentRefNum) return null
+    const row = answersOf(payment.paymentId).find(
+        row => authorizations.includes(row.paymentOperationEnumId) && (row.resultSuccess === "Y" || row.outcomeFound === "Y")
+    )
+    const expires = row?.authorizationExpiresDate
+    return row && !(expires && ms(expires) <= ms(ec.user.nowTimestamp)) ? row : null
+}
+// A proposed payment that goes to its gateway, or went there, is promised: only from there can the gateway's answer be recorded.
+function promise({paymentId, statusId}) {
+    if (statusId === "PmntProposed") call("update#" + P, {paymentId, statusId: "PmntPromised"})
+}
 const waitingStatuses = ["PmntProposed", "PmntPromised", "PmntDeclined"]
 // The payment's last authorization while its gateway still decides it (held for its review, or its payer at a hosted page), or null.
 // Its outcome told since, or a release, ends it.
@@ -447,6 +461,8 @@ function recordLost(paymentId) {
             "The change that sent the payment did not finish, so what the gateway answered is not recorded"
         )
         const refund = row.paymentOperationEnumId === "PgoRefund"
+        const payment = one(P, {paymentId: row.paymentId})
+        if (payment && authorizations.includes(row.paymentOperationEnumId)) promise(payment)
         if (row.answeredDate || refund) takeLate(one(P, {paymentId: row.paymentId}), answer, row.organizationPartyId)
         return refund ? one(R, {paymentGatewayResponseId: answer.paymentGatewayResponseId}) : answer
     })
@@ -680,6 +696,8 @@ function recordOutcome(p) {
     unrecorded,
     lostRefundTotal,
     approved,
+    approval,
+    promise,
     undecided,
     held,
     unanswered,
