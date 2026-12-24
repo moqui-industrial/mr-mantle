@@ -587,3 +587,56 @@ feature("a lapsed discount is not taken by dating the settlement back, nor on an
         direct.includes("DISCOUNT_ACCOUNT_FIXED")
     }
 })
+
+// AccountingPolicy.paymentApprovalAmount (PaymentApprovals.js): the run's approval is the second person's for what it was given for
+feature("above the amount a run's payment goes by the run's approval; one changed after its file was cancelled is approved itself", {
+    when() {
+        const h = helper(),
+            supplierC = prefix + "_SUP_C"
+        supplier(supplierC, "4441003")
+        const billC = bill(supplierC, "300")
+        h.call("mantle.ledger.LedgerServices.store#OrganizationSwitches", {
+            organizationPartyId: f.org,
+            settings: {paymentApprovalAmount: "50"},
+            changeReason: "Spec amount"
+        })
+        const approver = h.user(f, "PAYAPP", ["ACCOUNTING_VIEW", "PAYMENT_RUN_APPROVE"])
+        const paymentRunId = approvedRun("PiAch", [billC])
+        login(users.treasury)
+        const executed = runs("execute#Run", {paymentRunId, operationKey: prefix + "-AMT-" + paymentRunId})
+        login("john.doe")
+        const {paymentId} = runItem(paymentRunId, billC)
+        const payment = () => one("mantle.account.payment.Payment", {paymentId})
+        const approvals = ec.resource.script("component://mr-mantle/service/mantle/account/PaymentApprovals.js")
+        const delivered = payment().statusId
+        h.call("mantle.account.PaymentMethodServices.cancel#PaymentMethodFile", {
+            paymentMethodFileId: rows("mantle.account.payment.PaymentLeg", {paymentId})[0].paymentMethodFileId
+        })
+        const open = {statusId: payment().statusId, approval: approvals.summary(paymentId, f.org)}
+        const otherBank = h.call("mantle.account.PaymentMethodServices.create#BankAccount", {
+            ownerPartyId: supplierC,
+            bankName: "Supplier Bank",
+            routingNumber: "011000015",
+            accountNumber: "4441004",
+            typeEnumId: "BatChecking",
+            companyNameOnAccount: supplierC
+        }).paymentMethodId
+        h.call("update#mantle.account.payment.Payment", {paymentId, toPaymentMethodId: otherBank})
+        login(approver)
+        const approved = h.call("mantle.account.PaymentServices.approve#Payment", {
+            organizationPartyId: f.org,
+            paymentId,
+            approvalVersion: approvals.summary(paymentId, f.org).approvalVersion
+        })
+        login(users.treasury)
+        h.call("update#mantle.account.payment.Payment", {paymentId, statusId: "PmntDelivered"})
+        login("john.doe")
+        return {executed, delivered, open, approved, after: payment().statusId}
+    },
+    then({executed, delivered, open, approved, after}) {
+        executed.complete == true && delivered == "PmntDelivered"
+        open.statusId == "PmntAuthorized" && open.approval == null
+        approved.complete == true && approved.isSelfApproved == "N"
+        after == "PmntDelivered"
+    }
+})

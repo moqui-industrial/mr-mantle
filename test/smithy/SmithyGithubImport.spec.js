@@ -549,50 +549,47 @@ feature("a claim needs a GitHub sign-in of the placeholder's host, in a site the
     }
 })
 
-feature("work as an account ends its borrowed login without touching the account's sign-out flag", {
+feature("the job's passes run an import as the account that started it, with nobody signed in after and that account's sign-out flag as it was", {
     when() {
-        // as a job calls it: no user, authorization off, in a transaction; logoutLocal writes nothing to the account
-        const runAs = () =>
-            lib.as(null, () =>
-                lib.privileged(() =>
-                    ec.transaction.runRequireNew(null, "spec", () => {
-                        const ran = ec.resource.script("component://mr-mantle/service/mantle/forum/ForumCore.js").asUser("SGI_OWNER", () => ec.user.userId)
-                        // nobody signed in again after: the job had no user
-                        return ran + "/" + (ec.user.userId || "nobody")
-                    })
-                )
-            )
+        const groupId = lib.row("mantle.smithy.SmithyGroup", {siteId: SITE, groupPath: "acmeco"}).smithyGroupId
+        setConf("mantle@smithy-github-api", RECORDED + "open")
+        const started = op("SGI_OWNER", "startGitHubImport", {
+            groupId,
+            sourceRepository: "acme/widgets",
+            slug: "by-job",
+            token: "recorded-token",
+            operationId: "sgi-start-by-job"
+        })
+        const flag = value => lib.set("moqui.security.UserAccount", {userId: "SGI_OWNER"}, {hasLoggedOut: value})
         const flagNow = () => lib.row("moqui.security.UserAccount", {userId: "SGI_OWNER"}).hasLoggedOut
-        lib.set("moqui.security.UserAccount", {userId: "SGI_OWNER"}, {hasLoggedOut: "N"})
-        const ran = runAs()
-        const stayedIn = flagNow()
-        lib.set("moqui.security.UserAccount", {userId: "SGI_OWNER"}, {hasLoggedOut: "Y"})
-        const ranOut = runAs()
-        const stayedOut = flagNow()
-        lib.set("moqui.security.UserAccount", {userId: "SGI_OWNER"}, {hasLoggedOut: "N"})
-        // inside a signed-in user's work: that user again after; nobody when that account cannot sign in now
-        const forum = ec.resource.script("component://mr-mantle/service/mantle/forum/ForumCore.js")
-        // (as its callers run it: an operation's privileged scope)
-        const nested = lib.as("SGI_MAINT", () =>
-            lib.privileged(() => forum.asUser("SGI_OWNER", () => ec.user.userId) + "/" + ec.user.userId)
-        )
-        const lost = lib.as("SGI_MAINT", () =>
-            lib.privileged(() => {
-                forum.asUser("SGI_OWNER", () => lib.set("moqui.security.UserAccount", {userId: "SGI_MAINT"}, {disabled: "Y"}))
-                const after = ec.user.userId || "nobody"
-                lib.set("moqui.security.UserAccount", {userId: "SGI_MAINT"}, {disabled: "N"})
-                return after
+        // as the job calls it: no user
+        const pass = () =>
+            lib.as(null, () => {
+                lib.run("mantle.smithy.SmithyImportServices.run#Imports", {})
+                return ec.user.userId || "nobody"
             })
-        )
-        return {ran, stayedIn, ranOut, stayedOut, nested, lost}
+        const ended = () => ["SmiDone", "SmiFailed"].includes(lib.row("mantle.smithy.SmithyImportRun", {smithyImportRunId: started.importId}).statusId)
+        flag("N")
+        const after = pass()
+        const stayedIn = flagNow()
+        flag("Y")
+        for (let k = 0; k < 20 && !ended(); k++) pass()
+        const stayedOut = flagNow()
+        flag("N")
+        return {
+            after,
+            stayedIn,
+            stayedOut,
+            run: lib.row("mantle.smithy.SmithyImportRun", {smithyImportRunId: started.importId}),
+            issues: rows("mantle.smithy.SmithyIssue", {repositoryId: started.repositoryId}).length
+        }
     },
-    then({ran, stayedIn, ranOut, stayedOut, nested, lost}) {
-        nested == "SGI_OWNER/SGI_MAINT"
-        lost == "nobody"
-        ran == "SGI_OWNER/nobody"
+    then({after, stayedIn, stayedOut, run, issues}) {
+        after == "nobody"
         stayedIn == "N"
-        ranOut == "SGI_OWNER/nobody"
         stayedOut == "Y"
+        run.statusId == "SmiDone"
+        issues == 2
     }
 })
 

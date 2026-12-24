@@ -497,7 +497,7 @@ along with this software (see the LICENSE.md file). If not, see
         <seed-data>
             <!-- an exception's approval (the one approval model): its hook is ReturnPolicies.js's (answer#ApprovalKind); with no
                 rule one holder of RETURN_EXCEPTION_APPROVE on the organization's staff decides it (in the policy's exception
-                group when it names one), another than who asked for it or entered the return unless
+                group when it names one), another than who asked for it, entered the return or changed its lines unless
                 ServicePolicy.returnExceptionSelfApproval is Y -->
             <moqui.basic.Enumeration enumId="RakReturnException" description="Return exception" enumTypeId="ApprovalKind"/>
             <mantle.approval.ApprovalKind approvalKindEnumId="RakReturnException" recordEntityName="mantle.order.return.ReturnHeader"

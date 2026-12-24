@@ -591,15 +591,21 @@ function requirePersonPost(acctgTransId) {
     const need = needsGlPost ? "glPost" : "admin"
     lib.record({kind: "journals", recordId: acctgTransId, organizationPartyId: tx.organizationPartyId}, need)
 }
-// A person's posted-ledger tool on a transaction (move#AcctgTransEntry): the transaction of an organization the user works
-// for (Accounting administrators follow their active selection), besides the tool's own ACCOUNTING_POSTED_EDIT.
-function requirePersonOrganization(acctgTransId) {
+// The same authority over a document's posting for a person's post#Payment and post#Invoice, which take the document's edit
+// permission too (PaymentRuns.js personPost, InvoiceWorkflow.js posting).
+const mayPostDocument = () => ["ACCOUNTING_GL_POST", "ACCOUNTING_ADMIN"].some(permission => lib.lib.access.has(permission))
+// A person's write of a transaction (create#, update#, delete#AcctgTrans, its entries by create#, update#,
+// delete#AcctgTransEntry, and the posted-ledger tools update#AcctgTransPosted and move#AcctgTransEntry, besides their own
+// ACCOUNTING_POSTED_EDIT): in the books of an organization the user works for (Accounting administrators follow their active
+// selection).
+function requirePersonBooks(organizationPartyId) {
     if (!lib.lib.personCall()) return
-    const tx = one(T, {acctgTransId})
-    if (!tx) return
     const {ids} = lib.lib.access.scope("ACCOUNTING")
-    if (ids && !ids.includes(tx.organizationPartyId))
-        lib.denied("ORGANIZATION_DENIED", "Accounting organization is not available")
+    if (ids && !ids.includes(organizationPartyId)) lib.denied("ORGANIZATION_DENIED", "Accounting organization is not available")
+}
+function requirePersonOrganization(acctgTransId) {
+    const tx = one(T, {acctgTransId})
+    if (tx) requirePersonBooks(tx.organizationPartyId)
 }
 function completed(acctgTransId) {
     const tx = one(T, {acctgTransId})
@@ -629,7 +635,9 @@ function completed(acctgTransId) {
     check,
     requirePostedEdit,
     requirePersonPost,
+    mayPostDocument,
     requirePersonOrganization,
+    requirePersonBooks,
     completed,
     fiscal,
     scopes,

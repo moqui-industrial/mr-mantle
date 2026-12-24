@@ -343,6 +343,12 @@ function requirePersonPackSource(shipmentItemSourceId) {
     if (!source) denied("RECORD_UNAVAILABLE", "Shipment line " + (shipmentItemSourceId || "") + " is not available")
     requirePersonPack(source.shipmentId)
 }
+// The asset a person's call of a pack service names or scans: stock the lines it goes to may take (StockScope.js requirePackTakes).
+// The packs beneath the scan see this Mantle service and pass, so the scan asks it itself.
+function requirePersonPackAsset(named) {
+    if (lib.personCall())
+        ec.resource.script("component://mr-mantle/service/mantle/product/StockScope.js").requirePackTakes(named)
+}
 // unpack#ShipmentItemIssuance's check for a person's call: requirePersonPack for the shipment the issuance was packed on (an
 // issuance not found, or of no shipment, is refused as not available)
 function requirePersonPackIssuance(assetIssuanceId) {
@@ -458,6 +464,7 @@ function wasUndelivered(shipmentId) {
     packageUpdate,
     requirePersonPack,
     requirePersonPackSource,
+    requirePersonPackAsset,
     requirePersonPackIssuance,
     requirePersonProduce,
     requirePersonReceive,

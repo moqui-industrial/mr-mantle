@@ -3,7 +3,7 @@
  * label, whichever gateway or service wrote it, and is cleared when a label is refunded and replaced or leaves with its
  * carrier; the label's own row stays, with its file, and says what became of it.
  */
-const {find, one, denied} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {find, one, denied, uncheckedCall} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const files = () => ec.resource.script("component://mr-mantle/service/mantle/record/RecordContent.js")
 const LABEL = "mantle.shipment.ShipmentPackageLabel",
     SEGMENT = "mantle.shipment.ShipmentRouteSegment",
@@ -128,14 +128,13 @@ function requested(segment, isReturn, shippingGatewayRequestId) {
     const current = history(keyOf(segment), isReturn).find(row => !row.removedDate)
     if (!current || current.shippingGatewayRequestId === shippingGatewayRequestId) return
     const request = one("mantle.shipment.carrier.ShippingGatewayRequest", {shippingGatewayRequestId})
-    current
-        .setAll({
-            shippingGatewayRequestId,
-            carrierPartyId: request.carrierPartyId,
-            shipmentMethodEnumId: request.shipmentMethodEnumId,
-            shippingGatewayConfigId: request.shippingGatewayConfigId
-        })
-        .update()
+    uncheckedCall("update#" + LABEL, {
+        shipmentPackageLabelId: current.shipmentPackageLabelId,
+        shippingGatewayRequestId,
+        carrierPartyId: request.carrierPartyId,
+        shipmentMethodEnumId: request.shipmentMethodEnumId,
+        shippingGatewayConfigId: request.shippingGatewayConfigId
+    })
     return current.shipmentPackageLabelId
 }
 // Labels are never deleted or given to another package, and a refund or replacement is not undone.

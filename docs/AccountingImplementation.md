@@ -114,9 +114,11 @@ write-offs (`ItemPromptDiscount`, `ItemWriteOff`) on an explicit account. Confir
 
 The `apply#*` services lock the organization and both documents, and refuse for every caller an application dated
 before a document's posting, an internal transfer, a gateway authorization or held gateway cash, and an amount finer
-than the currency. `unapply#PaymentApplication` refuses the application that funds a completed refund, and leaves
-`Invoice.paidDate` as it was. `PostingGuard`, inside `post#AcctgTrans` and the apply and unapply services, checks the
-periods, locks, source postings and accounts.
+than the currency. A person's own call of them (Marble, REST) needs what `update#Payment` asks of each payment
+(`PaymentRuns.js` `personPayments`), or for a payment to an invoice the edit permission of the invoice's side, as
+`apply#Settlement` does (`personApply`). `unapply#PaymentApplication` refuses the application that funds a completed
+refund, and leaves `Invoice.paidDate` as it was. `PostingGuard`, inside `post#AcctgTrans` and the apply and unapply
+services, checks the periods, locks, source postings and accounts.
 
 **Payments.** `find#Payments` lists the organization's payments by queue (incoming, outgoing, to validate,
 unapplied, refunds, transfers, all) with their application balances; the unapplied queue leaves out transfers.
@@ -183,7 +185,8 @@ the outgoing and incoming transactions through the `PtInternalTransfer` transit 
 default); `get#PaymentMethodGlAccount` takes `isPayable` so each side finds its own method's cash account. A fee is
 its own `PtDisbursement` payment to an outside party, by default the from bank's party, posted to the chosen expense
 account (`Payment.overrideTypeGlAccountId`), and points at its transfer (`Payment.feeForPaymentId`). One service
-transaction holds them all, so they post together or not at all.
+transaction holds them all, so they post together or not at all. A fee above the organization's payment approval amount
+(below) is therefore refused at the review (`TRANSFER_FEE_NEEDS_APPROVAL`).
 
 **Between organizations.** A shared payment applied to another seller's invoice leaves `GatDueToOrg` in the receiver's
 book and `GatDueFromOrg` in the seller's, each entry naming the other organization (`ledger/GroupPosting.js`).
@@ -391,6 +394,35 @@ a customer invoice (521000000 by default), incoming for a bill (864000000). More
 approval step, for the side's edit permission or `PAYMENT_EDIT`. Any other discount or write-off is P5's adjustment on an
 explicit account; on a bill its credit is approved, so a user without `INVOICE_APPROVE` is refused at preview
 (`ADJUSTMENT_APPROVAL_REQUIRED`). A payment run takes a bill's discount the same way (below).
+
+**Payment approval.** `AccountingPolicy.paymentApprovalAmount` is the largest single outgoing payment, in the organization's base
+currency, delivered without a second person. It is **off until an amount is set**; 0 asks an approval of every payment. It is set,
+raised and cleared as the policy's other controls are, with a reason and an audit row. The logic is `account/PaymentApprovals.js`:
+- The `SecondPersonForPayment` rule on `update#Payment` refuses the delivery of a payment above the amount without its approval
+  (`APPROVAL_REQUIRED`), whichever service delivers it and whoever calls, a system administrator too. A check gets no number and is not
+  printed, a gateway is not asked and the ACH file leaves the payment out while it waits.
+- `request#PaymentApproval` (`PAYMENT_EDIT`) sends the PaymentApproval notification to the organization's users holding
+  `PAYMENT_RUN_APPROVE`. `approve#Payment` (`PAYMENT_RUN_APPROVE`, the version read) decides the payment's `AakPayment` approval on the
+  one approval model, asked for or not, with the organization's rules for the kind. Who made the payment or changed what is approved,
+  read from its audit log, does not approve it, unless `allowAccountingSelfApproval`, which marks the approval self-approved.
+- The approval is of the amount, currency, type, parties, instrument and both payment methods with their details. A change of any of
+  them, the payee's bank account included, ends it, as does taking a delivered payment back. Its date, reference and invoice may change.
+- Another currency is compared at the day's rate; with no rate the payment needs the approval. When the amount is raised or cleared, a
+  waiting payment goes on without approval only if the new amount covers it; an approval given stays.
+- A refund above the amount stays promised with its approval asked for (`REFUND_AWAITING_APPROVAL`; a return's `REFUND_PENDING`), and
+  `deliver#RefundPayment` (`PAYMENT_EDIT`) delivers and applies it once approved.
+- Not held to the amount: a payment run's payments (the run is approved; below), payroll's paid by a pay period's own services, a
+  transfer between the organization's own accounts, a settlement between two organizations, a credit to a balance the organization keeps
+  for the payee, a payment recorded from a bank's line, and a gateway's refund to the method the money came from.
+- A transfer's fee is a payment to another party, so one above the amount needs the approval and cannot be delivered with its transfer:
+  the review refuses it (`TRANSFER_FEE_NEEDS_APPROVAL`). Transfer without the fee, and record the fee from the bank's statement line,
+  which needs no approval as the bank has taken it, or as a payment of its own for another person to approve. With the amount 0 every
+  fee goes this way. The bank's own fee is no exception, as who the bank is, is a field of the bank account.
+- A payment run's payment goes by the run's approval while it pays what was approved: the supplier and the bank account of every bill it
+  pays, in the run's currency, for no more than their amounts. One changed since then needs an approval of its own when it is above the
+  amount, also after its bank file is cancelled and it is open again; one that is as the run made it does not.
+- **Known limit:** payments that are each within the amount are not added up, so several to one payee need no approval. The payments
+  list and the aging reports show them.
 
 **Payment runs.** `mantle.account.payment.PaymentRun` (organization, the bank account paid from, ACH or check, currency,
 due-through and pay dates, status `PrunDraft` → `PrunApproved` → `PrunExecuted`, or `PrunCancelled`; the execution's
@@ -986,7 +1018,9 @@ Accounting's customer and supplier pages are the PASS Billing and Supplier apps 
   per requester) and `check#AccessCapability` (a token's record within its scope, or a record whose outside party the
   signed-in user holds a contact grant for, on that organization's app; anything else NotFound). `invite#Contact` makes a
   PASS invitation bound to an app and an outside organization; `redeem#Invitation` then gives the account's party an
-  `ExternalAccessContact` grant for that organization, app and party, with no user group. Every token lookup counts
+  `ExternalAccessContact` grant for that organization, app and party, with no user group. `find#Contacts` lists a party's
+  grants in effect and `end#Contact` ends one with the links its contact made, both with the invitation's permission; the end
+  of the person's contact relationship to the party ends it too (`ExternalAccess.eecas.xml`). Every token lookup counts
   against the requester's limit (the framework's `requesterKey`) before it is made. A new pay link revokes the earlier
   ones its issuer kind made (`issuerKind`: the organization's, or a contact's).
 - **Site apps.** `public/PublicApps.js` lists the apps a site may mount; Billing and Supplier take an internal

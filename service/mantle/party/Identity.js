@@ -158,6 +158,36 @@ function partyOrganizations(partyId) {
         )
     )
 }
+// Whether a person who works for no internal organization is known to one of organizationIds, so that bringing them into it (a
+// membership, an account, an invitation) needs no ADMIN_IDENTITY_GLOBAL: the organization owns the person's party; or, when no
+// other organization does, it has a relationship with the person of any kind and date, the person applied to it, or the person
+// is a contact of a company it owns or has a relationship with; or the instance has no other organization. A user's personal
+// contact is known: the callers refuse another user's before they ask.
+function knownTo(partyId, organizationIds) {
+    const ids = Array.from(organizationIds || [])
+    if (!ids.length) return false
+    if (one("mantle.party.Party", {partyId})?.privateOwnerUserId) return true
+    const ownerOf = id => one("mantle.party.Party", {partyId: id})?.ownerPartyId || "_NA_"
+    const owner = ownerOf(partyId)
+    if (ids.includes(owner)) return true
+    if (owner !== "_NA_" && isInternal(owner)) return false
+    const relatedTo = id =>
+        find(RELATIONSHIP).condition("fromPartyId", id).condition("toPartyId", "in", ids).count() > 0 ||
+        find(RELATIONSHIP).condition("toPartyId", id).condition("fromPartyId", "in", ids).count() > 0
+    if (relatedTo(partyId)) return true
+    const applied = rows("mantle.humanres.employment.EmploymentApplication", {applyingPartyId: partyId}).some(row =>
+        ids.includes(
+            row.organizationPartyId ||
+                (row.emplPositionId
+                    ? one("mantle.humanres.position.EmplPosition", {emplPositionId: row.emplPositionId})?.organizationPartyId
+                    : null)
+        )
+    )
+    if (applied) return true
+    const companyIds = new Set(rows(RELATIONSHIP, {fromPartyId: partyId}).map(row => row.toPartyId))
+    if (Array.from(companyIds).some(id => !isInternal(id) && (ids.includes(ownerOf(id)) || relatedTo(id)))) return true
+    return !rows("mantle.party.PartyRole", {roleTypeId: "OrgInternal"}).some(row => !ids.includes(row.partyId))
+}
 // The identity userId as the caller may administer it: its account, all of its internal organizations (owners, read without
 // filters), those in scope (the filtered find) and whether it works for another; refused alike when missing or out of scope.
 // An identity of no organization is in scope for an instance administrator only.
@@ -183,8 +213,9 @@ function accountWideRefusal(found) {
     return null
 }
 // An account-wide change of an identity holding access the caller could not be given (a privileged group the caller is not
-// in, a sealed permission the caller lacks): refused (a reason), so a delegated operator cannot change an administrator's
-// email or username and mail it a reset, end its factor or release its lock (review R1; the framework's rule, as for Login as).
+// in, a group only the holders of a permission the caller lacks assign, a sealed permission the caller lacks): refused (a
+// reason), so a delegated operator cannot change an administrator's email or username and mail it a reset, end its factor or
+// release its lock (review R1; the framework's rule, as for Login as).
 function heldBeyondRefusal(found) {
     const held = ec.resource.script("component://framework/service/org/moqui/admin/Identity.js").heldBeyond(found.account.userId)
     return held ? refused("IDENTITY_PRIVILEGED", held + ": this account-wide change is refused") : null
@@ -487,13 +518,20 @@ function getAccountHistory(p) {
     return {eventList: events.slice(0, limit)}
 }
 
+// the refusal of a person no organization in scope knows (knownTo)
+const unknownPerson = partyId =>
+    refused(
+        "IDENTITY_GLOBAL",
+        "Person " + partyId + " is not known to an organization you administer: bringing them into one needs " + GLOBAL
+    )
 // ===== store#OrganizationMembership =====
 // A dated relationship of a person to an internal organization the caller administers (employee, agent, member or
 // representative): a new one from fromDate (now when empty), or with partyRelationshipId and its revision an end date set
 // (ended now when thruDate is empty and end is true). Ended rows are kept. Refused (a reason) for an organization out of scope,
-// an overlapping relationship of the same kind or a stale revision, and without ADMIN_IDENTITY_GLOBAL for a person whose
-// account works for no internal organization (R2) or for one out of scope (F78).
-function storeOrganizationMembership(p) {
+// an overlapping relationship of the same kind or a stale revision, and without ADMIN_IDENTITY_GLOBAL for a person who works for
+// an organization out of scope (F78), whose account works for no internal organization (R2), or whom no organization in scope
+// knows (knownTo). newPerson: the caller made the person in this call.
+function storeOrganizationMembership(p, newPerson = false) {
     requirePermission(MANAGE)
     const userScope = scope()
     const reason = text(p.reason).slice(0, 255) || null
@@ -550,16 +588,19 @@ function storeOrganizationMembership(p) {
     // a person with an account that works for no internal organization (a site identity: a customer, a supplier contact, an
     // administrator of no organization) would come wholly into the caller's scope, account-wide changes and all: that needs
     // ADMIN_IDENTITY_GLOBAL (review R2); a person of another organization stays shared, so its account-wide changes still do
-    const hasAccount = !!one(ACCOUNT, {partyId})
-    const partyOwners = hasAccount ? partyOrganizations(partyId) : []
-    if (!userScope.all && hasAccount && !partyOwners.length && !ec.user.hasPermission(GLOBAL))
-        return refused(
-            "IDENTITY_GLOBAL",
-            partyName(partyId) + " has an account of no organization: bringing it into an organization needs " + GLOBAL
-        )
-    // a person with an account that works for an organization out of the caller's scope (another organization's staff) would
-    // become readable to the caller: that needs ADMIN_IDENTITY_GLOBAL, ADMIN's by default (the user's call, Nov 7, F78)
-    if (hasAccount && partyOwners.some(id => !userScope.organizationIds.includes(id)) && !ec.user.hasPermission(GLOBAL))
+    const partyOwners = partyOrganizations(partyId)
+    if (!userScope.all && !partyOwners.length && !ec.user.hasPermission(GLOBAL)) {
+        if (one(ACCOUNT, {partyId}))
+            return refused(
+                "IDENTITY_GLOBAL",
+                partyName(partyId) + " has an account of no organization: bringing it into an organization needs " + GLOBAL
+            )
+        // the same person before they have an account: another organization's customer, supplier contact or applicant
+        if (!newPerson && !knownTo(partyId, userScope.organizationIds)) return unknownPerson(partyId)
+    }
+    // a person who works for an organization out of the caller's scope (another organization's staff), with an account or without,
+    // would become readable to the caller: that needs ADMIN_IDENTITY_GLOBAL, ADMIN's by default (the user's call, Nov 7, F78)
+    if (partyOwners.some(id => !userScope.organizationIds.includes(id)) && !ec.user.hasPermission(GLOBAL))
         return refused(
             "IDENTITY_GLOBAL",
             partyName(partyId) + " works for an organization you do not administer: relating them to yours needs " + GLOBAL
@@ -630,7 +671,7 @@ function requireNewAccount(p) {
 // existing one, or a new one from the names) with a relationship to an internal organization the caller administers, an account
 // with no password (the user sets one through the mailed reset password), and the memberships of the grant proposal, all or
 // nothing: the proposal is checked before anything is written, and a refusal is a reason. An existing person who also works for
-// an organization the caller does not administer needs ADMIN_IDENTITY_GLOBAL.
+// an organization the caller does not administer, or whom none they administer knows (knownTo), needs ADMIN_IDENTITY_GLOBAL.
 function createStaffAccount(p) {
     requirePermission(MANAGE)
     const userScope = scope()
@@ -656,6 +697,8 @@ function createStaffAccount(p) {
                 "IDENTITY_GLOBAL",
                 partyName(partyId) + " also works for an organization you do not administer: an account for them needs " + GLOBAL
             )
+        if (!owners.length && !userScope.all && !ec.user.hasPermission(GLOBAL) && !knownTo(partyId, userScope.organizationIds))
+            return unknownPerson(partyId)
     } else if (!text(p.firstName) || !text(p.lastName))
         throw new Error("Give the person's first and last name, or choose a person")
     if (find(ACCOUNT).condition("username", username).count() > 0)
@@ -663,17 +706,21 @@ function createStaffAccount(p) {
     const proposal = callAuthorized("org.moqui.admin.AccessServices.check#GrantProposal", {bundleGroupIdList})
     if (!proposal.allowed) return refused(proposal.reasonCode, proposal.reason, {bundleList: proposal.bundleList})
     const reason = text(p.reason).slice(0, 255) || null
-    if (!partyId)
+    const newPerson = !partyId
+    if (newPerson)
         partyId = callAuthorized("mantle.party.PartyServices.create#Person", {
             firstName: text(p.firstName),
             lastName: text(p.lastName)
         }).partyId
-    const relationship = storeOrganizationMembership({
-        partyId,
-        organizationPartyId,
-        relationshipTypeEnumId: text(p.relationshipTypeEnumId) || "PrtEmployee",
-        reason
-    })
+    const relationship = storeOrganizationMembership(
+        {
+            partyId,
+            organizationPartyId,
+            relationshipTypeEnumId: text(p.relationshipTypeEnumId) || "PrtEmployee",
+            reason
+        },
+        newPerson
+    )
     if (!relationship.applied && relationship.reasonCode !== "MEMBERSHIP_EXISTS") throw new Error(relationship.reason)
     const userId = callAuthorized("mantle.party.PartyServices.create#PartyUserAccount", {
         partyId,
@@ -894,6 +941,11 @@ const operations = {
     // refuses a person's call that would make an account the caller may not (PartyServices)
     requireNewAccount,
     partyOrganizations,
+    // whether a person who works for no internal organization is known to one of these (for invitations), and its refusal
+    knownTo,
+    unknownPerson,
+    // a membership of a person the caller made in the same call (a display's)
+    storeNewMembership: p => storeOrganizationMembership(p, true),
     // a find on UserAccountOrganization under the caller's organization filters (an account's row for each of its
     // organizations in scope), or null when nothing is in scope
     scopedAccounts: () => scopedFind(ACCOUNT_ORGANIZATION),

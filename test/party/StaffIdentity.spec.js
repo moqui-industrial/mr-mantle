@@ -455,8 +455,51 @@ feature(
     }
 )
 
+feature("an organization's own contact, applicant and customer company's contact join its staff with ADMIN_IDENTITY_MANAGE", {
+    when() {
+        const person = (key, ownerPartyId) =>
+            call("mantle.party.PartyServices.create#Person", {firstName: key, lastName: "Known", ownerPartyId}).partyId
+        const owned = person("Olly", orgId)
+        const applicant = person("Abby", "_NA_")
+        call("create#mantle.humanres.employment.EmploymentApplication", {
+            organizationPartyId: orgId,
+            applyingPartyId: applicant,
+            applicationDate: ec.user.nowTimestamp
+        })
+        const contact = person("Carl", "_NA_")
+        const company = call("mantle.party.PartyServices.create#Organization", {
+            organizationName: "Staff Customer Co",
+            roleTypeId: "Customer",
+            ownerPartyId: orgId
+        }).partyId
+        call("create#mantle.party.PartyRelationship", {
+            relationshipTypeEnumId: "PrtContact",
+            fromPartyId: contact,
+            toPartyId: company,
+            fromDate: effectiveTime - dayMillis
+        })
+        return as("sid.operator", () => ({
+            owned: result(S + "store#OrganizationMembership", {partyId: owned, organizationPartyId: orgId}),
+            applicant: result(S + "store#OrganizationMembership", {partyId: applicant, organizationPartyId: orgId}),
+            contact: result(S + "create#StaffAccount", {
+                partyId: contact,
+                emailAddress: "sid.known@example.com",
+                organizationPartyId: orgId,
+                bundleGroupIdList: ["SID_BUNDLE"],
+                sendReset: false
+            })
+        }))
+    },
+    then({owned, applicant, contact}) {
+        owned.applied == true
+        applicant.applied == true
+        contact.applied == true
+        contact.userId != null
+    }
+})
+
 feature(
-    "bounded delegation: an account holding a sealed permission the operator lacks, or a site identity, is refused (review R1, R2)",
+    "bounded delegation: an account holding a sealed permission the operator lacks, one in a group a wider administrator assigns, or a site identity, is refused (review R1, R2)",
     {
         when() {
             // a person with an account and no organization: a site identity
@@ -466,6 +509,32 @@ feature(
                 emailAddress: "sid.site@example.com",
                 username: "sid.site"
             }).userId
+            // staff in a bundle that only the holders of ADMIN_ACCESS_MANAGE assign, which the operator does not hold
+            call("create#moqui.security.UserGroup", {userGroupId: "SID_ASSIGNED", description: "Spec app administrators"})
+            call("create#moqui.security.CapabilityBundle", {
+                userGroupId: "SID_ASSIGNED",
+                delegablePermissionId: "ADMIN_ACCESS_MANAGE",
+                appName: "Spec",
+                description: "Spec app administrators"
+            })
+            parties.Assigned = call("mantle.party.PartyServices.create#Person", {firstName: "Assigned", lastName: "Staff"}).partyId
+            users.Assigned = call("mantle.party.PartyServices.create#PartyUserAccount", {
+                partyId: parties.Assigned,
+                emailAddress: "sid.assigned@example.com",
+                username: "sid.assigned"
+            }).userId
+            call("create#mantle.party.PartyRelationship", {
+                relationshipTypeEnumId: "PrtEmployee",
+                fromPartyId: parties.Assigned,
+                toPartyId: orgId,
+                toRoleTypeId: "OrgInternal",
+                fromDate: effectiveTime - dayMillis
+            })
+            call("create#moqui.security.UserGroupMember", {
+                userGroupId: "SID_ASSIGNED",
+                userId: users.Assigned,
+                fromDate: effectiveTime - dayMillis
+            })
             const before = rows("moqui.security.UserAccount", {userId: users.Global})[0]
             const operator = as("sid.operator", () => ({
                 account: result(S + "store#Account", {
@@ -474,6 +543,8 @@ feature(
                     emailAddress: "sid.taken@example.com"
                 }),
                 lock: result(S + "reset#Authentication", {userId: users.Global, resetKind: "lock"}),
+                assigned: result(S + "reset#Authentication", {userId: users.Assigned, resetKind: "lock"}),
+                ordinary: result(S + "reset#Authentication", {userId: users.One, resetKind: "lock"}),
                 site: result(S + "store#OrganizationMembership", {partyId: parties.Site, organizationPartyId: orgId})
             }))
             const global = as("sid.global", () =>
@@ -485,6 +556,8 @@ feature(
             // sid.global holds the sealed ADMIN_IDENTITY_GLOBAL, which sid.operator does not
             operator.account.applied == false && operator.account.reasonCode == "IDENTITY_PRIVILEGED"
             operator.lock.reasonCode == "IDENTITY_PRIVILEGED"
+            operator.assigned.reasonCode == "IDENTITY_PRIVILEGED"
+            operator.ordinary.error == "" && operator.ordinary.reasonCode != "IDENTITY_PRIVILEGED"
             after.emailAddress == before.emailAddress
             operator.site.applied == false && operator.site.reasonCode == "IDENTITY_GLOBAL"
             global.applied == true

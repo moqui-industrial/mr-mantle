@@ -22,7 +22,7 @@
 // - customers: the parties with an order or a signed-in cart in the user's stores, never a party directory;
 // - requests: support cases by Request.productStoreId (Customer Service's contactCase sets it from the order's store, the
 //   owner contract of Shop P6), linked to one of the store's orders (StoreRequestOrderView) or filed in its checkout
-//   support queue;
+//   support queue, but a restricted queue's only for its team;
 // - deliveries: the delivery ledger's notices of the store (MessageDelivery.productStoreId), exceptions by default
 //   (impl-shop F91); their resolution stays MESSAGE_DELIVERY_REVIEW's (resolve#Delivery), which no Commerce group holds.
 const ownership = ec.resource.script("component://mr-mantle/service/mantle/product/StoreOwnership.js")
@@ -482,13 +482,15 @@ const changesOf = orderId =>
             requestedText: dateText(row.requestDate),
             cancel: row.orderChangeKindEnumId === "OckCancel"
         }))
-// the cases linked to an order
+// the cases linked to an order that the user may read (teamOnlyIds)
 function casesOf(orderId) {
     const links = rows("mantle.request.RequestRecord", {recordEntityName: ORDER, recordId: orderId})
     const caseIds = unique(links.map(row => row.requestId))
     const profiled = new Set(rowsIn("mantle.request.support.CaseProfile", "requestId", caseIds).map(row => row.requestId))
-    return rowsIn(REQUEST, "requestId", caseIds)
-        .filter(row => profiled.has(row.requestId))
+    const cases = rowsIn(REQUEST, "requestId", caseIds).filter(row => profiled.has(row.requestId))
+    const hidden = teamOnlyIds(cases)
+    return cases
+        .filter(row => !hidden.includes(row.requestId))
         .map(row => ({
             requestId: row.requestId,
             requestName: row.requestName || "",
@@ -1113,6 +1115,19 @@ function customerSubscriptions(storeIds, partyId) {
 }
 
 // ===== requests =====
+// The cases of these requests in a restricted queue whose team the user is not on (request/QueueAccess.js), which only that
+// team reads: their ids. Any other case of the store is its staff's to read.
+function teamOnlyIds(requests) {
+    const queues = ec.resource.script("component://mr-mantle/service/mantle/request/QueueAccess.js")
+    const restricted = queues.currentQueues().filter(queue => queue.visibilityEnumId === "SqvRestricted")
+    if (!restricted.length) return []
+    return requests
+        .filter(request => {
+            const queue = restricted.find(row => row.requestCategoryId === request.requestCategoryId)
+            return !!queue && !queues.canWork(queue, request.organizationPartyId)
+        })
+        .map(request => request.requestId)
+}
 // The support cases of the stores: Request.productStoreId, linked to one of their orders, or filed in a store's checkout
 // support queue (PsstCheckoutSupportQueue), optionally of one customer; ids only, at most limits.ids.
 function requestIdsOf(s, storeIds, customerPartyId) {
@@ -1148,6 +1163,8 @@ function requestIdsOf(s, storeIds, customerPartyId) {
               find("mantle.request.support.CaseProfile").condition("requestId", "in", ids).selectField("requestId").list()
           ).map(row => row.requestId)
         : []
+    const hidden = teamOnlyIds(rowsIn(REQUEST, "requestId", ids))
+    if (hidden.length) ids = ids.filter(id => !hidden.includes(id))
     if (customerPartyId && ids.length)
         ids = unique(
             Array.from(
@@ -1207,9 +1224,8 @@ function findStoreRequests(p) {
     }
     return Object.assign(lib.pageList(requestRows(ids), p, "requests"), {truncated: ids.length >= limits.ids})
 }
-// a case of the user's stores
 // a case of the user's stores, checked on the case itself (the lists' rule: its store, a link to a store order, or a store's
-// support queue)
+// support queue, and not another team's)
 function storeRequest(s, requestId) {
     const request = requestId ? one(REQUEST, {requestId}) : null
     const isCase = !!request && !!one("mantle.request.support.CaseProfile", {requestId})
@@ -1223,17 +1239,20 @@ function storeRequest(s, requestId) {
                 settingTypeEnumId: "PsstCheckoutSupportQueue",
                 settingValue: request.requestCategoryId
             }).some(row => lib.active(row)))
-    if (!isCase || !ofStore()) unavailable("Case", requestId)
+    if (!isCase || !ofStore() || teamOnlyIds([request]).length) unavailable("Case", requestId)
     return request
 }
-// get#StoreRequest (RequestDetail's Commerce branch): a case of the user's stores, read only, with its conversation (its
-// messages and internal notes, newest first); Customer Service works it.
+// get#StoreRequest (RequestDetail's Commerce branch): a case of the user's stores, read only, with its conversation: what was
+// said with the customer, newest first. Its internal notes and messages (RecordNotes.js external) are read in Customer
+// Service, which works it.
 function getStoreRequest(p) {
     const s = scope()
     const request = storeRequest(s, p.requestId)
     const row = requestRows([request.requestId])[0]
     const eventIds = rows("mantle.request.RequestCommEvent", {requestId: request.requestId}).map(r => r.communicationEventId)
+    const recordNotes = ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js")
     const events = rowsIn("mantle.party.communication.CommunicationEvent", "communicationEventId", eventIds)
+        .filter(recordNotes.external)
         .sort((a, b) => (ms(b.entryDate) ?? 0) - (ms(a.entryDate) ?? 0))
         .slice(0, limits.detail)
     const names = lib.partyNames(events.map(event => event.fromPartyId))
@@ -1241,11 +1260,7 @@ function getStoreRequest(p) {
         request: Object.assign(row, {description: request.description || ""}),
         conversation: events.map(event => ({
             communicationEventId: event.communicationEventId,
-            kindText:
-                event.communicationEventTypeId === "Comment"
-                    ? "Internal note"
-                    : enumText(event.contactMechTypeEnumId) || "Message",
-            note: event.communicationEventTypeId === "Comment",
+            kindText: enumText(event.contactMechTypeEnumId) || "Message",
             fromText: names[event.fromPartyId] || "",
             dateText: dateText(event.entryDate),
             subject: event.subject || "",
@@ -1253,8 +1268,8 @@ function getStoreRequest(p) {
         }))
     }
 }
-// add#StoreRequestNote: an internal note on a case of the user's stores (a Comment, never sent to the customer); the
-// case's other actions stay Customer Service's.
+// add#StoreRequestNote: an internal note on a case of the user's stores (a Comment, never sent to the customer) for the
+// people who work it in Customer Service, where it is read; the case's other actions stay Customer Service's.
 function addStoreRequestNote(p) {
     const s = scope()
     const request = storeRequest(s, p.requestId)

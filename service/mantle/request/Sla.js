@@ -17,7 +17,7 @@ const recordNotes = ec.resource.script("component://mr-mantle/service/mantle/rec
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
 const time = ec.resource.script("component://mr-mantle/service/mantle/work/BusinessTime.js")
-const {find, one, rows, call, denied, access, ms} = lib
+const {find, one, rows, call, uncheckedCall, denied, access, ms} = lib
 
 const REQUEST = "mantle.request.Request",
     PARTY = "mantle.request.RequestParty",
@@ -223,14 +223,15 @@ const lastOwn = (requestId, clockEnumId) =>
             .limit(1)
             .list()
     )[0]
-// The case's due date mirrors its current resolution clock (empty while it is paused), written through the entity.
+// The case's due date mirrors its current resolution clock (empty while it is paused), written through the entity: a rule's
+// write, whoever's change moved the clock.
 function mirrorDue(requestId) {
     const episode = lastOwn(requestId, RESOLUTION)
     if (!episode) return
     const due = episode.statusId === PAUSED ? null : msOf(episode.dueDate)
     const request = one(REQUEST, {requestId})
     if (msOf(request?.responseRequiredDate) === due) return
-    call("update#" + REQUEST, {requestId, responseRequiredDate: stamp(due)})
+    uncheckedCall("update#" + REQUEST, {requestId, responseRequiredDate: stamp(due)})
 }
 // A clock ends at atMs: met when on time, else missed (its breach recorded at its due time when the scan had not).
 function complete(episode, atMs, eventFields = {}) {
@@ -573,7 +574,8 @@ function endCustomerWait(requestId) {
     )[0]?.fromStatusId
     const move =
         moves.find(row => row.toStatusId === waitedFrom) || moves.find(row => row.toStatusId === "ReqInProgress") || moves[0]
-    call("update#" + REQUEST, {requestId, statusId: move.toStatusId})
+    // the rule's move, also when the one whose message was filed does not work for the case's organization
+    uncheckedCall("update#" + REQUEST, {requestId, statusId: move.toStatusId})
     attachReason(requestId, move.toStatusId, "The customer replied")
 }
 // Work made or linked on a case (the SupportCaseSlaWork rule).
