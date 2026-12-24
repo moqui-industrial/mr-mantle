@@ -299,7 +299,8 @@ spec({
                 reasons: [
                     {reasonCode: "PPQ_DROP", reasonName: "Dropped", reasonCategoryEnumId: "PrcScrap"},
                     {reasonCode: "PPQ_SPILL", reasonName: "Spilled", reasonCategoryEnumId: "PrcProcessLoss"},
-                    {reasonCode: "PPQ_BIG", reasonName: "Batch ruined", reasonCategoryEnumId: "PrcScrap", approvalThreshold: 15}
+                    {reasonCode: "PPQ_BIG", reasonName: "Batch ruined", reasonCategoryEnumId: "PrcScrap", approvalThreshold: 15},
+                    {reasonCode: "PPQ_OLD", reasonName: "Old mold", reasonCategoryEnumId: "PrcScrap", approvalThreshold: 15}
                 ]
             })
         ]
@@ -726,8 +727,16 @@ feature("a loss above its reason's threshold waits for a supervisor, who approve
         const written = ["first", "second"].map(
             () => loss("ppq_operator", r2.workEffortId, {lossTypeEnumId: "PltOutputScrap", quantity: 1, reason: "Dropped"}).result
         )
+        // so is what it lost before for a reason that has ended since
+        const r3 = runningRun(10)
+        const lose = reason => loss("ppq_operator", r3.workEffortId, Object.assign({lossTypeEnumId: "PltOutputScrap", quantity: 1}, reason)).result
+        const before = lose({reasonCode: "PPQ_OLD"})
+        const old = ec.entity.find("mantle.work.production.ProductionReason").condition({organizationPartyId: org, reasonCode: "PPQ_OLD"})
+        ec.transaction.runUseOrBegin(null, "The reason did not end", () => old.updateAll({thruDate: ec.user.nowTimestamp}))
+        const sinceEnded = [before, lose({reason: "Dropped"})]
         return {
             r,
+            sinceEnded,
             big,
             small,
             pendingRead,
@@ -760,6 +769,7 @@ feature("a loss above its reason's threshold waits for a supervisor, who approve
         x.refused.result.resultCode == "REFUSED"
         x.supervisor.result.statusId == "PlsPending"
         x.written.map(result => result?.resultCode) == ["RECORDED", "APPROVAL_REQUESTED"]
+        x.sinceEnded.map(result => result?.resultCode) == ["RECORDED", "APPROVAL_REQUESTED"]
         x.ownApproval.error.includes("SELF_APPROVAL_DENIED")
         x.otherApproval.result.resultCode == "APPROVED"
         // each exceptional loss is an approval of the one model; one under the threshold asks none
