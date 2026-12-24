@@ -108,7 +108,7 @@ function sentOrder(vendorPartyId, quantity) {
     run(state.buyer, P + "store#PurchaseOrderItem", {orderId: created.orderId, productId: product, quantity})
     run(state.buyer, P + "place#PurchaseOrder", {orderId: created.orderId})
     call(O + "update#OrderStatus", {orderId: created.orderId, statusId: "OrderApproved"})
-    call(O + "update#OrderStatus", {orderId: created.orderId, statusId: "OrderSent"})
+    sent({orderId: created.orderId})
     return created.orderId
 }
 const statusOf = orderId => one("mantle.order.OrderHeader", {orderId}).statusId
@@ -132,6 +132,15 @@ function receive(orderId, quantity) {
     }
     for (const [field, input] of Object.entries(fields)) value.set(field, input)
     ec.transaction.runUseOrBegin(null, "Record delivery", () => value.create())
+}
+
+// an order, or its part, sent as the system does (send#PurchaseOrder's own work)
+function sent(key) {
+    logout()
+    ec.artifactExecution.disableAuthz()
+    call("mantle.order.OrderServices.update#OrderStatus", {...key, statusId: "OrderSent"})
+    login("john.doe")
+    ec.artifactExecution.disableAuthz()
 }
 
 spec({

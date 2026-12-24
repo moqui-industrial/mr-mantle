@@ -15,6 +15,15 @@ const releaseAs = (username, orderHoldReasonId, services = S) =>
         releaseComment: "Spec"
     })
 
+// an order, or its part, sent as the system does (send#PurchaseOrder's own work)
+function sent(key) {
+    logout()
+    ec.artifactExecution.disableAuthz()
+    call("mantle.order.OrderServices.update#OrderStatus", {...key, statusId: "OrderSent"})
+    login("john.doe")
+    ec.artifactExecution.disableAuthz()
+}
+
 spec({
     setupSpec() {
         fx.setup()
@@ -192,7 +201,7 @@ feature("a processing order takes edits; an approved one takes none, on hold too
         returnTo("OrderApproved")
         release(orderHoldReasonId)
         const after = {order: orderOf(orderId), item: itemOf(orderId, "01"), part: partOf(orderId)}
-        call(O + "update#OrderStatus", {orderId, statusId: "OrderSent"})
+        sent({orderId})
         return {
             processing,
             approved,

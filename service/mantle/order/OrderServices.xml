@@ -1444,8 +1444,10 @@ General Order Placement and eCommerce Usage
             SalesQuoteGuard.js asQuoteVerb: any other call is refused (QUOTE_VERB_REQUIRED), as is place#Order's. A person's call
             needs the order's edit permission, and takes no approval of a sales order back: approved or sent, on hold too, or in
             processing where its seller's approval setting is on, it changes by a proposed change (ORDER_APPROVED,
-            PART_NOT_EDITABLE, ORDER_NOT_EDITABLE). A purchase order goes back to Placed. A person's call to Approved is approve#Order's,
-            with its checks, and none makes an order count as approved another way (APPROVAL_REQUIRED).</description>
+            PART_NOT_EDITABLE, ORDER_NOT_EDITABLE). A person's call to Approved is approve#Order's, with its checks, and none makes an
+            order count as approved another way (APPROVAL_REQUIRED). A person gives the statuses no other service gives (Requested,
+            Being Changed, Processing), none past an open hold (ORDER_HOLD_OPEN); any other is refused naming its service
+            (STATUS_BY_SERVICE: propose#, place#, hold#, complete#, cancel#, reject#Order, send#PurchaseOrder).</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>
             <parameter name="orderPartSeqId"><description>With none, the order and its parts, but for those cancelled or rejected
@@ -1485,6 +1487,10 @@ General Order Placement and eCommerce Usage
             <!-- a sales quote not yet placed moves only by its own verbs (SalesQuoteGuard.js; MR Upgrade round 2) -->
             <set field="quoteRefusal" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesQuoteGuard.js').refusal(orderHeader)"/>
             <if condition="quoteRefusal"><return error="true" message="${quoteRefusal}"/></if>
+            <!-- a person's call: only a status no other service gives (OrderBatch.js) -->
+            <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()"><script>
+                ec.resource.script('component://mr-mantle/service/mantle/order/OrderBatch.js').requirePersonStatus(orderId, orderPartSeqId, statusId)
+            </script></if>
             <!-- kept, as each part's update below answers its orderPartSeqId -->
             <set field="wholeOrder" from="!orderPartSeqId"/>
             <!-- a part that is over stays so, and so does one a hold of the whole order has nothing left to stop in -->

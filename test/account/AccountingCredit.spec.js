@@ -487,7 +487,7 @@ feature("an order of two parts holds the part over its limit, approves the other
         login(approver)
         svc("mantle.order.OrderServices.approve#Order", {orderId: other, orderPartSeqId: "01"})
         login("john.doe")
-        svc("mantle.order.OrderServices.update#OrderStatus", {orderId: other, orderPartSeqId: "01", statusId: "OrderCompleted"})
+        svc("mantle.order.OrderServices.complete#OrderPart", {orderId: other, orderPartSeqId: "01"})
         login(approver)
         const second = svc("mantle.order.OrderServices.approve#Order", {orderId: other, orderPartSeqId: "02"})
         return {
