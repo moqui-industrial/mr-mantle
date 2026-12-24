@@ -306,6 +306,24 @@ feature("plan items and labels: a release of the project, not of another; a labe
     },
 })
 
+feature("a task taken out of its project takes its subtree with it, and leaves its parent and the project's plan items", {
+    when() {
+        task("PWI", "Out", { workEffortId: "PWI-OUT", parentWorkEffortId: "PWI-4" })
+        task("PWI", "Under out", { workEffortId: "PWI-OUT-1", parentWorkEffortId: "PWI-OUT" })
+        task("PWI", "Under that", { workEffortId: "PWI-OUT-2", parentWorkEffortId: "PWI-OUT-1" })
+        const ids = ["PWI-OUT", "PWI-OUT-1", "PWI-OUT-2"]
+        for (const workEffortId of ids) call(`${TASK}.set#TaskPlanItem`, { workEffortId, assocTypeEnumId: "WeatRelease", planWorkEffortId: "PWI-REL-1" })
+        call(`${TASK}.update#Task`, { workEffortId: "PWI-OUT-1", workEffortName: "Another name" })
+        const stays = ids.map((id) => we(id).rootWorkEffortId)
+        call(`${TASK}.update#Task`, { workEffortId: "PWI-OUT", rootWorkEffortId: null })
+        return { stays, found: ids.map((id) => [we(id).rootWorkEffortId || null, we(id).parentWorkEffortId || null, assocs(id, "WeatRelease").length]) }
+    },
+    then({ stays, found }) {
+        stays == ["PWI", "PWI", "PWI"]
+        found == [[null, null, 0], [null, "PWI-OUT", 0], [null, "PWI-OUT-1", 0]]
+    },
+})
+
 feature("a task moved to another project takes its subtree, leaves its parent and the old project's plan items; a copy takes the project's next number", {
     when() {
         // PWI-3 (top level now, in the release) with a child; PWI-7 under PWI-4

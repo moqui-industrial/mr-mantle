@@ -14,7 +14,7 @@
 // What decides is read past the user's filters, as in WorkRules.js. Not inert: who the user is counts at each call.
 const {find, one, blank, toMillis, statusText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const {denied, mantleInStack} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {WORK, DONE, itemOf, ownAccess} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkItems.js")
+const {WORK, DONE, itemOf, ownAccess, nameOf} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkItems.js")
 const {flowOf, rolesOf, firstStatus} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkRules.js")
 const RULE = "mantle.work.effort.WorkFieldRule"
 const SETTLED = "WorkFieldRules|settled"
@@ -264,6 +264,46 @@ function refusalOf(workEffortId, changesOf, given) {
     const task = one(WORK, {workEffortId})
     return task?.workEffortTypeEnumId === "WetTask" ? refusal(task, changesOf(task), given) : null
 }
+// The work under a task, at every depth.
+function subItemsOf(workEffortId) {
+    const found = new Map()
+    for (let parents = [workEffortId]; parents.length; ) {
+        const rows = find(WORK).condition("parentWorkEffortId", "in", parents).list()
+        const added = Array.from(rows).filter(row => row.workEffortId !== workEffortId && !found.has(row.workEffortId))
+        for (const row of added) found.set(row.workEffortId, row)
+        parents = added.map(row => row.workEffortId)
+    }
+    return found
+}
+// Why a user does not move a task to another project, or with no id out of any: a sub-item, which goes along, would leave a milestone,
+// release, sprint or component that is read only on it now. Its other fields stay as they are. null when they do.
+const NAMED = 5
+function subItemsRefusal(workEffortId, rootWorkEffortId) {
+    if (!ec.user.userId || !hasRules()) return null
+    const under = subItemsOf(workEffortId)
+    if (!under.size) return null
+    const types = Object.values(FIELDS).flatMap(([, kind, type]) => (kind === "plan" ? [type] : []))
+    const planned = find(WORK + "Assoc")
+        .condition("toWorkEffortId", "in", Array.from(under.keys()))
+        .condition("workEffortAssocTypeEnumId", "in", types)
+        .conditionDate("fromDate", "thruDate", null)
+        .list()
+    const kept = new Map()
+    for (const id of new Set(Array.from(planned, row => row.toWorkEffortId))) {
+        const readOnly = problems(under.get(id), {project: rootWorkEffortId}).filter(({ruleEnumId}) => ruleEnumId === READ_ONLY)
+        if (readOnly.length) kept.set(id, readOnly.map(({text}) => text).join("; "))
+    }
+    if (!kept.size) return null
+    const {staff, access} = ownAccess(Array.from(kept.keys()))
+    if (!staff) return L("The rules of the project do not allow this change now")
+    const told = Array.from(kept, ([id, reason]) =>
+        access[id]?.visible
+            ? L("Sub-item ${item}: ${reason}", {item: nameOf(under.get(id)), reason})
+            : L("A sub-item that you may not see: ${reason}", {reason})
+    )
+    const more = told.length > NAMED ? L(" and ${count} more", {count: told.length - NAMED}) : ""
+    return told.slice(0, NAMED).join(". ") + more
+}
 
 // The same for a change of who has a role on a task: change(the assignees now) gives those it leaves.
 const assigneeRefusal = (workEffortId, roleTypeId, change) =>
@@ -346,6 +386,7 @@ function guard(value, original) {
     refusal,
     workedOut,
     refusalOf,
+    subItemsRefusal,
     newRefusal,
     customChanges,
     newLacks,
