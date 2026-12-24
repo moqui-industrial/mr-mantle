@@ -30,6 +30,16 @@ spec({
         ec.artifactExecution.enableAuthz()
         login("john.doe")
     },
+    cleanupSpec() {
+        // the flows ended, so that no project of the specs after this one is offered them, and the status gone from every board
+        ec.artifactExecution.disableAuthz()
+        try {
+            ec.entity.find(WORK).condition("statusId", "PF_WAIT").updateAll({ statusId: "WeInProgress" })
+            ec.entity.find("moqui.basic.StatusFlowTransition").condition("toStatusId", "PF_WAIT").deleteAll()
+            ec.entity.find("moqui.basic.StatusItem").condition("statusId", "PF_WAIT").deleteAll()
+            ec.entity.find("mantle.work.effort.WorkFlow").condition("statusFlowId", "in", ["PF_STOP", "PF_REVIEW", "PF_GATE"]).updateAll({ thruDate: 1000 })
+        } finally { ec.artifactExecution.enableAuthz() }
+    },
 })
 
 const row = (id) => ec.entity.find(WORK).condition("workEffortId", id).disableAuthz().one()

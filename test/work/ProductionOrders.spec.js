@@ -708,6 +708,13 @@ feature("the seeded transitions carry their permission: a run's work takes them 
             supervisorResume: update("po5_super", "WeApproved")
         }
     },
+    cleanup() {
+        // its moves with no permission would open the same ones to the Default flow in the specs after this one
+        login("john.doe")
+        ec.artifactExecution.disableAuthz()
+        for (const entity of ["moqui.basic.StatusFlowTransition", "mantle.work.effort.WorkFlow", "moqui.basic.StatusFlow"])
+            ec.entity.find(entity).condition("statusFlowId", "PO5_PROJECTS").deleteAll()
+    },
     then(r) {
         r.readerHold.error != ""
         r.readerUnrelease.error != ""

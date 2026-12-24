@@ -143,6 +143,8 @@ feature("a label, an assignee and a milestone are a Reporter's, a label's making
                 write("SMI_REPORTER", "setIssueLabels", 2, {labelIds: [made.labelId]})
             ]
             lib.set("mantle.work.effort.WorkEffort", {workEffortId}, {statusFlowId: statusFlowId || null})
+            // ended, so that no project of the specs after this one is offered it
+            lib.set("mantle.work.effort.WorkFlow", flow, {thruDate: 1000})
             return refused
         }
         return {
