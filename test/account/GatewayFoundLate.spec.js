@@ -214,7 +214,11 @@ feature("a refund the gateway declined, in a change that then failed, is not the
         authorize(paymentId)
         capture(paymentId)
         const refund = () => {
-            const refundPaymentId = call(lib.P + "create#RefundPayment", {paymentId, amount: 5, statusId: "PmntPromised"}).paymentId
+            const refundPaymentId = call(lib.P + "create#RefundPayment", {
+                paymentId,
+                amount: 5,
+                statusId: "PmntPromised"
+            }).paymentId
             call(lib.P + "refund#SinglePayment", {paymentId, refundPaymentId, amount: 5})
         }
         answering({refund: "decline"})
@@ -246,16 +250,23 @@ feature("a gateway that fails on what was recorded as not done holds up no other
         const [first] = lib.transactions(paymentId)
         lib.changeState(gateway => (gateway.failRefs = [first.ref]))
         find(lib.ANSWER, {paymentId: other.paymentId}).updateAll({lookupDate: new Date(Date.now() - lib.day * 3)})
+        // the lost answer about storing a card names no payment to ask about
+        call("create#" + lib.ANSWER, {
+            paymentGatewayConfigId: fx.LEDGER,
+            paymentOperationEnumId: "PgoStoreCim",
+            transactionDate: new Date(Date.now() - lib.day),
+            resultUnknown: "Y"
+        })
         const limited = () => Array.from(call(lib.P + "run#PaymentGatewayLookups", {limit: 1}).paymentIds)
         const asked = [limited(), limited(), limited()].flat()
         lookup(paymentId)
         return {
-            asked: [paymentId, other.paymentId, none.paymentId].map(id => asked.includes(id)),
+            asked: [paymentId, other.paymentId, none.paymentId, null].map(id => asked.includes(id)),
             books: [books(paymentId), books(other.paymentId)]
         }
     },
     then(r) {
-        r.asked == [true, true, false]
+        r.asked == [true, true, false, false]
         r.books == ["Authorized 20", "Authorized 20"]
     }
 })
@@ -281,31 +292,41 @@ feature("a send whose payment was never saved is told once and then dropped; one
         }
         const [approved, declined] = [send("ok"), send("decline")]
         const left = () => [approved, declined].map(paymentId => rows(lib.SEND, {paymentId}).length)
+        // both are listed until the job has told of them, and only for the organization they are of
+        const listed = (organizationPartyId = fx.org, paymentId = null) =>
+            Array.from(run("john.doe", lib.P + "find#OpenPaymentGatewaySends", {organizationPartyId, paymentId}).rows).filter(
+                row => [approved, declined].includes(row.paymentId) || (row.paymentId === null && lib.n(row.amount) === 35)
+            )
+        const open = [listed().map(row => row.outcome), listed(fx.otherOrg).length, listed(fx.org, approved).length]
         jobs()
         const first = left()
         jobs()
         const [{ref}] = lib.transactions(approved)
         const told = notices(approved)
         const readers = rows("moqui.security.user.NotificationMessage", {topic: "PaymentFoundLate", recordId: approved})
-            .flatMap(row => rows("moqui.security.user.NotificationMessageUser", {notificationMessageId: row.notificationMessageId}))
+            .flatMap(row =>
+                rows("moqui.security.user.NotificationMessageUser", {notificationMessageId: row.notificationMessageId})
+            )
             .map(row => row.userId)
-        const listed = userId => {
-            const out = run(userId, lib.P + "find#PaymentGatewayTransactions", {organizationPartyId: fx.org})
-            return out.error ? lib.code(out) : Array.from(out.unsavedSends).map(row => [row.referenceNum, lib.n(row.amount)])
+        // the list opens for those told
+        const refusal = userId => {
+            const out = run(userId, lib.P + "find#OpenPaymentGatewaySends", {organizationPartyId: fx.org})
+            return out.error ? lib.code(out) : ""
         }
-        const lists = [state.finance, editor].map(listed)
+        const refusals = [state.finance, editor].map(refusal)
         find(lib.SEND, {paymentId: approved}).updateAll({sentDate: new Date(Date.now() - 31 * lib.day)})
         jobs()
         const reads = [state.finance, editor].map(name => readers.includes(name.toUpperCase()))
-        return {first, told, ref, last: left(), reads, lists}
+        return {open, first, told, ref, last: left(), reads, refusals}
     },
     then(r) {
+        r.open == [["accepted", "declined"], 0, 1]
         r.first == [1, 0]
         r.told.length === 1
         r.told[0].includes("$35.00") && r.told[0].includes(r.ref)
         r.last == [0, 0]
         // told to, and listed for, only who may see the gateway's answers
         r.reads == [true, false]
-        r.lists == [[[r.ref, 35]], "PERMISSION_DENIED"]
+        r.refusals == ["", "PERMISSION_DENIED"]
     }
 })

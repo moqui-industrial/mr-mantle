@@ -205,13 +205,56 @@ opens an invoice's attempt again, which is captured, or released if the invoice 
 show the reference to release at the gateway until it has ended there. Money found taken that the payment cannot have is
 a delivered payment of its own, an open credit in the Unapplied payments, and a refund found made is recorded. The
 notice `PaymentFoundLate` tells each of these to the organization's users with `PAYMENT_VIEW` and `PAYMENT_EDIT`, with
-whose it is, the amount and the reference; and once a send whose payment was never saved, which is kept for the same days and
-listed with the gateway's transactions (`find#PaymentGatewayTransactions` `unsavedSends`). An open credit stands in payables
-until it is applied.
+whose it is, the amount and the reference; and once a send whose payment was never saved, which is kept for the same
+days. An open credit stands in payables until it is applied.
+
+**Sent, with no answer recorded.** `find#OpenPaymentGatewaySends` lists an organization's sends that stay
+(`PaymentGatewaySend`), also those of a payment that was never saved, and the new cards whose answer was lost, each with
+the reference to look for at the gateway. Gateway transactions in Accounting shows them above the answers, and the notice of
+a payment that was not saved opens it.
+
+**Taken here, voided there** (`foundVoided`). A lookup that finds the transaction of a delivered payment ended at the
+gateway, with no refund here that says why, voids the payment, and what it paid is due again. One that the bank confirmed,
+or that several orders share, stays as it is: the money is told as voided (`voidedThereDate` on the approval, a warning on
+the payment and on its order) until a person records its refund, or a lookup finds it there again. The notice
+`PaymentFoundLate` tells of both.
 
 **The gateway jobs.** The job `run_PaymentGatewayLookups` (every ten minutes) asks for the lost, the held and these,
 each later than the time before and the longest not asked first, and logs which; `poll#PaymentGatewayDetails`, paused as
 seeded, asks for all of them and for every authorized and delivered payment.
+
+**A new card for a customer** (`CardEntries.js`, `mantle.account.CardEntryServices`). The number is typed at the
+gateway, in its own page or in its fields, and never reaches this server. A gateway takes part by services on its
+`PaymentGatewayConfig`: `cardEntryServiceName` (`prepare#CardEntry`: whether it can, and what the user's window shows),
+`cardFindServiceName` (`find#EnteredCards`: the cards it keeps under an entry's label, or in the customer's own record) and,
+for fields that give a token, `cardStoreServiceName` (`store#EnteredCard`), or for a page of its own
+`cardRemoveServiceName` (`remove#EnteredCards`). One without the first two keeps no card this way. The record a card
+is for opens the entry (`PaymentCardEntry`), which keeps what the customer agreed to: a sales order does by
+`open#SalesOrderCardEntry` (`SalesOrderCards.js`), for its editor and a payer of the part, at the gateway its store
+takes cards through, or for an order of no store at the organization's only one that takes them. Its page is BOSS's
+(mr-boss `OrderCards.js`). A card for one order alone pays for nothing else.
+
+That card is removed here and at the gateway when its order is done with it: the order is cancelled or rejected; or it is
+paid in full with no payment of it promised, authorized or without its gateway's answer; or it is not placed 30 days after
+the card was added and no payment is authorized with it; or it was completed 60 days ago, whatever it still owes; or no
+payment names the card a day after it was added. A deposit does not end it. A payment promised with a removed card stays:
+placing the order says to add a card again and does not send it, and authorizing it is refused (`CARD_REMOVED`). The
+agreement is of the card's record at the gateway (`gatewayCustomerId`), so a card edited here, which is a new payment
+method, stays under it; moving a kept card to another gateway needs `PAYMENT_EDIT`, as its references do.
+
+The job `finish_CardEntries` (every five minutes) removes these and looks for a card whose answer was lost or whose window
+was closed early. A gateway that cannot be read is asked on, after 30 days once a week, and those who handle the
+organization's payments are told once (`PaymentFoundLate`).
+
+Each entry has a record of its own at the gateway, under its `entryLabel`: a customer record made for it alone, whose page
+the window shows, or the vault customer its token is stored as. A card in it is the entry's, with the entry's agreement,
+however late it is found, so any number of people add cards for one customer at once. Another choice for the same order is
+another entry. The record of a one-order card is removed as a whole; so is one with no card, a day after its page's time.
+What a customer adds themselves, in the Shop or with a payment they keep the card of (`payerCard`), is in their own record
+there, which staff never add to. A card in it gets its payment method in a transaction of its own under a lock of the
+customer and gateway (`GatewayLib.js` `keepCard`), so it stays when the payment is rolled back and is never two methods.
+Which cards are there is read before such a payment is locked, for five seconds at most; when its answer was lost, only a
+card that was not there before is kept, and none when that was not read. A card typed a second time is a second method; the order's page says that one like it is on file.
 
 **Searches and shared payments.** `find#PaymentGatewayTransactions` and `find#PaymentGatewayProviders` search the
 responses. Real gateways (Braintree, PayTrace, Authorize.Net) implement the same interfaces. Only a payment shared by a

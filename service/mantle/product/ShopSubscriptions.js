@@ -34,6 +34,7 @@ const gatewaySends = () => ec.resource.script("component://mr-mantle/service/man
 const settings = () => ec.resource.script("component://mr-mantle/service/mantle/product/StoreCheckout.js")
 const admin = () => ec.resource.script("component://mr-mantle/service/mantle/product/StoreAdmin.js")
 const publicApps = () => ec.resource.script("component://mr-mantle/service/mantle/public/PublicApps.js")
+const cardEntries = () => ec.resource.script("component://mr-mantle/service/mantle/account/CardEntries.js")
 const {find, one, oneWith, rows, call, uncheckedCall, ms} = lib
 const SUB = "mantle.product.subscription."
 const OFFER = SUB + "StoreRecurringOffer"
@@ -357,26 +358,30 @@ function getSubscriptions(p) {
         offers: currentOffers(reached.shop.productStoreId).map(offerView)
     }
 }
-// The masked cards an account may renew with in this store: its own, kept at one of the store's off-session gateways.
+// The masked cards an account may renew with in this store: its own, kept at one of the store's off-session gateways, without those
+// it gave for one order alone.
 function renewalMethods(partyId, productStoreId) {
     const gateways = offSessionGateways(productStoreId)
     if (!gateways.length) return []
-    return Array.from(
+    const current = Array.from(
         find("mantle.account.method.PaymentMethod", {ownerPartyId: partyId})
             .condition("thruDate", "is-null", null)
             .condition("paymentGatewayConfigId", "in", gateways)
             .condition("gatewayCimId", "is-not-null", null)
             .orderBy("-fromDate")
-            .limit(20)
             .list()
-    ).map(method => {
-        const card = one("mantle.account.method.CreditCard", {paymentMethodId: method.paymentMethodId})
-        return {
-            paymentMethodId: method.paymentMethodId,
-            brand: card?.creditCardTypeEnumId ? enumText(card.creditCardTypeEnumId) : "",
-            last4: lib.lastFour(card?.cardNumber)
-        }
-    })
+    )
+    return cardEntries()
+        .ordinary(current)
+        .slice(0, 20)
+        .map(method => {
+            const card = one("mantle.account.method.CreditCard", {paymentMethodId: method.paymentMethodId})
+            return {
+                paymentMethodId: method.paymentMethodId,
+                brand: card?.creditCardTypeEnumId ? enumText(card.creditCardTypeEnumId) : "",
+                last4: lib.lastFour(card?.cardNumber)
+            }
+        })
 }
 // get#Subscription (Subscription, RenewalHistory, ChangeMethod, CancelRenewal, ResolveRenewal): the contract with its
 // terms, method and history (its first order and each renewal: period, order, amount, state, next retry).

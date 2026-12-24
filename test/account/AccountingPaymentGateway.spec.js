@@ -321,15 +321,16 @@ feature("a receivables user reads the payment but neither reviews gateway action
                 inputHash: preview.inputHash,
                 operationKey: h.key("gw-ar-")
             }),
-            listRefused = h.rejected("find#PaymentGatewayTransactions", {organizationPartyId: f.org})
-        return {seen, previewRefused, confirmRefused, listRefused, after: payment(paymentId)}
+            listRefused = h.rejected("find#PaymentGatewayTransactions", {organizationPartyId: f.org}),
+            openRefused = h.rejected("find#OpenPaymentGatewaySends", {organizationPartyId: f.org})
+        return {seen, previewRefused, confirmRefused, listRefused, openRefused, after: payment(paymentId)}
     },
-    then({seen, previewRefused, confirmRefused, listRefused, after}) {
+    then({seen, previewRefused, confirmRefused, listRefused, openRefused, after}) {
         seen.actionList.length == 0
         seen.reasonCode == "PERMISSION_DENIED"
         previewRefused.includes("GATEWAY_ACTION_UNAVAILABLE")
         confirmRefused.includes("GATEWAY_PREVIEW_UNAVAILABLE")
-        listRefused != ""
+        listRefused != "" && openRefused == listRefused
         after.statusId == "PmntPromised"
     }
 })
