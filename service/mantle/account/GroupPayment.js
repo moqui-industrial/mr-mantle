@@ -207,6 +207,14 @@ const charges = p =>
             (p.paymentMethodId &&
                 one("mantle.account.method.PaymentMethod", {paymentMethodId: p.paymentMethodId})?.paymentGatewayConfigId)
         ))
+// The payments an invoice of an order part takes: the part's own, then what those of the order's other parts have left over. A purchase
+// order's parts settle their own.
+function offersFor(orderId, orderPartSeqId, invoiceId, options) {
+    const own = orders.payments(orderId, orderPartSeqId, options)
+    const {invoiceTypeEnumId, fromPartyId, toPartyId} = one("mantle.account.invoice.Invoice", {invoiceId}) || {}
+    if (invoiceTypeEnumId !== "InvoiceSales") return own
+    return own.concat(orders.spare(orderId, orderPartSeqId, {fromPartyId: toPartyId, toPartyId: fromPartyId}, options))
+}
 // side names the side the payments are made in, for an invoice between two internal organizations. What its approval refuses is
 // found before any gateway is asked and before the documents are locked (InvoiceSettlement.js).
 function applyOrder(orderId, orderPartSeqId, invoiceId, side = {}) {
@@ -214,17 +222,19 @@ function applyOrder(orderId, orderPartSeqId, invoiceId, side = {}) {
     const runs = ec.resource.script("component://mr-mantle/service/mantle/account/PaymentRuns.js")
     if (runs.personal())
         runs.personPayments(
-            ...orders.payments(orderId, orderPartSeqId).filter(p => p.isGroupPayment !== "Y").map(p => p.paymentId)
+            ...offersFor(orderId, orderPartSeqId, invoiceId)
+                .filter(p => p.isGroupPayment !== "Y")
+                .map(p => p.paymentId)
         )
     const settlement = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceSettlement.js")
     if (settlement.incoming({invoiceId, ...side})) return {}
     const apply = () => applyOffers(orderId, orderPartSeqId, invoiceId, side)
-    return orders.payments(orderId, orderPartSeqId).some(charges) ? settlement.checked({invoiceId, ...side}, apply) : apply()
+    return offersFor(orderId, orderPartSeqId, invoiceId).some(charges) ? settlement.checked({invoiceId, ...side}, apply) : apply()
 }
 function applyOffers(orderId, orderPartSeqId, invoiceId, side) {
     const result = {}
     const settlement = ec.resource.script("component://mr-mantle/service/mantle/account/PaymentSettlement.js")
-    const offers = orders.payments(orderId, orderPartSeqId)
+    const offers = offersFor(orderId, orderPartSeqId, invoiceId)
     if (!offers.length) return result
     if (offers.some(p => p.isGroupPayment === "Y"))
         settlement.execute("lockApplication", {paymentIds: offers.map(p => p.paymentId), invoiceIds: [invoiceId]})
@@ -238,7 +248,7 @@ function applyOffers(orderId, orderPartSeqId, invoiceId, side) {
         for (const p of offers)
             if (p.isGroupPayment !== "Y" && p.paymentTypeEnumId === "PtInvoicePayment" && charges(p)) requireApplicable(p.paymentId, invoiceId)
     }
-    for (const offer of orders.payments(orderId, orderPartSeqId, {lock: true})) {
+    for (const offer of offersFor(orderId, orderPartSeqId, invoiceId, {lock: true})) {
         if (remaining.compare(0) <= 0) break
         if (offer.paymentTypeEnumId !== "PtInvoicePayment") continue
         const paymentId = offer.paymentId
@@ -265,6 +275,8 @@ function applyOffers(orderId, orderPartSeqId, invoiceId, side) {
             }
         } else {
             amount = min(amount, call(service + "get#PaymentTotals", {paymentId}).unappliedTotal)
+            // another part's payment gives only what that part does not need
+            if (offer.orderPartSeqId && offer.orderPartSeqId !== orderPartSeqId) amount = min(amount, offer.applicableAmount)
             if (amount.compare(0) <= 0) continue
             if (["PmntPromised", "PmntAuthorized"].includes(offer.statusId))
                 call(service + "capture#SinglePayment", {paymentId, amount: offer.amount, ...side})
