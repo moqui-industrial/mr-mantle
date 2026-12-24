@@ -267,6 +267,8 @@ function setPartAddress(p) {
     const postalContactMechId = text(p.postalContactMechId)
     if (!postalContactMechId || !one("mantle.party.contact.PostalAddress", {contactMechId: postalContactMechId}))
         denied("ADDRESS_UNAVAILABLE", "Choose a postal address")
+    inScope(p.orderId)
+    if (lib.personCall()) approvedOrders().lockOrder(p.orderId)
     const parts = inScope(p.orderId)
     const named = text(p.orderPartSeqId)
     const replaces = text(p.replacesContactMechId)

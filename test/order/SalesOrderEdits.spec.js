@@ -5,7 +5,7 @@
 // same moment, and a part shipped or invoiced twice. SalesOrderPayments has its payments, SalesOrderParts its parts. Standalone: SalesOrderEditFixtures.
 // Run: ./moq test mr-mantle --spec SalesOrderEdits
 const lib = ec.resource.script("component://mr-mantle/test/order/SalesOrderEditFixtures.js")
-const {S, O, since, find, one, rows, n, code, user, run, orderOf, partOf, itemOf, revisionOf, reserved, hold, release} = lib
+const {S, O, since, find, one, rows, n, code, user, run, orderOf, partOf, itemOf, revisionOf, reserved, hold, release, race} = lib
 const fx = lib.fixtures("SOE")
 const {org, customer, otherCustomer, productA, productB, state, salesOrder, edit} = fx
 // A person's release of a hold, in Sales or at the desk, or with O the one every app's release goes through.
@@ -14,51 +14,6 @@ const releaseAs = (username, orderHoldReasonId, services = S) =>
         orderHoldReasonId,
         releaseComment: "Spec"
     })
-// Two calls at the same moment, each {username, service, parameters} in a transaction of its own: their error texts, "" for none. A
-// third thread holds the order's row until both wait, the second begun once the first does, so who holds what when the row is let
-// go is the same in every run. Each marks its connection by an advisory lock, as other work on the order may wait for the row too.
-const race = (orderId, calls) =>
-    parallel(
-        3,
-        (index, {orderId, calls}) => {
-            const mark = 20711
-            const count = text => Number(ec.entity.runSqlStatement("transactional", text, 1).records[0][0])
-            const marked = (thread, extra = "") =>
-                count(
-                    "SELECT count(*) FROM pg_locks m JOIN pg_database d ON d.oid = m.database WHERE m.locktype = 'advisory' AND " +
-                        `m.classid = ${mark} AND m.objid = ${thread} AND m.granted AND d.datname = current_database() ${extra}`
-                ) > 0
-            const waits = thread => marked(thread, "AND EXISTS (SELECT 1 FROM pg_locks w WHERE w.pid = m.pid AND NOT w.granted)")
-            const until = test => {
-                for (let waited = 0; !test(); waited += 10) {
-                    if (waited > 10000) throw new Error("The other calls did not come to wait")
-                    sleep(10)
-                }
-            }
-            const holding = 2
-            const {username, service, parameters} = calls[index] || {username: "john.doe"}
-            login(username)
-            ec.artifactExecution.disableAuthz()
-            if (index < holding) until(() => marked(holding) && (index === 0 || waits(0)))
-            let told = ""
-            try {
-                ec.transaction.runRequireNew(60, "Error in a race", () => {
-                    if (index === holding) ec.entity.find("mantle.order.OrderHeader").condition({orderId}).forUpdate(true).one()
-                    count(`SELECT 1 FROM (SELECT pg_advisory_xact_lock(${mark}, ${index})) l`)
-                    if (index === holding) until(() => waits(0) && waits(1))
-                    else ec.service.sync().name(service).parameters(parameters).call()
-                    if (ec.message.hasError()) told = ec.message.getErrorsString()
-                })
-            } catch (error) {
-                told = told || String(error.message || error)
-            } finally {
-                ec.message.clearErrors()
-            }
-            return told
-        },
-        {orderId, calls},
-        {transaction: false}
-    )
 
 spec({
     setupSpec() {

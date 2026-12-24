@@ -13,7 +13,7 @@
 // Orders not yet approved, purchase orders with the gate off, how a sales part is handled (HANDLING), and Mantle's own services
 // beneath (personCall: a proposed change applied, a receipt, a drop shipment) go on.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {one, rows, denied} = lib
+const {find, one, rows, denied} = lib
 const ORDER = "mantle.order.OrderHeader",
     PART = "mantle.order.OrderPart",
     APPROVAL = "mantle.approval.Approval"
@@ -22,6 +22,7 @@ const sales = () => ec.resource.script("component://mr-mantle/service/mantle/ord
 const salesAccess = () => ec.resource.script("component://mr-mantle/service/mantle/sales/SalesAccess.js")
 const orderFacts = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderFacts.js")
 const pageRefusals = () => ec.resource.script("component://mr-mantle/service/mantle/order/SalesOrderEdits.js").refusals
+const changes = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderChanges.js")
 const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/approval/Approvals.js")
 // the statuses that shipping, receiving and billing take as approved
 const approvedStatuses = ["OrderApproved", "OrderSent", "OrderProcessing", "OrderCompleted"]
@@ -107,6 +108,14 @@ function partCancelRefusal(orderId, orderPartSeqId, withPartSeqIds = [], facts =
     )
     return left.length ? cancelRefusal(orderId, orderPartSeqId, facts) : null
 }
+// The order's shipments, parts and header locked in the order page's order (SalesOrderEdits.js open), so that an approval at the
+// same moment is either seen by what is read after this or waits. A deadlock is told as a change saved at the same moment.
+function lockOrder(orderId) {
+    lib.refuseConflict(() => {
+        changes().lockShipmentsOf(orderId)
+        find(ORDER, {orderId}).forUpdate(true).one()
+    })
+}
 // Refused, or else the user is one of those who wrote an order that waits for its approval (recordAuthor)
 function allow(orderId, refused) {
     if (refused) denied(refused.code, refused.message)
@@ -117,7 +126,9 @@ function allow(orderId, refused) {
 // approved yet the user is one of those who wrote it, whom its approval does not take as its approver (PurchaseApprovals.js and
 // SalesApprovals.js orderAuthors).
 function requireChange(orderId, orderPartSeqId = null, what = "part") {
-    if (lib.personCall()) allow(orderId, refusalOf(orderId, orderPartSeqId, what))
+    if (!lib.personCall()) return
+    lockOrder(orderId)
+    allow(orderId, refusalOf(orderId, orderPartSeqId, what))
 }
 const partOfLine = (orderId, orderItemSeqId) => one("mantle.order.OrderItem", {orderId, orderItemSeqId})?.orderPartSeqId || null
 // The same of one line: its part's, and that of the part it moves to
@@ -130,9 +141,12 @@ function requireLineChange(orderId, orderItemSeqId, orderPartSeqId = null) {
 // A person's cancel of a line's open quantity (cancel#OrderItem, reject#OrderItem), and of one part (cancel#OrderPart,
 // reject#OrderPart; OrderBatch.js and change#OrderPartsStatus ask it before they call cancel#OrderPart)
 function requireLineCancel(orderId, orderItemSeqId) {
-    if (lib.personCall()) allow(orderId, cancelRefusal(orderId, partOfLine(orderId, orderItemSeqId)))
+    if (!lib.personCall()) return
+    lockOrder(orderId)
+    allow(orderId, cancelRefusal(orderId, partOfLine(orderId, orderItemSeqId)))
 }
 function requirePartCancel(orderId, orderPartSeqId, withPartSeqIds = []) {
+    lockOrder(orderId)
     allow(orderId, partCancelRefusal(orderId, orderPartSeqId, withPartSeqIds))
 }
 // Who changed an order that waits for its approval, placed or on hold, is one of those who wrote it: its approval does not take them
@@ -170,6 +184,7 @@ function purchaseStands(order, organizationPartyId) {
     refusalOf,
     cancelRefusal,
     partCancelRefusal,
+    lockOrder,
     requireChange,
     requireLineChange,
     requireLineCancel,

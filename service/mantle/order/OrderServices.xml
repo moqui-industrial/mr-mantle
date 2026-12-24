@@ -1110,6 +1110,9 @@ General Order Placement and eCommerce Usage
             <parameter name="paymentId"/>
         </out-parameters>
         <actions>
+            <!-- a person's call: the order locked as the order page locks it, before the header alone (ApprovedOrders.js) -->
+            <script>if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())
+                ec.resource.script('component://mr-mantle/service/mantle/order/ApprovedOrders.js').lockOrder(orderId)</script>
             <entity-find-one entity-name="mantle.order.OrderHeader" value-field="orderHeader" for-update="true"/>
             <if condition="orderPartSeqId"><then>
                 <entity-find-one entity-name="mantle.order.OrderPart" value-field="orderPart" for-update="true"/>
@@ -1358,6 +1361,12 @@ General Order Placement and eCommerce Usage
         <actions>
             <!-- a person's call: the order's organization and the edit permission of its direction (OrderNotes.js) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonEdit(orderId, orderPartSeqId)</script>
+            <!-- the parts, then the header: the lock order of a hold, a pack and an edit -->
+            <entity-find entity-name="mantle.order.OrderPart" list="orderPartList" for-update="true">
+                <econdition field-name="orderId"/>
+                <econdition field-name="orderPartSeqId" ignore-if-empty="true"/>
+                <order-by field-name="orderPartSeqId"/>
+            </entity-find>
             <entity-find-one entity-name="mantle.order.OrderHeader" value-field="orderHeader" for-update="true"/>
             <!-- a Sales quote template (purpose SalesQuoteTemplate, impl-sales P12) is never placed and never leaves Open: a quote
                 is a copy of it -->
@@ -1366,10 +1375,6 @@ General Order Placement and eCommerce Usage
             <!-- a sales quote not yet placed moves only by its own verbs (SalesQuoteGuard.js; MR Upgrade round 2) -->
             <set field="quoteRefusal" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesQuoteGuard.js').refusal(orderHeader)"/>
             <if condition="quoteRefusal"><return error="true" message="${quoteRefusal}"/></if>
-            <entity-find entity-name="mantle.order.OrderPart" list="orderPartList" for-update="true">
-                <econdition field-name="orderId"/>
-                <econdition field-name="orderPartSeqId" ignore-if-empty="true"/>
-            </entity-find>
             <!-- kept, as each part's update below answers its orderPartSeqId -->
             <set field="wholeOrder" from="!orderPartSeqId"/>
             <!-- a part that is over stays so, and so does one a hold of the whole order has nothing left to stop in -->

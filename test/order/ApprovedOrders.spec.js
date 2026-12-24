@@ -3,7 +3,8 @@
 // change, on hold after the approval too, in the order page's words, while how it is handled, the cancel of the whole order and
 // of what is left of one part shipped go on; a purchase order follows its buyer's approval gate; who changes an order that waits
 // for its approval is one of its authors. SalesOrderEdits has the order page's own edits, SalesOrderChanges an applied proposal,
-// DropShip a line moved to a supplier and PurchaseReceipts a purchase remainder, which go on. Fixtures: SalesOrderEditFixtures.
+// DropShip a line moved to a supplier and PurchaseReceipts a purchase remainder, which go on; ApprovedOrderCalls the REST API, an
+// approval at the same moment and what works out an order's amounts. Fixtures: SalesOrderEditFixtures.
 // Run: ./moq test mr-mantle --spec ApprovedOrders
 const lib = ec.resource.script("component://mr-mantle/test/order/SalesOrderEditFixtures.js")
 const {O, since, find, one, rows, n, code, run, orderOf, partOf, itemOf, hold} = lib
@@ -147,41 +148,6 @@ feature("an approved sales order keeps its ship-to, method, facility and terms, 
         shipTo(r.after) == r.same
         n(r.after.priority) === 3 && r.after.shippingInstructions === "Ring twice"
         r.after.disableTaxCalc == null && r.after.telecomContactMechId == null
-    }
-})
-
-feature("over REST an approved order's ship-to, facility and lines are refused and its handling is taken", {
-    when() {
-        const orderId = approvedOrder([[productA, 2, 5]])
-        const rest = screenTest("rest")
-        const send = (method, path, parameters) => {
-            const out = rest.render(
-                "s1/mantle/orders/" + orderId + path,
-                {moquiSessionToken: "TestSessionToken", ...parameters},
-                method
-            )
-            const told = Array.from(out.errorMessages || []).join(" ") + " " + out.output
-            ec.message.clearErrors()
-            return told
-        }
-        return {
-            address: send("patch", "/parts/01", {postalContactMechId: state.address2}),
-            facility: send("patch", "/parts/01", {facilityId: facility2}),
-            shippingInfo: send("put", "/shippingBilling", {shippingPostalContactMechId: state.address2}),
-            quantity: send("patch", "/items/01", {quantity: 1}),
-            deleted: send("delete", "/items/01", {}),
-            handling: send("patch", "/parts/01", {priority: 2, facilityId: facility}),
-            part: partOf(orderId),
-            quantityAfter: n(itemOf(orderId, "01").quantity),
-            address1: state.address
-        }
-    },
-    then(r) {
-        ;["address", "facility", "shippingInfo", "quantity", "deleted"].filter(name => !r[name].includes("ORDER_APPROVED")) == []
-        !r.handling.includes("ORDER_APPROVED")
-        n(r.part.priority) === 2
-        r.part.postalContactMechId === r.address1 && r.part.facilityId === facility
-        r.quantityAfter === 2
     }
 })
 
