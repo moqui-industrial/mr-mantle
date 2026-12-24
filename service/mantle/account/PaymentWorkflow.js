@@ -622,6 +622,8 @@ function paymentCapabilities(scope, applicationRows = [], posted = false) {
             !scope.hasPriorFinancialHistory &&
             !scope.hasGatewayInstruction
         ),
+        // whether it was sent to a gateway (page detail only)
+        sentToGateway: Boolean(scope.hasGatewayInstruction),
         // delivery numbers the check, its reference (numberedCheck)
         checkNumberedOnDelivery: numberedCheck(scope.cashDirection, r),
         canManualDeliver: Boolean(
@@ -643,6 +645,7 @@ function paymentCapabilities(scope, applicationRows = [], posted = false) {
             supported &&
             ["PmntDelivered", "PmntConfirmed"].includes(r.statusId) &&
             posted &&
+            !scope.gatewayTook &&
             (!hasApplications || sideEdit) &&
             (!r.reconcileStatusId || r.reconcileStatusId === "PmtrNot")
         ),
@@ -1020,9 +1023,10 @@ function paymentDetailRead(p) {
               )
             : []
     scope.gatewayManaged = maskedMethodRows.some(row => row.gatewayManaged)
-    scope.hasGatewayInstruction = ec.resource
-        .script("component://mr-mantle/service/mantle/account/GatewaySends.js")
-        .everSent(p.paymentId)
+    const gatewaySends = ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js")
+    scope.hasGatewayInstruction = gatewaySends.everSent(p.paymentId)
+    // money a gateway took is refunded, not voided
+    scope.gatewayTook = gatewaySends.moneyTaken(p.paymentId)
     scope.hasPriorFinancialHistory = apps.length > 0 || transactions.length > 0
     const visible = visibleApplications(scope, apps),
         capabilities = paymentCapabilities(scope, apps, posted),

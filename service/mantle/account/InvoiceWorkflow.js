@@ -309,7 +309,9 @@ function capabilities(found, totals) {
             canEdit &&
             record.statusId !== "InvoiceCancelled" &&
             !canChangeExistingState &&
-            (!(posted || !totals.appliedPayments.isZero()) || has("ACCOUNTING_POSTED_EDIT")),
+            (!(posted || !totals.appliedPayments.isZero()) || has("ACCOUNTING_POSTED_EDIT")) &&
+            // money a gateway took is refunded first
+            !ownPayments(record.invoiceId).some(({paymentId}) => gatewaySends().moneyTaken(paymentId)),
         canReinstate: canEdit && record.statusId === "InvoiceCancelled",
         canReverse:
             canEdit &&
@@ -516,26 +518,31 @@ function cancelWithPayments(scope, p) {
     if (record.statusId === "InvoiceCancelled") denied("STATE_TRANSITION_INVALID", "This invoice is already cancelled")
     if (!String(p.changeReason || "").trim()) denied("REASON_REQUIRED", "Give a reason for this invoice change")
     const paymentIds = invoicePaymentIds(record.invoiceId)
-    // one its gateway has not answered is not ended
-    for (const payment of endedPayments(paymentIds)) gatewaySends().requireAnswered(payment)
     const paymentPosted = paymentIds.some(paymentId => find(T, {paymentId, isPosted: "Y"}).count() > 0)
     if (isPosted(record.invoiceId) || paymentPosted) guard.requirePostedEdit("Cancelling a posted invoice with its payments")
+    clearPayments(record)
     return "InvoiceCancelled"
 }
-// After the invoice is cancelled: each of its payments is cancelled, or voided once authorized or delivered. A payment
-// shared by a seller group (isGroupPayment) stays: the cancel's own rule (cancel#Invoice) has unapplied it from this
-// invoice, and the other sellers' orders and applications still stand on it.
-const endedPayments = paymentIds =>
-    paymentIds
+// The payments of an invoice that a cancel with its payments concerns. A payment shared by a seller group (isGroupPayment)
+// stays: the cancel's own rule (cancel#Invoice) has unapplied it from this invoice, and the other sellers' orders and
+// applications still stand on it. So does one given back in full, with its refund.
+const ownPayments = invoiceId =>
+    invoicePaymentIds(invoiceId)
         .map(paymentId => one("mantle.account.payment.Payment", {paymentId}))
         .filter(
             payment =>
                 payment &&
-                !["PmntCancelled", "PmntVoid", "PmntDeclined"].includes(payment.statusId) &&
-                payment.isGroupPayment !== "Y"
+                !["PmntCancelled", "PmntVoid"].includes(payment.statusId) &&
+                payment.isGroupPayment !== "Y" &&
+                !gatewaySends().givenBack(payment)
         )
+// Before anything is cancelled: a payment its gateway has not answered, or whose money it took, stops it, and what the gateways
+// hold for the others is released there.
+const clearPayments = ({invoiceId}) => gatewaySends().releaseToEnd(ownPayments(invoiceId))
+// After the invoice is cancelled: each of its payments is cancelled, or voided once authorized or delivered; a declined one
+// stays.
 function endPayments(invoiceId, reason) {
-    for (const {paymentId, statusId} of endedPayments(invoicePaymentIds(invoiceId)))
+    for (const {paymentId, statusId} of ownPayments(invoiceId).filter(row => row.statusId !== "PmntDeclined"))
         call("update#mantle.account.payment.Payment", {
             paymentId,
             statusId: ["PmntProposed", "PmntPromised"].includes(statusId) ? "PmntCancelled" : "PmntVoid",
@@ -726,6 +733,7 @@ function cancelPaymentWithInvoices(p) {
     // gateway's instruction, a reconciled one
     if (record.refundForPaymentId || record.paymentTypeEnumId !== "PtInvoicePayment" || payment.tradeExcluded)
         denied("PAYMENT_SLICE_UNAVAILABLE", "This payment uses a later lifecycle workflow")
+    gatewaySends().requireMoneyBack(record)
     if (gatewaySends().everSent(record.paymentId))
         denied("GATEWAY_PAYMENT_MANAGED", "Existing provider instructions require the gateway workflow")
     if (ec.resource.script("component://mr-mantle/service/mantle/account/PaymentOrganizations.js").hasMatch(record.paymentId))
@@ -1203,6 +1211,7 @@ const operations = {
     approveBill,
     approveByPayer,
     cancelPaymentWithInvoices,
+    clearPayments,
     creditLines,
     applyCredit,
     receivables,

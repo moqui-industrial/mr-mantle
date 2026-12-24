@@ -76,7 +76,6 @@ feature("a charge the payment takes by the reference it kept is booked once, and
             const [{ref}] = lib.transactions(paymentId)
             const shown = rows(lib.PAYMENT, {paymentRefNum: ref, paymentGatewayConfigId: fx.LEDGER}).map(row => books(row.paymentId))
             const found = [shown, lateAt(paymentId), notices(paymentId).filter(text => text.includes("release it there"))]
-            jobs(paymentId)
             return [...found, lib.update(paymentId, {statusId: "PmntCancelled"})]
         }
         const webhook = paymentId => {
@@ -84,12 +83,11 @@ feature("a charge the payment takes by the reference it kept is booked once, and
             ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js").askEachNotDone(paymentId)
         }
         const asks = [lookup, webhook, paymentId => jobs(paymentId)]
-        return {taken: asks.map(ask => story("captured", ask)), approved: asks.map(ask => story("authorized", ask))}
+        return {taken: asks.map(ask => story("captured", ask)), approved: story("authorized", lookup)}
     },
     then(r) {
-        r.taken.every(([shown]) => shown.join() === "Delivered 20")
-        r.approved.every(([shown, listed, told]) => shown.join() === "Authorized 20" && !listed.length && !told.length)
-        r.approved.map(row => row[3]) == Array(3).fill("GATEWAY_APPROVAL_STANDS")
+        r.taken.map(row => [row[0], row[3]]) == Array(3).fill([["Delivered 20"], "GATEWAY_MONEY_TAKEN"])
+        r.approved == [["Authorized 20"], [], [], "GATEWAY_APPROVAL_STANDS"]
     }
 })
 

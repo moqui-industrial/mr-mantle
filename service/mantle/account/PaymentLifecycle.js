@@ -910,6 +910,7 @@ function unapplyNormalized(p, lock = false, voidPayment = false) {
         denied("PAYMENT_STATE_INVALID", "Only a delivered trade payment can be unapplied or voided here")
     if (voidPayment && !statusPath(r.statusId, "PmntVoid"))
         denied("PAYMENT_STATE_INVALID", "The payment cannot be voided from its status")
+    if (voidPayment) gatewaySends().requireMoneyBack(r)
     const reason = String(p.reason || "").trim()
     if (!reason || reason.length > 4000) denied("PAYMENT_REASON_REQUIRED", "Enter a reason for the correction")
     const related = paymentApplications([r.paymentId]),
