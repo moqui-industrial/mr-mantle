@@ -40,6 +40,7 @@ function loadSite() {
     const joined = start - 60 * DAY
     call("create#mantle.public.PublicSite", {
         siteId: SITE,
+        ownerPartyId: "ORG_ZIZI_SERVICES",
         name: "Biziwork",
         statusId: "PsiPublished",
         registrationModeEnumId: "PrmClosed",

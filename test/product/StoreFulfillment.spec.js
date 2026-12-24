@@ -168,6 +168,7 @@ spec({
                 })
             make("mantle.public.PublicSite", {
                 siteId: ids.site,
+                ownerPartyId: ids.org,
                 name: "Fulfillment site",
                 statusId: "PsiPublished",
                 locale: "en",

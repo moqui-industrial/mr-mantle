@@ -241,6 +241,7 @@ spec({
         // the organization's site with the Support app
         svc("create#mantle.public.PublicSite", {
             siteId,
+            ownerPartyId: org,
             name: "Support portal spec",
             statusId: "PsiPublished",
             registrationModeEnumId: "PrmInvitation",

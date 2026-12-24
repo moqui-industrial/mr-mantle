@@ -102,6 +102,33 @@ feature("a contractor's own expense invoice: empty refused, submitted, then lock
     }
 })
 
+feature("a contractor makes an expense invoice for the project they work on, to its vendor", {
+    when() {
+        call("mantle.work.ProjectServices.create#Project", {
+            workEffortId: "EISP",
+            workEffortName: "Expense project",
+            ownerPartyId: "EIS_VENDOR",
+            statusId: "WeInProgress",
+            assignToPartyId: parties.Cora,
+            assignRoleTypeId: "Worker"
+        })
+        const {invoiceId} = as("Cora", () =>
+            call("mantle.account.InvoiceServices.create#ProjectExpenseInvoice", {
+                fromPartyId: parties.Cora,
+                toPartyId: "EIS_VENDOR",
+                workEffortId: "EISP"
+            })
+        )
+        const linked = ec.entity.find("mantle.work.effort.WorkEffortInvoice").condition({workEffortId: "EISP", invoiceId}).count()
+        return {invoiceId, linked, status: statusOf(invoiceId)}
+    },
+    then({invoiceId, linked, status}) {
+        !!invoiceId
+        linked == 1
+        status == "InvoiceIncoming"
+    }
+})
+
 feature(
     "a contractor's own draft: its description and expense lines through Mantle, nobody else's, no other line, none once sent",
     {

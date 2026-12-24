@@ -601,8 +601,9 @@ function verifyImported(p) {
     const digest = ec.resource.digestBytes(data)
     if (digest !== seen || digest !== row.contentHash)
         denied("EVIDENCE_CHANGED", "The file's bytes are not the ones verified: check it again")
+    // get#RecordLinkInfo has said the verifier sees the attachment, which its organization fields alone need not
     const proof = fields =>
-        call("create#" + VERIFICATION, {
+        uncheckedCall("create#" + VERIFICATION, {
             recordContentId: row.recordContentId,
             verifiedByUserId: ec.user.userId,
             verifiedDate: ec.user.nowTimestamp,

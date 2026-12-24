@@ -683,6 +683,142 @@ feature("a bill moved to another buyer takes its ended match to the new book and
     }
 })
 
+// A part says whose it is by the record it hangs on (relationship@filter-through): the lines of a transaction, a shipment, a
+// facility, an approval, and a payment method by its owner. The gateway and the method nobody of ours owns alone are everybody's.
+feature("the parts of a record are found by those who find the record, directly and through a view", {
+    when() {
+        const shared = prefix + "_SHARED_PART"
+        system(() => {
+            const method = {paymentMethodTypeEnumId: "PmtBankAccount"}
+            const productId = prefix + "_PART_PRODUCT"
+            make("mantle.product.Product", {productId, productTypeEnumId: "PtAsset", ownerPartyId: "_NA_"})
+            make("mantle.account.method.PaymentMethod", {...method, paymentMethodId: shared, ownerPartyId: users.none})
+            make("mantle.account.method.BankAccount", {paymentMethodId: shared, bankName: "Supplier bank"})
+            make("mantle.account.method.PaymentGatewayConfig", {paymentGatewayConfigId: shared, description: "Not in use yet"})
+            for (const partyId of [orgA, orgB]) {
+                const id = partyId + "_PART"
+                make("mantle.ledger.transaction.AcctgTrans", {acctgTransId: id, organizationPartyId: partyId, amountUomId: "USD",
+                    acctgTransTypeEnumId: "AttInternal", transactionDate: ec.user.nowTimestamp, isPosted: "N"})
+                make("mantle.ledger.transaction.AcctgTransEntry", {acctgTransId: id, acctgTransEntrySeqId: "01",
+                    glAccountId: "411000000", debitCreditFlag: "C", amount: 5})
+                make("mantle.account.financial.FinancialAccount", {finAccountId: id, organizationPartyId: partyId, currencyUomId: "USD"})
+                // the record alone: nothing to post
+                ec.entity.makeValue("mantle.account.financial.FinancialAccountTrans").setAll({finAccountTransId: id, finAccountId: id,
+                    amount: 1}).create()
+                make("mantle.account.method.PaymentMethod", {...method, paymentMethodId: id, ownerPartyId: partyId})
+                make("mantle.account.method.BankAccount", {paymentMethodId: id, bankName: "Our bank"})
+                make("mantle.account.method.PaymentGatewayConfig", {paymentGatewayConfigId: id, description: partyId})
+                make("mantle.account.method.PaymentGatewayOrganization", {paymentGatewayConfigId: id, organizationPartyId: partyId})
+                make("mantle.approval.Approval", {approvalId: id, organizationPartyId: partyId})
+                make("mantle.approval.ApprovalStep", {approvalStepId: id, approvalId: id})
+                make("mantle.approval.ApprovalStepAssignment", {approvalStepAssignmentId: id, approvalStepId: id})
+                make("mantle.edi.EdiInterchange", {ediInterchangeId: id, organizationPartyId: partyId})
+                make("mantle.edi.EdiGroup", {ediInterchangeId: id, groupSeqId: "01"})
+                make("mantle.facility.Facility", {facilityId: id, facilityTypeEnumId: "FcTpWarehouse", ownerPartyId: partyId})
+                // a room of the warehouse has no owner of its own
+                make("mantle.facility.Facility", {facilityId: id + "_ROOM", facilityTypeEnumId: "FcTpRoom", parentFacilityId: id})
+                make("mantle.facility.FacilityLocation", {facilityId: id + "_ROOM", locationSeqId: "01"})
+                make("mantle.product.asset.Asset", {assetId: id, assetTypeEnumId: "AstTpInventory", ownerPartyId: partyId, productId,
+                    facilityId: id})
+                make("mantle.product.asset.AssetIdentification", {assetIdentificationId: id, assetId: id,
+                    identificationTypeEnumId: "AitMfgSerial", idValue: id})
+                make("mantle.product.quality.QualityInspection", {qualityInspectionId: id, facilityId: id + "_ROOM"})
+                make("mantle.product.quality.InspectionReading", {inspectionReadingId: id, qualityInspectionId: id})
+                make("mantle.shipment.Shipment", {shipmentId: id, shipmentTypeEnumId: "ShpTpOutgoing", fromPartyId: partyId,
+                    toPartyId: users.none})
+                make("mantle.shipment.ShipmentItem", {shipmentId: id, productId, quantity: 1})
+                make("mantle.shipment.ShipmentPackage", {shipmentId: id, shipmentPackageSeqId: "01"})
+                make("mantle.shipment.ShipmentPackageContent", {shipmentId: id, shipmentPackageSeqId: "01", productId, quantity: 1})
+            }
+        })
+        const parts = {
+            "ledger.transaction.AcctgTransEntry": "acctgTransId",
+            "ledger.transaction.AcctgTransEntryGlAccount": "acctgTransId",
+            "account.financial.FinancialAccountTrans": "finAccountTransId",
+            "account.method.PaymentMethod": "paymentMethodId",
+            "account.method.PaymentMethodDetail": "paymentMethodId",
+            "account.method.BankAccount": "paymentMethodId",
+            "account.method.PaymentGatewayConfig": "paymentGatewayConfigId",
+            "approval.ApprovalStep": "approvalStepId",
+            "approval.ApprovalStepAssignment": "approvalStepAssignmentId",
+            "edi.EdiGroup": "ediInterchangeId",
+            "facility.FacilityLocation": "facilityId",
+            "product.asset.AssetIdentification": "assetIdentificationId",
+            "product.quality.InspectionReading": "inspectionReadingId",
+            "shipment.ShipmentItem": "shipmentId",
+            "shipment.ShipmentPackage": "shipmentId",
+            "shipment.ShipmentPackageContent": "shipmentId"
+        }
+        const everybodys = ["account.method.PaymentMethod", "account.method.PaymentMethodDetail", "account.method.BankAccount",
+            "account.method.PaymentGatewayConfig"]
+        const read = ids =>
+            Object.fromEntries(
+                Object.entries(parts).map(([entity, field]) => [entity, ids("mantle." + entity, field).filter(id => id.includes("_PART"))])
+            )
+        const mismatches = []
+        for (const [user, active, orgs] of [["one", null, [orgA]], ["both", null, [orgA, orgB]], ["none", null, []],
+                ["admin", orgB, [orgB]]])
+            for (const [entity, ids] of Object.entries(found(users[user], active, read))) {
+                const room = entity === "facility.FacilityLocation" ? "_ROOM" : ""
+                const expected = orgs.map(org => org + "_PART" + room).concat(everybodys.includes(entity) ? [shared] : [])
+                if (ids.join() !== expected.join()) mismatches.push([user, entity, ids.join(), expected.join()])
+            }
+        return {mismatches}
+    },
+    then({mismatches}) {
+        JSON.stringify(mismatches) == "[]"
+    }
+})
+
+// Stock of one organization kept for the order of another is both organizations': its keeper's and its buyer's.
+feature("a reservation is found by the stock's organization and by the order's", {
+    when() {
+        const assetReservationId = prefix + "_KEPT"
+        system(() => {
+            const productId = prefix + "_KEPT_PRODUCT"
+            make("mantle.product.Product", {productId, productTypeEnumId: "PtAsset", ownerPartyId: "_NA_"})
+            const {orderId} = call("mantle.order.OrderServices.create#Order", {vendorPartyId: orgB, customerPartyId: users.none})
+            make("mantle.product.asset.Asset", {assetId: assetReservationId, assetTypeEnumId: "AstTpInventory", ownerPartyId: orgA,
+                productId})
+            make("mantle.product.issuance.AssetReservation", {assetReservationId, assetId: assetReservationId, orderId, productId,
+                quantity: 1})
+        })
+        const read = ids => ids("mantle.product.issuance.AssetReservation", "assetReservationId").filter(id => id === assetReservationId).length
+        return {
+            keeper: found(users.one, null, read),
+            buyer: found(users.other, null, read),
+            nobody: found(users.none, null, read)
+        }
+    },
+    then({keeper, buyer, nobody}) {
+        keeper == 1 && buyer == 1
+        nobody == 0
+    }
+})
+
+// The filters list the user's facilities by id, so the list has the facility the request made.
+feature("a facility and what hangs on it are made in one request, and found in it", {
+    when() {
+        const facilityId = prefix + "_NEW_SITE"
+        return found(users.one, null, () =>
+            withConf("artifact-execution-facade/artifact-execution[AT_ENTITY]@write-filters", "refuse", () =>
+                ec.transaction.runUseOrBegin(null, "Make a facility", () => {
+                    make("mantle.facility.Facility", {facilityId, facilityTypeEnumId: "FcTpWarehouse", ownerPartyId: orgA})
+                    make("mantle.facility.FacilityLocation", {facilityId, locationSeqId: "01"})
+                    return {
+                        facilities: ec.entity.find("mantle.facility.Facility").condition("facilityId", facilityId).count(),
+                        locations: ec.entity.find("mantle.facility.FacilityLocation").condition("facilityId", facilityId).count()
+                    }
+                })
+            )
+        )
+    },
+    then({facilities, locations}) {
+        facilities == 1
+        locations == 1
+    }
+})
+
 // The host's protected read finds the relying record under the caller's authorization (crates/moqui-core/src/script/host/
 // protected.rs): a user whose organization filter hides organization A's invoice reads none of its evidence, whatever the
 // script names; its organization's user does, and so does code that disabled authorization.

@@ -4,6 +4,115 @@ The table check adds new tables and columns on start, but never changes a primar
 `docs/Run-Deploy.md`, Upgrading). A Mantle entity whose key changed needs its table rebuilt once on a database made
 before the change. A new database needs nothing.
 
+## Organization filters: people, pay and rates (December 2026)
+
+A user held to their organizations finds, in lists, reports, searches and by REST, people's records (employment and its pay, leave,
+time clock, checklists, reviews, learning, recruiting, payroll) only with a right to read them (`PEOPLE_HR_VIEW`, `PAYROLL_VIEW`,
+`PEOPLE_RECRUIT_VIEW` or `PEOPLE_DEVELOP_VIEW`) or to edit them, and only of the employers they work for. An administrator with an organization
+chosen finds that employer's. The People pages already showed them so, and what a person, a line manager, an approver or an
+interviewer does there is as before: those pages decide by name who may see and change what.
+
+- What is known of a person (their skills, qualifications, resumes and position classes) is found by their employers, also after the
+  employment has ended. That of a person nobody employs is found by a user held to no organization only.
+- An advance, a published shift, an issued payslip, and a person's skills, qualifications and resume are found by the person they
+  are of too. An expense claim is found as its bill is.
+- A confidential case (`PeopleCase`) is found by who handles them (`PEOPLE_CASE_HANDLE`), in their organizations. The People grants
+  (`MANTLE_HR_ORG`) hold employments, skills and cases to the employers now, as they did the rest.
+- A pay grade or a payroll calculation with no organization is every employer's, as before. So is a payroll adjustment
+  (`PayrollAdjustment`, a statutory tax for one) of no organization and no employment: all find it, and a user held to their
+  organizations does not change it. The older pay calculation (`PayrollServices`) reads what it needs past the filters for an
+  employment the user finds, so no adjustment is left out.
+- A rate (`RateAmount`) is found in its organization, or that of its project; one of neither is found by all. What a person is paid
+  (`RaprVendor` with a person) is found with `PAYROLL_VIEW` at their employer when they are or were an employee, and with
+  `TIME_ENTRY_RATE` when they never were. Rates shows a leaver's the same way but for one thing: a rate that begins after the
+  employment, as a contractor, is of `TIME_ENTRY_RATE` there. One that was in effect during it stays payroll's, so end it and add
+  another for the contractor. Time is priced and billed with the rate that
+  applies, whoever enters or bills it. Asked by a person or by REST, `get#TimeEntryAmount` answers what the worker is paid
+  (`RaprVendor`, its default) and `find#RateAmount` a person's worker rate only for who reads that person's pay (an employee's
+  `PAYROLL_VIEW` at their employer, a contractor's `TIME_ENTRY_RATE`). `get#TimeEntryRate` leaves the worker's rates out of its answer otherwise.
+  `get#TimeEntryAmount` reads the stored entry then, not one
+  given as `timeEntry`.
+- A job application is found by who sees the recruiting alone (`PEOPLE_RECRUIT_VIEW`).
+- A page, report or integration of your own that reads these records as a user with none of these rights finds none. Give its
+  group the right, or read them in a service that checks the user first.
+
+Load the same two files as for the next section, once for both.
+
+## Organization filters: settings, marketing, messages, plans and facilities (December 2026)
+
+A user held to their organizations finds, in lists, reports, searches and by REST, only their organizations' records of these
+kinds, as the pages already showed them: approval, booking, maintenance, warehouse, project, product and sales settings;
+campaigns, automations, lead captures and tracking; forms, their invitations and submissions; message templates, sending
+profiles and deliveries; supplier scorecards; budget commitments; planning runs; and asset book events. An administrator with an
+organization chosen finds that one's. A facility's settings, people, printers, products, putaway rules and work centers are
+found as the facility is (`filter-through`), with nothing to load for that.
+
+- **A record with no organization is nobody's**: only a user held to no organization finds it. Look for such rows of your own first: a
+  badge (`PartyBadge`), a tracking code (`TrackingCode`) or a message template made without one is no longer found by its users. A
+  scan of a badge of another organization, or of none, answers that there is no such badge.
+- A sales pipeline and a tax rate with no organization are every organization's, as before: all find them, and only a user held to
+  no organization changes them. So is a block of an address (`MessageSuppression`), which `MESSAGE_SUPPRESSION_REVIEW` changes.
+- A message sent for no organization, such as a forum's, is found in Message Deliveries by a user held to no organization only.
+- Job applications are found by who sees the recruiting (`PEOPLE_RECRUIT_VIEW`), in their organizations.
+
+The filters are initial data (`data/15-seed-initial/OrganizationFilters.xml`), which a seed load leaves out; those of the People set
+are seed data. On a database made before, load both with the server stopped:
+
+```
+moqui load types=seed
+moqui load location=runtime/components/addon/mr-mantle/data/15-seed-initial/OrganizationFilters.xml
+```
+
+The second writes the rows of the filter sets as shipped, so redo a deployment's own changes to those sets afterwards. Until it is
+loaded these records are found as before. With MR BOSS load its Projects file too (mr-boss `docs/Upgrading.md`).
+
+## Organization filters: the parts of agreements, plans and requirements (December 2026)
+
+A user held to their organizations finds these parts of a record as they find the record, and changes them so, in lists, reports,
+searches and by REST: the items, parties and terms of an agreement; the measures and evidence of a supplier's evaluation; the
+limits of a purchase approval policy; the facilities, times and suggestions of supply plans; the parties, lines, supply and work of
+a requirement; an order's recurrence; the groups an invitation proposes; the steps of an account's lifecycle operation; and who
+verified an imported file. The entity says by which record (`filter-through`), so nothing has to be loaded for that.
+
+- A link of two agreements (`AgreementAssoc`) is found by who finds both.
+- A scan of a badge (`PartyBadgeScan`) is found with the badge, or with the facility it was scanned at.
+- An agreement's term with no agreement, a suggestion with no planning run and a supply line with no requirement are nobody's:
+  only a user held to no organization finds them. Mantle writes none.
+- A component's own service that writes one of these for a record its user does not find is refused. Check the user, then write it
+  with authorization off for that one call.
+
+## Organization filters: the parts of money, shipments and stock (December 2026)
+
+A user held to their organizations finds the parts of a record as they find the record, and changes them so: the entries of a
+transaction, the bank account or card of a payment method, the steps of an approval, the items and packages of a shipment, the
+locations of a facility, the serial numbers and maintenance of an asset, and the like. The entity says by which record
+(`filter-through` on the relationship), so nothing has to be loaded for that. New filters in
+`data/15-seed-initial/OrganizationFilters.xml`, initial data, which a seed load leaves out:
+
+- `PaymentMethod`: another internal organization's own bank accounts and cards are not found. Those of customers, suppliers and
+  employees are, as the party is.
+- `PaymentGateway`: a payment gateway only other organizations use is not found. One in no use yet is.
+- `EdiInterchange`, `ProductStandardCost`, `InspectionTemplate` and `QualityInspection`: by their organization, an inspection by
+  its facility too.
+- `Shipment`: one sent to or from a facility of the user's organizations is found too, so a warehouse receives and ships for
+  another organization, with its items and packages. The orders, returns and invoices behind it stay their organization's: the
+  shipment's services read them for the work (the stock received is its buyer's, at the order's cost; the order is completed and
+  billed) and show no amounts. Who packed or received is the drafter of the invoices this makes, so an organization that does
+  not allow self-approval asks another approver, and is named in the change reason of the order's, the invoice's and the
+  shipment's status.
+- `MANTLE_ACTIVE_ORG_F`, `_AST` and `_CNTR`: with an organization chosen, an administrator finds that organization's facilities,
+  stock and containers, and third parties' facilities. With none chosen they find every organization's, as before.
+
+On a database made before, load the file with the server stopped:
+
+```
+moqui load location=runtime/components/addon/mr-mantle/data/15-seed-initial/OrganizationFilters.xml
+```
+
+It writes the rows of the filter sets as shipped, so redo a deployment's own changes to those sets afterwards. Until it is
+loaded, the records these filters are on, and their parts, are found as before. With MR Marble load its groups' file as well
+(mr-marble `docs/Upgrading.md`).
+
 ## A line sold or bought in another unit is billed in that unit (December 2026)
 
 An order line whose unit is not the product's stock unit (a box of four of a product stocked by the piece) is shipped,
@@ -127,6 +236,21 @@ their prices stay the external order's and go on as before. So before upgrading 
 account of their own that no connection names yet is named as the `receiveUserId` of its partner's connection. Name one account for
 each partner, and never the account of a person who also enters orders.
 
+## A part of a case goes to another team's queue (December 2026)
+
+An agent who may split a case (`split#Case`), or follow one up (`create#FollowUpCase`, which takes a `requestCategoryId` now), may put
+the new case in any current service queue of the case's organization, also one whose team they are not in, a restricted one too (the
+owner's decision of December 2026). Who may split or follow up the first case, and who may move or assign a whole case, is as before.
+The queue's team is told by the queue's rules. The agent sees the new case only if the queue's rule lets them: both services answer
+`canOpen` and `queueName`, and a page opens the new case only with `canOpen`. In `get#CaseLineage` a relation has `canOpen` as well, and
+`otherName` and `otherStatusText` are empty for a case the user does not see; `otherQueueName` names its queue.
+
+A follow-up into a queue that does not take the earlier case's type needs one of the queue's types: `create#FollowUpCase` takes
+`requestTypeEnumId`, and refuses with `TYPE_REQUIRED` (no type), `TYPE_NOT_OFFERED` or `TYPE_UNAVAILABLE`. It took the queue's first
+type before. A follow-up made for a customer's reply still takes a type of the queue by itself, but never a warranty claim's or a
+people case's. `split#Case` takes no `assigneePartyId` for a queue the user does not work (`ASSIGNEE_UNAVAILABLE`): its rules assign
+the case.
+
 ## A purchase request's assignee (December 2026)
 
 An organization's purchase request is given its assignee, and its other parties, by its requester (who filed it, or is one of its
@@ -151,10 +275,104 @@ These changes now write audit rows: an own bank account's routing and account nu
 account number encrypted, also in the audit log), a `RateAmount`'s amount, currency, unit and dates, and the person of a user account
 (`UserAccount.partyId`). Nothing is to do.
 
+## A public site belongs to an organization (December 2026)
+
+`PublicSite` has a new field, `ownerPartyId`, which the table check adds: the internal organization that answers for the site.
+A holder of `PUBLIC_SITE_OPERATE` who is limited to some organizations operates only the sites those own; one who is limited to
+none (a system administrator) operates every site, as before. The Owners named in a site's members keep that one site, whatever
+organization they are of, and nothing changes for its members and visitors. **A site without an owner organization is
+administered only by its Owners and by an operator limited to none**, so give each existing site its organization before the
+operators of one organization work in it: in PASS, Sites, the site, Owner organization, or with
+`mantle.public.SiteServices.update#Site` (`input: {siteId, ownerOrganizationId, expectedRevision}`), as an operator limited
+to none.
+
+`create#Site` takes `ownerOrganizationId`; without it the site is the caller's active organization's, and with neither it is
+refused. A mount's new target has to be of an organization the operator is of, a mailbox is bound by who operates its
+organization's sites, and a support channel's forum route takes a site of the queue's organization only (a route that has
+another keeps it).
+
+The organization filters find a site and its settings the same way (`MANTLE_USER_ORG_PublicSite`, `MANTLE_ACTIVE_ORG_PublicSite`
+and those for `PublicSiteApp`, which also find a mount by the organization it serves). Load them before the new version starts:
+
+```
+moqui load location=runtime/components/addon/mr-mantle/data/15-seed-initial/OrganizationFilters.xml
+```
+
+## Organization filters: what a product and a category have is found as they are (December 2026)
+
+Under the organization filters a user finds the identifications, associations, contents, parties, features, categories, dimensions,
+meters, maintenance, subscription resources and ledger accounts of a product, the identifications, contents, feature groups and place in
+the tree of a category, the items of a bill of materials and the rules and parties of a price list when they find the product, category,
+bill or list: one of their own organizations' or a shared one. Before, a find of these records by itself was not limited, so a list,
+look-up or REST call of them no longer has those of a product only another organization has, and writes to such rows are refused. An
+interaction of features without a product is everybody's.
+
+What a production run makes keeps its parts, an ordered product the other party's item id, an invoice item and an asset the ledger
+accounts of their product, and equipment the maintenance plans and meters of its model, whichever organization has the product. A kit on
+an order or a shipment is opened for a user who finds the kit. A production run is made for, and work gets, products the user finds.
+
+The marks of the entities need nothing loaded. A find they limit is not read from the entity cache: a deployment's own page that reads
+these records with `cache="true"` for many products, each found under the user's filters before, can read them with `disable-authz="true"`.
+
+## Organization filters: contact books, labels and followers are their user's (December 2026)
+
+Under the organization filters a user finds their own personal contact books, and of the shared books those that a current share opens
+to them or to one of their groups, of their organizations or of none. The groups, members and shares of a book are found with it. The
+labels put on an internal message are found by who put them on, and a row that says who follows a record (`RecordFollower`) by that
+user. Before, a find of these records by itself was limited to shared books of the user's organizations or not at all.
+
+The Contacts pages, CardDAV, the inbox, and the followers of a record's page work as before: their services check, then read. A list,
+look-up, report or screen of a deployment's own that reads these entities with the user's authorization shows less, also to an
+administrator held to an organization: a book must be shared with them.
+
+The filters are initial data. On a database made before, load their file with the server stopped, and redo a deployment's own changes to
+those sets afterwards (MR Marble's set includes these):
+
+```
+moqui load location=runtime/components/addon/mr-mantle/data/15-seed-initial/OrganizationFilters.xml
+```
+
+## Organization filters: what a party has is found as the party is (December 2026)
+
+Under the organization filters a user finds the name, contact links, classifications, content, dimensions, map points, settings,
+identifications and facility group links of a party when they find the party: one of their own organizations', a shared one or the
+user's own, whichever organization has it. The
+decision that two parties are no duplicates is found when both are. The parts of another person's personal contact are found by nobody
+but who has it. Before, a find of these records by itself was not limited. What changes for people:
+
+- A list, look-up or REST call of one of these entities no longer has the rows of a party that belongs only to an organization the user
+  does not work for, and writes to such rows are refused.
+- Tax and government numbers of a party (`PartyIdentification`: every type but GLN, D-U-N-S and D-U-N-S+4, customer and vendor numbers,
+  a deployment's own types too) are found and written by the party itself and by who has `ACCOUNTING_VIEW`, `ACCOUNTING_ADMIN`,
+  `TAX_STATEMENT_EDIT`, `PAYROLL_VIEW`, `PAYROLL_EDIT`, `PEOPLE_HR_VIEW` or `PEOPLE_HR_EDIT`.
+- Orders brought in in bulk with a customer's number match a customer the user finds; for a number only another organization's customer has
+  they make a new customer.
+- `create#PeriodWageAndTaxRecords`, which chooses each employee's wage form by whether they have a tax number, needs one of the same
+  permissions.
+
+A document keeps the name and address of its party (orders, shipments, invoices, facilities, transactions, comments), whichever
+organization has the party; so does the customer's classification in Marble's order, shipment and picklist lists. `PartyRole`,
+`PartyRelationship` and `PartyRelationshipSetting` have no filter: whose a record is gets decided by them. A relationship's row also has its comment and the kind of relation (`relationshipName`), so give direct access to these entities
+(REST, a list of an entity) only to who may read them for every organization.
+
+The marks of the entities need nothing loaded. The filters of the numbers and of the user's own party are initial data; on a
+database made before, load their file with the server stopped, and redo a deployment's own changes to those sets afterwards (MR Marble's set includes these):
+
+```
+moqui load location=runtime/components/addon/mr-mantle/data/15-seed-initial/OrganizationFilters.xml
+```
+
+A deployment's own view that joins `Person` or `Organization` to a document as an optional member shows an empty name where the user does
+not find the party. To keep the name, mark the member `filter-through` with the document's member. For a user whose own party is of
+an organization they do not work for, the filters on `Party` read `partyId` beside `ownerPartyId`: a deployment's own view with a `Party`
+member aliases both (`<alias entity-alias="PTY" name="ptyPartyId" field="partyId" default-select="false" is-pk="false"/>`), or that user
+finds nothing in it; the log names the missing alias. `is-pk="false"` keeps the alias out of the view's key, which a find of one row
+and a display of a record by its key go by.
+
 ## Organization filters: which ones hold some records only, and a party's files (December 2026)
 
 `EntityFilter` has a new field, `someRecordsOnly`, which the table check adds. It is `Y` on the filters that limit some kinds of an
-entity's records only (`NoteWriter`, `NoteOrder`, `ContactBook` and `9P` of `MANTLE_USER_ORG` and `MANTLE_ACTIVE_ORG`), so that a data
+entity's records only (`NoteWriter`, `NoteOrder` and `9P` of `MANTLE_USER_ORG` and `MANTLE_ACTIVE_ORG`), so that a data
 document is not taken as limited to the user's organizations because of one of them. `MANTLE_PRIVATE_CONTACT` also has a new filter,
 `MANTLE_PRIVATE_PCNT`, by which a party's payment signatures and employment papers are listed for who may read them.
 
@@ -259,8 +477,7 @@ moqui load location=runtime/components/addon/mr-mantle/data/15-seed-initial/Orga
 
 They write the rows of the filter sets as shipped, so redo a deployment's own changes to those sets afterwards. Without them
 each such record a user of a filtered grant makes is refused, as `write-filters` is `refuse` by default: load them before the
-new version starts. This holds for MR BOSS's and MR Marble's users alike, since both apps' grants carry these filters; MR
-Marble has two filters of its own besides (mr-marble `docs/Upgrading.md`).
+new version starts. This holds for MR BOSS's and MR Marble's users alike, since both apps' grants carry these filters.
 
 What a person sees when a write is refused, the line the log has for it, and how to let such writes go on
 (`write-filters="log"`, or `off`, and a restart) are in mr-moqui `docs/Run-Deploy.md`, Upgrading. A filter of the installation's
@@ -642,6 +859,12 @@ shipment `STOCK_RECEIVE`) and a shipment of the user's organizations. A cost giv
 `create#ProductionRun` needs `PRODUCTION_PLAN`, and `issue#AssetToWorkEffort` and `issue#AnyAssetToWorkEffort` `STOCK_ISSUE`. A
 planned product of a run is changed or ended by `WorkEffortServices.update#WorkEffortProduct`, which asks what `add#WorkEffortProduct` does.
 
+`create#ShipmentItem` and `update#ShipmentItem` no longer take `returnId` and `returnItemSeqId`: a return's items go on a shipment by
+`add#ReturnToShipment`, which needs the return's edit permission or `STOCK_RECEIVE`, and the shipment's step. `receive#ReturnItem`
+records what the receipts of the item's shipment have and no more than the return authorizes; without a shipment it is for who may
+change the return. A delivery that receives another organization's return records up to what was authorized; what came beyond that
+stays in the receipt.
+
 An invoice made from an order or a shipment part, and one made or changed by `create#Invoice` and `update#Invoice`, needs
 `RECEIVABLE_EDIT` or `PAYABLE_EDIT` in its organization, so Order Detail's Invoice button is accounting's. A customer credit memo
 that names no invoice is finalized or applied with `INVOICE_APPROVE`; give it to who issues such credits. `update#Payment` needs
@@ -757,3 +980,107 @@ zero issues nothing; leave the quantity out for all that is available.
 `get#FullCalendarData` of EventServices and TaskServices fills two places in `titleGString` and `urlGString`,
 `${workEffort.workEffortName}` and `${workEffort.workEffortId}`, each with the other one or a quoted text after `||` for when it is
 empty. A caller that gave another expression there puts its titles together from the answer instead.
+
+## Weeks and tasks name their organization (December 2026)
+
+`Timesheet` has a new field, `organizationPartyId`, which the table check adds: the organization the person works for, set when
+the week is made. The daily job `fill_TimesheetOrganizations` (`data/15-seed-initial/ServicesAndJobs.xml`; it runs
+`mantle.work.TimesheetServices.fill#TimesheetOrganizations`) gives weeks made before theirs, so load that file, or run the
+service once. A contractor of no organization has weeks without one. The job takes at most five minutes a night (`maxSeconds`) and goes on the
+next night. A data load keeps the organization a week names, whatever is loaded first.
+
+A task of no project that is made for a request, an order, a sales opportunity or a collection case takes the record's organization,
+and an article's task its case's or its owner's, never for an HR case. When the record has none, the task has none.
+Tasks made before stay as they are.
+
+What some people notice:
+
+- Work of no project and no organization, such as a colleague's own task, is changed by its owner, its people and administrators who
+  are not limited to an organization. A project manager who used to change it by `PROJECT_MANAGE` is put on the task instead, or
+  the task is given a project or an organization.
+- A request's or an opportunity's task that has an organization does not move into another organization's project.
+- An event or a task of no project marked for all users is shown to the people of its organization, and to everyone only when it
+  has none, as the holidays are. An event has an organization when an organization is its organizer.
+- A calendar shows the bookings of another organization's rooms and equipment, and another organization's bookings of one's own, as
+  busy times, without their title and people. A Busy event has no type, status or answer in `get#FullCalendarData` either, and
+  parties the user does not reach are left out of it.
+- `store#TimeEntryWorkEffort` (REST too) asks a person's call for the right to change the work, or for new work to make it; the
+  organizer of new work is the user when none is given.
+- `delete#TimeEntry` of an entry the user may not change answers an error; before it did nothing.
+- A time entry that names no person is stored, changed and deleted by one who approves its week or manages its project. A user with
+  no person of their own names one (`PARTY_REQUIRED`). `delete#TimeEntries` is gone: delete each entry with `delete#TimeEntry`.
+- `store#WorkEffortPartyTime` has no `moveToTeam` any more: a person joins or leaves a team in People.
+- `create#ProjectExpenseInvoice` without `expenseClaim` is for one's own invoice, or needs `PAYABLE_EDIT` in the organization it is to,
+  and the worker works on the project.
+- Labels with no owner, work statuses and status flows, which all organizations use, are made, changed and removed (labels, and in BOSS
+  Projects' settings) only by a Projects administrator limited to no organization, or by one whose organizations are all there are.
+  Others make a label of their own organization: `create#Label` without `ownerPartyId`, or a project's, is refused to them.
+- `create#ProjectInvoiceItems`, `create#WorkerInvoiceItems` and `create#TimeEntryInvoiceItems` bill all of the time asked for,
+  whether or not the user finds each item. A time entry named in `timeEntryIdList` that cannot be billed (on an invoice already, not
+  approved, of another vendor, with no rate in a line of several) is refused with its reason (`TIME_NOT_BILLED`); before, it was left
+  out.
+- Called by a person, `process#TimePeriodPay`, `process#EmploymentPay` and `reopen#PayrollPeriod` ask for `PAYROLL_VIEW` and
+  `PAYROLL_EDIT` with the employer in the user's People scope, and `get#EmploymentPayAmount`, `get#EmploymentPayDetail` and
+  `get#TimePeriodTotalPayAmount` for `PAYROLL_VIEW` there. The scope takes a permission that reads People
+  (`PEOPLE_DIRECTORY_VIEW` is enough), as in the rest of payroll; Marble's payroll groups hold none, and Marble has no page for these.
+- `delete#WorkEffort` has no `deleteTimeEntries` any more: work with time on it stays until each entry is deleted.
+- `set#TaskDates` and `complete#Sprint` name the items the user sees and count the others (`otherMovedCount`, `otherFailedCount`,
+  `otherCarriedCount`).
+
+## The organization filters cover work, time and weeks (December 2026)
+
+`MANTLE_USER_ORG` and `MANTLE_ACTIVE_ORG` have rules for `WorkEffort`, `Timesheet` and `MaintenanceSchedule`
+(`service/mantle/work/WorkScope.js`), and 47 entities of their parts (people, links, settings, updates, allocations, billing, code,
+checks, methods, production, time entries and more) are found as the work is (`relationship@filter-through`). Load
+`data/15-seed-initial/OrganizationFilters.xml` and `AreaFilters.xml`. A user under these sets finds and stores:
+
+- the work of their organizations: projects and all in them, production runs, work orders, events, routings;
+- projects of other organizations that they or one of their organizations are on, and the items of them they see there;
+- work they own or have a current part in, and the steps of a work order or run they are on;
+- work of no project marked for all users: of their organizations, or of none;
+- weeks of their organizations' people, their own, and those of who reports to them; a time entry by its work or its week.
+
+What an application shows of these is still its services' to narrow. A report, a data document or a screen of your own that reads work
+directly finds less for a user limited to an organization. Read past the filters only after a check of the record
+(`WorkAccess.js`, `get#ProjectAccess`, `check#EventAccess`, `get#TimesheetAccess`), above all where a sum decides something: hours,
+capacity, a budget, what is billed.
+
+## The organization filters cover the parts of a request and customer service's settings (December 2026)
+
+A user under `MANTLE_USER_ORG`, `MANTLE_ACTIVE_ORG` or `MANTLE_PRIVATE_CONTACT` finds and stores the parts of a request as they do the
+request (`relationship@filter-through`; `service/mantle/request/RequestScope.js`): its lines, people, messages, mail, work, records,
+pages, order lines and stock, its case profile, clocks and their events, warranty claim and decision, and the follow-up of its feedback.
+So a case in a restricted queue stays with its team in every list, and a confidential case with its people. A relation of two cases
+is found by who finds both.
+
+`MANTLE_USER_ORG` and `MANTLE_ACTIVE_ORG` have a rule of their own for `ServicePolicy`, `ServiceRequestType`, `ServiceRoute`,
+`ServiceAssignmentRule`, `ServiceKnowledgeSource`, `FeedbackDeliveryPolicy`, `ArticleFeedback`, `SupportAppSetting` and `SavedReply`: each is
+its organization's, and a saved reply of no organization is its owner's and the group's that its text is shared with. What
+belongs to one of them (a rule's conditions, a reply's actions, a policy's queues) is found as it is.
+
+On a database made before, load `data/15-seed-initial/OrganizationFilters.xml` with the server stopped (Organization filters, above);
+until then the settings are found as before, and the parts of a request are held at once.
+
+What an application shows of these is its services' as before. A report, a data document or a screen of your own that reads
+them directly finds less for a user limited to an organization. A policy, type, route, rule, source or setting that names no
+organization is found by no such user; the services use none.
+
+## The organization filters cover the parts of sales, marketing, message and store records (December 2026)
+
+A user under `MANTLE_USER_ORG` or `MANTLE_ACTIVE_ORG`, or an application's set that rules the record, finds and stores the parts of these
+as they do the record itself (`relationship@filter-through`): a campaign's people, sends and experiments, a tracking code's visits and
+orders, a contact list's members, policy and links, an audience import, a segment, an automation's steps, a message delivery's attempts,
+receipts and reports, a message template's content, a deal's people, orders, work and competitors, a pipeline's stages, a forecast's
+lines, a sales policy's thresholds and approval rules, a store's promotions, feeds, approvals and themes, a review's images, and a
+proposed change of an order, which is found as its order is. The members of a mailbox are found by all, as the mailbox. The parties of a
+group of stores are its internal organization's, the one its `OrgInternal` row names; a group without such a row is found by no user
+limited to an organization.
+
+On a database made before, load `data/15-seed-initial/OrganizationFilters.xml` with the server stopped (Organization filters, above); until
+then the parties of a store group are found as before, and the other parts are held at once.
+
+The overview of consents (`find#Consents`) names the memberships of the user's organizations' lists only; one party's own consents
+(`get#PartyConsentState`) still have every list. Mantle's other services answer as before. A report, a data document or a screen of your own that reads these
+entities directly finds less for a user limited to an organization, and nothing of a list, segment, campaign, deal or delivery that names
+no organization. A person's own membership of a list is still theirs to end, and an unsubscribe link still works, whatever the
+list's organization.

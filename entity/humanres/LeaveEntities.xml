@@ -102,7 +102,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="roundingIncrement" type="number-decimal"/>
         <field name="fromDate" type="date-time"/>
         <field name="thruDate" type="date-time" enable-audit-log="update"/>
-        <relationship type="one" related="mantle.humanres.leave.LeavePolicy" short-alias="policy"/>
+        <relationship type="one" related="mantle.humanres.leave.LeavePolicy" short-alias="policy" filter-through="all"/>
         <index name="LEAVE_RULE_POLICY"><index-field name="leavePolicyId"/></index>
     </entity>
 
@@ -370,7 +370,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="thruDay" type="date"/>
         <field name="dayPartEnumId" type="id"><description>LeaveDayPart</description></field>
         <field name="workEffortId" type="id"/>
-        <relationship type="one" related="mantle.humanres.leave.LeaveRequest" short-alias="request"/>
+        <relationship type="one" related="mantle.humanres.leave.LeaveRequest" short-alias="request" filter-through="all"/>
         <relationship type="one" title="LeaveDayPart" related="moqui.basic.Enumeration" short-alias="dayPart">
             <key-map field-name="dayPartEnumId" related="enumId"/></relationship>
         <relationship type="one-nofk" related="mantle.work.effort.WorkEffort"/>

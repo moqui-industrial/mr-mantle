@@ -16,7 +16,8 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
 const employment = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Employment.js")
-const {find, one, denied, call, ms} = lib
+const {find, one, denied, ms} = lib
+const {call} = ec.resource.script("component://mr-mantle/service/mantle/humanres/PeopleRecords.js")
 
 const LETTER = "mantle.humanres.employment.EmploymentLetter"
 const CHANGE = "mantle.humanres.employment.EmploymentChange"

@@ -60,6 +60,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="employments" type="List"><description>The caller's own current employments: partyRelationshipId,
                 partyId, organizationPartyId, fromDate, thruDate</description></parameter>
             <parameter name="reportPartyIds" type="List"/>
+            <parameter name="reportLines" type="Map"><description>The organizations at which the caller manages each live report:
+                partyId to a list of organizationPartyId</description></parameter>
             <parameter name="partyAccess" type="List"><description>self, team and staff, as each admits the party asked
                 for</description></parameter>
             <parameter name="partyEmployments" type="List"/>
@@ -75,6 +77,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="unitPartyIds" from="found.unitPartyIds"/>
             <set field="employments" from="found.employments"/>
             <set field="reportPartyIds" from="found.reportPartyIds"/>
+            <set field="reportLines" from="found.reportLines"/>
             <set field="partyAccess" from="found.partyAccess"/>
             <set field="partyEmployments" from="found.partyEmployments"/>
         </actions>
@@ -1044,8 +1047,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="complete" noun="ReturnTasks" allow-remote="false">
         <description>Mantle's rule on the end of an AssetPartyAssignment (PeopleChecklist.eecas.xml; F45, F52): the open equipment
             return tasks of the asset, holder and role completed through mantle.work.TaskServices.set#TaskStatus, whoever ends the
-            holding (People's return#Equipment, Warehouse's or Maintenance's custody change). Never refuses: a failure is logged
-            and the custody change stands.</description>
+            holding (People's return#Equipment, Warehouse's or Maintenance's custody change), as the system. Never refuses: a
+            failure is logged and the custody change stands.</description>
         <in-parameters>
             <parameter name="assetId" required="true"/>
             <parameter name="partyId" required="true"/>

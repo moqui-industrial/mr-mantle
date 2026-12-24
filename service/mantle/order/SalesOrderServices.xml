@@ -736,27 +736,39 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="clone" noun="SalesOrder" allow-remote="false">
-        <description>Copy an order the caller may change as a new direct order draft of theirs (clone#Order without files, notes or
-            payments; its validity and the customer's reference cleared; retaxed). A cancelled or rejected order is copied with the
-            quantities it was ordered with; a copy of any other leaves out what is cancelled whole.</description>
-        <in-parameters><parameter name="orderId" required="true"/></in-parameters>
+        <description>Copy an order the caller may change as a new direct order draft, theirs in Sales and its representative's when
+            the order desk copies it (clone#Order without files, notes or payments; its validity and the customer's reference
+            cleared; retaxed). A cancelled or rejected order is copied with the
+            quantities it was ordered with; a copy of any other leaves out what is cancelled whole. A line whose product is not
+            sold now is copied and named in a warning. With an operationKey, a repeat of the same request by the same user makes
+            nothing and answers the first copy (alreadyApplied); the key used for another request is OPERATION_KEY_CONFLICT.</description>
+        <in-parameters>
+            <parameter name="orderId" required="true"/>
+            <parameter name="operationKey"><description>At most 40 characters, one for each copy wanted</description></parameter>
+        </in-parameters>
         <out-parameters>
             <parameter name="orderId"/>
             <parameter name="orderRevision" type="Integer"/>
+            <parameter name="alreadyApplied" type="Boolean"/>
         </out-parameters>
         <actions>
             <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesOrders.js').execute('cloneOrder', context)"/>
             <set field="orderId" from="out.orderId"/>
             <set field="orderRevision" from="out.orderRevision"/>
+            <set field="alreadyApplied" from="!!out.alreadyApplied"/>
         </actions>
     </service>
     <service verb="apply" noun="SalesOrderBatch" allow-remote="false">
-        <description>OrderBatch (design §6): approve or close the remainders of the orders chosen ("orderId@revision"), each on its
-            own through approve#SalesOrder (approve#Order and its credit check, F12) or cancel#SalesOrderRemainder, in its own
-            transaction and operation key; each refusal is named with its reason and the rest go on.</description>
+        <description>OrderBatch (design §6): one operation on the orders chosen ("orderId@revision"), each on its own in its own
+            transaction: approve through approve#SalesOrder (approve#Order and its credit check, F12, with its own operation key),
+            close through cancel#SalesOrderRemainder, hold and release through hold#SalesOrder and release#SalesOrderHold; each
+            refusal is named with its reason and the rest go on. The order desk may hold and release, not approve or close. A hold is
+            a Manual one, or a Change one for who may only place that; a release is of the holds that people placed by hand.</description>
         <in-parameters>
-            <parameter name="operation" required="true"><description>approve or close</description></parameter>
-            <parameter name="orderKeys" type="List" required="true"/>
+            <parameter name="operation" required="true"><description>approve, close, hold or release</description></parameter>
+            <parameter name="orderKeys" type="List" required="true"><description>Of each order "orderId@revision"; hold and release
+                take an order ID alone too</description></parameter>
+            <parameter name="reason"><description>Of a hold or a release, which need one</description></parameter>
             <parameter name="operationKey" required="true"/>
         </in-parameters>
         <out-parameters>

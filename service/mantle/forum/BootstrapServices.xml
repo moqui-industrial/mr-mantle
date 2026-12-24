@@ -29,9 +29,10 @@
     </out-parameters>
     <actions>
       <script><![CDATA[
-            if(!ec.resource.script('component://mr-mantle/service/mantle/Access.js').has('PUBLIC_SITE_OPERATE')){const error=new Error('Operator access required');error.moquiErrorKind='Unauthorized';throw error}
+            const core=ec.resource.script('component://mr-mantle/service/mantle/forum/ForumCore.js')
+            if(!core.operatesSites())core.fail('Unauthorized','Operator access required')
             const old=ec.artifactExecution.disableAuthz()
-            try{const list=ec.entity.find('mantle.marketing.contact.ContactList').condition('contactListId',contactListId).one();if(!list || list.contactListTypeEnumId!=='MAILBOX')throw new Error('Mailbox not found');const category=ec.entity.find('mantle.forum.ForumCategory').condition('contactListId',contactListId).one();if(category?.statusId==='FcsPublished')throw new Error('Disable publication before conversion');runId=ec.entity.sequencedIdPrimary('mantle.forum.ForumJobRun',0,50);const run=ec.entity.makeValue('mantle.forum.ForumJobRun');run.setFields({forumJobRunId:runId,siteId:category?.siteId || null,jobTypeCode:'bootstrap',statusId:'FjrPending',checkpoint:JSON.stringify({contactListId}),createdDate:ec.user.nowTimestamp,successCount:0,failedCount:0},true,null,null);run.create()}finally{if(!old)ec.artifactExecution.enableAuthz()}
+            try{const list=ec.entity.find('mantle.marketing.contact.ContactList').condition('contactListId',contactListId).one();if(!list || list.contactListTypeEnumId!=='MAILBOX')throw new Error('Mailbox not found');const category=ec.entity.find('mantle.forum.ForumCategory').condition('contactListId',contactListId).one();if(!(category?.siteId ? core.isOperator(category.siteId) : core.administers(list)))core.fail('Unauthorized','The mailbox is of another organization');if(category?.statusId==='FcsPublished')throw new Error('Disable publication before conversion');runId=ec.entity.sequencedIdPrimary('mantle.forum.ForumJobRun',0,50);const run=ec.entity.makeValue('mantle.forum.ForumJobRun');run.setFields({forumJobRunId:runId,siteId:category?.siteId || null,jobTypeCode:'bootstrap',statusId:'FjrPending',checkpoint:JSON.stringify({contactListId}),createdDate:ec.user.nowTimestamp,successCount:0,failedCount:0},true,null,null);run.create()}finally{if(!old)ec.artifactExecution.enableAuthz()}
         ]]></script>
     </actions>
   </service>

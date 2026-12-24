@@ -2,6 +2,7 @@
 // merge may change a membership's party.
 const {find, denied} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const periods = ec.resource.script("component://mr-mantle/service/mantle/PeriodGuard.js")
+const MEMBER = "mantle.marketing.contact.ContactListParty"
 const TRANSFER = "MarketingPartyTransfer"
 
 function guard(key, period, original) {
@@ -37,13 +38,24 @@ function transfer(row, partyId) {
 
 // Current-only compatibility for callers without an ID. A named membership must still
 // be the one in effect for this party on this list, even after leaving and joining again.
+// Read past the user's filters, as the writes below: every caller checked the list first (get#ContactListAccess,
+// requireConsentChange, or a link's token), and a person's own membership is often of a list they do not see.
 function member(contactListId, partyId, contactListPartyId) {
-    const rows = Array.from(ec.entity.find("mantle.marketing.contact.ContactListParty")
+    const rows = Array.from(find(MEMBER)
         .condition({contactListId, partyId}).conditionDate("fromDate", "thruDate", ec.user.nowTimestamp).list())
     if (rows.length > 1) denied("DATED_OVERLAP", "Resolve overlapping memberships first")
     if (contactListPartyId && rows[0]?.contactListPartyId !== contactListPartyId)
         denied("STALE_MEMBERSHIP", "Reload the membership before saving")
     return rows[0] || null
 }
+// A membership or a link's row (ContactListToken) changed after those checks.
+function save(row) {
+    const wasDisabled = ec.artifactExecution.disableAuthz()
+    try {
+        row.update()
+    } finally {
+        if (!wasDisabled) ec.artifactExecution.enableAuthz()
+    }
+}
 
-;({guard, transfer, member})
+;({guard, transfer, member, save})

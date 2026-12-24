@@ -1,7 +1,7 @@
 // Contact details are immutable. Select current links under their owner's lock, then move exactly
 // those purposes to the replacement contact, keeping any scheduled expiry.
 const {lockFacility} = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityPeriods.js")
-const {denied, find, rows, personCall} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {checkedOne, denied, find, rows, personCall} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const entity = "mantle.facility.FacilityContactMech"
 
 function current({facilityId, contactMechId, contactMechPurposeId, facilityContactMechId, fromDate}, at) {
@@ -21,6 +21,8 @@ function current({facilityId, contactMechId, contactMechPurposeId, facilityConta
     return rows
 }
 
+// The facility whose addresses a service may answer: the one given, of a person's call only when the filters of their grant show it.
+const shown = facilityId => (!facilityId || !personCall() || checkedOne("mantle.facility.Facility", {facilityId}) ? facilityId : null)
 // For a person's call of get#FacilityContactInfo (its context): the fields to empty of each kind whose contactMechId is not one
 // the facility has or had, so that no other's contact is read by its id.
 function notOwn(p) {
@@ -74,4 +76,4 @@ function expire(params) {
     for (const row of current(params, at)) end(row, at)
 }
 
-;({current, replace, expire, notOwn, requireOwn})
+;({current, replace, expire, notOwn, shown, requireOwn})

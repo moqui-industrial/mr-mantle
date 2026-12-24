@@ -77,10 +77,10 @@ feature("a charge the payment takes by the reference it kept is booked once, and
             decide(paymentId, "review", state)
             ask(paymentId)
             const [{ref}] = lib.transactions(paymentId)
-            const shown = rows(lib.PAYMENT, {paymentRefNum: ref, paymentGatewayConfigId: fx.LEDGER}).map(row =>
-                books(row.paymentId)
-            )
-            const found = [shown, lateAt(paymentId), notices(paymentId).filter(text => text.includes("release it there"))]
+            const shown = rows(lib.PAYMENT, {paymentRefNum: ref, paymentGatewayConfigId: fx.LEDGER}).map(row => books(row.paymentId))
+            ask(paymentId)
+            const told = text => notices(paymentId).filter(notice => notice.includes(text)).length
+            const found = [shown, lateAt(paymentId), told("release it there"), told("took an amount")]
             return [...found, lib.update(paymentId, {statusId: "PmntCancelled"})]
         }
         const webhook = paymentId => {
@@ -91,8 +91,9 @@ feature("a charge the payment takes by the reference it kept is booked once, and
         return {taken: asks.map(ask => story("captured", ask)), approved: story("authorized", lookup)}
     },
     then(r) {
-        r.taken.map(row => [row[0], row[3]]) == Array(3).fill([["Delivered 20"], "GATEWAY_MONEY_TAKEN"])
-        r.approved == [["Authorized 20"], [], [], "GATEWAY_APPROVAL_STANDS"]
+        // and finance is told of the charge once, whoever found it
+        r.taken == Array(3).fill([["Delivered 20"], [], 0, 1, "GATEWAY_MONEY_TAKEN"])
+        r.approved == [["Authorized 20"], [], 0, 0, "GATEWAY_APPROVAL_STANDS"]
     }
 })
 

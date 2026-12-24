@@ -194,7 +194,8 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="Assignee" related="mantle.party.Party" short-alias="assignee">
             <key-map field-name="assigneePartyId" related="partyId"/></relationship>
         <relationship type="one-nofk" related="mantle.facility.CountSchedule" short-alias="countSchedule"/>
-        <relationship type="one-nofk" related="mantle.product.asset.PhysicalInventory" short-alias="physicalInventory"/>
+        <relationship type="one-nofk" related="mantle.product.asset.PhysicalInventory" short-alias="physicalInventory"
+                filter-through="all"/>
         <relationship type="one-nofk" title="ScopeLocationType" related="moqui.basic.Enumeration">
             <key-map field-name="scopeLocationTypeEnumId" related="enumId"/></relationship>
         <relationship type="one-nofk" title="ScopeProduct" related="mantle.product.Product">

@@ -121,6 +121,7 @@ along with this software (see the LICENSE.md file). If not, see
         <!-- for the organization filter, only compared -->
         <alias entity-alias="SHPM" name="shpmFromPartyId" field="fromPartyId" default-select="false"/>
         <alias entity-alias="SHPM" name="shpmToPartyId" field="toPartyId" default-select="false"/>
+        <alias entity-alias="SHPM" name="shpmShipmentId" field="shipmentId" default-select="false" is-pk="false"/>
     </view-entity>
 
 <!-- The store worklists' joins (impl-commerce P8, COM-OPS; mantle.order.StoreOperationsServices, StoreOperations.js): a

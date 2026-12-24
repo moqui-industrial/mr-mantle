@@ -21,6 +21,12 @@ along with this software (see the LICENSE.md file). If not, see
         <link type="implements" artifact="entity:mantle.public.PublicSite"/>
         <link type="implements" artifact="entity:mantle.public.PublicSiteHost"/>
     </statement>
+    <statement id="d7own">
+        <text>Site belongs to one organization, whose people administer it; an owner named for the site may be of any
+            organization.</text>
+        <link type="designs" ref="story/PublishSite#aho2i"/>
+        <link type="implements" artifact="entity:mantle.public.PublicSite"/>
+    </statement>
     <statement id="dc305">
         <text>Site shows applications, each at a path of its own; some serve one store or organization.</text>
         <link type="designs" ref="story/PublishSite#aho2i"/>

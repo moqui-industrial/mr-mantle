@@ -25,7 +25,9 @@
 // instantiate, empty for People's checklists). People's path is as it was.
 const periods = ec.resource.script("component://mr-mantle/service/mantle/work/MaintenancePeriods.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {find, one, rows, denied, call} = lib
+// The rows of managed work are written past the user's filters (uncheckedCall): People's checklists are of no organization, and
+// the service that keeps the work, or requires it here, answers for it first.
+const {find, one, rows, denied, call, uncheckedCall} = lib
 
 const WORK = "mantle.work.effort.WorkEffort"
 const ASSOC = "mantle.work.effort.WorkEffortAssoc"
@@ -141,7 +143,11 @@ function storeStep(p) {
         const before = all.find(row => openAt(row, at))
         periods.check(p, all, "workEffortStepPolicyId", before, true)
         if (truthy(p.end)) {
-            if (before) call("update#" + STEP, {workEffortStepPolicyId: before.workEffortStepPolicyId, thruDate: stamp(at)})
+            if (before)
+                uncheckedCall("update#" + STEP, {
+                    workEffortStepPolicyId: before.workEffortStepPolicyId,
+                    thruDate: stamp(at)
+                })
             return {workEffortId: stepId, ended: true}
         }
         const fields = {workEffortId: stepId}
@@ -167,8 +173,12 @@ function storeStep(p) {
         if (!same) {
             const scheduled = all.filter(row => ms(row.fromDate) > at && openAt(row, ms(row.fromDate)))
                 .sort((a, b) => ms(a.fromDate) - ms(b.fromDate))[0]
-            if (before) call("update#" + STEP, {workEffortStepPolicyId: before.workEffortStepPolicyId, thruDate: stamp(at)})
-            call("create#" + STEP, {
+            if (before)
+                uncheckedCall("update#" + STEP, {
+                    workEffortStepPolicyId: before.workEffortStepPolicyId,
+                    thruDate: stamp(at)
+                })
+            uncheckedCall("create#" + STEP, {
                 workEffortId: stepId, fromDate: stamp(at), thruDate: before?.thruDate || scheduled?.fromDate || null,
                 changeReason: text(p.changeReason) || null, ...next
             })
@@ -179,7 +189,7 @@ function storeStep(p) {
         const parentId = text(p.parentWorkEffortId) || root.workEffortId
         if (parentId !== root.workEffortId && !treeIds.has(parentId))
             denied("RECORD_UNAVAILABLE", "Step " + parentId + " is not a step of this process")
-        stepId = call("create#" + WORK, {
+        stepId = uncheckedCall("create#" + WORK, {
             workEffortTypeEnumId: "WetTask",
             purposeEnumId: text(p.purposeEnumId) || root.purposeEnumId || null,
             parentWorkEffortId: parentId,
@@ -201,7 +211,7 @@ function storeStep(p) {
             dueOffsetDays: p.dueOffsetDays != null && p.dueOffsetDays !== "" ? Number(p.dueOffsetDays) : null
         }
         for (const field of stepFields) if (p[field] != null && p[field] !== "") created[field] = p[field]
-        call("create#" + STEP, created)
+        uncheckedCall("create#" + STEP, created)
         treeIds.add(stepId)
     }
     if (p.dependsOnIds != null) {
@@ -218,10 +228,10 @@ function storeStep(p) {
         )
         for (const row of current)
             if (!wanted.includes(row.toWorkEffortId))
-                call("update#" + ASSOC, {workEffortAssocId: row.workEffortAssocId, thruDate: stamp(at)})
+                uncheckedCall("update#" + ASSOC, {workEffortAssocId: row.workEffortAssocId, thruDate: stamp(at)})
         for (const id of wanted)
             if (!current.some(row => row.toWorkEffortId === id))
-                call("create#" + ASSOC, {
+                uncheckedCall("create#" + ASSOC, {
                     workEffortId: stepId,
                     toWorkEffortId: id,
                     workEffortAssocTypeEnumId: "WeatDependsOn",
@@ -314,12 +324,12 @@ function instantiate(p) {
             estimatedCompletionDate:
                 stepPolicy?.dueOffsetDays != null ? stamp(startMs + Number(stepPolicy.dueOffsetDays) * DAY) : null
         })
-        idMap[node.workEffortId] = call("create#" + WORK, fields).workEffortId
+        idMap[node.workEffortId] = uncheckedCall("create#" + WORK, fields).workEffortId
     }
     const rootId = idMap[templateRoot.workEffortId]
     // the execution's policy before its steps are assigned, so an assignment's notice knows whose work it is (People's lifecycle
     // work is told on its own topic, impl-people P8)
-    call("create#" + PROCESS, {
+    uncheckedCall("create#" + PROCESS, {
         workEffortId: rootId,
         fromDate: stamp(at),
         processPolicyEnumId: policy.processPolicyEnumId,
@@ -331,7 +341,7 @@ function instantiate(p) {
     for (const edge of Array.from(
         find(ASSOC).condition("workEffortId", "in", templateIds).condition("workEffortAssocTypeEnumId", "WeatDependsOn").list()
     ).filter(row => openAt(row, at) && idMap[row.toWorkEffortId]))
-        call("create#" + ASSOC, {
+        uncheckedCall("create#" + ASSOC, {
             workEffortId: idMap[edge.workEffortId],
             toWorkEffortId: idMap[edge.toWorkEffortId],
             workEffortAssocTypeEnumId: "WeatDependsOn",
@@ -339,7 +349,7 @@ function instantiate(p) {
             lagDays: edge.lagDays ?? null
         })
     for (const node of nodes) {
-        call("create#" + ASSOC, {
+        uncheckedCall("create#" + ASSOC, {
             workEffortId: idMap[node.workEffortId],
             toWorkEffortId: node.workEffortId,
             workEffortAssocTypeEnumId: "WeatBasedOn",
@@ -355,11 +365,11 @@ function instantiate(p) {
                 dueOffsetDays: stepPolicy.dueOffsetDays
             }
             for (const field of stepFields) if (stepPolicy[field] != null) copied[field] = stepPolicy[field]
-            call("create#" + STEP, copied)
+            uncheckedCall("create#" + STEP, copied)
         }
         const partyId = stepPolicy?.roleTypeId ? text(roleParties[stepPolicy.roleTypeId]) : ""
         if (partyId)
-            call("create#" + PARTY, {
+            uncheckedCall("create#" + PARTY, {
                 workEffortId: idMap[node.workEffortId],
                 partyId,
                 roleTypeId: "Assignee",

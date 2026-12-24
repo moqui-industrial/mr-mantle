@@ -380,7 +380,8 @@ feature("a row that names its own parent follows that exact record, and cycles a
             const probes = {}
             for (const [kind, [recordEntityName, recordId]] of Object.entries(rows)) {
                 const invitationId = "RV-" + kind
-                call("create#" + type, {formInvitationId: invitationId, invitationKey: invitationId, recordEntityName, recordId})
+                call("create#" + type, {formInvitationId: invitationId, invitationKey: invitationId,
+                    organizationPartyId: "RV_ORG", recordEntityName, recordId})
                 probes[kind] = [type, invitationId]
             }
             return {mo: as("rv.mo", () => sees(probes)), oz: as("rv.oz", () => sees(probes)), admin: sees(probes)}
@@ -405,7 +406,7 @@ feature("a site-scoped registration requires the current membership of that publ
         call("create#mantle.record.RecordLinkType", {recordEntityName, siteField: "siteId"})
         try {
             for (const siteId of ["RV-A", "RV-B"]) {
-                call("create#mantle.public.PublicSite", {siteId, statusId: "PsiPublished"})
+                call("create#mantle.public.PublicSite", {siteId, ownerPartyId: "ORG_ZIZI_SERVICES", statusId: "PsiPublished"})
                 call("create#" + recordEntityName, {publicSiteRedirectId: siteId, siteId})
             }
             const key = {siteId: "RV-A", partyId: parties.Mo}

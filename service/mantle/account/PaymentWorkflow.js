@@ -645,7 +645,7 @@ function paymentCapabilities(scope, applicationRows = [], posted = false) {
             supported &&
             ["PmntDelivered", "PmntConfirmed"].includes(r.statusId) &&
             posted &&
-            !scope.gatewayTook &&
+            !scope.staysPaid &&
             (!hasApplications || sideEdit) &&
             (!r.reconcileStatusId || r.reconcileStatusId === "PmtrNot")
         ),
@@ -1025,8 +1025,8 @@ function paymentDetailRead(p) {
     scope.gatewayManaged = maskedMethodRows.some(row => row.gatewayManaged)
     const gatewaySends = ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js")
     scope.hasGatewayInstruction = gatewaySends.everSent(p.paymentId)
-    // money a gateway took is refunded, not voided
-    scope.gatewayTook = gatewaySends.moneyTaken(p.paymentId)
+    // money a gateway took is refunded, not voided, and a payment with a refund stays with it
+    scope.staysPaid = gatewaySends.staysPaid(p.paymentId)
     scope.hasPriorFinancialHistory = apps.length > 0 || transactions.length > 0
     const visible = visibleApplications(scope, apps),
         capabilities = paymentCapabilities(scope, apps, posted),
