@@ -47,6 +47,12 @@ function choices(...current) {
                 (right.statusFlowId === "Default") - (left.statusFlowId === "Default") || left.description.localeCompare(right.description)
         )
 }
+// The one flow that the items of projects have, or _NA_ when they may be of several: for what is shown of many items at once.
+function flowOfAll(projectIds) {
+    const ids = Array.from(projectIds || []).filter(id => !blank(id))
+    if (ids.length !== 1 || find("mantle.work.effort.WorkTypeFlow", {workEffortId: ids[0]}).count() > 0) return "_NA_"
+    return flowOf({rootWorkEffortId: ids[0]})
+}
 const isChoice = (statusFlowId, current) => choices(current).some(flow => flow.statusFlowId === statusFlowId)
 // How many open items of a project are in a status that their flow has not.
 function strandedCount(projectId) {
@@ -251,4 +257,4 @@ function guard(workEffortId, original, toStatusId) {
     if (!otherWorkMoves(original, toStatusId)) denied("STATUS_FLOW", notAllowed(original.statusId, toStatusId))
 }
 
-;({flowOf, statusesOf, firstStatuses, firstStatus, choices, isChoice, strandedCount, manages, movesOfUser, mayMoveAs, refusalOf, moveRefusal, asked, guard})
+;({flowOf, flowOfAll, statusesOf, firstStatuses, firstStatus, choices, isChoice, strandedCount, manages, movesOfUser, mayMoveAs, refusalOf, moveRefusal, asked, guard})
