@@ -68,6 +68,9 @@ feature("the order desk edits a placed order's lines at the revision it read, an
         const keptClosed = edit("close#SalesOrderLine", orderId, {orderItemSeqId: firstId})
         const charge = edit("store#SalesOrderLine", orderId, {itemTypeEnumId: "ItemShipping", unitAmount: 3})
         const charged = n(orderOf(orderId).grandTotal)
+        // with no approval rule of the organization's orders a free line is a sales approver's
+        const sample = {productId: productB, freeLine: "Y", overrideReason: "Sample"}
+        const free = [state.desk, state.sales].map(username => code(edit("store#SalesOrderLine", orderId, sample, username)))
         const deleted = edit("delete#SalesOrderLine", orderId, {orderItemSeqId: charge.orderItemSeqId})
         const closed = edit("close#SalesOrderLine", orderId, {orderItemSeqId: secondId})
         const closedAgain = edit("close#SalesOrderLine", orderId, {orderItemSeqId: secondId})
@@ -86,6 +89,7 @@ feature("the order desk edits a placed order's lines at the revision it read, an
             keptClosed,
             charge,
             charged,
+            free,
             deleted,
             gone: itemOf(orderId, charge.orderItemSeqId || "NONE"),
             closed,
@@ -126,6 +130,7 @@ feature("the order desk edits a placed order's lines at the revision it read, an
         r.keptClosed.error === ""
         r.charge.error === ""
         r.charged === 27 + 14 + 3
+        r.free.join() === "FREE_LINE_DENIED,"
         r.deleted.error === ""
         r.gone == null
         r.closed.error === ""

@@ -67,7 +67,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>A product or shipping charge line of an order, changed or new, as store#QuoteLine stores a quote's (the
             seller's price for the customer unless one is entered with its reason; a free line under the approval rules). A
             placed order's line keeps the price agreed unless a price is entered, its unit changes or the calculated one is
-            asked for (useCalculatedPrice); an unknown unit is refused (UOM_INVALID). Needs SALES_ORDER_EDIT on an order the
+            asked for (useCalculatedPrice); an unknown unit is refused (UOM_INVALID). A free line, or a price of zero, that no
+            approval rule of the organization's orders meets needs SALES_APPROVE (FREE_LINE_DENIED). Needs SALES_ORDER_EDIT on an order the
             caller may change (RECORD_UNAVAILABLE, PERMISSION_DENIED). Refuses a stale revision (REVISION_CHANGED), an approved
             or sent order, on hold too (ORDER_APPROVED: propose a change), such a part or another status (PART_NOT_EDITABLE,
             ORDER_NOT_EDITABLE), a part on an invoice (PART_BILLED), and a line shipped (ALREADY_SHIPPED), picked (ACTIVE_PICK),
