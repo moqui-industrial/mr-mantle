@@ -842,20 +842,17 @@ along with this software (see the LICENSE.md file). If not, see
         ]]></script></actions>
     </service>
     <!-- hemp: mr-mantle:process/LinkCodeToWork -->
-    <service verb="complete" noun="MergeRequestItems">
-        <description>On a merged merge request, complete (and resolve) its work items linked with completeOnMerge Y, each
-            where whoever merged may change it and its status flow allows them (WorkCommits.js); an
-            item that does not complete is logged and told to whoever merged (topic CommitCommandRefused), and the others still do.</description>
-        <in-parameters>
-            <parameter name="mergeRequestId" required="true"/>
-            <parameter name="actorUserId"><description>Who merged; the current user when empty</description></parameter>
-        </in-parameters>
+    <service verb="complete" noun="MergeRequestItems" authenticate="anonymous-all" allow-remote="false" transaction="ignore">
+        <description>On a merged merge request, complete (and resolve) its work items linked with completeOnMerge Y, each in a
+            transaction of its own and where the current user, who merged it (its mergedByUserId), may change it and its status flow
+            allows them (WorkCommits.js); an item that does not complete is logged and told to them (topic CommitCommandRefused), and
+            the others still do. For a user who only found it merged none does; with no user (a mirror's fetch) those do whose move
+            is kept for no role. handle#MergeRequestEvent has it run once the merge is committed.</description>
+        <in-parameters><parameter name="mergeRequestId" required="true"/></in-parameters>
         <out-parameters><parameter name="completedIdList" type="List"/></out-parameters>
         <actions><script><![CDATA[
             completedIdList = []
-            // another account is named by Mantle's own service of the event alone
-            if (!ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').mantleBeneath()) actorUserId = null
-            const userId = actorUserId || ec.user.userId || null
+            const userId = ec.user.userId || null
             const mr = ec.entity.find('moqui.resource.GitMergeRequest').condition('mergeRequestId', mergeRequestId).disableAuthz().one()
             if (mr == null || mr.statusId !== 'GmrMerged') return
             const commits = ec.resource.script('component://mr-mantle/service/mantle/work/WorkCommits.js')
@@ -863,27 +860,24 @@ along with this software (see the LICENSE.md file). If not, see
             const commitId = mr.mergeCommitId || mr.headCommitId
             for (const link of Array.from(ec.entity.find('mantle.work.effort.WorkEffortGitMergeRequest').condition('mergeRequestId', mergeRequestId)
                     .condition('completeOnMerge', 'Y').disableAuthz().list())) {
-                const {moved, refusal} = commits.move(link.workEffortId, 'WeComplete', {userId, repositoryId: mr.repositoryId})
+                const {moved, refusal} = userId === (mr.mergedByUserId || null)
+                    ? commits.move(link.workEffortId, 'WeComplete', {userId, repositoryId: mr.repositoryId}) : commits.unknownMerger(link.workEffortId)
                 if (moved) completedIdList.push(link.workEffortId)
                 else if (refusal) refusals.push({workEffortId: link.workEffortId, text: refusal})
             }
             commits.tell(userId, mr.repositoryId, commitId, refusals)
         ]]></script></actions>
     </service>
-    <service verb="move" noun="MergeRequestItemsToReview">
-        <description>A merge request opened or marked ready: its linked work items in progress (or approved) move to In Review
-            where whoever opened it may change them and their status flow has the move for them (set#TaskStatus), when their project's
-            WstMergeRequestMoves is Y. An item that does not move is logged and the others still do.</description>
-        <in-parameters>
-            <parameter name="mergeRequestId" required="true"/>
-            <parameter name="actorUserId"><description>Who opened it or marked it ready; the current user when empty</description></parameter>
-        </in-parameters>
+    <service verb="move" noun="MergeRequestItemsToReview" authenticate="anonymous-all" allow-remote="false" transaction="ignore">
+        <description>A merge request opened or marked ready: its linked work items in progress (or approved) move to In Review, each in
+            a transaction of its own and where the current user, who opened it, may change it and its status flow has the move for
+            them (WorkCommits.js), when its project's WstMergeRequestMoves is Y. An item that does not move is logged and the others
+            still do. handle#MergeRequestEvent has it run once the change is committed.</description>
+        <in-parameters><parameter name="mergeRequestId" required="true"/></in-parameters>
         <out-parameters><parameter name="movedIdList" type="List"/></out-parameters>
         <actions><script><![CDATA[
             movedIdList = []
-            // another account is named by Mantle's own service of the event alone
-            if (!ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').mantleBeneath()) actorUserId = null
-            const userId = actorUserId || ec.user.userId || null
+            const userId = ec.user.userId || null
             const moves = {}
             const commits = ec.resource.script('component://mr-mantle/service/mantle/work/WorkCommits.js')
             for (const link of Array.from(ec.entity.find('mantle.work.effort.WorkEffortGitMergeRequest').condition('mergeRequestId', mergeRequestId).disableAuthz().list())) {
@@ -905,19 +899,18 @@ along with this software (see the LICENSE.md file). If not, see
             completes them (complete#MergeRequestItems); and the reviewers and the author are told (topics MergeRequestReview
             and MergeRequestUpdate, notify#MergeRequest). synchronize (a new head of the source) marks the review threads it
             changed outdated (refresh#ReviewAnchors). Each rule on its own: one that fails is logged, the others and the change
-            itself stand.</description>
+            itself stand. The work items move once the change is committed, so none of them undoes it.</description>
         <in-parameters>
             <parameter name="mergeRequestId" required="true"/>
             <parameter name="action" required="true"><description>opened, updated, ready, reviewed, synchronize, closed,
                 reopened, merged or review_requested</description></parameter>
-            <parameter name="actorUserId"><description>Who made the change; the current user when empty</description></parameter>
             <parameter name="userIdList" type="List"><description>For review_requested: the reviewers asked</description></parameter>
         </in-parameters>
         <actions><script><![CDATA[
             if (!ec.artifactExecution.authzDisabled()) { ec.message.addError('Only Git events can dispatch this operation'); return }
             const mr = ec.entity.find('moqui.resource.GitMergeRequest').condition('mergeRequestId', mergeRequestId).disableAuthz().one()
             if (mr == null) return
-            const actor = actorUserId || ec.user.userId || null
+            const actor = ec.user.userId || null
             const rule = (name, run) => {
                 ec.message.pushErrors()
                 try {
@@ -928,11 +921,12 @@ along with this software (see the LICENSE.md file). If not, see
                 } finally { ec.message.clearErrors(); ec.message.popErrors() }
             }
             const call = (name, parameters) => ec.service.sync().name(name).parameters(parameters).disableAuthz().call()
+            const onCommit = (name) => ec.service.special().name(name).parameters({mergeRequestId}).runOnCommit()
             const notify = (kind, change, userIds) => rule('the ' + kind + ' notice', () => call('mantle.work.GitServices.notify#MergeRequest',
                     {mergeRequestId, kind, change, actorUserId: actor, userIdList: userIds || null}))
             if (['opened', 'updated', 'ready', 'reopened'].includes(action)) rule('the work item links', () => call('mantle.work.GitServices.link#MergeRequestItems', {mergeRequestId}))
             if ((action === 'opened' || action === 'ready') && mr.statusId === 'GmrOpen') {
-                rule('the move to In Review', () => call('mantle.work.GitServices.move#MergeRequestItemsToReview', {mergeRequestId, actorUserId: actor}))
+                rule('the move to In Review', () => onCommit('mantle.work.GitServices.move#MergeRequestItemsToReview'))
                 notify('review', null, null)
             }
             if (action === 'review_requested' && mr.statusId === 'GmrOpen') {
@@ -946,7 +940,7 @@ along with this software (see the LICENSE.md file). If not, see
                 if (asked.length) notify('review', null, asked)
             }
             if (action === 'merged' && mr.statusId === 'GmrMerged') {
-                rule('the work items completed', () => call('mantle.work.GitServices.complete#MergeRequestItems', {mergeRequestId, actorUserId: actor}))
+                rule('the work items completed', () => onCommit('mantle.work.GitServices.complete#MergeRequestItems'))
                 notify('update', 'merged', null)
             }
             if (action === 'synchronize') {

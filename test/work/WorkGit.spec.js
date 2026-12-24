@@ -100,12 +100,12 @@ feature("Fixes and Closes complete their tasks on the default branch", {
 
 // The rule of a push to the default branch, as the git events run it: signed in as who pushed, with authorization on but for the
 // rule's own call. The commit itself is written by the spec's user.
-function pushed({ userId, username, password }, commitId) {
+const pushed = (account, commitId) => event(account, "apply#CommitKeywords", { repositoryId, userId: account.userId, newId: commitId, newCommitIds: [commitId] })
+function event({ username, password }, name, parameters) {
     login(username, password)
     ec.artifactExecution.enableAuthz()
     try {
-        ec.service.sync().name("mantle.work.GitServices.apply#CommitKeywords").parameters({ repositoryId, userId, newId: commitId, newCommitIds: [commitId] })
-            .disableAuthz().call()
+        ec.service.sync().name("mantle.work.GitServices." + name).parameters(parameters).disableAuthz().call()
     } finally {
         login("john.doe")
         ec.artifactExecution.disableAuthz()
@@ -170,8 +170,11 @@ feature("a word completes a task only for who pushed it and may change it, in a 
         // a merge has the rights of who merged
         call("create#moqui.resource.GitMergeRequest", { mergeRequestId: "GITP_MR", repositoryId, mergeRequestNum: 2, statusId: "GmrMerged", title: "Merged" })
         call("create#mantle.work.effort.WorkEffortGitMergeRequest", { workEffortId: merged, mergeRequestId: "GITP_MR", completeOnMerge: "Y" })
-        const byMerge = [ann, ben].flatMap(({ userId }) => {
-            call("mantle.work.GitServices.handle#MergeRequestEvent", { mergeRequestId: "GITP_MR", action: "merged", actorUserId: userId })
+        const mergedBy = (mergedByUserId) => call("update#moqui.resource.GitMergeRequest", { mergeRequestId: "GITP_MR", mergedByUserId })
+        // Ben, who may, but found it merged by someone not known; Ann, who may not; then Ben as who merged it
+        const byMerge = [[ben, null], [ann, ann.userId], [ben, ben.userId]].flatMap(([account, mergedByUserId]) => {
+            mergedBy(mergedByUserId)
+            event(account, "handle#MergeRequestEvent", { mergeRequestId: "GITP_MR", action: "merged" })
             return status(merged)
         })
         // an administrator who works in another organization at the moment
@@ -184,13 +187,67 @@ feature("a word completes a task only for who pushed it and may change it, in a 
         failures() == []
         byAnn == ["WeComplete", "WeInProgress"]
         byBen == ["WeComplete", "WeComplete"]
-        byMerge == ["WeInProgress", "WeComplete"]
+        byMerge == ["WeInProgress", "WeInProgress", "WeComplete"]
         [organization, bySelected] == ["ORG_ZIZI_SERVICES", ["WeComplete"]]
         switchedOff == ["WeInProgress", "N"]
         // a task that is not there is told as one they may not change
         told[0] == [["GITQ-NOPE", theirs], [merged]].map((ids) => ids.map((id) => `${id}: Work item ${id} is not available, or you may not change it`))
-        told[1] == [["GITQ-NOPE: Work item GITQ-NOPE is not available, or you may not change it"]]
+        told[1] == [["GITQ-NOPE: Work item GITQ-NOPE is not available, or you may not change it"],
+            [`${merged}: It is not known who merged the merge request, so ${merged} is left as it is`]]
         others == []
+    },
+})
+
+feature("a word in an agent's push or merge moves nothing, and the user it works for is told; one item refused does not undo a merge", {
+    when() {
+        const task = (name, more) => call("mantle.work.TaskServices.create#Task", { rootWorkEffortId: PROJECT, workEffortName: name, statusId: "WeInProgress", ...more }).workEffortId
+        const [byAgent, blocked, merged] = ["By an agent", "Blocked", "Merged"].map((name) => task(name))
+        task("Open", { parentWorkEffortId: blocked })
+        const updateOf = () => ec.entity.find("moqui.resource.GitUpdate").condition("repositoryId", repositoryId).orderBy("-updateId").limit(1).useCache(false).list()[0]
+        // the session of an agent's run, whose user turned a tool off
+        const asAgent = (body) => withWithheld({ tools: ["request_create"] }, body)
+        const before = toldOf(ec.user.userId).length
+        asAgent(() => commitFiles(`Fixes ${byAgent}`, { "src/agent.js": "agent()\n" }))
+        const update = updateOf()
+        const merge = (name, run) => {
+            commitFiles("A page", { [`docs/${name}.md`]: name + "\n" }, { newBranch: name })
+            const { mergeRequestId } = call("org.moqui.git.GitReviewServices.create#MergeRequest", { repositoryId, sourceRef: name, targetRef: "main", title: name,
+                description: `Closes ${blocked}, closes ${merged}` })
+            // under an app's screen, as an agent's tool acts: a narrowed session has nothing of the spec's own grants
+            run(() => {
+                ec.artifactExecution.push("component://tools/screen/System.xml", "AT_XML_SCREEN", "AUTHZA_ALL", true)
+                try { call("org.moqui.git.GitReviewServices.merge#MergeRequest", { mergeRequestId }) } finally { ec.artifactExecution.pop() }
+            })
+            settle()
+            return ec.entity.find("moqui.resource.GitMergeRequest").condition("mergeRequestId", mergeRequestId).useCache(false).one().statusId
+        }
+        const status = () => [byAgent, blocked, merged].map((id) => workEffort(id).statusId)
+        const agentMerge = merge("byagent", asAgent)
+        const afterAgent = status()
+        const ownMerge = merge("byperson", (run) => run())
+        const after = status()
+        // one that a push merges has who pushed as who merged it
+        const byPush = task("By a push")
+        commitFiles("A page", { "docs/bypush.md": "by push\n" }, { newBranch: "bypush" })
+        const open = call("org.moqui.git.GitReviewServices.create#MergeRequest", { repositoryId, sourceRef: "bypush", targetRef: "main", title: `Closes ${byPush}` })
+        call("org.moqui.git.GitServices.merge#GitRefs", { repositoryId, source: "bypush", target: "main" })
+        settle()
+        const { mergedByUserId } = ec.entity.find("moqui.resource.GitMergeRequest").condition("mergeRequestId", open.mergeRequestId).useCache(false).one()
+        return { pushed: [mergedByUserId === ec.user.userId, workEffort(byPush).statusId], byAgent, blocked, merged, agents: [update.agentId, updateOf().agentId], merges: [agentMerge, ownMerge], afterAgent, after,
+            told: toldOf(ec.user.userId).slice(before) }
+    },
+    then({ pushed, byAgent, blocked, merged, agents, merges, afterAgent, after, told }) {
+        failures() == []
+        agents == ["_NA_", null]
+        merges == ["GmrMerged", "GmrMerged"]
+        pushed == [true, "WeComplete"]
+        afterAgent == ["WeInProgress", "WeInProgress", "WeInProgress"]
+        after == ["WeInProgress", "WeInProgress", "WeComplete"]
+        told.length == 3
+        told[0] == [`${byAgent}: An agent made this change, so ${byAgent} is left as it is: change its status yourself`]
+        told[1].map((line) => line.split(":")[0]).sort() == [blocked, merged].sort()
+        told[2].length == 1
+        told[2][0].includes(`${blocked} cannot be completed yet`)
     },
 })
 

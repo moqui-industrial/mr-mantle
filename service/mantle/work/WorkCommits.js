@@ -6,6 +6,9 @@
 //
 // A change with no person (a mirror's fetch, an account that may not sign in now) makes the moves that are kept for no role.
 //
+// An agent's push or merge moves nothing, though the user it works for may: for an agent a change of status is a call of its own,
+// which that user has turned off or is asked for. They are told what the words asked.
+//
 // An issue that a public repository tracks follows the repository's own rule: who may push there closes its issues.
 //
 // Not inert: it signs people in, in scopes of their own, and sends notices.
@@ -56,21 +59,28 @@ function moveSignedIn(workEffortId, statusId, repositoryId) {
     if (DONE.includes(task.statusId) || task.statusId === statusId) return {moved: false, refusal: null}
     const refusal =
         accessRefusal(workEffortId, repositoryId) ||
+        (ec.user.agentAtWork ? L("An agent made this change, so ${workEffortId} is left as it is: change its status yourself", {workEffortId}) : null) ||
         (ec.user.userId || rules.isOpenMove(task, statusId) ? rules.moveRefusal(task, statusId) : rules.reason(task, statusId)) ||
         closing.refusal(workEffortId, statusId)
     if (refusal) return {moved: false, refusal}
     const {error} = quiet(ec.service.sync().name("mantle.work.TaskServices.set#TaskStatus").parameters({workEffortId, statusId}))
     return {moved: !error, refusal: error}
 }
-// Moves an item to a status in the name of an account, or of no person: {moved, refusal}. apart is for a change of several
-// items, each in a transaction of its own.
-function move(workEffortId, statusId, {userId, repositoryId, apart = false}) {
+// The answer of move for a merge that the current user has only found: they may not be who merged, whose rights it would take.
+const unknownMerger = workEffortId => ({
+    moved: false,
+    refusal: L("It is not known who merged the merge request, so ${workEffortId} is left as it is", {workEffortId})
+})
+// Moves an item to a status in the name of an account, or of no person, in a transaction of its own, so an item that any rule
+// refuses takes neither the others back nor what named it: {moved, refusal}.
+function move(workEffortId, statusId, {userId, repositoryId}) {
     const run = () => {
         const call = ec.service.sync().name("mantle.work.GitServices.move#TaskFromCommit").parameters({workEffortId, statusId, repositoryId})
-        const {out, error} = quiet(call.requireNewTransaction(apart).disableAuthz())
+        const {out, error} = quiet(call.requireNewTransaction(true).disableAuthz())
         return {moved: !!out.moved, refusal: error || out.refusal || null}
     }
-    if (!userId) return run()
+    // whoever is signed in where no person is named has no part in it
+    if (!userId) return ec.user.userId ? ec.artifactExecution.runAsSystem(run) : run()
     // in a scope of its own, whoever is signed in: the organization that a person has selected in an app does not limit their push
     const asPerson = () => {
         ec.user.context.queuedActiveOrgId = ""
@@ -173,8 +183,7 @@ function applyWords({repositoryId, newId, newCommitIds, userId}) {
         // a sub-item or a blocker the same message names first
         for (const workEffortId of closing.order(ids)) {
             if (hasActed(workEffortId, repositoryId, commit)) continue
-            // apart, so one that is refused takes nothing of the others back
-            const {refusal} = move(workEffortId, "WeComplete", {userId, repositoryId, apart: true})
+            const {refusal} = move(workEffortId, "WeComplete", {userId, repositoryId})
             if (refusal) refusals.push({workEffortId, text: refusal})
             else markActed(workEffortId, commit)
         }
@@ -182,4 +191,4 @@ function applyWords({repositoryId, newId, newCommitIds, userId}) {
     tell(userId, repositoryId, newId, refusals)
 }
 
-;({move, moveSignedIn, wordsAct, applyWords, tell})
+;({move, moveSignedIn, unknownMerger, wordsAct, applyWords, tell})

@@ -207,12 +207,15 @@ feature("a move kept for roles is made by who has one on the project or the item
             manager: by("Mona", reviewed()) }
         // a commit has the rights of who pushed it
         call("create#moqui.resource.GitRepository", { repositoryId: "pfr" })
-        const commits = [people.Pat.userId, people.Quinn.userId].map((actorUserId, index) => {
+        const commits = [people.Pat, people.Quinn].map(({ username, userId }, index) => {
             const id = reviewed()
             const mergeRequestId = "PFR_MR" + index
-            call("create#moqui.resource.GitMergeRequest", { mergeRequestId, repositoryId: "pfr", mergeRequestNum: index + 1, statusId: "GmrMerged", title: "Merged" })
+            call("create#moqui.resource.GitMergeRequest", { mergeRequestId, repositoryId: "pfr", mergeRequestNum: index + 1, statusId: "GmrMerged", mergedByUserId: userId, title: "Merged" })
             call("create#" + WORK + "GitMergeRequest", { workEffortId: id, mergeRequestId, completeOnMerge: "Y" })
-            call("mantle.work.GitServices.handle#MergeRequestEvent", { mergeRequestId, action: "merged", actorUserId })
+            grants.granted(username, () => ec.service.sync().name("mantle.work.GitServices.handle#MergeRequestEvent")
+                .parameters({ mergeRequestId, action: "merged" }).disableAuthz().call(), "Lantern-quartz-41!")
+            login("john.doe")
+            ec.artifactExecution.disableAuthz()
             return statusOf(id)
         })
         // a mirror's fetch has no person, who has no role
