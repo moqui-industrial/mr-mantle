@@ -955,3 +955,42 @@ feature("an order rule on discounts reads a line's price, selected amount and qu
         toDecimal(discounted).toNumber() == 50 && waiting.join() == "required"
     }
 })
+
+// a piece costs 12, so a box of four costs 48: sold at 40 it is under its floor, at 50 it is not
+feature("a price floor holds the price of a box against the cost of its pieces", {
+    when() {
+        const box = prefix + "_BOX4"
+        const [price, floor] = [quoteWithPrice(users.rep, orgA, accounts.a, "40"), as(users.admin, "store#SalesApprovalPolicy", {
+            organizationPartyId: orgA,
+            purposeEnumId: "SapQuote",
+            ruleTypeEnumId: "SarPriceFloor",
+            changeReason: "Price floors"
+        })]
+        const line = {orderId: price.orderId, orderItemSeqId: price.orderItemSeqId}
+        const floorAt = unitAmount => {
+            system(() => call("update#mantle.order.OrderItem", {...line, productId: box, quantityUomId: box, unitAmount}))
+            return states(approvalOf(users.rep, price.orderId)).filter(state => state.startsWith("SarPriceFloor"))
+        }
+        system(() => {
+            call("create#moqui.basic.Uom", {uomId: box, abbreviation: "bx4", uomTypeEnumId: "UT_OTHER_MEASURE"})
+            call("create#moqui.basic.UomConversion", {uomId: box, toUomId: "OTH_ea", conversionFactor: 4})
+            call("create#mantle.product.Product", {productId: box, productName: "Sold by the box", productTypeEnumId: "PtAsset",
+                assetTypeEnumId: "AstTpInventory", amountUomId: "OTH_ea"})
+            call("create#mantle.product.cost.ProductStandardCost", {productId: box, organizationPartyId: orgA, statusId: "PscApproved",
+                unitCost: 12, priceUomId: "USD", fromDate: new Date(Date.now() - 86400000)})
+        })
+        const [under, over] = [floorAt(40), floorAt(50)]
+        as(users.admin, "store#SalesApprovalPolicy", {
+            approvalPolicyId: floor.approvalPolicyId,
+            revision: String(Number(one("mantle.approval.ApprovalPolicy", {approvalPolicyId: floor.approvalPolicyId}).lastUpdatedStamp)),
+            endPolicy: "Y",
+            changeReason: "Spec done"
+        })
+        return {floor, under, over}
+    },
+    then({floor, under, over}) {
+        floor.refused == ""
+        under == ["SarPriceFloor:required"]
+        over == []
+    }
+})

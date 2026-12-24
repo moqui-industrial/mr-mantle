@@ -5,6 +5,7 @@
 // own first, and shows only what its app may.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const kinds = ec.resource.script("component://mr-mantle/service/mantle/order/OrderItemKinds.js")
+const lineUnits = ec.resource.script("component://mr-mantle/service/mantle/order/LineUnits.js")
 const orderGroups = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderGroups.js")
 const gatewaySends = () => ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js")
 const {find, one, rows, ms} = lib
@@ -139,8 +140,8 @@ function standingStatus(facts, part = null, released = null) {
 // What each line has, by its orderItemSeqId: its quantity, cancelled, reserved, picked, issued (packed on a shipment not shipped
 // yet), shipped, billed on a final and on a draft invoice, returned (a return not cancelled), the shortage a picker reported, what
 // is still open, and the live shipment sources with their shipments. Every quantity is in the line's own unit but those of the
-// stock (reserved, picked, issued, packed, shipped, short), which are in the product's stock unit: stockFactor of them are one of
-// the line (1 for a line with nothing on a shipment), and inLineUnit counts them in the line's.
+// stock (reserved, picked, issued, packed, shipped, short, returned), which are in the product's stock unit: units goes from one
+// to the other (LineUnits.js), and inLineUnit counts stock in the line's. notBilled is whether some of the line is on no invoice.
 function linesFrom(facts) {
     const sources = facts.sources.filter(row => row.statusId !== "SisCancelled")
     const shipments = new Map(
@@ -192,21 +193,18 @@ function linesFrom(facts) {
                 if (!shipment || shippedStatuses.includes(shipment.statusId)) shipped += quantity
                 else packed.set(shipment.shipmentId, (packed.get(shipment.shipmentId) || 0) + quantity)
             }
-            let billedFinal = 0,
-                billedInProcess = 0
+            let billedFinal = toDecimal(0),
+                billedInProcess = toDecimal(0)
             for (const billing of rowsOf("billings")) {
                 const invoice = invoices.get(billing.invoiceId)
                 if (!invoice || invoice.statusId === "InvoiceCancelled") continue
-                if (invoice.statusId === "InvoiceInProcess") billedInProcess += number(billing.quantity)
-                else billedFinal += number(billing.quantity)
+                if (invoice.statusId === "InvoiceInProcess") billedInProcess = billedInProcess.add(billing.quantity ?? 0)
+                else billedFinal = billedFinal.add(billing.quantity ?? 0)
             }
             const quantity = number(item.quantity)
             const lineSources = rowsOf("sources")
-            const stockFactor =
-                issued > 0 || lineSources.length
-                    ? lib.call("mantle.order.OrderServices.get#OrderItemStockFactor", {orderItem: item}).stockFactor
-                    : toDecimal(1)
-            const inLineUnit = stock => number(toDecimal(stock).divide(stockFactor, 6, "HALF_UP"))
+            const units = lineUnits.of(item)
+            const inLineUnit = stock => number(units.line(stock))
             return [
                 String(item.orderItemSeqId),
                 {
@@ -220,15 +218,16 @@ function linesFrom(facts) {
                     issued,
                     shipped,
                     packed,
-                    billedFinal,
-                    billedInProcess,
+                    billedFinal: number(billedFinal),
+                    billedInProcess: number(billedInProcess),
                     returned: sum(rowsOf("returnItems"), "returnQuantity"),
                     short: lineSources.reduce(
                         (total, row) => total + sum(shorts.get(String(row.shipmentItemSourceId)) || [], "quantityShort"),
                         0
                     ),
                     open: Math.max(0, quantity - inLineUnit(issued)),
-                    stockFactor: number(stockFactor),
+                    notBilled: units.exceeds(quantity, billedFinal.add(billedInProcess)),
+                    units,
                     inLineUnit,
                     sources: lineSources,
                     shipments

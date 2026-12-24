@@ -241,7 +241,9 @@ term, else for a bill the supplier's term in effect on the invoice date, else fo
 - `create#InvoiceFromSource` (`PAYABLE_EDIT` for a purchase, `RECEIVABLE_EDIT` for a sale): the ordered basis
   (`create#EntireOrderPartInvoice`) or, for a purchase, the received basis (`create#PurchaseShipmentInvoices` with
   `acceptedOnly`), each delivered receipt once; the order's payments are marked for the invoice and apply when it is
-  approved; a source already invoiced is refused (`SOURCE_ALREADY_INVOICED`); a retried operation key answers first.
+  approved; a source already invoiced is refused (`SOURCE_ALREADY_INVOICED`); a retried operation key answers first. An
+  order part shipped and billed in part is billed for the rest of its lines, discounts, tax and charges. With nothing left,
+  `create#EntireOrderPartInvoice` makes no invoice, nor does a shipment of lines that are all billed.
 - `request#PayableApproval` (`PAYABLE_EDIT`): an incoming bill is received and `BillApproval` sent to the
   organization's users who hold `INVOICE_APPROVE`.
 - `approve#Payable` (`INVOICE_APPROVE`): a bill's posting day when given, then `change#InvoiceState`'s approval; the
@@ -296,6 +298,50 @@ receipt's accepted quantity only, no leftover line and no charge or service line
 bills a delivered receipt only for a supplier whose profile in effect is self-billing, and then with `acceptedOnly`;
 otherwise the bill comes from the supplier or the order. A receipt with nothing accepted leaves no empty bill. OrderProcureToPayBasicFlow asserts the SECA's bill with its
 freight line, so the rule is a flag; BOSS's demo organization turns it on.
+
+**Units.** What is ordered and billed (`OrderItem`, `OrderItemBilling`, `InvoiceItem`, `ReturnItemBilling`) is in the order
+line's unit, with the line's price; what is moved (reservations, shipment items and sources, issuances, receipts, return
+items) is in the product's stock unit, and an asset's cost is for one stock unit. `service/mantle/order/LineUnits.js` goes
+from one to the other with the factor of `OrderServices.get#OrderItemStockFactor`: two boxes of four are shipped as eight
+pieces and billed as two. A billed quantity keeps six decimals. A part of a line is counted from the line's start: its
+quantity is what is billed with it less what stands billed before it, and its money is what all of that comes to, rounded
+half up, less what the parts before it came to. So the parts of a line add up to the line, also after one of them is
+cancelled and billed again. A box of three at 10.00 shipped by the piece is billed 3.33, 3.34 and 3.33; where the part's
+quantity does not come to that amount, the invoice line has the nearest one that does (0.334) and the billing link the
+part's own (0.333334). The stock of a line has no more decimals than its quantity says: 2.833333 boxes of twelve, what is
+left of three with 34 pieces shipped and the rest cancelled, are 34 pieces. All that was shipped comes back, also where what
+was billed of it misses that by the rounding of the unit.
+
+What a part came to is kept on its billing link (`OrderItemBilling.partAmount`, `ReturnItemBilling.partAmount`), without the
+discounts, charges and tax under the line. The next part is counted from it and not from the invoice, so what a person takes
+off an invoice, or puts on it, is not billed or taken back by the next one. Whatever makes a link of such a line gives it:
+the invoices of a shipment, of an order and of a project's milestone, `apply#InvoiceItemToOrder`, a supplier bill's match and
+the credits of a return. It is empty for a line in the product's own unit, for a link made by hand, whose part is its
+quantity times its amount, rounded, and for one that is cancelled or unapplied. A match that is unapplied gives a link the
+quantity and the `partAmount` it had before.
+
+A line in the product's own unit, or in a unit with no conversion to it, is billed as moved.
+
+Whatever bills an order line, in any unit, locks the `OrderItem` of all the lines it bills before it reads what stands
+billed of them (`LineUnits.js` `lock`), so two invoices of a line made at the same moment are made one after the other, and
+the second bills only what the first left, of the line as it stands then (`lock` answers the locked lines): the invoices of
+a shipment (its lines and the charges of their order parts), of an order and of a project's milestones,
+`apply#InvoiceToOrder`, `apply#InvoiceItemToOrder` and a supplier bill's match. So does `unapply#InvoiceItemFromOrder`. The
+order of the locks is the organization, where a finance operation or a person's billing of a shipment locks it
+(`InvoiceWorkflow.js` `lockBilled`), the invoice or the shipment, when there is one already, then the lines by order and
+line, then their shipment sources, issuances and receipts. A service that bills lines in more than one call locks them all
+before the first (`create#ProjectInvoice`, `create#InvoiceFromSource` for several deliveries), and one that packs a
+shipment's sources and then the shipment in one transaction locks the shipment and its lines before the first source
+(`finalize#DropShipPurchaseOrder`). The lock is `for-no-key-update`, so it does not wait for a transaction that issued stock
+of the line, which may be about to bill it too; a match, which issues nothing and must see every receipt, locks for update.
+
+A discount, charge or tax under a line that does not have the line's quantity is billed with each part as a share of its
+total, in a quantity of 1: the share up to the end of the part, rounded, less the share up to its start. What is left of it is
+therefore counted in money, not in quantity, by the invoice that bills the last of the line, whatever is shipped by then, and
+by an invoice of the whole order (`LineUnits.js` `leftOf`, which `create#InvoiceFromSource` also asks whether anything is left).
+
+The stock checks of an order (`check#AvailableInventory` for a line that is added or changed, `place#Order` for the order,
+`check#ProductUsable` for a discontinued product) compare the stock a line needs, not its quantity in its own unit.
 
 **Cost centers (AC-22).** `OrderItem.costCenterId` and `InvoiceItem.costCenterId`: a bill or invoice line made from an
 order line takes its cost center, and the invoice postings (`post#Invoice`, `post#InvoiceAdjustment`) carry the line's.
@@ -968,6 +1014,17 @@ when every item is handled, the shipment ShipDelivered when every source is. It 
   settled, within what its order line billed less what every return credited; a supplier item what was shipped back
   (ReturnShipped or later) within what was billed less earlier supplier credits. An item's discount and tax children follow
   it, prorated by the quantity settled.
+- A return's quantities are in the product's stock unit; its credits, and their billing links, are in the order line's unit
+  at the line's price, counted from the line's start over all of its returns (Units, above), a cancelled credit left out:
+  `cancel#Invoice` takes its lines off the items' `responseAmount`. What a later return may still take of an adjustment is what
+  was billed of it less its price on each return that is not cancelled, settled or not (`calculate#OrderItemReturnable`); a
+  line of its own that is no product, as freight, takes the amount given for it. A return item whose quantity changes, also
+  as its remainder is closed, takes the share of its adjustments that goes with the new one (`update#ReturnItem`).
+- A line billed on several invoices is credited over them in the order they billed it, each for no more than it billed of
+  the line and at no more than its price; the memo has a line and a billing link for each. A credit that names no invoice
+  (`respond#ReturnItems` without a settlement) counts with the first ones that have some left. A customer's credit memo is
+  linked to its invoice (`creditForInvoiceId`) when it credits one; the cap on an invoice's credits
+  (`CREDIT_EXCEEDS_INVOICE`, `InvoiceWorkflowLib.js` `creditedTotal`) counts its lines on a memo over several too.
 - The preview answers each item's quantities, the lines of the request with their amounts, the credit, refund and
   replacement totals, the original payment a refund goes to, its `previewVersion` and the first refusal it would meet
   (`reasonCode`). A reader (the side's view or edit permission, or `ACCOUNTING_VIEW`) previews.
@@ -990,10 +1047,14 @@ when every item is handled, the shipment ShipDelivered when every source is. It 
   gateway twice. A decline marks that refund declined, its amount refundable again, and leaves the credit and the other
   refunds (`REFUND_DECLINED`); a refund with no gateway answer is declined; a pending or unfinished call stays promised
   (`REFUND_PENDING`, read from the credit memos' refunds); a replacement is Mantle's replacement order for the quantity given, recorded on `replacedQuantity`.
-- Adjustments are credited by their total times the share of the item credited so far, less what they credited before;
+- Adjustments are credited by their total times the share of the item credited so far, less what they credited before, each
+  on the invoice of its part of the line as far as that billed some of it, and the rest on the others that did. That share
+  and the invoice's are rounded apart and may differ by a cent or two, so the credit of the last of an invoice's line takes
+  the last of the adjustment the invoice has, and the credits of the line come to what the invoice billed;
   a credit's unit is at most the billed unit price; a line asked twice is refused (`DUPLICATE_LINE`).
-- A supplier return makes one credit per item, its adjustments netted in, through `create#InvoiceCreditMemo` linked to
-  its bill (a payable draft),
+- A supplier return makes one credit per item and bill, its adjustments netted in by quantity (the credit of the last of a
+  bill's line takes the bill's own last cents of them, as above), through `create#InvoiceCreditMemo` linked to the bill (a payable draft),
+  (what a bill billed at no price is a line of no amount on the credit of another bill, and refused where there is none),
   links the billing to the bill line and the PO receipt, and queues the bill's match re-evaluation.
 - An item settled for all it authorizes is completed with its children (`complete#ReturnItem`); a receiptless one first
   has its remainder closed (ReturnReceived).

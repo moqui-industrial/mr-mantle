@@ -869,8 +869,9 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="resetReservations">
                 <service-call name="mantle.product.AssetServices.remove#OrderItemReservations" in-map="context"/></if>
 
-            <!-- start with full item quantity -->
-            <set field="quantityRemaining" from="componentQuantity != null ? componentQuantity : orderItem.quantity"/>
+            <!-- start with full item quantity, in the product's stock unit as issuances and reservations are (LineUnits.js) -->
+            <set field="units" from="ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js').of(orderItem)"/>
+            <set field="quantityRemaining" from="componentQuantity != null ? componentQuantity : units.needs"/>
 
             <!-- if componentProductId skip the AssetIssuance check, should be handled in calling instance for Pick Assembly type Product -->
             <if condition="!componentProductId">
@@ -3081,6 +3082,13 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- have originalQuantity default to quantity received -->
             <set field="originalQuantity" from="(originalQuantity == null || toDecimal(originalQuantity).isZero()) ? quantity : originalQuantity"/>
+            <!-- the order line's cost and price are for one of its unit, the asset's cost for one of the stock unit (LineUnits.js) -->
+            <script>
+                const units = ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js').of(orderItem)
+                const lineCost = [orderItem?.standardCost, orderItem?.unitAmount].find((cost) =&gt; cost != null &amp;&amp; !toDecimal(cost).isZero())
+                orderUnitCost = units.unitPrice(orderItem?.unitAmount)
+                orderCost = units.unitPrice(lineCost ?? orderItem?.unitAmount)
+            </script>
 
             <!-- create or update the Asset record -->
             <if condition="!assetId"><then>
@@ -3089,7 +3097,7 @@ along with this software (see the LICENSE.md file). If not, see
                         in-map="Object.assign({}, context, {quantityOnHandTotal:0, availableToPromiseTotal:0,
                             acquiredDate:(orderHeader?.placedDate || ec.user.nowTimestamp),
                             acquireOrderId:orderId, acquireOrderItemSeqId:orderItemSeqId,
-                            acquireShipmentId:shipmentId, acquireCost:([acquireCost, orderItem?.standardCost, orderItem?.unitAmount].find((cost) =&gt; cost != null &amp;&amp; !toDecimal(cost).isZero()) ?? orderItem?.unitAmount),
+                            acquireShipmentId:shipmentId, acquireCost:(acquireCost != null &amp;&amp; !toDecimal(acquireCost).isZero() ? acquireCost : orderCost),
                             acquireCostUomId:orderHeader?.currencyUomId, acquireWorkEffortId:workEffortId})"/>
             </then><else>
                 <entity-find-one entity-name="mantle.product.asset.Asset" value-field="asset"/>
@@ -3101,7 +3109,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="asset.acquireOrderId" from="asset.acquireOrderId || orderId"/>
                 <set field="asset.acquireOrderItemSeqId" from="asset.acquireOrderItemSeqId || orderItemSeqId"/>
                 <set field="asset.acquireShipmentId" from="asset.acquireShipmentId || shipmentId"/>
-                <set field="asset.acquireCost" from="[asset.acquireCost, orderItem?.standardCost, orderItem?.unitAmount].find((cost) =&gt; cost != null &amp;&amp; !toDecimal(cost).isZero()) ?? orderItem?.unitAmount"/>
+                <set field="asset.acquireCost" from="asset.acquireCost != null &amp;&amp; !toDecimal(asset.acquireCost).isZero() ? asset.acquireCost : orderCost"/>
                 <set field="asset.acquireCostUomId" from="asset.acquireCostUomId || orderHeader?.currencyUomId"/>
                 <entity-update value-field="asset"/>
             </else></if>
@@ -3132,7 +3140,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="availableToPromiseDiff" from="quantity"/>
             <service-call name="create#mantle.product.asset.AssetDetail" out-map="context"
                     in-map="{assetId:assetId, effectiveDate:(receivedDate || ec.user.nowTimestamp), quantityOnHandDiff:quantity,
-                        availableToPromiseDiff:availableToPromiseDiff, unitCost:orderItem?.unitAmount,
+                        availableToPromiseDiff:availableToPromiseDiff, unitCost:orderUnitCost,
                         shipmentId:shipmentId, productId:productId, returnId:returnId, returnItemSeqId:returnItemSeqId,
                         workEffortId:workEffortId, assetReceiptId:assetReceiptId}"/>
 
