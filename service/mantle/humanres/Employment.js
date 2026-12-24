@@ -2368,6 +2368,13 @@ function changeRow(row, approval, hrEdit = false, readsPay = false) {
             hrEdit,
             accessOperationId: hrEdit ? row.accessOperationId || null : null,
             accessFailure: hrEdit ? row.accessRequestFailure || "" : "",
+            // a separation whose account an administrator has yet to act on: that access is still open, and whom it waits for
+            accessWaitsText:
+                hrEdit && row.changeKindEnumId === "EckSeparation" && row.accessOperationId
+                    ? ec.resource
+                          .script("component://mr-mantle/service/mantle/party/Lifecycle.js")
+                          .accessEndWaits(row.accessOperationId)
+                    : "",
             // P23: a pay change's new salary, to a payroll reader of the employer and the approver of its step alone
             isPayChange: row.changeKindEnumId === payKind,
             // the salary row read only for such a reader (EmploymentChangePay, K5)

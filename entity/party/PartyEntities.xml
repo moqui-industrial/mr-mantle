@@ -439,6 +439,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="requestedByUserId" type="id"/>
         <field name="requestedDate" type="date-time"/>
         <field name="operationKey" type="text-medium"/>
+        <field name="waitsForUserIds" type="text-long"><description>The users who were told that its steps wait for them (the
+            IdentityOperatorRequest topic), separated by commas: the People record of a separation names them.</description></field>
         <relationship type="one" related="moqui.security.UserAccount"/>
         <relationship type="one" related="mantle.party.Party" short-alias="organization">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>

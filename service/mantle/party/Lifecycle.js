@@ -1088,18 +1088,13 @@ function earlierAnswer(change, operationKey) {
 // (data/10-seed/PartyAndIdentity.xml), so they act from the tray or LifecycleOperations: each user holding ADMIN_IDENTITY_MANAGE
 // through a group granted it (not ADMIN's every permission), whose account is usable and whose organizations
 // (PartyServices.get#PartyInternalOrgIds, as the MANTLE_USER_ORG filter has them) include the employer, never the requester or the
-// person. The title names the person and the employer only, which an operator reads on the operation; no email, reason or terms.
-// A failure is logged and never the request's.
+// person. An access end tells those who may act on the account, members of ADMIN among them for an administrator's (accessEnders).
+// The title names the person and the employer only, which an operator reads on the operation; no email, reason or terms. The
+// operation keeps whom it told (waitsForUserIds, accessEndWaits). A failure is logged and never the request's.
 const OPERATOR_TOPIC = "IdentityOperatorRequest"
-function identityOperators(organizationPartyId, exceptUserIds) {
-    const at = nowMs()
-    const groupIds = Array.from(
-        new Set(
-            rows("moqui.security.UserGroupPermission", {userPermissionId: MANAGE})
-                .filter(row => openAt(row, at) && row.userGroupId !== "ADMIN")
-                .map(row => row.userGroupId)
-        )
-    )
+// the accounts of the groups' members that can sign in
+const usable = (account, at) => account.disabled !== "Y" && (ms(account.terminateDate) ?? Infinity) > at
+function usableMembers(groupIds, exceptUserIds, at) {
     if (!groupIds.length) return []
     const userIds = Array.from(
         new Set(
@@ -1109,10 +1104,20 @@ function identityOperators(organizationPartyId, exceptUserIds) {
         )
     ).filter(userId => !exceptUserIds.includes(userId))
     if (!userIds.length) return []
+    return Array.from(find(ACCOUNT).condition("userId", "in", userIds).list()).filter(account => usable(account, at))
+}
+function identityOperators(organizationPartyId, exceptUserIds) {
+    const at = nowMs()
+    const groupIds = Array.from(
+        new Set(
+            rows("moqui.security.UserGroupPermission", {userPermissionId: MANAGE})
+                .filter(row => openAt(row, at) && row.userGroupId !== "ADMIN")
+                .map(row => row.userGroupId)
+        )
+    )
     const operators = []
-    for (const account of Array.from(find(ACCOUNT).condition("userId", "in", userIds).list())) {
-        if (account.disabled === "Y" || !account.partyId) continue
-        if ((ms(account.terminateDate) ?? Infinity) <= at) continue
+    for (const account of usableMembers(groupIds, exceptUserIds, at)) {
+        if (!account.partyId) continue
         const orgIds = Array.from(
             ec.service
                 .sync()
@@ -1125,6 +1130,44 @@ function identityOperators(organizationPartyId, exceptUserIds) {
     }
     return operators
 }
+// Those of operatorIds who may act on the account, asked as each of them: what retry#LifecycleStep asks of the one who runs it
+const mayActOn = (userId, operatorIds) =>
+    operatorIds.filter(operatorId =>
+        lib.inLogin(
+            operatorId,
+            () => !ec.user.heldBeyond(userId),
+            () => false
+        )
+    )
+// Whom an access end waits for: the employer's operators who may act on the account and, when the user who recorded it or one of
+// those operators may not (an administrator's account), or the employer has no operator, the members of ADMIN who may.
+function accessEnders(operation, exceptUserIds) {
+    const operators = identityOperators(operation.organizationPartyId, exceptUserIds)
+    const able = mayActOn(operation.userId, operators)
+    const ordinary = able.length === operators.length && !(ec.user.userId && ec.user.heldBeyond(operation.userId))
+    if (able.length && ordinary) return able
+    const administrators = usableMembers(["ADMIN"], exceptUserIds.concat(able), nowMs()).map(account => account.userId)
+    return able.concat(mayActOn(operation.userId, administrators))
+}
+// For the People record of a separation (Employment.js, an HR editor's read): that its access end is still open and whom it waits
+// for, or "" when nothing of the account's waits.
+function accessEndWaits(operationId) {
+    const operation = operationId ? one(OPERATION, {userLifecycleOperationId: operationId}) : null
+    if (operation?.statusId !== "UlopAttention") return ""
+    const open = rows(STEP, {userLifecycleOperationId: operationId}).some(
+        step => ["UlstWaiting", "UlstFailed"].includes(step.statusId) && step.stepKind !== "endRelationships"
+    )
+    if (!open) return ""
+    const at = nowMs()
+    const names = text(operation.waitsForUserIds)
+        .split(",")
+        .map(userId => (userId ? one(ACCOUNT, {userId}) : null))
+        .filter(account => account && usable(account, at))
+        .map(account => userName(account.userId))
+    const who = names.length > 3 ? names.slice(0, 3).join(", ") + " or " + (names.length - 3) + " more" : names.join(", ")
+    const state = (ms(operation.effectiveDate) ?? 0) > at ? "Access does not end on the date yet" : "Access is still open"
+    return state + ": waits for " + (who || "an administrator")
+}
 function notifyOperators(operationId, kind) {
     try {
         const operation = one(OPERATION, {userLifecycleOperationId: operationId})
@@ -1135,11 +1178,20 @@ function notifyOperators(operationId, kind) {
         )
         if (!operation || !waiting) return 0
         const person = operation.partyId ? one(ACCOUNT, {partyId: operation.partyId}) : null
-        const userIds = identityOperators(
-            operation.organizationPartyId,
-            [ec.user.userId, operation.userId, person?.userId].filter(Boolean)
-        )
-        if (!userIds.length) return 0
+        const exceptUserIds = [ec.user.userId, operation.userId, person?.userId].filter(Boolean)
+        const userIds =
+            kind === "accessEnd" && operation.userId
+                ? accessEnders(operation, exceptUserIds)
+                : identityOperators(operation.organizationPartyId, exceptUserIds)
+        if (!userIds.length) {
+            ec.logger.warn("Lifecycle operation " + operationId + " waits for an identity operator: no one to tell")
+            return 0
+        }
+        recordWrite(() => {
+            const value = ec.entity.makeValue(OPERATION)
+            value.setFields({userLifecycleOperationId: operationId, waitsForUserIds: userIds.join(",")}, true, null, null)
+            value.update()
+        })
         ec.makeNotificationMessage()
             .topic(OPERATOR_TOPIC)
             .message({
@@ -1485,6 +1537,8 @@ const operations = {
     requestAccessEnd
 }
 ;({
+    // for People's find#EmploymentChanges, after its own check (Employment.js)
+    accessEndWaits,
     execute: (op, parameters) => {
         if (!Object.hasOwn(operations, op)) throw new Error("Unknown lifecycle operation " + op)
         return operations[op](parameters)

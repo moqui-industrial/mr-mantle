@@ -48,6 +48,9 @@ Rules that change what some people can do from the day of the upgrade. No data h
   (`update#PartyUserAccount`). The account's person (`partyId`), its end date and the rest take `ADMIN_IDENTITY_MANAGE`.
 - When an administrator disables an account, revokes its access or gives it another email address, the open staff and site
   invitations to it end. Whoever still wants the person sends a new one. A person who changes their own address keeps them.
+- A separation tells whoever may act on the leaver's account, the members of `ADMIN` too when it is an administrator's or the
+  organization has no identity operator. An operator who may not act on that account is no longer told. The HR officer reads
+  beside the separation that access is still open and whom it waits for.
 - An approval of a merge request names the commit its reviewer read: `expectedHeadCommitId` of the code and Smithy services,
   `commit_id` of Smithy's Forgejo API (422 without it).
 - Tools › Data › Load, an entity sync, the generic REST, the entity tools and an ETL no longer write the tables that carry a
