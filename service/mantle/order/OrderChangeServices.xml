@@ -29,7 +29,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>File or change a proposed change of a sales order (ChangeProposal): its kind, reason, the order revision
             it is made against (the current one when empty; another is refused, STALE_ORDER naming it), the customer's
             consent, the commercial kinds' address, ship method or carrier, the case it came from, and its lines, each naming
-            an order line (orderItemSeqId) with its action (OclCancel, OclSubstitute, OclPrice, OclQuantity, OclShipDate), the
+            an order line (orderItemSeqId) with its action (OclCancel, OclSubstitute, OclPrice, OclQuantity, OclShipDate; OclCharge names none), the
             product, quantity and unit, the ship date (requiredByDate) and the proposed unit price. A cancel line cancels at
             most the line's open remainder, never what shipped (ALREADY_SHIPPED); a substitute line names a short pick of the
             line (pickExceptionId) and a product that is a current PatEquivalent or PatReplacement of the line's product and
@@ -39,7 +39,10 @@ along with this software (see the LICENSE.md file). If not, see
             remainder) or, with no order line, the product of a new line (PRODUCT_REQUIRED), a ship-date line its date
             (DATE_REQUIRED); an address, ship method or carrier change names its part (orderPartSeqId, the order's only part when
             empty; PART_REQUIRED) and a postal address of the customer (ADDRESS_REQUIRED, ADDRESS_INVALID), a ship method
-            (METHOD_INVALID) or a carrier (CARRIER_INVALID); its conflicts with the order (a pick, a shipment, an invoice) are
+            (METHOD_INVALID) or a carrier (CARRIER_INVALID); a charge its part, its type (itemTypeEnumId: ItemShipping, ItemFee or
+            ItemMiscCharge; ITEM_TYPE_INVALID), an amount above zero (proposedUnitAmount; AMOUNT_INVALID) and what it is for
+            (itemDescription; DESCRIPTION_REQUIRED), and a store's order no shipping charge that the store works out
+            (SHIPPING_CALCULATED); its conflicts with the order (a pick, a shipment, an invoice) are
             preview#OrderChange's. Saving an existing proposal (requestId) replaces its lines and moves its
             revision, so earlier decisions no longer count; an applied, withdrawn or rejected one is refused (CHANGE_CLOSED).
             The proposal goes to its approvers (OrderChangeApproval): ORDER_CHANGE_APPROVE holders for cancel and substitute,
@@ -66,11 +69,12 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="addressContactMechId"/>
             <parameter name="shipmentMethodEnumId"/>
             <parameter name="carrierPartyId"/>
-            <parameter name="orderPartSeqId"><description>An address, ship method or carrier change: the part it changes
+            <parameter name="orderPartSeqId"><description>An address, ship method, carrier or charge: the part it changes
                 (impl-sales P14)</description></parameter>
             <parameter name="caseRequestId"/>
             <parameter name="lines" type="List"><description>Each a map: orderItemSeqId, changeActionEnumId, productId,
-                quantity, quantityUomId, requiredByDate, proposedUnitAmount, pickExceptionId</description></parameter>
+                quantity, quantityUomId, requiredByDate, proposedUnitAmount, itemTypeEnumId, itemDescription,
+                pickExceptionId</description></parameter>
             <parameter name="operationKey"/>
         </in-parameters>
         <out-parameters>
@@ -92,7 +96,8 @@ along with this software (see the LICENSE.md file). If not, see
             an order of another organization or a missing one): the kinds, each {value, label, oneStep} with whether it is applied at
             once, the reason why the order takes no change, the rules of the seller's orders that a change of an approved one may
             meet (approvalRules, each {ruleText, approverText}: one it meets is decided by its approver), and for its part (the first unless named) the customer's current
-            addresses, the shipment methods and the carriers, each {value, label}.</description>
+            addresses, the shipment methods, the carriers and what may be charged (no shipping where the store works it out), each
+            {value, label}.</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>
             <parameter name="orderPartSeqId"/>
@@ -105,6 +110,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="addressOptions" type="List"/>
             <parameter name="methodOptions" type="List"/>
             <parameter name="carrierOptions" type="List"/>
+            <parameter name="chargeOptions" type="List"/>
         </out-parameters>
         <actions>
             <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/order/OrderChanges.js').execute('changeOptions', context)"/>

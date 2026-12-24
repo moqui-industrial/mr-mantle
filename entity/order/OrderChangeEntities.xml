@@ -27,8 +27,8 @@ along with this software (see the LICENSE.md file). If not, see
     <entity entity-name="OrderChangeRequest" package="mantle.order" cache="never">
         <field name="requestId" type="id" is-pk="true"/>
         <field name="orderId" type="id" not-null="true" enable-audit-log="true"><description>The sales order it changes</description></field>
-        <field name="orderPartSeqId" type="id" enable-audit-log="true"><description>The part of the order an address, ship method
-            or carrier change (OckAddress, OckShipMethod, OckCarrier) applies to, so it never reaches a part the proposal did not
+        <field name="orderPartSeqId" type="id" enable-audit-log="true"><description>The part of the order an address, ship method,
+            carrier or charge (OckAddress, OckShipMethod, OckCarrier, OckCharge) applies to, so it never reaches a part the proposal did not
             show; empty on another kind (its lines name their order lines)</description></field>
         <field name="orderChangeKindEnumId" type="id" enable-audit-log="true"><description>What it changes (OrderChangeKind).
             Cancel and substitute are applied by OrderChangeServices; the commercial kinds are filed and routed to the order's
@@ -67,13 +67,17 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="changeActionEnumId" type="id" enable-audit-log="true"><description>What the line does to the order line its
             RequestItemOrder names (OrderChangeAction)</description></field>
         <field name="proposedUnitAmount" type="currency-precise" enable-audit-log="true"><description>The proposed unit price (a
-            price change), in the request's currency</description></field>
+            price change) or amount (a charge), in the request's currency</description></field>
+        <field name="itemTypeEnumId" type="id" enable-audit-log="true"><description>A charge: its type, ItemShipping, ItemFee or
+            ItemMiscCharge; what it is for is the RequestItem's description</description></field>
         <!-- hemp: mr-mantle:data-statement/OrderChange#d3cw5 -->
         <field name="pickExceptionId" type="id"><description>A substitute line: the short pick it answers</description></field>
         <relationship type="one" related="mantle.order.OrderChangeRequest"/>
         <relationship type="one" related="mantle.request.RequestItem" short-alias="requestItem"/>
         <relationship type="one" title="OrderChangeAction" related="moqui.basic.Enumeration" short-alias="changeAction">
             <key-map field-name="changeActionEnumId" related="enumId"/></relationship>
+        <relationship type="one" title="ItemType" related="moqui.basic.Enumeration" short-alias="itemType">
+            <key-map field-name="itemTypeEnumId" related="enumId"/></relationship>
         <relationship type="one" related="mantle.shipment.ShipmentPickException" short-alias="pickException">
             <key-map field-name="pickExceptionId" related="shipmentPickExceptionId"/></relationship>
     </entity>

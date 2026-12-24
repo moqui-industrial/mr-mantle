@@ -765,3 +765,8 @@ above an amount rule's. The rule's approver decides (`SALES_ORDER_APPROVE` or `O
 wrote the change; `SALES_APPROVE` alone no longer does. `propose#OrderChange` with `applyNow` answers `waiting` with the rules it
 meets. A change that meets none, and a seller without such rules, are as before. A change approved before the upgrade and not
 applied yet is approved again when it meets a rule.
+
+## A charge is added to an approved order by a change (December 2026)
+
+An order change has a kind more, `OckCharge` with the line action `OclCharge`: shipping, a fee or another charge above zero. Load
+the seed data for the two (`entity/request/SupportEntities.xml`); the table check adds `OrderChangeRequestItem.itemTypeEnumId`.

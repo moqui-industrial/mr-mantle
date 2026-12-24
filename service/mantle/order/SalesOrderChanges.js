@@ -2,7 +2,7 @@
 // CX-POSTING; impl-sales P14, F13, F43, F58; owner contract with Customer Service, design-customer-service §4). Customer Service's
 // OrderChanges.js files a proposal of any kind and decides the commercial kinds under SALES_APPROVE; this module is the order owner's
 // part of the same services, which OrderChanges.js calls for the commercial kinds (price, quantity increase and a new line, ship
-// date, address, ship method, carrier):
+// date, address, ship method, carrier, charge):
 // - who may file one (canFile: SALES_ORDER_CHANGE in the seller's sales scope, or the order's editor in Sales or at the order desk)
 //   and who reads one (seesOrder: a Sales reader who sees the order), beside Customer Service's permissions;
 // - each kind's fields when it is filed (validateSave) and its conflicts against the order as it is now (checkLines): an active pick
@@ -29,6 +29,8 @@ const ORDER = "mantle.order.OrderHeader",
     SOURCE = "mantle.shipment.ShipmentItemSource",
     SHIPMENT = "mantle.shipment.Shipment"
 const partKinds = ["OckAddress", "OckShipMethod", "OckCarrier"]
+// what a charge may be: an amount above zero for shipping, a fee or something else
+const chargeTypes = ["ItemShipping", "ItemFee", "ItemMiscCharge"]
 const shippedStatuses = ["ShipShipped", "ShipDelivered"]
 const deadShipmentStatuses = ["ShipCancelled", "ShipRejected"]
 const openStatuses = ["ReqSubmitted", "ReqWaitingCustomer"]
@@ -128,8 +130,17 @@ function validateSave(so, kind, lines, p) {
         } else if (line.changeActionEnumId === "OclShipDate") {
             if (blank(line.requiredByDate))
                 denied("DATE_REQUIRED", "Give the new ship date for line " + (line.orderItemSeqId || ""))
+        } else if (line.changeActionEnumId === "OclCharge") {
+            if (!chargeTypes.includes(line.itemTypeEnumId))
+                denied("ITEM_TYPE_INVALID", "Choose what is charged: shipping, a fee or another charge")
+            if (!(number(line.proposedUnitAmount) > 0) || !lib.money(line.proposedUnitAmount, so.currencyUomId).compare(0))
+                denied("AMOUNT_INVALID", "Give the amount of the charge, above zero")
+            if (!line.description) denied("DESCRIPTION_REQUIRED", "Say what the charge is for")
+            const refused = shippingRefusal(so, partOf(so, p.orderPartSeqId), line.itemTypeEnumId)
+            if (refused) denied(refused.code, refused.message)
         }
     }
+    if (kind === "OckCharge") return {orderPartSeqId: partOf(so, p.orderPartSeqId).orderPartSeqId}
     if (!partKinds.includes(kind)) return {orderPartSeqId: null}
     const part = partOf(so, p.orderPartSeqId)
     if (kind === "OckAddress") {
@@ -138,6 +149,11 @@ function validateSave(so, kind, lines, p) {
     else if (kind === "OckCarrier") requireCarrier(text(p.carrierPartyId))
     return {orderPartSeqId: part.orderPartSeqId}
 }
+// Why a store's order takes no shipping charge on a part, as a direct edit is told (SalesOrderEdits.js), or null
+const shippingRefusal = (so, part, itemTypeEnumId) =>
+    ec.resource
+        .script("component://mr-mantle/service/mantle/order/SalesOrderEdits.js")
+        .refusals.shipping({order: so.order}, part, itemTypeEnumId)
 // What a part's delivery may be changed to, here and by a direct edit (SalesOrderEdits.js): a current postal address of its
 // customer, a shipment method, a carrier (or none, _NA_).
 function requireCustomerAddress(part, contactMechId) {
@@ -161,7 +177,11 @@ function deliveryOptions(so, orderPartSeqId) {
         ).map(row => ({value: row.enumId, label: row.description})),
         carrierOptions: carrierIds
             .map(partyId => ({value: partyId, label: names[partyId] || partyId}))
-            .sort((a, b) => a.label.localeCompare(b.label))
+            .sort((a, b) => a.label.localeCompare(b.label)),
+        // shipping only where no store works it out
+        chargeOptions: chargeTypes
+            .filter(itemTypeEnumId => !shippingRefusal(so, part, itemTypeEnumId))
+            .map(itemTypeEnumId => ({value: itemTypeEnumId, label: enumText(itemTypeEnumId)}))
     }
 }
 function requireMethod(shipmentMethodEnumId) {
@@ -304,7 +324,7 @@ function checkLines(ch, lineRows, strict, tools) {
             reopen: [],
             substitute: null
         }
-        if (!facts && !(action === "OclQuantity" && !orderItemSeqId)) {
+        if (!facts && !(["OclQuantity", "OclCharge"].includes(action) && !orderItemSeqId)) {
             conflict("LINE_UNAVAILABLE", "Line " + (orderItemSeqId || "") + " is not on order " + so.orderId)
             continue
         }
@@ -420,6 +440,23 @@ function checkLines(ch, lineRows, strict, tools) {
                 productText(item.productId) +
                 (price == null ? "" : " at " + money(price, currency))
             entry.beforePrint = "—"
+        } else if (action === "OclCharge") {
+            const orderPartSeqId = ch.request.orderPartSeqId
+            const part = so.parts.find(row => row.orderPartSeqId === orderPartSeqId)
+            const price = item.proposedUnitAmount
+            const refused = part && shippingRefusal(so, part, item.itemTypeEnumId)
+            if (refused) conflict(refused.code, refused.message)
+            entry.facts = emptyFacts({unitAmount: price, orderPartSeqId}, null)
+            entry.newLine = {
+                productId: null,
+                quantity: 1,
+                orderPartSeqId,
+                price,
+                itemTypeEnumId: item.itemTypeEnumId,
+                itemDescription: item.description
+            }
+            entry.afterText = "New charge: " + item.description + " at " + money(price, currency)
+            entry.beforePrint = "—"
         } else if (action === "OclShipDate") {
             if (facts.open <= 0) conflict("ALREADY_SHIPPED", "Line " + orderItemSeqId + " has nothing left to ship")
             entry.newDate = item.requiredByDate
@@ -499,16 +536,17 @@ function altered(so, lines, substitutePrice = () => null) {
     const changed = [],
         added = []
     let delta = toDecimal(0)
-    const add = (productId, quantity, unitAmount, orderPartSeqId) => {
+    const add = (productId, quantity, unitAmount, orderPartSeqId, itemTypeEnumId = "ItemProduct") => {
         if (unitAmount == null) return
-        const row = {orderItemSeqId: null, orderPartSeqId, itemTypeEnumId: "ItemProduct", productId, quantity, unitAmount}
+        const row = {orderItemSeqId: null, orderPartSeqId, itemTypeEnumId, productId, quantity, unitAmount}
         added.push(row)
         delta = delta.add(amountOf(row))
     }
     for (const line of lines) {
         const {item} = line.facts
         if (line.newLine) {
-            add(line.newLine.productId, line.newLine.quantity, line.newLine.price, line.newLine.orderPartSeqId)
+            const {productId, quantity, price, orderPartSeqId, itemTypeEnumId} = line.newLine
+            add(productId, quantity, price, orderPartSeqId, itemTypeEnumId)
             continue
         }
         const row = Object.assign({}, lib.map(item))
@@ -544,7 +582,9 @@ function effects(ch, checked, amounts) {
             ? (amounts ? "About " + money(taxDelta, currency) + " of tax; " : "") +
               "the tax is calculated again when the change is applied"
             : "No tax on the order now; the tax is calculated again when the change is applied",
-        freightText: storeless
+        freightText: checked.lines.some(line => line.newLine?.itemTypeEnumId === "ItemShipping")
+            ? "The change adds a shipping charge"
+            : storeless
             ? "Shipping is a charge line on this order; the change leaves it as it is"
             : "The store's shipping charges are calculated again when the change is applied",
         creditText: "",
@@ -629,7 +669,8 @@ function apply(ch, p, revision, tools) {
                 quantity: line.newLine.quantity,
                 // the seller's price the preview showed and the approver saw (get#SellerProductPrice for the order's customer)
                 unitAmount: line.newLine.price,
-                itemTypeEnumId: "ItemProduct",
+                itemTypeEnumId: line.newLine.itemTypeEnumId || "ItemProduct",
+                ...(line.newLine.itemTypeEnumId ? {itemDescription: line.newLine.itemDescription, priceSource: "manual"} : {}),
                 requireInventory: false
             })
             added.push({

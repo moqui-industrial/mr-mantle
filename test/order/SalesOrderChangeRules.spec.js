@@ -314,3 +314,64 @@ feature("a change is checked against the order rules again when it is applied: o
         r.again.error === "" && r.movedApplied.error === ""
     }
 })
+
+feature("a charge is added to an approved order by a proposed change: checked, told, judged by the new total, and a line of the order", {
+    when() {
+        const orderId = discountedOrder()
+        const charge = {itemTypeEnumId: "ItemShipping", itemDescription: "Freight", proposedUnitAmount: 90.004}
+        const wrong = [
+            {itemTypeEnumId: "ItemDiscount"},
+            {proposedUnitAmount: 0},
+            {proposedUnitAmount: -5},
+            {proposedUnitAmount: "x"},
+            {itemDescription: " "}
+        ].map(values => code(propose(state.requester, orderId, "OckCharge", Object.assign({}, charge, values))))
+        const ruled = withOrderRules(() => {
+            const change = propose(state.requester, orderId, "OckCharge", charge)
+            const noRight = code(decide(state.sales, change))
+            const {preview} = run(state.salesChange, S + "preview#OrderChange", {requestId: change.requestId})
+            return {change, noRight, preview, decided: decide(state.orderApprover, change), applied: applyNow(change)}
+        })
+        const line = rows("mantle.order.OrderItem", {orderId}).find(row => row.itemTypeEnumId === "ItemShipping")
+        // a store works out its shipping itself, unless the part has that turned off; a fee is charged there too
+        const storeId = discountedOrder()
+        call("create#mantle.product.store.ProductStore", {productStoreId: "SOC_RSTORE", organizationPartyId: org})
+        call("update#mantle.order.OrderHeader", {orderId: storeId, productStoreId: "SOC_RSTORE"})
+        const options = () =>
+            run(state.salesChange, S + "get#OrderChangeOptions", {orderId: storeId}).chargeOptions.map(row => row.value)
+        const calculated = {
+            options: options(),
+            shipping: code(propose(state.requester, storeId, "OckCharge", charge)),
+            fee: propose(state.requester, storeId, "OckCharge", Object.assign({}, charge, {itemTypeEnumId: "ItemFee"})).error
+        }
+        call("update#mantle.order.OrderPart", {orderId: storeId, orderPartSeqId: "01", disableShippingCalc: "Y"})
+        const entered = {options: options(), shipping: propose(state.requester, storeId, "OckCharge", charge).error}
+        // a finished part takes no charge
+        const doneId = discountedOrder()
+        const late = propose(state.requester, doneId, "OckCharge", charge)
+        call("update#mantle.order.OrderPart", {orderId: doneId, orderPartSeqId: "01", statusId: "OrderCompleted"})
+        return {
+            wrong,
+            ruled,
+            line,
+            total: n(one("mantle.order.OrderHeader", {orderId}).grandTotal),
+            calculated,
+            entered,
+            late: run(state.salesChange, S + "preview#OrderChange", {requestId: late.requestId}).preview.conflicts
+        }
+    },
+    then(r) {
+        r.wrong == ["ITEM_TYPE_INVALID", "AMOUNT_INVALID", "AMOUNT_INVALID", "AMOUNT_INVALID", "DESCRIPTION_REQUIRED"]
+        r.ruled.change.error === "" && r.ruled.noRight === "PERMISSION_DENIED"
+        r.ruled.preview.lines[0].afterText === "New charge: Freight at $90.00"
+        r.ruled.preview.lines[0].productText === "Freight"
+        r.ruled.preview.rules.length === 1 && r.ruled.preview.rules[0].inputsText.includes("110.00")
+        r.ruled.decided.error === "" && r.ruled.applied.error === ""
+        r.line.itemDescription === "Freight" && n(r.line.unitAmount) === 90 && n(r.line.quantity) === 1
+        r.total === 110
+        r.calculated.options == ["ItemFee", "ItemMiscCharge"] && r.entered.options.includes("ItemShipping")
+        r.calculated.shipping === "SHIPPING_CALCULATED" && r.calculated.fee === ""
+        r.entered.shipping === ""
+        r.late.some(row => row.code === "PART_FINISHED")
+    }
+})

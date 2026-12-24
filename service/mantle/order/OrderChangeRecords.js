@@ -22,7 +22,7 @@ const changeFields = [
     "caseRequestId",
     "appliedDate"
 ]
-const itemFields = ["changeActionEnumId", "proposedUnitAmount", "pickExceptionId"]
+const itemFields = ["changeActionEnumId", "proposedUnitAmount", "itemTypeEnumId", "pickExceptionId"]
 
 // One proposal, null for a request that is none; its request locked first when asked.
 function read(requestId, lock = false) {

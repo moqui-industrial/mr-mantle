@@ -54,7 +54,8 @@ const kindActions = {
     OckShipDate: ["OclShipDate"],
     OckAddress: [],
     OckShipMethod: [],
-    OckCarrier: []
+    OckCarrier: [],
+    OckCharge: ["OclCharge"]
 }
 const requestRevisionFields = [
     "orderChangeKindEnumId",
@@ -74,7 +75,7 @@ const itemRevisionFields = [
     "quantityUomId",
     "requiredByDate"
 ]
-const changeItemRevisionFields = ["changeActionEnumId", "proposedUnitAmount"]
+const changeItemRevisionFields = ["changeActionEnumId", "proposedUnitAmount", "itemTypeEnumId"]
 const readPermissions = [
     "ORDER_CHANGE_REQUEST",
     "ORDER_CHANGE_APPROVE",
@@ -602,6 +603,16 @@ function linesFrom(p, kind) {
         const action = text(line.changeActionEnumId) || actions[0]
         if (!actions.includes(action))
             denied("ACTION_INVALID", enumText(action) + " is not a line of a " + enumText(kind) + " change")
+        // a charge is a new line of its own: no order line or product, once
+        if (action === "OclCharge")
+            return {
+                orderItemSeqId: null,
+                changeActionEnumId: action,
+                itemTypeEnumId: text(line.itemTypeEnumId),
+                description: text(line.itemDescription),
+                quantity: 1,
+                proposedUnitAmount: blank(line.proposedUnitAmount) ? null : line.proposedUnitAmount
+            }
         const quantity = blank(line.quantity) ? null : number(line.quantity)
         if (["OclCancel", "OclSubstitute", "OclQuantity"].includes(action) && !(quantity > 0))
             denied("QUANTITY_INVALID", "Give a quantity above zero for line " + (line.orderItemSeqId || ""))
@@ -725,6 +736,20 @@ function save(p, ask = true) {
     const seqStart = rows(ITEM, {requestId}).length
     lines.forEach((line, index) => {
         const orderItem = line.orderItemSeqId ? one(ORDER_ITEM, {orderId: so.orderId, orderItemSeqId: line.orderItemSeqId}) : null
+        if (line.changeActionEnumId === "OclCharge") {
+            const {changeActionEnumId, itemTypeEnumId, description, quantity} = line
+            records().createItem({
+                requestId,
+                requestItemSeqId: String(seqStart + index + 1).padStart(2, "0"),
+                statusId: "ReqSubmitted",
+                changeActionEnumId,
+                itemTypeEnumId,
+                description,
+                quantity,
+                proposedUnitAmount: lib.money(line.proposedUnitAmount, so.currencyUomId)
+            })
+            return
+        }
         // impl-sales P14: a new line (a quantity increase with a product and no order line), linked to no order line yet
         if (!orderItem && line.changeActionEnumId === "OclQuantity" && !line.orderItemSeqId && line.productId) {
             const requestItemSeqId = String(seqStart + index + 1).padStart(2, "0")
@@ -1389,7 +1414,7 @@ function lineRowsOf(ch, checked) {
             changeActionEnumId: line.item.changeActionEnumId,
             actionText: enumText(line.item.changeActionEnumId),
             productId: f.productId,
-            productText: productText(f.productId),
+            productText: line.newLine?.itemDescription || productText(f.productId),
             quantityText: quantityText(f.quantity),
             cancelledText: quantityText(f.cancelled),
             reservedText: quantityText(f.inLineUnit(f.reserved)),
@@ -1681,9 +1706,9 @@ function findChanges(p) {
                     ({item, orderItemSeqId}) =>
                         enumText(item.changeActionEnumId) +
                         " " +
-                        quantityText(item.quantity) +
-                        " × " +
-                        productText(item.productId) +
+                        (item.itemTypeEnumId
+                            ? item.description
+                            : quantityText(item.quantity) + " × " + productText(item.productId)) +
                         (orderItemSeqId ? " (line " + orderItemSeqId + ")" : "")
                 )
                 .join("; "),

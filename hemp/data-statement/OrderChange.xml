@@ -15,7 +15,8 @@ along with this software (see the LICENSE.md file). If not, see
 <data-concept title="Changed and recurring orders" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
     <statement id="djm7l">
-        <text>Order Change Request is made for one revision of an order, and has the lines it would change.</text>
+        <text>Order Change Request is made for one revision of an order, and has the lines it would change, and the
+            charges it would add with their type and amount.</text>
         <link type="designs" ref="story/ManageOrders#atc51"/>
         <link type="designs" ref="story/ManageOrders#ageeo"/>
         <link type="implements" artifact="entity:mantle.order.OrderChangeRequest"/>

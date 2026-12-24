@@ -938,6 +938,7 @@ const operations = {
         lineDetails: lineDetailsRefusal,
         deleteLine: (facts, part, line) => deleteRefusal(facts, line) || shippingRefusal(facts, part, line.item.itemTypeEnumId),
         closeLine: closeRefusal,
+        shipping: shippingRefusal,
         delivery: deliveryRefusal,
         facility: facilityRefusal,
         promo: promoRefusal,

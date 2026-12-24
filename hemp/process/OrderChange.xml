@@ -28,7 +28,7 @@ along with this software (see the LICENSE.md file). If not, see
     <link type="implements" artifact="service:mantle.order.OrderChangeServices.apply#OrderChange"/>
     <link type="implements" artifact="service:mantle.order.OrderChangeServices.request#CustomerCancel"/>
     <trigger>A customer asks to cancel, or a clerk records what is to change: quantity, price, date, address,
-        shipping method or a substitute product.</trigger>
+        shipping method, a substitute product or a charge.</trigger>
     <step id="t0s1i"><text>Keep the change with the revision of the order it was made for; a substitute needs the
         customer's consent.</text></step>
     <step id="tsuzs"><text>Work out the new prices, tax and total.</text></step>
