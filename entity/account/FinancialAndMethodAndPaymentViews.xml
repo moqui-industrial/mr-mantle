@@ -34,6 +34,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="OPER" name="lastName"/>
         <!-- for the organization filter, only compared -->
         <alias entity-alias="OPTY" name="optyOwnerPartyId" field="ownerPartyId" default-select="false"/>
+        <alias entity-alias="OPTY" name="optyPartyId" field="partyId" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="FinancialAccountAndTrans" package="mantle.account.financial">
@@ -75,6 +76,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="PMD"/>
         <alias name="typeDescription" entity-alias="PMTE" field="description"/>
         <alias entity-alias="PTY" name="partyOwnerPartyId" field="ownerPartyId" default-select="false"/>
+        <alias entity-alias="PTY" name="ptyPartyId" field="partyId" default-select="false"/>
         <alias entity-alias="PTY" name="privateOwnerUserId" default-select="false"/>
     </view-entity>
 
@@ -87,6 +89,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="typeDescription" entity-alias="PMTE" field="description"/>
         <alias name="gatewayDescription" entity-alias="PGC" field="description"/>
         <alias entity-alias="PTY" name="partyOwnerPartyId" field="ownerPartyId" default-select="false"/>
+        <alias entity-alias="PTY" name="ptyPartyId" field="partyId" default-select="false"/>
         <alias entity-alias="PTY" name="privateOwnerUserId" default-select="false"/>
     </view-entity>
 
@@ -558,7 +561,9 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="O" name="originalFromPartyId" field="fromPartyId"/>
         <alias entity-alias="O" name="originalToPartyId" field="toPartyId"/>
         <alias entity-alias="F" name="fromOwnerPartyId" field="ownerPartyId"/>
+        <alias entity-alias="F" name="frompPartyId" field="partyId"/>
         <alias entity-alias="T" name="toOwnerPartyId" field="ownerPartyId"/>
+        <alias entity-alias="T" name="topPartyId" field="partyId"/>
         <alias entity-alias="F" name="fromPrivateOwnerUserId" field="privateOwnerUserId"/>
         <alias entity-alias="T" name="toPrivateOwnerUserId" field="privateOwnerUserId"/>
     </view-entity>

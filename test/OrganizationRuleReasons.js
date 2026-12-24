@@ -108,7 +108,8 @@
             "mantle.work.production.WorkCenterAlternate", "mantle.work.production.WorkCenterCapacity",
             "mantle.work.production.WorkCenterRate"
         ],
-        "it says what a party is and whom it works for, by which the filters and services find whose a record is": [
+        ["it says what a party is and whom it works for, by which the filters and services find whose a record is; a relationship also " +
+            "has its comment, its settings and the kind of relation (a job title, what an emergency contact is to a person)"]: [
             "mantle.party.PartyRelationship", "mantle.party.PartyRelationshipSetting", "mantle.party.PartyRole"
         ],
         "a forum's readers are its members and roles, not an organization's staff": [

@@ -106,7 +106,7 @@ spec({
             grant(prefix + "_ADMIN_GRANT", "AUTHZT_ALWAYS", "MANTLE_ACTIVE_ORG")
             for (const [kind, orgs, permissions] of [["one", [orgA], []], ["other", [orgB], []], ["both", [orgA, orgB], []],
                 ["none", [], []], ["books", [orgA], ["ACCOUNTING_VIEW"]], ["people", [orgA], ["PEOPLE_HR_VIEW"]],
-                ["editor", [orgA], ["CONTACT_ADMIN"]]])
+                ["editor", [orgA], ["CONTACT_ADMIN"]], ["left", [], []]])
                 users[kind] = user(kind, orgs, permissions, prefix + "_USER_GRANT")
             users.admin = user("admin", [orgA, orgB], [], prefix + "_ADMIN_GRANT")
 
@@ -147,6 +147,29 @@ feature("a party's records are found as the party is: by who works for its organ
     },
     then({found}) {
         found.join("\n") == ""
+    }
+})
+
+feature("a user finds their own party and what it has, also when it is of an organization they do not work for", {
+    when() {
+        const partyId = users.left
+        const names = ["mantle.party.Party", "mantle.party.Person", CONTACTS, "mantle.party.contact.PartyContactMechInfo",
+            "mantle.party.FindPartyView", "mantle.party.PartyFromAndRelationship"]
+        const foundBy = username => as(username, null, () => names.filter(entity =>
+            ec.entity.find(entity).condition(entity.endsWith("Relationship") ? "fromPartyId" : "partyId", partyId).list().length > 0).join())
+        system(() => {
+            make("mantle.party.PartyRole", {partyId, roleTypeId: "Contact"})
+            make("mantle.party.PartyRelationship", {fromPartyId: partyId, toPartyId: parties._NA_, relationshipTypeEnumId: "PrtContact",
+                toRoleTypeId: "_NA_", fromDate: 0})
+            put(CONTACTS, {...kept[CONTACTS], partyId, partyContactMechId: partyId})
+            call("update#mantle.party.Party", {partyId, ownerPartyId: orgB})
+        })
+        return {all: names.join(), own: foundBy(partyId), colleague: foundBy(users.other), outside: foundBy(users.one)}
+    },
+    then({all, own, colleague, outside}) {
+        own == all
+        colleague == all
+        outside == ""
     }
 })
 

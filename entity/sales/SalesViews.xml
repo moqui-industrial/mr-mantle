@@ -43,6 +43,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="accountPartyId" entity-alias="PREL" field="toPartyId"/>
         <alias name="accountRoleTypeId" entity-alias="ACRL" field="roleTypeId"/>
         <alias name="accountOwnerPartyId" entity-alias="ACCT" field="ownerPartyId"/>
+        <alias entity-alias="ACCT" name="acctPartyId" field="partyId"/>
         <alias name="accountDisabled" entity-alias="ACCT" field="disabled"/>
         <alias name="accountPrivateOwnerUserId" entity-alias="ACCT" field="privateOwnerUserId"/>
         <alias name="accountOrganizationName" entity-alias="ACORG" field="organizationName"/>
@@ -51,6 +52,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="contactPartyId" entity-alias="PREL" field="fromPartyId"/>
         <alias name="contactPseudoId" entity-alias="CPTY" field="pseudoId"/>
         <alias name="contactOwnerPartyId" entity-alias="CPTY" field="ownerPartyId"/>
+        <alias entity-alias="CPTY" name="cptyPartyId" field="partyId"/>
         <alias name="contactDisabled" entity-alias="CPTY" field="disabled"/>
         <alias name="contactPrivateOwnerUserId" entity-alias="CPTY" field="privateOwnerUserId"/>
         <alias name="firstName" entity-alias="CPER"/>

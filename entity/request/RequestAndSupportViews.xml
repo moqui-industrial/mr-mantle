@@ -78,6 +78,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="RQP"/>
         <alias-all entity-alias="REQ"/>
         <alias-all entity-alias="PTY"/>
+        <alias entity-alias="PTY" name="ptyPartyId" field="partyId" default-select="false"/>
         <alias-all entity-alias="PER"><exclude field="birthDate"/><exclude field="gender"/></alias-all>
         <alias-all entity-alias="ORG"/>
         <alias name="username" entity-alias="USRACT"/>

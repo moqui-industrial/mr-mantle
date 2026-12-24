@@ -536,6 +536,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="shipmentMethodDescription" entity-alias="SME" field="description"/>
         <!-- for the organization filter, only compared -->
         <alias entity-alias="CPTY" name="cptyOwnerPartyId" field="ownerPartyId" default-select="false"/>
+        <alias entity-alias="CPTY" name="cptyPartyId" field="partyId" default-select="false"/>
     </view-entity>
     <!-- ========================================================= -->
     <!-- mantle.shipment.picklist -->

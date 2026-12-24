@@ -84,7 +84,8 @@ moqui load location=runtime/components/addon/mr-mantle/data/15-seed-initial/Orga
 ## Organization filters: what a party has is found as the party is (December 2026)
 
 Under the organization filters a user finds the name, contact links, classifications, content, dimensions, map points, settings,
-identifications and facility group links of a party when they find the party: one of their own organizations' or a shared one. The
+identifications and facility group links of a party when they find the party: one of their own organizations', a shared one or the
+user's own, whichever organization has it. The
 decision that two parties are no duplicates is found when both are. The parts of another person's personal contact are found by nobody
 but who has it. Before, a find of these records by itself was not limited. What changes for people:
 
@@ -99,17 +100,24 @@ but who has it. Before, a find of these records by itself was not limited. What 
   permissions.
 
 A document keeps the name and address of its party (orders, shipments, invoices, facilities, transactions, comments), whichever
-organization has the party. `PartyRole` and `PartyRelationship` have no filter: whose a record is gets decided by them.
+organization has the party; so do the customer's classification in Marble's order, shipment and picklist lists and the pictures of
+a record's followers. `PartyRole`, `PartyRelationship` and `PartyRelationshipSetting` have no filter: whose a record is gets decided by
+them. A relationship's row also has its comment and the kind of relation (`relationshipName`), so give direct access to these entities
+(REST, a list of an entity) only to who may read them for every organization.
 
-The marks of the entities need nothing loaded. The filter of the numbers is initial data; on a database made before, load its file with
-the server stopped, and redo a deployment's own changes to those sets afterwards:
+The marks of the entities need nothing loaded. The filters of the numbers and of the user's own party are initial data; on a
+database made before, load their files with the server stopped, and redo a deployment's own changes to those sets afterwards:
 
 ```
 moqui load location=runtime/components/addon/mr-mantle/data/15-seed-initial/OrganizationFilters.xml
+moqui load location=runtime/components/addon/mr-marble/data/ZmeMarbleErpSetupGroupsData.xml
 ```
 
 A deployment's own view that joins `Person` or `Organization` to a document as an optional member shows an empty name where the user does
-not find the party. To keep the name, mark the member `filter-through` with the document's member.
+not find the party. To keep the name, mark the member `filter-through` with the document's member. For a user whose own party is of
+an organization they do not work for, the filters on `Party` read `partyId` beside `ownerPartyId`: a deployment's own view with a `Party`
+member aliases both (`<alias entity-alias="PTY" name="ptyPartyId" field="partyId"/>`), or that user finds nothing in it; the log names the
+missing alias.
 
 ## Organization filters: which ones hold some records only, and a party's files (December 2026)
 

@@ -126,6 +126,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="ASTP"/>
         <alias-all entity-alias="AST"><exclude field="statusId"/><exclude field="comments"/></alias-all>
         <alias-all entity-alias="PTY"><exclude field="statusId"/><exclude field="ownerPartyId"/><exclude field="comments"/></alias-all>
+        <alias entity-alias="PTY" name="ptyPartyId" field="partyId" default-select="false"/>
         <alias-all entity-alias="PER"><exclude field="birthDate"/><exclude field="gender"/></alias-all>
         <alias-all entity-alias="ORG"/>
         <alias name="username" entity-alias="USRACT"/>
@@ -148,6 +149,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="carrierPartyPartyId" entity-alias="CPTY" field="partyId"/>
         <alias name="carrierPseudoId" entity-alias="CPTY" field="pseudoId"/>
         <alias name="carrierOwnerPartyId" entity-alias="CPTY" field="ownerPartyId"/>
+        <alias entity-alias="CPTY" name="cptyPartyId" field="partyId"/>
         <alias name="carrierPrivateOwnerUserId" entity-alias="CPTY" field="privateOwnerUserId"/>
         <alias name="shipmentMethodEnumEnumId" entity-alias="SME" field="enumId"/>
         <alias name="shipmentMethodDescription" entity-alias="SME" field="description"/>

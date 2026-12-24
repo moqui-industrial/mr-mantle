@@ -574,6 +574,7 @@ along with this software (see the LICENSE.md file). If not, see
                     ec.user.context.filterFacilityIds = []
                     ec.user.context.thirdPartyFacilityIds = []
                     ec.user.context.activeOrgId = null
+                    ec.user.context.filterOwnPartyId = null
                 </script>
                 <set field="userOrgIds" from="[]"/>
                 <set field="filterOrgIds" from="[]"/>
@@ -593,6 +594,8 @@ along with this software (see the LICENSE.md file). If not, see
                 ec.user.context.userOrgIds = userOrgIds
                 ec.user.context.filterOrgIds = filterOrgIds
                 ec.user.context.activeOrgId = activeOrgId
+                ec.user.context.filterOwnPartyId = ec.resource.script('component://mr-mantle/service/mantle/Access.js')
+                    .ownPartyApart({filterOrgIds, activeOrgId})
             ]]></script>
 
             <!-- get userOrgList with userOrgIds -->
