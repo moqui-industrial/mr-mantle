@@ -173,6 +173,35 @@ feature("one net payment clears what each owes the other in both books, and its 
         restored[0][0].net.eq(-15) && restored[1][0].net.eq(15)
     }
 })
+feature("an invoice between the two and its payment, cancelled by a user of the seller alone, are reversed in both books", {
+    when() {
+        const {lib, invoice, payment, user} = helper()
+        const invoiceId = invoice(b, "30", "receivable", {toPartyId: a.org})
+        const paymentId = payment(b, "30", "receivable", {fromPartyId: a.org})
+        const live = key =>
+            lib.rows(T, key).filter(tx => tx.isPosted === "Y" && !tx.reverseOfAcctgTransId && !tx.reversedByAcctgTransId)
+                .map(tx => tx.organizationPartyId).sort().join()
+        const books = () => [live({invoiceId}), live({paymentId})]
+        const before = books()
+        const clerk = user(b, "LEDGER", ["RECEIVABLE_EDIT", "RECEIVABLE_VIEW", "PAYMENT_EDIT", "PAYMENT_VIEW", "ACCOUNTING_POSTED_EDIT"])
+        const {held} = ec.resource.script("component://mr-mantle/test/ServiceGrants.js")
+        const cancelled = held(clerk, "mantle.account.InvoiceServices.change#InvoiceState", {
+            invoiceId,
+            organizationPartyId: b.org,
+            action: "cancelWithPayments",
+            lastUpdatedStamp: lib.one("mantle.account.invoice.Invoice", {invoiceId}).lastUpdatedStamp,
+            changeReason: "Billed in error"
+        })
+        const voided = held(clerk, pay + "cancel#PaymentAndInvoices", {paymentId})
+        return {before, cancelled, voided, after: books()}
+    },
+    then({before, cancelled, voided, after}) {
+        const both = [a.org, b.org].sort().join()
+        before[0] === both && before[1] === both
+        cancelled.error === "" && voided.error === ""
+        after[0] === "" && after[1] === ""
+    }
+})
 feature("a chosen amount and a day limit what is settled, and the same days are not settled twice", {
     when() {
         const {call, rejected} = helper()

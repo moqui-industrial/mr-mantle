@@ -272,6 +272,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="revert" noun="PaymentPost">
+        <description>Reverse the cash postings of a payment whose change its caller has allowed: in the books of both organizations
+            when it is between two of our own, also for a user who works for one of them.</description>
         <in-parameters>
             <parameter name="paymentId" required="true"/>
             <parameter name="reversalDate" type="Timestamp"><description>The reversal's transaction date; defaults to each
@@ -279,12 +281,15 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <actions>
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment" for-update="true"/>
+            <if condition="payment == null">
+                <return message="Payment ${paymentId} is not available, not posting reverse transaction."/></if>
             <!-- a settlement is in the books of two organizations, so whoever voids it, by any service, has authority in both -->
-            <if condition="payment?.paymentTypeEnumId == 'PtOrgSettlement' &amp;&amp; ec.user.userId">
+            <if condition="payment.paymentTypeEnumId == 'PtOrgSettlement' &amp;&amp; ec.user.userId">
                 <script>ec.resource.script('component://mr-mantle/service/mantle/account/OrganizationSettlements.js')
                     .authority(payment.fromPartyId, payment.toPartyId)</script></if>
             <set field="posting" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/PaymentPosting.js')"/>
-            <entity-find entity-name="mantle.ledger.transaction.AcctgTrans" list="acctgTransList">
+            <set field="otherCompany" from="ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js')"/>
+            <entity-find entity-name="mantle.ledger.transaction.AcctgTrans" list="acctgTransList" disable-authz="true">
                 <econdition field-name="paymentId"/>
                 <econdition field-name="acctgTransTypeEnumId" operator="in" value="AttPayment,AttReceipt,AttDisbursement,AttOutgoingPayment,AttIncomingPayment"/>
                 <econdition field-name="reversedByAcctgTransId" from="null"/>
@@ -294,11 +299,10 @@ along with this software (see the LICENSE.md file). If not, see
                 <script>posting.checkCashReversal(paymentId, acctgTransList)</script>
                 <iterate list="acctgTransList" entry="acctgTrans">
                     <if condition="acctgTrans.isPosted != 'Y'">
-                        <script>posting.unlink(paymentId, acctgTrans.acctgTransId)</script>
+                        <script>otherCompany.run([[acctgTrans.organizationPartyId]],
+                            () => posting.unlink(paymentId, acctgTrans.acctgTransId))</script>
                     </if>
-                    <service-call name="mantle.ledger.LedgerServices.post#ReverseAcctgTrans" out-map="revOut" out-map-add-to-existing="false"
-                            in-map="{acctgTransId:acctgTrans.acctgTransId, deleteIfNotPosted:true, reviewed:true,
-                                reversalDate:reversalDate}"/>
+                    <set field="revOut" from="otherCompany.reversePosting(acctgTrans, reversalDate)"/>
                     <if condition="revOut.acctgTransId">
                         <message>Created reverse transaction ${revOut.acctgTransId} from tx ${acctgTrans.acctgTransId} for payment ${paymentId}</message></if>
                 </iterate>
@@ -797,6 +801,8 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.account.payment.PaymentApplication" value-field="paymentApplication" for-update="true"/>
 
             <set field="posting" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/PaymentPosting.js')"/>
+            <!-- an application between two companies of ours is in the books of both, whoever of them unapplies it -->
+            <set field="otherCompany" from="ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js')"/>
             <entity-find entity-name="mantle.ledger.transaction.AcctgTrans" list="acctgTransList" for-update="true">
                 <econdition field-name="paymentApplicationId"/>
                 <econdition field-name="reversedByAcctgTransId" from="null"/><econdition field-name="reverseOfAcctgTransId" from="null"/>
@@ -808,9 +814,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="acctgTransList.length">
                 <script>posting.checkReversal(paymentApplication, acctgTransList)</script>
                 <iterate list="acctgTransList" entry="original">
-                    <service-call name="mantle.ledger.LedgerServices.post#ReverseAcctgTrans"
-                            in-map="{acctgTransId:original.acctgTransId, deleteIfNotPosted:true, reviewed:true,
-                                reversalDate:reversalDate}"/>
+                    <script>otherCompany.reversePosting(original, reversalDate)</script>
                 </iterate>
             </if>
 
@@ -826,12 +830,18 @@ along with this software (see the LICENSE.md file). If not, see
                 </entity-find>
                 <if condition="directCash.length">
                     <script>posting.checkCashReversal(paymentApplication.paymentId, directCash)</script>
-                    <iterate list="directCash" entry="original">
-                        <script>posting.unlink(paymentApplication.paymentId, original.acctgTransId)</script>
-                        <service-call name="mantle.ledger.LedgerServices.unpost#AcctgTrans" in-map="{acctgTransId:original.acctgTransId}"/>
-                        <service-call name="mantle.ledger.LedgerServices.delete#AcctgTrans" in-map="{acctgTransId:original.acctgTransId}"/>
-                    </iterate>
-                    <service-call name="mantle.ledger.PaymentAutoPostServices.post#Payment" in-map="{paymentId:paymentApplication.paymentId}"/>
+                    <script><![CDATA[
+                        const ledger = 'mantle.ledger.LedgerServices.'
+                        const call = (name, parameters) => ec.service.sync().name(name).parameters(parameters).call()
+                        otherCompany.run(Array.from(directCash).map(cash => [cash.organizationPartyId]), () => {
+                            for (const {acctgTransId} of Array.from(directCash)) {
+                                posting.unlink(paymentApplication.paymentId, acctgTransId)
+                                call(ledger + 'unpost#AcctgTrans', {acctgTransId})
+                                call(ledger + 'delete#AcctgTrans', {acctgTransId})
+                            }
+                            call('mantle.ledger.PaymentAutoPostServices.post#Payment', {paymentId: paymentApplication.paymentId})
+                        })
+                    ]]></script>
                 </if>
             </if>
         </actions>

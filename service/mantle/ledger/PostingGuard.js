@@ -327,6 +327,8 @@ function validate(p, lock = false, known = null) {
         const domain = ec.resource.script("component://mr-mantle/service/mantle/product/ProductAccess.js")
         const orgs =
             portalPayment(tx) || takenPayment(tx) ||
+            // the system's work for a user of another company of ours, whose service checked what they work on
+            ec.resource.script("component://mr-mantle/service/mantle/party/OtherCompany.js").worker() ||
             ec.resource.script("component://mr-mantle/service/mantle/account/GroupPayment.js").shipmentPosting(tx)
                 ? null
                 : domain.scope("ACCOUNTING").ids

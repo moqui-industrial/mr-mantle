@@ -54,4 +54,13 @@ const cancelInvoice = ({invoiceId, fromPartyId, toPartyId}) =>
     run([[fromPartyId, toPartyId]], () =>
         call("update#mantle.account.invoice.Invoice", {invoiceId, statusId: "InvoiceCancelled", statusId_changeReason: reason()})
     )
-;({worker, reason, run, callFor, callForOrder, callForShipment, reduceReservation, cancelInvoice})
+// The reversal of a document's posting (or the end of one not posted), once the document itself may be changed: each transaction is
+// in one company's books, and a document between two companies of ours has one in each
+const reversePosting = ({acctgTransId, organizationPartyId}, reversalDate = null) =>
+    callFor([[organizationPartyId]], "mantle.ledger.LedgerServices.post#ReverseAcctgTrans", {
+        acctgTransId,
+        deleteIfNotPosted: true,
+        reviewed: true,
+        reversalDate
+    })
+;({worker, reason, run, callFor, callForOrder, callForShipment, reduceReservation, cancelInvoice, reversePosting})

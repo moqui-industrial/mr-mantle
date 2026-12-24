@@ -857,12 +857,19 @@ context.repostResults = repostResults
         </actions>
     </service>
     <service verb="revert" noun="InvoicePost">
+        <description>Reverse the postings of an invoice whose change its caller has allowed: in the books of both organizations
+            when it is between two of our own, also for a user who works for one of them.</description>
         <in-parameters><parameter name="invoiceId" required="true"/></in-parameters>
         <actions>
+            <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice"/>
+            <if condition="invoice == null">
+                <log message="Invoice ${invoiceId} is not available, not posting reverse transaction"/>
+                <return/>
+            </if>
             <set field="allInvoiceTxTypes" from="['AttSalesInvoice', 'AttVendRtnInvoice', 'AttPurchaseInvoice', 'AttCustRtnInvoice',
                     'AttCreditMemo', 'AttVendCreditMemo', 'AttPayrollInvoice', 'AttTaxInvoice', 'AttGarnishmentInvoice', 'AttCommissionInvoice', 'AttInvoiceAdjust']"/>
             <!-- NOTE: including 'AttInvoiceAdjust', for now, on repost those will be posted with the main transaction (may want to change that somehow in the future) -->
-            <entity-find entity-name="mantle.ledger.transaction.AcctgTrans" list="acctgTransList">
+            <entity-find entity-name="mantle.ledger.transaction.AcctgTrans" list="acctgTransList" disable-authz="true">
                 <econdition field-name="invoiceId"/>
                 <econdition field-name="reversedByAcctgTransId" from="null"/>
                 <econdition field-name="reverseOfAcctgTransId" from="null"/>
@@ -870,8 +877,8 @@ context.repostResults = repostResults
             </entity-find>
             <if condition="(acctgTransList?.length > 0)"><then>
                 <iterate list="acctgTransList" entry="acctgTrans">
-                    <service-call name="mantle.ledger.LedgerServices.post#ReverseAcctgTrans" out-map="revOut" out-map-add-to-existing="false"
-                            in-map="{acctgTransId:acctgTrans.acctgTransId, deleteIfNotPosted:true, reviewed:true}"/>
+                    <set field="revOut" from="ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js')
+                            .reversePosting(acctgTrans)"/>
                     <if condition="revOut.acctgTransId">
                         <message>Created reverse transaction ${revOut.acctgTransId} from tx ${acctgTrans.acctgTransId} for invoice ${invoiceId}</message></if>
                 </iterate>
