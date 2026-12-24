@@ -1402,6 +1402,13 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="alreadyApplied" from="!!found.alreadyApplied"/>
         </actions>
     </service>
+    <service verb="check" noun="CaseAccess" type="interface">
+        <description>Interface of an app's rule of who may open a support case on its page, for who reads the case's internal notes
+            elsewhere (CaseNotes.js). An app registers its service with a ServiceRegister row of type SupportCaseAccess; it answers for
+            the current user, false for a case they may not open and for one that does not exist, and adds no error.</description>
+        <in-parameters><parameter name="requestId" required="true"/></in-parameters>
+        <out-parameters><parameter name="mayOpen" type="Boolean"/></out-parameters>
+    </service>
     <service verb="check" noun="CaseEditable" allow-remote="false">
         <description>The edit rule of a request for the record registry (RecordLinkType editService, a tag): a support case
             its user may change (SupportCases checkChange: SUPPORT_CASE_EDIT and their own or an unassigned case, a manager's

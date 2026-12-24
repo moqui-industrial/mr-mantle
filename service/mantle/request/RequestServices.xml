@@ -553,6 +553,9 @@ along with this software (see the LICENSE.md file). If not, see
             // IronStone People P21 review: a confidential case's comments are its people's alone (ADMIN's delete included)
             if (ec.resource.script('component://mr-mantle/service/mantle/request/PeopleCases.js').hiddenRequestIds([requestId]).length) {
                 ec.message.addError(`Comment ${communicationEventId} not found on request ${requestId}`); return }
+            // and an internal one of a support case is for who may open the case (CaseNotes.js)
+            if (ec.resource.script('component://mr-mantle/service/mantle/request/CaseNotes.js').hiddenEventIds([communicationEventId]).length) {
+                ec.message.addError(`Comment ${communicationEventId} not found on request ${requestId}`); return }
             const joined = ec.entity.find('mantle.request.RequestCommEvent').condition('requestId', requestId)
                     .condition('communicationEventId', communicationEventId).count() > 0
             const value = joined ? ec.entity.find('mantle.party.communication.CommunicationEvent')
