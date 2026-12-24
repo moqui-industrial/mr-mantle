@@ -105,6 +105,16 @@ function requireVisible(recordEntityName, recordId) {
     const asked = {recordEntityName, recordId, checkOnly: true}
     if (!call("mantle.party.CommunicationServices.get#RecordLinkInfo", asked).recordVisible) unavailable()
 }
+// The same for a change of one of its files: the user's own, or any of a message or note they wrote (RecordNotes.js author); a
+// system administrator's, any.
+function requireChange(recordEntityName, recordId, recordContentId) {
+    if (!lib.personCall() || ec.artifactExecution.authzDisabled()) return
+    requireVisible(recordEntityName, recordId)
+    const row = oneFile(recordEntityName, recordId, recordContentId) || unavailable()
+    if (row.userId === ec.user.userId || lib.access.systemAdmin()) return
+    const notes = ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js")
+    if (!notes.author(parentOf(recordEntityName, recordId).parent)) denied("PERMISSION_DENIED", "You may change only your own files")
+}
 // Whether the filters of the user's grant hold a record's files to its organizations: it names one of ours, and is not a kind
 // that people see and work on whatever its organization is: those on a request, a task or a message, and those of the facility
 // that keeps another company's asset.
@@ -668,5 +678,6 @@ function verify(recordContentId) {
     bytes,
     isTypeFolder,
     requireVisible,
+    requireChange,
     move
 })

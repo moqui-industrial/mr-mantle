@@ -70,12 +70,15 @@ function count(row) {
 }
 // The write (verb: create, update) of an issuance of stock an organization owns, for a service that has found the asset under the
 // user's filters. Of another company's stock kept in the user's facility the issuance is posted in the owner's books, which the
-// user has no part in: it is written with its posting as the system, with the user as its issuer (issuedByUserId). The services
-// of an order and a shipment count what was issued for it whoever owned the stock: they read its issuances with authorization off.
+// user has no part in: it is written with its posting as the system, with the user as its issuer (issuedByUserId), and a later
+// change of its quantity names them as the reason in its audit log. The services of an order, a shipment and a kit count what
+// was issued for it whoever owned the stock: they read its issuances with authorization off.
 function issue(verb, organizationPartyId, fields) {
     const write = () => call(verb + "#mantle.product.issuance.AssetIssuance", fields)
     const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
-    if (!ec.user.userId || facilityScope.owns(facilityScope.scope(), organizationPartyId)) return write()
+    const {userId} = ec.user
+    if (!userId || facilityScope.owns(facilityScope.scope(), organizationPartyId)) return write()
+    if (verb === "update") fields = {...fields, quantity_changeReason: "Changed by user " + userId}
     return ec.artifactExecution.runAsSystem(write)
 }
 ;({receipt, movement, detail, inventory, count, issue})
