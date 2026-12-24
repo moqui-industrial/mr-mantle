@@ -171,6 +171,15 @@ function equipmentOf(userScope, assetId, lock = false) {
 function requirePersonAsset(assetId) {
     if (lib.personCall()) maintenanceAccess.requireAsset(scopeWith("resourceEdit"), assetId)
 }
+// The same of a person's own create#Equipment (REST): of an owner and a facility of their maintenance scope, and no stock
+function requirePersonEquipment({ownerPartyId, facilityId, assetTypeEnumId}) {
+    if (!lib.personCall()) return
+    const userScope = scopeWith("resourceEdit")
+    if (!maintenanceAccess.covers(userScope, ownerPartyId))
+        denied("OWNER_UNAVAILABLE", "Organization " + (ownerPartyId || "") + " is not available")
+    if (stockTypes.includes(assetTypeEnumId)) denied("TYPE_INVALID", "Equipment is not stock")
+    if (!blank(facilityId)) maintenanceAccess.requireFacility(userScope, facilityId)
+}
 // A maintenance plan or meter (key: its id) for equipment the caller has checked: one of its own product, whichever organization
 // has the product; another product's only as the user finds it.
 function modelRow(entityName, key, asset) {
@@ -910,4 +919,4 @@ function run(op, p) {
     if (!Object.hasOwn(operations, op)) throw new Error("Unknown maintenance resource operation " + op)
     return operations[op](p || {})
 }
-;({execute: run, requirePersonAsset, modelRow, facilityTimeZone, facilityIdsOf, equipmentFind, subtreeIds, stockTypes})
+;({execute: run, requirePersonAsset, requirePersonEquipment, modelRow, facilityTimeZone, facilityIdsOf, equipmentFind, subtreeIds, stockTypes})

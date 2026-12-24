@@ -243,13 +243,15 @@ feature("update the other contact info of a facility by purpose", {
 feature("a facility certification document is stored and its record updated", {
     when() {
         const certId = call("create#mantle.facility.FacilityCertification", { facilityId, otherCertId: "CERT-1" }).facilityCertificationId
-        call("mantle.facility.FacilityServices.update#FacilityCertification", { facilityCertificationId: certId, auditScore: "95", documentFile: uploadedFile("cert.txt", "certified") })
+        call("mantle.facility.FacilityServices.update#FacilityCertification", { facilityCertificationId: certId, auditScore: "95", documentLocation: "dbresource://mantle/elsewhere/cert.txt",
+            documentFile: uploadedFile("cert.txt", "certified") })
         const cert = ec.entity.find("mantle.facility.FacilityCertification").condition("facilityCertificationId", certId).one()
         return { cert }
     },
     then({ cert }) {
         cert.auditScore == "95"
-        cert.documentLocation.includes("cert.txt")
+        // its place is the certification's own, whatever the call names
+        cert.documentLocation.endsWith("/facility/" + facilityId + "/certification/" + cert.facilityCertificationId + "/cert.txt")
     },
 })
 
