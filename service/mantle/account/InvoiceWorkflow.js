@@ -155,10 +155,7 @@ function period(scope, record = scope.record) {
 // The credits of an invoice, cancelled ones aside, cannot exceed its total: of the one a credit is linked to, or of each that
 // a return's credit is over.
 function creditCap(record) {
-    const invoiceIds = record.creditForInvoiceId
-        ? [record.creditForInvoiceId]
-        : rows("mantle.order.return.ReturnItemBilling", {invoiceId: record.invoiceId}).map(row => row.originalInvoiceId)
-    for (const invoiceId of new Set(invoiceIds.filter(Boolean)))
+    for (const invoiceId of lib.creditedIds(record))
         if (lib.creditedTotal(invoiceId).compare(one(I, {invoiceId})?.invoiceTotal ?? 0) > 0)
             denied("CREDIT_EXCEEDS_INVOICE", "Credits cannot exceed the original invoice total")
 }
@@ -789,13 +786,14 @@ function creditLines(p) {
     })
     return {creditLineList}
 }
-// Apply a linked credit to its invoice through apply#InvoiceToInvoice, under both invoices' locks: the same parties and
-// currency, both issued, the amount within both balances, and the period of the later document's date open.
+// Apply a credit to an invoice it credits through apply#InvoiceToInvoice, under both invoices' locks: the same parties and
+// currency, both issued, the amount within both balances and what the credit has left for that invoice (creditsOf), and the
+// period of the later document's date open.
 function applyCredit(p) {
     const credit = lib.writeInvoice(p)
     const target = lib.writeInvoice({invoiceId: p.toInvoiceId, organizationPartyId: credit.organizationPartyId})
-    if (credit.record.creditForInvoiceId !== target.record.invoiceId)
-        denied("CREDIT_SOURCE_INVALID", "Choose a credit linked to this invoice")
+    const linked = lib.creditsOf(target.record.invoiceId).find(row => row.record.invoiceId === credit.record.invoiceId)
+    if (!linked) denied("CREDIT_SOURCE_INVALID", "Choose a credit of this invoice")
     if (
         credit.record.currencyUomId !== target.record.currencyUomId ||
         credit.record.fromPartyId !== target.record.toPartyId ||
@@ -807,7 +805,7 @@ function applyCredit(p) {
     // a linked customer credit issued with no approver is applied only by one (SEC-BOS-127)
     if (creditNeedsApprover(credit) && !credit.record.approvedByUserId) lib.requirePermission("INVOICE_APPROVE")
     creditCap(credit.record)
-    const creditBalance = lib.totals(credit.record).unpaidTotal
+    const creditBalance = lib.creditLeft(linked, target.record.invoiceId)
     const invoiceBalance = lib.totals(target.record).unpaidTotal
     const requested =
         p.amount == null ? (creditBalance.compare(invoiceBalance) < 0 ? creditBalance : invoiceBalance) : toDecimal(p.amount)
@@ -823,7 +821,10 @@ function applyCredit(p) {
     const dated = lib.ms(credit.record.invoiceDate) >= lib.ms(target.record.invoiceDate) ? credit.record : target.record
     period(credit, dated)
     if (amount.compare(0) <= 0 || amount.compare(creditBalance) > 0 || amount.compare(invoiceBalance) > 0)
-        denied("SETTLEMENT_AMOUNT_INVALID", "The amount must be positive and within both remaining balances")
+        denied(
+            "SETTLEMENT_AMOUNT_INVALID",
+            "The amount must be positive, within both remaining balances and no more than is left of the credit for this invoice"
+        )
     const result = call("mantle.account.PaymentServices.apply#InvoiceToInvoice", {
         invoiceId: p.invoiceId,
         toInvoiceId: p.toInvoiceId,

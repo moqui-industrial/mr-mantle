@@ -78,7 +78,10 @@ P4 and P5 use Mantle's existing services and extend them with parameters; the re
   transaction; `get#InvoiceBatchResult` reads the result.
 - **Credits.** `create#InvoiceCreditMemo` with `linkToOriginal` makes a credit linked to its original
   (`Invoice.creditForInvoiceId`), within the original's total, optionally split over its lines (`allocateToLines`);
-  `apply#InvoiceCredit` applies it through `apply#InvoiceToInvoice`.
+  `apply#InvoiceCredit` applies it through `apply#InvoiceToInvoice`. A return's credit over several invoices is linked to none:
+  its `ReturnItemBilling` rows name them, and it is applied to each for no more than its lines of it. `InvoiceWorkflowLib.js` has
+  the one reading of both kinds: `creditsOf` (an invoice's credits and what each credits of it), `creditedTotal`, `creditLeft`
+  and `creditTargets` (a credit's invoices).
 - **Approved time.** `find#ApprovedTimeBilling` and `create#InvoiceFromApprovedTime` bill a project's approved time
   and worker expenses at their billing rates (`ApprovedTimeBilling.js`).
 - **Statements.** `CollectionServices.get#Statements` gives one statement per customer and currency over

@@ -4,7 +4,8 @@ const policy = ec.resource.script("component://mr-mantle/service/mantle/ledger/A
 const entityLib = policy.lib
 const access = entityLib.access
 const books = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js")
-const invoiceEntity = "mantle.account.invoice.Invoice"
+const invoiceEntity = "mantle.account.invoice.Invoice",
+    returnBilling = "mantle.order.return.ReturnItemBilling"
 const {find, one, rows, call, probe, ms, map, display, hash, denied, partyNames, page, operationEntity, complete, previous} =
     entityLib
 const has = access.has
@@ -237,19 +238,56 @@ function operation(p, type, organizationPartyId, request, lock = true, reserve =
 function lineTotal(line, currencyUomId) {
     return ec.l10n.roundCurrency(toDecimal(line.quantity ?? 1).multiply(line.amount ?? 0), currencyUomId)
 }
-// What the credits of an invoice come to, cancelled ones aside: those linked to it (creditForInvoiceId), and the lines for it
-// on a return's credit that is linked to none, as it credits several invoices (ReturnItemBilling).
-function creditedTotal(invoiceId) {
-    const linked = rows("mantle.account.invoice.Invoice", {creditForInvoiceId: invoiceId})
-        .filter(row => row.statusId !== "InvoiceCancelled")
-        .reduce((sum, row) => sum.add(row.invoiceTotal ?? 0), toDecimal(0))
-    return rows("mantle.order.return.ReturnItemBilling", {originalInvoiceId: invoiceId}).reduce((sum, link) => {
-        const memo = one("mantle.account.invoice.Invoice", {invoiceId: link.invoiceId})
-        if (!memo || memo.creditForInvoiceId || memo.statusId === "InvoiceCancelled") return sum
+// The credits of an invoice, cancelled ones aside, as {record, amount} with what each credits of it: those linked to it
+// (creditForInvoiceId), and a return's credit that is linked to none, as it credits several invoices, by its lines for this
+// one (ReturnItemBilling).
+function creditsOf(invoiceId) {
+    const credits = new Map()
+    for (const record of rows(invoiceEntity, {creditForInvoiceId: invoiceId}))
+        credits.set(record.invoiceId, {record, amount: toDecimal(record.invoiceTotal ?? 0)})
+    for (const link of rows(returnBilling, {originalInvoiceId: invoiceId})) {
+        const credit = credits.get(link.invoiceId) || {record: one(invoiceEntity, {invoiceId: link.invoiceId}), amount: toDecimal(0)}
+        if (!credit.record || credit.record.creditForInvoiceId) continue
         const line = one("mantle.account.invoice.InvoiceItem", {invoiceId: link.invoiceId, invoiceItemSeqId: link.invoiceItemSeqId})
-        return line ? sum.add(lineTotal(line, memo.currencyUomId)) : sum
-    }, linked)
+        if (line) credit.amount = credit.amount.add(lineTotal(line, credit.record.currencyUomId))
+        credits.set(link.invoiceId, credit)
+    }
+    return [...credits.values()].filter(({record}) => record.statusId !== "InvoiceCancelled")
 }
+const creditedTotal = invoiceId => creditsOf(invoiceId).reduce((sum, {amount}) => sum.add(amount), toDecimal(0))
+// What one of an invoice's creditsOf may still be applied to it: what it credits of it less what is applied between the two,
+// within the credit's balance.
+function creditLeft({record, amount}, toInvoiceId) {
+    const {invoiceId} = record
+    const applied = [
+        ...rows("mantle.account.payment.PaymentApplication", {invoiceId, toInvoiceId}),
+        ...rows("mantle.account.payment.PaymentApplication", {invoiceId: toInvoiceId, toInvoiceId: invoiceId})
+    ]
+    const left = applied.reduce((rest, row) => rest.subtract(row.amountApplied ?? 0), amount)
+    const {unpaidTotal} = totals(record)
+    return left.compare(unpaidTotal) < 0 ? left : unpaidTotal
+}
+// The ids of an invoice's credits with something left for it.
+const openCreditIds = invoiceId =>
+    creditsOf(invoiceId)
+        .filter(credit => creditLeft(credit, invoiceId).compare(0) > 0)
+        .map(({record}) => record.invoiceId)
+// The ids of the invoices a credit is of.
+function creditedIds(record) {
+    if (record.creditForInvoiceId) return [record.creditForInvoiceId]
+    const ids = rows(returnBilling, {invoiceId: record.invoiceId}).map(row => row.originalInvoiceId)
+    return [...new Set(ids.filter(Boolean))].sort()
+}
+// The invoices a credit is of, each with the most that may be applied to it now: what is left of the credit for it within its
+// own balance.
+const creditTargets = record =>
+    creditedIds(record).map(invoiceId => {
+        const credit = creditsOf(invoiceId).find(row => row.record.invoiceId === record.invoiceId)
+        const left = credit ? creditLeft(credit, invoiceId) : toDecimal(0)
+        const {unpaidTotal} = totals({invoiceId})
+        const amount = left.compare(unpaidTotal) < 0 ? left : unpaidTotal
+        return {invoiceId, amount: amount.compare(0) > 0 ? amount : toDecimal(0)}
+    })
 // The totals Mantle stores on the Invoice (update#InvoiceTotals, run by the InvoiceItem and PaymentApplication EECAs).
 function storedTotals(row) {
     const appliedPayments = toDecimal(row.appliedPaymentsTotal ?? 0)
@@ -419,7 +457,12 @@ function writeOffTolerated(organizationPartyId, amount, currencyUomId, originalI
     complete,
     previous,
     lineTotal,
+    creditsOf,
     creditedTotal,
+    creditLeft,
+    openCreditIds,
+    creditedIds,
+    creditTargets,
     storedTotals,
     totals,
     totalsMany,

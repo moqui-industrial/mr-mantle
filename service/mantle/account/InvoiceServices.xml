@@ -3999,7 +3999,7 @@ along with this software (see the LICENSE.md file). If not, see
             finalize, send, credit, apply a credit, cancel, resume, reverse), the lines, the applications, the order and
             shipment sources, the ledger transactions (for ledger readers only), the files (with what may be attached when
             sending), the emails sent (deliveryRows), the change history, the billing addresses it is sent to by default and
-            the linked credits that may be applied to it.</description>
+            the credits that may be applied to it (creditRows).</description>
         <in-parameters>
             <parameter name="invoiceId" required="true"/>
             <parameter name="organizationPartyId"/>
@@ -4126,7 +4126,9 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find entity-name="mantle.account.invoice.InvoiceAndOrganization" list="creditRows" limit="50" disable-authz="true">
                 <econdition field-name="organizationPartyId" from="scope.organizationPartyId"/>
                 <econdition field-name="direction" from="scope.invoice.direction"/>
-                <econdition field-name="creditForInvoiceId" from="invoiceId"/>
+                <!-- those linked to it, and a return's credit over several invoices, with something left for this one -->
+                <econdition field-name="invoiceId" operator="in" from="ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js')
+                    .openCreditIds(invoiceId)"/>
                 <econdition field-name="statusId" operator="in" value="InvoiceFinalized,InvoiceSent,InvoiceAcked"/>
                 <econdition field-name="unpaidTotal" operator="greater" from="toDecimal(0)"/>
                 <order-by field-name="invoiceDate"/><order-by field-name="invoiceId"/>
@@ -4223,8 +4225,9 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="apply" noun="InvoiceCredit" allow-remote="false">
-        <description>Apply a linked credit to the invoice it credits through apply#InvoiceToInvoice: the same parties and
-            currency, both issued, the amount (both remaining balances' smaller one by default) within both balances, and the
+        <description>Apply a credit to an invoice it credits through apply#InvoiceToInvoice: one linked to it, or a return's
+            credit over several invoices, to each for its own lines. The same parties and currency, both issued, the amount
+            (the most possible by default) within both balances and what is left of the credit for the invoice, and the
             period of the later document's date open. Needs the side's edit permission; the same operationKey and request
             answers the first result.</description>
         <in-parameters>
