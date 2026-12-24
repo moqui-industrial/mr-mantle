@@ -251,7 +251,15 @@ feature("the equipment writer refuses a parent cycle, another organization's equ
         const otherRenamed = store(state.resources, {assetId: state.otherPump, assetName: "Compressor C-1", warrantyThruDate: "2027-06-30"})
         const editOnly = store(state.editOnly, {assetId: state.compressor, assetName: "Compressor C-1"})
         const created = store(state.resources, {assetName: "Spec drill", facilityId: state.room, ownerPartyId: orgA})
-        const otherOwner = store(state.resources, {assetName: "Spec drill", facilityId: state.room, ownerPartyId: orgB})
+        const drill = {assetName: "Spec drill", facilityId: state.room, ownerPartyId: orgA}
+        const otherOwner = store(state.resources, Object.assign({}, drill, {ownerPartyId: orgB}))
+        // the plain service asks of a product and a parent what the store does
+        const {productId} = call("create#mantle.product.Product", {productTypeEnumId: "PtAsset", productName: "Spec drill", ownerPartyId: orgB})
+        const others = [services + "store#MaintenanceEquipment", "mantle.product.EquipmentServices.create#Equipment"].flatMap(name =>
+            [{productId}, {parentAssetId: state.otherPump}].map(other =>
+                /\b[A-Z]+_[A-Z_]+\b/.exec(attempt(state.resources, name, Object.assign({}, drill, other)).refused)?.[0]
+            )
+        )
         const compressor = ec.entity.find("mantle.product.asset.Asset").condition("assetId", state.compressor).one()
         const madeAsset = created.assetId ? ec.entity.find("mantle.product.asset.Asset").condition("assetId", created.assetId).one() : null
         const listed = attempt(state.resources, services + "find#MaintenanceEquipment", {text: "Maintenance resources"})
@@ -279,11 +287,12 @@ feature("the equipment writer refuses a parent cycle, another organization's equ
         login("john.doe")
         ec.artifactExecution.disableAuthz()
         const warrantyThru = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js").calendarDateText(compressor.warrantyThruDate)
-        return {cycle, renamed, otherRenamed, editOnly, created, otherOwner, compressor, warrantyThru, madeAsset, listed, everyAll, everyActive,
+        return {cycle, renamed, otherRenamed, editOnly, created, otherOwner, others, compressor, warrantyThru, madeAsset, listed, everyAll, everyActive,
             hiddenRecord, hiddenEquipment, everyRecord, everyRoots, everyThere}
     },
     then(r) {
         r.cycle.refused.includes("PARENT_CYCLE")
+        r.others == ["VALUE_INVALID", "RECORD_UNAVAILABLE", "VALUE_INVALID", "RECORD_UNAVAILABLE"]
         !r.renamed.refused
         r.compressor.assetName == "Compressor C-1"
         r.warrantyThru == "2027-06-30"

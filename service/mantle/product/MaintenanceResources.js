@@ -171,14 +171,22 @@ function equipmentOf(userScope, assetId, lock = false) {
 function requirePersonAsset(assetId) {
     if (lib.personCall()) maintenanceAccess.requireAsset(scopeWith("resourceEdit"), assetId)
 }
-// The same of a person's own create#Equipment (REST): of an owner and a facility of their maintenance scope, and no stock
-function requirePersonEquipment({ownerPartyId, facilityId, assetTypeEnumId}) {
+// The model of equipment: a product of the scope's organizations, or one with no owner
+function requireModel(userScope, productId) {
+    if (!blank(productId) && !facilityScope.ownsProduct(userScope, one("mantle.product.Product", {productId})))
+        denied("VALUE_INVALID", "Choose a valid product")
+}
+// The same of a person's own create#Equipment (REST): of an owner, a facility, a product and a parent of their maintenance scope,
+// and no stock
+function requirePersonEquipment({ownerPartyId, facilityId, assetTypeEnumId, productId, parentAssetId}) {
     if (!lib.personCall()) return
     const userScope = scopeWith("resourceEdit")
     if (!maintenanceAccess.covers(userScope, ownerPartyId))
         denied("OWNER_UNAVAILABLE", "Organization " + (ownerPartyId || "") + " is not available")
     if (stockTypes.includes(assetTypeEnumId)) denied("TYPE_INVALID", "Equipment is not stock")
     if (!blank(facilityId)) maintenanceAccess.requireFacility(userScope, facilityId)
+    requireModel(userScope, productId)
+    if (!blank(parentAssetId)) equipmentOf(userScope, parentAssetId)
 }
 // A maintenance plan or meter (key: its id) for equipment the caller has checked: one of its own product, whichever organization
 // has the product; another product's only as the user finds it.
@@ -519,7 +527,7 @@ function storeEquipment(p) {
     if (stockTypes.includes(assetTypeEnumId)) denied("TYPE_INVALID", "Equipment is not stock")
     enumOf(assetTypeEnumId, "AssetType", "asset type")
     if (!blank(p.facilityId)) maintenanceAccess.requireFacility(userScope, p.facilityId)
-    if (!blank(p.productId) && !one("mantle.product.Product", {productId: p.productId})) denied("VALUE_INVALID", "Choose a valid product")
+    requireModel(userScope, p.productId)
     const created = call(
         "mantle.product.EquipmentServices.create#Equipment",
         Object.assign({}, values, {
