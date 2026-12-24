@@ -505,3 +505,9 @@ the hire's account request waits for that and says so.
 `generate#ReleaseNotes` names no Restricted or Confidential item, nor a merge request of such items alone, whoever makes the
 draft: published notes have more readers than the release. `restrictedCount` answers how many done ones that the user sees were
 left out; a line about one is added by hand. Notes that are already kept stay as they are.
+
+## A project's managers make its owner's labels (December 2026)
+
+`create#Label` takes the project the label is for (`rootWorkEffortId`). For one who manages it the label is the project owner's,
+whichever organization that is, by hand and by the work item import; they also find that owner's labels and put them on the
+project's items (`service/mantle/work/WorkLabels.js`). Anyone else makes labels of their own organizations, as before.

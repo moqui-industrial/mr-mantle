@@ -1195,7 +1195,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="add" noun="TaskLabel">
         <description>Applies a label (a WorkEffortCategory of type WcatLabel) to a task (WorkEffortCategoryAppl); a label it has
             already is left as it is. A user (authorization on, not through another Mantle service) labels only a task they may update
-            (get#TaskAccess; WorkAccess.js).</description>
+            (get#TaskAccess; WorkAccess.js), with a label they find, or one of the owner of the task's project when they manage it
+            (WorkLabels.js).</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="workEffortCategoryId" required="true"/>
@@ -1205,8 +1206,8 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="ec.message.hasError()"><return/></if>
             <!-- who may change it (WorkAccess.js: get#TaskAccess by its project's rule; Mantle's own callers pass) -->
             <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireTask(workEffortId)"><return/></if>
-            <entity-find-one entity-name="mantle.work.effort.WorkEffortCategory" value-field="label"/>
-            <if condition="label == null || label.categoryTypeEnumId != 'WcatLabel'">
+            <set field="label" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkLabels.js').usable(workEffortCategoryId, workEffortId)"/>
+            <if condition="label == null">
                 <return error="true" message="${workEffortCategoryId} is not a label"/></if>
             <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="task"/>
             <if condition="task == null"><return error="true" message="Task ${workEffortId} not found"/></if>
@@ -1237,11 +1238,14 @@ along with this software (see the LICENSE.md file). If not, see
         (ownerPartyId), with a color name of the theme's set -->
     <service verb="create" noun="Label">
         <description>A work item label: a WorkEffortCategory of type WcatLabel with its name (description), its color name and
-            its organization (ownerPartyId); a name the organization's labels have already is refused.</description>
+            its organization (ownerPartyId); a name the organization's labels have already is refused. For a project
+            (rootWorkEffortId) that the user manages, the label is its owner's, whichever organization that is; anyone else makes
+            one only of an organization their entity filters admit (WorkLabels.js making).</description>
         <in-parameters>
             <parameter name="description" required="true"/>
             <parameter name="colorName" default-value="grey"/>
             <parameter name="ownerPartyId"/>
+            <parameter name="rootWorkEffortId"><description>The project the label is for</description></parameter>
         </in-parameters>
         <out-parameters><parameter name="workEffortCategoryId"/></out-parameters>
         <actions><script><![CDATA[
@@ -1249,12 +1253,16 @@ along with this software (see the LICENSE.md file). If not, see
             const name = String(description).trim()
             if (!name) { ec.message.addError(ec.l10n.localize('A label needs a name')); return }
             if (!colors.includes(colorName)) { ec.message.addError(ec.resource.expand('${colorName} is not a label color', '', {colorName})); return }
-            const same = ec.entity.find('mantle.work.effort.WorkEffortCategory').condition('categoryTypeEnumId', 'WcatLabel')
-                    .condition(ownerPartyId ? ec.entity.conditionFactory.makeCondition('ownerPartyId', 'equals', ownerPartyId) : ec.entity.conditionFactory.makeCondition('ownerPartyId', 'is-null', null))
+            const workLabels = ec.resource.script('component://mr-mantle/service/mantle/work/WorkLabels.js')
+            const making = workLabels.making(rootWorkEffortId, ownerPartyId)
+            if (!making) return
+            const same = workLabels.labels(making.managed)
+                    .condition(making.ownerPartyId ? ec.entity.conditionFactory.makeCondition('ownerPartyId', 'equals', making.ownerPartyId) : ec.entity.conditionFactory.makeCondition('ownerPartyId', 'is-null', null))
                     .condition(ec.entity.conditionFactory.makeCondition('description', 'equals', name, false, true)).count()
             if (same) { ec.message.addError(ec.resource.expand('There is a label ${name} already', '', {name})); return }
-            workEffortCategoryId = ec.service.sync().name('create#mantle.work.effort.WorkEffortCategory').parameters({categoryTypeEnumId: 'WcatLabel',
-                description: name, colorName: colorName, ownerPartyId: ownerPartyId || null}).call()?.workEffortCategoryId
+            const make = ec.service.sync().name('create#mantle.work.effort.WorkEffortCategory').parameters({categoryTypeEnumId: 'WcatLabel',
+                description: name, colorName: colorName, ownerPartyId: making.ownerPartyId})
+            workEffortCategoryId = (making.managed ? make.disableAuthz() : make).call()?.workEffortCategoryId
         ]]></script></actions>
     </service>
     <service verb="update" noun="Label">
