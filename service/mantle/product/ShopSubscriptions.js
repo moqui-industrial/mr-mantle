@@ -372,7 +372,7 @@ function renewalMethods(partyId, productStoreId) {
         return {
             paymentMethodId: method.paymentMethodId,
             brand: card?.creditCardTypeEnumId ? enumText(card.creditCardTypeEnumId) : "",
-            last4: card?.cardNumber ? String(card.cardNumber).replace(/\D/g, "").slice(-4) : ""
+            last4: lib.lastFour(card?.cardNumber)
         }
     })
 }

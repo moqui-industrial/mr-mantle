@@ -68,6 +68,9 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- CommunicationEvent -->
             <entity-find-one entity-name="mantle.party.communication.CommunicationEvent" value-field="communicationEvent">
                 <field-map field-name="communicationEventId" from="lookupId"/></entity-find-one>
+            <!-- not one the user may not read by its id alone (RecordNotes.js hidden: a case's, a private note) -->
+            <if condition="communicationEvent != null &amp;&amp; ec.resource.script('component://mr-mantle/service/mantle/record/RecordNotes.js')
+                    .hidden([communicationEvent.communicationEventId]).length"><set field="communicationEvent" from="null"/></if>
             <if condition="communicationEvent != null"><set field="communicationEventId" from="communicationEvent.communicationEventId"/></if>
 
             <!-- Container -->

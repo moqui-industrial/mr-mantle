@@ -185,6 +185,13 @@ function given(p, kind) {
     const c = config({recordKind: kind})
     return pick(p, [...editable, c.type, c.owner, "contentLocation"])
 }
+// A document's text, by the malware scan as a file: its name may be the person's. An uploaded one was scanned as it arrived.
+function checkText(p) {
+    if (p.contentFile?.size > 0 || !p.contentText) return
+    ec.resource
+        .script("component://framework/service/org/moqui/resource/MalwareScan.js")
+        .check([{content: String(p.contentText), fileName: safeName(p.filename || "content.html")}], "a product's document")
+}
 function retainConflict(row, c, p, currentRevision) {
     const id = ec.entity.sequencedIdPrimary("mantle.product.ContentEditConflict", 0, 50),
         file = p.contentFile,
@@ -224,6 +231,7 @@ function retainConflict(row, c, p, currentRevision) {
 }
 // Shared by both legacy update services. Legacy callers may omit the token; all new editors require it.
 function update(p, category = false) {
+    checkText(p)
     const c = config(Object.assign({}, p, {recordKind: category ? "category" : "product"})),
         row = map(
             find(c.entity, {[c.id]: p[c.id]})
@@ -852,6 +860,7 @@ function execute(op, p) {
     locationRefusal,
     safeName,
     requireEdit,
+    checkText,
     given,
     get,
     downloadLocationRefused,

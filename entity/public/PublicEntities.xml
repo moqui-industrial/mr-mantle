@@ -154,7 +154,7 @@ along with this software (see the LICENSE.md file). If not, see
   </entity>
 
   <!-- hemp: mr-mantle:data-statement/Site#du4sp -->
-  <entity entity-name="PublicSiteInvitation" package="mantle.public">
+  <entity entity-name="PublicSiteInvitation" package="mantle.public" generic-access="read">
     <field name="publicSiteInvitationId" type="id" is-pk="true"/>
     <field name="tokenHash" type="text-medium"/>
     <field name="siteId" type="id"/>
@@ -169,6 +169,9 @@ along with this software (see the LICENSE.md file). If not, see
         <key-map field-name="inviterPartyId" related="partyId"/></relationship>
     <index name="PASS_INVITE_HASH" unique="true">
       <index-field name="tokenHash"/>
+    </index>
+    <index name="PASS_INVITE_EMAIL">
+      <index-field name="emailHash"/>
     </index>
   </entity>
 
@@ -249,7 +252,7 @@ along with this software (see the LICENSE.md file). If not, see
   </entity>
 
   <!-- hemp: mr-mantle:data-statement/Site#dylun -->
-  <entity entity-name="PublicAccessGrant" package="mantle.public">
+  <entity entity-name="PublicAccessGrant" package="mantle.public" generic-access="read">
     <description>A party's access to a site, one of its categories (ContactList) or an article (WikiPage), from one source.</description>
     <field name="publicAccessGrantId" type="id" is-pk="true"/>
     <field name="partyId" type="id"/>
@@ -444,7 +447,7 @@ along with this software (see the LICENSE.md file). If not, see
     </seed-data>
   </entity>
 
-  <entity entity-name="PublicThemePreview" package="mantle.public">
+  <entity entity-name="PublicThemePreview" package="mantle.public" generic-access="read">
     <description>A preview of a theme's draft on a site's Shop mount for one actor (create#ThemePreview), until expireDate:
       the page kind and representative record it shows. tokenHash is the SHA-256 of the token the preview URL carries.</description>
     <field name="publicThemePreviewId" type="id" is-pk="true"/>

@@ -49,6 +49,8 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.account.method.PaymentMethod" value-field="paymentMethod"/>
             <entity-find-one entity-name="mantle.account.method.BankAccount" value-field="bankAccount"/>
             <if condition="!bankAccount"><return error="true" message="Payment method ${paymentMethodId} is not a bank account"/></if>
+            <if condition="bankAccount.isUnreadable('accountNumber')">
+                <return error="true" message="The Account Number of Bank Account ${paymentMethodId} could not be decrypted, no file is made"/></if>
             <if condition="!bankAccount.posPayFormatEnumId">
                 <return error="true" message="No Pos. Pay File Format set for bank account ${paymentMethodId}"/></if>
             <!-- a format service a caller names is a generate# service with every parameter of generate#PositivePayInterface (as

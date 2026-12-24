@@ -138,9 +138,9 @@ function hiddenRequestIds(requestIds) {
     const roles = userRoles(cases)
     return cases.filter(requestId => !roles[requestId])
 }
-// The communication events among the ids filed on a case (the event or the root of its thread, by RequestCommEvent or a
-// CommunicationEventRecord): {communicationEventId: requestId}.
-function caseEvents(communicationEventIds) {
+// The requests that communication events, or the roots of their threads, are filed on (RequestCommEvent or a
+// CommunicationEventRecord): {communicationEventId: [requestId]}, an event filed on none left out.
+function filedRequests(communicationEventIds) {
     const ids = unique(listOf(communicationEventIds))
     const found = {}
     if (!ids.length) return found
@@ -166,13 +166,20 @@ function caseEvents(communicationEventIds) {
     ))
         add(row.communicationEventId, row.recordId)
     if (!filedOn.size) return found
-    const cases = new Set(caseIds(Array.from(filedOn.values()).flat()))
-    if (!cases.size) return found
     for (const id of ids) {
-        const requestId = [id, roots.get(id)]
-            .filter(Boolean)
-            .flatMap(eventId => filedOn.get(eventId) || [])
-            .find(requestId => cases.has(requestId))
+        const requestIds = [id, roots.get(id)].filter(Boolean).flatMap(eventId => filedOn.get(eventId) || [])
+        if (requestIds.length) found[id] = unique(requestIds)
+    }
+    return found
+}
+// Those filed on a case: {communicationEventId: requestId}.
+function caseEvents(communicationEventIds) {
+    const filedOn = filedRequests(communicationEventIds)
+    const cases = new Set(caseIds(Object.values(filedOn).flat()))
+    const found = {}
+    if (!cases.size) return found
+    for (const [id, requestIds] of Object.entries(filedOn)) {
+        const requestId = requestIds.find(requestId => cases.has(requestId))
         if (requestId) found[id] = requestId
     }
     return found
@@ -791,6 +798,7 @@ const operations = {
     caseIds,
     isCase,
     hiddenRequestIds,
+    filedRequests,
     caseEvents,
     hiddenEventIds,
     caseTaskIds,

@@ -815,7 +815,7 @@ along with this software (see the LICENSE.md file). If not, see
 
   <!-- The token of a forum mail's unsubscribe link and its scope (made at each attempt). Applying it records the member's email None
     at that scope; at the site's scope (or widened to it) also the member's PartyConsent withdrawal of the site's forum notices. -->
-  <entity entity-name="ForumOptOut" package="mantle.forum">
+  <entity entity-name="ForumOptOut" package="mantle.forum" generic-access="read">
     <field name="forumOptOutId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.forum.ForumOptOut')"/>
     <field name="tokenHash" type="text-medium" not-null="true"/>
     <field name="siteId" type="id"/>
@@ -907,7 +907,7 @@ along with this software (see the LICENSE.md file). If not, see
   </entity>
 
   <!-- hemp: mr-mantle:data-statement/Forum#dsvuw -->
-  <entity entity-name="ForumHeldMail" package="mantle.forum">
+  <entity entity-name="ForumHeldMail" package="mantle.forum" generic-access="read">
     <description>A message that came by mail from an address that is no account's (Dogfood D17): never posted as it is.
       It waits, with a ForumReviewItem of the family mail-held (targetRecordEntityName this entity) in the queue of the scope's moderators,
       until the sender confirms the address with an account and claims it (the token of the one reply the sender got),
@@ -957,7 +957,7 @@ along with this software (see the LICENSE.md file). If not, see
     </relationship>
   </entity>
 
-  <entity entity-name="ForumReplyToken" package="mantle.forum">
+  <entity entity-name="ForumReplyToken" package="mantle.forum" generic-access="read">
     <field name="forumReplyTokenId" type="id" is-pk="true" default="ec.entity.sequencedIdPrimary('mantle.forum.ForumReplyToken')"/>
     <field name="tokenHash" type="text-medium" not-null="true"/>
     <field name="siteId" type="id"/>

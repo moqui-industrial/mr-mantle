@@ -577,3 +577,63 @@ feature("translations need a chosen target language; none is assumed", {
         found.directLocalizationRows.length == 0
     }
 })
+// A text is kept as a file under a name the person gives, and no scan of uploaded files sees it (mr-moqui
+// docs/security/Attack-Surface-Files.md, "The malware scan"). The scanner's stand-in finds the EICAR test string, written in two
+// halves so that no scanner takes the repository for infected.
+feature("with a malware scanner set, a text it refuses becomes no document, no edit of one and no file of a record", {
+    when() {
+        const EICAR = ["X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR", "-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*"].join("")
+        const files = ec.resource.script("component://mr-mantle/service/mantle/record/RecordContent.js")
+        const location = productContentId => one("mantle.product.ProductContent", {productContentId})?.contentLocation
+        const count = () =>
+            ec.entity.find("mantle.product.ProductContent").condition("productId", "CND_PROD").disableAuthz().count() +
+            ec.entity.find("mantle.record.RecordContent").condition("recordId", "CND_ORG").disableAuthz().count()
+        const recordFile = contentText => {
+            try {
+                return files.create("mantle.party.Party", "CND_ORG", {fileName: "run.bat", contentText}) && ""
+            } catch (e) {
+                return String(e.message)
+            } finally {
+                ec.message.clearErrors()
+            }
+        }
+        const write = contentText => {
+            const made = invoke(L + "create#ProductContent", {
+                productId: "CND_PROD",
+                productContentTypeEnumId: "PcntDescription",
+                filename: "run.bat",
+                contentText
+            })
+            return {made: made.productContentId, errors: [made.error, recordFile(contentText)]}
+        }
+        const scanner = ec.factory.getTool("MalwareScanner")
+        return as("john.doe", () =>
+            withConf("resource-facade/malware-scan@address", scanner.start(), () => {
+                const before = count()
+                const bad = write(EICAR)
+                const none = count() - before
+                const good = write("rem")
+                const document = {productContentId: good.made}
+                const {expectedRevision} = call(S + "get#CatalogContent", document)
+                const edited = invoke(S + "store#CatalogContent", {...document, expectedRevision, contentText: EICAR}).error
+                return {
+                    bad,
+                    none,
+                    good,
+                    kept: count() - before,
+                    edited,
+                    text: ec.resource.getLocationText(location(good.made), false)
+                }
+            })
+        )
+    },
+    then({bad, none, good, kept, edited, text}) {
+        const refused = error => error.includes("the check for malware found something in it")
+        bad.errors.every(refused)
+        none == 0
+        good.errors.every(error => error == "")
+        kept == 2
+        refused(edited)
+        text == "rem"
+    }
+})
