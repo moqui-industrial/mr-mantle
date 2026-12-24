@@ -272,9 +272,12 @@ feature("joe fixes Monday and submits again; john.doe approves from the notice; 
 feature("a week is of the organization its person works for in it: one made before that was recorded gets it, a contractor's has none", {
     when() {
         const person = (lastName) => call("mantle.party.PartyServices.create#Person", { firstName: "Week", lastName }).partyId
-        const week = (partyId) => call(`${TS}.get#PartyTimesheet`, { partyId, date: at(18, 9), make: true }).timesheet.timesheetId
+        // as a service that has checked the person makes it, past the user's filters
+        const week = (partyId) => ec.service.sync().name(`${TS}.get#PartyTimesheet`).parameters({ partyId, date: at(18, 9), make: true })
+            .disableAuthz().call().timesheetId
         const newcomer = person("Newcomer"), sheets = [week(newcomer), week(person("Contractor"))]
-        const organizations = () => sheets.map((timesheetId) => one("mantle.work.time.Timesheet", { timesheetId }).organizationPartyId ?? null)
+        const organizations = () => sheets.map((timesheetId) => ec.entity.find("mantle.work.time.Timesheet").condition({ timesheetId })
+            .disableAuthz().one().organizationPartyId ?? null)
         const before = organizations()
         call("create#mantle.party.PartyRelationship", { fromPartyId: newcomer, fromRoleTypeId: "Employee", toPartyId: made.org, toRoleTypeId: "OrgEmployer",
             relationshipTypeEnumId: "PrtEmployee", fromDate: at(2, 0) })

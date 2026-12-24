@@ -347,8 +347,11 @@ along with this software (see the LICENSE.md file). If not, see
                 if (!make) return
                 // made with no status, which reads as In-Process: a status on create would write a status audit row with every week's first
                 // entry, shifting the audit rows the flow specs check (as impl-projects.md P2 found for WorkEffort.parentWorkEffortId)
-                const out = ec.service.sync().name('create#mantle.work.time.Timesheet').parameters({partyId: partyId, fromDate: range.fromDate,
-                    thruDate: range.thruDate}).call()
+                const create = ec.service.sync().name('create#mantle.work.time.Timesheet').parameters({partyId: partyId, fromDate: range.fromDate,
+                    thruDate: range.thruDate})
+                // past the user's filters (the week of one who works for no one has no organization) only where the caller, which has
+                // checked the person, calls this so
+                const out = (wasDisabled ? create.disableAuthz() : create).call()
                 timesheetId = out?.timesheetId || null
                 if (timesheetId) {
                     isNew = true

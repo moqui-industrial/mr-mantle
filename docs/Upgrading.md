@@ -677,3 +677,21 @@ What some people notice:
 - `delete#WorkEffort` has no `deleteTimeEntries` any more: work with time on it stays until each entry is deleted.
 - `set#TaskDates` and `complete#Sprint` name the items the user sees and count the others (`otherMovedCount`, `otherFailedCount`,
   `otherCarriedCount`).
+
+## The organization filters cover work, time and weeks (December 2026)
+
+`MANTLE_USER_ORG` and `MANTLE_ACTIVE_ORG` have rules for `WorkEffort`, `Timesheet` and `MaintenanceSchedule`
+(`service/mantle/work/WorkScope.js`), and 47 entities of their parts (people, links, settings, updates, allocations, billing, code,
+checks, methods, production, time entries and more) are found as the work is (`relationship@filter-through`). Load
+`data/15-seed-initial/OrganizationFilters.xml` and `AreaFilters.xml`. A user under these sets finds and stores:
+
+- the work of their organizations: projects and all in them, production runs, work orders, events, routings;
+- projects of other organizations that they or one of their organizations are on, and the items of them they see there;
+- work they own or have a current part in, and the steps of a work order or run they are on;
+- work of no project marked for all users: of their organizations, or of none;
+- weeks of their organizations' people, their own, and those of who reports to them; a time entry by its work or its week.
+
+What an application shows of these is still its services' to narrow. A report, a data document or a screen of your own that reads work
+directly finds less for a user limited to an organization. Read past the filters only after a check of the record
+(`WorkAccess.js`, `get#ProjectAccess`, `check#EventAccess`, `get#TimesheetAccess`), above all where a sum decides something: hours,
+capacity, a budget, what is billed.

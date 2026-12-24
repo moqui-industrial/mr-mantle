@@ -632,8 +632,9 @@ along with this software (see the LICENSE.md file). If not, see
             if (!timesheetId && partyId && fromDate != null) {
                 ec.message.pushErrors()
                 try {
+                    // past the user's filters: check#TimeEntryPerson has answered for the person, or the Mantle service that calls
                     timesheetId = ec.service.sync().name('mantle.work.TimesheetServices.get#PartyTimesheet').parameters({partyId: partyId,
-                        date: millis(fromDate)}).call()?.timesheetId || null
+                        date: millis(fromDate)}).disableAuthz().call()?.timesheetId || null
                     if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
                 } catch (err) {
                     timesheetId = null

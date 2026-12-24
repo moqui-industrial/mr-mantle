@@ -104,7 +104,7 @@ along with this software (see the LICENSE.md file). If not, see
             orders linked to it, which stay open, and needs a reason while any is</description></field>
         <field name="operationKey" type="text-medium"/>
         <field name="operationHash" type="text-medium"/>
-        <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
+        <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort" filter-through="all"/>
         <relationship type="one" related="mantle.product.asset.Asset" short-alias="asset"/>
         <relationship type="one" related="mantle.product.maintenance.AssetMaintenance" short-alias="assetMaintenance"/>
         <relationship type="one" title="MaintenanceKind" related="moqui.basic.Enumeration" short-alias="kind">
@@ -298,7 +298,7 @@ along with this software (see the LICENSE.md file). If not, see
             plan with no procedure carries it (the user's call, Nov 12)</description></field>
         <field name="changeReason" type="text-long" enable-audit-log="update"/>
         <field name="createdByUserId" type="id" create-only="true"/>
-        <relationship type="one" related="mantle.work.maintenance.MaintenanceSchedule" short-alias="schedule"/>
+        <relationship type="one" related="mantle.work.maintenance.MaintenanceSchedule" short-alias="schedule" filter-through="all"/>
         <relationship type="one" title="MaintenanceScheduleTrigger" related="moqui.basic.Enumeration" short-alias="trigger">
             <key-map field-name="triggerEnumId"/></relationship>
         <relationship type="one" title="MaintenanceScheduleCadence" related="moqui.basic.Enumeration" short-alias="cadence">
@@ -356,7 +356,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="decidedByUserId" type="id"/>
         <field name="decidedDate" type="date-time"/>
         <field name="revision" type="number-integer"/>
-        <relationship type="one" related="mantle.work.maintenance.MaintenanceSchedule" short-alias="schedule"/>
+        <relationship type="one" related="mantle.work.maintenance.MaintenanceSchedule" short-alias="schedule" filter-through="all"/>
         <relationship type="one" related="mantle.work.maintenance.MaintenanceScheduleTerm" short-alias="term"/>
         <relationship type="one" title="MaintenanceOccurrence" related="moqui.basic.StatusItem" short-alias="status">
             <key-map field-name="statusId"/></relationship>
@@ -463,7 +463,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="changeReason" type="text-medium" enable-audit-log="true"/>
         <field name="inputHash" type="text-medium" enable-audit-log="true"/>
         <field name="auditRefsJson" type="text-very-long" enable-audit-log="true"/>
-        <relationship type="one" related="mantle.approval.Approval" short-alias="approval"/>
+        <relationship type="one" related="mantle.approval.Approval" short-alias="approval" filter-through="all"/>
     </entity>
 
     <entity entity-name="MethodReleaseItem" package="mantle.work.method" create-only="true">
@@ -473,7 +473,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="lineId" type="id" enable-audit-log="true"/>
         <field name="action" type="text-short" enable-audit-log="true"/>
         <field name="fromDate" type="date-time" enable-audit-log="true"/>
-        <relationship type="one" related="mantle.work.method.MethodReleaseDecision"/>
+        <relationship type="one" related="mantle.work.method.MethodReleaseDecision" filter-through="all"/>
     </entity>
 
     <!-- What a work effort of purpose WepRouting (a routing: draft, changeReason) or WepRoutingTask (its operation, or with no
@@ -504,7 +504,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="inspectionTemplateId" type="id" enable-audit-log="true"><description>For an operation template
             or a routing operation, the production InspectionTemplate its output is checked with</description></field>
         <field name="changeReason" type="text-medium" enable-audit-log="true"/>
-        <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
+        <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort" filter-through="all"/>
         <relationship type="one" title="Quantity" related="moqui.basic.Uom" short-alias="quantityUom">
             <key-map field-name="quantityUomId" related="uomId"/></relationship>
         <relationship type="one" related="mantle.work.production.WorkCenter" short-alias="workCenter">
@@ -518,7 +518,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>A draft operation's predecessor in its routing. A release stamps them as RoutingOperationPredecessor.</description>
         <field name="workEffortId" type="id" is-pk="true"/>
         <field name="predecessorWorkEffortId" type="id" is-pk="true" enable-audit-log="true"/>
-        <relationship type="one" related="mantle.work.method.WorkEffortMethod"/>
+        <relationship type="one" related="mantle.work.method.WorkEffortMethod" filter-through="all"/>
         <relationship type="one" title="Predecessor" related="mantle.work.effort.WorkEffort" short-alias="predecessor">
             <key-map field-name="predecessorWorkEffortId" related="workEffortId"/></relationship>
     </entity>
@@ -541,7 +541,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="quantityUomId" type="id" not-null="true" create-only="true" enable-audit-log="true"/>
         <field name="timeUomId" type="id" not-null="true" create-only="true" enable-audit-log="true"/>
         <field name="workCenterFacilityId" type="id" create-only="true" enable-audit-log="true"/>
-        <relationship type="one" title="Routing" related="mantle.work.effort.WorkEffort" short-alias="routing">
+        <relationship type="one" title="Routing" related="mantle.work.effort.WorkEffort" short-alias="routing" filter-through="all">
             <key-map field-name="routingWorkEffortId"/></relationship>
         <relationship type="one" title="RoutingOperation" related="mantle.work.effort.WorkEffort" short-alias="operation">
             <key-map field-name="routingOperationWorkEffortId"/></relationship>
@@ -559,7 +559,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="routingOperationStandardId" type="id" is-pk="true"/>
         <field name="predecessorWorkEffortId" type="id" is-pk="true"/>
         <field name="sequenceNum" type="number-integer" not-null="true" enable-audit-log="true"/>
-        <relationship type="one" related="mantle.work.method.RoutingOperationStandard"/>
+        <relationship type="one" related="mantle.work.method.RoutingOperationStandard" filter-through="all"/>
         <relationship type="one" title="Predecessor" related="mantle.work.effort.WorkEffort">
             <key-map field-name="predecessorWorkEffortId"/></relationship>
         <index name="ROUTING_PREDECESSOR_SEQ" unique="true"><index-field name="routingOperationStandardId"/>
@@ -616,7 +616,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="invoiceItemSeqId" type="id"/>
         <field name="vendorInvoiceId" type="id"/>
         <field name="vendorInvoiceItemSeqId" type="id"/>
-        <relationship type="one" related="mantle.work.time.Timesheet" short-alias="timesheet"/>
+        <relationship type="one" related="mantle.work.time.Timesheet" short-alias="timesheet" filter-through="any"/>
         <relationship type="one" title="Parent" related="mantle.work.time.TimeEntry" short-alias="parentEntry">
             <key-map field-name="parentEntryId"/></relationship>
         <relationship type="one" related="mantle.party.Party" short-alias="party"/>
@@ -643,7 +643,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="vendorPieceRateAmountId"/></relationship>
 
         <relationship type="one" related="mantle.facility.Facility" short-alias="facility"/>
-        <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
+        <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort" filter-through="any"/>
         <relationship type="one" related="mantle.account.invoice.InvoiceItem" short-alias="invoiceItem">
             <key-map field-name="invoiceId"/>
             <key-map field-name="invoiceItemSeqId"/>

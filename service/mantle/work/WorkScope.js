@@ -19,20 +19,19 @@ const nothing = {workEffortId: []}
 const visibleProjects = () =>
     ec.user.userId ? ec.service.sync().name("mantle.work.ProjectServices.get#VisibleProjectInfo").disableAuthz().call() : null
 
-// Who sees work marked for all users (WevAllUsers): true, everyone on the server; false, the people of its organization, and
-// everyone only when it has none, as the holidays. The filter, the calendar, check#EventAccess and the look-ups all ask here. A
-// project so marked is its organizations' people's in either case (get#VisibleProjectInfo).
-const TO_EVERYONE = false
+// Who sees work marked for all users (WevAllUsers): the people of its organization, and everyone only when it has none, as the
+// holidays and a person's own event. The filter, the calendar, check#EventAccess and the look-ups all ask here. A project so
+// marked is its organizations' people's (get#VisibleProjectInfo).
 const SHARED = "WevAllUsers"
 // orgIds: null for an administrator limited to none.
 function allUsersMap(orgIds) {
     const shared = {visibilityEnumId: SHARED}
-    return TO_EVERYONE || orgIds == null ? shared : all(shared, any({organizationPartyId: null}, {organizationPartyId: orgIds}))
+    return orgIds == null ? shared : all(shared, any({organizationPartyId: null}, {organizationPartyId: orgIds}))
 }
 // The same for a service, by the user's own organizations: condition() for its find of work, sees(row) for one row.
 function allUsers() {
     const scope = ec.user.userId ? ec.resource.script(base + "work/ProjectScope.js").scope() : {all: true}
-    const every = TO_EVERYONE || scope.all
+    const every = scope.all
     const orgIds = Array.from(scope.orgIds || [])
     return {
         condition() {

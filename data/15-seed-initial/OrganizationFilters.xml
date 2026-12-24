@@ -8,6 +8,13 @@
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_Request" entityName="mantle.request.Request"
             filterMap="ec.resource.script('component://mr-mantle/service/mantle/request/RequestScope.js').filterMap(filterOrgIds || [])"
             writeMap="ec.resource.script('component://mr-mantle/service/mantle/request/RequestScope.js').writeMap(filterOrgIds || [])"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_WorkEffort" entityName="mantle.work.effort.WorkEffort"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/work/WorkScope.js').filterMap(filterOrgIds || [])"
+            writeMap="ec.resource.script('component://mr-mantle/service/mantle/work/WorkScope.js').writeMap()"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_Timesheet" entityName="mantle.work.time.Timesheet"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/work/WorkScope.js').timesheetMap(filterOrgIds || [])"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_MaintenanceSchedule" entityName="mantle.work.maintenance.MaintenanceSchedule"
+            filterMap="({organizationPartyId: filterOrgIds || []})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_RequestCategory" entityName="mantle.request.RequestCategory"
             filterMap="({_join:'or',_list:[{ownerPartyId:null},{ownerPartyId:['_NA_'].concat(filterOrgIds || [])}]})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_Requirement" entityName="mantle.request.requirement.Requirement"
@@ -488,6 +495,13 @@
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_CLST" entityName="mantle.marketing.contact.ContactList"
             filterMap="({_join: 'or', _list: [{contactListTypeEnumId: 'MAILBOX'}, {ownerPartyId: filterOrgIds || [], _comp: 'in'}]})"/>
 
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_WorkEffort" entityName="mantle.work.effort.WorkEffort"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/work/WorkScope.js').filterMap([activeOrgId])"
+            writeMap="ec.resource.script('component://mr-mantle/service/mantle/work/WorkScope.js').writeMap()"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_Timesheet" entityName="mantle.work.time.Timesheet"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/work/WorkScope.js').timesheetMap([activeOrgId])"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_MaintenanceSchedule" entityName="mantle.work.maintenance.MaintenanceSchedule"
+            filterMap="({organizationPartyId: [activeOrgId]})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_RequestCategory" entityName="mantle.request.RequestCategory"
             filterMap="({_join:'or',_list:[{ownerPartyId:null},{ownerPartyId:['_NA_',activeOrgId]}]})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_Requirement" entityName="mantle.request.requirement.Requirement"
