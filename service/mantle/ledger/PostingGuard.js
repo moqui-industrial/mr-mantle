@@ -208,7 +208,7 @@ function postingLocks(tx, applicable, lock = false, sourceDay = null) {
             e =>
                 active(e) &&
                 e.organizationPartyId === tx.organizationPartyId &&
-                (e.userId === ec.user.userId || (e.userGroupId && ec.user.isInGroup(e.userGroupId))) &&
+                ((e.userId && e.userId === ec.user.userId) || (e.userGroupId && ec.user.isInGroup(e.userGroupId))) &&
                 (!e.acctgTransId || e.acctgTransId === tx.acctgTransId) &&
                 e.lockScope === row.lockScope
         )
