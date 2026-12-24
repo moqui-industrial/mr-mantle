@@ -175,6 +175,44 @@ feature("an advance is found by the person it is of, and a confidential case by 
     }
 })
 
+feature("who works for two employers asks for leave at the one not chosen, and approves a report's there", {
+    when() {
+        const L = "mantle.humanres.LeaveServices."
+        const ids = {}
+        system(() => {
+            const rights = ["PEOPLE_SELF_SERVICE", "PEOPLE_TEAM_VIEW", "PEOPLE_REQUEST_APPROVE", "PEOPLE_HR_VIEW"]
+            users.two = user("two", [orgA, orgB], rights, prefix + "_USER_GRANT")
+            users.report = user("report", [orgB], ["PEOPLE_SELF_SERVICE"], prefix + "_USER_GRANT")
+            users.lead = user("lead", [orgB], rights, prefix + "_USER_GRANT")
+            const employ = (fromPartyId, toPartyId) =>
+                call("mantle.humanres.EmploymentServices.create#Employment", {fromPartyId, toPartyId, fromDate: 0}).partyRelationshipId
+            employ(users.two, orgA)
+            employ(users.lead, orgB)
+            ids.two = employ(users.two, orgB)
+            ids.report = employ(users.report, orgB)
+            for (const [manager, partyId] of [[users.two, users.report], [users.lead, users.two]])
+                make("mantle.party.PartyRelationship", {relationshipTypeEnumId: "PrtManager", fromPartyId: manager, toPartyId: partyId, fromDate: 0})
+            put(H + "leave.LeavePolicy", {leavePolicyId: prefix + "_LEAVE", organizationPartyId: orgB, policyName: "Leave without a balance",
+                leaveTypeEnumId: "PltAnnual", unitEnumId: "LuDays", allocationRequired: "N", fromDate: 0})
+            for (const [partyRelationshipId, partyId] of [[ids.two, users.two], [ids.report, users.report]])
+                put(H + "leave.LeavePolicyAssignment", {leavePolicyAssignmentId: prefix + "_" + partyRelationshipId, organizationPartyId: orgB,
+                    leavePolicyId: prefix + "_LEAVE", leaveTypeEnumId: "PltAnnual", partyRelationshipId, partyId, fromDate: 0})
+        })
+        const ask = (username, chosen, partyRelationshipId) =>
+            as(username, chosen, () => call(L + "submit#Request", {partyRelationshipId, leaveTypeEnumId: "PltAnnual", fromDate: "2027-03-02",
+                thruDate: "2027-03-03"}))
+        const own = ask(users.two, orgA, ids.two)
+        const reported = ask(users.report, orgB, ids.report)
+        const approved = as(users.two, orgA, () => call(L + "decide#Request", {leaveRequestId: reported.leaveRequestId, decision: "approve"}))
+        return {own: own.statusId, reported: reported.statusId, approved: approved.statusId}
+    },
+    then({own, reported, approved}) {
+        own == "LrsRequested"
+        reported == "LrsRequested"
+        approved == "LrsApproved"
+    }
+})
+
 feature("a rate is found in its organization, with its project's, and one of neither by all; what a person is paid by who sees pay", {
     when() {
         const RATE = H + "rate.RateAmount"

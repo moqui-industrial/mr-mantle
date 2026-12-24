@@ -3,26 +3,18 @@
 // - MANTLE_HR_ORG holds who works with them in People to their organizations.
 // - The general sets find them for who has a right to read people's records alone, in the organizations, and some for the person
 //   they are of. So a page or a report of another area finds none before somebody gives it a rule.
-// - A person, their line manager, an approver or an interviewer reads and changes them through the People services, which find
-//   the person's part by name (People.js, Approvals.js) and read past the filters. Their writes are made by call() below.
+// - The People services check by name what a user may read and change (People.js, Approvals.js): as staff of the employer, as the
+//   person, their line manager, an approver or an interviewer. So they read past the filters, and write past them by call() below:
+//   a person of two employers changes their own records at either, whichever they have chosen.
 // CC0.
 const {call: heldCall, uncheckedCall} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const RIGHTS = ["PEOPLE_HR", "PAYROLL", "PEOPLE_RECRUIT", "PEOPLE_DEVELOP"].flatMap(area => [area + "_VIEW", area + "_EDIT"])
-// a confidential case and a job application are for who handles the one and sees the recruiting
-const OWN_RIGHTS = {
-    "mantle.request.PeopleCase": ["PEOPLE_CASE_HANDLE"],
-    "mantle.humanres.employment.EmploymentApplication": ["PEOPLE_RECRUIT_VIEW"]
-}
 const RECORD_WRITE = /^(create|update|delete|store)#mantle\.(humanres\.|request\.PeopleCase$)/
 // Whether the user has a right to read or edit people's records.
 const reads = rights => rights.some(userPermissionId => ec.user.hasPermission(userPermissionId))
 
-// The call of a People service, after its own check of the user. A write of a people's record by who reads them is held to their
-// organizations; anyone else's is not, as they find no such record through the filters.
-const call = (name, parameters) =>
-    RECORD_WRITE.test(name) && !reads(OWN_RIGHTS[name.split("#")[1]] || RIGHTS)
-        ? uncheckedCall(name, parameters)
-        : heldCall(name, parameters)
+// The call of a People service, after its own check of the user: a people's record is written past the filters, all else within them.
+const call = (name, parameters) => (RECORD_WRITE.test(name) ? uncheckedCall(name, parameters) : heldCall(name, parameters))
 
 // Whose record it is: its own organization's, the employer's of the person it names, or the employer's of the employment it is.
 // A former employee stays their employer's.
@@ -52,7 +44,7 @@ function general(kind, organizationIds, own = false) {
     return partyId ? {_join: "or", _list: [theirs, {partyId}]} : theirs
 }
 // A confidential case, for who handles them.
-const cases = organizationIds => employers("organization", reads(OWN_RIGHTS["mantle.request.PeopleCase"]) ? organizationIds : [])
+const cases = organizationIds => employers("organization", reads(["PEOPLE_CASE_HANDLE"]) ? organizationIds : [])
 // A rate is an organization's, else that of its project; one of neither is every organization's. What a person is paid is found
 // by who sees pay or manages money; RateAccess.js says who sees and changes which.
 function rates(organizationIds) {
