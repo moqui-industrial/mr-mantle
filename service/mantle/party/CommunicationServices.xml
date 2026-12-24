@@ -2525,7 +2525,7 @@ along with this software (see the LICENSE.md file). If not, see
                         .condition('partyId', 'in', s.partyIds).condition(current()).disableAuthz().count() > 0) return true
                 // an event the user sees on the calendar: visible to all users, or in a calendar the user may view (an
                 // instance changed on its own is in its series' calendars)
-                if (workEffort.visibilityEnumId === 'WevAllUsers') return true
+                if (ec.resource.script('component://mr-mantle/service/mantle/work/WorkScope.js').allUsers().sees(workEffort)) return true
                 const instance = ec.entity.find('mantle.work.effort.WorkEffortRecurrenceInstance')
                         .condition('workEffortId', workEffort.workEffortId).disableAuthz().one()
                 const calendarOf = instance ? ids.concat([instance.seriesWorkEffortId]) : ids

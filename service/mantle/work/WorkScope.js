@@ -19,6 +19,35 @@ const nothing = {workEffortId: []}
 const visibleProjects = () =>
     ec.user.userId ? ec.service.sync().name("mantle.work.ProjectServices.get#VisibleProjectInfo").disableAuthz().call() : null
 
+// Who sees work marked for all users (WevAllUsers): true, everyone on the server; false, the people of its organization, and
+// everyone only when it has none, as the holidays. The filter, the calendar, check#EventAccess and the look-ups all ask here. A
+// project so marked is its organizations' people's in either case (get#VisibleProjectInfo).
+const TO_EVERYONE = false
+const SHARED = "WevAllUsers"
+// orgIds: null for an administrator limited to none.
+function allUsersMap(orgIds) {
+    const shared = {visibilityEnumId: SHARED}
+    return TO_EVERYONE || orgIds == null ? shared : all(shared, any({organizationPartyId: null}, {organizationPartyId: orgIds}))
+}
+// The same for a service, by the user's own organizations: condition() for its find of work, sees(row) for one row.
+function allUsers() {
+    const scope = ec.user.userId ? ec.resource.script(base + "work/ProjectScope.js").scope() : {all: true}
+    const every = TO_EVERYONE || scope.all
+    const orgIds = Array.from(scope.orgIds || [])
+    return {
+        condition() {
+            const cf = ec.entity.conditionFactory
+            const shared = cf.makeCondition("visibilityEnumId", "equals", SHARED)
+            if (every) return shared
+            const none = cf.makeCondition("organizationPartyId", "is-null", null)
+            const theirs = orgIds.length ? cf.makeCondition(none, "or", cf.makeCondition("organizationPartyId", "in", orgIds)) : none
+            return cf.makeCondition(shared, "and", theirs)
+        },
+        sees: row =>
+            row?.visibilityEnumId === SHARED && (every || !row.organizationPartyId || orgIds.includes(row.organizationPartyId))
+    }
+}
+
 // Work with a current part of the user in it; or, by on, work that names such work.
 function mine(partyId, on = {workEffortId: "workEffortId"}) {
     const now = ec.user.nowTimestamp
@@ -73,14 +102,14 @@ function hiddenItems() {
 }
 
 // The work a user finds: that of the organizations; the projects of others they see, with the items get#VisibleProjectInfo gives;
-// what they own or have a part in, itself or the work order or run it is a step of; and work of no organization and no project
-// that its maker shared with everyone, as the holidays are.
+// what they own or have a part in, itself or the work order or run it is a step of; and work of no project that is marked for all
+// users (allUsersMap).
 function filterMap(organizationIds) {
     const info = visibleProjects()
     if (!info) return nothing
     const orgIds = Array.from(organizationIds || []).filter(Boolean)
     const partyId = ec.user.userAccount?.partyId
-    const found = [{organizationPartyId: null, rootWorkEffortId: null, visibilityEnumId: "WevAllUsers"}]
+    const found = [all({rootWorkEffortId: null}, allUsersMap(info.allProjects ? null : orgIds))]
     if (orgIds.length) found.push({organizationPartyId: orgIds})
     if (info.allProjects) {
         // a Projects administrator limited to no organization
@@ -118,4 +147,4 @@ function timesheetMap(organizationIds) {
     const reports = ec.service.sync().name("mantle.humanres.PeopleServices.get#LineReports").disableAuthz().call()?.partyIdList
     return any({organizationPartyId: Array.from(organizationIds || [])}, {partyId: [partyId, ...Array.from(reports || [])]})
 }
-;({filterMap, writeMap, timesheetMap, itemsMap})
+;({filterMap, writeMap, timesheetMap, itemsMap, allUsers})

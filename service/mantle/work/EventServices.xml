@@ -28,7 +28,8 @@ along with this software (see the LICENSE.md file). If not, see
             - one that books a facility of facilityId or facilityIdList (WorkEffortFacility not denied, or the event's own
               WorkEffort.facilityId) or an asset of assetId or assetIdList (WorkEffortAssetAssign not denied and not cancelled
               before the event), or
-            - visible to all users (WevAllUsers) when parties or calendars are asked for and includeAllUsers is true.
+            - visible to all users (WevAllUsers: its organization's people, or everyone when it has none, WorkScope.js) when
+              parties or calendars are asked for and includeAllUsers is true.
             An event the asked parties declined (every current row of theirs WeptDeclined or WeptUnassigned, and none of
             them the owner) is left out unless showDeclined or it is in an asked calendar or booked resource; an invitation
             the user declined (the user's own rows so, and the user not its owner) is left out unless showDeclined even when
@@ -266,15 +267,16 @@ along with this software (see the LICENSE.md file). If not, see
                 return member
             }
             const personal = partyIdSet.length > 0 || calendarLevel.size > 0
+            const allUsers = ec.resource.script('component://mr-mantle/service/mantle/work/WorkScope.js').allUsers()
             const collect = (base) => {
                 const direct = []
-                if (includeAllUsers && personal && !publishToken) direct.push(cf.makeCondition('visibilityEnumId', 'equals', 'WevAllUsers'))
+                if (includeAllUsers && personal && !publishToken) direct.push(allUsers.condition())
                 if (partyIdSet.length) direct.push(cf.makeCondition('ownerPartyId', 'in', partyIdSet))
                 if (facilityIdSet.length) direct.push(cf.makeCondition('facilityId', 'in', facilityIdSet))
                 if (direct.length) for (const row of eventRows.find('mantle.work.effort.WorkEffort').condition(base)
-                        .condition(cf.makeCondition(direct, 'or')).selectField('workEffortId,visibilityEnumId,ownerPartyId,facilityId').list()) {
+                        .condition(cf.makeCondition(direct, 'or')).selectField('workEffortId,visibilityEnumId,organizationPartyId,ownerPartyId,facilityId').list()) {
                     const member = memberOf(row.workEffortId)
-                    if (row.visibilityEnumId === 'WevAllUsers') member.allUsers = true
+                    if (allUsers.sees(row)) member.allUsers = true
                     if (row.ownerPartyId && partyIdSet.includes(row.ownerPartyId)) member.owner = true
                     if (row.facilityId && facilityIdSet.includes(row.facilityId)) member.resource = true
                     if (row.facilityId && managedFacilityIds.includes(row.facilityId)) member.managed = true
@@ -714,7 +716,7 @@ along with this software (see the LICENSE.md file). If not, see
             subscription calendar, whose events come from the feed, and not a calendar it was only put in to be seen,
             CalendarWorkEffort.viewOnly: an attendee who adds an invitation to a calendar of their own sees it there and changes
             nothing, nor do that calendar's editors); view as well as an attendee (a current WorkEffortParty), with view
-            permission on a calendar it is in, or when it is visible to all users (WevAllUsers). An event only the people on it see
+            permission on a calendar it is in, or when it is visible to all users (WevAllUsers, as WorkScope.js allUsers says). An event only the people on it see
             (WevRestricted or WevConfidential) is viewed through a calendar only with edit or manage permission on it: a viewer of
             the calendar who is not on it sees it as Busy (get#FullCalendarData, get#EventIcsMaps; SEC-BOS-107). An event an application keeps
             (get#ManagedEvents: People's training session, People's interview, or another EventManager) is viewed as any other
@@ -785,7 +787,8 @@ along with this software (see the LICENSE.md file). If not, see
                 // an event an application keeps is changed there (its own checks), never by its organizer or a calendar here
                 canEdit = !managedBy && (isOrganizer || editByCalendar)
                 // work of another kind marked for all users is seen as the user's filters show it
-                canView = isOrganizer || editByCalendar || isAttendee || viewByCalendar || (row.visibilityEnumId === 'WevAllUsers'
+                canView = isOrganizer || editByCalendar || isAttendee || viewByCalendar
+                    || (ec.resource.script('component://mr-mantle/service/mantle/work/WorkScope.js').allUsers().sees(row)
                     && (eventRows.isEventType(row.workEffortTypeEnumId) || ec.entity.find('mantle.work.effort.WorkEffort')
                         .condition('workEffortId', workEffortId).count() > 0))
                 // a booking changes no event: the organizer of a kept meeting (People's interview or training session) books its

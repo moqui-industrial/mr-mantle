@@ -657,6 +657,8 @@ What some people notice:
   are not limited to an organization. A project manager who used to change it by `PROJECT_MANAGE` is put on the task instead, or
   the task is given a project or an organization.
 - A request's or an opportunity's task that has an organization does not move into another organization's project.
+- An event or a task of no project marked for all users is shown to the people of its organization, and to everyone only when it
+  has none, as the holidays are. An event has an organization when an organization is its organizer.
 - A calendar shows the bookings of another organization's rooms and equipment as busy times, without their title and people.
 - `store#TimeEntryWorkEffort` (REST too) asks a person's call for the right to change the work, or for new work to make it; the
   organizer of new work is the user when none is given.

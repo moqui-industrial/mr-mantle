@@ -1335,3 +1335,27 @@ feature("book#Resource and create#Event book only bookable equipment of the user
         booked.statusId == "WeaaAssigned"
     },
 })
+
+feature("an event for all users is on the calendar of its organization's people, and one of no organization on everyone's", {
+    when() {
+        const day41 = 41 * 24
+        const times = (hours) => ({ estimatedStartDate: at(day41 + hours), estimatedCompletionDate: at(day41 + hours + 1), visibilityEnumId: "WevAllUsers" })
+        const ofOrganization = event("Retail all hands", { ...times(10), ownerPartyId: "ORG_ZIZI_RETAIL" })
+        const ofNone = event("Open house", { ...times(12), ownerPartyId: party.Ada })
+        const seen = (first) => as(first, () => {
+            const titles = namesOf(call(`${EV}.get#FullCalendarData`, { start: "2027-06-19", end: "2027-06-22", partyId: party[first],
+                    titleGString: "${workEffort.workEffortName}" }).eventList)
+            const views = (workEffortId) => call(`${EV}.check#EventAccess`, { workEffortId, permission: "none" }).canView
+            return { titles: titles.filter((title) => ["Retail all hands", "Open house"].includes(title)).sort(),
+                organization: views(ofOrganization), none: views(ofNone) }
+        })
+        return { organizationPartyId: ec.entity.find("mantle.work.effort.WorkEffort").condition("workEffortId", ofOrganization).one().organizationPartyId,
+            ben: seen("Ben") }
+    },
+    then({ organizationPartyId, ben }) {
+        organizationPartyId == "ORG_ZIZI_RETAIL"
+        ben.titles == ["Open house", "Retail all hands"]
+        ben.organization == true
+        ben.none == true
+    },
+})

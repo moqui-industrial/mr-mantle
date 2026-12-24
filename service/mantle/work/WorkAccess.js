@@ -656,6 +656,7 @@ function seenByUser(workEffortIds) {
         const open = !["WevRestricted", "WevConfidential"].includes(row.visibilityEnumId)
         return open || !!info.allProjects || managed.has(project.workEffortId) || restricted.has(row.workEffortId)
     }
+    const shownToAll = ec.resource.script("component://mr-mantle/service/mantle/work/WorkScope.js").allUsers()
     const sees = row => {
         if (hidden.has(row.workEffortId) || kept.has(row.workEffortId)) return false
         const project = projectOf(row)
@@ -665,7 +666,7 @@ function seenByUser(workEffortIds) {
         if (admin) return true
         if (!isTask(row) || run) return workSeen(row)
         return (
-            row.visibilityEnumId === "WevAllUsers" ||
+            shownToAll.sees(row) ||
             [row, roots.get(row.rootWorkEffortId)].some(one => ofTheirs(one, theirs)) ||
             managesUnprojected(row.organizationPartyId)
         )
