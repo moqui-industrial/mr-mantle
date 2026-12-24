@@ -122,8 +122,8 @@ function requireLineChange(orderId, orderItemSeqId, orderPartSeqId = null) {
     requireChange(orderId, from)
     if (orderPartSeqId && String(orderPartSeqId) !== from) requireChange(orderId, orderPartSeqId)
 }
-// A person's cancel of a line's open quantity (cancel#OrderItem), and of one part (cancel#OrderPart; OrderBatch.js and
-// change#OrderPartsStatus ask it before they call that one)
+// A person's cancel of a line's open quantity (cancel#OrderItem, reject#OrderItem), and of one part (cancel#OrderPart,
+// reject#OrderPart; OrderBatch.js and change#OrderPartsStatus ask it before they call cancel#OrderPart)
 function requireLineCancel(orderId, orderItemSeqId) {
     if (lib.personCall()) allow(orderId, cancelRefusal(orderId, partOfLine(orderId, orderItemSeqId)))
 }

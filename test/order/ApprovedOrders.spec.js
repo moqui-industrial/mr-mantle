@@ -27,6 +27,8 @@ const authors = orderId =>
     rows("mantle.approval.ApprovalContributor", {recordEntityName: "mantle.order.OrderHeader", recordId: orderId}).map(row =>
         String(row.userId).toLowerCase()
     )
+const itemsOf = (orderId, orderPartSeqId) =>
+    rows("mantle.order.OrderItem", {orderId, orderPartSeqId}).filter(row => row.productId)
 const shipTo = ({postalContactMechId, facilityId, shipmentMethodEnumId}) => ({
     postalContactMechId,
     facilityId,
@@ -237,6 +239,62 @@ feature("an approved sales order's lines wait for a proposal until some of it sh
         r.after.partStatusId === "OrderCancelled"
         r.singlePart.error === "" && r.wholeOrder.error === "" && r.togetherOut.error === ""
         r.statuses == ["OrderCancelled", "OrderCancelled", "OrderCancelled"]
+    }
+})
+
+feature("a person's reject of an approved order's line or part follows the cancel's rule, and that of the whole order goes on", {
+    when() {
+        const orderId = approvedOrder(
+            [
+                [productA, 3, 5],
+                [productB, 2, 6]
+            ],
+            {part2: [[productA, 4, 5]]}
+        )
+        const other = salesOrder([[productB, 1, 6]])
+        const line = {orderId, orderItemSeqId: "01"}
+        const part = {orderId, orderPartSeqId: "02"}
+        const refused = [
+            desk("reject#OrderItem", line),
+            desk("reject#OrderItem", {...line, orderItem: itemOf(other, "01")}),
+            desk("reject#OrderPart", part)
+        ]
+        const agent = ["reject#Order", "cancel#Order"].map(service => run(state.agent, O + service, {orderId}))
+        const untouched = [n(itemOf(orderId, "01").quantity), partOf(orderId, "02").statusId, orderOf(orderId).statusId]
+        issue(orderId, "01", 1)
+        issue(orderId, itemsOf(orderId, "02")[0].orderItemSeqId, 1)
+        const remainder = [
+            desk("reject#OrderItem", line),
+            run(state.sales, O + "reject#OrderItem", line),
+            run(state.sales, O + "reject#OrderPart", part)
+        ]
+        // the whole order: one shipped in part completes, one not approved is rejected (an approved one has no such status move)
+        const shipped = approvedOrder([[productA, 3, 5]], {part2: [[productB, 1, 6]]})
+        issue(shipped, "01", 1)
+        const placed = salesOrder([[productB, 1, 6]])
+        const all = [desk("reject#Order", {orderId: shipped}), desk("reject#Order", {orderId: placed})]
+        // a quote not placed is its own verbs'
+        find("mantle.order.OrderHeader", {orderId: other}).updateAll({orderPurposeEnumId: "OrpSalesQuote", placedDate: null})
+        const quote = ["reject#Order", "cancel#Order"].map(service => desk(service, {orderId: other}).error)
+        return {
+            refused,
+            agent,
+            untouched,
+            remainder,
+            left: [n(itemOf(orderId, "01").quantity), partOf(orderId, "02").statusId],
+            all,
+            statuses: [shipped, placed].map(id => orderOf(id).statusId),
+            quote
+        }
+    },
+    then({refused, agent, untouched, remainder, left, all, statuses, quote}) {
+        refused.map(code) == ["ORDER_APPROVED", "ORDER_APPROVED", "ORDER_APPROVED"]
+        agent.map(code) == ["PERMISSION_DENIED", "PERMISSION_DENIED"]
+        untouched == [3, "OrderApproved", "OrderApproved"]
+        code(remainder[0]) === "ORDER_APPROVED" && remainder[1].error === "" && remainder[2].error === ""
+        left == [1, "OrderCompleted"]
+        all.every(out => out.error === "") && statuses == ["OrderCompleted", "OrderRejected"]
+        quote.every(error => error.includes("QUOTE_VERB_REQUIRED"))
     }
 })
 
