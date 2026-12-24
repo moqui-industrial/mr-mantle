@@ -607,19 +607,27 @@ function paidText(facts, audience) {
     return audience.payments && audience.amounts && captured.compare(0) > 0 ? moneyText(captured, facts.order.currencyUomId) : ""
 }
 
-// A change of the order as its other facts read: a quantity without the zeros it is stored with, a price with its currency's digits.
-// What cancelling the order releases at a gateway, in words, "" for nothing (OrderReleases.js)
-function releaseTextOf(facts, audience) {
+// What becomes of the order's card authorizations when it is cancelled, or what is left of it, in words, "" for none (OrderReleases.js).
+// Each with the amount and without, for a reader who sees none.
+const releaseTexts = {
+    cancel: ["The card's authorization of ${amountText} is released.", "The card's authorization is released."],
+    remainder: [
+        "The card's authorization of ${amountText} is released once what was shipped is billed and paid another way.",
+        "The card's authorization is released once what was shipped is billed and paid another way."
+    ],
+    stays: [
+        "The card's authorization of ${amountText} stays: its gateway has no release here, so Accounting releases it there.",
+        "The card's authorization stays: its gateway has no release here, so Accounting releases it there."
+    ]
+}
+function releaseTextOf(facts, audience, kind) {
     if (!audience.payments) return ""
     return releases()
         .wouldRelease(facts.payments)
-        .map(({amount, amountUomId}) =>
-            audience.amounts
-                ? ec.resource.expand("The card's authorization of ${amountText} is released.", "", {
-                      amountText: moneyText(amount, amountUomId)
-                  })
-                : L("The card's authorization is released.")
-        )
+        .map(({amount, amountUomId, releases: does}) => {
+            const [withAmount, plain] = releaseTexts[does ? kind : "stays"]
+            return audience.amounts ? ec.resource.expand(withAmount, "", {amountText: moneyText(amount, amountUomId)}) : L(plain)
+        })
         .join(" ")
 }
 // The releases a cancel made, in the order's history: whose cancel is in the reason
@@ -646,6 +654,7 @@ function releaseHistory(payments) {
         })
     )
 }
+// A change of the order as its other facts read: a quantity without the zeros it is stored with, a price with its currency's digits.
 function historyTexts({changedMs, fieldName, oldText, newText}, currencyUomId) {
     const shown = value =>
         value === ""
@@ -659,6 +668,12 @@ function historyTexts({changedMs, fieldName, oldText, newText}, currencyUomId) {
 }
 
 // ===== alerts =====
+const settlement = () => ec.resource.script("component://mr-mantle/service/mantle/account/OrderSettlement.js")
+// What is authorized for a completed order that nothing of it needs (OrderSettlement.js leftOver)
+function leftOn({orderId, payments}) {
+    const {left} = settlement().leftOver(orderId)
+    return payments.filter(row => left.includes(row.paymentId)).reduce((total, row) => total.add(row.amount ?? 0), toDecimal(0))
+}
 // What the page says above everything: {key, level (warning or info), text, action (a can key) and the record it is about}.
 function alertsOf(facts, record, audience, invoices) {
     const {order} = facts
@@ -740,12 +755,36 @@ function alertsOf(facts, record, audience, invoices) {
                 .filter(Boolean)
                 .join(": ")
         )
-    if (ended) {
-        if (secured.compare(0) > 0)
+    const completed = order.statusId === "OrderCompleted"
+    if (completed) {
+        const left = facts.payments.some(row => row.paymentRefNum && !["PmntDelivered", "PmntConfirmed"].includes(row.statusId))
+            ? leftOn(facts)
+            : toDecimal(0)
+        if (left.compare(0) > 0)
             add(
                 "paymentLeft",
                 "warning",
-                [L("The order ended with a payment authorized or taken; Accounting voids or refunds it"), amount(secured)]
+                [
+                    L(
+                        "A card is still authorized that the completed order does not need; it is released once what was shipped is billed and paid another way, or Accounting releases it"
+                    ),
+                    amount(left)
+                ]
+                    .filter(Boolean)
+                    .join(": ")
+            )
+    }
+    if (ended) {
+        // with what a gateway still holds of one whose capture was declined
+        const standing = record.payments.filter(row => row.approvalStands).map(row => row.paymentId)
+        const left = facts.payments
+            .filter(row => standing.includes(row.paymentId))
+            .reduce((total, row) => total.add(row.amount ?? 0), secured)
+        if (left.compare(0) > 0)
+            add(
+                "paymentLeft",
+                "warning",
+                [L("The order ended with a payment authorized or taken; Accounting voids or refunds it"), amount(left)]
                     .filter(Boolean)
                     .join(": ")
             )
@@ -754,7 +793,7 @@ function alertsOf(facts, record, audience, invoices) {
     // authorized for a part that is cancelled: no invoice charges it (OrderSettlement.js)
     const cancelledParts = facts.parts.filter(part => part.statusId === "OrderCancelled").map(part => part.orderPartSeqId)
     const unused = facts.payments
-        .filter(row => row.statusId === "PmntAuthorized" && cancelledParts.includes(row.orderPartSeqId))
+        .filter(row => !completed && row.statusId === "PmntAuthorized" && cancelledParts.includes(row.orderPartSeqId))
         .reduce((total, row) => total.add(row.amount ?? 0), toDecimal(0))
     if (unused.compare(0) > 0)
         add(
@@ -768,6 +807,9 @@ function alertsOf(facts, record, audience, invoices) {
                 .join(": ")
         )
     const ofLivePart = row => !cancelledSeqIds.includes(row.orderPartSeqId)
+    // one released as the completed order was paid another way is not authorized again
+    const again = record.payments.some(row => ["approved", "changed"].includes(row.authorizationResult))
+    const done = completed && again && settlement().paidUp(order.orderId)
     for (const payment of record.payments.filter(row => !row.outcomeUnknown && !row.gatewayHeld && ofLivePart(row))) {
         const extra = {action: payment.can.authorize.allowed ? "authorize" : null, paymentId: payment.paymentId}
         if (payment.statusId === "PmntDeclined" || payment.authorizationResult === "refused")
@@ -785,6 +827,7 @@ function alertsOf(facts, record, audience, invoices) {
                     .join(" · "),
                 record.can.addPayment.allowed ? {...extra, action: "addPayment"} : extra
             )
+        else if (done) continue
         else if (payment.authorizationResult === "approved")
             add("paymentLapsed", "warning", L("A payment's authorization expired or was released; authorize it again"), extra)
         else if (payment.authorizationResult === "changed")
@@ -1164,10 +1207,11 @@ function record(orderId, audienceOf, {orderItemSeqId = null, approvalWarnings = 
             addPayment: can(editor, refusals.addPayment(facts), editor ? {unpaidAmount: String(remainingOf(facts))} : {}),
             promoCode: can(editor && !!order.productStoreId, refusals.promo(facts)),
             hold: can(types.length > 0, null, {types}),
-            cancel: can(editor && !draft, refusals.cancel(facts), {releaseText: releaseTextOf(facts, audience)}),
+            cancel: can(editor && !draft, refusals.cancel(facts), {releaseText: releaseTextOf(facts, audience, "cancel")}),
             cancelRemainder: can(
                 editor && !draft && openLines && salesOrders.openStatuses.includes(order.statusId),
-                refusals.remainder(facts, !!so?.orderDesk)
+                refusals.remainder(facts, !!so?.orderDesk),
+                {releaseText: releaseTextOf(facts, audience, "remainder")}
             ),
             clone: can(editor),
             proposeChange,

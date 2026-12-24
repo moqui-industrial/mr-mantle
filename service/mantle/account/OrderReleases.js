@@ -1,15 +1,21 @@
-// The authorizations a cancelled order leaves at its gateways, released.
+// The authorizations an order leaves at its gateways when it is cancelled or completed, released.
 //
-// - When: an order cancelled or rejected, by whatever way, and a part cancelled whose authorization nothing else on the order needs
-//   (OrderSettlement.js unneeded). A price or a quantity lowered releases nothing.
-// - How: after the commit, on a worker, as the system, each payment in a transaction of its own under its lock, through
-//   release#SinglePayment. So a cancel never waits for a gateway or fails by one, and a payment is released once: whoever comes second
-//   finds no approval that stands.
-// - A payment without its gateway's answer is asked about first; one open on the customer's payment page, or that an event
-//   registration still releases or refunds itself, waits. A payment shared by several sellers' orders has its own rule
-//   (OrderGroups.js closed), and money taken is refunded by a person, never released.
-// - What is not released stays as it is, with the order's alert. The daily settle#WaitingOrderPayments tries again, up to three
-//   refusals of the gateway; then it is Accounting's.
+// - Which (OrderSettlement.js leftOver): of an order cancelled, rejected or completed, those that stand once all of it is paid another
+//   way; of a live order, those of a cancelled part that nothing else on it needs. A price or a quantity lowered releases nothing.
+// - When: after the commit of what ended the order or the part, and of the payment of an invoice of an order that has ended; and by the
+//   daily settle#WaitingOrderPayments.
+// - How: on a worker, as the system, each payment in a transaction of its own under its lock, through release#SinglePayment. So a
+//   cancel never waits for a gateway or fails by one, and a payment is released once: whoever comes second finds no approval that
+//   stands.
+// - The gateway is asked before each release whether it holds the amount and has taken nothing, as a person may have captured it there
+//   and a release would void that; money taken, or an approval ended there, is recorded and not released. A gateway that has no look-up
+//   is sent the release right after the cancel, but not by the daily job: what is left then is Accounting's.
+// - A payment without its gateway's answer is asked about first, right after the cancel; the daily job leaves it to the lookups that
+//   wait for it (GatewaySends.js askAwaited). One open on the customer's payment page, or that an event registration still releases or
+//   refunds itself, waits. A payment shared by several sellers' orders has its own rule (OrderGroups.js closed), and money taken is
+//   refunded by a person, never released.
+// - What is not released stays as it is, with the order's alert. The daily job tries again, up to three refusals of the gateway; then
+//   it is Accounting's.
 // hemp: mr-mantle:process/ReleaseCancelledPayments
 const {find, one, rows, call} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {rowsIn, unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
@@ -19,6 +25,7 @@ const PAYMENT = "mantle.account.payment.Payment",
     SERVICE = "mantle.account.PaymentServices."
 const heldStatuses = ["PmntProposed", "PmntPromised", "PmntAuthorized", "PmntDeclined"]
 const endedStatuses = ["OrderCancelled", "OrderRejected"]
+const closedStatuses = [...endedStatuses, "OrderCompleted"]
 const refusalsLeft = 3
 const BECAUSE = "OrderReleases.because"
 
@@ -28,66 +35,88 @@ const refusedSince = ({paymentId}, approval) =>
     rows("mantle.account.method.PaymentGatewayResponse", {paymentId, paymentOperationEnumId: "PgoRelease"}).filter(
         row => row.resultSuccess !== "Y" && Number(row.transactionDate) >= Number(approval.transactionDate)
     ).length
-const releasable = config => !!config?.releaseServiceName
+const releasable = ({paymentGatewayConfigId}) =>
+    !!one("mantle.account.method.PaymentGatewayConfig", {paymentGatewayConfigId})?.releaseServiceName
 // A cancelled place's refund that the registration's own service still has to do (EventRegistrationPayments.js)
 const ofRegistration = paymentId =>
     find("mantle.work.registration.EventRegistration", {paymentId, refundStatusId: "ErfRequested"}).count() > 0
 
-function releaseOne({orderId, whole, paymentId, because}) {
-    if (gateways().unanswered(one(PAYMENT, {paymentId})))
+// daily: the job's, long after the order ended
+function releaseOne({orderId, orderPartSeqId, paymentId, because, daily}) {
+    if (!daily && gateways().unanswered(one(PAYMENT, {paymentId})))
         try {
             ec.transaction.runRequireNew(null, "Error asking about payment " + paymentId, () => {
                 find(PAYMENT, {paymentId}).forUpdate(true).one()
-                if (gateways().unanswered(one(PAYMENT, {paymentId}))) call(SERVICE + "get#SinglePaymentGatewayDetails", {paymentId})
+                if (gateways().unanswered(one(PAYMENT, {paymentId})))
+                    call(SERVICE + "get#SinglePaymentGatewayDetails", {paymentId})
             })
         } catch (error) {
             ec.message.clearErrors()
             ec.logger.warn("The gateway of payment " + paymentId + " could not be asked: " + String(error.message).split("\n")[0])
         }
+    let asked = null
     try {
         return ec.transaction.runRequireNew(null, "Error releasing payment " + paymentId, () => {
             const payment = find(PAYMENT, {paymentId}).useCache(false).forUpdate(true).one()
             if (gateways().unanswered(payment) || ofRegistration(paymentId)) return false
             const approval = approvalOf(payment)
-            if (!approval || !settlement().unneeded(orderId, whole).includes(paymentId)) return false
-            const {paymentGatewayConfigId} = approval
-            if (!releasable(one("mantle.account.method.PaymentGatewayConfig", {paymentGatewayConfigId}))) return false
-            if (refusedSince(payment, approval) >= refusalsLeft) return false
+            if (!approval || !settlement().leftOver(orderId, orderPartSeqId).free.includes(paymentId)) return false
+            if (!releasable(approval) || refusedSince(payment, approval) >= refusalsLeft) return false
+            const hasLookup = !!gateways().lookupGateway(approval.paymentGatewayConfigId)
+            if (daily && !(hasLookup && gateways().asksAgain(approval))) return false
+            if (hasLookup) {
+                asked = approval
+                const answer = gateways().stillHeld(payment)
+                if (answer) asked = null
+                if (answer !== "held") return false
+            }
             ec.context.sharedMap[BECAUSE] = because
             call(SERVICE + "release#SinglePayment", {paymentId})
             return !approvalOf(one(PAYMENT, {paymentId}))
         })
     } catch (error) {
         ec.message.clearErrors()
-        ec.logger.warn("Payment " + paymentId + " of order " + orderId + " is not released: " + String(error.message).split("\n")[0])
+        ec.logger.warn(
+            "Payment " + paymentId + " of order " + orderId + " is not released: " + String(error.message).split("\n")[0]
+        )
         return false
     } finally {
         delete ec.context.sharedMap[BECAUSE]
+        if (asked) untold(paymentId, asked)
+    }
+}
+function untold(paymentId, approval) {
+    try {
+        gateways().noteUntold(approval)
+        ec.logger.warn("Payment " + paymentId + " is not released: its gateway could not tell whether it holds the amount")
+    } catch (error) {
+        ec.message.clearErrors()
+        ec.logger.error("The lookup of payment " + paymentId + " is not noted: " + error.message)
     }
 }
 const ended = row => !!row && endedStatuses.includes(row.statusId)
+const closed = row => !!row && closedStatuses.includes(row.statusId)
 // release#CancelledOrderPayments. later: the turn right after the commit, which only hands the work to a worker. orderPartSeqId: the
 // part that ended; when its order ended with it, the order's own turn does all of it.
-function release({orderId, orderPartSeqId, whole, because, later}) {
+function release({orderId, orderPartSeqId, because, later, daily}) {
     if (later) {
-        if (orderPartSeqId && ended(one("mantle.order.OrderHeader", {orderId}))) return {}
+        if (orderPartSeqId && closed(one("mantle.order.OrderHeader", {orderId}))) return {}
         ec.service
             .async()
             .name(SERVICE + "release#CancelledOrderPayments")
-            .parameters({orderId, whole, because})
+            .parameters({orderId, orderPartSeqId, because})
             .call()
         return {}
     }
     const paymentIds = ec.artifactExecution.runAsSystem(() =>
         settlement()
-            .unneeded(orderId, whole)
-            .filter(paymentId => releaseOne({orderId, whole, paymentId, because}))
+            .leftOver(orderId, orderPartSeqId)
+            .free.filter(paymentId => releaseOne({orderId, orderPartSeqId, paymentId, because, daily}))
     )
     return {paymentIds}
 }
-// After an order or a part of it ended, once that is committed. whole: the order's cancel, which leaves it completed when some of it
-// had shipped. change: what ended it, in words.
-function releaseLater(orderId, change, {whole = false, orderPartSeqId = null} = {}) {
+// After an order or a part of it ended, once that is committed. change: what ended it, in words.
+function releaseLater(orderId, change, orderPartSeqId = null) {
     const held = rows(PAYMENT, {orderId}).some(
         p => heldStatuses.includes(p.statusId) && p.isGroupPayment !== "Y" && (p.paymentGatewayConfigId || p.paymentMethodId)
     )
@@ -96,7 +125,7 @@ function releaseLater(orderId, change, {whole = false, orderPartSeqId = null} = 
     ec.service
         .special()
         .name(SERVICE + "release#CancelledOrderPayments")
-        .parameters({orderId, orderPartSeqId, whole, because, later: true})
+        .parameters({orderId, orderPartSeqId, because, later: true})
         .runOnCommit()
 }
 // A payment authorized after its order or part ended, as when its gateway's answer came late
@@ -109,8 +138,26 @@ function authorized(paymentId) {
     )
         releaseLater(orderId, "Payment " + paymentId + " was authorized after its order was cancelled")
 }
-// The daily job's: the authorizations still held of orders and parts that ended. {orderIds: those with one released}
-function releaseWaiting({limit, until}) {
+// After an invoice was paid: the orders it bills that ended may have an authorization left
+function invoicePaid(invoiceId) {
+    const orderIds = unique(
+        Array.from(
+            find("mantle.order.OrderItemBilling", {invoiceId}).selectField("orderId").distinct(true).list(),
+            row => row.orderId
+        )
+    )
+    const waiting = unique(
+        rowsIn(PAYMENT, "orderId", orderIds)
+            .filter(p => heldStatuses.includes(p.statusId) && p.paymentRefNum)
+            .map(p => p.orderId)
+    )
+    for (const row of rowsIn("mantle.order.OrderHeader", "orderId", waiting).filter(closed))
+        releaseLater(row.orderId, "Invoice " + invoiceId + " was paid")
+}
+// The daily job's: the authorizations still held of orders and parts that ended, at most limit orders with one released, for so many
+// minutes, in another order each day (OrderSettlement.js inTurn). Those with one released.
+function releaseWaiting({limit, minutes}) {
+    const until = Date.now() + minutes * 60000
     const held = Array.from(
         find(PAYMENT)
             .condition("statusId", "in", heldStatuses)
@@ -122,29 +169,43 @@ function releaseWaiting({limit, until}) {
         row => row.orderId
     )
     const released = []
-    for (let i = 0; i < held.length; i += 500) {
-        const ids = held.slice(i, i + 500)
-        const endedIds = unique(
-            [...rowsIn("mantle.order.OrderHeader", "orderId", ids), ...rowsIn("mantle.order.OrderPart", "orderId", ids)]
-                .filter(ended)
-                .map(row => row.orderId)
+    const turns = settlement().inTurn(held)
+    for (let i = 0; i < turns.length; i += 500) {
+        const ids = turns.slice(i, i + 500)
+        const endedIds = new Set(
+            [
+                ...rowsIn("mantle.order.OrderHeader", "orderId", ids).filter(closed),
+                ...rowsIn("mantle.order.OrderPart", "orderId", ids).filter(ended)
+            ].map(row => row.orderId)
         )
-        for (const orderId of endedIds) {
-            if (released.length >= limit || Date.now() > until) return released
+        for (const orderId of ids.filter(id => endedIds.has(id))) {
+            if (released.length >= limit || Date.now() > until) {
+                ec.logger.warn("The release of authorizations ended before all orders were looked at; the next run goes on")
+                return released
+            }
             try {
-                if (release({orderId, because: "Released by the daily job after a cancel"}).paymentIds.length) released.push(orderId)
+                if (release({orderId, because: "Released by the daily job", daily: true}).paymentIds.length)
+                    released.push(orderId)
             } catch (error) {
                 ec.message.clearErrors()
-                ec.logger.error("The payments of cancelled order " + orderId + " are not released: " + error.message)
+                ec.logger.error("The payments of order " + orderId + ", which has ended, are not released: " + error.message)
             }
         }
     }
     return released
 }
-// What cancelling the whole order now releases: [{amount, amountUomId}]
+// The authorizations a cancel of what is left of the order leaves: [{amount, amountUomId, releases: whether its gateway releases one}]
 const wouldRelease = payments =>
     payments
         .filter(p => p.isGroupPayment !== "Y" && !p.refundForPaymentId && heldStatuses.includes(p.statusId))
         .filter(p => !gateways().unanswered(p) && approvalOf(p))
-        .map(({amount, amountUomId}) => ({amount, amountUomId}))
-;({release, releaseLater, releaseWaiting, authorized, wouldRelease, because: () => ec.context.sharedMap[BECAUSE] || null})
+        .map(p => ({amount: p.amount, amountUomId: p.amountUomId, releases: releasable(approvalOf(p))}))
+;({
+    release,
+    releaseLater,
+    releaseWaiting,
+    invoicePaid,
+    authorized,
+    wouldRelease,
+    because: () => ec.context.sharedMap[BECAUSE] || null
+})

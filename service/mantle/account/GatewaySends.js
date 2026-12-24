@@ -706,6 +706,31 @@ function useStanding(payment, {organizationPartyId, direction, release = false} 
     if (answer) take({paymentId, paymentGatewayConfigId, answer})
     return standing(one(P, {paymentId})) ? stands : null
 }
+// Asks the gateway of an approval that stands before it is released, as useStanding: "held" when it says that it holds the amount and
+// has taken nothing, which changes nothing here. What was taken or has ended there is recorded ("recorded"); null when the gateway
+// could not tell. The caller holds the payment's row, and no answer of it is unknown.
+function stillHeld(payment) {
+    const {paymentId, lastUpdatedStamp} = payment
+    const {paymentGatewayConfigId} = approval(payment) || standing(payment)
+    const config = lookupGateway(paymentGatewayConfigId)
+    const details = lib.map(call(config.detailsServiceName, {paymentId, paymentGatewayConfigId}))
+    const {gatewayStatusId} = details
+    if (gatewayStatusId === "PmntAuthorized") return "held"
+    if (endedStatuses.includes(gatewayStatusId)) call("update#" + P, {...released(payment), lastUpdatedStamp})
+    else if (approvedStatuses.includes(gatewayStatusId))
+        call(SVC + "apply#PaymentGatewayDetails", {paymentId, paymentGatewayConfigId, details})
+    else return null
+    return "recorded"
+}
+// Notes that the gateway could not tell of an approval, in a transaction of its own, and whether a job asks about it again: each time
+// for mantle@payment-not-done-days after it was sent, and once after that.
+function noteUntold({paymentGatewayResponseId}) {
+    apart("noting the lookup of", () => find(R, {paymentGatewayResponseId}).updateAll({lookupDate: ec.user.nowTimestamp}))
+}
+const asksAgain = ({transactionDate, lookupDate, outcomeResolvedDate}) =>
+    !lookupDate ||
+    ms(lookupDate) <= (ms(outcomeResolvedDate) || 0) ||
+    ms(ec.user.nowTimestamp) - ms(transactionDate) <= daysOf("payment-not-done-days")
 // A send as a response dated when it was sent, in its place: with the answer it has, else with an unknown outcome and why.
 function respond(row, lost) {
     // a method, an account or an invoice made in the transaction that ended is gone with it
@@ -1475,6 +1500,9 @@ function recordOutcome(p) {
     fits,
     standing,
     useStanding,
+    stillHeld,
+    noteUntold,
+    asksAgain,
     released,
     tookPart,
     endedThere,

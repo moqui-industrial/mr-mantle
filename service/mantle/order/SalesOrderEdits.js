@@ -1046,8 +1046,8 @@ function removePromoCode(p) {
 }
 
 // ===== cancel =====
-// cancel#SalesOrder: the whole order cancelled with its reason, before anything of it is shipped, picked, billed or returned. Its
-// payments stay as they are, for Accounting to void or refund.
+// cancel#SalesOrder: the whole order cancelled with its reason, before anything of it is shipped, picked, billed or returned. The card
+// authorizations it leaves are released right after (OrderReleases.js); money taken stays, for Accounting to refund.
 function cancelOrder(p) {
     const changeReason = text(p.reason)
     if (!changeReason) denied("REASON_REQUIRED", "Give the reason for the cancel")

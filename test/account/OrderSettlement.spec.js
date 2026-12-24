@@ -164,7 +164,7 @@ feature("a shipment charges neither for a disputed invoice nor a cancelled part'
         first == "28 0/Delivered 14 Authorized 28/5"
         resolved == "23 0"
         // the invoice unpaid is the first part's, which its own part's money has still to pay
-        cancelledPart.startsWith("28 5/Authorized 14/") && cancelledPart.includes("paymentOfCancelledPart")
+        cancelledPart == "28 5/Authorized 14/paymentLeft"
         asked == 1 && left == "Authorized 20 Authorized 22"
     }
 })
