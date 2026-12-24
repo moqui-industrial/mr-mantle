@@ -29,6 +29,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="PER"><exclude field="birthDate"/><exclude field="gender"/></alias-all>
         <alias-all entity-alias="ORG"/>
         <alias name="partyPseudoId" entity-alias="PTY" field="pseudoId"/>
+        <alias entity-alias="PTY" name="ptyOwnerPartyId" field="ownerPartyId" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="FacilityAndOwnerRoleDetail" package="mantle.facility">
@@ -49,6 +50,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="ORG"/>
         <alias name="partyPseudoId" entity-alias="PTY" field="pseudoId"/>
         <alias name="roleTypeId" entity-alias="PTRL"/>
+        <alias entity-alias="PTY" name="ptyOwnerPartyId" field="ownerPartyId" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="FacilityAndGlAppl" package="mantle.facility">

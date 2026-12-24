@@ -36,7 +36,9 @@ const read = name => {
         isViewEntity: found.isViewEntity,
         names: reasons.reached[name] && Array.from(found.allFieldNames),
         filterParents: found.filterParents && Array.from(found.filterParents, ({entityName}) => ({entityName})),
-        memberEntities: Array.from(found.memberEntities || [], ({entityName, optional, aggregated}) => ({entityName, optional, aggregated}))
+        memberEntities: Array.from(found.memberEntities || [], ({entityName, optional, aggregated}) => ({entityName, optional, aggregated})),
+        partyMembers: Array.from(found.memberEntities || []).filter(({entityName}) => entityName === "mantle.party.Party")
+            .map(({entityAlias, fieldNames}) => ({entityAlias, aliased: ["ownerPartyId", "partyId"].every(field => fieldNames.includes(field))}))
     }
 }
 const definition = name => {
@@ -124,6 +126,18 @@ feature("a view that may have none of a held record has a main record an organiz
         unreached.join("\n") == ""
         open.join("\n") == ""
         stale.join("\n") == ""
+    }
+})
+
+// The filters of Party read its owner, and its id for a user whose own party is another organization's: a view without an alias
+// of one of them finds nothing for that user.
+feature("a view with a party has aliases of the party's owner and of its id", {
+    when() {
+        return {missing: views.flatMap(name => definition(name).partyMembers.filter(({aliased}) => !aliased)
+            .map(({entityAlias}) => name + " " + entityAlias))}
+    },
+    then({missing}) {
+        missing.join("\n") == ""
     }
 })
 

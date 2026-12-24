@@ -649,6 +649,10 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="toFirstName" entity-alias="TPER" field="firstName"/>
         <alias name="toLastName" entity-alias="TPER" field="lastName"/>
         <alias name="toRoleTypeId" entity-alias="TPRL" field="roleTypeId"/>
+        <alias entity-alias="FPTY" name="fptyOwnerPartyId" field="ownerPartyId" default-select="false"/>
+        <alias entity-alias="FPTY" name="fptyPartyId" field="partyId" default-select="false"/>
+        <alias entity-alias="TPTY" name="tptyOwnerPartyId" field="ownerPartyId" default-select="false"/>
+        <alias entity-alias="TPTY" name="tptyPartyId" field="partyId" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="InvoiceOrgPaymentApplicationSummary" package="mantle.account.invoice">
@@ -719,6 +723,10 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="toFirstName" entity-alias="TPER" field="firstName"/>
         <alias name="toLastName" entity-alias="TPER" field="lastName"/>
         <alias name="toRoleTypeId" entity-alias="TPRL" field="roleTypeId"/>
+        <alias entity-alias="FPTY" name="fptyOwnerPartyId" field="ownerPartyId" default-select="false"/>
+        <alias entity-alias="FPTY" name="fptyPartyId" field="partyId" default-select="false"/>
+        <alias entity-alias="TPTY" name="tptyOwnerPartyId" field="ownerPartyId" default-select="false"/>
+        <alias entity-alias="TPTY" name="tptyPartyId" field="partyId" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="InvoiceItemOnlySummary" package="mantle.account.invoice">
