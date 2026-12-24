@@ -383,7 +383,8 @@ function proposed(po, facts, p) {
                     if (!refusal) price = number
                 }
             } else if (field === "productId") {
-                if (substitution !== "PsbAllowed")
+                if (!item.productId) refusal = ["ITEM_TYPE_INVALID", "Line " + seq + " is a charge and has no product"]
+                else if (substitution !== "PsbAllowed")
                     refusal = ["SUBSTITUTION_NOT_ALLOWED", "The buying policy allows no substitute on a revision"]
                 else if (fact.progressed || fact.onReceipt)
                     refusal = [

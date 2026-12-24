@@ -178,7 +178,8 @@ function create(p) {
         supplierPartyId,
         orderName: text(p.orderName),
         currencyUomId: text(p.currencyUomId),
-        facilityId: text(p.facilityId)
+        facilityId: text(p.facilityId),
+        ...(blank(p.estimatedDeliveryDate) ? {} : {estimatedDeliveryDate: String(lib.ms(p.estimatedDeliveryDate))})
     }
     const operation = blank(p.operationKey) ? null : lib.operation(p, "PurchaseOrderCreate", organizationPartyId, request)
     if (operation?.old) return lib.previous(operation)
@@ -200,6 +201,12 @@ function create(p) {
         orderName: text(p.orderName),
         statusId: "OrderOpen"
     })
+    if (!blank(p.estimatedDeliveryDate))
+        call("update#" + PART, {
+            orderId: created.orderId,
+            orderPartSeqId: created.orderPartSeqId,
+            estimatedDeliveryDate: p.estimatedDeliveryDate
+        })
     const result = {
         orderId: created.orderId,
         orderPartSeqId: created.orderPartSeqId,
@@ -240,8 +247,21 @@ function update(p) {
         call("update#" + PART, Object.assign({orderId: po.orderId, orderPartSeqId: po.orderPartSeqId}, terms))
     return {orderId: po.orderId}
 }
-// store#PurchaseOrderItem: a draft's line, new (a product usable for buying, at the supplier's price unless one is given) or
-// changed (quantity, unit, price, description, required date, cost centre).
+// What a line buys: a product as goods or a service, a fixed asset or supplies, or without a product a charge.
+const productTypes = ["ItemProduct", "ItemServiceProduct", "ItemInventory", "ItemAsset", "ItemExpSupplies"]
+const chargeTypes = ["ItemShipping", "ItemFee", "ItemMiscCharge"]
+function requireItemType(itemTypeEnumId, types) {
+    if (itemTypeEnumId && !types.includes(itemTypeEnumId))
+        denied(
+            "ITEM_TYPE_INVALID",
+            types === chargeTypes
+                ? "Choose what is charged: shipping, a fee or another charge"
+                : "Choose what kind of product it is"
+        )
+    return itemTypeEnumId
+}
+// store#PurchaseOrderItem: a draft's line, new (a product usable for buying, at the supplier's price unless one is given, or a charge:
+// its type, an amount above zero and what it is for) or changed (quantity, unit, price, type, description, required date, cost centre).
 function storeItem(p) {
     requirePermission("PURCHASE_ORDER_EDIT")
     const po = purchaseOrder(p.orderId, true)
@@ -258,10 +278,15 @@ function storeItem(p) {
             "Line " + item.orderItemSeqId + " of purchase order " + po.orderId
         )
         const changes = {orderId: po.orderId, orderItemSeqId: item.orderItemSeqId}
+        // a charge keeps an amount and what it is for
+        if (!item.productId && unitAmount?.isZero()) denied("AMOUNT_INVALID", "Give the amount of the charge, above zero")
+        if (!blank(p.itemTypeEnumId) && text(p.itemTypeEnumId) !== item.itemTypeEnumId)
+            changes.itemTypeEnumId = requireItemType(text(p.itemTypeEnumId), item.productId ? productTypes : chargeTypes)
         if (!blank(p.quantity)) changes.quantity = decimal(p.quantity, "quantity", false)
         if (unitAmount != null) Object.assign(changes, {unitAmount, isModifiedPrice: "Y"})
         if (!blank(p.quantityUomId)) changes.quantityUomId = String(p.quantityUomId)
-        if (p.itemDescription !== undefined) changes.itemDescription = text(p.itemDescription)
+        if (p.itemDescription !== undefined && (item.productId || !blank(p.itemDescription)))
+            changes.itemDescription = text(p.itemDescription)
         if (p.requiredByDate !== undefined) changes.requiredByDate = blank(p.requiredByDate) ? null : p.requiredByDate
         if (p.costCenterId !== undefined) changes.costCenterId = costCenterId
         // P13 review: a line released from an agreement takes no more than its releases (another release checks the caps)
@@ -276,6 +301,7 @@ function storeItem(p) {
         return {orderId: po.orderId, orderItemSeqId: item.orderItemSeqId}
     }
     const productId = text(p.productId)
+    if (!productId && chargeTypes.includes(text(p.itemTypeEnumId))) return storeCharge(po, p, unitAmount, costCenterId)
     if (!productId || !one("mantle.product.Product", {productId})) denied("PRODUCT_REQUIRED", "Choose a product")
     const quantity = decimal(blank(p.quantity) ? 1 : p.quantity, "quantity", false)
     const usable = call("mantle.product.ProductServices.check#ProductUsable", {
@@ -293,7 +319,7 @@ function storeItem(p) {
         productId,
         quantity,
         quantityUomId: text(p.quantityUomId),
-        itemTypeEnumId: text(p.itemTypeEnumId) || "ItemProduct",
+        itemTypeEnumId: requireItemType(text(p.itemTypeEnumId), productTypes) || "ItemProduct",
         itemDescription: text(p.itemDescription),
         requiredByDate: blank(p.requiredByDate) ? null : p.requiredByDate,
         costCenterId
@@ -321,6 +347,23 @@ function storeItem(p) {
     }
     const created = call("mantle.order.OrderServices.create#OrderItem", line)
     return {orderId: po.orderId, orderItemSeqId: created.orderItemSeqId}
+}
+// A new charge of the supplier's on a draft. It is never received, does not keep the order open, and its bill is matched by its money
+// (InvoiceMatch.js checkCharge).
+function storeCharge(po, p, unitAmount, costCenterId) {
+    if (unitAmount == null || unitAmount.isZero()) denied("AMOUNT_INVALID", "Give the amount of the charge, above zero")
+    if (blank(p.itemDescription)) denied("DESCRIPTION_REQUIRED", "Say what the charge is for")
+    const {orderItemSeqId} = call("mantle.order.OrderServices.create#OrderItem", {
+        orderId: po.orderId,
+        orderPartSeqId: po.orderPartSeqId,
+        itemTypeEnumId: text(p.itemTypeEnumId),
+        itemDescription: text(p.itemDescription),
+        quantity: 1,
+        unitAmount: lib.money(unitAmount, po.order.currencyUomId),
+        isModifiedPrice: "Y",
+        costCenterId
+    })
+    return {orderId: po.orderId, orderItemSeqId}
 }
 // delete#PurchaseOrderItem: a draft's line removed.
 function removeItem(p) {
