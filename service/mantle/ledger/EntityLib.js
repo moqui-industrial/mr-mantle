@@ -287,14 +287,19 @@ function readsNumbers(ownerPartyId) {
     const partyId = ec.user.userAccount?.partyId
     return (!!partyId && partyId === ownerPartyId) || ec.user.hasPermission("PAYMENT_NUMBER_VIEW")
 }
-// What a page or a print shows as a financial account's number: its code, whole to who reads the owner's numbers
-// (readsNumbers) and masked to anyone else; null when the account has none. The account is its record, or its id where only
-// an answer without the code is at hand (withoutAccountCode).
+// What a page or a print shows as a financial account's number: its code, whole to a holder of PAYMENT_NUMBER_VIEW and to the
+// own user of the owner it was made for, masked to anyone else, an owner it was given to later (ownerChangedDate) among them;
+// null when the account has none. The account is its whole record, or its id where only an answer without the code is at hand
+// (withoutAccountCode).
+const accountOf = account =>
+    typeof account === "string" ? one("mantle.account.financial.FinancialAccount", {finAccountId: account}) : account
 function accountCodeText(account) {
-    const row = typeof account === "string" ? one("mantle.account.financial.FinancialAccount", {finAccountId: account}) : account
+    const row = accountOf(account)
     if (!row?.finAccountCode) return null
-    return readsNumbers(row.ownerPartyId) ? row.finAccountCode : masked(row.finAccountCode)
+    return readsNumbers(row.ownerChangedDate ? null : row.ownerPartyId) ? row.finAccountCode : masked(row.finAccountCode)
 }
+// The same for what leaves with others, as a check's stub does: masked, whoever prints it.
+const accountCodeMasked = account => (accountOf(account)?.finAccountCode ? masked(accountOf(account).finAccountCode) : null)
 // A financial account's record as a service answers it: without its code and PIN.
 const withoutAccountCode = account =>
     account
@@ -625,6 +630,7 @@ function previous(op) {
     maskedCard,
     readsNumbers,
     accountCodeText,
+    accountCodeMasked,
     withoutAccountCode,
     display,
     personName,
