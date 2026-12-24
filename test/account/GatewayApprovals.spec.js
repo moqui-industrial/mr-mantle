@@ -191,20 +191,29 @@ feature("a capture of a part makes the payment that amount, also when its answer
         lookup(attemptId)
         const refused = [61, 0, -5].map(amount => capture(attemptId, amount))
         const taken = [capture(attemptId, 10), books(attemptId), atGateway(attemptId), fx.unpaid(invoiceId)]
-        const lost = orderPayment()
-        authorize(lost.paymentId)
-        answering({capture: "lostDone"})
-        capture(lost.paymentId, 8)
-        answering()
-        const unknown = books(lost.paymentId)
-        lookup(lost.paymentId)
-        return {refused, taken, unknown, found: [books(lost.paymentId), atGateway(lost.paymentId)]}
+        const story = work => {
+            const {paymentId} = orderPayment()
+            authorize(paymentId)
+            answering({capture: "lostDone"})
+            capture(paymentId, 8)
+            answering()
+            const before = [work(paymentId), books(paymentId)]
+            lookup(paymentId)
+            return [...before, books(paymentId), atGateway(paymentId)]
+        }
+        const found = story(() => "")
+        // recorded as not done by mistake
+        const mistaken = story(paymentId => {
+            aDayLater(paymentId)
+            return record(paymentId, "notDone")
+        })
+        return {refused, taken, found, mistaken}
     },
     then(r) {
         r.refused == ["AMOUNT_INVALID", "AMOUNT_INVALID", "AMOUNT_INVALID"]
         r.taken == ["", "Delivered 10", ["captured 10"], 50]
-        r.unknown === "Authorized 20"
-        r.found == ["Delivered 8", ["captured 8"]]
+        r.found == ["", "Authorized 20", "Delivered 8", ["captured 8"]]
+        r.mistaken == r.found
     }
 })
 

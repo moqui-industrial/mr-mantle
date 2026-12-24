@@ -221,8 +221,12 @@ function takeCapture({paymentId, answer, organizationPartyId, direction}) {
         settlement().charged("update#" + P, {paymentId, statusId, effectiveDate, organizationPartyId, direction})
     } else if (answer.resultDeclined === "Y") call("update#" + P, {paymentId, statusId: "PmntDeclined"})
 }
-// A capture of a part makes the payment that amount: a gateway that captures once gives the rest back to the card.
-function tookPart({paymentId, amount, isGroupPayment}, answer) {
+// A capture of a part makes the payment that amount: a gateway that captures once gives the rest back to the card. With no
+// answer, that of a capture a lookup found done: the last one, lost or recorded as not done by mistake.
+function tookPart({paymentId, amount, isGroupPayment}, taken = null) {
+    const last = taken || answersOf(paymentId).find(row => row.paymentOperationEnumId === "PgoCapture")
+    const lost = last && (last.outcomeByHand === "Y" || (last.resultUnknown === "Y" && last.outcomeFound !== "N"))
+    const answer = taken || (lost ? last : null)
     if (answer?.paymentOperationEnumId !== "PgoCapture" || answer.amount == null || isGroupPayment === "Y") return
     if (toDecimal(answer.amount).compare(amount ?? 0) < 0) call("update#" + P, {paymentId, amount: answer.amount})
 }
@@ -1223,7 +1227,7 @@ function recordOutcome(p) {
         lookedUpResponseId: lost.paymentGatewayResponseId,
         organizationPartyId: p.organizationPartyId
     })
-    if ([...authorizations, "PgoRefund"].includes(lost.paymentOperationEnumId))
+    if (!lost.authorized && lost.paymentOperationEnumId !== "PgoRelease")
         call("update#" + R, {paymentGatewayResponseId: lost.paymentGatewayResponseId, outcomeByHand: "Y"})
     // an approval recorded as released is asked about as one recorded as not done
     if (kept)

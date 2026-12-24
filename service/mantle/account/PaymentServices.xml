@@ -2832,8 +2832,6 @@ along with this software (see the LICENSE.md file). If not, see
                     <set field="released" from="true"/>
                     <if condition="payment.statusId == 'PmntDeclined'"><set field="gatewayStatusId" from="null"/></if>
                 </if>
-                <if condition="operationFound &amp;&amp; ['PmntDelivered', 'PmntConfirmed'].includes(gatewayStatusId)">
-                    <script>gatewaySends.tookPart(payment, unknownResponse)</script></if>
                 <if condition="operationFound &amp;&amp; ['PgoAuthorize', 'PgoAuthAndCapture'].includes(unknownResponse.paymentOperationEnumId)
                         &amp;&amp; ['PmntAuthorized', 'PmntDelivered'].includes(gatewayStatusId)
                         &amp;&amp; ['PmntPromised', 'PmntDeclined'].includes(payment.statusId)">
@@ -2845,6 +2843,9 @@ along with this software (see the LICENSE.md file). If not, see
                     <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
                 </if>
             </if>
+            <if condition="['PmntDelivered', 'PmntConfirmed'].includes(gatewayStatusId)
+                    &amp;&amp; !['PmntDelivered', 'PmntConfirmed'].includes(payment.statusId)">
+                <script>gatewaySends.tookPart(payment)</script></if>
             <if condition="released">
                 <service-call name="update#mantle.account.payment.Payment" in-map="gatewaySends.released(payment)"/>
                 <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
