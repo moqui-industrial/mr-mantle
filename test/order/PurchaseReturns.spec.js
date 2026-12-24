@@ -660,3 +660,40 @@ feature("a box billed in thirds and sent back is credited for all of its pieces 
         item.statusId == "ReturnCompleted"
     }
 })
+
+// two boxes of four at 40.00 billed 80.00, one box sent back by the piece: a person's line has the price of a box, as the
+// line and a receipt's do, and at most what a box was billed at; a third of a box billed 3.33 was billed at its price of 10
+feature("a buyer's return line of a box ordered by the box is priced by the box, at most what was billed for one", {
+    when() {
+        const pieces = prefix + "_PIECE", box = prefix + "_bx4", third = prefix + "_bx3"
+        for (const [uomId, conversionFactor] of [[box, 4], [third, 3]]) {
+            svc("create#moqui.basic.Uom", {uomId, abbreviation: uomId.slice(-3), uomTypeEnumId: "UT_OTHER_MEASURE"})
+            svc("create#moqui.basic.UomConversion", {uomId, toUomId: "OTH_ea", conversionFactor})
+        }
+        const add = (source, returnQuantity, more = {}) => {
+            const {returnId} = svc(R + "create#ReturnFromOrder", {orderId: source.orderId, orderPartSeqId: "01"})
+            return {returnId, ...as("buyer", R + "add#OrderItemToReturn", {returnId, orderId: source.orderId, orderItemSeqId: source.orderItemSeqId,
+                returnQuantity, returnReasonEnumId: "RrsnDefective", returnResponseEnumId: "RrspCredit", ...more})}
+        }
+        const priceOf = ({returnId, returnItemSeqId, error}) =>
+            error || toDecimal(one("mantle.order.return.ReturnItem", {returnId, returnItemSeqId}).returnPrice).toNumber()
+        const source = received(2, {productId: pieces, unitAmount: 40, quantityUomId: box, pieces: 8})
+        billed(source, [[2, 40]])
+        const added = add(source, 4)
+        const own = priceOf(added)
+        const reprice = returnPrice => as("buyer", R + "update#ReturnItem",
+            {returnId: added.returnId, returnItemSeqId: added.returnItemSeqId, returnPrice}).error
+        const changes = [reprice(41), reprice(39), reprice(40)]
+        const part = received(1, {productId: pieces, unitAmount: 10, quantityUomId: third, pieces: 3})
+        billed(part, [[0.333333, 10]])
+        return {own, changes, over: add(source, 4, {returnPrice: 41}).error, third: priceOf(add(part, 1))}
+    },
+    then({own, changes, over, third}) {
+        own == 40
+        changes[0].includes("PRICE_ABOVE_BILLED")
+        changes[1] == ""
+        changes[2] == ""
+        over.includes("PRICE_ABOVE_BILLED")
+        third == 10
+    }
+})
