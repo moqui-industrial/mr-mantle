@@ -221,11 +221,21 @@ function operate(paymentId, operation, again) {
     ec.logger.error("The gateway refused to " + operation + " portal payment " + paymentId + ": " + paymentGatewayResponse.reasonMessage)
     return true
 }
-// Look the gateway up for a pending portal payment, under its lock, and capture or release an authorization: the outcome is the
-// gateway's, never what the payer's browser carries back. An attempt that failed without an answer is cancelled. {statusId,
-// failed}: failed when the gateway refused that.
+// Look the gateway up for a pending portal payment, in a transaction of its own, then capture or release an authorization under the
+// payment's lock: the outcome is the gateway's, never what the payer's browser carries back. An attempt that failed without an
+// answer is cancelled. {statusId, failed}: failed when the gateway refused that.
 function refresh({paymentId, again}) {
-    const payment = find(P, {paymentId}).forUpdate(true).one()
+    const before = one(P, {paymentId})
+    const wasThere = pending(before) && atGateway(before)
+    if (wasThere && !(stands(before) && !gatewaySends().unrecorded(paymentId)))
+        asPortalPayment(paymentId, () => {
+            try {
+                lib.entityLib.probe("mantle.account.PaymentServices.get#SinglePaymentGatewayDetails", {paymentId})
+            } catch (error) {
+                ec.logger.warn("Invoice payment " + paymentId + " lookup failed: " + String(error.message).split("\n")[0])
+            }
+        })
+    const payment = lockedToFinish(paymentId)
     let failed = false
     const settled = () => ({statusId: settle(paymentId).statusId, failed})
     if (!pending(payment)) return settled()
@@ -233,24 +243,27 @@ function refresh({paymentId, again}) {
         end(paymentId)
         return settled()
     }
-    if (!atGateway(payment)) return settled()
+    if (!atGateway(payment)) {
+        // the gateway says it has nothing of it any more (it expired there)
+        if (wasThere) end(paymentId)
+        return settled()
+    }
     asPortalPayment(paymentId, () => {
         if (stands(payment) && !gatewaySends().unrecorded(paymentId)) {
             failed = giveBack(paymentId, again)
             return
         }
-        try {
-            call("mantle.account.PaymentServices.get#SinglePaymentGatewayDetails", {paymentId})
-        } catch (error) {
-            ec.message.clearErrors()
-            ec.logger.warn("Invoice payment " + paymentId + " lookup failed: " + String(error.message).split("\n")[0])
-        }
-        if (one(P, {paymentId}).statusId === "PmntAuthorized") failed = finish(paymentId, again)
+        if (payment.statusId === "PmntAuthorized") failed = finish(paymentId, again)
     })
-    // the gateway says it has nothing of it any more (it expired there)
+    // nor once an approval is given back
     const after = one(P, {paymentId})
     if (pending(after) && !atGateway(after)) end(paymentId)
     return settled()
+}
+// The payment with its row locked, after its organization (OrderLocks.js) unless it still waits for its payer.
+function lockedToFinish(paymentId) {
+    if (one(P, {paymentId}).statusId !== "PmntPromised") gatewaySends().organizationsFirst(paymentId, "capture")
+    return find(P, {paymentId}).forUpdate(true).one()
 }
 // refresh for a page, in a transaction of its own: a payment whose gateway cannot be asked, or whose capture fails, stays as it
 // is, and the page still shows it.
@@ -417,8 +430,7 @@ function startInvoicePayment(p) {
             resumed: !!begun.resumed,
             alreadyApplied: !!begun.alreadyApplied
         }
-    // a new attempt: the gateway, under the payment's lock only
-    find(P, {paymentId}).forUpdate(true).one()
+    // a new attempt: the gateway, under the payment's lock only, in a transaction of its own; then its capture
     // the key as returnToken, a name the request log's secret rule leaves out (SEC-PSS-27)
     const returnUrl = apps.pageUrl(
         p.siteId,
@@ -426,12 +438,12 @@ function startInvoicePayment(p) {
         "/InvoicePay/return?attemptId=" + encodeURIComponent(paymentId) + "&returnToken=" + encodeURIComponent(begun.returnKey)
     )
     asPortalPayment(paymentId, () => {
-        call("mantle.account.PaymentServices.authorize#SinglePayment", {
+        lib.entityLib.probe("mantle.account.PaymentServices.authorize#SinglePayment", {
             paymentId,
             operationKey: "pay-auth-" + paymentId,
             returnUrl
         })
-        if (one(P, {paymentId}).statusId === "PmntAuthorized") finish(paymentId)
+        if (lockedToFinish(paymentId).statusId === "PmntAuthorized") finish(paymentId)
     })
     // pending with nothing of it at the gateway: failed, not left to be resumed
     const after = one(P, {paymentId})

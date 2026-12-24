@@ -367,6 +367,7 @@ function startPayment(eventReservationId, expectedPriceKey = null, visitorKey = 
     reservation = one(RESERVATION, {eventReservationId})
     const paymentId = frozen.result.paymentId
     const authorized = step("Registration payment authorization " + paymentId, () => {
+        gatewaySends().organizationsFirst(paymentId, "authorize")
         find(P, {paymentId}).forUpdate(true).one()
         const auth = attempts().asAttempt(paymentId, () =>
             call("mantle.account.PaymentServices.authorize#SinglePayment", {

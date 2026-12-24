@@ -1163,7 +1163,9 @@ list's organization.
 
 `service/mantle/order/OrderLocks.js` has the order in which a transaction locks shipments, orders, returns, organizations, invoices and
 payments, and the functions that take them. A component's service that locks more than one of them in another order can deadlock with
-Mantle's: call `OrderLocks.js` `order(orderId)` or `shipment(shipmentId)` first. `OrderChanges.js` no longer has `lockShipmentsOf`.
+Mantle's: call `OrderLocks.js` `order(orderId)` or `shipment(shipmentId)` first. One that locks a payment and then
+captures, refunds or delivers it calls `GatewaySends.js` `organizationsFirst(paymentId, "capture")` before the lock.
+`OrderChanges.js` no longer has `lockShipmentsOf`.
 `ship#OrderPart` with nothing left to ship is refused as `NOTHING_TO_SHIP`.
 
 ## What was added to an order after its invoice is billed (December 2026)

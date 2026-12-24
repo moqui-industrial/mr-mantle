@@ -8,7 +8,8 @@
 //   4. order lines (LineUnits.js lock)
 //   5. returns, then their items
 //   6. what moves for a line: shipment sources, reservations, issuances, receipts, lots, stock
-//   7. the organizations whose books it comes to (Party): a posting locks its organization, and so does each finance operation.
+//   7. the organizations whose books it comes to (Party): a posting locks its organization where its postings are guarded, and each
+//      finance operation does.
 //      Also the customer whose credit limit an approval asks (Credit.js), alone and before any organization
 //   8. invoices
 //   9. payments
@@ -17,7 +18,9 @@
 // Several of a kind by their ids. A kind that is not needed is left out, one locked already is locked again at no cost, and a
 // record made in the transaction needs no lock. The organization comes late, as all of its postings and finance operations wait
 // for it: a pack holds it only while it issues its invoice. So a finance operation that changes what an order's lines have billed,
-// or what a return has credited, locks those lines and returns before its organization (invoice, LineUnits.js lock).
+// or what a return has credited, locks those lines and returns before its organization (invoice, LineUnits.js lock). And whoever locks
+// a payment and may record money of it, a capture above all, locks its organizations before it (payment, GatewaySends.js
+// organizationsFirst): the gateway has the money by then, so that transaction must not be the one that fails.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {rowsIn, unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const {find, rows} = lib
@@ -105,12 +108,14 @@ function invoice(invoiceId) {
     lineUnits().lock(rows("mantle.order.OrderItemBilling", {invoiceId}))
     returns(rows("mantle.order.return.ReturnItemBilling", {invoiceId}).map(row => row.returnId))
 }
-// The organizations among the parties, whose books what follows posts to.
+// The organizations among the parties, whose books what follows posts to, where the posting will lock them (postingGuardEnabled).
 function organizations(partyIds) {
+    const {accountingPolicy} = ec.resource.script("component://mr-mantle/service/mantle/ledger/AccountingPolicy.js")
     const ids = rowsIn("mantle.party.PartyRole", "partyId", unique(partyIds), {roleTypeId: "OrgInternal"}).map(row => row.partyId)
-    for (const partyId of unique(ids).sort()) locked(find("mantle.party.Party", {partyId}))
+    for (const partyId of unique(ids).sort())
+        if (accountingPolicy(partyId)?.postingGuardEnabled === "Y") locked(find("mantle.party.Party", {partyId}))
 }
-// The organizations of a payment that is about to be taken or sent.
+// The organizations of a payment that is about to be taken, sent or given back, unless it has the status already.
 function payment(paymentId, statusId) {
     const found = ec.entity.find("mantle.account.payment.Payment").condition({paymentId}).useCache(false).disableAuthz().one()
     if (found && found.statusId !== statusId) organizations([found.fromPartyId, found.toPartyId])

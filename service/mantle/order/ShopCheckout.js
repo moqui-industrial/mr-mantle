@@ -1320,6 +1320,7 @@ function authorizeStep(p) {
     const checkout = checkoutRow(p.checkoutId)
     if (!checkout?.paymentId || checkout.statusId !== "ScoPaymentPending") return {}
     const paymentId = checkout.paymentId
+    ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js").organizationsFirst(paymentId, "authorize")
     find(P, {paymentId}).forUpdate(true).one()
     const auth = attempts().asAttempt(paymentId, () =>
         call("mantle.account.PaymentServices.authorize#SinglePayment", {

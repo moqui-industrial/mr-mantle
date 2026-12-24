@@ -798,8 +798,26 @@ function takeLate(payment, answer, organizationPartyId) {
                 " there"
         )
 }
-// The payment with its row locked, a refund after the payment it gives back, as a refund that is sent locks them.
-function locked(paymentId) {
+// The organizations of the payment, before its row is locked, where the operation may record money (OrderLocks.js): a capture, a refund,
+// a sale, or an answer left to record. An authorization or a release moves none, so no one waits for its gateway.
+function organizationsFirst(paymentId, operation, paymentGatewayConfigId) {
+    if (["capture", "refund"].includes(operation) || sendsOf(paymentId).length || (operation === "authorize" && sold(paymentId, paymentGatewayConfigId)))
+        ec.resource.script("component://mr-mantle/service/mantle/order/OrderLocks.js").payment(paymentId)
+}
+// Whether authorizing the payment takes its money at once.
+function sold(paymentId, asked) {
+    const payment = one(P, {paymentId})
+    if (!payment) return false
+    if (toDecimal(payment.amount ?? 0).isZero()) return true
+    const method = payment.paymentMethodId && one("mantle.account.method.PaymentMethod", {paymentMethodId: payment.paymentMethodId})
+    const paymentGatewayConfigId = method?.paymentGatewayConfigId || asked || payment.paymentGatewayConfigId
+    const config = paymentGatewayConfigId && one("mantle.account.method.PaymentGatewayConfig", {paymentGatewayConfigId})
+    return !!config && takesAtOnce(config)
+}
+// The payment with its row locked, a refund after the payment it gives back, as a refund that is sent locks them, and both after their
+// organizations where money may be recorded: taken says that it was taken.
+function locked(paymentId, taken = false) {
+    organizationsFirst(paymentId, taken ? "capture" : null)
     const {refundForPaymentId} = one(P, {paymentId}) || {}
     if (refundForPaymentId) find(P, {paymentId: refundForPaymentId}).forUpdate(true).one()
     return find(P, {paymentId}).forUpdate(true).one()
@@ -960,6 +978,7 @@ function askNotDone({paymentGatewayResponseId}) {
         referenceNum: knownReference(asked)
     })
     const {paymentId} = asked
+    organizationsFirst(paymentId, "capture")
     const payment = find(P, {paymentId}).forUpdate(true).one()
     const answer = find(R, {paymentGatewayResponseId}).useCache(false).forUpdate(true).one()
     // another lookup was first
@@ -1380,7 +1399,7 @@ function recordOutcome(p) {
     const {actionList} = call(SVC + "get#PaymentGatewayActions", {paymentId, organizationPartyId: p.organizationPartyId})
     if (!Array.from(actionList || []).includes("record"))
         denied("GATEWAY_ACTION_UNAVAILABLE", "No outcome of payment " + paymentId + " can be recorded by hand now")
-    const before = locked(paymentId)
+    const before = locked(paymentId, p.outcome === "done")
     const recorded = recordLost(paymentId)
     // a refund that lost its refund payment has one now, whose outcome it is
     const refund = recorded.find(row => row.refundPaymentId && ms(row.transactionDate) === ms(p.sentDate))
@@ -1490,6 +1509,7 @@ function recordOutcome(p) {
     left,
     openOperation,
     recordLost,
+    organizationsFirst,
     locked,
     repeated,
     recordLostOf,
