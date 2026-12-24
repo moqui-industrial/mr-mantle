@@ -85,8 +85,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="publishToken"/>
             <parameter name="publishGrant"><description>A link with a password: the grant mantle.work.CalendarServices.open#PublishedCalendar gave</description></parameter>
             <parameter name="rootWorkEffortId"><description>A project: only its linked events (WorkEffortRecord)</description></parameter>
-            <parameter name="titleGString" default-value="\${(workEffort.workEffortName || (workEffort.purposeEnumId ? workEffort.purpose.description : 'Event')) + ' [' + workEffort.workEffortId + ']'}"/>
-            <parameter name="urlGString"/>
+            <parameter name="titleGString"><description>The title's text; ${workEffort.workEffortName} and ${workEffort.workEffortId} in it are filled
+                (CalendarText.js), nothing else. Default the name, else the purpose, and the ID</description></parameter>
+            <parameter name="urlGString"><description>A link's text, with the same places as titleGString</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="eventList" type="List">
@@ -338,20 +339,7 @@ along with this software (see the LICENSE.md file). If not, see
                 workEffortList: rows.map((row) => row.getMap()), rangeStart: startTs, rangeEnd: endTs}).call()?.instanceList || []
             if (ec.message.hasError()) return
 
-            const purposeNames = new Map()
-            const purposeOf = (enumId) => {
-                if (!enumId) return null
-                if (!purposeNames.has(enumId)) purposeNames.set(enumId, ec.entity.find('moqui.basic.Enumeration').condition('enumId', enumId)
-                        .useCache(true).one()?.description || null)
-                return purposeNames.get(enumId)
-            }
-            const titleOf = (workEffort) => {
-                try {
-                    return ec.resource.expand(titleGString, '', {workEffort: workEffort})
-                } catch (err) {
-                    return `${workEffort.workEffortName || purposeOf(workEffort.purposeEnumId) || 'Event'} [${workEffort.workEffortId}]`
-                }
-            }
+            const calendarText = ec.resource.script('component://mr-mantle/service/mantle/work/CalendarText.js')
             const timedFormat = "yyyy-MM-dd'T'HH:mm:ss"
             const formatOf = (millis) => millis == null ? null : ec.l10n.format(String(millis), timedFormat)
             // the organizers' names, as the user's filters show the parties
@@ -413,11 +401,8 @@ along with this software (see the LICENSE.md file). If not, see
                         || restrictedHidden(workEffort, instance.seriesWorkEffortId || instance.workEffortId)
                         || viaOtherParty(member, workEffort, instance.seriesWorkEffortId || instance.workEffortId)
                 const partyRow = member.partyRows.find((row) => row.partyId === userPartyId) || member.partyRows[0] || null
-                let url = ''
-                if (urlGString && !freeBusyOnly) {
-                    try { url = ec.resource.expand(urlGString, '', {workEffort: workEffort}) } catch (err) { url = '' }
-                }
-                eventList.push({id: instance.workEffortId, title: freeBusyOnly ? 'Busy' : titleOf(workEffort),
+                const url = freeBusyOnly ? '' : calendarText.link(urlGString, workEffort)
+                eventList.push({id: instance.workEffortId, title: freeBusyOnly ? 'Busy' : calendarText.title(titleGString, workEffort),
                     start: instance.allDay ? instance.startDay : formatOf(instance.start),
                     end: instance.allDay ? instance.endDay : formatOf(instance.end), allDay: !!instance.allDay, url: url,
                     workEffortId: instance.workEffortId, workEffortTypeEnumId: workEffort.workEffortTypeEnumId ?? null,

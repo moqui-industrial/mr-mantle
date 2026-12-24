@@ -199,7 +199,7 @@ function operationsHistory(p) {
     for (const issuance of rowsIn("mantle.product.issuance.AssetIssuance", "shipmentId", ids, query => stock.history(userScope, query))) {
         if (!wanted(issuance.productId)) continue
         const entry = line(issuance.shipmentId, issuance.productId)
-        entry.shipped = entry.shipped.add(toDecimal(issuance.quantity ?? 0)).subtract(toDecimal(issuance.quantityCancelled ?? 0))
+        entry.shipped = entry.shipped.add(toDecimal(issuance.quantity ?? 0))
         entry.issued = later(entry.issued, issuance.issuedDate)
     }
     for (const source of rowsIn("mantle.shipment.ShipmentItemSource", "shipmentId", ids)) {

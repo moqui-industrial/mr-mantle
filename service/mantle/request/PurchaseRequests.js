@@ -139,24 +139,72 @@ function setStatus(pr, statusId) {
         .call()
 }
 // Whether these rules are a request's: a purchase request of an organization. The general request pages (mr-marble) send its
-// lines here (store#, delete#PurchaseRequestItem) and ask requirePeople of its parties; another request's are their own.
+// lines here (store#, delete#PurchaseRequestItem) and ask requirePeople of its parties, as the general request services and BOSS's
+// triage do; another request's are their own.
 function governs(requestId) {
     const request = blank(requestId) ? null : one(REQUEST, {requestId})
     return request?.requestTypeEnumId === purchaseType && !!request.organizationPartyId
 }
-// A change of a purchase request's people by those pages, before it is made. A party of the request may edit its lines, so its
-// people change as its lines do: by its requester or a buyer, and no more once it is approved, but for its assignee, who works
-// on it until it is closed. newPartyId: the one party the role is given (replace#RequestParty), no change when it holds it.
+// A change of a purchase request's people, before it is made: one rule for every page, service and REST. A party of the request may
+// edit its lines, so its people change as its lines do: by its requester or a buyer, and no more once it is approved, but for its
+// assignee, who works on it until it is closed. newPartyId: the one party the role is given (replace#RequestParty), which ends the
+// role's others, so no change only when that party alone holds it.
 function requirePeople({requestId, roleTypeId, newPartyId}) {
     if (!governs(requestId)) return
-    const holds = row => row.roleTypeId === roleTypeId && row.partyId === newPartyId && lib.active(row)
-    if (newPartyId && rows(REQUEST_PARTY, {requestId}).some(holds)) return
+    const holders = newPartyId ? rows(REQUEST_PARTY, {requestId, roleTypeId}).filter(row => lib.active(row)) : []
+    if (holders.length && holders.every(row => row.partyId === newPartyId)) return
     const pr = purchaseRequest(requestId)
     requireEdit(pr)
     const status = pr.request.statusId
     if (editableStatuses.includes(status) || (roleTypeId === "Assignee" && !closedStatuses.includes(status))) return
     denied("REQUEST_CLOSED", "Purchase request " + pr.requestId + " is " + requestText(status) + "; its parties are fixed")
 }
+// requirePeople for the one party a person's call of update#Request or replace#RequestParty gives a role; none given changes nothing.
+function requireParty(requestId, roleTypeId, newPartyId) {
+    if (lib.personCall() && !blank(newPartyId)) requirePeople({requestId, roleTypeId, newPartyId})
+}
+// Whether the user may give a request its assignee, for a page that offers it: requirePeople's answer, always for another request.
+function mayAssign(requestId) {
+    if (!governs(requestId)) return true
+    try {
+        requirePeople({requestId, roleTypeId: "Assignee"})
+        return true
+    } catch (error) {
+        if (error?.moquiRefusal) return false
+        throw error
+    }
+}
+// A change by update#Request of what a purchase request asked its approval for: by its requester or a buyer, and no more once it
+// is approved, as its lines; it stays a purchase request while it has lines (as an RFQ keeps its type). fields: those given, an
+// empty one of them cleared.
+const askedFields = {currencyUomId: "currency", facilityId: "facility", rootWorkEffortId: "project"}
+function requireFields(requestId, fields) {
+    if (!lib.personCall() || !governs(requestId)) return
+    const pr = purchaseRequest(requestId)
+    const changed = name => name in fields && String(fields[name] ?? "") !== String(pr.request[name] ?? "")
+    const type = !!fields.requestTypeEnumId && changed("requestTypeEnumId")
+    const names = Object.keys(askedFields).filter(changed)
+    if (!type && !names.length) return
+    requireEdit(pr)
+    if (type && itemsOf(pr.requestId).length)
+        denied("REQUEST_TYPE_FIXED", "Purchase request " + pr.requestId + " has lines, so it stays a purchase request")
+    if (!editableStatuses.includes(pr.request.statusId))
+        denied(
+            "REQUEST_CLOSED",
+            "Purchase request " +
+                pr.requestId +
+                " is " +
+                requestText(pr.request.statusId) +
+                "; its " +
+                (type ? "type" : names.map(name => askedFields[name]).join(", ")) +
+                " is fixed"
+        )
+}
+// Whether cancelling a request (its stored row) lets go of demand and budget, which its approval made: cancel's alone.
+const cancelReleases = request =>
+    request?.requestTypeEnumId === purchaseType &&
+    !!request.organizationPartyId &&
+    ![...editableStatuses, ...closedStatuses].includes(request.statusId)
 function requireRead(pr) {
     if (!pr.own && !readPermissions.some(permission => access.has(permission)))
         denied("PERMISSION_DENIED", "Purchase request " + pr.requestId + " is its people's, or " + readPermissions.join(" or "))
@@ -785,9 +833,7 @@ function orderLinesOf(requestId, requestItemSeqId) {
         if (!part || !isPurchasePart(part)) continue
         const order = one(ORDER, {orderId: link.orderId})
         const item = one(ORDER_ITEM, {orderId: link.orderId, orderItemSeqId: link.orderItemSeqId})
-        const ordered = deadOrderStatuses.includes(order.statusId)
-            ? zero()
-            : dec(item?.quantity).subtract(dec(item?.quantityCancelled))
+        const ordered = deadOrderStatuses.includes(order.statusId) ? zero() : dec(item?.quantity)
         const received = rows("mantle.product.receipt.AssetReceipt", {
             orderId: link.orderId,
             orderItemSeqId: link.orderItemSeqId
@@ -1397,7 +1443,7 @@ function convertOrderCommitments(po, revision, overrideReason) {
     for (const link of links) {
         const item = one(ORDER_ITEM, {orderId: po.orderId, orderItemSeqId: link.orderItemSeqId})
         if (!item) continue
-        const amount = dec(item.quantity).subtract(dec(item.quantityCancelled)).multiply(dec(item.unitAmount))
+        const amount = dec(item.quantity).multiply(dec(item.unitAmount))
         if (amount.compare(0) <= 0) continue
         const glAccountId =
             item.overrideGlAccountId ||
@@ -1490,6 +1536,10 @@ const operations = {create, storeItem, removeItem, submit, decide, cancel, compl
     purchaseRequest,
     governs,
     requirePeople,
+    requireParty,
+    mayAssign,
+    requireFields,
+    cancelReleases,
     // Maintenance's get#PurchaseRequestWork reads a request under this rule (impl-maintenance P10 review)
     requireRead,
     convertOrderCommitments,

@@ -87,6 +87,10 @@
     <moqui.security.user.NotificationTopic topic="PaymentRunApproval" inboxEnumId="NinNotifications"
             description="Payment run to approve" typeString="info" showAlert="Y" persistOnSend="Y" receiveNotifications="Y"
             isPrivate="Y" emailTemplateId="NOTIFICATION" titleTemplate="Approve payment run ${paymentRunId}"/>
+    <!-- A single payment above the organization's amount is approved on the payment (approve#Payment), which marks these read -->
+    <moqui.security.user.NotificationTopic topic="PaymentApproval" inboxEnumId="NinNotifications"
+            description="Payment to approve" typeString="info" showAlert="Y" persistOnSend="Y" receiveNotifications="Y"
+            isPrivate="Y" emailTemplateId="NOTIFICATION" titleTemplate="Approve payment ${paymentId}"/>
 
     <!-- Sent to the topic's subscribers (NotificationTopicUser) by send#PaymentValidationNotice. -->
     <moqui.security.user.NotificationTopic topic="PaymentValidation" inboxEnumId="NinNotifications" description="Payment to validate"

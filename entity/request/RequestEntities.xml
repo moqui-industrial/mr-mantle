@@ -58,7 +58,8 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- mantle.request -->
     <!-- ========================================================= -->
     <!-- hemp: mr-mantle:data-statement/Quote#dfnj4 mr-mantle:data-statement/Request#dj5vq -->
-    <entity entity-name="Request" package="mantle.request" cache="never" sequence-bank-size="10" status-flow-field="statusFlowId">
+    <entity entity-name="Request" package="mantle.request" cache="never" sequence-bank-size="10" status-flow-field="statusFlowId"
+            custom-fields="true">
         <field name="organizationPartyId" type="id" enable-audit-log="true"/>
         <field name="statusFlowId" type="id" create-only="true"><description>The StatusFlow whose transitions a change of
             statusId must follow (the entity's status-flow-field; create-only, as the engine requires): a support case's

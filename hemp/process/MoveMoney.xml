@@ -28,7 +28,8 @@ along with this software (see the LICENSE.md file). If not, see
     <step id="tr4tq"><text>Show what will be posted and keep the review.</text></step>
     <step id="tnbx1"><text>When the person confirms, check it again; if something changed, change nothing.</text></step>
     <step id="t825j"><text>Between two accounts make one payment of the organization to itself, posted out of one
-        and into the other; a fee of the bank is a payment of its own.</text></step>
+        and into the other; a fee of the bank is a payment of its own, made with it unless a second person must
+        approve the fee first.</text></step>
     <step id="tiyvk"><text>Between two organizations make one payment of the difference; it clears what each owes
         the other in the books of both.</text></step>
     <step id="thvh9"><text>If one of the books cannot post, neither does.</text></step>

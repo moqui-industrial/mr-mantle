@@ -17,6 +17,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="create" noun="Request">
         <in-parameters>
             <auto-parameters include="nonpk"><exclude field-name="visitId"/></auto-parameters>
+            <parameter name="description" allow-html="any"><description>Text or markdown, so it may have a &lt;: what shows it escapes
+                or cleans it</description></parameter>
             <parameter name="statusId" default-value="ReqDraft"/>
             <parameter name="priority" type="Long" default="5"/>
             <parameter name="requestTypeEnumId" default-value="RqtSupport"/>
@@ -159,10 +161,16 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="update" noun="Request">
         <description>Changes a request's fields as given. Who filed it and its organization stay. An organization's purchase or
             stock request is moved to or from approved (In Progress, Completed) by a person only with the permission that
-            approves it (RequestApproval.js).</description>
+            approves it (RequestApproval.js). A purchase request's type, currency, facility, project and customer are changed by its
+            requester or a buyer until it is approved, its type only while it has no line, its assignee by them until it is closed,
+            and an approved one's cancel is cancel#PurchaseRequest's, which releases its demand and budget
+            (PurchaseRequests.js).</description>
         <in-parameters>
             <auto-parameters include="nonpk"><exclude field-name="organizationPartyId"/><exclude field-name="filedByPartyId"/></auto-parameters>
+            <parameter name="description" allow-html="any"><description>Text or markdown, so it may have a &lt;: what shows it escapes
+                or cleans it</description></parameter>
             <parameter name="requestId" required="true"/>
+            <parameter name="changeReason"><description>Why an approved purchase request is cancelled</description></parameter>
             <parameter name="assignToPartyId"/>
             <parameter name="customerPartyId"/>
             <parameter name="clientPartyId"><description>Retained for backward compatibility, uses Customer role just like customerPartyId</description></parameter>
@@ -180,7 +188,8 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="requestTypeEnumId == 'RqtHrCase'"><return error="true"
                     message="CASE_TYPE_RESERVED: A confidential case is filed in People's Grievances"/></if>
             <if condition="caseRequest &amp;&amp; !ec.resource.script('component://mr-mantle/service/mantle/request/RequestApproval.js')
-                    .requireMove(caseRequest, {requestTypeEnumId, statusId, rootWorkEffortId, facilityId, requestCategoryId, productStoreId})"><return/></if>
+                    .requireMove(caseRequest, {requestTypeEnumId, statusId:'statusId' in context ? statusId || '' : null, rootWorkEffortId,
+                        facilityId, requestCategoryId, productStoreId})"><return/></if>
             <!-- a request made a stock request, or a stock request moved to another facility: the same check as create#Request
                 (impl-warehouse P15 review B3) -->
             <if condition="requestTypeEnumId == 'RqtInventory' || facilityId">
@@ -198,20 +207,27 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <!-- a support case (impl-customer-service P2, F64): its due date, resolution, status, priority and queue are Customer
                 Service's (mantle.request.SupportCaseServices.transition#Case, update#Case, SlaServices), so this path, mr-marble's
-                EditRequest among its callers, refuses a change of them on a case (CASE_MANAGED); a request that is not a case is
-                unchanged -->
-            <if condition="'responseRequiredDate' in context || requestResolutionEnumId || statusId || priority || requestCategoryId">
-                <script><![CDATA[
-                    const caseFields = {}
-                    if ('responseRequiredDate' in context) caseFields.responseRequiredDate = responseRequiredDate
-                    if (requestResolutionEnumId) caseFields.requestResolutionEnumId = requestResolutionEnumId
-                    if (statusId) caseFields.statusId = statusId
-                    if (priority) caseFields.priority = priority
-                    if (requestCategoryId) caseFields.requestCategoryId = requestCategoryId
-                    ec.resource.script('component://mr-mantle/service/mantle/request/SupportCases.js').execute('guardUpdate',
-                            {requestId: requestId, fields: caseFields})
-                ]]></script>
-            </if>
+                EditRequest among its callers, refuses a change of them on a case (CASE_MANAGED), one that clears them too; a
+                request that is not a case is unchanged -->
+            <script><![CDATA[
+                const caseFields = {}
+                for (const field of ['responseRequiredDate', 'requestResolutionEnumId', 'statusId', 'priority', 'requestCategoryId'])
+                    if (field in context) caseFields[field] = context[field]
+                if (Object.keys(caseFields).length) ec.resource.script('component://mr-mantle/service/mantle/request/SupportCases.js')
+                        .execute('guardUpdate', {requestId: requestId, fields: caseFields})
+            ]]></script>
+            <!-- an organization's purchase request: what was asked and approved stays, and a cancel lets go of what it holds -->
+            <set field="purchaseRequests" from="ec.resource.script('component://mr-mantle/service/mantle/request/PurchaseRequests.js')"/>
+            <script><![CDATA[
+                const asked = {}
+                for (const name of ['requestTypeEnumId', 'currencyUomId', 'facilityId', 'rootWorkEffortId']) if (name in context) asked[name] = context[name]
+                purchaseRequests.requireFields(requestId, asked)
+                purchaseRequests.requireParty(requestId, 'Assignee', assignToPartyId)
+                for (const partyId of [customerPartyId, clientPartyId]) purchaseRequests.requireParty(requestId, 'Customer', partyId)
+            ]]></script>
+            <if condition="statusId == 'ReqCancelled' &amp;&amp; purchaseRequests.cancelReleases(caseRequest)">
+                <service-call name="mantle.request.PurchaseRequestServices.cancel#PurchaseRequest"
+                        in-map="{requestId:requestId, reason:changeReason || ec.l10n.localize('Cancelled')}"/></if>
             <service-call name="update#mantle.request.Request" out-map="context" in-map="context"/>
             <if condition="assignToPartyId"><service-call name="mantle.request.RequestServices.replace#RequestParty"
                     in-map="{requestId:requestId, roleTypeId:'Assignee', newPartyId:assignToPartyId}"/></if>
@@ -400,6 +416,9 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="roleTypeId == 'Assignee' &amp;&amp; ec.entity.find('mantle.request.support.CaseProfile').condition('requestId', requestId)
                     .disableAuthz().count() &gt; 0">
                 <return error="true" message="CASE_IN_CUSTOMER_SERVICE: Request ${requestId} is a support case: it is assigned in Customer Service"/></if>
+            <!-- an organization's purchase request: a person's call by its requester or a buyer -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/request/PurchaseRequests.js')
+                .requireParty(requestId, roleTypeId, newPartyId)</script>
             <set field="requestPartyId" from="ec.resource.script('component://mr-mantle/service/mantle/request/RequestPartyPeriods.js').replace(context)"/>
         </actions>
     </service>
@@ -1674,7 +1693,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="priority" type="Long"/>
             <parameter name="estimatedCompletionDate" type="Timestamp"/>
             <parameter name="estimatedWorkTime" type="BigDecimal"/>
-            <parameter name="description"/>
+            <parameter name="description" allow-html="any"/>
             <parameter name="assignToPartyId"/>
         </in-parameters>
         <out-parameters><parameter name="workEffortId"/></out-parameters>

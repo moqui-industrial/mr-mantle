@@ -12,8 +12,9 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <#-- A sales order's confirmation as placed (mantle.order.OrderConfirmationServices.get#OrderConfirmationPrint): its PDF is
      what store#OrderConfirmation keeps and every resend attaches. orderId, orderName, organizationName, customerName,
-     customerReference, placedText, shipToText, currencyText, totalText and lines (seq, productText, description,
-     quantityText, unitText, priceText, amountText, requiredText), each as of the placed time. -->
+     customerReference, placedText, changedText (when it replaces an earlier one), shipToText, deliveryText, currencyText,
+     totalText and lines (seq, productText, description, quantityText, unitText, priceText, amountText, requiredText), each as of
+     the placed time, or as of the change. -->
 <!doctype html>
 <html><head><meta charset="utf-8"><title>${ec.l10n.localize('Order confirmation')} ${orderId}</title>
 <style>
@@ -35,13 +36,14 @@ tbody tr { break-inside: avoid; }
 </style></head>
 <body>
 <h1>${ec.l10n.localize('Order confirmation')} ${orderId}</h1>
-<p class="sub">${ec.l10n.localize('As placed')} ${placedText}</p>
+<p class="sub"><#if changedText>${ec.l10n.localize('Placed')} ${placedText}, ${ec.l10n.localize('as changed')} ${changedText}<#else>${ec.l10n.localize('As placed')} ${placedText}</#if></p>
 <table class="facts"><tbody>
     <tr><th>${ec.l10n.localize('Seller')}</th><td>${organizationName}</td></tr>
     <tr><th>${ec.l10n.localize('Customer')}</th><td>${customerName}</td></tr>
     <#if orderName><tr><th>${ec.l10n.localize('Order')}</th><td>${orderName}</td></tr></#if>
     <#if customerReference><tr><th>${ec.l10n.localize('Your reference')}</th><td>${customerReference}</td></tr></#if>
     <#if shipToText><tr><th>${ec.l10n.localize('Ship to')}</th><td>${shipToText}</td></tr></#if>
+    <#if deliveryText><tr><th>${ec.l10n.localize('Delivery')}</th><td>${deliveryText}</td></tr></#if>
     <tr><th>${ec.l10n.localize('Currency')}</th><td>${currencyText}</td></tr>
 </tbody></table>
 <table class="lines">

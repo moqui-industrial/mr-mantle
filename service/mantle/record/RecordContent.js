@@ -49,9 +49,11 @@ function oneFile(recordEntityName, recordId, recordContentId, lock = false) {
     const row = lookup(recordEntityName, recordContentId, lock)
     return row && recordId && row.recordId === recordId ? row : null
 }
+// Whether a file is kept as it is: issued, held as evidence, or brought in by an import.
+const isProtected = row => row.isImmutable === "Y" || !!row.contentUseId || !!row.importedEvidenceStatus
 function mutable(recordEntityName, recordId, id) {
     const row = oneFile(recordEntityName, recordId, id, true)
-    if (!row || row.isImmutable === "Y" || row.contentUseId || row.importedEvidenceStatus) unavailable()
+    if (!row || isProtected(row)) unavailable()
     return row
 }
 function parentOf(recordEntityName, recordId, lock = false) {
@@ -61,7 +63,8 @@ function parentOf(recordEntityName, recordId, lock = false) {
     if (keys.length !== 1) unavailable()
     const query = find(recordEntityName, {[keys[0]]: recordId}).useCache(false)
     const parent = (lock ? query.forNoKeyUpdate(true) : query).one()
-    if (!parent) unavailable()
+    // a private note has no files
+    if (!parent || parent.audienceEnumId === "RecPrivate") unavailable()
     return {parent: parent.getMap(), registration}
 }
 const internal = partyId =>
@@ -102,19 +105,46 @@ function requireVisible(recordEntityName, recordId) {
     const asked = {recordEntityName, recordId, checkOnly: true}
     if (!call("mantle.party.CommunicationServices.get#RecordLinkInfo", asked).recordVisible) unavailable()
 }
+// The same for a change of one of its files: the user's own, or any of a message or note they wrote (RecordNotes.js author); a
+// system administrator's, any.
+function requireChange(recordEntityName, recordId, recordContentId) {
+    if (!lib.personCall() || ec.artifactExecution.authzDisabled()) return
+    requireVisible(recordEntityName, recordId)
+    const row = oneFile(recordEntityName, recordId, recordContentId) || unavailable()
+    if (row.userId === ec.user.userId || lib.access.systemAdmin()) return
+    const notes = ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js")
+    if (!notes.author(parentOf(recordEntityName, recordId).parent)) denied("PERMISSION_DENIED", "You may change only your own files")
+}
 // Whether the filters of the user's grant hold a record's files to its organizations: it names one of ours, and is not a kind
-// that people on it see and work on whatever its organization is.
-const seenByPeople = [REQUEST, "mantle.work.effort.WorkEffort", "mantle.party.communication.CommunicationEvent"]
+// that people see and work on whatever its organization is: those on a request, a task or a message, and those of the facility
+// that keeps another company's asset.
+const seenByPeople = [
+    REQUEST,
+    "mantle.work.effort.WorkEffort",
+    "mantle.party.communication.CommunicationEvent",
+    "mantle.product.asset.Asset",
+    "mantle.product.maintenance.AssetMaintenance"
+]
 function heldToOrganization(type, id) {
     if (seenByPeople.includes(type)) return false
     const fields = parentScope(type, parentOf(type, id).parent)
     return Object.values(fields).some(partyId => internal(partyId))
 }
-// The write of a file's row, as the user, once the service has answered for the record: past the filters for a request, task or
-// message, and for a record none of our organizations is named by (a person, an agreement of outside parties, a package of
-// several organizations), which no filter lets anyone write.
+// The write of a file's row, as the user, once the service has answered for the record: past the filters for a kind of
+// seenByPeople, and for a record none of our organizations is named by (a person, an agreement of outside parties, a package
+// of several organizations), which no filter lets anyone write.
 function writeRow(verb, type, id, fields) {
     return (heldToOrganization(type, id) ? call : uncheckedCall)(verb + "#" + CONTENT, fields)
+}
+// The same for a row in hand (verb: update, delete), which writes what was set on it alone: an update service would give an
+// empty userId its default.
+function writeValue(verb, row) {
+    const checked = heldToOrganization(row.recordEntityName, row.recordId) || ec.artifactExecution.disableAuthz()
+    try {
+        row[verb]()
+    } finally {
+        if (!checked) ec.artifactExecution.enableAuthz()
+    }
 }
 
 const safe = value => !!value && /^[A-Za-z0-9_-]{1,40}$/.test(value)
@@ -209,6 +239,24 @@ function save(recordEntityName, recordId, recordContentId, contentFile) {
     const patch = write(row, contentFile)
     writeRow("update", recordEntityName, recordId, {recordContentId, ...patch})
     return patch.contentLocation
+}
+// The digest of a file whose bytes were replaced where they are: a new version, or an earlier one put back.
+function rehash(recordEntityName, recordId, recordContentId) {
+    const row = mutable(recordEntityName, recordId, recordContentId)
+    row.contentHash = workingHash(row) || unavailable()
+    writeValue("update", row)
+}
+// A file ended by its removal, of a row read locked, once its bytes are back where they were.
+function restore(row, thruDate = null) {
+    if (isProtected(row)) unavailable()
+    row.thruDate = thruDate
+    row.contentHash = workingHash(row) || unavailable()
+    writeValue("update", row)
+}
+// A file's row deleted with its record's own (a message's), whose service answers for its bytes.
+function remove(row) {
+    if (isProtected(row)) unavailable()
+    writeValue("delete", row)
 }
 // The same host can hold ordinary attachments and different protected outputs. A
 // payment receipt, for example, cannot be used as a check image for the same payment.
@@ -573,10 +621,9 @@ function verifyImported(p) {
     const before = context[VERIFY]
     context[VERIFY] = row.recordContentId
     try {
-        // the row itself, which writes only these two (an update service would give an empty userId its default)
         row.set("contentUseId", kept.contentUseId)
         row.set("importedEvidenceStatus", "verified")
-        row.update()
+        writeValue("update", row)
     } finally {
         context[VERIFY] = before
     }
@@ -624,9 +671,13 @@ function verify(recordContentId) {
     update,
     end,
     save,
+    rehash,
+    restore,
+    remove,
     retain,
     bytes,
     isTypeFolder,
     requireVisible,
+    requireChange,
     move
 })

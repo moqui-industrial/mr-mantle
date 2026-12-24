@@ -329,8 +329,12 @@ const createRequest = p =>
 function createQuote(p, kind = "quote") {
     // P11: a direct sales order (create#SalesOrder, SalesOrders.js) is made here too, of purpose OrpSalesOrder, with no validity
     const direct = kind === "order"
-    const userScope = salesAccess.scope()
-    salesAccess.requireCapability(userScope, "anyRead")
+    const salesScope = salesAccess.scope()
+    // an order is taken at the order desk too (SalesAccess.js deskScope), without a Sales read: for the desk's organizations and
+    // customers, with no opportunity and no owner of Sales
+    const desk = direct && !salesScope.capabilities.anyRead ? salesAccess.deskScope(salesScope) : null
+    const userScope = desk || salesScope
+    if (!desk) salesAccess.requireCapability(userScope, "anyRead")
     salesAccess.requireCapability(userScope, direct ? "orderEdit" : "quoteEdit")
     // P12: a quote from a current template of the organization (its organization when none is named, its currency)
     const template =
@@ -349,7 +353,9 @@ function createQuote(p, kind = "quote") {
     if (operation?.old) return lib.previous(operation)
     const customerPartyId = text(p.customerPartyId)
     if (!customerPartyId) denied("CUSTOMER_REQUIRED", "Choose the customer")
-    const account = salesAccess.requireAccount(userScope, customerPartyId)
+    const account = desk
+        ? salesAccess.requireDeskAccount(desk, customerPartyId)
+        : salesAccess.requireAccount(userScope, customerPartyId)
     if (account.organizationPartyId && account.organizationPartyId !== organizationPartyId)
         denied("CUSTOMER_INVALID", "The customer is an account of another organization")
     let opportunity = null
@@ -364,7 +370,9 @@ function createQuote(p, kind = "quote") {
     const contactPartyId = text(p.contactPartyId)
     if (
         contactPartyId &&
-        !salesAccess.contactAccounts(userScope, contactPartyId).some(row => row.party.partyId === customerPartyId)
+        !(desk
+            ? salesAccess.deskContact(desk, contactPartyId, customerPartyId)
+            : salesAccess.contactAccounts(userScope, contactPartyId).some(row => row.party.partyId === customerPartyId))
     )
         denied("CONTACT_INVALID", "The contact is not a contact of the customer")
     const productStoreId = text(p.productStoreId)
@@ -385,7 +393,7 @@ function createQuote(p, kind = "quote") {
         opportunity?.currencyUomId ||
         sellerCurrency() ||
         null
-    if (!currencyUomId) denied("CURRENCY_REQUIRED", "Choose the quote's currency")
+    if (!currencyUomId) denied("CURRENCY_REQUIRED", "Choose the " + kind + "'s currency")
     if (one("moqui.basic.Uom", {uomId: currencyUomId})?.uomTypeEnumId !== "UT_CURRENCY_MEASURE")
         denied("CURRENCY_INVALID", "Choose a currency")
     const validFromDate = direct ? null : dateOf(p.validFromDate, "Valid from") || ec.user.nowTimestamp
@@ -425,7 +433,7 @@ function createQuote(p, kind = "quote") {
         if (partyId && !one(PART_PARTY, {orderId: created.orderId, orderPartSeqId: created.orderPartSeqId, partyId, roleTypeId}))
             call("create#" + PART_PARTY, {orderId: created.orderId, orderPartSeqId: created.orderPartSeqId, partyId, roleTypeId})
     }
-    assign(userScope.partyId, roles.owner)
+    if (!desk) assign(userScope.partyId, roles.owner)
     // The representative must be assigned before updating the part. Its ownership rule reads
     // the current row through the representative's order filter.
     approvals().applyDefaultFacility(created.orderId)
@@ -505,6 +513,20 @@ function resolvedPrice(quote, productId, quantity, quantityUomId) {
         validDate: ec.user.nowTimestamp
     })
 }
+// The unit of measure given, null with none.
+function unitOf(value) {
+    const uomId = text(value)
+    if (uomId && !one("moqui.basic.Uom", {uomId})) denied("UOM_INVALID", "Choose a unit of measure")
+    return uomId
+}
+// A line a person changes: not a tax line nor a line of another (its tax, its discount), which follow theirs.
+function lineOf(quote, orderItemSeqId) {
+    const orderId = quote.order.orderId
+    const item = blank(orderItemSeqId) ? null : one(ITEM, {orderId, orderItemSeqId: String(orderItemSeqId)})
+    if (!item || taxTypes.includes(item.itemTypeEnumId) || item.parentItemSeqId)
+        denied("ITEM_UNAVAILABLE", "Line " + (orderItemSeqId || "") + " is not on " + nounOf(quote) + " " + orderId)
+    return item
+}
 // The price fields of a line from its resolved price and the rep's choice: the calculated basis and provenance always; the entered
 // price or the free line with its reason and actor, or the calculated price (PRICE_UNAVAILABLE when there is none).
 function priceFields(userScope, quote, productId, price, p, current) {
@@ -553,15 +575,15 @@ function priceFields(userScope, quote, productId, price, p, current) {
         })
     if (!price.priceAvailable)
         denied("PRICE_UNAVAILABLE", "No price is set for this product and customer; enter a price with its reason")
-    return Object.assign(fields, {
-        unitAmount: price.price,
-        isModifiedPrice: "N",
-        priceSource: price.priceSource || "product-price",
-        priceOverrideReason: null,
-        priceOverrideUserId: null,
-        priceOverrideDate: null
-    })
+    return Object.assign(fields, {unitAmount: price.price}, calculatedFields(price.priceSource || "product-price"))
 }
+const calculatedFields = priceSource => ({
+    isModifiedPrice: "N",
+    priceSource,
+    priceOverrideReason: null,
+    priceOverrideUserId: null,
+    priceOverrideDate: null
+})
 // store#QuoteLine: a draft's product line (new: a product usable for selling, at the resolved price unless one is entered;
 // changed: quantity, unit, entered price or back to the calculated one, description, required date) or shipping charge line
 // (itemTypeEnumId ItemShipping: an amount the rep enters, the storeless quote's freight).
@@ -578,17 +600,24 @@ function lineTarget(userScope, orderId) {
     }
     return salesAccess.requireQuote(userScope, orderId, true)
 }
-// P11: the line of a draft the caller may change, a quote's or a direct order's (store#SalesOrderLine, SalesOrders.js).
+// P11: the line of a draft the caller may change, a quote's or a template's.
 function storeLineOf(userScope, quote, p) {
     requireDraft(quote)
     requireRevision(quote.order, p.orderRevision)
+    return writeLine(userScope, quote, p)
+}
+const nounOf = quote => (quote.order.orderPurposeEnumId === purpose && !quote.order.placedDate ? "quote" : "order")
+// A line's product, quantity and price written on the part of a quote or an order (store#SalesOrderLine, SalesOrderEdits.js), whose
+// status, revision and permission the caller has checked. A new line goes on the part given. A draft's line is priced again each
+// time; a placed order's (quote.placed) keeps the price agreed unless one is entered, its unit changes or the calculated one is
+// asked for (useCalculatedPrice), and is written by create#OrderItem and update#OrderItem, which check the store's stock rule and carry a
+// changed quantity to a shipment being planned.
+function writeLine(userScope, quote, p) {
     const orderId = quote.order.orderId
     const orderItemSeqId = text(p.orderItemSeqId)
     const requiredByDate = p.requiredByDate == null ? undefined : dateOf(p.requiredByDate, "Required by")
     if (orderItemSeqId) {
-        const item = one(ITEM, {orderId, orderItemSeqId})
-        if (!item || taxTypes.includes(item.itemTypeEnumId) || item.parentItemSeqId)
-            denied("ITEM_UNAVAILABLE", "Line " + orderItemSeqId + " is not on quote " + orderId)
+        const item = lineOf(quote, orderItemSeqId)
         const changes = {orderId, orderItemSeqId}
         if (p.itemDescription != null) changes.itemDescription = text(p.itemDescription)
         if (requiredByDate != null) changes.requiredByDate = requiredByDate
@@ -596,15 +625,24 @@ function storeLineOf(userScope, quote, p) {
             if (!blank(p.unitAmount)) changes.unitAmount = decimal(p.unitAmount, "shipping amount", true)
         } else {
             const quantity = blank(p.quantity) ? toDecimal(item.quantity ?? 1) : decimal(p.quantity, "quantity", false)
-            const quantityUomId = text(p.quantityUomId) || item.quantityUomId
+            const quantityUomId = unitOf(p.quantityUomId) || item.quantityUomId
             changes.quantity = quantity
             if (quantityUomId) changes.quantityUomId = quantityUomId
-            if (item.productId) {
+            const entered = !blank(p.unitAmount) || flag(p.freeLine)
+            // a price agreed is for the unit it was agreed in
+            const unitChanged = quote.placed && !entered && (quantityUomId || "") !== (item.quantityUomId || "")
+            const repriced = !quote.placed || entered || unitChanged || flag(p.useCalculatedPrice)
+            if (item.productId && !repriced) changes.unitAmount = item.unitAmount
+            else if (item.productId) {
                 const price = resolvedPrice(quote, item.productId, quantity, quantityUomId)
-                Object.assign(changes, priceFields(userScope, quote, item.productId, price, p, item))
+                const choice = unitChanged ? Object.assign({}, p, {useCalculatedPrice: true}) : p
+                Object.assign(changes, priceFields(userScope, quote, item.productId, price, choice, item))
             } else if (!blank(p.unitAmount)) changes.unitAmount = decimal(p.unitAmount, "price", true)
         }
-        call("update#" + ITEM, changes)
+        call(quote.placed ? "mantle.order.OrderServices.update#OrderItem" : "update#" + ITEM, changes)
+        // the native update calls any price it is given an entered one: a calculated price keeps its own source
+        if (quote.placed && changes.isModifiedPrice === "N")
+            call("update#" + ITEM, Object.assign({orderId, orderItemSeqId}, calculatedFields(changes.priceSource)))
         return {orderId, orderItemSeqId, orderRevision: revisionOf(one(ORDER, {orderId}))}
     }
     const itemTypeEnumId = text(p.itemTypeEnumId) || kinds.product
@@ -621,7 +659,7 @@ function storeLineOf(userScope, quote, p) {
         })
         return {orderId, orderItemSeqId: created.orderItemSeqId, orderRevision: revisionOf(one(ORDER, {orderId}))}
     }
-    if (itemTypeEnumId !== kinds.product) denied("ITEM_TYPE_INVALID", "A quote line is a product or a shipping charge")
+    if (itemTypeEnumId !== kinds.product) denied("ITEM_TYPE_INVALID", "A line is a product or a shipping charge")
     const productId = text(p.productId)
     if (!productId || !one("mantle.product.Product", {productId})) denied("PRODUCT_REQUIRED", "Choose a product")
     const quantity = decimal(blank(p.quantity) ? 1 : p.quantity, "quantity", false)
@@ -634,7 +672,7 @@ function storeLineOf(userScope, quote, p) {
         customerPartyId: quote.customerPartyId
     })
     if (!usable.usable) denied("PRODUCT_NOT_USABLE", usable.reason || productId + " is not usable for selling")
-    const quantityUomId = text(p.quantityUomId)
+    const quantityUomId = unitOf(p.quantityUomId)
     const price = resolvedPrice(quote, productId, quantity, quantityUomId)
     const link = rows(ORDER_LINK, {orderId})[0]
     const line = Object.assign(
@@ -648,7 +686,7 @@ function storeLineOf(userScope, quote, p) {
             itemDescription: text(p.itemDescription),
             requiredByDate: requiredByDate || null,
             salesOpportunityId: link?.salesOpportunityId || null,
-            requireInventory: false
+            requireInventory: quote.placed ? null : false
         },
         priceFields(userScope, quote, productId, price, p, null)
     )
@@ -664,9 +702,7 @@ function deleteLineOf(quote, p) {
     requireDraft(quote)
     requireRevision(quote.order, p.orderRevision)
     const orderId = quote.order.orderId
-    const item = blank(p.orderItemSeqId) ? null : one(ITEM, {orderId, orderItemSeqId: String(p.orderItemSeqId)})
-    if (!item || taxTypes.includes(item.itemTypeEnumId) || item.parentItemSeqId)
-        denied("ITEM_UNAVAILABLE", "Line " + (p.orderItemSeqId || "") + " is not on quote " + orderId)
+    const item = lineOf(quote, p.orderItemSeqId)
     call("mantle.order.OrderServices.delete#OrderItem", {orderId, orderItemSeqId: item.orderItemSeqId})
     return {orderId, orderRevision: revisionOf(one(ORDER, {orderId}))}
 }
@@ -711,6 +747,7 @@ function history(orderId, kind = "salesQuote") {
     }
     return found.map(row => ({
         changedText: lib.dateText(row.changedDate),
+        fieldName: row.changedFieldName,
         fieldText: L(historyFields[row.changedEntityName][row.changedFieldName]),
         lineText: row.changedEntityName === "mantle.order.OrderItem" ? row.pkSecondaryValue || "" : "",
         oldText: valueText(row, row.oldValueText),
@@ -952,11 +989,12 @@ function quoteAccess(p) {
 
 const operations = {findQuotes, createQuote, updateQuote, storeLine, deleteLine, getQuote, explainLine, quoteAccess}
 ;({
-    // P11: a direct sales order's draft and lines (SalesOrders.js), never a service's parameters
+    // P11: a sales order's draft and lines (SalesOrders.js, SalesOrderEdits.js), never a service's parameters
     createDraft: p => createQuote(p, "order"),
-    storeLineOf,
-    deleteLineOf,
+    lineOf,
+    writeLine,
     history,
+    sourceTexts,
     execute: (op, parameters) => {
         if (!operations[op]) throw new Error("Unknown sales quote operation " + op)
         // a quote reached here passes the generic order verbs' refusal (SalesQuoteGuard.js)

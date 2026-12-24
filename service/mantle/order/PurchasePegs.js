@@ -82,7 +82,7 @@ function pegsOf(orderId, orderItemSeqId, organizationPartyId) {
 // A sales line's state for a received asset: what is still to ship, what of it is reserved on available stock, what waits
 // (reserved but not available, or not reserved at all) and what is reserved on the asset.
 function lineState(item, assetId) {
-    const ordered = dec(item.quantity).subtract(dec(item.quantityCancelled))
+    const ordered = dec(item.quantity)
     const issued = rows(ISSUANCE, {orderId: item.orderId, orderItemSeqId: item.orderItemSeqId}).reduce(
         (total, row) => total.add(dec(row.quantity)),
         zero()

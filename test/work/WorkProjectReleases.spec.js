@@ -181,13 +181,18 @@ feature("a release's notes: its done items by type with their keys, how many are
             targetRef: "main", statusId: "GmrClosed", authorUserId: userIdOf(JOE) }).mergeRequestId
         call("create#mantle.work.effort.WorkEffortGitMergeRequest", { workEffortId: featureId, mergeRequestId: merged, repositoryId, linkSourceEnumId: "WglsMergeRequestBranch" })
         call("create#mantle.work.effort.WorkEffortGitMergeRequest", { workEffortId: openId, mergeRequestId: open, repositoryId, linkSourceEnumId: "WglsMergeRequestBranch" })
+        // a Restricted item, done: in no draft, john.doe's neither, who sees it
+        const restrictedId = call(`${TASK}.create#Task`, { rootWorkEffortId: PROJECT, workEffortName: "Change the signing keys", purposeEnumId: "WepTask",
+            visibilityEnumId: "WevRestricted" }).workEffortId
+        call(`${TASK}.set#TaskRelease`, { workEffortId: restrictedId, releaseWorkEffortId: "PRL-REL-1" })
+        call("update#mantle.work.effort.WorkEffort", { workEffortId: restrictedId, statusId: "WeComplete" })
         const draft = call(`${PS}.generate#ReleaseNotes`, { workEffortId: "PRL-REL-1" })
         const none = call(`${PS}.get#ReleaseNotes`, { workEffortId: "PRL-REL-1" })
         call(`${PS}.store#ReleaseNotes`, { workEffortId: "PRL-REL-1", notesText: draft.notesText + "\nThanks to everyone who tried the beta.\n" })
         const kept = call(`${PS}.get#ReleaseNotes`, { workEffortId: "PRL-REL-1" })
-        return { draft, none, kept }
+        return { restrictedId, draft, none, kept }
     },
-    then({ draft, none, kept }) {
+    then({ restrictedId, draft, none, kept }) {
         draft.version == "1.0"
         draft.title == "1.0 (2026-11-20)"
         draft.itemCount == 3
@@ -200,6 +205,8 @@ feature("a release's notes: its done items by type with their keys, how many are
         draft.openCount == 1
         !notes.includes("Export to CSV")
         !notes.includes("Dark mode")
+        draft.restrictedCount == 1
+        !notes.includes("Change the signing keys") && !notes.includes(restrictedId)
         notes.includes(`- prl-code !1 Passkeys (${featureId})`)
         !notes.includes("CSV export")
         none.notesText == ""

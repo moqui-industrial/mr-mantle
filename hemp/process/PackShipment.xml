@@ -27,8 +27,8 @@ along with this software (see the LICENSE.md file). If not, see
     <link type="implements" artifact="seca:component://mr-mantle/service/AccountingInvoice.secas.xml#ShipmentOutgoingPackedCreateInvoices"/>
     <trigger>Packer puts picked products into the packages of a shipment.</trigger>
     <step id="tc43m"><text>Record what is in each package.</text></step>
-    <step id="tu235"><text>Issue the reserved stock to the shipment; return the components of a kit that were not
-        used.</text></step>
+    <step id="tu235"><text>Issue the reserved stock to the shipment, or an asset the packer names or scans that the order may take
+        (ReserveStock); return the components of a kit that were not used.</text></step>
     <step id="tfvwg"><text>Lower the shipment to what was packed, and leave the rest of the order to be shipped
         later.</text></step>
     <step id="tmiye"><text>Set the shipment as packed, and check whether the order is complete.</text></step>

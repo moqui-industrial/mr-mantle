@@ -1,0 +1,263 @@
+// What a user may do with a work item they name by its number, and which they are told of (WorkItems.js openable,
+// RecordReaders.js; WorkAccess.js requireView): a comment is of one who sees the task or the project; what a user may open, and
+// what of it completing an item changes, is asked with what their sign-in has, not with what an access token or an agent's run
+// is without; an app that opens work items with no organization filter tells of none; and a project's managers make the labels of
+// its owner. New spec, no Groovy original.
+// Run: ./moq test mr-mantle --spec WorkItemAccess
+const ADD = "mantle.work.TaskServices.add#TaskComment"
+const state = {}
+const grants = ec.resource.script("component://mr-mantle/test/ServiceGrants.js")
+const {errorOf, we, as, errorOfAs, organization, employee} = ec.resource.script(
+    "component://mr-mantle/test/work/WorkAccessSpecLib.js"
+)
+
+spec({
+    stepwise: true,
+    setupSpec() {
+        login("john.doe")
+        ec.artifactExecution.disableAuthz()
+        organization("WIA_ORG", "Item Access Works")
+        organization("WIA_ORG2", "Item Access Other")
+        call("mantle.work.ProjectServices.create#Project", {
+            workEffortId: "WIAWG",
+            workEffortName: "Item access project",
+            visibilityEnumId: "WevWorkGroup",
+            ownerPartyId: "WIA_ORG",
+            statusId: "WeInProgress"
+        })
+        call("mantle.work.TaskServices.create#Task", {
+            rootWorkEffortId: "WIAWG",
+            workEffortId: "WIAWG-1",
+            workEffortName: "First task"
+        })
+        // Rita: an employee not on the Work group project, who opens work items in an app of the spec's
+        const {userId, partyId} = employee("wia.rita", "Rita", "WIA_ORG")
+        state.rita = userId
+        grants.workItemScreen("WIAN_SCREEN")
+        grants.services("WIAN_SCREEN", [ADD])
+        for (const userId of [state.rita, "EX_JOHN_DOE"])
+            call("create#moqui.security.UserGroupMember", {userGroupId: "WIAN_SCREEN", userId, fromDate: 0})
+        call("mantle.work.TaskServices.create#Task", {workEffortId: "WIAN1", workEffortName: "Rita's own", ownerPartyId: partyId})
+        call("mantle.work.ProjectServices.create#Project", {
+            workEffortId: "WIAG",
+            workEffortName: "Open project",
+            visibilityEnumId: "WevGeneral",
+            ownerPartyId: "WIA_ORG"
+        })
+        call("create#mantle.work.effort.WorkEffort", {
+            workEffortId: "WIA_OFF",
+            workEffortTypeEnumId: "WetTimeOff",
+            workEffortName: "Someone's days off",
+            statusId: "WeInPlanning"
+        })
+    },
+    setup() {
+        ec.artifactExecution.disableAuthz()
+    },
+    cleanup() {
+        ec.artifactExecution.enableAuthz()
+        login("john.doe")
+    }
+})
+
+feature("a comment is added by one who sees the task or the project, not by another, nor to work of another kind", {
+    when() {
+        const add = workEffortId => errorOfAs("wia.rita", ADD, {workEffortId, body: "Rita's words"})
+        const comments = id =>
+            ec.entity.find("mantle.work.effort.WorkEffortCommEvent").condition("workEffortId", id).disableAuthz().count()
+        const refused = ["WIAWG-1", "WIAWG", "WIA_OFF", "WIAN_NONE"]
+        const allowed = ["WIAN1", "WIAG"]
+        return {
+            unsaid: refused.filter(id => !add(id)?.includes(`Task ${id} is not available`)),
+            errors: allowed.map(add),
+            left: refused.concat(allowed).map(comments)
+        }
+    },
+    then({unsaid, errors, left}) {
+        unsaid == []
+        errors == [null, null]
+        left == [0, 0, 0, 0, 1, 1]
+    }
+})
+
+feature("what a user may open is asked with what their sign-in has: not with what a token or an agent's run is without", {
+    when() {
+        const work = () => ec.resource.script("component://mr-mantle/service/mantle/work/WorkItems.js")
+        const opens = () => Array.from(work().openable(["WIAN1", "WIAS-1"]))
+        // a project of the other organization, which John made but has no role on
+        call("mantle.work.ProjectServices.create#Project", {
+            workEffortId: "WIAS",
+            workEffortName: "Another's project",
+            visibilityEnumId: "WevWorkGroup",
+            ownerPartyId: "WIA_ORG2",
+            statusId: "WeInProgress"
+        })
+        ec.entity.find("mantle.work.effort.WorkEffortParty").condition("workEffortId", "WIAS").deleteAll()
+        call("mantle.work.TaskServices.create#Task", {
+            rootWorkEffortId: "WIAS",
+            workEffortId: "WIAS-1",
+            workEffortName: "Secret twin",
+            ownerPartyId: "WIA_ORG2"
+        })
+        call("mantle.work.TaskServices.create#Task", {
+            workEffortId: "WIAN2",
+            workEffortName: "John's own",
+            ownerPartyId: "EX_JOHN_DOE"
+        })
+        call("create#mantle.work.effort.WorkEffortAssoc", {
+            workEffortId: "WIAS-1",
+            toWorkEffortId: "WIAN2",
+            workEffortAssocTypeEnumId: "WeatDuplicates"
+        })
+        const rita = as("wia.rita", () => ({
+            whole: opens(),
+            withheld: withWithheld({artifactGroups: ["WIAN_SCREEN"]}, opens),
+            after: opens()
+        }))
+        const john = opens()
+        const token = call("org.moqui.impl.UserServices.create#UserAccessToken", {description: "Spec access token"}).accessToken
+        ec.user.logoutUser()
+        const signedIn = ec.user.loginUserKey(token, "git")
+        const byToken = {opens: opens(), user: ec.user.userId}
+        login("john.doe")
+        state.token = token
+        return {rita, john, signedIn, byToken}
+    },
+    then({rita, john, signedIn, byToken}) {
+        rita.whole == ["WIAN1"]
+        rita.withheld == []
+        rita.after == ["WIAN1"]
+        // an administrator sees every organization's projects, but not by a token
+        john.includes("WIAS-1")
+        signedIn
+        byToken.user == "EX_JOHN_DOE"
+        !byToken.opens.includes("WIAS-1")
+    }
+})
+
+feature("an item completed with a token leaves a duplicate that the token may not change open, and tells nothing of it", {
+    when() {
+        grants.services("WIAN_SCREEN", ["mantle.work.TaskServices.set#TaskStatus"])
+        ec.user.logoutUser()
+        const signedIn = ec.user.loginUserKey(state.token, "git")
+        ec.message.clearAll()
+        const error = errorOf("mantle.work.TaskServices.set#TaskStatus", {workEffortId: "WIAN2", statusId: "WeComplete"})
+        const told = Array.from(ec.message.getMessages()).join(" | ")
+        login("john.doe")
+        return {signedIn, error, told, own: we("WIAN2").statusId, twin: we("WIAS-1").statusId}
+    },
+    then({signedIn, error, told, own, twin}) {
+        signedIn
+        error == null
+        own == "WeComplete"
+        twin == "WeInPlanning"
+        !told.includes("WIAS")
+        !told.includes("Secret")
+    }
+})
+
+// the labels of a project's owner (WorkLabels.js): made and used by the project's managers, whichever organization owns it
+feature(
+    "one who manages another organization's project makes its owner's labels, by hand and by import, and puts them on its items",
+    {
+        when() {
+            const TASK = "mantle.work.TaskServices."
+            const IMPORT = "mantle.work.WorkItemImportServices.import#WorkItems"
+            const lena = employee("wia.lena", "Lena", "WIA_ORG")
+            call("create#moqui.security.UserGroup", {userGroupId: "WIA_LABELS", description: "Spec project managers"})
+            call("create#moqui.security.UserGroupMember", {userGroupId: "WIA_LABELS", userId: lena.userId, fromDate: 0})
+            grants.services("WIA_LABELS", [TASK + "create#Label", TASK + "add#TaskLabel", IMPORT])
+            call("mantle.work.ProjectServices.create#Project", {
+                workEffortId: "WIALB",
+                workEffortName: "A sister company's project",
+                visibilityEnumId: "WevWorkGroup",
+                ownerPartyId: "WIA_ORG2",
+                statusId: "WeInProgress",
+                assignToPartyId: lena.partyId,
+                assignRoleTypeId: "ProjectManager"
+            })
+            call(TASK + "create#Task", {rootWorkEffortId: "WIALB", workEffortId: "WIALB-1", workEffortName: "Label this"})
+            const label = {description: "WIA blue", rootWorkEffortId: "WIALB"}
+            const fileText = "Summary,Labels\nImported,WIA blue\nImported too,WIA red\n"
+            const {made, again, added, imported} = as("wia.lena", () => {
+                const made = call(TASK + "create#Label", label).workEffortCategoryId
+                return {
+                    made,
+                    again: errorOf(TASK + "create#Label", label),
+                    added: errorOf(TASK + "add#TaskLabel", {workEffortId: "WIALB-1", workEffortCategoryId: made}),
+                    imported: call(IMPORT, {fileText, rootWorkEffortId: "WIALB"})
+                }
+            })
+            const rows = (entity, fields) => Array.from(ec.entity.find("mantle.work.effort." + entity).condition(fields).list())
+            const labels = rows("WorkEffortCategory", {ownerPartyId: "WIA_ORG2", categoryTypeEnumId: "WcatLabel"})
+            const nameOf = id => labels.find(row => row.workEffortCategoryId === id)?.description
+            const labelsOf = workEffortId =>
+                rows("WorkEffortCategoryAppl", {workEffortId}).map(appl => nameOf(appl.workEffortCategoryId))
+            const on = rows("WorkEffort", {rootWorkEffortId: "WIALB", workEffortTypeEnumId: "WetTask"}).map(
+                row => `${row.workEffortName}: ${labelsOf(row.workEffortId).join()}`
+            )
+            return {made, again, added, imported, names: labels.map(row => row.description).sort(), on: on.sort()}
+        },
+        then({made, again, added, imported, names, on}) {
+            !!made
+            again.includes("There is a label WIA blue already")
+            added == null
+            imported.createdCount == 2
+            imported.warningList.length == 0
+            names == ["WIA blue", "WIA red"]
+            on == ["Imported too: WIA red", "Imported: WIA blue", "Label this: WIA blue"]
+        }
+    }
+)
+
+feature("an app whose grant has no organization filter tells of no work item, and is reported unless a filter set stands in", {
+    when() {
+        const readers = () => ec.resource.script("component://mr-mantle/service/mantle/record/RecordReaders.js")
+        const opens = () =>
+            as("wia.rita", () =>
+                Array.from(
+                    ec.resource.script("component://mr-mantle/service/mantle/work/WorkItems.js").openable(["WIAN1", "WIAWG-1"])
+                )
+            )
+        const screen = id =>
+            ec.entity
+                .find("mantle.record.RecordLinkScreen")
+                .condition("screenLocation", `component://mr-mantle/test/work/${id}.xml`)
+                .useCache(false)
+                .one()
+        const change = (id, fields) => call("update#mantle.record.RecordLinkScreen", {...screen(id).getPrimaryKeys(), ...fields})
+        grants.workItemScreen("WIAU_SCREEN", [])
+        call("create#moqui.security.UserGroupMember", {userGroupId: "WIAU_SCREEN", userId: state.rita, fromDate: 0})
+        const problems = ["WIAN_SCREEN", "WIAU_SCREEN"].map(id => readers().problemOf(screen(id)))
+        for (const organizationScope of ["Other", null]) {
+            const entityFilterSetId = "WIA_" + organizationScope
+            call("create#moqui.security.EntityFilterSet", {entityFilterSetId, organizationScope, description: "Spec filters"})
+            grants.workItemScreen("WIAF_" + organizationScope, [entityFilterSetId])
+            problems.push(readers().problemOf(screen("WIAF_" + organizationScope)))
+        }
+        change("WIAU_SCREEN", {sequenceNum: 1})
+        const first = opens()
+        change("WIAU_SCREEN", {disabled: "Y"})
+        const disabled = opens()
+        const quiet = readers().problemOf(screen("WIAU_SCREEN"))
+        // a grant of the screen alone, not of what it calls, opens nothing: the next app the user holds is asked under
+        change("WIAU_SCREEN", {disabled: "N"})
+        const member = ec.entity
+            .find("moqui.security.ArtifactGroupMember")
+            .condition("artifactGroupId", "WIAU_SCREEN")
+            .useCache(false)
+            .one()
+        call("update#moqui.security.ArtifactGroupMember", {...member.getPrimaryKeys(), inheritAuthz: "N"})
+        return {problems, first, disabled, quiet, alone: opens()}
+    },
+    then({problems, first, disabled, quiet, alone}) {
+        alone == ["WIAN1"]
+        problems[0] == null
+        problems[1].includes("a grant with no organization filter (WIAU_SCREEN)")
+        problems[2] == null
+        problems[3].includes("a grant with no organization filter (WIAF_null)")
+        first == []
+        disabled == ["WIAN1"]
+        quiet == null
+    }
+})

@@ -287,9 +287,12 @@ function releaseIfUnused(order) {
             operationKey = "group-end-" + paymentId
         if (["PmntAuthorized", "PmntPromised"].includes(p.statusId) && capture(p).compare(0) > 0)
             settleCaptured(p, operationKey)
-        else if (["PmntPromised", "PmntProposed"].includes(p.statusId))
-            call("update#" + PAYMENT, {paymentId, statusId: "PmntCancelled", lastUpdatedStamp: p.lastUpdatedStamp})
-        else if (p.statusId === "PmntAuthorized" && p.paymentGatewayConfigId) {
+        else if (["PmntPromised", "PmntProposed"].includes(p.statusId)) {
+            // the gateway may hold the money: the payment stays until it is asked
+            const why = ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js").unanswered(p)
+            if (why) ec.logger.warn("Orders of group " + lead.orderId + " are closed and their payment is not: " + why.message)
+            else call("update#" + PAYMENT, {paymentId, statusId: "PmntCancelled", lastUpdatedStamp: p.lastUpdatedStamp})
+        } else if (p.statusId === "PmntAuthorized" && p.paymentGatewayConfigId) {
             call("mantle.account.PaymentServices.release#SinglePayment", {paymentId, operationKey})
             const released = one(PAYMENT, {paymentId})
             if (released.statusId !== "PmntPromised")

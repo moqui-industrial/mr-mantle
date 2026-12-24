@@ -523,6 +523,37 @@ feature(
     }
 )
 
+feature("What is cancelled of an awarded line may be awarded again, and no more", {
+    when() {
+        const {requestId} = run(state.buyer, S + "create#QuoteRequest", {
+            organizationPartyId: org,
+            requestName: "Award spec partly cancelled"
+        })
+        run(state.buyer, S + "store#QuoteRequestItem", {requestId, productId: product, quantity: 3})
+        const first = quote(requestId, supplierA, 6),
+            second = quote(requestId, supplierC, 6)
+        const lines = (orderId, quantity) => orderId + ":" + lineOf(orderId).orderItemSeqId + "::" + quantity
+        const awarded = run(state.buyer, S + "commit#Award", {
+            requestId,
+            allocationsText: lines(first, 3),
+            operationKey: key()
+        })
+        run("john.doe", "mantle.order.OrderServices.cancel#OrderItem", {
+            orderId: first,
+            orderItemSeqId: lineOf(first).orderItemSeqId,
+            cancelQuantity: 1
+        })
+        const preview = quantity =>
+            run(state.buyer, S + "preview#Award", {requestId, allocationsText: lines(second, quantity)}).groupRows[0]
+        return {awarded, one: preview(1), two: preview(2)}
+    },
+    then({awarded, one, two}) {
+        awarded.placedCount == 1
+        one.resultStatus == "READY"
+        two.errorCode == "DEMAND_ALREADY_COVERED"
+    }
+})
+
 feature("Under an award approval policy the award waits for its approver, who places it", {
     when() {
         call("create#mantle.approval.ApprovalPolicy", {

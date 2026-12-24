@@ -149,6 +149,11 @@ gateway as those services do and the actions the user may review. `preview#Payme
 `create#RefundPayment` and `refund#SinglePayment` for it. An accepted capture delivers and posts; an accepted refund is
 delivered and applied to its original (`apply#RefundPayment`); a declined one is `PmntDeclined`; a pending one stays
 promised until `lookup#PaymentGatewayDetails` (over `get#SinglePaymentGatewayDetails`) finds the gateway's answer.
+An authorization is recorded before it is sent (`GatewaySends.js`, `PaymentGatewaySend`), and so is the gateway's answer, so a
+caller that fails afterwards loses neither: the next operation or lookup of the payment takes the answer. One whose answer is not
+known, or that the gateway holds for review, blocks every later operation, and a change of the payment's amount or method, until
+the lookup settles it. `record#PaymentGatewayOutcome` records by hand what the gateway did, at a gateway with no lookup or once a
+lookup made a day or more after the send could not tell. `poll#PaymentGatewayDetails` asks for all of them.
 `find#PaymentGatewayTransactions` and `find#PaymentGatewayProviders` search the responses. Real gateways (Braintree,
 PayTrace, Authorize.Net) implement the same interfaces. Only a payment shared by a group of orders is captured in parts,
 each shipment's invoice on its own, where its gateway allows several captures. One that allows a single capture is charged
@@ -180,7 +185,8 @@ the outgoing and incoming transactions through the `PtInternalTransfer` transit 
 default); `get#PaymentMethodGlAccount` takes `isPayable` so each side finds its own method's cash account. A fee is
 its own `PtDisbursement` payment to an outside party, by default the from bank's party, posted to the chosen expense
 account (`Payment.overrideTypeGlAccountId`), and points at its transfer (`Payment.feeForPaymentId`). One service
-transaction holds them all, so they post together or not at all.
+transaction holds them all, so they post together or not at all. A fee above the organization's payment approval amount
+(below) is therefore refused at the review (`TRANSFER_FEE_NEEDS_APPROVAL`).
 
 **Between organizations.** A shared payment applied to another seller's invoice leaves `GatDueToOrg` in the receiver's
 book and `GatDueFromOrg` in the seller's, each entry naming the other organization (`ledger/GroupPosting.js`).
@@ -389,6 +395,35 @@ approval step, for the side's edit permission or `PAYMENT_EDIT`. Any other disco
 explicit account; on a bill its credit is approved, so a user without `INVOICE_APPROVE` is refused at preview
 (`ADJUSTMENT_APPROVAL_REQUIRED`). A payment run takes a bill's discount the same way (below).
 
+**Payment approval.** `AccountingPolicy.paymentApprovalAmount` is the largest single outgoing payment, in the organization's base
+currency, delivered without a second person. It is **off until an amount is set**; 0 asks an approval of every payment. It is set,
+raised and cleared as the policy's other controls are, with a reason and an audit row. The logic is `account/PaymentApprovals.js`:
+- The `SecondPersonForPayment` rule on `update#Payment` refuses the delivery of a payment above the amount without its approval
+  (`APPROVAL_REQUIRED`), whichever service delivers it and whoever calls, a system administrator too. A check gets no number and is not
+  printed, a gateway is not asked and the ACH file leaves the payment out while it waits.
+- `request#PaymentApproval` (`PAYMENT_EDIT`) sends the PaymentApproval notification to the organization's users holding
+  `PAYMENT_RUN_APPROVE`. `approve#Payment` (`PAYMENT_RUN_APPROVE`, the version read) decides the payment's `AakPayment` approval on the
+  one approval model, asked for or not, with the organization's rules for the kind. Who made the payment or changed what is approved,
+  read from its audit log, does not approve it, unless `allowAccountingSelfApproval`, which marks the approval self-approved.
+- The approval is of the amount, currency, type, parties, instrument and both payment methods with their details. A change of any of
+  them, the payee's bank account included, ends it, as does taking a delivered payment back. Its date, reference and invoice may change.
+- Another currency is compared at the day's rate; with no rate the payment needs the approval. When the amount is raised or cleared, a
+  waiting payment goes on without approval only if the new amount covers it; an approval given stays.
+- A refund above the amount stays promised with its approval asked for (`REFUND_AWAITING_APPROVAL`; a return's `REFUND_PENDING`), and
+  `deliver#RefundPayment` (`PAYMENT_EDIT`) delivers and applies it once approved.
+- Not held to the amount: a payment run's payments (the run is approved; below), payroll's paid by a pay period's own services, a
+  transfer between the organization's own accounts, a settlement between two organizations, a credit to a balance the organization keeps
+  for the payee, a payment recorded from a bank's line, and a gateway's refund to the method the money came from.
+- A transfer's fee is a payment to another party, so one above the amount needs the approval and cannot be delivered with its transfer:
+  the review refuses it (`TRANSFER_FEE_NEEDS_APPROVAL`). Transfer without the fee, and record the fee from the bank's statement line,
+  which needs no approval as the bank has taken it, or as a payment of its own for another person to approve. With the amount 0 every
+  fee goes this way. The bank's own fee is no exception, as who the bank is, is a field of the bank account.
+- A payment run's payment goes by the run's approval while it pays what was approved: the supplier and the bank account of every bill it
+  pays, in the run's currency, for no more than their amounts. One changed since then needs an approval of its own when it is above the
+  amount, also after its bank file is cancelled and it is open again; one that is as the run made it does not.
+- **Known limit:** payments that are each within the amount are not added up, so several to one payee need no approval. The payments
+  list and the aging reports show them.
+
 **Payment runs.** `mantle.account.payment.PaymentRun` (organization, the bank account paid from, ACH or check, currency,
 due-through and pay dates, status `PrunDraft` → `PrunApproved` → `PrunExecuted`, or `PrunCancelled`; the execution's
 operation key; the bank file; its approval is an `AakPaymentRun` approval of the one model at the version of its selection,
@@ -496,8 +531,11 @@ check `check#BankAccess` first; those services keep running for the statement me
 that caused it, who placed it and when, and who released it, when and why. `OrderServices.hold#Order` writes a reason and
 moves the order (or the part named; a part when the order has several) to OrderHold (reservations stay; a Credit reason is
 placed only by the credit policy, the other types need their type's permission); `release#OrderHold` (the type's
-permission and a comment) releases one reason and returns the order or its part to the status it had when held only when
-no other reason is open on it, so an order held before its approval is placed again and its approval runs its checks.
+permission and a comment) releases one reason and returns the order and its parts, or the reason's part, each to its own
+status before the hold (`holdReturnStatusId`), only when no other reason is open on it, so an order held before its
+approval is placed again and its approval runs its checks, and a part approved on its own stays approved. A hold of the whole
+order leaves its parts sent, completed or cancelled as they are, and so does its release; an order with no other part is not
+held (`ORDER_HOLD_STATE`).
 Neither checks the organization: their callers do. Nothing uses OrderBeingChanged.
 
 **Credit (AC-11).** `mantle.account.billing.CustomerCreditPolicy`: an organization's policy for a customer, or its default
@@ -513,8 +551,8 @@ Neither checks the organization: their callers do. Nothing uses OrderBeingChange
   (`CreditOpenOrderSum`, `CreditOrderBillingSum`, `CreditPaymentSum`); over the limit, or an invoice portion more days past
   due than allowed (its due schedule less what was applied, `ledger/Aging.js` `pastDue`), gives the policy's action; an
   order in another currency and an overdue check that could not read every unpaid invoice are reasons. A part released by
-  a credit decision that has not expired passes; an organization without any policy is answered by one count. With
-  `placeHold` a Hold result places a Credit hold and sends `CreditHoldRelease` to the organization's users holding
+  a credit decision that has not expired passes while the exposure is not above the decision's; an organization without any
+  policy is answered by one count. With `placeHold` a Hold result places a Credit hold and sends `CreditHoldRelease` to the organization's users holding
   `CREDIT_HOLD_RELEASE`. No policy, a purchase order or an order between internal organizations passes.
 - It runs inside `OrderServices.approve#Order` (a Hold result holds the order instead, `creditHeld`; a Warn result
   approves with `creditWarning`; an order with an open hold reason is refused, `ORDER_HOLD_OPEN`, which
@@ -525,7 +563,8 @@ Neither checks the organization: their callers do. Nothing uses OrderBeingChange
   and placer do not release it unless `allowAccountingSelfApproval`), its decision standing until `expireDate` (a past
   expiry refused) and `CreditHoldRelease` keeping the exposure and limit it was made on; then `release#OrderHold`; the
   notifications are marked read, and an order back in Placed goes through `autoApprove#Order`. The credit check passes
-  an order while a release of one of its holds still holds (`Approvals.js holds`).
+  an order while a release of one of its holds still holds (`Approvals.js holds`) and the customer's exposure is not above
+  the one it was made on, whoever asks: an approval, the automatic approval, an edit or a change.
 - `get#CustomerCreditStatus` (`CUSTOMER_CREDIT_VIEW`): the policy in effect and its history, the exposure by part, what is
   left, the open credit holds and the decisions.
 
@@ -1012,7 +1051,11 @@ Accounting's customer and supplier pages are the PASS Billing and Supplier apps 
   invoice attempts, Shop's `reconcile_StoreCheckouts` only its own. `PaymentAttempts.js` is the coordinator the other
   purposes use (create, the due attempts with backoff, the payment's state, a lookup in its own transaction under the
   posting guard). `authorize#OrderPayments` skips a promised payment whose attempt is unsettled, so a placement never
-  authorizes a payment its provider is still deciding.
+  authorizes a payment its provider is still deciding. It sends none that would take the order's live payments over its
+  total: the log says so, and the order's page asks for a lower amount. For an order back from a hold (`afterHold`) it sends
+  only a payment whose authorization the gateway never approved or refused by its present method and for its present amount;
+  one expired since or declined is authorized again by a person. A part's one payment not sent yet, else its one declined, follows the part's total (`update#OrderPartTotal`):
+  it is for what the part's other live payments leave.
 - **Supplier bills.** `submit#SupplierBill` answers a repeat of the operation or of the supplier's bill number with the
   first `SupplierBillSubmission`, stages the file under `pass@media-root/bills`, checks its leading bytes are the PDF,
   PNG or JPEG it says (kept with that extension) and scans it (`pass@scanner-service`),

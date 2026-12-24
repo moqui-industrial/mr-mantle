@@ -13,10 +13,10 @@ along with this software (see the LICENSE.md file). If not, see
 <http://creativecommons.org/publicdomain/zero/1.0/>.
 -->
 <!-- Sales' storeless confirmation (IronStone Sales design §16, §13.1; impl-sales P11, X1, F15, F16): once a storeless sales order of
-    Sales' (a direct order, an accepted quote) is placed or approved and that commits, Customer Service's stored confirmation as placed
-    is sent through the delivery ledger once for the order's revision and recipient (send#OrderConfirmation, in a transaction of its
-    own, never failing the placement). A store order keeps its store mail (OrderReturn.secas.xml OrderPlacedSendEmail); any other
-    order sends nothing. -->
+    Sales' (a direct order, an accepted quote) is placed or approved and that commits, Customer Service's stored confirmation
+    is sent through the delivery ledger once to its recipient for what it tells (send#OrderConfirmation, in a transaction of its own,
+    never failing the placement), so not again when a hold is released with nothing changed. A store order keeps its store mail
+    (OrderReturn.secas.xml OrderPlacedSendEmail); any other order sends nothing. -->
 <secas xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-eca.xsd">
     <!-- hemp: mr-mantle:process/PlaceOrder -->

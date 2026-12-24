@@ -656,7 +656,13 @@ feature("an unposted draft is cancelled and an unposted release unreleased; comp
             action: "start",
             expectedRevision: 1
         })
-        return {cancel, cancelled, unrelease, afterUnrelease, operations, released, toComplete, toClosed, boardRelease, stale}
+        // the closing rules of work items are not a run's: its open operations are its own services' to close
+        const open = rows("mantle.work.effort.WorkEffort", {parentWorkEffortId: generic})
+        const {refusal} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkClosing.js")
+        const {itemsOf} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkItems.js")
+        const items = itemsOf([generic, ...open.map(row => row.workEffortId)]).size
+        const rules = {open: open.length, refusal: refusal(generic, "WeCancelled"), items}
+        return {cancel, cancelled, unrelease, afterUnrelease, operations, released, toComplete, toClosed, boardRelease, stale, rules}
     },
     then(r) {
         r.cancel.error == ""
@@ -671,6 +677,9 @@ feature("an unposted draft is cancelled and an unposted release unreleased; comp
         r.boardRelease.error == ""
         r.boardRelease.result.resultCode == "RELEASED"
         r.stale.error.includes("REVISION_CHANGED")
+        r.rules.open > 0
+        r.rules.refusal == null
+        r.rules.items == 0
     }
 })
 

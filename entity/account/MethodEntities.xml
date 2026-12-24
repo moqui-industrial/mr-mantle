@@ -259,14 +259,15 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="bankName" type="text-medium"/>
         <field name="bankPartyId" type="id"/>
         <field name="typeEnumId" type="id"/>
-        <field name="routingNumber" type="text-short"/>
-        <field name="accountNumber" type="text-medium" encrypt="true"><description>Encrypted from Nov 16, 2026; a number stored
-            before then is encrypted by migrate#BankAccountNumbers. Never searched by value.</description></field>
+        <field name="routingNumber" type="text-short" enable-audit-log="update"/>
+        <field name="accountNumber" type="text-medium" encrypt="true" enable-audit-log="update"><description>Encrypted from Nov 16,
+            2026, in the audit log too; a number stored before then is encrypted by migrate#BankAccountNumbers. Never searched by
+            value.</description></field>
         <field name="lastCheckNumber" type="number-integer"/>
 
-        <field name="nachaImmedDest" type="text-short"><description>Must be 9 digits, generally assigned by bank,
+        <field name="nachaImmedDest" type="text-short" enable-audit-log="update"><description>Must be 9 digits, generally assigned by bank,
             usually bank routing/transit number</description></field>
-        <field name="nachaImmedOrig" type="text-short"><description>Must be 9 digits, generally assigned by bank,
+        <field name="nachaImmedOrig" type="text-short" enable-audit-log="update"><description>Must be 9 digits, generally assigned by bank,
             ID identifying company as source/origin for NACHA files</description></field>
         <field name="nachaImmedDestName" type="text-short"><description>Defaults to bankName, upper-cased;
             must not be more than 23 characters</description></field>
@@ -276,9 +277,9 @@ along with this software (see the LICENSE.md file). If not, see
             Defaults to companyNameOnAccount, upper-cased; must not be more than 16 characters for NACHA files</description></field>
         <field name="nachaDiscrData" type="text-short"><description>Discretionary data, may be sub account or other;
             must not be more than 20 characters</description></field>
-        <field name="nachaCompanyId" type="text-short"><description>Bank-assigned Company ID for ACH transactions;
+        <field name="nachaCompanyId" type="text-short" enable-audit-log="update"><description>Bank-assigned Company ID for ACH transactions;
             must not be more than 10 characters</description></field>
-        <field name="nachaOdfiId" type="text-short"><description>Batch ODFI ID (Originating Depository Financial Institution),
+        <field name="nachaOdfiId" type="text-short" enable-audit-log="update"><description>Batch ODFI ID (Originating Depository Financial Institution),
             8 digits, defaults to first 8 digits of nachaImmedDest (Immediate Destination ID)</description></field>
         <field name="nachaEntryDescription" type="text-short"><description>A description to be added to ACH transactions
             (such as Payroll, Order); must not be more than 10 characters</description></field>
@@ -508,6 +509,39 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration description="Transaction Details" enumId="PgoTxDetails" enumTypeId="PaymentOperation"/>
             <moqui.basic.Enumeration description="Level 2/3 Data" enumId="PgoLevel3Data" enumTypeId="PaymentOperation"/>
         </seed-data>
+    </entity>
+
+    <entity entity-name="PaymentGatewaySend" package="mantle.account.method" cache="never">
+        <description>A payment sent to its gateway whose answer is not recorded (GatewaySends.js): stored in a transaction of its
+            own just before the send and deleted with the answer, so a row that stays is a send whose transaction did not end
+            well. The payment's next gateway operation or lookup turns it into a PaymentGatewayResponse, with the answer when the
+            gateway gave one, else with resultUnknown Y. No foreign keys: the transaction that sends holds the payment's row, and
+            may have made the payment.</description>
+        <field name="paymentGatewaySendId" type="id" is-pk="true"/>
+        <field name="paymentGatewayConfigId" type="id"/>
+        <field name="paymentOperationEnumId" type="id"/>
+        <field name="paymentId" type="id"/>
+        <field name="paymentMethodId" type="id"/>
+        <field name="finAccountId" type="id"/>
+        <field name="amount" type="currency-amount"/>
+        <field name="amountUomId" type="id"/>
+        <field name="operationKey" type="text-medium"/>
+        <field name="idempotencyKey" type="text-short"><description>The key the gateway was given for the operation, which a
+            lookup finds it by (PaymentGatewayResponse.idempotencyKey).</description></field>
+        <field name="sentDate" type="date-time"/>
+        <field name="answeredDate" type="date-time"><description>When the gateway answered; the fields after it are the answer's,
+            as on PaymentGatewayResponse, stored in a transaction of their own. Empty: the answer is not known.</description></field>
+        <field name="referenceNum" type="text-short"/>
+        <field name="approvalCode" type="text-short"/>
+        <field name="resultSuccess" type="text-indicator"/>
+        <field name="resultDeclined" type="text-indicator"/>
+        <field name="resultError" type="text-indicator"/>
+        <field name="resultNsf" type="text-indicator"/>
+        <field name="resultBadExpire" type="text-indicator"/>
+        <field name="resultBadCardNumber" type="text-indicator"/>
+        <relationship type="one-nofk" related="mantle.account.payment.Payment"/>
+        <relationship type="one-nofk" related="mantle.account.method.PaymentGatewayConfig"/>
+        <index name="PMT_GTWR_SEND_PMT"><index-field name="paymentId"/></index>
     </entity>
 
     <entity entity-name="PaymentGatewayOrganization" package="mantle.account.method" cache="never">

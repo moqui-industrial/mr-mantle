@@ -52,7 +52,8 @@ function productItemTypes() {
         itemTypes = new Set(rows("moqui.basic.EnumGroupMember", {enumGroupEnumId: "EngItemsProduct"}).map(row => row.enumId))
     return itemTypes
 }
-const openQuantity = item => dec(item.quantity ?? 1).subtract(dec(item.quantityCancelled))
+// What a line orders: a cancel takes its quantity off the line.
+const openQuantity = item => dec(item.quantity ?? 1)
 const isProductLine = item => !!item.productId && productItemTypes().has(item.itemTypeEnumId) && !item.parentItemSeqId
 function dropShipFacility(facilityId) {
     const facility = blank(facilityId) ? null : one(FACILITY, {facilityId})

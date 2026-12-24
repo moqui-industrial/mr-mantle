@@ -1,16 +1,24 @@
 // What a user under a filtered grant (MANTLE_USER_ORG; write-filters at refuse) does with records that rightly name no
 // organization of theirs, or a sister company's, once the service has answered for the record: a support request filed by one
 // outside the support team becomes a case of the team's queue; a file goes on a request of no organization, on a shared
-// contact and on a message; a sister company's order is packed at our facility, and part of its stock is moved within it; a
-// member of a sister company's project asks for a milestone's approval, which its manager gives, and records a requirement.
+// contact and on a message, where the one who added it and the one who wrote the message change it, is taken off with its comment,
+// and goes on a sister company's asset at our facility; our order takes stock a sister company owns there, issued and taken back
+// in the sister's books, a kit's components too, and an asset named for it; a sister company's order is packed at our facility,
+// and part of its stock is moved within it; a member of a sister company's project asks for a milestone's approval,
+// which its manager gives, and records a requirement.
 // Each service is granted by name, with the filters, as an application's screens grant it. Standalone: spec-local
 // organizations, users, facility, product and project. Run: ./moq test mr-mantle --spec FilteredGrantWrites
 const org = "FGW_ORG",
     sister = "FGW_SISTER",
+    parent = "FGW_PARENT",
     customer = "FGW_CUST",
     contact = "FGW_CONTACT",
     facilityId = "FGW_FAC",
+    sharedFacilityId = "FGW_SHARED",
     productId = "FGW_PART",
+    kitId = "FGW_KIT",
+    componentId = "FGW_BOLT",
+    namedId = "FGW_NAMED",
     project = "FGWP",
     since = "2000-01-01T00:00:00Z"
 const CASES = "mantle.request.SupportCaseServices.",
@@ -18,6 +26,8 @@ const CASES = "mantle.request.SupportCaseServices.",
     SHIPMENTS = "mantle.shipment.ShipmentServices.",
     PROJECTS = "mantle.work.ProjectServices.",
     COMMS = "mantle.party.CommunicationServices.",
+    ORDERS = "mantle.order.OrderServices.",
+    ASSETS = "mantle.product.AssetServices.",
     MOVE = "mantle.shipment.WarehouseTaskServices.move#Stock",
     STORE_REQUIREMENT = "mantle.request.WorkRequirementServices.store#WorkRequirement"
 const grants = ec.resource.script("component://mr-mantle/test/ServiceGrants.js")
@@ -62,20 +72,74 @@ function user(id, permissions, services, organizations) {
     call("create#moqui.security.UserGroupMember", {userId: id, userGroupId: id, fromDate: since})
     if (services.length) grants.services(id, services)
 }
-// a service as a user whose own permissions decide, for the fixture
-function setUp(username, name, parameters) {
+// what the fixture itself does, as john.doe or a user given; a service by `as` leaves its user signed in
+function fixture(username = "john.doe") {
     login(username)
     ec.artifactExecution.disableAuthz()
+}
+// a service as a user whose own permissions decide, for the fixture
+function setUp(username, name, parameters) {
+    fixture(username)
     const out = ec.service.sync().name(name).parameters(parameters).requireNewTransaction(true).call()
-    login("john.doe")
-    ec.artifactExecution.disableAuthz()
+    fixture()
     return out || {}
 }
+const number = value => Number(String(value))
+// stock of a company in a facility, received
+const receive = (id, quantity, ownerPartyId, atFacilityId, fields = {}) =>
+    call(ASSETS + "receive#Asset", {
+        productId: id,
+        quantity,
+        facilityId: atFacilityId,
+        ownerPartyId,
+        assetTypeEnumId: "AstTpInventory",
+        statusId: "AstAvailable",
+        ...fields
+    }).assetId
+// our order of one line, still open
+function openOrder(orderId, id, quantity, atFacilityId) {
+    call("create#mantle.order.OrderHeader", {
+        orderId,
+        statusId: "OrderOpen",
+        entryDate: ec.user.nowTimestamp,
+        currencyUomId: "USD"
+    })
+    call("create#mantle.order.OrderPart", {
+        orderId,
+        orderPartSeqId: "01",
+        vendorPartyId: org,
+        customerPartyId: customer,
+        facilityId: atFacilityId,
+        statusId: "OrderOpen"
+    })
+    call("create#mantle.order.OrderItem", {
+        orderId,
+        orderPartSeqId: "01",
+        orderItemSeqId: "01",
+        itemTypeEnumId: "ItemProduct",
+        productId: id,
+        quantity,
+        unitAmount: 5
+    })
+}
+// the same, placed and approved by the seller: the assets reserved for it
+function approvedOrder(orderId, id, quantity, atFacilityId) {
+    openOrder(orderId, id, quantity, atFacilityId)
+    as("FGW_SELLER", ORDERS + "place#Order", {orderId})
+    as("FGW_SELLER", ORDERS + "approve#Order", {orderId})
+    return rows("mantle.product.issuance.AssetReservation", {orderId}).map(row => row.assetId)
+}
+// the reasons in the audit log of an issuance's quantity
+const quantityReasons = assetIssuanceId =>
+    rows("moqui.entity.EntityAuditLog", {
+        changedEntityName: "mantle.product.issuance.AssetIssuance",
+        changedFieldName: "quantity",
+        pkPrimaryValue: assetIssuanceId
+    }).map(row => row.changeReason)
 
 spec({
     setupSpec() {
-        login("john.doe")
-        ec.artifactExecution.disableAuthz()
+        fixture()
         party(org, "Filtered Writes Company", "OrgInternal", org)
         party(sister, "Filtered Writes Sister", "OrgInternal", sister)
         party(customer, "Filtered Writes Customer", "Customer", org)
@@ -89,8 +153,14 @@ spec({
                 REQUESTS + "create#Request",
                 REQUESTS + "create#RequestContent",
                 REQUESTS + "update#RequestContent",
+                REQUESTS + "add#RequestComment",
+                REQUESTS + "delete#RequestComment",
                 "mantle.party.PartyServices.create#PartyContent",
                 COMMS + "create#CommunicationEventContent",
+                COMMS + "update#CommunicationEventContent",
+                COMMS + "save#CommunicationEventContentFile",
+                "mantle.product.AssetRecordServices.create#AssetContent",
+                "mantle.product.EquipmentServices.create#AssetMaintenanceContent",
                 MOVE,
                 PROJECTS + "request#MilestoneApproval",
                 STORE_REQUIREMENT
@@ -104,10 +174,56 @@ spec({
             [SHIPMENTS + "create#OrderPartShipment", SHIPMENTS + "create#ShipmentPackage"],
             [org, sister]
         )
+        user(
+            "FGW_SELLER",
+            ["SALES_ORDER_EDIT", "ORDER_APPROVE", "SHIPMENT_PACK"],
+            [
+                ORDERS + "place#Order",
+                ORDERS + "approve#Order",
+                ORDERS + "cancel#Order",
+                SHIPMENTS + "create#OrderPartShipment",
+                SHIPMENTS + "pack#ShipmentProduct",
+                SHIPMENTS + "pack#ShipmentAssemblyComponent",
+                SHIPMENTS + "unpack#ShipmentItemIssuance",
+                ASSETS + "reserve#AssetForOrderItem"
+            ],
+            [org]
+        )
+        call("mantle.ledger.LedgerServices.init#PartyAccountingConfiguration", {
+            organizationPartyId: sister,
+            sourcePartyId: "DefaultSettings",
+            baseCurrencyUomId: "USD"
+        })
+        call("create#mantle.facility.Facility", {
+            facilityId: sharedFacilityId,
+            facilityName: "Filtered Writes Shared Warehouse",
+            facilityTypeEnumId: "FcTpWarehouse",
+            ownerPartyId: org,
+            assetAllowOtherOwner: "Y"
+        })
+        for (const [id, productName] of [
+            [productId, "Filtered Writes Part"],
+            [kitId, "Filtered Writes Kit"],
+            [componentId, "Filtered Writes Bolt"],
+            [namedId, "Filtered Writes Named Part"]
+        ])
+            call("create#mantle.product.Product", {
+                productId: id,
+                productName,
+                productTypeEnumId: id === kitId ? "PtPickAssembly" : "PtAsset",
+                assetTypeEnumId: "AstTpInventory",
+                amountUomId: "OTH_ea"
+            })
+        call("create#mantle.product.ProductAssoc", {
+            productId: kitId,
+            toProductId: componentId,
+            productAssocTypeEnumId: "PatMfgBom",
+            fromDate: since,
+            quantity: 2
+        })
     },
     setup() {
-        login("john.doe")
-        ec.artifactExecution.disableAuthz()
+        fixture()
     },
     cleanup() {
         ec.message.clearErrors()
@@ -193,6 +309,254 @@ feature("a file goes on a request of no organization, on a shared contact and on
     }
 })
 
+feature("a comment is deleted with its file by the one who wrote it", {
+    when() {
+        const {requestId} = as("FGW_WORKER", REQUESTS + "create#Request", {
+            requestName: "A lamp for the meeting room",
+            statusId: "ReqSubmitted",
+            filedByPartyId: "FGW_WORKER"
+        })
+        const {communicationEventId} = as("FGW_WORKER", REQUESTS + "add#RequestComment", {requestId, body: "This one, as pictured"})
+        as("FGW_WORKER", COMMS + "create#CommunicationEventContent", {
+            communicationEventId,
+            contentFile: uploadedFile("lamp.txt", "the lamp")
+        })
+        const before = files(communicationEventId).length
+        as("FGW_WORKER", REQUESTS + "delete#RequestComment", {requestId, communicationEventId})
+        return {
+            before,
+            after: files(communicationEventId).length,
+            comment: one("mantle.party.communication.CommunicationEvent", {communicationEventId})
+        }
+    },
+    then({before, after, comment}) {
+        before == 1 && after == 0
+        comment == null || comment.statusId == "CeCancelled"
+    }
+})
+
+feature("a photograph goes on a sister company's asset at our facility and on its maintenance record", {
+    when() {
+        const {assetId} = call("create#mantle.product.asset.Asset", {
+            assetTypeEnumId: "AstTpEquipment",
+            assetName: "The sister's press",
+            facilityId: sharedFacilityId,
+            ownerPartyId: sister,
+            statusId: "AstInUse"
+        })
+        const {assetMaintenanceId} = call("create#mantle.product.maintenance.AssetMaintenance", {
+            assetId,
+            statusId: "AsMntInProcess",
+            description: "Yearly service"
+        })
+        as("FGW_WORKER", "mantle.product.AssetRecordServices.create#AssetContent", {
+            assetId,
+            contentFile: uploadedFile("press.txt", "the press")
+        })
+        as("FGW_WORKER", "mantle.product.EquipmentServices.create#AssetMaintenanceContent", {
+            assetMaintenanceId,
+            contentFile: uploadedFile("report.txt", "all in order")
+        })
+        const of = (recordEntityName, recordId) => rows("mantle.record.RecordContent", {recordEntityName, recordId})
+        return {
+            onAsset: of("mantle.product.asset.Asset", assetId),
+            onMaintenance: of("mantle.product.maintenance.AssetMaintenance", assetMaintenanceId)
+        }
+    },
+    then({onAsset, onMaintenance}) {
+        onAsset.length == 1 && onAsset[0].organizationPartyId == sister
+        onMaintenance.length == 1
+    }
+})
+
+feature("our order takes stock a sister company owns at our facility: placed, approved, packed and unpacked, or cancelled", {
+    when() {
+        const assetId = receive(productId, 10, sister, sharedFacilityId, {acquireCost: 3})
+        const stock = () => {
+            const asset = one("mantle.product.asset.Asset", {assetId})
+            return [asset.quantityOnHandTotal, asset.availableToPromiseTotal].map(number)
+        }
+        const reserved = [
+            approvedOrder("FGW_SELL_1", productId, 2, sharedFacilityId),
+            approvedOrder("FGW_SELL_2", productId, 3, sharedFacilityId)
+        ]
+        const afterOrders = stock()
+        as("FGW_SELLER", ORDERS + "cancel#Order", {orderId: "FGW_SELL_2"})
+        const afterCancel = stock()
+        const {shipmentId} = as("FGW_SELLER", SHIPMENTS + "create#OrderPartShipment", {
+            orderId: "FGW_SELL_1",
+            orderPartSeqId: "01",
+            createPackage: true
+        })
+        // one at a time, so the second adds to the first's issuance
+        for (const quantity of [1, 1]) as("FGW_SELLER", SHIPMENTS + "pack#ShipmentProduct", {shipmentId, productId, quantity})
+        const issuances = rows("mantle.product.issuance.AssetIssuance", {assetId}),
+            afterPack = stock()
+        const entries = rows("mantle.ledger.transaction.AcctgTransAndEntry", {
+            assetIssuanceId: issuances[0]?.assetIssuanceId,
+            isPosted: "Y",
+            debitCreditFlag: "D"
+        })
+        as("FGW_SELLER", SHIPMENTS + "unpack#ShipmentItemIssuance", {assetIssuanceId: issuances[0]?.assetIssuanceId, quantity: 1})
+        const afterUnpack = stock()
+        // the piece that stays packed is the order's: a cancel ends the rest of it
+        as("FGW_SELLER", ORDERS + "cancel#Order", {orderId: "FGW_SELL_1"})
+        return {
+            assetId,
+            reserved,
+            afterOrders,
+            afterCancel,
+            afterPack,
+            afterUnpack,
+            afterEnd: stock(),
+            ended: one("mantle.order.OrderHeader", {orderId: "FGW_SELL_1"}).statusId,
+            issuances,
+            entries,
+            reasons: quantityReasons(issuances[0]?.assetIssuanceId)
+        }
+    },
+    then({assetId, reserved, afterOrders, afterCancel, afterPack, afterUnpack, afterEnd, ended, issuances, entries, reasons}) {
+        reserved == [[assetId], [assetId]]
+        afterOrders == [10, 5]
+        afterCancel == [10, 8]
+        afterPack == [8, 8]
+        afterUnpack == [9, 8]
+        afterEnd == [9, 9] && ended == "OrderCompleted"
+        issuances.length == 1
+        issuances[0].organizationPartyId == sister && issuances[0].issuedByUserId == "FGW_SELLER"
+        number(issuances[0].quantity) == 2
+        // in the sister's books, at what the stock cost it
+        entries.every(row => row.organizationPartyId == sister)
+        entries.reduce((sum, row) => sum + number(row.amount), 0) == 6
+        // the second pack and the unpack
+        reasons == ["Changed by user FGW_SELLER", "Changed by user FGW_SELLER"]
+    }
+})
+
+feature("our kit is made of components a sister company owns at our facility, and taken apart again whole", {
+    when() {
+        const assetId = receive(componentId, 10, sister, sharedFacilityId)
+        const orderId = "FGW_KIT_1"
+        const onHand = id => number(one("mantle.product.asset.Asset", {assetId: id}).quantityOnHandTotal)
+        const reserved = approvedOrder(orderId, kitId, 1, sharedFacilityId)
+        const {shipmentId} = as("FGW_SELLER", SHIPMENTS + "create#OrderPartShipment", {
+            orderId,
+            orderPartSeqId: "01",
+            createPackage: true
+        })
+        as("FGW_SELLER", SHIPMENTS + "pack#ShipmentAssemblyComponent", {
+            shipmentId,
+            productId: componentId,
+            assemblyProductId: kitId,
+            quantity: 2
+        })
+        const {assemblyWorkEffortId: workEffortId} = one("mantle.shipment.Shipment", {shipmentId})
+        const issued = rows("mantle.product.issuance.AssetIssuance", {workEffortId})
+        const packed = rows("mantle.product.issuance.AssetIssuance", {shipmentId})
+        const made = {components: onHand(assetId), kits: rows("mantle.product.receipt.AssetReceipt", {workEffortId})}
+        as("FGW_SELLER", SHIPMENTS + "unpack#ShipmentItemIssuance", {assetIssuanceId: packed[0]?.assetIssuanceId})
+        return {
+            assetId,
+            reserved,
+            issued,
+            packed,
+            made,
+            back: onHand(assetId),
+            kitLeft: onHand(made.kits[0]?.assetId),
+            issuedAfter: rows("mantle.product.issuance.AssetIssuance", {workEffortId}),
+            reasons: quantityReasons(issued[0]?.assetIssuanceId)
+        }
+    },
+    then({assetId, reserved, issued, packed, made, back, kitLeft, issuedAfter, reasons}) {
+        reserved == [assetId]
+        issued.length == 1 && issued[0].organizationPartyId == sister && number(issued[0].quantity) == 2
+        packed.length == 1 && packed[0].productId == kitId && packed[0].organizationPartyId == org
+        made.components == 8
+        made.kits.length == 1 && number(made.kits[0].quantityAccepted) == 1
+        back == 10 && kitLeft == 0
+        issuedAfter.length == 1 && number(issuedAfter[0].quantity) == 0
+        reasons == ["Changed by user FGW_SELLER"]
+    }
+})
+
+feature("an order takes the asset named for it: our own, our parent company's, and a sister's where the facility shares stock", {
+    when() {
+        party(parent, "Filtered Writes Parent", "OrgInternal", parent)
+        call("create#mantle.party.PartyRelationship", {
+            relationshipTypeEnumId: "PrtOrgRollup",
+            fromPartyId: org,
+            fromRoleTypeId: "OrgInternal",
+            toPartyId: parent,
+            toRoleTypeId: "OrgInternal",
+            fromDate: since
+        })
+        call("create#mantle.facility.Facility", {
+            facilityId: "FGW_SHOP",
+            facilityName: "Filtered Writes Shop",
+            facilityTypeEnumId: "FcTpWarehouse",
+            ownerPartyId: org
+        })
+        // each beside an earlier receipt of our own, which the search would take first
+        const named = (orderId, ownerPartyId, atFacilityId) => {
+            fixture()
+            receive(namedId, 1, org, atFacilityId)
+            const assetId = receive(namedId, 1, ownerPartyId, atFacilityId)
+            openOrder(orderId, namedId, 1, atFacilityId)
+            as("FGW_SELLER", ASSETS + "reserve#AssetForOrderItem", {orderId, orderItemSeqId: "01", assetId})
+            return {assetId, reserved: rows("mantle.product.issuance.AssetReservation", {orderId}).map(row => row.assetId)}
+        }
+        return {
+            own: named("FGW_NAMED_1", org, "FGW_SHOP"),
+            parents: named("FGW_NAMED_2", parent, "FGW_SHOP"),
+            sisters: named("FGW_NAMED_3", sister, sharedFacilityId)
+        }
+    },
+    then({own, parents, sisters}) {
+        own.reserved == [own.assetId]
+        parents.reserved == [parents.assetId]
+        sisters.reserved == [sisters.assetId]
+    }
+})
+
+feature("a message's file is changed by the one who added it and by the one who wrote the message", {
+    when() {
+        const {communicationEventId} = call(COMMS + "create#Message", {
+            fromPartyId: "FGW_WORKER",
+            toPartyId: contact,
+            subject: "The drawing",
+            body: "As we said"
+        })
+        const {communicationEventContentId} = as("FGW_WORKER", COMMS + "create#CommunicationEventContent", {
+            communicationEventId,
+            contentFile: uploadedFile("drawing.txt", "the drawing")
+        })
+        as("FGW_WORKER", COMMS + "update#CommunicationEventContent", {communicationEventContentId, description: "The first drawing"})
+        as("FGW_WORKER", COMMS + "save#CommunicationEventContentFile", {
+            communicationEventId,
+            communicationEventContentId,
+            contentFile: uploadedFile("drawing.txt", "the second drawing")
+        })
+        // added to the message by another
+        fixture()
+        const added = call(COMMS + "create#CommunicationEventContent", {
+            communicationEventId,
+            contentFile: uploadedFile("list.txt", "the parts")
+        }).communicationEventContentId
+        as("FGW_WORKER", COMMS + "update#CommunicationEventContent", {
+            communicationEventContentId: added,
+            description: "The list of parts"
+        })
+        const file = recordContentId => one("mantle.record.RecordContent", {recordContentId})
+        const own = file(communicationEventContentId)
+        return {own, text: ec.resource.getLocationText(own.contentLocation, false), added: file(added)}
+    },
+    then({own, text, added}) {
+        own.description == "The first drawing" && own.userId == "FGW_WORKER"
+        text == "the second drawing"
+        added.description == "The list of parts" && added.userId != "FGW_WORKER"
+    }
+})
+
 feature("a sister company's order is packed at our facility, and part of its stock is moved within it", {
     when() {
         call("create#mantle.facility.Facility", {
@@ -207,22 +571,7 @@ feature("a sister company's order is packed at our facility, and part of its sto
                 locationSeqId,
                 locationTypeEnumId: locationSeqId === "PICK1" ? "FltPick" : "FltBulk"
             })
-        call("create#mantle.product.Product", {
-            productId,
-            productName: "Filtered Writes Part",
-            productTypeEnumId: "PtAsset",
-            assetTypeEnumId: "AstTpInventory",
-            amountUomId: "OTH_ea"
-        })
-        const {assetId} = call("mantle.product.AssetServices.receive#Asset", {
-            productId,
-            quantity: 10,
-            facilityId,
-            locationSeqId: "BULK1",
-            ownerPartyId: sister,
-            assetTypeEnumId: "AstTpInventory",
-            statusId: "AstAvailable"
-        })
+        const assetId = receive(productId, 10, sister, facilityId, {locationSeqId: "BULK1"})
         const moved = as("FGW_WORKER", MOVE, {operationKey: "fgw-move-1", assetId, quantity: 4, toLocationSeqId: "PICK1"}).result
         const part = {orderId: "FGW_ORDER", orderPartSeqId: "01"}
         call("create#mantle.order.OrderHeader", {
@@ -248,7 +597,7 @@ feature("a sister company's order is packed at our facility, and part of its sto
         })
         const {shipmentId} = as("FGW_PACKER", SHIPMENTS + "create#OrderPartShipment", {...part, createPackage: true})
         as("FGW_PACKER", SHIPMENTS + "create#ShipmentPackage", {shipmentId})
-        const quantity = id => Number(String(one("mantle.product.asset.Asset", {assetId: id}).quantityOnHandTotal))
+        const quantity = id => number(one("mantle.product.asset.Asset", {assetId: id}).quantityOnHandTotal)
         return {
             moved,
             left: quantity(assetId),

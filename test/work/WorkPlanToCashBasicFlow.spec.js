@@ -421,10 +421,10 @@ feature("record TimeEntries and complete Tasks", {
                     hours: 4, fromDate: null, thruDate: null, breakHours: 1,
                     comments: "No charge for this one because we like you" })
 
-        // complete tasks
-        call("mantle.work.TaskServices.update#Task", { workEffortId: 'TEST-001', statusId: 'WeComplete', resolutionEnumId: 'WerCompleted' })
+        // complete tasks, the sub-items before their parent
         call("mantle.work.TaskServices.update#Task", { workEffortId: 'TEST-001A', statusId: 'WeComplete', resolutionEnumId: 'WerCompleted' })
         call("mantle.work.TaskServices.update#Task", { workEffortId: 'TEST-001B', statusId: 'WeComplete', resolutionEnumId: 'WerCompleted' })
+        call("mantle.work.TaskServices.update#Task", { workEffortId: 'TEST-001', statusId: 'WeComplete', resolutionEnumId: 'WerCompleted' })
 
         // NOTE: this has sequenced IDs so is sensitive to run order!
         const dataCheckErrors = check("record TimeEntries and complete Tasks", `<entity-facade-xml>

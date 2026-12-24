@@ -31,6 +31,7 @@ const ids = {
     return1: prefix + "_R1",
     return2: prefix + "_R2",
     case1: prefix + "_K1",
+    message: prefix + "_K1_M",
     case2: prefix + "_K2",
     loose: prefix + "_K3",
     // in a restricted queue, whose team the operator joins
@@ -280,6 +281,15 @@ spec({
                 })
             }
             storeCase(ids.case1, {productStoreId: ids.storeA})
+            make("mantle.party.communication.CommunicationEvent", {
+                communicationEventId: ids.message,
+                communicationEventTypeId: "WebSite",
+                audienceEnumId: "RecExternal",
+                fromPartyId: ids.customer,
+                body: "Where is my order?",
+                entryDate: ec.user.nowTimestamp
+            })
+            make("mantle.request.RequestCommEvent", {requestId: ids.case1, communicationEventId: ids.message})
             storeCase(ids.case2)
             make("mantle.request.RequestRecord", {
                 requestId: ids.case2,
@@ -303,6 +313,12 @@ spec({
                 fromDate: 0
             })
             storeCase(ids.teamCase, {productStoreId: ids.storeA, organizationPartyId: orgA, requestCategoryId: ids.queue})
+            for (const requestId of [ids.case1, ids.teamCase])
+                make("mantle.request.RequestRecord", {
+                    requestId,
+                    recordEntityName: "mantle.order.OrderHeader",
+                    recordId: ids.placed
+                })
         })
     }
 })
@@ -324,6 +340,7 @@ feature(
                 foreignDetail: run(users.operator, O + "get#StoreOrder", {orderId: ids.foreign}),
                 staff: run(users.staff, O + "find#StoreOrders", {pageSize: 100}),
                 staffDetail: run(users.staff, O + "get#StoreOrder", {orderId: ids.placed2}),
+                staffPlaced: run(users.staff, O + "get#StoreOrder", {orderId: ids.placed}),
                 staffStore: run(users.staff, O + "find#StoreOrders", {productStoreId: ids.storeA2}),
                 summary: run(users.reader, O + "get#StoreWorkSummary", {productStoreId: ids.storeA}),
                 // Home's Unpaid count is the Unpaid list's: the same orders
@@ -347,6 +364,9 @@ feature(
             r.detail.holds[0].payment == true
             r.detail.changes[0].cancel == true
             idsOf(r.detail.returns, "returnId") == [ids.return1]
+            // a case of a restricted queue is its team's: the operator is on it, the store's other staff are not
+            idsOf(r.detail.cases, "requestId").sort() == [ids.case1, ids.teamCase].sort()
+            idsOf(r.staffPlaced.cases, "requestId") == [ids.case1]
             code(r.cartAsOrder) == "RECORD_UNAVAILABLE"
             code(r.reader) == "PERMISSION_DENIED"
             idsOf(r.other.orders, "orderId") == [ids.otherOrder]
@@ -382,6 +402,7 @@ feature("carts, returns, cases and customers are the stores' own: abandoned and 
             looseCase: run(users.operator, O + "get#StoreRequest", {requestId: ids.loose}),
             teamCase: run(users.operator, O + "get#StoreRequest", {requestId: ids.teamCase}),
             note: run(users.operator, O + "add#StoreRequestNote", {requestId: ids.case1, body: "Customer asked about delivery"}),
+            noted: run(users.operator, O + "get#StoreRequest", {requestId: ids.case1}),
             customers: run(users.operator, O + "find#StoreCustomers", {}),
             staffCustomers: run(users.staff, O + "find#StoreCustomers", {}),
             customer: run(users.operator, O + "get#StoreCustomer", {customerPartyId: ids.customer}),
@@ -405,7 +426,10 @@ feature("carts, returns, cases and customers are the stores' own: abandoned and 
         code(r.staffCase) == "RECORD_UNAVAILABLE"
         code(r.looseCase) == "RECORD_UNAVAILABLE"
         code(r.note) == ""
-        list("mantle.request.RequestCommEvent", {requestId: ids.case1}).length == 1
+        // the note is on the case, for Customer Service; Commerce shows what was said with the customer
+        list("mantle.request.RequestCommEvent", {requestId: ids.case1}).length == 2
+        idsOf(r.noted.conversation, "communicationEventId") == [ids.message]
+        r.noted.conversation[0].body == "Where is my order?"
         idsOf(r.customers.customers, "partyId").sort() == [ids.customer, ids.customer2].sort()
         idsOf(r.staffCustomers.customers, "partyId") == [ids.customer]
         r.customer.customer.accountText == "Guest"
@@ -425,6 +449,15 @@ feature("Order again makes a new open order of the same store at today's price, 
                 productId: ids.withdrawn,
                 quantity: 1,
                 unitAmount: 5
+            })
+        )
+        // three left of a line after four of it were cancelled (cancel#OrderItem takes them off the quantity)
+        system(() =>
+            call("update#mantle.order.OrderItem", {
+                orderId: ids.placed,
+                orderItemSeqId: "01",
+                quantity: 3,
+                quantityCancelled: 4
             })
         )
         const key = prefix + "_REORDER_" + Date.now()
@@ -460,6 +493,8 @@ feature("Order again makes a new open order of the same store at today's price, 
         r.header.statusId == "OrderOpen"
         r.header.productStoreId == ids.storeA
         r.items.filter(item => item.productId == ids.product).map(item => Number(String(item.unitAmount))) == [10]
+        r.items.filter(item => item.productId == ids.product).map(item => Number(String(item.quantity))) == [3]
+        r.items.some(item => item.quantityCancelled) == false
         r.items.some(item => item.productId === ids.withdrawn) == false
         r.out.message.includes("Left out unavailable items: Withdrawn item") == true
         r.out.message.includes(ids.withdrawn) == false

@@ -1,6 +1,6 @@
 // Freeze the operating organization before a serialized issue changes the current owner.
 // The parent locks keep a simultaneous transfer or facility change on one side of the event.
-const {find, one, denied} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {find, one, denied, call, personCall} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const locked = (entity, key) => find(entity, key).useCache(false).forNoKeyUpdate(true).one()
 const internal = partyId => partyId && one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
 const conflict = () => denied("OWNER_MISMATCH", "The stock record does not belong to that organization or source")
@@ -68,4 +68,35 @@ function count(row) {
     if (!inventory || (row.facilityId && row.facilityId !== inventory.facilityId)) conflict()
     return checked(row, inventory.organizationPartyId)
 }
-;({receipt, movement, detail, inventory, count})
+// The write (verb: create, update) of an issuance of stock an organization owns, for a service that has found the asset under the
+// user's filters. Of another company's stock kept in the user's facility the issuance is posted in the owner's books, which the
+// user has no part in: it is written with its posting as the system, with the user as its issuer (issuedByUserId), and a later
+// change of its quantity names them as the reason in its audit log. The services of an order, a shipment and a kit count what
+// was issued for it whoever owned the stock: they read its issuances with authorization off.
+function issue(verb, organizationPartyId, fields) {
+    const write = () => call(verb + "#mantle.product.issuance.AssetIssuance", fields)
+    const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
+    const {userId} = ec.user
+    if (!userId || facilityScope.owns(facilityScope.scope(), organizationPartyId)) return write()
+    if (verb === "update") fields = {...fields, quantity_changeReason: "Changed by user " + userId}
+    return ec.artifactExecution.runAsSystem(write)
+}
+// The posting of stock issued with no reservation (issue#Asset, issue#AssetToWorkEffort): the issuance, a new one with the fields
+// given or more on the existing one, and the asset's change of quantity, both of what base names. Beneath a Mantle service, which
+// answers for whose stock it takes, the issuance is written for the stock's owner as a reservation's is (issue) and the detail
+// follows it (change#AssetQuantity); by a call of one's own, within the filters of the user's grant. Returns the assetIssuanceId.
+function issueUnreserved(existing, base, {quantity, issuedDate, ...fields}) {
+    const own = personCall()
+    const put = (verb, organizationPartyId, values) =>
+        own ? call(verb + "#mantle.product.issuance.AssetIssuance", values) : issue(verb, organizationPartyId, values)
+    let assetIssuanceId = existing?.assetIssuanceId
+    if (existing) put("update", existing.organizationPartyId, {assetIssuanceId, quantity: toDecimal(existing.quantity).add(quantity)})
+    else {
+        const created = {...fields, ...base, issuedDate, issuedByUserId: ec.user.userId, quantity}
+        assetIssuanceId = put("create", movement(base), created).assetIssuanceId
+    }
+    const quantityDiff = toDecimal(quantity).negate()
+    call("mantle.product.AssetServices.change#AssetQuantity", {...base, effectiveDate: issuedDate, quantityDiff, assetIssuanceId})
+    return assetIssuanceId
+}
+;({receipt, movement, detail, inventory, count, issue, issueUnreserved})
