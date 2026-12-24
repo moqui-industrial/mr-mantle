@@ -74,14 +74,16 @@ function sale(lines, discount = 0) {
         customerPartyId: customer,
         facilityId: facility
     })
-    for (const [productId, quantity, unitAmount] of lines)
-        svc("mantle.order.OrderServices.add#OrderProductQuantity", {
+    for (const [productId, quantity, unitAmount, quantityUomId] of lines) {
+        const {orderItemSeqId} = svc("mantle.order.OrderServices.add#OrderProductQuantity", {
             orderId: order.orderId,
             orderPartSeqId: order.orderPartSeqId,
             productId,
             quantity,
             unitAmount
         })
+        if (quantityUomId) svc("update#mantle.order.OrderItem", {orderId: order.orderId, orderItemSeqId, quantityUomId})
+    }
     if (discount)
         svc("mantle.order.OrderServices.create#OrderItem", {
             orderId: order.orderId,

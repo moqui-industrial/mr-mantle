@@ -348,8 +348,7 @@ function normalized(p, lock = false) {
         if (amount.compare(byKey[k].remaining) > 0)
             denied("SETTLEMENT_EXCEEDS_BALANCE", "Combined allocations exceed a selected record's current balance")
     for (const invoiceId of [...new Set(adjustmentRows.map(row => row.invoiceId))]) {
-        const existing = rows(I, {creditForInvoiceId: invoiceId}).filter(row => row.statusId !== "InvoiceCancelled")
-        const issued = Object.values(lib.totalsMany(existing)).reduce((sum, row) => sum.add(row.invoiceTotal), toDecimal(0))
+        const issued = lib.creditedTotal(invoiceId)
         const added = adjustmentRows
             .filter(row => row.invoiceId === invoiceId)
             .reduce((sum, row) => sum.add(row.amount), toDecimal(0))

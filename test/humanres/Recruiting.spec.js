@@ -59,11 +59,12 @@ function organization(partyId, name) {
     call("create#mantle.party.Organization", {partyId, organizationName: name})
     call("create#mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
 }
+const COLLEAGUE = "Benrecruitspec"
 // a person employed by the organization, with an account holding the permissions
-function user(kind, organizationPartyId, permissions) {
+function user(kind, organizationPartyId, permissions, lastName = kind) {
     const partyId = prefix + "_" + kind
     call("create#mantle.party.Party", {partyId, partyTypeEnumId: "PtyPerson"})
-    call("create#mantle.party.Person", {partyId, firstName: "Recruit", lastName: kind})
+    call("create#mantle.party.Person", {partyId, firstName: "Recruit", lastName})
     call("mantle.humanres.EmploymentServices.create#Employment", {
         fromPartyId: partyId,
         toPartyId: organizationPartyId,
@@ -115,7 +116,8 @@ spec({
         state.recruiterB = user("RECRUITER_B", orgB, ["PEOPLE_RECRUIT_VIEW", "PEOPLE_RECRUIT_EDIT"])
         state.config = user("CONFIG", orgA, ["PEOPLE_CONFIGURE"])
         state.ana = user("ANA", orgA, ["PEOPLE_SELF_SERVICE"])
-        state.ben = user("BEN", orgA, ["PEOPLE_SELF_SERVICE"])
+        // a last name of his own: a search gives twenty people, and other specs have a Ben too
+        state.ben = user("BEN", orgA, ["PEOPLE_SELF_SERVICE"], COLLEAGUE)
         state.owner = user("OWNER", orgA, ["PEOPLE_RECRUIT_VIEW", "PEOPLE_RECRUIT_EDIT"])
         state.active = seat("ACTIVE", orgA, "EmpsActive")
         state.active2 = seat("ACTIVE2", orgA, "EmpsActive")
@@ -328,7 +330,7 @@ feature(
                                 )
                             return {
                                 applicant: found("Candidate").filter(partyId => partyId == first.applicantPartyId).length,
-                                colleague: found("BEN").filter(partyId => partyId == state.ben.partyId).length
+                                colleague: found(COLLEAGUE).filter(partyId => partyId == state.ben.partyId).length
                             }
                         })
                     ])

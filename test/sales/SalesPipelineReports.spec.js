@@ -191,11 +191,18 @@ spec({
         })
         // B's deal, for the refusal
         as(users.readerB, O + "create#Opportunity", {organizationPartyId: orgB, opportunityName: "B's", currencyUomId: "USD"})
-        // a placed sales order of A shipped from an asset of known cost: 2 at 50, issued at a cost of 20 each
+        // a placed sales order of A shipped from an asset of known cost: 2 pairs at 50, issued as 4 pieces at a cost of 10 each
         system(() => {
             make("mantle.party.Party", {partyId: prefix + "_CUSTOMER", partyTypeEnumId: "PtyOrganization", ownerPartyId: orgA})
             make("mantle.party.Organization", {partyId: prefix + "_CUSTOMER", organizationName: "Reports customer"})
-            make("mantle.product.Product", {productId: prefix + "_PROD", productName: "Reports product", ownerPartyId: orgA})
+            make("moqui.basic.Uom", {uomId: prefix + "_pr", abbreviation: "pr", uomTypeEnumId: "UT_OTHER_MEASURE"})
+            make("moqui.basic.UomConversion", {uomId: prefix + "_pr", toUomId: "OTH_ea", conversionFactor: 2})
+            make("mantle.product.Product", {
+                productId: prefix + "_PROD",
+                productName: "Reports product",
+                ownerPartyId: orgA,
+                amountUomId: "OTH_ea"
+            })
             make("mantle.order.OrderHeader", {
                 orderId: prefix + "_ORD",
                 statusId: "OrderPlaced",
@@ -218,13 +225,14 @@ spec({
                 itemTypeEnumId: "ItemProduct",
                 productId: prefix + "_PROD",
                 quantity: 2,
+                quantityUomId: prefix + "_pr",
                 unitAmount: 50
             })
             make("mantle.product.asset.Asset", {
                 assetId: prefix + "_ASSET",
                 productId: prefix + "_PROD",
                 ownerPartyId: orgA,
-                acquireCost: 20,
+                acquireCost: 10,
                 acquireCostUomId: "USD"
             })
             make("mantle.product.issuance.AssetIssuance", {
@@ -232,7 +240,7 @@ spec({
                 assetId: prefix + "_ASSET",
                 orderId: prefix + "_ORD",
                 orderItemSeqId: "01",
-                quantity: 2,
+                quantity: 4,
                 issuedDate: ec.user.nowTimestamp
             })
         })

@@ -292,7 +292,9 @@ function salesDemand(ctx, node) {
             item => item.productId
         )
         for (const item of items) {
-            const ordered = dec(item.quantity)
+            // in the product's stock unit, as what is issued, reserved and planned is
+            const units = ec.resource.script("component://mr-mantle/service/mantle/order/LineUnits.js").of(item)
+            const ordered = units.converted ? units.stockQuantity : dec(item.quantity)
             const keyOf = {orderId: item.orderId, orderItemSeqId: item.orderItemSeqId}
             // issued and reserved by product: a kit's line is issued as the kit and reserved as its components
             const sums = (entity, quantityOf) => {

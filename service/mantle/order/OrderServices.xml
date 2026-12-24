@@ -405,15 +405,15 @@ General Order Placement and eCommerce Usage
             </if>
 
             <if condition="productId &amp;&amp; isProductItem">
-                <service-call name="mantle.product.ProductServices.check#OrderProductUsable" in-map="{productId:productId, orderId:orderId, orderPartSeqId:orderPartSeqId, quantity:quantity}"/>
+                <service-call name="mantle.product.ProductServices.check#OrderProductUsable" in-map="{productId:productId, orderId:orderId, orderPartSeqId:orderPartSeqId, quantity:quantity, quantityUomId:quantityUomId}"/>
                 <if condition="ec.message.hasError()"><return/></if>
             </if>
 
             <!-- if requireInventory check available inventory (for store/facility, product) -->
             <if condition="isProductItem &amp;&amp; quantity != null &amp;&amp; !toDecimal(quantity).isZero()">
                 <service-call name="mantle.order.OrderServices.check#AvailableInventory"
-                        in-map="{productId:productId, quantity:quantity, orderId:orderId, orderPartSeqId:orderPartSeqId,
-                            requireInventory:requireInventory}"/>
+                        in-map="{productId:productId, quantity:quantity, quantityUomId:quantityUomId, selectedAmount:selectedAmount,
+                            orderId:orderId, orderPartSeqId:orderPartSeqId, requireInventory:requireInventory}"/>
             </if>
 
             <if condition="isProductItem"><then>
@@ -529,7 +529,8 @@ General Order Placement and eCommerce Usage
                 <!-- if requireInventory check available inventory (for store/facility, product) -->
                 <if condition="quantity != null &amp;&amp; !toDecimal(quantity).isZero()">
                     <service-call name="mantle.order.OrderServices.check#AvailableInventory"
-                            in-map="{productId:productId, quantity:quantity, orderId:orderId, orderPartSeqId:orderPartSeqId,
+                            in-map="{productId:productId, quantity:quantity, quantityUomId:quantityUomId || orderItem.quantityUomId,
+                            selectedAmount:selectedAmount ?? orderItem.selectedAmount, orderId:orderId, orderPartSeqId:orderPartSeqId,
                             orderItemSeqId:orderItemSeqId, requireInventory:requireInventory}"/>
                     <!-- don't let quantity go below quantity issued -->
                     <entity-find entity-name="mantle.product.issuance.AssetIssuance" list="itemAssetIssuanceList" disable-authz="true">
@@ -537,9 +538,15 @@ General Order Placement and eCommerce Usage
                     <set field="itemQuantityIssued" from="toDecimal(0)"/>
                     <iterate list="itemAssetIssuanceList" entry="itemAssetIssuance">
                         <set field="itemQuantityIssued" from="itemQuantityIssued.add(itemAssetIssuance.quantity ?? 0)"/></iterate>
-                    <if condition="toDecimal(quantity).compare(itemQuantityIssued) &lt; 0">
-                        <set field="quantity" from="itemQuantityIssued"/>
+                    <!-- issued in the product's stock unit, of which the line takes its quantity times its selected amount
+                        (LineUnits.js) -->
+                    <set field="lineUnits" from="ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js')
+                            .of(orderItem, {quantityUomId:quantityUomId || orderItem.quantityUomId,
+                                selectedAmount:selectedAmount ?? orderItem.selectedAmount, quantity:quantity})"/>
+                    <if condition="!lineUnits.covers(lineUnits.needs, itemQuantityIssued)">
+                        <set field="itemQuantityIssued" from="lineUnits.ordered(itemQuantityIssued)"/>
                         <message type="warning" public="true">Quantity requested ${quantity} is less than quantity already shipped ${itemQuantityIssued}, setting to quantity shipped</message>
+                        <set field="quantity" from="itemQuantityIssued"/>
                     </if>
                 </if>
 
@@ -604,11 +611,15 @@ General Order Placement and eCommerce Usage
                         <order-by field-name="shipmentId"/>
                     </entity-find>
                     <if condition="(shipmentItemSourceList?.length > 0)">
+                        <!-- the shipments are in the product's stock unit (LineUnits.js) -->
+                        <set field="newUnits" from="ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js')
+                                .of(orderItem, {quantity:quantity, quantityUomId:quantityUomId || orderItem.quantityUomId})"/>
+                        <set field="shipQuantity" from="newUnits.converted ? newUnits.stockQuantity : toDecimal(quantity)"/>
                         <set field="sourceQuantityTotal" from="toDecimal(0)"/>
                         <iterate list="shipmentItemSourceList" entry="shipmentItemSource">
                             <set field="sourceQuantityTotal" from="sourceQuantityTotal.add(shipmentItemSource.quantity ?? 0)"/></iterate>
-                        <if condition="toDecimal(quantity).compare(sourceQuantityTotal) &gt; 0"><then>
-                            <set field="quantityIncrease" from="toDecimal(quantity).subtract(sourceQuantityTotal)"/>
+                        <if condition="shipQuantity.compare(sourceQuantityTotal) &gt; 0"><then>
+                            <set field="quantityIncrease" from="shipQuantity.subtract(sourceQuantityTotal)"/>
                             <!-- quantity increase, we don't know which shipment it should go on so just pick the first -->
                             <set field="shipmentItemSource" from="shipmentItemSourceList[0]"/>
                             <service-call name="update#mantle.shipment.ShipmentItemSource"
@@ -625,7 +636,7 @@ General Order Placement and eCommerce Usage
                                           quantity:toDecimal(shipmentItem.quantity ?? 0).add(quantityIncrease)}"/>
                         </then><else>
                             <!-- a little more fun, deduct as available from each item in the list until all handled -->
-                            <set field="quantityReduceRemaining" from="sourceQuantityTotal.subtract(quantity)"/>
+                            <set field="quantityReduceRemaining" from="sourceQuantityTotal.subtract(shipQuantity)"/>
                             <iterate list="shipmentItemSourceList" entry="shipmentItemSource">
                                 <set field="quantityReduce" from="quantityReduceRemaining.compare(shipmentItemSource.quantityNotHandled ?? 0) &gt; 0 ?
                                     toDecimal(shipmentItemSource.quantityNotHandled ?? 0) : quantityReduceRemaining"/>
@@ -781,9 +792,13 @@ General Order Placement and eCommerce Usage
     </service>
 
     <service verb="check" noun="AvailableInventory">
+        <description>Refuse a line's quantity that is more than the stock available to its order, when the store (or
+            requireInventory) asks for stock: the quantity is in the line's unit, the stock in the product's.</description>
         <in-parameters>
             <parameter name="productId" required="true"/>
             <parameter name="quantity" type="BigDecimal" required="true"/>
+            <parameter name="quantityUomId"><description>The line's unit; the product's stock unit when empty.</description></parameter>
+            <parameter name="selectedAmount" type="BigDecimal"/>
             <parameter name="orderId" required="true"/>
             <parameter name="orderPartSeqId" required="true"/>
             <parameter name="orderItemSeqId"/>
@@ -815,8 +830,11 @@ General Order Placement and eCommerce Usage
                     in-map="{productId:productId, orderId:orderId, orderPartSeqId:orderPartSeqId, orderItemSeqId:orderItemSeqId,
                         orderHeader:orderHeader, orderPart:orderPart}"/>
             <set field="availableToPromiseTotal" from="toDecimal(availOut.availableToPromiseTotal ?? 0)"/>
-            <!-- if out of stock show one message, if insufficient available show another -->
-            <if condition="availableToPromiseTotal.compare(quantity) &lt; 0">
+            <!-- if out of stock show one message, if insufficient available show another; the stock the line needs is worked out
+                as place#Order does (LineUnits.js) -->
+            <set field="units" from="ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js')
+                    .of({productId:productId, quantity:quantity, quantityUomId:quantityUomId, selectedAmount:selectedAmount})"/>
+            <if condition="availableToPromiseTotal.compare(units.needs) &lt; 0">
                 <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true"/>
                 <if condition="availableToPromiseTotal.compare(0) &lt;= 0"><then>
                     <message public="true" type="warning">OrderInventoryNotAvailable</message>
@@ -951,7 +969,7 @@ General Order Placement and eCommerce Usage
                 </if>
             </if>
 
-            <service-call name="mantle.product.ProductServices.check#OrderProductUsable" in-map="{productId:productId,orderId:orderId,orderPartSeqId:orderPartSeqId,quantity:quantity}"/>
+            <service-call name="mantle.product.ProductServices.check#OrderProductUsable" in-map="{productId:productId,orderId:orderId,orderPartSeqId:orderPartSeqId,quantity:quantity,quantityUomId:quantityUomId}"/>
             <if condition="ec.message.hasError()"><return/></if>
             <!-- calculate the price based on quantity, etc, -->
             <if condition="unitAmount == null"><then>
@@ -1500,7 +1518,8 @@ General Order Placement and eCommerce Usage
                                 orderItemSeqId:orderItem.orderItemSeqId, orderHeader:orderHeader}"/>
                     <set field="availableToPromiseTotal" from="toDecimal(availOut.availableToPromiseTotal ?? 0)"/>
                     <!-- if out of stock show one message, if insufficient available show another -->
-                    <if condition="availableToPromiseTotal.compare(orderItem.quantity ?? 0) &lt; 0">
+                    <set field="units" from="ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js').of(orderItem)"/>
+                    <if condition="availableToPromiseTotal.compare(units.needs) &lt; 0">
                         <set field="allInventoryAvailable" from="false"/>
                         <if condition="availableToPromiseTotal.compare(0) &lt;= 0"><then>
                             <message public="true" type="warning">OrderInventoryNotAvailable</message>
@@ -3975,22 +3994,27 @@ General Order Placement and eCommerce Usage
             <parameter name="orderItem" type="EntityValue"/>
             <parameter name="orderId"/>
             <parameter name="orderItemSeqId"/>
+            <parameter name="productId"><description>With quantityUomId, in place of the item: for fields that are not a found
+                record, which a screen cannot give as orderItem.</description></parameter>
+            <parameter name="quantityUomId"/>
         </in-parameters>
         <out-parameters>
             <parameter name="stockFactor" type="BigDecimal"/>
             <parameter name="converted" type="Boolean"/>
         </out-parameters>
         <actions>
-            <if condition="orderItem == null"><entity-find-one entity-name="mantle.order.OrderItem" value-field="orderItem"/></if>
+            <if condition="orderItem == null &amp;&amp; !productId">
+                <entity-find-one entity-name="mantle.order.OrderItem" value-field="orderItem"/></if>
+            <if condition="orderItem != null">
+                <set field="productId" from="orderItem.productId"/><set field="quantityUomId" from="orderItem.quantityUomId"/></if>
             <set field="stockFactor" from="toDecimal(1)"/>
             <set field="converted" from="false"/>
-            <if condition="!orderItem?.productId || !orderItem.quantityUomId"><return/></if>
-            <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true">
-                <field-map field-name="productId" from="orderItem.productId"/></entity-find-one>
-            <if condition="!product?.amountUomId || product.amountUomId == orderItem.quantityUomId"><return/></if>
+            <if condition="!productId || !quantityUomId"><return/></if>
+            <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true"/>
+            <if condition="!product?.amountUomId || product.amountUomId == quantityUomId"><return/></if>
             <!-- the conversion in effect, not convert#Uom, which fails when there is none; a linear one only -->
             <service-call name="org.moqui.impl.BasicServices.get#UomConversionFactor" out-map="found" disable-authz="true"
-                    in-map="{uomId:orderItem.quantityUomId, toUomId:product.amountUomId}"/>
+                    in-map="{uomId:quantityUomId, toUomId:product.amountUomId}"/>
             <if condition="!found.factor || found.factor.compare(0) &lt;= 0 || (found.offset &amp;&amp; !found.offset.isZero())"><return/></if>
             <set field="stockFactor" from="found.reverse ? toDecimal(1).divide(toDecimal(found.factor), 12, 'HALF_UP') : toDecimal(found.factor)"/>
             <set field="converted" from="true"/>

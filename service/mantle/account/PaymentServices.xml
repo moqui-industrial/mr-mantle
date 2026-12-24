@@ -330,7 +330,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <parameter name="paymentApplicationList" type="List">
                     <parameter name="paymentApplication" type="Map"/></parameter>
                 <parameter name="invoiceList" type="List"><parameter name="invoice" type="Map"/></parameter>
-                <parameter name="financialAccount" type="Map"/>
+                <parameter name="financialAccount" type="Map"><description>Without its code and PIN; a print shows the code by
+                    EntityLib.js accountCodeText</description></parameter>
                 <parameter name="orderItemBillingList" type="List">
                     <parameter name="orderItemBilling" type="Map"/></parameter>
                 <parameter name="amountWords"/>
@@ -435,6 +436,7 @@ along with this software (see the LICENSE.md file). If not, see
                         <field-map field-name="finAccountTransId" from="payment.finAccountTransId"/></entity-find-one>
                     <entity-find-one entity-name="mantle.account.financial.FinancialAccount" value-field="financialAccount">
                         <field-map field-name="finAccountId" from="financialAccountTrans.finAccountId"/></entity-find-one>
+                    <set field="financialAccount" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').withoutAccountCode(financialAccount)"/>
                 </if>
 
                 <if condition="payment.orderId">

@@ -37,7 +37,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="assetMaintenanceId" type="id"/>
         <field name="issuedByUserId" type="id"/>
         <field name="issuedDate" type="date-time"/>
-        <field name="quantity" type="number-decimal" enable-audit-log="update"/>
+        <field name="quantity" type="number-decimal" enable-audit-log="update"><description>In the product's stock
+            unit</description></field>
         <field name="quantityCancelled" type="number-decimal"><description>What was issued and put back, for information. It
             is already off quantity (cancel#AssetIssuance lowers the one as it raises the other), so what is issued is
             quantity alone.</description></field>
@@ -87,7 +88,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="orderId" type="id"/>
         <field name="orderItemSeqId" type="id"/>
         <field name="reservationOrderEnumId" type="id"/>
-        <field name="quantity" type="number-decimal"/>
+        <field name="quantity" type="number-decimal"><description>In the product's stock unit, whatever unit the order line is
+            in</description></field>
         <!-- hemp: mr-mantle:data-statement/AssetReservation#dqlb5 -->
         <field name="quantityNotAvailable" type="number-decimal"><description>The quantity not available to promise for
             this reservation (corresponds to negative Asset.availableToPromiseTotal).</description></field>

@@ -388,6 +388,15 @@ feature("a policy change needs its reason and is in History with the user and re
             expectedLastUpdatedStamp: before.lastUpdatedStamp
         })
         const renamed = run(users.manager, A + "store#Store", {productStoreId: ids.second, storeName: "Store admin two, renamed"})
+        // of the custom fields, the changes of the ones the user sees: specShut is for the members of no group
+        system(() => {
+            for (const [fieldKey, limitToGroups] of [["specOpen", "N"], ["specShut", "Y"]]) {
+                ec.entity.makeValue("moqui.entity.CustomField").setAll({customFieldId: prefix + fieldKey, entityName: S + "ProductStore", fieldKey,
+                    label: fieldKey, fieldTypeEnumId: "CftText", limitToGroups}).create()
+            }
+            ec.entity.find(S + "ProductStore").condition("productStoreId", ids.second).one()
+                .set("customFields", {specOpen: "for all", specShut: "for few"}).update()
+        })
         const history = run(users.reader, A + "get#Store", {productStoreId: ids.second, include: ["history"]}).history
         return {noReason, changed, stale, renamed, history}
     },
@@ -404,6 +413,7 @@ feature("a policy change needs its reason and is in History with the user and re
                 row.userText != ""
         )
         history.some(row => row.fieldText == "Currency" && row.newValueText == "EUR")
+        history.some(row => row.newValueText == "for all") && !history.some(row => row.newValueText == "for few")
     }
 })
 

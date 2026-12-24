@@ -4,6 +4,66 @@ The table check adds new tables and columns on start, but never changes a primar
 `docs/Run-Deploy.md`, Upgrading). A Mantle entity whose key changed needs its table rebuilt once on a database made
 before the change. A new database needs nothing.
 
+## A line sold or bought in another unit is billed in that unit (December 2026)
+
+An order line whose unit is not the product's stock unit (a box of four of a product stocked by the piece) is shipped,
+reserved and received in stock units, and now billed, matched, credited and costed in the line's unit: two boxes at 5.00 are
+billed 10.00, where the shipment's invoice billed eight at 5.00. A line in the stock unit, or in a unit with no
+`UomConversion` to it, changes nothing.
+
+Records made before are not changed. A database may have such records when it has lines with `OrderItem.quantityUomId` set,
+not the product's `amountUomId`, and a conversion between them. The examples are of two boxes of four at 5.00, with 8 as the
+quantity of the old billing link. Do the steps for a line in the order given here, an invoice before the credit of its
+return. The services are run by an administrator (Tools, Service Run).
+
+**An invoice made from a shipment** has the stock quantity at the line's price: 40.00, not 10.00. Its order line counts as
+billed beyond what was ordered, so a later shipment of the line bills nothing.
+
+- In an open period, in this order:
+  1. Cancel all of the line's old invoices with `mantle.account.InvoiceServices.cancel#Invoice`. While one of them stands,
+     the line counts as billed: a shipment that is billed too early bills nothing or too little, with no error.
+  2. Bill each shipment of the line, also one that billed nothing, with `create#SalesShipmentInvoices` (a supplier's:
+     `create#PurchaseShipmentInvoices`) and its `shipmentId`. Two boxes in one shipment make an invoice of 10.00.
+  3. Check that the order's invoices come to the order's total, or, of an order shipped in part, to that part's. If they come
+     to less, do step 2 again for each shipment.
+
+  A change that a person made on an invoice (a price, a discount, a line) is lost when it is cancelled: note it first, and make
+  it again on the new one. A payment that was applied is unapplied by the cancel: apply it to the new invoice, and refund or
+  keep on account what is left of it.
+- In a closed period do not cancel: the invoice is cancelled, but its reversal stays unposted, also when the period is opened
+  again. The same goes for an invoice that must stand as it was sent. Credit the difference, 30.00, with
+  `create#InvoiceCreditMemo` (`linkToOriginal`, `allocateToLines`). Do not bill the shipment again after a credit: nothing is
+  made, as the line still counts as billed. For the same reason a later shipment of the line needs an invoice written by
+  hand, put on the shipment with `apply#InvoiceToShipment`.
+
+**A credit of a return** has the stock quantity at the line's price: 20.00 for one box, not 5.00.
+
+- Where the organization settles its returns (`returnSettlementRequired`), cancel it (in an open period) and settle the return
+  again: 5.00.
+- Where returns are responded to on receipt, no step makes it again. Cancel it (in an open period) and credit 5.00 with
+  `create#InvoiceCreditMemo` on the invoice that stands.
+- If it was used or refunded, or its period is closed, a person decides whether to invoice the customer for the difference,
+  15.00, by hand.
+- A return made after the upgrade credits 5.00 for a box, whatever the old invoice says.
+
+**An asset received on a purchase line** has the price of a box as the cost of each piece.
+
+- `mantle.product.AssetServices.update#AssetAcquireCost` with the `assetId` and the cost of one piece, to four decimals,
+  posts its receipt, issues and count variances again. It keeps no reason.
+- `mantle.ledger.AssetBookServices.repair#ProductAcquireCost` (`ACCOUNTING_ADMIN`) does the same and keeps the reason, but it
+  gives all of the organization's stock of the product, or of a facility, one cost. Use it only when all of that stock was
+  bought at that cost.
+- Both refuse an asset with a posting in a closed period, and change nothing. What is left of its stock is brought to the right
+  cost in the open period with a revaluation: `preview#Revaluation` and `post#Revaluation` of `AssetBookServices`, from an
+  approved standard cost of one piece. The organization needs its `inventoryRevaluationEnabled` switch on and an account of
+  the type `GatInventoryRevaluation`. It revalues all of the organization's stock of the product (or of a facility), and what
+  was issued stays posted at the old cost: a person posts that difference by hand, or leaves it.
+- `mantle.ledger.AssetBookServices.repair#AcquireCost` is for fixed assets and refuses stock.
+
+**A reservation of an open order** is for the line's quantity, two pieces for two boxes.
+`mantle.product.AssetServices.reserve#AssetForOrderItem` with `resetReservations` reserves all eight, less what is packed
+already, and says what is not available. It does nothing for a completed order, which needs nothing.
+
 ## A second person for a payment above an amount (December 2026)
 
 An organization may set an amount above which a single outgoing payment is delivered only once another person approved it (the owner's

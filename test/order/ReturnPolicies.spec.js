@@ -19,7 +19,9 @@ const org = prefix + "_ORG",
     customer = prefix + "_CUST",
     facility = prefix + "_WH",
     productA = "DEMO_1_1",
-    productB = "DEMO_3_1"
+    // stocked by the piece and sold by the pair
+    productB = prefix + "_PIECE",
+    pair = prefix + "_pr"
 const users = {}
 const ids = {}
 let keySeq = 0
@@ -81,14 +83,16 @@ function sale(lines) {
         customerPartyId: customer,
         facilityId: facility
     })
-    for (const [productId, quantity, unitAmount] of lines)
-        svc("mantle.order.OrderServices.add#OrderProductQuantity", {
+    for (const [productId, quantity, unitAmount, quantityUomId] of lines) {
+        const {orderItemSeqId} = svc("mantle.order.OrderServices.add#OrderProductQuantity", {
             orderId: order.orderId,
             orderPartSeqId: order.orderPartSeqId,
             productId,
             quantity,
             unitAmount
         })
+        if (quantityUomId) svc("update#mantle.order.OrderItem", {orderId: order.orderId, orderItemSeqId, quantityUomId})
+    }
     svc("mantle.order.OrderServices.place#Order", {orderId: order.orderId})
     svc("mantle.order.OrderServices.approve#Order", {orderId: order.orderId})
     svc("mantle.shipment.ShipmentServices.ship#OrderPart", {orderId: order.orderId, orderPartSeqId: order.orderPartSeqId})
@@ -123,6 +127,15 @@ spec({
         // the organization keeps Mantle's default (returnSettlementRequired N): Mantle answers an immediate item at approval
         party(customer, "Return policy customer", "Customer")
         svc("create#mantle.facility.Facility", {facilityId: facility, facilityTypeEnumId: "FcTpWarehouse", ownerPartyId: org})
+        svc("create#mantle.product.Product", {
+            productId: productB,
+            productName: "Piece",
+            productTypeEnumId: "PtAsset",
+            assetTypeEnumId: "AstTpInventory",
+            amountUomId: "OTH_ea"
+        })
+        svc("create#moqui.basic.Uom", {uomId: pair, abbreviation: "pr", uomTypeEnumId: "UT_OTHER_MEASURE"})
+        svc("create#moqui.basic.UomConversion", {uomId: pair, toUomId: "OTH_ea", conversionFactor: 2})
         for (const productId of [productA, productB])
             svc("mantle.product.AssetServices.receive#Asset", {
                 productId,
@@ -154,7 +167,7 @@ spec({
         })
         ids.orderId = sale([
             [productA, 4, 20],
-            [productB, 2, 10]
+            [productB, 1, 20, pair]
         ])
         // productB's two were unpacked and packed again: the issuance keeps the two put back beside the two sent
         const repacked = rows("mantle.product.issuance.AssetIssuance", {orderId: ids.orderId, productId: productB})[0]
@@ -261,6 +274,11 @@ feature("two drafts cannot together return more than was shipped and invoiced", 
             draft: true,
             lineList: [line(ids.orderId, productB, 2)]
         })
+        // one piece fewer on it: of the pair one piece is left to return
+        const piece = {returnId: first.returnId, returnItemSeqId: items(first.returnId)[0].returnItemSeqId}
+        svc("update#mantle.order.return.ReturnItem", {...piece, returnQuantity: 1})
+        const returnable = svc("mantle.order.ReturnServices.find#ReturnableOrderItems", {returnId: first.returnId}).orderItemInfoList
+        svc("update#mantle.order.return.ReturnItem", {...piece, returnQuantity: 2})
         const second = run(users.agent, P + "submit#CustomerReturn", {
             operationKey: key(),
             orderId: ids.orderId,
@@ -280,14 +298,17 @@ feature("two drafts cannot together return more than was shipped and invoiced", 
             second,
             raise,
             evaluated,
+            returnable,
             firstStatus: one("mantle.order.return.ReturnHeader", {returnId: first.returnId}).statusId
         }
     },
-    then({first, second, raise, evaluated, firstStatus}) {
+    then({first, second, raise, evaluated, returnable, firstStatus}) {
         first.error == ""
         firstStatus == "ReturnCreated"
         code(second) == "QUANTITY_EXCEEDS_ELIGIBLE"
         code(raise) == "QUANTITY_EXCEEDS_ELIGIBLE"
+        toDecimal(returnable.find(row => row.productId == productB).returnableQuantity).eq(1)
+        evaluated.lineRows.find(row => row.productId == productB).orderedQuantity == "2"
         evaluated.lineRows.find(row => row.productId == productB).eligibleQuantity == "0"
         evaluated.lineRows.find(row => row.productId == productA).eligibleQuantity == "3"
     }

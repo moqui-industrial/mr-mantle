@@ -21,6 +21,9 @@ const org = "ORG_ZIZI_RETAIL",
     address = prefix + "_ADDR",
     dropProduct = prefix + "_DROP",
     stockProduct = prefix + "_STOCK",
+    // stocked by the piece, sold and bought by the box of four
+    boxProduct = prefix + "_PIECE",
+    box = prefix + "_bx4",
     plainProduct = prefix + "_PLAIN",
     unpricedProduct = prefix + "_UNPRICED",
     since = "2000-01-01T00:00:00Z"
@@ -75,7 +78,7 @@ function user(kind, permissions, organizationPartyId) {
     call("create#moqui.security.UserGroupMember", {userId: id, userGroupId: id, fromDate: since})
     return id
 }
-function product(productId, price, canDropShip) {
+function product(productId, price, canDropShip, quantityUomId) {
     call("create#mantle.product.Product", {
         productId,
         productName: productId,
@@ -94,11 +97,12 @@ function product(productId, price, canDropShip) {
         minQuantity: 1,
         price,
         priceUomId: "USD",
+        quantityUomId,
         canDropShip: canDropShip ? "Y" : "N"
     })
 }
-// a sales order of the organization to the customer: its lines as [productId, quantity, facilityId, cancelled], one part per
-// facility, placed, the line's cancelled quantity taken off it, and approved by john.doe in its own transaction
+// a sales order of the organization to the customer: its lines as [productId, quantity, facilityId, cancelled, quantityUomId],
+// one part per facility, placed, the line's cancelled quantity taken off it, and approved by john.doe in its own transaction
 function salesOrder(organizationPartyId, lines, approve = true, withNotes = false) {
     login("john.doe")
     const created = call(O + "create#Order", {
@@ -109,7 +113,7 @@ function salesOrder(organizationPartyId, lines, approve = true, withNotes = fals
     const orderId = created.orderId
     const parts = {}
     const cancels = []
-    for (const [productId, quantity, facilityId, cancelled] of lines) {
+    for (const [productId, quantity, facilityId, cancelled, quantityUomId] of lines) {
         if (!parts[facilityId]) {
             parts[facilityId] = Object.keys(parts).length
                 ? call(O + "create#OrderPart", {
@@ -136,6 +140,7 @@ function salesOrder(organizationPartyId, lines, approve = true, withNotes = fals
             quantity,
             unitAmount: 20
         })
+        if (quantityUomId) call("update#mantle.order.OrderItem", {orderId, orderItemSeqId: added.orderItemSeqId, quantityUomId})
         if (cancelled) cancels.push({orderId, orderItemSeqId: added.orderItemSeqId, cancelQuantity: cancelled})
     }
     if (withNotes) {
@@ -251,6 +256,9 @@ spec({
             purchaseBlockReason: "Quality hold"
         })
         product(dropProduct, 6, true)
+        call("create#moqui.basic.Uom", {uomId: box, abbreviation: "bx4", uomTypeEnumId: "UT_OTHER_MEASURE"})
+        call("create#moqui.basic.UomConversion", {uomId: box, toUomId: "OTH_ea", conversionFactor: 4})
+        product(boxProduct, 24, true, box)
         // rows the order's price rule passes over: another currency and a store's price
         for (const [price, fields] of [
             [1, {priceUomId: "EUR"}],
@@ -330,6 +338,7 @@ feature(
             const sales = salesOrder(org, [
                 // 5 ordered and 3 cancelled: the supplier is asked for the 2 left
                 [dropProduct, 5, facility, 3],
+                [boxProduct, 2, facility, 0, box],
                 [stockProduct, 3, "ZIRET_WH"]
             ], true, true)
             state.sales = sales
@@ -415,10 +424,15 @@ feature(
                 ? rows("mantle.ledger.transaction.AcctgTransEntry", {acctgTransId: trans[0].acctgTransId})
                 : []
             const debit = entries.find(row => row.debitCreditFlag === "D")
+            const sideTotal = flag =>
+                entries.filter(row => row.debitCreditFlag === flag).reduce((total, row) => total + n(row.amount), 0)
             const credit = entries.find(row => row.debitCreditFlag === "C")
             const accountType = glAccountId => one("mantle.ledger.account.GlAccount", {glAccountId})?.glAccountTypeEnumId
             const warehouseStock = rows("mantle.product.asset.Asset", {productId: dropProduct, facilityId: "ZIRET_WH"})
+            const boxLine = {orderId: state.sales.orderId, orderItemSeqId: itemSeq(state.sales.orderId, boxProduct)}
             return {
+                boxBillings: rows("mantle.order.OrderItemBilling", boxLine),
+                boxIssuances: rows("mantle.product.issuance.AssetIssuance", boxLine),
                 noPermission,
                 otherOrg,
                 done,
@@ -433,6 +447,8 @@ feature(
                 trans,
                 debit,
                 credit,
+                debited: sideTotal("D"),
+                credited: sideTotal("C"),
                 debitType: debit ? accountType(debit.glAccountId) : null,
                 creditType: credit ? accountType(credit.glAccountId) : null,
                 warehouseStock,
@@ -452,7 +468,11 @@ feature(
             r.issuances[0].organizationPartyId == org
             r.delivery.shipmentTypeEnumId == "ShpTpPurchase"
             r.delivery.statusId == "ShipShipped"
-            r.deliverySources.length == 1 && n(r.deliverySources[0].quantity) == 2
+            r.deliverySources.length == 2 && n(r.deliverySources.find(row => row.productId == dropProduct).quantity) == 2
+            // two boxes: eight pieces moved, two boxes billed
+            n(r.deliverySources.find(row => row.productId == boxProduct).quantity) == 8
+            r.boxIssuances.reduce((total, row) => total + n(row.quantity), 0) == 8
+            r.boxBillings.length == 1 && n(r.boxBillings[0].quantity) == 2
             r.deliveryTracking.includes("1ZDROPSHIP01")
             r.salesShipment.statusId == "ShipShipped"
             r.tracking.includes("1ZDROPSHIP01")
@@ -462,19 +482,56 @@ feature(
             r.issuances[0].acctgTransResultEnumId == "AtrNoAcquireCost"
             r.trans.length == 1
             r.trans[0].isPosted == "Y"
-            n(r.debit.amount) == 12
-            n(r.credit.amount) == 12
+            // the boxes' cost too: 2 x 6, and 2 boxes at 24
+            r.debited == 60
+            r.credited == 60
             r.debitType == "GatCogs"
             r.creditType == "GatUnreceivedInventory"
             r.warehouseStock.length == 0
             r.poStatus == "OrderCompleted"
             r.retry.error == ""
             r.retry.alreadyApplied == true
-            r.shipmentsAfter == 1
-            rows("mantle.order.OrderItemBilling", {orderId: state.sales.orderId}).length == 1
+            r.shipmentsAfter == 2
+            rows("mantle.order.OrderItemBilling", {orderId: state.sales.orderId}).length == 2
         }
     }
 )
+
+feature("confirming a delivery waits for an invoice of the order, which locks its lines and then its shipment's sources", {
+    when() {
+        const {orderId, parts} = salesOrder(org, [[dropProduct, 1, facility]])
+        const purchaseOrderId = purchaseOrdersAfter(orderId)[0].orderId
+        statusAfterSend(purchaseOrderId)
+        login("john.doe")
+        ec.artifactExecution.disableAuthz()
+        call("mantle.shipment.ShipmentServices.create#OrderPartShipment", {orderId, orderPartSeqId: parts[facility]})
+        const errors = parallel(2, (threadNum, args) => {
+            login(threadNum ? args.buyer : "john.doe")
+            ec.artifactExecution.disableAuthz()
+            try {
+                if (threadNum) {
+                    sleep(100)
+                    call("mantle.order.OrderServices.finalize#DropShipPurchaseOrder", {purchaseOrderId: args.purchaseOrderId})
+                } else ec.transaction.runRequireNew(30, "Not done", () => {
+                    const locked = entity => ec.entity.find(entity).condition("orderId", args.orderId).forUpdate(true).disableAuthz().list()
+                    locked("mantle.order.OrderItem")
+                    sleep(700)
+                    locked("mantle.shipment.ShipmentItemSource")
+                    return 1
+                })
+            } catch (e) {
+                ec.message.clearErrors()
+                return String(e.message)
+            }
+            return ""
+        }, {orderId, purchaseOrderId, buyer: state.buyer}, {timeout: 30, transaction: false})
+        return {errors, billed: rows("mantle.order.OrderItemBilling", {orderId}).length}
+    },
+    then({errors, billed}) {
+        errors == ["", ""]
+        billed == 1
+    }
+})
 
 feature("the supplier's bill for the drop-ship order matches against the confirmed delivery", {
     when() {
@@ -491,6 +548,13 @@ feature("the supplier's bill for the drop-ship order matches against the confirm
             productId: dropProduct,
             quantity: 2,
             amount: 6
+        })
+        call("mantle.account.InvoiceServices.create#InvoiceItem", {
+            invoiceId,
+            itemTypeEnumId: "ItemProduct",
+            productId: boxProduct,
+            quantity: 2,
+            amount: 24
         })
         const evaluated = run("john.doe", "mantle.account.InvoiceMatchServices.evaluate#InvoiceMatch", {invoiceId})
         return {evaluated}
