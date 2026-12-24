@@ -18,7 +18,10 @@ interviewer does there is as before: those pages decide by name who may see and 
   are of too. An expense claim is found as its bill is.
 - A confidential case (`PeopleCase`) is found by who handles them (`PEOPLE_CASE_HANDLE`), in their organizations. The People grants
   (`MANTLE_HR_ORG`) hold employments, skills and cases to the employers now, as they did the rest.
-- A pay grade or a payroll calculation with no organization is every employer's, as before.
+- A pay grade or a payroll calculation with no organization is every employer's, as before. So is a payroll adjustment
+  (`PayrollAdjustment`, a statutory tax for one) of no organization and no employment: all find it, and a user held to their
+  organizations does not change it. The older pay calculation (`PayrollServices`) reads what it needs past the filters for an
+  employment the user finds, so no adjustment is left out.
 - A rate (`RateAmount`) is found in its organization, or that of its project; one of neither is found by all. What a person is paid
   (`RaprVendor` with a person) is found only with `PAYROLL_VIEW` or `TIME_ENTRY_RATE`. Time is priced and billed with the rate that
   applies, whoever enters or bills it. Asked by a person or by REST, `get#TimeEntryAmount` answers what the worker is paid

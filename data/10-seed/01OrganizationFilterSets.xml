@@ -50,8 +50,8 @@
                 filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
         <filters entityFilterId="MANTLE_HR_ORG_PayrollAdjCalcService" entityName="mantle.humanres.employment.PayrollAdjCalcService"
                 filterMap="({_join:'or', _list:[{organizationPartyId:(filterOrgIds || [])}, {organizationPartyId:null}]})"/>
-        <filters entityFilterId="MANTLE_HR_ORG_PayrollAdjustment" entityName="mantle.humanres.employment.PayrollAdjustment"
-                filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
+        <filters entityFilterId="MANTLE_HR_ORG_PayrollAdjustment" emptyMeans="shared" entityName="mantle.humanres.employment.PayrollAdjustment"
+                filterMap="ec.resource.script('component://mr-mantle/service/mantle/humanres/PeopleRecords.js').employers('adjustment', filterOrgIds)"/>
         <filters entityFilterId="MANTLE_HR_ORG_WorkTypeGlOverride" entityName="mantle.humanres.employment.WorkTypeGlOverride"
                 filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
         <filters entityFilterId="MANTLE_HR_ORG_EmployeeAdvance" entityName="mantle.humanres.expense.EmployeeAdvance"

@@ -13,7 +13,7 @@ const own = [
     ...names("ability", "PerformanceReview PersonGoal PersonTraining ReviewCycle ReviewTemplate TrainingClass TrainingSession"),
     ...names("attendance", "AttendanceCorrection AttendanceDay AttendanceImport AttendancePunch KioskBadge"),
     ...names("checklist", "ChecklistTemplate EmploymentChecklist"),
-    ...names("employment", "EmploymentAssignment EmploymentChange EmploymentDraft EmploymentLetter PayrollAdjustment"),
+    ...names("employment", "EmploymentAssignment EmploymentChange EmploymentDraft EmploymentLetter"),
     ...names("leave", "LeaveAllocation LeaveBlockedInterval LeaveLedgerEntry LeavePolicy LeavePolicyAssignment LeaveRequest"),
     ...names("payroll", "PayrollAssignment PayrollComponent PayrollExchangeBatch PayrollGroup PayrollInput PayrollObligation PayrollRecovery PayrollRun PayrollStructure PayrollTaxProfile"),
     ...names("position", "EmplPosition"),
@@ -109,6 +109,41 @@ feature("an employment, its pay and what is known of a person are found by their
     then({employments, people}) {
         employments.join("\n") == ""
         people.join("\n") == ""
+    }
+})
+
+feature("a payroll adjustment is found of the employer, by its organization or its employment, and one of neither, a tax for one, by all", {
+    when() {
+        const ADJUSTMENT = H + "employment.PayrollAdjustment",
+            DETAIL = H + "employment.PayrollAdjustmentDetail"
+        const add = (id, values) => {
+            put(ADJUSTMENT, {payrollAdjustmentId: id, itemTypeEnumId: "ItemPayrollTaxes", description: id, payrollPhaseEnumId: "PrphTax",
+                rateBasisEnumId: "PrbsGross", fromDate: 0, ...values})
+            put(DETAIL, {payrollAdjustmentId: id, detailSeqId: "01", rate: -0.1})
+        }
+        system(() => {
+            for (const [organizationPartyId, suffix] of Object.entries(suffixes)) {
+                add(prefix + suffix, {organizationPartyId})
+                add(prefix + suffix + "_E", {partyRelationshipId: prefix + suffix})
+            }
+            add(prefix + "_N", {})
+        })
+        const adjustments = (entity, organizations) => theirs(entity, organizations).flatMap(id => [id, id + "_E"]).concat(prefix + "_N").sort()
+        return {
+            found: differences([ADJUSTMENT, DETAIL], adjustments, readers()),
+            // what payroll of the employer calculates for a gross pay of 1000 by a tax of no organization
+            tax: as(users.payroll, null, () => {
+                const amounts = Object.fromEntries(["payAmount", "taxablePayAmount", "socialTaxablePayAmount", "medicalTaxablePayAmount"]
+                    .map(name => [name, 1000]).concat(["taxableYtdIncome", "socialTaxableYtdIncome", "medicalTaxableYtdIncome"].map(name => [name, 0])))
+                const out = call("mantle.humanres.PayrollServices.calculate#PayrollAdjustment", {...amounts, payrollAdjustmentId: prefix + "_N",
+                    partyRelationshipId: prefix + "_B", timePeriodTypeId: "PayrollMonth", currencyUomId: "USD", employee: {}, priorAdjustmentList: []})
+                return [out.adjustmentApplies, Number(String(out.quantity)) * Number(String(out.amount))].join()
+            })
+        }
+    },
+    then({found, tax}) {
+        found.join("\n") == ""
+        tax == "true,-100"
     }
 })
 

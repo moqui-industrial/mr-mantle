@@ -1325,8 +1325,8 @@
             filterMap="ec.resource.script('component://mr-mantle/service/mantle/humanres/PeopleRecords.js').general('organization', filterOrgIds)"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_PayrollAdjCalcService" entityName="mantle.humanres.employment.PayrollAdjCalcService"
             filterMap="ec.resource.script('component://mr-mantle/service/mantle/humanres/PeopleRecords.js').general('shared', filterOrgIds)"/>
-    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_PayrollAdjustment" entityName="mantle.humanres.employment.PayrollAdjustment"
-            filterMap="ec.resource.script('component://mr-mantle/service/mantle/humanres/PeopleRecords.js').general('organization', filterOrgIds)"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_PayrollAdjustment" emptyMeans="shared" entityName="mantle.humanres.employment.PayrollAdjustment"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/humanres/PeopleRecords.js').general('adjustment', filterOrgIds)"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_WorkTypeGlOverride" entityName="mantle.humanres.employment.WorkTypeGlOverride"
             filterMap="ec.resource.script('component://mr-mantle/service/mantle/humanres/PeopleRecords.js').general('organization', filterOrgIds)"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_EmployeeAdvance" entityName="mantle.humanres.expense.EmployeeAdvance"
@@ -1439,8 +1439,8 @@
             filterMap="({organizationPartyId: activeOrgId})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_PayrollAdjCalcService" entityName="mantle.humanres.employment.PayrollAdjCalcService"
             filterMap="({_join:'or', _list:[{organizationPartyId: activeOrgId}, {organizationPartyId:null}]})"/>
-    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_PayrollAdjustment" entityName="mantle.humanres.employment.PayrollAdjustment"
-            filterMap="({organizationPartyId: activeOrgId})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_PayrollAdjustment" emptyMeans="shared" entityName="mantle.humanres.employment.PayrollAdjustment"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/humanres/PeopleRecords.js').employers('adjustment', activeOrgId ? [activeOrgId] : [])"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_WorkTypeGlOverride" entityName="mantle.humanres.employment.WorkTypeGlOverride"
             filterMap="({organizationPartyId: activeOrgId})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_EmployeeAdvance" entityName="mantle.humanres.expense.EmployeeAdvance"

@@ -39,7 +39,9 @@ const EMPLOYERS = {
         _exists: "mantle.party.PartyRelationship",
         _on: {partyRelationshipId: "partyRelationshipId"},
         _where: {toPartyId: ids}
-    })
+    }),
+    // a payroll adjustment of the employer or of one employment; one of neither (a tax) applies to all, and its rows say so (shared)
+    adjustment: ids => ({_join: "or", _list: [{organizationPartyId: ids}, EMPLOYERS.employment(ids)]})
 }
 // The filter map of the People set: the records of the organizations.
 const employers = (kind, organizationIds) => EMPLOYERS[kind](Array.from(organizationIds || []))
