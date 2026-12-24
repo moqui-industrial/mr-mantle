@@ -101,7 +101,8 @@ function takesOwner(row, ownerPartyId) {
  * owner only as takesOwner says, and goes only into a project or under a parent they may change too (entersProject) */
 function requireWorkUpdate(row, p) {
     if (systemCall()) return true
-    if (!requireChange(row.workEffortId) || !keepsKind(row, p) || !takesOwner(row, p.ownerPartyId) || !takesFlow(p, row)) return false
+    if (!requireChange(row.workEffortId) || !keepsKind(row, p) || !takesOwner(row, p.ownerPartyId) || !takesFlow(p, row) || !takesMoney(p, row))
+        return false
     const changeable = ["rootWorkEffortId", "parentWorkEffortId"].every(
         field => !p[field] || p[field] === row[field] || p[field] === row.workEffortId || requireChange(p[field])
     )
@@ -128,6 +129,15 @@ function takesFlow(p, row = null) {
     const kind = row?.workEffortTypeEnumId || p.workEffortTypeEnumId || "WetTask"
     const project = kind === "WetTask" && (row?.rootWorkEffortId || p.rootWorkEffortId)
     return !project || rules.manages(project) || refused("PERMISSION_DENIED: The status flow of an item is set by a manager of its project")
+}
+/* the client budget and the costs given for work (p; row as it is stored, none for new work): set, changed or cleared by one who
+ * manages money (Access.js managesMoney); a field not given, or given as it is, is nobody's change */
+function takesMoney(p, row = null) {
+    const {managesMoney, workMoney} = ec.resource.script("component://mr-mantle/service/mantle/Access.js")
+    const amount = value => (value == null || value === "" ? null : Number(String(value)))
+    const given = field => (p.containsKey ? p.containsKey(field) : field in p)
+    const changed = workMoney.some(field => given(field) && amount(p[field]) !== amount(row?.[field]))
+    return !changed || managesMoney() || refused("PERMISSION_DENIED: Only those who manage money set the client budget")
 }
 /* a new task (p) starts in a first status of its flow (WorkRules.js firstStatuses): else making it goes round the flow */
 function startsInFlow(p) {
@@ -187,7 +197,7 @@ function requireTaskUpdate(p) {
     const parent = changed("parentWorkEffortId")
     // a parent that is no task is update#Task's own refusal (PARENT_NOT_TASK)
     if (!keepsKind(row, p) || (parent?.workEffortTypeEnumId === "WetTask" && !requireTask(parent.workEffortId))) return false
-    if (!takesOwner(row, p.ownerPartyId) || !entersProject(row, p) || !takesFlow(p, row)) return false
+    if (!takesOwner(row, p.ownerPartyId) || !entersProject(row, p) || !takesFlow(p, row) || !takesMoney(p, row)) return false
     const root = changed("rootWorkEffortId")
     if (!root || root.workEffortTypeEnumId === "WetProject" || root.workEffortId === row.workEffortId) return true
     return parent?.rootWorkEffortId === root.workEffortId || requireChange(root.workEffortId)
@@ -362,7 +372,7 @@ function taskOrganization(p) {
  * (requireRequest). */
 function requireCreate(p) {
     if (systemCall()) return true
-    if (!requireRequest(p.requestId) || !takesFlow(p) || !startsInFlow(p) || !startsComplete(p)) return false
+    if (!requireRequest(p.requestId) || !takesFlow(p) || !startsInFlow(p) || !startsComplete(p) || !takesMoney(p)) return false
     const refuse = message => {
         ec.message.addError("PERMISSION_DENIED: " + message)
         return false
@@ -541,13 +551,14 @@ function requireProjectParty(workEffortId, partyId, roleTypeId) {
     return mayPutOn(partyId, workRow(workEffortId)?.organizationPartyId)
 }
 /* true when the user may change the project (p: update#Project's parameters): one they manage, which stays a project, gets another
- * owner only as takesOwner says, goes only under a parent they may change too, and takes in a new role only a party they may put
+ * owner only as takesOwner says and another client budget as takesMoney does, goes only under a parent they may change too, and takes in a new role only a party they may put
  * on a project */
 function requireProjectUpdate(p) {
     if (systemCall()) return true
     if (!requireProject(p.workEffortId, "manage")) return false
     const row = workRow(p.workEffortId)
-    if (!keepsKind(row, p) || !takesOwner(row, p.ownerPartyId) || !takesFlow(p, row)) return false
+    if (!keepsKind(row, p) || !takesOwner(row, p.ownerPartyId) || !takesFlow(p, row) || !takesMoney(p, row))
+        return false
     const {parentWorkEffortId: parent} = p
     if (parent && parent !== row.parentWorkEffortId && !requireChange(parent)) return false
     const parties = {
@@ -570,7 +581,7 @@ function requireProjectCreate(p) {
         return refused("PERMISSION_DENIED: A project is made by one who manages projects")
     if (p.workEffortTypeEnumId && p.workEffortTypeEnumId !== "WetProject")
         return refused("PERMISSION_DENIED: A work effort of another kind is made by the services of its kind")
-    if (!takesFlow({...p, workEffortTypeEnumId: "WetProject"})) return false
+    if (!takesFlow({...p, workEffortTypeEnumId: "WetProject"}) || !takesMoney(p)) return false
     const {internal} = ec.resource.script("component://mr-mantle/service/mantle/OrganizationScope.js")
     const owners = [p.ownerPartyId, p.vendorPartyId].filter(id => id)
     const other = othersOrganization([...owners, p.organizationPartyId])
@@ -856,7 +867,7 @@ function partiesLeftOut(baseWorkEffortId, workEffortId) {
  * change (requireRequest) */
 function requireEventCreate(p) {
     if (systemCall()) return true
-    if (!requireRequest(p.requestId)) return false
+    if (!requireRequest(p.requestId) || !takesMoney(p)) return false
     if (p.workEffortTypeEnumId && p.workEffortTypeEnumId !== "WetEvent")
         return refused("PERMISSION_DENIED: A work effort of another kind is made by the services of its kind")
     if (p.purposeEnumId === "WepProductionRun") requireRunCreate(p)
@@ -886,6 +897,7 @@ function requireCopy(workEffortId, p) {
     if (!requireBase(workEffortId)) return false
     const base = workRow(workEffortId)
     if (!keepsKind(base, p)) return false
+    if (!takesMoney(p, base)) return false
     const type = base.workEffortTypeEnumId
     const kept = ["ownerPartyId", "organizationPartyId", "rootWorkEffortId", "parentWorkEffortId", "purposeEnumId", "facilityId"]
     const copy = Object.assign({}, p, {workEffortTypeEnumId: type})
