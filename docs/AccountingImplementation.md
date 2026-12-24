@@ -225,9 +225,21 @@ would be recorded with is recorded. Another amount is not, whoever asks: the pay
 kept (`takenThereDate`, `takenThereAmount` on the authorization or the lost capture) and told by a warning on the payment and on its
 order (`paymentTakenThere`) and the notice `PaymentFoundLate`, until a lookup says otherwise. When the gateway does not say how much,
 the release of what an order left records nothing either; a lookup or a capture that was asked for records the payment's amount and
-says so. `capture#SinglePayment` for the amount that was taken makes the payment that amount and records it, with no charge sent;
-for another it answers `GATEWAY_TAKEN_OTHER`. A release that the gateway's adapter refuses because the money was taken
-(`ALREADY_CAPTURED`, PayTrace) is told in the same way, and a lookup that still says authorized does not undo it. A payment shared by several orders is not compared.
+says so. A release that the gateway's adapter refuses because the money was taken (`ALREADY_CAPTURED`, PayTrace) is told in the same way,
+and a lookup that still says authorized does not undo it. A payment shared by several orders is not compared.
+
+While that is kept, no authorization or capture is sent for the payment (`begin#PaymentGatewayOperation` answers
+`GATEWAY_TAKEN_OTHER`, whoever asks). Its order ships as with a declined card: the shipment and the invoice are made, the other
+payments of the order are captured, and the invoice stays unpaid for the rest; an order of the shop's checkout is put on hold. The
+payment page neither captures nor releases it, and `done` cannot be recorded for its lost operation when the amount is known.
+Accounting settles it (`settleTaken`), after the gateway was asked once more:
+
+- **An amount is told, less or more than the payment:** `capture#SinglePayment` of that amount (Capture payment in Accounting, or
+  Gateway Capture on the payment) makes the payment that amount and records it as taken, with nothing sent. It is not recorded as less
+  than is applied. What a payment that was given up had taken is a delivered payment of its own.
+- **It does not say how much:** a person enters the amount in Gateway Capture, no more than was approved.
+- **It was given back at the gateway, or is released from here:** the next lookup, or the release, ends it, and the payment can be
+  sent again.
 
 **The gateway jobs.** The job `run_PaymentGatewayLookups` (every ten minutes) asks for the lost, the held and these,
 each later than the time before and the longest not asked first, and logs which; `poll#PaymentGatewayDetails`, paused as

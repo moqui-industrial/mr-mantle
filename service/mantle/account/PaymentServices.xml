@@ -1824,7 +1824,9 @@ along with this software (see the LICENSE.md file). If not, see
             payments goes on with the others: a lost answer is looked up (get#SinglePaymentGatewayDetails), not sent again
             as a new charge or refund. An authorization of a payment whose latest authorization answer is pending
             (held for review, a hosted page: no result flag) is blocked too (reasonCode GATEWAY_OUTCOME_PENDING): the
-            provider is still deciding the first, and its details lookup or callback finishes it. A send whose transaction did
+            provider is still deciding the first, and its details lookup or callback finishes it. An authorization or a capture of
+            a payment whose gateway took money that is not recorded here is blocked before all of these (reasonCode
+            GATEWAY_TAKEN_OTHER) until a capture of that amount records it (GatewaySends.js settleTaken). A send whose transaction did
             not end well (PaymentGatewaySend, GatewaySends.js) counts as an unknown outcome, unless the provider's answer to it
             is kept: that is recorded and taken first, and one the provider did is the answer of the same operation asked for
             now, for the same amount and refund (replay true; an approval whatever its amount). Reviewed actions are refused before this
@@ -1880,6 +1882,13 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="lateAnswer">
                 <set field="replay" from="true"/>
                 <set field="paymentGatewayResponse" from="lateAnswer"/>
+                <return/>
+            </if>
+            <!-- the gateway took money of it that is not recorded: it is charged no more until that is settled -->
+            <if condition="['authorize', 'capture'].includes(operation) &amp;&amp; lockedPayment != null
+                    &amp;&amp; gatewaySends.takenThere(lockedPayment)">
+                <set field="blocked" from="true"/>
+                <set field="reasonCode" value="GATEWAY_TAKEN_OTHER"/>
                 <return/>
             </if>
             <if condition="gatewaySends.unknown(paymentId)">
@@ -2114,7 +2123,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="paymentGatewayResponse" type="EntityValue"/>
             <parameter name="reasonCode"><description>GATEWAY_OUTCOME_UNKNOWN when it sent nothing because an earlier
                 operation of the payment has an unknown outcome, GATEWAY_OUTCOME_PENDING because its earlier authorization
-                is still pending at the gateway, GATEWAY_APPROVAL_STANDS because an earlier approval could not be released,
+                is still pending at the gateway, GATEWAY_TAKEN_OTHER because the gateway took money of it that is not recorded
+                here, GATEWAY_APPROVAL_STANDS because an earlier approval could not be released,
                 BILL_BUSY when a sale of a bill sent nothing because the transaction took another
                 bill's money before</description></parameter>
         </out-parameters>
@@ -2139,6 +2149,9 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <if condition="beginOut.blocked">
                 <set field="reasonCode" from="beginOut.reasonCode"/>
+                <if condition="reasonCode == 'GATEWAY_TAKEN_OTHER'">
+                    <return type="warning" message="Not sending Payment ${paymentId} to the gateway: it took money for it already that is not recorded here (${reasonCode})"/>
+                </if>
                 <if condition="reasonCode == 'GATEWAY_OUTCOME_PENDING'">
                     <return message="Not sending Payment ${paymentId} to the gateway again: its authorization is pending at the gateway; look up its gateway details (${reasonCode})"/>
                 </if>
@@ -2349,7 +2362,8 @@ along with this software (see the LICENSE.md file). If not, see
                 without calling the gateway again</description></parameter>
             <parameter name="amount" type="BigDecimal"><description>All of the payment when empty. A part makes the payment that
                 amount, as a gateway that captures once gives the rest back; more than the payment, or less than is applied, is
-                refused (AMOUNT_INVALID)</description></parameter>
+                refused (AMOUNT_INVALID). The amount the gateway is known to have taken already is recorded, and nothing sent
+                (GatewaySends.js settleTaken); where it did not say how much, the amount a person enters</description></parameter>
             <parameter name="organizationPartyId"><description>With direction, the side the payment is made in, for an invoice
                 between two internal organizations (check#InvoiceStatusForPayment)</description></parameter>
             <parameter name="direction"/>
@@ -2367,15 +2381,24 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="payment == null"><return message="Payment ${paymentId} not found"/></if>
             <!-- a person's call: who may (PaymentRuns.js) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentRuns.js').personGateway(payment)</script>
-            <!-- A shared authorization may only be consumed by the invoice allocation path. -->
-            <if condition="payment.isGroupPayment == 'Y'">
-                <return error="true" message="GROUP_CAPTURE_REQUIRED: Capture the payment through the seller invoice"/>
-            </if>
-            <if condition="!['PmntDelivered', 'PmntConfirmed'].includes(payment.statusId)">
+            <if condition="payment.isGroupPayment != 'Y' &amp;&amp; !['PmntDelivered', 'PmntConfirmed'].includes(payment.statusId)">
                 <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceSettlement.js')
                     .requireSide({paymentId, organizationPartyId, direction})</script></if>
             <set field="wholeAmount" from="amount == null"/>
             <if condition="wholeAmount"><set field="amount" from="payment.amount"/></if>
+            <!-- money the gateway took already that is not recorded: this amount of it is, or nothing; nothing is sent -->
+            <set field="entityLib" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')"/>
+            <set field="takenOut" from="ec.resource.script('component://mr-mantle/service/mantle/account/GatewaySends.js').settleTaken(payment,
+                {amount, organizationPartyId, direction,
+                    typed:!wholeAmount &amp;&amp; entityLib.personCall() &amp;&amp; !entityLib.ruleBeneath()})"/>
+            <if condition="takenOut?.reasonCode">
+                <set field="reasonCode" from="takenOut.reasonCode"/>
+                <return type="warning" message="${takenOut.message}"/></if>
+            <if condition="takenOut"><return message="${takenOut.message}"/></if>
+            <!-- A shared authorization may only be consumed by the invoice allocation path. -->
+            <if condition="payment.isGroupPayment == 'Y'">
+                <return error="true" message="GROUP_CAPTURE_REQUIRED: Capture the payment through the seller invoice"/>
+            </if>
             <!-- a retry with the same operation key answers the first gateway response; an unknown outcome stops a new one -->
             <service-call name="mantle.account.PaymentServices.begin#PaymentGatewayOperation" out-map="beginOut"
                     in-map="{paymentId:payment.paymentId, operation:'capture', operationKey:operationKey, amount:amount}"/>
@@ -3032,7 +3055,7 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <if condition="['PmntDelivered', 'PmntConfirmed'].includes(gatewayStatusId)
                     &amp;&amp; !['PmntDelivered', 'PmntConfirmed'].includes(payment.statusId)">
-                <script>gatewaySends.tookPart(payment)</script></if>
+                <script>gatewaySends.tookPart(payment, null, detailOut.capturedAmount)</script></if>
             <if condition="released">
                 <service-call name="update#mantle.account.payment.Payment" in-map="gatewaySends.released(payment)"/>
                 <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
@@ -4715,11 +4738,13 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="takenAnswer" from="gatewaySends.takenThere(payment)"/>
             <set field="takenThere" from="takenAnswer ? {amount:takenAnswer.takenThereAmount, amountUomId:payment.amountUomId,
                     referenceNum:payment.paymentRefNum, foundDate:takenAnswer.takenThereDate} : null"/>
+            <!-- of one it took another amount of, a capture records that amount, and nothing is sent -->
+            <set field="takenTold" from="takenThere?.amount != null &amp;&amp; !['PmntCancelled', 'PmntVoid'].includes(payment.statusId)"/>
             <if condition="outcomeUnknown || openOperation">
                 <set field="actionList" from="[
                         ['lookup', openOperation ? openOperation.hasLookup : !!gatewayConfig?.detailsServiceName],
-                        ['capture', !!openOperation?.authorized &amp;&amp; payment.statusId == 'PmntAuthorized'
-                            &amp;&amp; !!gatewayConfig?.captureServiceName],
+                        ['capture', !!gatewayConfig?.captureServiceName &amp;&amp; (takenTold || (!!openOperation?.authorized
+                            &amp;&amp; payment.statusId == 'PmntAuthorized' &amp;&amp; !takenThere))],
                         ['record', !!openOperation?.canRecord]
                     ].filter(([action, allowed]) =&gt; allowed).map(([action]) =&gt; action)"/>
                 <set field="reasonCode" from="outcomeUnknown ? 'GATEWAY_OUTCOME_UNKNOWN'
@@ -4734,8 +4759,8 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="refund" from="!!payment.refundForPaymentId"/>
             <set field="standing" from="!!gatewaySends.standing(payment)"/>
             <set field="actionList" from="[
-                    ['authorize', 'authorizeServiceName', !refund &amp;&amp; ['PmntPromised', 'PmntDeclined'].includes(statusId)],
-                    ['capture', 'captureServiceName', !refund &amp;&amp; statusId == 'PmntAuthorized'],
+                    ['authorize', 'authorizeServiceName', !refund &amp;&amp; !takenThere &amp;&amp; ['PmntPromised', 'PmntDeclined'].includes(statusId)],
+                    ['capture', 'captureServiceName', takenTold || (!refund &amp;&amp; !takenThere &amp;&amp; statusId == 'PmntAuthorized')],
                     ['release', 'releaseServiceName', !refund &amp;&amp; (statusId == 'PmntAuthorized' || standing)],
                     ['refund', 'refundServiceName', !refund &amp;&amp; refundOut.canRefund],
                     ['lookup', 'detailsServiceName', !!payment.paymentRefNum &amp;&amp; (refund ? statusId == 'PmntPromised'
@@ -4770,6 +4795,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="gatewayDescription"/>
             <parameter name="statusId"><description>The payment's status when reviewed</description></parameter>
             <parameter name="afterStatusId"><description>The status an accepted answer leads to</description></parameter>
+            <parameter name="recordsTaken" type="Boolean"><description>A capture that records what the gateway took already, and sends
+                nothing</description></parameter>
             <parameter name="refundSummary" type="Map"><description>For a refund, get#PaymentRefundSummary when
                 reviewed</description></parameter>
             <parameter name="results" type="Map"><description>What execute#PaymentGatewayAction returned</description></parameter>
@@ -4803,7 +4830,7 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment" disable-authz="true"/>
             <set field="currencyUomId" from="payment.amountUomId"/>
             <set field="maximumAmount" from="action == 'refund' ? toDecimal(gatewayOut.refundSummary.refundableAmount)
-                    : toDecimal(payment.amount ?? 0)"/>
+                    : toDecimal((action == 'capture' ? gatewayOut.takenThere?.amount : null) ?? payment.amount ?? 0)"/>
             <set field="amount" from="action == 'refund' &amp;&amp; amount != null ? toDecimal(amount) : maximumAmount"/>
             <if condition="amount.compare(0) &lt;= 0 || amount.compare(maximumAmount) &gt; 0
                     || ec.l10n.roundCurrency(amount, currencyUomId).compare(amount) != 0">
@@ -4824,6 +4851,7 @@ along with this software (see the LICENSE.md file). If not, see
                     action:action, amount:String(amount), currencyUomId:currencyUomId, reason:reason,
                     paymentGatewayConfigId:gatewayOut.paymentGatewayConfigId,
                     gatewayDescription:gatewayOut.gatewayDescription, statusId:payment.statusId, afterStatusId:afterStatusId,
+                    recordsTaken:action == 'capture' &amp;&amp; !!gatewayOut.takenThere,
                     refundSummary:action == 'refund' ? gatewayOut.refundSummary : null}"/>
             <service-call name="mantle.account.PaymentServices.store#PaymentReview" out-map="previewOut"
                     in-map="{previewKindEnumId:'PrkGateway', organizationPartyId:gatewayOut.organizationPartyId,
@@ -4955,6 +4983,8 @@ along with this software (see the LICENSE.md file). If not, see
                     : response.resultUnknown == 'Y' ? 'unknown' : response.resultDeclined == 'Y' ? 'declined'
                     : [response.resultError, response.resultNsf, response.resultBadExpire, response.resultBadCardNumber]
                         .includes('Y') ? 'failed' : 'pending'"/>
+            <!-- what the gateway took before is recorded with nothing sent -->
+            <if condition="review.recordsTaken &amp;&amp; response == null &amp;&amp; !callOut.reasonCode"><set field="outcome" value="accepted"/></if>
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="after" disable-authz="true"/>
             <set field="refundStatusId" from="null"/>
             <if condition="refundPaymentId">
