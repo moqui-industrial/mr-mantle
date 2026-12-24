@@ -1110,7 +1110,9 @@ Accounting's customer and supplier pages are the PASS Billing and Supplier apps 
   payment from the page. An authorization the gateway says expired, held or approved, ends: its payment is promised again
   without its references (`apply#PaymentGatewayDetails`), and an attempt's is cancelled. The job looks
   at each later each time (`PaymentAttempts.js` `due`, `checked`), and it alone sends a capture again that the gateway answered
-  with an error, under a new key; a capture whose answer was lost keeps its key. Accounting settles one the gateway cannot tell about on the payment's Gateway tab: Record the
+  with an error, under a new key; a capture whose answer was lost keeps its key. An authorization is captured only while the
+  invoice owes all of it; else it is released, the attempt's outcome is `notNeeded`, and the page says that the card was not
+  charged. Accounting settles one the gateway cannot tell about on the payment's Gateway tab: Record the
   outcome (also of an authorization whose gateway has no lookup or release and does not capture it), or Release. The return reference reads its attempt while pending and for a day after it settles, while the invoice is issued. A hosted gateway answers
   pending with its page (`PaymentGatewayResponse.redirectUrl`); `get#PaymentResult` asks the gateway
   (`get#SinglePaymentGatewayDetails`) and captures an authorization, and `PaymentApplyForInvoice` applies a delivered

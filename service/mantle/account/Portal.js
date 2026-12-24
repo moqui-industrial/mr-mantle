@@ -102,6 +102,8 @@ function attempts(invoiceId) {
         .filter(Boolean)
 }
 const pending = row => ["PmntPromised", "PmntAuthorized"].includes(row.statusId)
+// The outcome of an attempt whose invoice was paid another way before its card was charged.
+const NOT_NEEDED = "notNeeded"
 const gatewaySends = () => ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js")
 const paymentAttempts = () => ec.resource.script("component://mr-mantle/service/mantle/account/PaymentAttempts.js")
 // The gateway's page the payer pays on, or null.
@@ -124,7 +126,9 @@ function attemptView(payment, organizationPartyId = null) {
           ? "declined"
           : pending(payment)
             ? "pending"
-            : "failed"
+            : one(ATT, {paymentId: payment.paymentId})?.outcome === NOT_NEEDED
+              ? NOT_NEEDED
+              : "failed"
     const redirectUrl = state === "pending" ? redirectOf(payment.paymentId) : null
     return {
         attemptId: payment.paymentId,
@@ -133,7 +137,7 @@ function attemptView(payment, organizationPartyId = null) {
         dateText: day(payment.effectiveDate, organizationPartyId || lib.entityLib.internalOrganizationOf(payment)),
         reference: state === "paid" ? payment.paymentRefNum || payment.paymentId : null,
         redirectUrl: redirectUrl && /^(https:\/\/|\/(?!\/))/.test(redirectUrl) ? redirectUrl : null,
-        nextAction: state === "pending" ? (redirectUrl ? "continue" : "wait") : state === "paid" ? "none" : "retry"
+        nextAction: state === "pending" ? (redirectUrl ? "continue" : "wait") : ["paid", NOT_NEEDED].includes(state) ? "none" : "retry"
     }
 }
 function checkInvoice(p, recordId = p.invoiceId) {
@@ -170,24 +174,31 @@ function settle(paymentId) {
         call("update#" + ATT, {paymentId, settledDate: ec.user.nowTimestamp})
     return payment
 }
-// Capture a portal payment's authorization. One the gateway refused before is sent again, under a key of its own, only when the
-// caller says so (again: the job, which waits longer each time); one whose answer is not known keeps its key and is looked up.
-// Whether the gateway refused it.
-function capture(paymentId, again = false) {
-    const refused = answer => answer?.resultUnknown !== "Y" && answer?.resultError === "Y"
-    const before = rows(R, {paymentId, paymentOperationEnumId: "PgoCapture"}).filter(refused).length
+// Whether the payment's invoice still owes all of it.
+function owed(payment) {
+    const invoice = one(I, {invoiceId: payment.forInvoiceId})
+    return issued.includes(invoice.statusId) && lib.totals(invoice).unpaidTotal.compare(payment.amount) >= 0
+}
+// Finish an authorized portal payment: capture it, or release it when its invoice does not owe all of it any more. What the
+// gateway refused before is sent again, under a key of its own, only when the caller says so (again: the job, which waits longer
+// each time); one whose answer is not known keeps its key and is looked up. Whether the gateway refused it.
+function finish(paymentId, again = false) {
+    const [operation, paymentOperationEnumId] = owed(one(P, {paymentId})) ? ["capture", "PgoCapture"] : ["release", "PgoRelease"]
+    if (operation === "release") call("update#" + ATT, {paymentId, outcome: NOT_NEEDED})
+    const refused = answer => answer?.resultUnknown !== "Y" && (answer?.resultError === "Y" || answer?.resultDeclined === "Y")
+    const before = rows(R, {paymentId, paymentOperationEnumId}).filter(refused).length
     if (before && !again) return true
-    const {paymentGatewayResponse} = call("mantle.account.PaymentServices.capture#SinglePayment", {
+    const {paymentGatewayResponse} = call("mantle.account.PaymentServices." + operation + "#SinglePayment", {
         paymentId,
-        operationKey: ["pay-capture", paymentId, before || null].filter(Boolean).join("-")
+        operationKey: ["pay", operation, paymentId, before || null].filter(Boolean).join("-")
     })
     if (!refused(paymentGatewayResponse)) return false
-    ec.logger.error("The gateway did not capture portal payment " + paymentId + ": " + paymentGatewayResponse.reasonMessage)
+    ec.logger.error("The gateway refused to " + operation + " portal payment " + paymentId + ": " + paymentGatewayResponse.reasonMessage)
     return true
 }
-// Look the gateway up for a pending portal payment, under its lock, and capture an authorization: the outcome is the
+// Look the gateway up for a pending portal payment, under its lock, and capture or release an authorization: the outcome is the
 // gateway's, never what the payer's browser carries back. An attempt that failed without an answer is cancelled. {statusId,
-// failed}: failed when the gateway refused the capture.
+// failed}: failed when the gateway refused that.
 function refresh({paymentId, again}) {
     const payment = find(P, {paymentId}).forUpdate(true).one()
     let failed = false
@@ -205,7 +216,7 @@ function refresh({paymentId, again}) {
             ec.message.clearErrors()
             ec.logger.warn("Invoice payment " + paymentId + " lookup failed: " + String(error.message).split("\n")[0])
         }
-        if (one(P, {paymentId}).statusId === "PmntAuthorized") failed = capture(paymentId, again)
+        if (one(P, {paymentId}).statusId === "PmntAuthorized") failed = finish(paymentId, again)
     })
     // the gateway says it has nothing of it any more (it expired there)
     const after = one(P, {paymentId})
@@ -222,11 +233,12 @@ function asked(paymentId) {
     }
     return one(P, {paymentId})
 }
-// The invoice's attempt still pending after asking the gateway, or null.
-function openAttempt(invoiceId) {
+// The invoice's attempt still pending after asking the gateway, or one that ended now as the invoice was paid another way, as a
+// page shows it; or null.
+function openAttempt(invoiceId, organizationPartyId) {
     for (const payment of attempts(invoiceId).filter(pending)) {
-        const after = asked(payment.paymentId)
-        if (pending(after)) return after
+        const view = attemptView(asked(payment.paymentId), organizationPartyId)
+        if (["pending", NOT_NEEDED].includes(view.state)) return view
     }
     return null
 }
@@ -234,11 +246,11 @@ function getInvoice(p) {
     const checked = checkInvoice(p)
     const invoice = one(I, {invoiceId: checked.recordId})
     const gatewayId = payGateway(checked.organizationPartyId)
-    const open = openAttempt(invoice.invoiceId)
+    const open = openAttempt(invoice.invoiceId, checked.organizationPartyId)
     const view = invoiceView(invoice.invoiceId, checked.organizationPartyId)
     return {
         invoice: view,
-        attempt: open ? attemptView(open, checked.organizationPartyId) : null,
+        attempt: open,
         capabilities: {canPay: !!gatewayId && toDecimal(view.due).compare(0) > 0, canShare: checked.via === "contact"}
     }
 }
@@ -390,7 +402,7 @@ function startInvoicePayment(p) {
             operationKey: "pay-auth-" + paymentId,
             returnUrl
         })
-        if (one(P, {paymentId}).statusId === "PmntAuthorized") capture(paymentId)
+        if (one(P, {paymentId}).statusId === "PmntAuthorized") finish(paymentId)
     })
     // pending with nothing of it at the gateway: failed, not left to be resumed
     const after = one(P, {paymentId})
@@ -400,7 +412,7 @@ function startInvoicePayment(p) {
 }
 // An attempt's outcome, for its invoice's link or contact: the attempt and its invoice. For the reference its gateway return
 // carries (returnToken, or returnKey from a frontend before SEC-PSS-27: the authority's REST takes it as a query parameter,
-// which its request log keeps unless the name says token), only the attempt's state (paid, declined, pending or failed), on
+// which its request log keeps unless the name says token), only the attempt's state (attemptView's), on
 // the site it was started from: no amount, reference, payment page or invoice (SEC-PSS-27), which need the link or a sign-in.
 const RETURN_READ_MS = 86400000
 function getPaymentResult(p) {

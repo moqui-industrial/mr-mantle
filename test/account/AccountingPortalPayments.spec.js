@@ -498,6 +498,43 @@ feature("a capture the gateway answers with an error is sent again by the job, l
     }
 })
 
+feature("a card is not captured for more than its invoice still owes: it is released, and the page says the invoice was paid", {
+    when() {
+        const {call: c, lib} = settlement()
+        gateway("ACCT_PAGE_LATE", "hostedAuthorize", "hostedOnlyApprove", {releaseServiceName: captures + "alwaysApprove#PaymentRelease"})
+        const paidByCheck = (amount, read) => {
+            login("john.doe")
+            ec.artifactExecution.disableAuthz()
+            const invoiceId = invoice("37")
+            login(f.users.ar)
+            const {token} = access("create#AccessCapability", {recordType: "Invoice", recordId: invoiceId, scopes: "InvoicePay"})
+            login("john.doe")
+            payThrough("ACCT_PAGE_LATE")
+            logout()
+            const {attemptId} = portal("start#InvoicePayment", {siteId: site, token, operationId: "page-late-" + invoiceId, confirm: true}).attempt
+            login("john.doe")
+            ec.artifactExecution.disableAuthz()
+            c("mantle.account.PaymentServices.apply#InvoicePayment", {invoiceId, paymentId: settlement().payment(f, amount)})
+            logout()
+            const view = portal(read, {siteId: site, token, attemptId})
+            login("john.doe")
+            ec.artifactExecution.disableAuthz()
+            const operations = lib.rows("mantle.account.method.PaymentGatewayResponse", {paymentId: attemptId}).map(row => row.paymentOperationEnumId)
+            return {view, operations: operations.sort().join(), statusId: one("mantle.account.payment.Payment", {paymentId: attemptId}).statusId}
+        }
+        return {paid: paidByCheck("37", "get#PaymentResult"), part: paidByCheck("7", "get#Invoice")}
+    },
+    then({paid, part}) {
+        paid.view.attempt.state == "notNeeded" && paid.view.attempt.nextAction == "none"
+        paid.view.invoice.statusText == "Paid"
+        paid.operations == "PgoAuthorize,PgoRelease,PgoTxDetails"
+        paid.statusId == "PmntCancelled"
+        part.view.attempt.state == "notNeeded" && part.view.capabilities.canPay
+        part.view.invoice.dueText.includes("30.00")
+        part.statusId == "PmntCancelled"
+    }
+})
+
 feature("an authorization that expired at the gateway ends its payment, held or approved, and the customer can pay again", {
     when() {
         const start = statusId => {

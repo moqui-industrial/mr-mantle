@@ -152,8 +152,8 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- hemp: mr-mantle:process/PayInvoiceOnline -->
     <service verb="resolve" noun="PortalPayments" authenticate="anonymous-all" allow-remote="false">
         <description>The resolve_PortalPayments job: each portal payment still promised or authorized and due for a look, later
-            each time (PaymentAttempts.js), is asked of its gateway in its own transaction (and captured when authorized,
-            cancelled when the gateway has nothing of it); one that fails is named and the rest go on. However old, one the
+            each time (PaymentAttempts.js), is asked of its gateway in its own transaction (and captured when authorized, or
+            released when its invoice was paid another way; cancelled when the gateway has nothing of it); one that fails is named and the rest go on. However old, one the
             gateway may have ends only by its answer. It alone sends a capture again that the gateway answered with an
             error.</description>
         <in-parameters>
