@@ -1,7 +1,8 @@
 // The organization filters' rules for the parts of sales, marketing, message and store records (relationship@filter-through on
 // their entities; MANTLE_USER_ORG and MANTLE_ACTIVE_ORG): a part is found by whoever finds the record it belongs to, the parties of a
 // group of stores by its internal organization's people, and the members of a mailbox by all, as the mailbox itself. Then what a
-// person does on a list they do not find: their own membership ended, and a link's unsubscribe. Standalone: spec-local
+// person does on a list they do not find: their own membership ended, and a link's unsubscribe. And a seller who hands over a deal
+// that they no longer find afterwards (MANTLE_SALES). Standalone: spec-local
 // organizations, people, grants and records. Run: ./moq test mr-mantle --spec SalesMarketingFilters
 const orgs = {A: "SMF_ORG_A", B: "SMF_ORG_B"},
     since = "2001-01-01T00:00:00Z"
@@ -9,7 +10,8 @@ const orgs = {A: "SMF_ORG_A", B: "SMF_ORG_B"},
 const artifact = "mantle.spec.SalesMarketingFilters"
 const LISTS = "mantle.marketing.ContactListServices.",
     CONSENT = "mantle.party.ConsentServices.",
-    MEMBER = "mantle.marketing.contact.ContactListParty"
+    MEMBER = "mantle.marketing.contact.ContactListParty",
+    TRANSFER = "mantle.sales.SalesWorkspaceServices.transfer#SalesAssignment"
 const grants = ec.resource.script("component://mr-mantle/test/ServiceGrants.js")
 const make = (entity, values) => call("create#" + entity, values)
 
@@ -18,7 +20,7 @@ function party(partyId, organization, fields = {}) {
     if (organization) make("mantle.party.Organization", {partyId, organizationName: partyId})
     else make("mantle.party.Person", {partyId, firstName: "Sales filter", lastName: partyId})
 }
-function person(id, organizationPartyIds, grantGroupId) {
+function person(id, organizationPartyIds, grantGroupId, permissions = []) {
     party(id, false)
     for (const toPartyId of organizationPartyIds)
         make("mantle.party.PartyRelationship", {
@@ -29,6 +31,8 @@ function person(id, organizationPartyIds, grantGroupId) {
             fromDate: since
         })
     make("moqui.security.UserGroup", {userGroupId: id, description: "Sales filters " + id})
+    for (const userPermissionId of permissions)
+        make("moqui.security.UserGroupPermission", {userGroupId: id, userPermissionId, fromDate: since})
     make("moqui.security.UserAccount", {
         userId: id,
         username: id,
@@ -155,6 +159,17 @@ const as = (username, name, parameters) =>
         ec.message.clearErrors()
         return {...out, problem}
     })
+const dealFinders = () =>
+    ["SMT_SUE", "SMT_SID"].filter(username =>
+        grants.granted(username, () => {
+            ec.artifactExecution.push(artifact, "AT_OTHER", "AUTHZA_VIEW", true)
+            try {
+                return ec.entity.find("mantle.sales.opportunity.SalesOpportunity").condition("salesOpportunityId", "SMT_DEAL").count() > 0
+            } finally {
+                ec.artifactExecution.pop()
+            }
+        })
+    )
 const memberships = (contactListId, partyId) =>
     Array.from(ec.entity.find(MEMBER).condition({contactListId, partyId}).conditionDate("fromDate", "thruDate", null).disableAuthz().list())
 
@@ -193,6 +208,23 @@ spec({
             // Bob is on his own organization's list, on A's and in the mailbox; Ann on A's
             for (const [contactListId, partyId] of [["SMF_A", "SMF_ANN"], ["SMF_A", "SMF_BOB"], ["SMF_B", "SMF_BOB"], ["SMF_MBX", "SMF_BOB"]])
                 make(MEMBER, {contactListId, partyId, fromDate: since, statusId: "CLPT_ACCEPTED"})
+            // two sellers of A, each of whom finds their own deals alone, and a deal of the one
+            grant("SMT_SALES_GRANT", "AUTHZT_ALLOW", "MANTLE_USER_ORG")
+            make("moqui.security.ArtifactAuthzFilter", {artifactAuthzId: "SMT_SALES_GRANT", entityFilterSetId: "MANTLE_SALES"})
+            person("SMT_SUE", [orgs.A], "SMT_SALES_GRANT", ["SALES_VIEW", "SALES_OWNER_CHANGE"])
+            person("SMT_SID", [orgs.A], "SMT_SALES_GRANT", ["SALES_VIEW"])
+            make("mantle.sales.opportunity.SalesOpportunity", {
+                salesOpportunityId: "SMT_DEAL",
+                opportunityName: "Handed over",
+                organizationPartyId: orgs.A
+            })
+            make("mantle.sales.opportunity.SalesOpportunityParty", {
+                salesOpportunityId: "SMT_DEAL",
+                partyId: "SMT_SUE",
+                roleTypeId: "SalesRepresentative",
+                fromDate: since
+            })
+            grants.services("SMT_SUE", [TRANSFER], ["MANTLE_USER_ORG", "MANTLE_SALES"])
             grants.services("SMF_BOB", [LISTS + "leave#ContactList", CONSENT + "unsubscribe#ContactListParty"])
             grants.services("SMF_ANN", [CONSENT + "create#UnsubscribeToken"])
         } finally {
@@ -239,5 +271,29 @@ feature("a person leaves a list of an organization they do not work for by its l
         left.problem == null
         left.left == true
         after == 0
+    }
+})
+
+feature("a seller hands their deal to a colleague, who finds it from then on in their place", {
+    when() {
+        const before = dealFinders()
+        const moved = as("SMT_SUE", TRANSFER, {fromUserId: "SMT_SUE", toUserId: "SMT_SID", salesResourceId: "deal:SMT_DEAL"})
+        const owners = Array.from(
+            ec.entity
+                .find("mantle.sales.opportunity.SalesOpportunityParty")
+                .condition({salesOpportunityId: "SMT_DEAL", roleTypeId: "SalesRepresentative"})
+                .conditionDate("fromDate", "thruDate", null)
+                .disableAuthz()
+                .list(),
+            row => row.partyId
+        )
+        return {before, moved, owners, after: dealFinders()}
+    },
+    then({before, moved, owners, after}) {
+        before.join(" ") == "SMT_SUE"
+        moved.problem == null
+        moved.transferred == true
+        owners.join(" ") == "SMT_SID"
+        after.join(" ") == "SMT_SID"
     }
 })
