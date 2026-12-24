@@ -128,6 +128,8 @@ function fixtures(prefix) {
     const LEDGER = prefix + "_LEDGER",
         BARE = prefix + "_BARE"
     function setup() {
+        // the gateway's state is the server's, so a spec before may have left it answering another way
+        answering()
         fx.setup()
         login("john.doe")
         ec.artifactExecution.disableAuthz()
