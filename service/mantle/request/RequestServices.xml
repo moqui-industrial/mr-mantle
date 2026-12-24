@@ -180,7 +180,8 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="requestTypeEnumId == 'RqtHrCase'"><return error="true"
                     message="CASE_TYPE_RESERVED: A confidential case is filed in People's Grievances"/></if>
             <if condition="caseRequest &amp;&amp; !ec.resource.script('component://mr-mantle/service/mantle/request/RequestApproval.js')
-                    .requireMove(caseRequest, {requestTypeEnumId, statusId, rootWorkEffortId, facilityId, requestCategoryId, productStoreId})"><return/></if>
+                    .requireMove(caseRequest, {requestTypeEnumId, statusId:'statusId' in context ? statusId || '' : null, rootWorkEffortId,
+                        facilityId, requestCategoryId, productStoreId})"><return/></if>
             <!-- a request made a stock request, or a stock request moved to another facility: the same check as create#Request
                 (impl-warehouse P15 review B3) -->
             <if condition="requestTypeEnumId == 'RqtInventory' || facilityId">
@@ -198,20 +199,15 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <!-- a support case (impl-customer-service P2, F64): its due date, resolution, status, priority and queue are Customer
                 Service's (mantle.request.SupportCaseServices.transition#Case, update#Case, SlaServices), so this path, mr-marble's
-                EditRequest among its callers, refuses a change of them on a case (CASE_MANAGED); a request that is not a case is
-                unchanged -->
-            <if condition="'responseRequiredDate' in context || requestResolutionEnumId || statusId || priority || requestCategoryId">
-                <script><![CDATA[
-                    const caseFields = {}
-                    if ('responseRequiredDate' in context) caseFields.responseRequiredDate = responseRequiredDate
-                    if (requestResolutionEnumId) caseFields.requestResolutionEnumId = requestResolutionEnumId
-                    if (statusId) caseFields.statusId = statusId
-                    if (priority) caseFields.priority = priority
-                    if (requestCategoryId) caseFields.requestCategoryId = requestCategoryId
-                    ec.resource.script('component://mr-mantle/service/mantle/request/SupportCases.js').execute('guardUpdate',
-                            {requestId: requestId, fields: caseFields})
-                ]]></script>
-            </if>
+                EditRequest among its callers, refuses a change of them on a case (CASE_MANAGED), one that clears them too; a
+                request that is not a case is unchanged -->
+            <script><![CDATA[
+                const caseFields = {}
+                for (const field of ['responseRequiredDate', 'requestResolutionEnumId', 'statusId', 'priority', 'requestCategoryId'])
+                    if (field in context) caseFields[field] = context[field]
+                if (Object.keys(caseFields).length) ec.resource.script('component://mr-mantle/service/mantle/request/SupportCases.js')
+                        .execute('guardUpdate', {requestId: requestId, fields: caseFields})
+            ]]></script>
             <service-call name="update#mantle.request.Request" out-map="context" in-map="context"/>
             <if condition="assignToPartyId"><service-call name="mantle.request.RequestServices.replace#RequestParty"
                     in-map="{requestId:requestId, roleTypeId:'Assignee', newPartyId:assignToPartyId}"/></if>

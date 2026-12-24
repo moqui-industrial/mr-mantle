@@ -8,12 +8,12 @@ const approvers = {RqtPurchase: "PURCHASE_APPROVE", RqtInventory: "STOCK_POLICY_
 const approved = ["ReqInProgress", "ReqCompleted"]
 /* what gives a request its organization when it has none: itself, or OrganizationScope.js request */
 const sources = ["organizationPartyId", "rootWorkEffortId", "facilityId", "requestCategoryId", "productStoreId"]
-/* true when the user may make the change (request: the stored row, empty for a new one; fields: those given); else an error is
- * added and false is answered */
+/* true when the user may make the change (request: the stored row, empty for a new one; fields: those given, a statusId of ""
+ * clearing it); else an error is added and false is answered */
 function requireMove(request, fields) {
     if (ec.artifactExecution.authzDisabled() || !ec.resource.script(base + "ledger/EntityLib.js").personCall()) return true
     const type = fields.requestTypeEnumId || request.requestTypeEnumId
-    const status = fields.statusId || request.statusId
+    const status = fields.statusId ?? request.statusId
     const kept = !!request.organizationPartyId
     const was = kept && type === request.requestTypeEnumId && approved.includes(request.statusId)
     const is = (kept || sources.some(field => fields[field])) && approved.includes(status)

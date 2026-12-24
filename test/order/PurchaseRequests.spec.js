@@ -622,8 +622,11 @@ feature("the general request services file, name, submit and cancel a purchase r
         const row = one(REQUEST, {requestId})
         const approved = update(state.approver, {statusId: "ReqInProgress"})
         const approvedStatus = statusOf(requestId)
+        // the approval is not taken back by clearing the status
+        const blanked = update(state.requester, {statusId: ""})
+        const blankedStatus = statusOf(requestId)
         const cancelled = update(state.requester, {statusId: "ReqCancelled"})
-        return {filed, filedStatuses, named, started, row, approved, approvedStatus, cancelled, status: statusOf(requestId)}
+        return {filed, filedStatuses, named, started, row, approved, approvedStatus, blanked, blankedStatus, cancelled, status: statusOf(requestId)}
     },
     then(r) {
         r.filed[0] == ""
@@ -637,6 +640,8 @@ feature("the general request services file, name, submit and cancel a purchase r
         r.row.filedByPartyId == state.requester
         r.approved == ""
         r.approvedStatus == "ReqInProgress"
+        r.blanked.includes("is approved by those who approve requests of its type")
+        r.blankedStatus == "ReqInProgress"
         r.cancelled == ""
         r.status == "ReqCancelled"
     }

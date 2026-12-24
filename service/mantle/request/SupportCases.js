@@ -1251,26 +1251,17 @@ function checkChange(p) {
 // update#Request's guard (F64): on a case, a due date (SlaServices', P4), a resolution, a status, a priority or a queue is
 // changed only through the case services (transition#Case, update#Case), where the case's rules apply (its workflow, the
 // agent's own or an unassigned case); any other path (update#Request: mr-marble's EditRequest, Commons' and Projects' edits
-// that do not route through CaseGuard) is refused naming the case (CASE_MANAGED). The case services write the Request entity
+// that do not route through CaseGuard) is refused naming the case (CASE_MANAGED); a field given blank clears it, a change as
+// any other. The case services write the Request entity
 // directly, past this guard. A name, description or type is not guarded here (CaseGuard checkChange is, for BOSS's edits).
 function guardUpdate(p) {
     const f = p.fields
-    const changesDue = "responseRequiredDate" in f
-    const touched =
-        changesDue || !blank(f.requestResolutionEnumId) || !blank(f.statusId) || !blank(f.priority) || !blank(f.requestCategoryId)
-    if (!touched) return {}
     if (!one(PROFILE, {requestId: p.requestId})) return {}
     const request = one(REQUEST, {requestId: p.requestId})
-    const same = (field, value) => blank(value) || String(value) === String(request?.[field] ?? "")
-    const sameDue = !changesDue || Number(ms(request?.responseRequiredDate) || 0) === Number(ms(f.responseRequiredDate) || 0)
-    if (
-        sameDue &&
-        same("requestResolutionEnumId", f.requestResolutionEnumId) &&
-        same("statusId", f.statusId) &&
-        same("priority", f.priority) &&
-        same("requestCategoryId", f.requestCategoryId)
-    )
-        return {}
+    const same = field => !(field in f) || String(f[field] ?? "") === String(request?.[field] ?? "")
+    const sameDue =
+        !("responseRequiredDate" in f) || Number(ms(request?.responseRequiredDate) || 0) === Number(ms(f.responseRequiredDate) || 0)
+    if (sameDue && ["requestResolutionEnumId", "statusId", "priority", "requestCategoryId"].every(same)) return {}
     denied(
         "CASE_MANAGED",
         "Request " +
