@@ -13,6 +13,15 @@ function movement(paymentId, role) {
     const {organizationPartyId, direction, overrideGlAccountId, overrideTypeGlAccountId} = book
     return {organizationPartyId, paymentMethodId: book.legPaymentMethodId, direction, overrideGlAccountId, overrideTypeGlAccountId}
 }
+// The settings a side of a payment posts by: a company's of the user's also where it posts by those of a parent the user has no
+// part in (OrganizationPolicies.js postingPreference); another company's as the user finds them.
+function preference(organizationPartyId) {
+    if (!organizationPartyId) return null
+    const scope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
+    if (!ec.user.userId || scope.owns(scope.scope(), organizationPartyId))
+        return ec.resource.script("component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js").postingPreference(organizationPartyId)
+    return call("mantle.ledger.LedgerServices.find#PartyAcctgPreference", {organizationPartyId}).partyAcctgPreference
+}
 function cash(paymentId, existing) {
     const legs = books.legs(paymentId)
     const found = {}
@@ -98,4 +107,4 @@ function checkReversal(app, originals) {
     }
     requirePair(applications(app, originals, from, to), from, to)
 }
-;({movement, cash, result, unlink, applications, checkReversal, checkCashReversal})
+;({movement, preference, cash, result, unlink, applications, checkReversal, checkCashReversal})

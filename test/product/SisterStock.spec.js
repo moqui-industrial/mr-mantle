@@ -272,3 +272,36 @@ feature("our order of a sister company's kit is packed from its parts, the kit a
         boxed == 3
     }
 })
+
+feature("what we receive and are paid is posted by our parent organization's settings, though the person has no part in it", {
+    when() {
+        as(STOCK + "receive#Asset", {productId: bolt, quantity: 5, facilityId: ours, ownerPartyId: org, acquireCost: 3})
+        fixture()
+        const {paymentId} = call("create#" + PAYMENT, {
+            fromPartyId: customer,
+            toPartyId: org,
+            amount: 10,
+            amountUomId: "USD",
+            paymentTypeEnumId: "PtInvoicePayment",
+            paymentInstrumentEnumId: "PiCompanyCheck",
+            statusId: "PmntPromised"
+        })
+        const {lastUpdatedStamp} = one(PAYMENT, {paymentId})
+        as("update#" + PAYMENT, {paymentId, statusId: "PmntDelivered", effectiveDate: ec.user.nowTimestamp, lastUpdatedStamp})
+        const posted = rows("mantle.ledger.transaction.AcctgTrans", {organizationPartyId: org})
+            .filter(trans => trans.paymentId || trans.assetReceiptId)
+            .map(trans => {
+                const entries = rows("mantle.ledger.transaction.AcctgTransEntry", {acctgTransId: trans.acctgTransId})
+                const amounts = entries
+                    .filter(entry => entry.glAccountId)
+                    .map(entry => entry.debitCreditFlag + number(entry.amount))
+                return [trans.acctgTransTypeEnumId, trans.isPosted, trans.glJournalId, ...amounts.sort()].join(" ")
+            })
+            .sort()
+        return {posted}
+    },
+    then({posted}) {
+        // with the kit's parts, received by the administrator
+        posted == ["AttIncomingPayment Y  C10 D10", "AttInventoryReceipt Y  C12 D12", "AttInventoryReceipt Y  C15 D15"]
+    }
+})
