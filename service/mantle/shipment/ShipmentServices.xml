@@ -1913,6 +1913,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="shipmentId" required="true"/>
 
             <auto-parameters entity-name="mantle.product.asset.Asset" include="nonpk"/>
+            <parameter name="acquireCost" type="BigDecimal"><description>The cost of one in the stock unit: the order line's by default. Called by a
+                person: with financial read only (COST_NOT_PERMITTED).</description></parameter>
             <parameter name="productId" required="true"/>
             <parameter name="facilityId"><description>If not specified uses ShipmentRouteSegment.destinationFacilityId.</description></parameter>
             <!-- AssetReceipt fields -->
@@ -1927,9 +1929,10 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters><parameter name="assetIdList" type="List"><parameter name="assetId"/></parameter></out-parameters>
         <actions>
             <!-- a person's call: STOCK_RECEIVE, an incoming shipment without a guarded receipt of its own, the facility its
-                destination in the user's organizations, an owner given one of them (ShipmentRecords.js requirePersonReceive);
-                Mantle's receipts beneath (receive#ShipmentStock, receive#EntireShipment) pass -->
-            <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonReceive(shipmentId, facilityId, ownerPartyId)</script>
+                destination in the user's organizations, an owner given one of them, a cost only with financial read
+                (ShipmentRecords.js requirePersonReceive); Mantle's receipts beneath (receive#ShipmentStock,
+                receive#EntireShipment) pass -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonReceive(shipmentId, facilityId, ownerPartyId, acquireCost)</script>
             <if condition="toDecimal(quantityAccepted).compare(0) &lt; 0"><return error="true" message="Quantity Accepted may not be negative"/></if>
             <if condition="quantityRejected != null &amp;&amp; toDecimal(quantityRejected).compare(0) &lt; 0"><return error="true" message="Quantity Rejected may not be negative"/></if>
 
