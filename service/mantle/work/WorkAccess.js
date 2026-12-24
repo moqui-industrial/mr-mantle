@@ -525,6 +525,15 @@ const isOn = (workEffortId, partyId, roleTypeId) =>
         .conditionDate("fromDate", "thruDate", null)
         .disableAuthz()
         .count() > 0
+// on the work as one who works on it, not as its client
+const worksOn = (workEffortId, partyId) =>
+    ec.entity
+        .find("mantle.work.effort.WorkEffortParty")
+        .condition({workEffortId, partyId})
+        .condition("roleTypeId", "not-in", ["Customer", "CustomerBillTo", "ClientManager", "ClientBilling"])
+        .conditionDate("fromDate", "thruDate", null)
+        .disableAuthz()
+        .count() > 0
 /* true when the party may be put on the project by a service that has its own rule of who changes the project (update#Project, an
  * allocation): one on it now (in the role, when one is given), or whom the user may put on a project (mayPutOn) */
 function requireProjectParty(workEffortId, partyId, roleTypeId) {
@@ -756,6 +765,24 @@ function seenByUser(workEffortIds) {
     }
     return new Set(rows.filter(sees).map(row => row.workEffortId))
 }
+/* whether another person may put time on a work effort, by their own rule and not the caller's (the badge scan): they are on it or
+ * on its project, or one of their logins sees it (seenByUser) */
+function seenByPerson(partyId, workEffortId) {
+    const row = partyId ? workRow(workEffortId) : null
+    if (!row) return false
+    if (partyId === me()) return seenByUser([row.workEffortId]).size > 0
+    if ([row.workEffortId, row.rootWorkEffortId].some(id => id && worksOn(id, partyId))) return true
+    return Array.from(ec.entity.find("moqui.security.UserAccount").condition("partyId", partyId).disableAuthz().list()).some(account =>
+        entityLib.inLogin(
+            account.userId,
+            () => {
+                ec.service.sync().name("mantle.party.PartyServices.setup#UserOrganizationInfo").disableAuthz().call()
+                return seenByUser([row.workEffortId]).size > 0
+            },
+            () => false
+        )
+    )
+}
 /* true when the user may copy the work effort (clone#WorkEffort, clone#Project, create#ProjectTemplate): one the user sees
  * (workSeen); else RECORD_UNAVAILABLE is added and false is answered, for a missing one too. Mantle's own callers pass, as
  * above. */
@@ -925,5 +952,6 @@ function requireCopy(workEffortId, p) {
     partiesLeftOut,
     requireRequest,
     seenWork,
-    seenByUser
+    seenByUser,
+    seenByPerson
 })
