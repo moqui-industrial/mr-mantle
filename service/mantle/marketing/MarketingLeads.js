@@ -36,7 +36,7 @@ const salesSettings = () => ec.resource.script("component://mr-mantle/service/ma
 const forms = () => ec.resource.script("component://mr-mantle/service/mantle/party/FormDefinitions.js")
 const publications = () => ec.resource.script("component://mr-mantle/service/mantle/party/FormPublication.js")
 const salesPolicies = () => ec.resource.script("component://mr-mantle/service/mantle/order/SalesApprovals.js")
-const {find, one, rows, call, denied, ms} = lib
+const {find, one, rows, call, uncheckedCall, denied, ms} = lib
 
 const RULE = "mantle.marketing.lead.MarketingLeadRule"
 const CAPTURE = "mantle.marketing.lead.MarketingLeadCapture"
@@ -917,7 +917,7 @@ function ensureCapture(rule, submission, publication) {
     })
     if (existing) return {capture: existing, created: false}
     const leadCaptureId = ec.entity.sequencedIdPrimary(CAPTURE, 0, 50)
-    call("create#" + CAPTURE, {
+    uncheckedCall("create#" + CAPTURE, {
         marketingLeadCaptureId: leadCaptureId,
         marketingLeadRuleId: rule.marketingLeadRuleId,
         organizationPartyId: publication.organizationPartyId,
@@ -948,7 +948,7 @@ function captureRegistration(p) {
             return {captured: false, statusId: capture.statusId}
     } else {
         const leadCaptureId = ec.entity.sequencedIdPrimary(CAPTURE, 0, 50)
-        call("create#" + CAPTURE, {
+        uncheckedCall("create#" + CAPTURE, {
             marketingLeadCaptureId: leadCaptureId,
             marketingLeadRuleId: rule.marketingLeadRuleId,
             organizationPartyId: rule.organizationPartyId,

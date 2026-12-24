@@ -23,7 +23,7 @@
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
 const processes = () => ec.resource.script("component://mr-mantle/service/mantle/work/WorkProcesses.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {find, one, rows, denied, call, dateText} = lib
+const {find, one, rows, denied, call, uncheckedCall, dateText} = lib
 
 const WORK = "mantle.work.effort.WorkEffort"
 const TEMPLATE = "mantle.humanres.checklist.ChecklistTemplate"
@@ -801,9 +801,10 @@ function submitExitInterview(p) {
     const values = typeof p.values === "string" ? lib.json(p.values, {}) : Object.assign({}, p.values || {})
     const formResponseId = forms().recordAnswer(formId, values)
     const answered = {formResponseId, responseDate: ec.user.nowTimestamp, statusId: "FinResponded"}
-    if (earlier) call("update#" + INVITATION, Object.assign({formInvitationId: earlier.formInvitationId}, answered))
+    // one of the task's people may work for another organization than the leaver's
+    if (earlier) uncheckedCall("update#" + INVITATION, Object.assign({formInvitationId: earlier.formInvitationId}, answered))
     else
-        call(
+        uncheckedCall(
             "create#" + INVITATION,
             Object.assign(
                 {

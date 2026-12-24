@@ -1124,7 +1124,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="oeeTargetPercent" type="number-decimal" enable-audit-log="true"/>
         <field name="schedulingPolicyEnumId" type="id" enable-audit-log="true"/>
         <field name="changeReason" type="text-medium" enable-audit-log="true"/>
-        <relationship type="one" related="mantle.facility.Facility"/>
+        <relationship type="one" related="mantle.facility.Facility" filter-through="all"/>
         <relationship type="one" title="Plant" related="mantle.facility.Facility" short-alias="plant">
             <key-map field-name="plantFacilityId" related="facilityId"/></relationship>
         <relationship type="one" related="mantle.work.calendar.Calendar" short-alias="calendar"/>
@@ -1155,7 +1155,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="approvedDate" type="date-time" enable-audit-log="true"/>
         <field name="approvedByUserId" type="id" enable-audit-log="true"/>
         <field name="changeReason" type="text-medium" enable-audit-log="true"/>
-        <relationship type="one" related="mantle.work.production.WorkCenter"/>
+        <relationship type="one" related="mantle.work.production.WorkCenter" filter-through="all"/>
         <relationship type="one" title="Currency" related="moqui.basic.Uom"><key-map field-name="priceUomId" related="uomId"/></relationship>
         <relationship type="one" title="WorkCenterRate" related="moqui.basic.StatusItem" short-alias="status"/>
         <relationship type="one" title="ComponentType" related="moqui.basic.Enumeration">
@@ -1189,7 +1189,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="fromDate" type="date-time" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="changeReason" type="text-medium" enable-audit-log="true"/>
-        <relationship type="one" related="mantle.work.production.WorkCenter"/>
+        <relationship type="one" related="mantle.work.production.WorkCenter" filter-through="all"/>
         <relationship type="one" related="mantle.product.Product" short-alias="product"/>
         <relationship type="one" title="ProductType" related="moqui.basic.Enumeration" short-alias="productType">
             <key-map field-name="productTypeEnumId"/></relationship>
@@ -1223,7 +1223,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="fromDate" type="date-time" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="changeReason" type="text-medium" enable-audit-log="true"/>
-        <relationship type="one" related="mantle.work.production.WorkCenter"/>
+        <relationship type="one" related="mantle.work.production.WorkCenter" filter-through="all"/>
         <relationship type="one" title="Alternate" related="mantle.work.production.WorkCenter" short-alias="alternate">
             <key-map field-name="alternateFacilityId" related="facilityId"/></relationship>
         <relationship type="one" related="mantle.product.Product" short-alias="product"/>

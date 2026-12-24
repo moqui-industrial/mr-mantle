@@ -41,7 +41,7 @@ const forms = () => ec.resource.script("component://mr-mantle/service/mantle/par
 const bookings = () => ec.resource.script("component://mr-mantle/service/mantle/work/ResourceBookingDecisions.js")
 const rooms = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/EventRooms.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {find, one, rows, denied, call, dateText} = lib
+const {find, one, rows, denied, call, uncheckedCall, dateText} = lib
 
 const COURSE = "mantle.humanres.ability.TrainingClass"
 const SESSION = "mantle.humanres.ability.TrainingSession"
@@ -1082,7 +1082,8 @@ function completeTraining(p) {
     if (formId) {
         if (!Object.keys(values).length) denied("ASSESSMENT_REQUIRED", "Answer the session's assessment")
         formResponseId = forms().recordAnswer(formId, values)
-        invitationId = call("create#" + INVITATION, {
+        // the trainer may work for another organization than the person's
+        invitationId = uncheckedCall("create#" + INVITATION, {
             formId,
             organizationPartyId: enrollment.organizationPartyId,
             partyId: enrollment.partyId,

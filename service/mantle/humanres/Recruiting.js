@@ -33,7 +33,7 @@ const forms = () => ec.resource.script("component://mr-mantle/service/mantle/par
 // the interview's room and equipment bookings kept right when it moves or is cancelled (impl-maintenance F356)
 const bookings = () => ec.resource.script("component://mr-mantle/service/mantle/work/ResourceBookingDecisions.js")
 const rooms = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/EventRooms.js")
-const {find, one, oneWith, rows, denied, call, dateText, ms} = lib
+const {find, one, oneWith, rows, denied, call, uncheckedCall, dateText, ms} = lib
 
 const OPENING = "mantle.humanres.recruitment.JobOpening",
     OPENING_POSITION = "mantle.humanres.recruitment.JobOpeningPosition",
@@ -1277,7 +1277,8 @@ function submitScorecard(p) {
     if (invitation.formResponseId) denied("ALREADY_ANSWERED", "You submitted this scorecard " + dateText(invitation.responseDate))
     const values = typeof p.values === "string" ? lib.json(p.values, {}) : Object.assign({}, p.values || {})
     const formResponseId = forms().recordAnswer(invitation.formId, values)
-    call("update#" + INVITATION, {
+    // a panel member may work for another organization than the opening's
+    uncheckedCall("update#" + INVITATION, {
         formInvitationId: invitation.formInvitationId,
         formResponseId,
         responseDate: ec.user.nowTimestamp,
