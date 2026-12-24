@@ -30,6 +30,7 @@ along with this software (see the LICENSE.md file). If not, see
     <link type="code" file="service/mantle/party/MessageDeliveries.js"/>
     <link type="code" file="service/mantle/party/MessageLinks.js"/>
     <link type="implements" artifact="service:mantle.party.MessageServices.resend#EmailMessage"/>
+    <link type="implements" artifact="seca:component://mr-mantle/service/MessageLinks.secas.xml#MessageLinksKept"/>
     <link type="code" file="service/mantle/party/MessageDeliveryReports.js"/>
     <trigger>Something happened that a person is to hear of.</trigger>
     <step id="t5f5p"><text>Keep one delivery for each event, recipient, channel and template; asked for again,

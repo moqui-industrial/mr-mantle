@@ -450,7 +450,7 @@ feature(
                 call("org.moqui.mail.EmailServices.send#EmailTemplate", {
                     emailTemplateId: ids.sent,
                     toAddresses: claimed.toAddress,
-                    bodyParameters: {title: "Spec notice"},
+                    bodyParameters: {title: "Your code is 48213377"},
                     extraHeaders: {"X-Mantle-Delivery": claimed.attemptKey}
                 })
             capture.clear()
@@ -458,6 +458,12 @@ feature(
             const accepted = claimOf("spec:lost-1")
             const sending = one(D, {messageDeliveryId: accepted.deliveryId})
             const pending = one("mantle.party.MessageDeliveryAttempt", {messageDeliveryId: accepted.deliveryId, attemptSeqId: "001"})
+            // the claim of a message with a code keeps the code's digest
+            call("update#mantle.party.MessageDeliveryAttempt", {
+                messageDeliveryId: accepted.deliveryId,
+                attemptSeqId: "001",
+                secretDigests: ec.user.singleUseCodeHash(accepted.attemptKey + ":48213377")
+            })
             const handed = handOff(accepted)
             // the hand-off began, its acceptance unknown (the stored message ready, no outcome)
             const unknown = claimOf("spec:lost-2")
@@ -477,7 +483,10 @@ feature(
             for (const row of [accepted, unknown, never]) expire(row.deliveryId)
             const sendsBefore = ledgerSends()
             const run = call(M + "run#Deliveries", {limit: 50})
+            const settled = one("mantle.party.MessageDeliveryAttempt", {messageDeliveryId: accepted.deliveryId, attemptSeqId: "001"})
             return {
+                settled,
+                kept: one("moqui.basic.email.EmailMessage", {emailMessageId: settled.emailMessageId}),
                 accepted,
                 sending,
                 pending,
@@ -503,6 +512,9 @@ feature(
             r.sentRow.statusId == "MdsSent"
             r.sentRow.providerMessageId == r.handed.messageId
             r.sentRow.leaseOwner == null
+            // the code it held is struck out, as the worker would have done
+            r.kept.body.includes("Your code is ********") && !String(r.kept.bodyText).includes("48213377")
+            r.settled.secretDigests == null
             // no evidence of the outcome: an authorized review decides
             r.unknownRow.statusId == "MdsUncertain"
             // never reached the transport: tried again by the same run, sent once
@@ -657,10 +669,12 @@ feature("a stalled first attempt that resumes after reconciliation does not send
 feature("the stored copy of a sent or refused message keeps no link's token; the attempt's evidence stays", {
     when() {
         const token = ec.user.randomString(48)
-        const title = "Open https://ledger.example.test/u/" + token + "?verifyCode=" + token.slice(0, 22) + " to confirm"
-        const stored = (eventKey, templateKey) => {
+        const typed = "a typed LINK-NOT-KEPT.4821"
+        const title = "Open https://ledger.example.test/u/" + token + "?verifyCode=" + token.slice(0, 22) + " to confirm, or https://ledger.example.test/held-mail/" +
+            token + ", " + typed
+        const stored = (eventKey, templateKey, bodyParameters = {title}) => {
             const queued = queue({eventKey, templateKey, recipientPartyId: ids.buyer, toAddress: "links@ledger.example.test",
-                bodyParameters: {title}, sendNow: true})
+                bodyParameters, sendNow: true})
             const attempt = one("mantle.party.MessageDeliveryAttempt", {messageDeliveryId: queued.deliveryId, attemptSeqId: "001"})
             return {statusId: queued.statusId, attempt, message: one("moqui.basic.email.EmailMessage", {emailMessageId: attempt.emailMessageId})}
         }
@@ -669,22 +683,31 @@ feature("the stored copy of a sent or refused message keeps no link's token; the
         capture.disable()
         const refused = stored("spec:links-2", ids.down)
         capture.enable()
-        let again = ""
-        try {
-            call(M + "resend#EmailMessage", {emailMessageId: sent.message.emailMessageId})
-        } catch (error) {
-            again = String(error.message)
-            ec.message.clearErrors()
+        const sendAgain = service => {
+            try {
+                call(service, {emailMessageId: sent.message.emailMessageId})
+                return ""
+            } catch (error) {
+                ec.message.clearErrors()
+                return String(error.message)
+            }
         }
-        return {token, sent, refused, captured, again}
+        const again = sendAgain(M + "resend#EmailMessage")
+        const asItIs = sendAgain("org.moqui.mail.EmailServices.send#EmailMessage")
+        // a message that only has the words typed goes out again as it is
+        const plain = stored("spec:links-3", ids.sent, {title: typed})
+        const plainAgain = call(M + "resend#EmailMessage", {emailMessageId: plain.message.emailMessageId})
+        return {token, typed, sent, refused, captured, again, asItIs, plain, plainAgain}
     },
-    then({token, sent, refused, captured, again}) {
+    then({token, typed, sent, refused, captured, again, asItIs, plain, plainAgain}) {
         captured.body.includes("/u/" + token + "?verifyCode=" + token.slice(0, 22))
         sent.statusId == "MdsSent" && refused.statusId == "MdsRetry"
         [sent, refused].every(row => row.message.body.includes("/u/LINK-NOT-KEPT?verifyCode=LINK-NOT-KEPT"))
+        [sent, refused].every(row => row.message.body.includes("/held-mail/LINK-NOT-KEPT") && row.message.body.includes(typed))
         [sent, refused].every(row => !row.message.body.includes(token.slice(0, 22)) && !String(row.message.bodyText).includes(token.slice(0, 22)))
         [sent, refused].every(row => row.message.headersString.includes("X-Mantle-Delivery: " + row.attempt.attemptKey))
         // a link made for that sending only is not made again here
-        again.includes("LINK_NOT_KEPT")
+        again.includes("LINK_NOT_KEPT") && asItIs.includes("LINK_NOT_KEPT")
+        plain.message.body.includes(typed) && !!plainAgain.messageId
     }
 })

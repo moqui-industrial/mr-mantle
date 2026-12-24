@@ -270,12 +270,15 @@ feature("send#Invoice carries the pay link of the organization's Billing site; t
         login(f.users.ar)
         const draft = settlement().base.draft(f, "55")
         capture.clear()
+        // a note may say anything: the words of a struck link, with another invoice's link named, are text
+        const typed = "LINK-NOT-KEPT." + settlement().lib.rows("mantle.party.ExternalAccessCapability", {recordType: "Invoice"})[0].externalAccessCapabilityId
         const sent = settlement().call("mantle.account.InvoiceServices.send#Invoice", {
             invoiceId: draft.invoiceId,
             organizationPartyId: f.org,
             operationKey: "portal-send-0001",
             emailTemplateId: f.emailTemplateId,
             toAddresses: "payer@customer.example",
+            note: typed,
             lastUpdatedStamp: draft.lastUpdatedStamp
         })
         // the invoice mail is attempted after the commit, in the worker pool (as AccountingDelivery's drained())
@@ -291,12 +294,38 @@ feature("send#Invoice carries the pay link of the organization's Billing site; t
         settlement().call("mantle.party.MessageServices.resend#EmailMessage", {emailMessageId})
         const again = capture.last()
         const opened = token => portal("get#Invoice", {siteId: site, token}).invoice?.invoiceId
+        // sent by a service that keeps no delivery and returned: the mail queue's retry makes the link again when the invoice is
+        // the message's own
+        const returned = filed => {
+            const {emailMessageId: id} = settlement().call("create#moqui.basic.email.EmailMessage", {
+                statusId: "ES_READY",
+                emailServerId: stored.emailServerId,
+                fromAddress: stored.fromAddress,
+                toAddresses: "payer@customer.example",
+                subject: "Copy",
+                body: "<p>https://billing.portal.example.test/billing/InvoicePay?token=" + tokenOf(message) + "</p>"
+            })
+            if (filed) settlement().call("create#mantle.account.invoice.InvoiceEmailMessage", {invoiceId: draft.invoiceId, emailMessageId: id})
+            settlement().call("org.moqui.mail.EmailServices.send#EmailMessage", {emailMessageId: id})
+            settlement().call("update#moqui.basic.email.EmailMessage", {emailMessageId: id, statusId: "ES_BOUNCED"})
+            const M = "mantle.party.MessageServices."
+            const owner = Array.from(settlement().call(M + "find#MailOutcomeOwners", {emailMessageIdList: [id]}).ownerList)[0]
+            const done = settlement().call(M + "recover#OwnedMailOutcome", {emailMessageId: id, ownerRef: owner.ownerRef, action: "retry"})
+            return {owner, done, last: capture.last()}
+        }
+        const retried = returned(true)
+        const foreign = returned(false)
         return {
+            typed, retried, foreign, retriedOpens: opened(tokenOf(retried.last)),
             sent, message, links, stored, again, storedAgain: storedMessage(), invoiceId: draft.invoiceId,
             token: tokenOf(message), newToken: tokenOf(again), opens: opened(tokenOf(message)), opensAgain: opened(tokenOf(again))
         }
     },
-    then({sent, message, links, stored, again, storedAgain, invoiceId, token, newToken, opens, opensAgain}) {
+    then({typed, retried, foreign, retriedOpens, sent, message, links, stored, again, storedAgain, invoiceId, token, newToken, opens, opensAgain}) {
+        message.body.includes(typed) && stored.body.includes(typed) && again.body.includes(typed)
+        links.every(link => link.createdByUserId == links[0].createdByUserId)
+        retried.owner.retryEligible == true && retried.done.applied == true && retriedOpens == invoiceId
+        foreign.done.applied != true && foreign.done.reasonCode == "LINK_NOT_KEPT"
         sent.successCount == 1
         message.body.includes("https://billing.portal.example.test/billing/InvoicePay?token=")
         message.body.includes("View and pay this invoice online")

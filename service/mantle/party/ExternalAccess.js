@@ -342,10 +342,23 @@ function create(p) {
 }
 // A new token for what a capability in effect allows, as a capability of its own with the same record, scopes, revision, issuer
 // and end: a stored message sent again (MessageLinks.js), whose own token is not kept. The token, or null for a capability
-// that ended or was revoked and for a record that may not be reached now. The caller has checked who may send the message.
-function renew(capabilityId) {
+// that ended or was revoked, for a record that may not be reached now, and for one that is none of the message's own (owners:
+// recordEntityName and recordId, with the organizationPartyId and partyId where the message names them). The caller has checked
+// who may send the message; the new link stays its first issuer's.
+function renew(capabilityId, owners) {
     const row = capabilityId ? one(C, {externalAccessCapabilityId: capabilityId}) : null
-    if (!row || row.revokedDate || row.boundCapabilityId || !lib.entityLib.active(row)) return null
+    const same = (given, value) => !given || String(given) === String(value)
+    const own =
+        !!row &&
+        Array.from(owners || []).some(
+            owner =>
+                owner.recordEntityName === row.recordEntityName &&
+                String(owner.recordId) === String(row.recordId) &&
+                same(owner.organizationPartyId, row.organizationPartyId) &&
+                same(owner.partyId, row.partyId)
+        )
+    if (!own) return null
+    if (row.revokedDate || row.boundCapabilityId || !lib.entityLib.active(row)) return null
     const record = recordOf(row.recordType, row.recordId, scopeList(row.scopes)[0])
     if (!record || record.organizationPartyId !== row.organizationPartyId || record.partyId !== row.partyId) return null
     const token = ec.user.randomString(48)
@@ -361,7 +374,7 @@ function renew(capabilityId) {
         recordRevision: row.recordRevision ?? null,
         fromDate: ec.user.nowTimestamp,
         thruDate: row.thruDate,
-        createdByUserId: ec.user.userId || null
+        createdByUserId: row.createdByUserId || null
     })
     return token
 }

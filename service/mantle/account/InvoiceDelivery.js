@@ -33,13 +33,17 @@ const messageLinks = () => ec.resource.script("component://mr-mantle/service/man
 
 // The message send#Invoice made, kept for its attempts: {location, hash}.
 function keepMessage(p) {
-    const {strikeText} = messageLinks()
+    const {strike, struck} = messageLinks().striker()
+    const body = strike(p.body || "")
+    const bodyText = strike(p.bodyText || "")
     const json = JSON.stringify({
         subject: p.subject || null,
         fromAddress: p.fromAddress || null,
         fromName: p.fromName || null,
-        body: strikeText(p.body || ""),
-        bodyText: strikeText(p.bodyText || "")
+        body,
+        bodyText,
+        // what was struck out of them, by which each attempt makes its link
+        links: struck()
     })
     const location = folder + p.invoiceId + "/" + ec.resource.digestText(p.key).slice(0, 32) + ".json"
     ec.resource.getLocationReference(location).putText(json)
@@ -73,7 +77,14 @@ function buildMessage(p) {
         throw new Error("The message of invoice " + invoice.invoiceId + " as issued is not available")
     const message = JSON.parse(stored)
     // the pay link's new token; an invoice paid since goes out as issued, and its link says that nothing is due
-    const links = messageLinks().restorer()
+    const links = messageLinks().restorer(message.links, [
+        {
+            recordEntityName: INVOICE,
+            recordId: invoice.invoiceId,
+            organizationPartyId: delivery.organizationPartyId,
+            partyId: delivery.recipientPartyId
+        }
+    ])
     return {
         bodyParameters: {
             invoiceId: invoice.invoiceId,

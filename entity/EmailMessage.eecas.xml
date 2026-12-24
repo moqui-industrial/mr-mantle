@@ -31,8 +31,7 @@ along with this software (see the LICENSE.md file). If not, see
         MessageLinks.js), whichever service sent it. A mail account's messages are its user's own and are left. -->
     <eeca id="StoredMessageLinks" entity="moqui.basic.email.EmailMessage" on-update="true" run-on-error="false" get-entire-entity="true"
             get-original-value="true">
-        <condition><expression>statusId == 'ES_SENT' &amp;&amp; originalValue?.statusId != 'ES_SENT' &amp;&amp; !emailAccountId &amp;&amp;
-            /[tT]oken=|verifyCode=|\/u\//.test([body, bodyText, headersString].join(' '))</expression></condition>
+        <condition><expression>statusId == 'ES_SENT' &amp;&amp; originalValue?.statusId != 'ES_SENT' &amp;&amp; !emailAccountId</expression></condition>
         <actions><service-call name="mantle.party.MessageServices.strike#StoredLinks" in-map="{emailMessageId:emailMessageId}"
                 disable-authz="true"/></actions>
     </eeca>

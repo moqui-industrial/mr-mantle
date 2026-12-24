@@ -420,7 +420,8 @@ function outcomeWriter(delivery, attempts, consent, claimedSeqId) {
             outcome,
             providerMessageId: values.providerMessageId || null,
             emailMessageId: values.emailMessageId || null,
-            error: values.lastError || null
+            error: values.lastError || null,
+            secretDigests: null
         }
         if (claimedSeqId) writeAttempt(delivery, "update#" + ATTEMPT, row)
         else writeAttempt(delivery, "create#" + ATTEMPT, Object.assign(row, {attemptDate: ec.user.nowTimestamp}))
@@ -522,7 +523,12 @@ function prepareStep(deliveryId) {
         attemptKey,
         // a message the source keeps out of the stored messages (a link it must not keep at rest) leaves no evidence: pending
         // without it, an outcome a stopped worker leaves is uncertain
-        outcome: built.storeMessage === false ? "pending-unstored" : "pending"
+        outcome: built.storeMessage === false ? "pending-unstored" : "pending",
+        // by which a run finds the codes in the message of a worker that stopped, to strike them out as this attempt would
+        secretDigests:
+            Array.from(built.secretList || [])
+                .map(code => secretDigest(attemptKey, text(code)))
+                .join(",") || null
     })
     return {
         statusId: "MdsSending",
@@ -540,6 +546,15 @@ function prepareStep(deliveryId) {
             profileSend
         }
     }
+}
+const secretDigest = (attemptKey, code) => ec.user.singleUseCodeHash(attemptKey + ":" + code)
+// The codes a stopped attempt's stored message still holds, found by the digests its claim kept.
+function codesLeft(attemptRow, emailMessageId) {
+    const digests = text(attemptRow?.secretDigests).split(",").filter(Boolean)
+    const message = digests.length ? one("moqui.basic.email.EmailMessage", {emailMessageId}) : null
+    if (!message) return []
+    const words = new Set([message.subject, message.body, message.bodyText].join(" ").match(/[A-Za-z0-9_-]{4,}/g) || [])
+    return Array.from(words).filter(word => digests.includes(secretDigest(attemptRow.attemptKey, word)))
 }
 // The fence before the hand-off, under the delivery's lock: allowed only while the delivery is sending under this attempt's key,
 // its lease not ended and the attempt still pending (not abandoned by a run); then the lease is renewed, so a run reconciles it
@@ -881,15 +896,15 @@ function runDeliveries(p) {
             .list()
     )) {
         try {
+            const lastAttempt = () =>
+                one(ATTEMPT, {messageDeliveryId: row.messageDeliveryId, attemptSeqId: seqOf(Number(row.attemptCount || 0))})
+            const claimed = lib.map(lastAttempt() || {})
             ec.transaction.runRequireNew(null, "Message delivery " + row.messageDeliveryId + " was not reconciled", () =>
                 reconcileStep({deliveryId: row.messageDeliveryId})
             )
             // the message the stopped worker left, as after an attempt
-            const last = one(ATTEMPT, {
-                messageDeliveryId: row.messageDeliveryId,
-                attemptSeqId: seqOf(Number(row.attemptCount || 0))
-            })
-            if (last?.emailMessageId) links().strikeStored(last.emailMessageId)
+            const left = lastAttempt()?.emailMessageId
+            if (left) links().strikeStored(left, codesLeft(claimed, left))
             reconciled++
         } catch (error) {
             ec.message.clearErrors()
@@ -955,7 +970,8 @@ const ofEvent = eventKey => rows(D, {eventKey}).sort((a, b) => (ms(b.createdDate
 // ===== the mail queue's owner contract (the framework's org.moqui.admin.OperationServices; impl-admin P12) =====
 // The ledger owns the attempts of what it sends: a stored message one of its attempts made is never retried or settled beside
 // it. It tries a waiting delivery again on its own, so it offers no retry; an uncertain delivery is reconciled by
-// resolve#Delivery, with its own permission.
+// resolve#Delivery, with its own permission. A message of no delivery whose links were struck out (MessageLinks.js) is answered
+// too, while it is known not to have arrived: a retry of it sends it with new links.
 const stateTexts = {
     MdsQueued: "Queued",
     MdsRetry: "Waiting to be tried again",
@@ -990,6 +1006,36 @@ function attemptsOfMessages(ids) {
         byMessage.set(keys.get(attempt.attemptKey), attempt)
     return byMessage
 }
+const LINKS_REF = "links"
+// Those of these messages, which no attempt made, that hold a struck link or code and may be sent again: bounced, or reported not
+// delivered by a person. One whose last send is uncertain is the mail queue's own to settle.
+const linkedMessages = ids =>
+    ids.length
+        ? Array.from(find("moqui.basic.email.EmailMessage").condition("emailMessageId", "in", ids).list())
+              .filter(row => row.sendOutcome !== "uncertain" || row.sendSettlement === "notDelivered")
+              .map(row => row.emailMessageId)
+              .filter(id => links().struckOf(id).length)
+        : []
+// The mail queue's retry of such a message, for who manages the queue.
+function resendLinked(emailMessageId) {
+    const refuse = (reasonCode, reason) => ({applied: false, reasonCode, reason})
+    if (!ec.user.hasPermission("ADMIN_OPERATION_MANAGE"))
+        return refuse("PERMISSION_DENIED", "Sending a message again needs ADMIN_OPERATION_MANAGE")
+    if (!linkedMessages([emailMessageId]).length || attemptsOfMessages([emailMessageId]).size)
+        return refuse("NOT_FAILED", "Only a message known not to have arrived is sent again")
+    ec.message.pushErrors()
+    try {
+        const out = links().resend({emailMessageId})
+        const failure = ec.message.hasError() ? ec.message.getErrorsString() : text(out.sendError)
+        return failure ? refuse("SEND_FAILED", "Not sent: " + failure) : {applied: true, ownerStateText: "Sent with new links"}
+    } catch (error) {
+        const message = String(error.message).split("\n")[0]
+        return refuse(message.includes("LINK_NOT_KEPT") ? "LINK_NOT_KEPT" : "SEND_FAILED", message)
+    } finally {
+        ec.message.clearErrors()
+        ec.message.popErrors()
+    }
+}
 // find#MailOutcomeOwners: which of these stored messages are an attempt of a delivery, with the delivery's state.
 function mailOutcomeOwners(p) {
     const ids = Array.from(p.emailMessageIdList || [])
@@ -997,10 +1043,20 @@ function mailOutcomeOwners(p) {
         .filter(Boolean)
         .slice(0, 500)
     if (!ids.length) return {ownerList: []}
-    const attempts = Array.from(attemptsOfMessages(ids).entries()).map(([emailMessageId, attempt]) =>
+    const attemptOf = attemptsOfMessages(ids)
+    const linked = linkedMessages(ids.filter(id => !attemptOf.has(id)))
+    const attempts = Array.from(attemptOf.entries()).map(([emailMessageId, attempt]) =>
         Object.assign({}, attempt, {emailMessageId})
     )
-    if (!attempts.length) return {ownerList: []}
+    const ownerList = linked.map(emailMessageId => ({
+        emailMessageId,
+        ownerRef: LINKS_REF,
+        ownerStateText: "Sent again with new links",
+        retryEligible: true,
+        reconcileEligible: false,
+        selfRetrying: false
+    }))
+    if (!attempts.length) return {ownerList}
     const deliveries = new Map(
         Array.from(
             find(D)
@@ -1008,7 +1064,6 @@ function mailOutcomeOwners(p) {
                 .list()
         ).map(delivery => [delivery.messageDeliveryId, delivery])
     )
-    const ownerList = []
     for (const attempt of attempts) {
         const delivery = deliveries.get(attempt.messageDeliveryId)
         if (!delivery) continue
@@ -1025,9 +1080,10 @@ function mailOutcomeOwners(p) {
     return {ownerList}
 }
 // recover#OwnedMailOutcome: the reconciliation of an uncertain delivery by its last attempt's message: sent, or notSent (the
-// ledger then tries it again itself). A retry is never taken: the ledger's own run does that.
+// ledger then tries it again itself). A retry of a delivery is never taken: the ledger's own run does that.
 function recoverMailOutcome(p) {
     const refuse = (reasonCode, reason) => ({applied: false, reasonCode, reason})
+    if (p.action === "retry" && text(p.ownerRef) === LINKS_REF) return resendLinked(text(p.emailMessageId))
     if (p.action === "retry") return refuse("OWNER_RETRIES", "The delivery ledger tries a delivery again on its own")
     if (!["sent", "notSent"].includes(p.action)) throw new Error("Choose sent or notSent")
     if (!ec.user.hasPermission("MESSAGE_DELIVERY_REVIEW"))

@@ -170,8 +170,8 @@
     <service verb="resend" noun="EmailMessage" allow-remote="false">
         <description>Sends a stored message again, to its own addresses (org.moqui.mail.EmailServices.send#EmailMessage). A link in it
             whose token was not kept gets a new one, for the same record, scopes and end; a message with a link that has ended,
-            or that was made for that sending only (an unsubscribe, a sign-up), is refused (LINK_NOT_KEPT): its record sends a
-            new message. The caller checks that the user may send the message.</description>
+            that is not of the message's own record, or that was made for that sending only (an unsubscribe, a sign-up, a code), is
+            refused (LINK_NOT_KEPT): its record sends a new message. The caller checks that the user may send the message.</description>
         <in-parameters><parameter name="emailMessageId" required="true"/></in-parameters>
         <out-parameters><parameter name="messageId"/></out-parameters>
         <actions>
@@ -187,7 +187,8 @@
         <description>Which of the given EmailMessages are an attempt of a delivery of this ledger: each with its delivery
             (ownerRef), the delivery's state in words, whether its uncertain send may be reconciled now (the last attempt
             of an uncertain delivery) and whether the ledger tries it again on its own (queued or waiting). The ledger
-            offers no retry. No address or parameter of a delivery is returned. Refused (PERMISSION_DENIED) to a caller
+            offers no retry of a delivery. A message of no delivery whose links were struck out is answered with a retry, which
+            sends it with new links. No address or parameter of a delivery is returned. Refused (PERMISSION_DENIED) to a caller
             who does not read the mail queue: ADMIN_OPERATION_VIEW or _MANAGE, ADMIN_CONNECTION_VIEW or _MANAGE.</description>
         <implements service="org.moqui.admin.OperationServices.find#MailOutcomeOwners"/>
         <actions>
@@ -199,7 +200,8 @@
     <service verb="recover" noun="OwnedMailOutcome" allow-remote="false">
         <description>The reconciliation of an uncertain delivery by its last attempt's message, as resolve#Delivery: sent
             (the provider shows it went out), or notSent (the ledger tries it again itself). A retry is refused
-            (OWNER_RETRIES: the ledger's own run tries a waiting delivery again). Answers a refusal, never an error, for a
+            (OWNER_RETRIES: the ledger's own run tries a waiting delivery again), but for a message of no delivery whose links
+            were struck out: it is sent again as resend#EmailMessage does, for a holder of ADMIN_OPERATION_MANAGE. Answers a refusal, never an error, for a
             caller without MESSAGE_DELIVERY_REVIEW (PERMISSION_DENIED) and for a delivery that is not uncertain or an
             earlier attempt's message (NOT_UNCERTAIN).</description>
         <implements service="org.moqui.admin.OperationServices.recover#OwnedMailOutcome"/>
