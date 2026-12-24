@@ -468,7 +468,9 @@ along with this software (see the LICENSE.md file). If not, see
             too (WorkAccess.js requireTaskUpdate). A status given is one that a work item's own flow goes to from where it is
             (WorkRules.js), and by the flow that a type or project given with it brings too; past the start of the flows, another flow is
             a manager's to give when one of the two keeps a move for a role. set#TaskStatus is the service of a change of status, with its resolution and dates. A field that the
-            flow has read only in the task's status keeps its value, and one it requires is not emptied (WorkFieldRules.js).</description>
+            flow has read only in the task's status keeps its value, and one it requires is not emptied (WorkFieldRules.js):
+            a move to another project is refused while a milestone, release, sprint or component is read only on the task or on
+            one of its sub-tasks, which is named.</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <auto-parameters entity-name="mantle.work.effort.WorkEffort" include="nonpk"/>
@@ -505,6 +507,11 @@ along with this software (see the LICENSE.md file). If not, see
                 <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="before"/>
                 <if condition="before != null &amp;&amp; before.workEffortTypeEnumId == 'WetTask' &amp;&amp; before.rootWorkEffortId != rootWorkEffortId">
                     <set field="movedProject" from="true"/>
+                    <!-- a task keeps its organization (OrganizationScope.js) -->
+                    <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="newRoot" disable-authz="true">
+                        <field-map field-name="workEffortId" from="rootWorkEffortId"/></entity-find-one>
+                    <if condition="newRoot &amp;&amp; before.organizationPartyId &amp;&amp; before.organizationPartyId != newRoot.organizationPartyId">
+                        <return error="true" message="Project ${rootWorkEffortId} is of another organization; ${workEffortId} moves only to a project of its own"/></if>
                     <set field="newParentId" from="parentWorkEffortId || before.parentWorkEffortId"/>
                     <if condition="newParentId">
                         <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="newParent">
@@ -512,6 +519,8 @@ along with this software (see the LICENSE.md file). If not, see
                         <if condition="parentWorkEffortId &amp;&amp; newParent?.rootWorkEffortId != rootWorkEffortId">
                             <return error="true" message="Task ${parentWorkEffortId} is not in project ${rootWorkEffortId}, so ${workEffortId} cannot go under it"/></if>
                     </if>
+                    <set field="refusal" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js').subItemsRefusal(workEffortId, rootWorkEffortId)"/>
+                    <if condition="refusal"><script>ec.message.addError(refusal)</script><return/></if>
                 </if>
             </if>
             <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').writeStatus(workEffortId, statusId)</script>
