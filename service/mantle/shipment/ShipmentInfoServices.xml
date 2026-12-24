@@ -391,6 +391,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="shipmentRouteSegmentSeqId"/>
             <parameter name="carrierPartyIdList" type="List"><parameter name="carrierPartyId"/></parameter>
             <parameter name="getRates" type="Boolean" default="false"/>
+            <parameter name="updateAddress" type="Boolean" default="true">
+                <description>Keep on the route segment the address a carrier corrected; false for a caller that only reads.</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="shippingOptions" type="List"><parameter name="option" type="Map">
@@ -512,7 +514,7 @@ along with this software (see the LICENSE.md file). If not, see
                                     productStoreId:shipment.productStoreId, vendorPartyId:shipment.fromPartyId,
                                     currencyUomId:shipment.costUomId}"/>
                         <!-- if the dest address was validated/cleansed and new record created then update -->
-                        <if condition="bulkOut.destPostalContactMechId &amp;&amp; bulkOut.destPostalContactMechId != routeSegment.destPostalContactMechId">
+                        <if condition="updateAddress &amp;&amp; bulkOut.destPostalContactMechId &amp;&amp; bulkOut.destPostalContactMechId != routeSegment.destPostalContactMechId">
                             <set field="routeSegment.destPostalContactMechId" from="bulkOut.destPostalContactMechId"/>
                             <entity-update value-field="routeSegment"/>
                         </if>

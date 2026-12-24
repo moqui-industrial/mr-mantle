@@ -310,6 +310,42 @@ feature("Mantle's automatic approval holds a paid order of a customer already ov
     }
 })
 
+feature("two orders of a customer raised at once are counted one after the other, so together they do not pass the limit", {
+    when() {
+        const customer = prefix + "_ATONCE"
+        svc("create#mantle.party.Party", {partyId: customer, partyTypeEnumId: "PtyOrganization"})
+        svc("create#mantle.party.Organization", {partyId: customer, organizationName: prefix + " at once"})
+        svc("create#mantle.party.PartyRole", {partyId: customer, roleTypeId: "Customer"})
+        // two placed orders of 50; either one raised to 100 is within 160, both are not
+        const orderIds = [order(customer), order(customer)]
+        policy(customer, {creditLimit: 160, actionEnumId: "CpaHold"})
+        login("john.doe")
+        const results = parallel(
+            2,
+            (n, a) => {
+                login("john.doe")
+                ec.artifactExecution.disableAuthz()
+                const orderId = a.orderIds[n]
+                ec.entity.find("mantle.order.OrderPart").condition("orderId", orderId).updateAll({partTotal: toDecimal(100)})
+                // the first's raise is not committed yet when the second is checked
+                sleep(n * 150)
+                const out = ec.service
+                    .sync()
+                    .name("mantle.account.CreditServices.evaluate#OrderCredit")
+                    .parameters({orderId, placeHold: true})
+                    .call()
+                if (n === 0) sleep(400)
+                return out.resultEnumId
+            },
+            {orderIds}
+        )
+        return {results}
+    },
+    then({results}) {
+        results == ["pass", "hold"]
+    }
+})
+
 feature("a warn policy approves with a warning, and a customer without a policy approves as before", {
     when() {
         policy(warnedCustomer, {creditLimit: 20, actionEnumId: "CpaWarn"})

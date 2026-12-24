@@ -606,7 +606,11 @@ feature(
             const listed = run(state.approver, S + "find#Adjustments", {organizationPartyId: orgA, show: "decide"})
             const self = code(run(state.maker, S + "decide#Adjustment", {payrollInputId: bonus.payrollInputId}))
             const hr = code(run(state.hr, S + "decide#Adjustment", {payrollInputId: bonus.payrollInputId}))
-            const approved = run(state.approver, S + "decide#Adjustment", {payrollInputId: bonus.payrollInputId})
+            // the approval changes the pay, so it asks for a recent sign-in; a refusal does not
+            const {as, asked} = ec.resource.script("component://mr-mantle/test/RecentAuthCalls.js")
+            const unconfirmed = as(state.approver, 6, S + "decide#Adjustment", {payrollInputId: bonus.payrollInputId})
+            const waiting = one(INPUT, {payrollInputId: bonus.payrollInputId}).statusId
+            const approved = as(state.approver, 1, S + "decide#Adjustment", {payrollInputId: bonus.payrollInputId})
             const once = run(state.maker, S + "store#Adjustment", {
                 partyRelationshipId: state.anaEmp,
                 payrollComponentId: state.bonus,
@@ -617,7 +621,7 @@ feature(
             const noReason = code(
                 run(state.approver, S + "decide#Adjustment", {payrollInputId: once.payrollInputId, decision: "refuse"})
             )
-            const refused = run(state.approver, S + "decide#Adjustment", {
+            const refused = as(state.approver, 6, S + "decide#Adjustment", {
                 payrollInputId: once.payrollInputId,
                 decision: "refuse",
                 reason: "Not in the budget"
@@ -651,6 +655,7 @@ feature(
                     )
                 )
             return {
+                unconfirmed: [asked(unconfirmed), waiting],
                 series,
                 noticeAmount: noticeText.includes("200"),
                 noticeNamesPerson: noticeText.includes("Pay ANA"),
@@ -687,6 +692,7 @@ feature(
             }
         },
         then({
+            unconfirmed,
             series,
             noticeAmount,
             noticeNamesPerson,
@@ -715,6 +721,7 @@ feature(
             self == "SELF_APPROVAL"
             hr == "PERMISSION_DENIED"
             hrList == "PERMISSION_DENIED"
+            unconfirmed == [true, "PinProposed"]
             approved == ["PinApproved", "PinApproved,PinApproved"]
             noReason == "REASON_REQUIRED"
             refused == ["PinRefused", true]

@@ -157,6 +157,35 @@ function pageUrl(siteId, app, path) {
     if (!host || isPreviewHost(host) || !m) return null
     return 'https://' + host.hostname + m.base + path
 }
+/* The site of a customer's account, for the links of what the server tells its user (user-facade/account-notices@site-service):
+ * the published one they signed in at last, else joined last, whose account pages have an address. Null for an account in a
+ * user group, whose user signs in to this server's own applications, and for one of no site. */
+function accountSite(userId) {
+    const lib = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
+    const groups = lib.rows('moqui.security.UserGroupMember', { userId })
+    if (groups.some((row) => row.userGroupId !== 'ALL_USERS' && lib.active(row))) return null
+    const partyId = lib.one('moqui.security.UserAccount', { userId })?.partyId
+    const signIns = lib
+        .find('moqui.security.public.DelegatedSession', { userId })
+        .condition('siteId', 'is-not-null', null)
+        .orderBy('-createdDate')
+        .limit(20)
+        .list()
+    const joined = partyId
+        ? lib
+              .find('mantle.public.PublicSiteParty', { partyId, statusId: 'PspActive' })
+              .orderBy('-joinedDate')
+              .limit(20)
+              .list()
+        : []
+    for (const siteId of lib.unique([...Array.from(signIns), ...Array.from(joined)].map((row) => row.siteId))) {
+        const site = lib.one('mantle.public.PublicSite', { siteId })
+        const accountUrl = site?.statusId === 'PsiPublished' ? pageUrl(siteId, 'account', '/Settings') : null
+        // the sign-in page has the form that mails a reset link; a theme that shows it alone does so by recover
+        if (accountUrl) return { siteName: site.name, accountUrl, resetUrl: pageUrl(siteId, 'account', '/Login?recover=1') }
+    }
+    return null
+}
 /* The published sites with a canonical host whose enabled mount of an app targets a record, first by site id: the sites
  * a link to the record can be built on. */
 function sitesFor(app, targetId) {
@@ -192,6 +221,7 @@ function sitesFor(app, targetId) {
     targetOrganization,
     mount,
     pageUrl,
+    accountSite,
     sitesFor,
     get reservedPaths() {
         return frameworkPaths().concat(APP_PATHS)

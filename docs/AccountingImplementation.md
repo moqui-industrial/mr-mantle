@@ -600,7 +600,9 @@ operation key; the bank file; its approval is an `AakPaymentRun` approval of the
 its total in `PaymentRunApprovalFact`, its creator and changers its contributors) and `PaymentRunItem` (a bill, its supplier
 and the supplier's bank account, due and discount dates, open, discount and payment amounts, in the run or left out with
 a `PaymentRunExclusion` reason, and at execution its payment and `PaymentRunResult`). `mantle.account.PaymentRunServices`
-(logic in `account/PaymentRuns.js`):
+(logic in `account/PaymentRuns.js`; approving, executing and writing the bank file ask for a sign-in of the last five minutes, as a
+change of a bank account and the operations of payroll do, mr-moqui
+[Recent sign-in](https://github.com/moqui/mr-moqui/blob/master/docs/security/Recent-Auth.md#money)):
 - `create#Run` and `select#Bills` (`PAYABLE_EDIT`): the organization's approved bills open in the base currency, due
   through the date or with a discount open on the pay date, at most 500. A held bill (`PrxHeld`, naming its holds), one
   in another open run (`PrxInOtherRun`) and, for ACH, one whose supplier has no current bank account

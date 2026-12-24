@@ -291,7 +291,7 @@ function differs(row, field, value) {
     const before = row?.[field]
     if (dateFields.includes(field)) return (ms(before) ?? null) !== (ms(value) ?? null)
     if (field === "payAmount")
-        return before == null || value == null ? before != value : toDecimal(String(before)).compare(value) !== 0
+        return before == null || value == null ? (before ?? null) !== (value ?? null) : toDecimal(String(before)).compare(value) !== 0
     return text(before) !== text(value)
 }
 

@@ -113,11 +113,15 @@
         <login sso-linked-service="mantle.smithy.SmithyImportServices.handle#SsoLinked"/>
         <!-- who could approve the recovery of a lost second factor: administrators are limited to organizations here -->
         <factor-recovery approver-scope-service="mantle.party.IdentityServices.filter#AdministratorsInReach"/>
+        <!-- a customer's notices about their sign-in name their site and link to its pages -->
+        <account-notices site-service="mantle.public.SiteServices.get#AccountSite"/>
         <!-- Organization scope follows protected root grants. A queued service restores the
              submitting user's selected organization after checking its current authority. -->
         <authz queued-context-service="mantle.party.PartyServices.setup#QueuedContext">
             <!-- the operator of every public site (Big-Reviews1 2.2) -->
             <sealed-permission name="PUBLIC_SITE_OPERATE"/>
+            <!-- its run has no session to ask, so who starts the job ProcessTimePeriodPay is asked for the recent sign-in -->
+            <recent-auth-job name="mantle.humanres.PayrollServices.process#TimePeriodPay"/>
         </authz>
     </user-facade>
     <!-- Marketing P22 (mr-boss impl-marketing P22, F72): Mantle's answer to the framework's sms-consent hook, from its consent
