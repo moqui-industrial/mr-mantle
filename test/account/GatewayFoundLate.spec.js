@@ -6,10 +6,13 @@ const {find, rows, run, answering, atGateway, decide, books, authorize, capture,
 const fx = lib.fixtures("GFL")
 const {state, orderPayment, invoice, pay, page, actions, lookup, record} = fx
 
+let editor
+
 spec({
     setupSpec() {
         fx.setup()
         fx.setupPortal()
+        editor = lib.user("GFL_EDITOR", ["PAYMENT_EDIT"], fx.org)
     },
     setup() {
         login("john.doe")
@@ -280,14 +283,26 @@ feature("a send whose payment was never saved is told once and then dropped; one
         jobs()
         const [{ref}] = lib.transactions(approved)
         const told = notices(approved)
+        const readers = rows("moqui.security.user.NotificationMessage", {topic: "PaymentFoundLate", recordId: approved})
+            .flatMap(row => rows("moqui.security.user.NotificationMessageUser", {notificationMessageId: row.notificationMessageId}))
+            .map(row => row.userId)
+        const listed = userId => {
+            const out = run(userId, lib.P + "find#PaymentGatewayTransactions", {organizationPartyId: fx.org})
+            return out.error ? lib.code(out) : Array.from(out.unsavedSends).map(row => [row.referenceNum, lib.n(row.amount)])
+        }
+        const lists = [state.finance, editor].map(listed)
         find(lib.SEND, {paymentId: approved}).updateAll({sentDate: new Date(Date.now() - 31 * lib.day)})
         jobs()
-        return {first, told, ref, last: left()}
+        const reads = [state.finance, editor].map(name => readers.includes(name.toUpperCase()))
+        return {first, told, ref, last: left(), reads, lists}
     },
     then(r) {
         r.first == [1, 0]
         r.told.length === 1
         r.told[0].includes("$35.00") && r.told[0].includes(r.ref)
         r.last == [0, 0]
+        // told to, and listed for, only who may see the gateway's answers
+        r.reads == [true, false]
+        r.lists == [[[r.ref, 35]], "PERMISSION_DENIED"]
     }
 })

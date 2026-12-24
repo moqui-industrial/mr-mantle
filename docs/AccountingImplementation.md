@@ -196,9 +196,10 @@ finds it by its answer's reference. An approval found is the payment's when that
 opens an invoice's attempt again, which is captured, or released if the invoice is paid; else the order and the payment
 show the reference to release at the gateway until it has ended there. Money found taken that the payment cannot have is
 a delivered payment of its own, an open credit in the Unapplied payments, and a refund found made is recorded. The
-notice `PaymentFoundLate` tells each of these to the organization's users with `PAYMENT_EDIT`, with whose it is, the
-amount and the reference; and once a send whose payment was never saved, which is kept for the same days. An open credit
-stands in payables until it is applied.
+notice `PaymentFoundLate` tells each of these to the organization's users with `PAYMENT_VIEW` and `PAYMENT_EDIT`, with
+whose it is, the amount and the reference; and once a send whose payment was never saved, which is kept for the same days and
+listed with the gateway's transactions (`find#PaymentGatewayTransactions` `unsavedSends`). An open credit stands in payables
+until it is applied.
 
 **The gateway jobs.** The job `run_PaymentGatewayLookups` (every ten minutes) asks for the lost, the held and these,
 each later than the time before and the longest not asked first, and logs which; `poll#PaymentGatewayDetails`, paused as

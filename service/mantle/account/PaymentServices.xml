@@ -5100,6 +5100,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="pageMaxIndex" type="Integer"/>
             <parameter name="pageRangeLow" type="Integer"/>
             <parameter name="pageRangeHigh" type="Integer"/>
+            <parameter name="unsavedSends" type="List"><description>What was sent for payments that were never saved, of the
+                payment when one is named: paymentId, paymentGatewayConfigId, action, amount, amountUomId, sentDate, partyName and
+                the referenceNum to look for at the gateway</description></parameter>
             <parameter name="complete" type="Boolean"/>
             <parameter name="errors" type="List"/>
         </out-parameters>
@@ -5186,6 +5189,10 @@ along with this software (see the LICENSE.md file). If not, see
                         : row.resultDeclined == 'Y' ? 'declined'
                         : [row.resultError, row.resultNsf, row.resultBadExpire, row.resultBadCardNumber].includes('Y')
                             ? 'failed' : 'pending'}))"/>
+            <script>const sends = ec.resource.script('component://mr-mantle/service/mantle/account/GatewaySends.js')
+                .unsavedSends({organizationPartyId, paymentId})
+            ec.context.unsavedSends = sends.map(row => ({...row,
+                action: actions[row.paymentOperationEnumId] || 'authorize'}))</script>
             <set field="recordCount" from="responseListCount"/>
             <set field="pageIndex" from="responseListPageIndex"/>
             <set field="pageSize" from="responseListPageSize"/>

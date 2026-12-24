@@ -1054,8 +1054,8 @@ function reopen(paymentId) {
     if (attempt?.settledDate && isInvoice(attempt))
         call("update#" + ATTEMPT, {paymentId, settledDate: null, nextCheckDate: null, outcome: null})
 }
-// A notice to those who handle the payments of the payment's organizations (PAYMENT_EDIT) of what a gateway was found to hold,
-// have taken or given back: whose, how much and its reference there.
+// A notice to those who handle the payments of the payment's organizations (PAYMENT_VIEW and PAYMENT_EDIT) of what a gateway was
+// found to hold, have taken or given back: whose, how much and its reference there.
 const foundLate = {
     held: "The gateway holds an amount it approved after the payment was given up or sent again; release it there",
     taken: "The gateway took an amount that was recorded as not done; what no invoice needs is the customer's credit",
@@ -1068,7 +1068,8 @@ function tellFinance(kind, {paymentId, fromPartyId, toPartyId}, {amount, amountU
     for (const [organizationPartyId, partyId] of [[toPartyId, fromPartyId], [fromPartyId, toPartyId]].filter(([id]) => internal(id)))
         ec.resource.script("component://mr-mantle/service/mantle/account/Payables.js").execute("notify", {
             topic: "PaymentFoundLate",
-            permission: "PAYMENT_EDIT",
+            // both, as the pages the notice opens need
+            permission: ["PAYMENT_VIEW", "PAYMENT_EDIT"],
             organizationPartyId,
             recordEntityName: P,
             recordId: paymentId,
@@ -1201,6 +1202,34 @@ function leftSends(limit) {
         unsaved(row)
         return false
     })
+}
+// The sends of the organization whose payment was never saved and that may hold money, the newest first, for those who look for
+// them at the gateway (find#PaymentGatewayTransactions): one still on its way for a few minutes is not among them.
+function unsavedSends({organizationPartyId, paymentId}) {
+    const {conditionFactory} = ec.entity
+    const {systemAdmin} = ec.resource.script("component://mr-mantle/service/mantle/product/ProductAccess.js")
+    // a private party's is only for its owner
+    const visible = partyId => {
+        const owner = partyId && one("mantle.party.Party", {partyId})?.privateOwnerUserId
+        return !owner || owner === ec.user.userId || systemAdmin()
+    }
+    const side = name => conditionFactory.makeCondition(name, "equals", organizationPartyId)
+    const query = find(SEND, paymentId ? {paymentId} : {})
+        .condition(conditionFactory.makeCondition(side("fromPartyId"), "or", side("toPartyId")))
+        .condition("sentDate", "less-than", new Date(ms(ec.user.nowTimestamp) - 5 * minuteMillis))
+    return Array.from(query.orderBy("-sentDate").limit(pageRows).list())
+        .filter(row => !flagged(row, refusals) && visible(row.fromPartyId) && visible(row.toPartyId))
+        .filter(row => !one(P, {paymentId: row.paymentId}))
+        .map(row => ({
+            paymentId: row.paymentId,
+            paymentGatewayConfigId: row.paymentGatewayConfigId,
+            paymentOperationEnumId: row.paymentOperationEnumId,
+            amount: row.amount,
+            amountUomId: row.amountUomId,
+            sentDate: row.sentDate,
+            referenceNum: row.referenceNum || row.idempotencyKey,
+            partyName: lib.partyName(row.toPartyId === organizationPartyId ? row.fromPartyId : row.toPartyId)
+        }))
 }
 // A send whose payment was never saved: no payment here can take what the gateway did, so it is told once to those who handle
 // the organization's payments, who look for it there. One the gateway refused holds nothing.
@@ -1395,5 +1424,6 @@ function recordOutcome(p) {
     askNotDone,
     askEachNotDone,
     askAwaited,
+    unsavedSends,
     recordOutcome
 })
