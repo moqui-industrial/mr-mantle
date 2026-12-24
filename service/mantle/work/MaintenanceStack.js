@@ -418,14 +418,18 @@ function addVideoCall(p) {
     }
     const joinUrl = base + link.path
     const description = [text(p.note), L("Join the call") + ": " + joinUrl].filter(Boolean).join("\n\n")
-    const eventId = call("mantle.work.EventServices.create#Event", {
-        workEffortName: title.substring(0, 255),
-        description,
-        estimatedStartDate: startMs,
-        estimatedCompletionDate: endMs,
-        infoUrl: joinUrl,
-        ownerPartyId: userScope.partyId
-    }).workEffortId
+    // the organizer's own event, not maintenance work, which the Maintenance filter of the caller's grant holds new work to
+    const {making} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkAccess.js")
+    const eventId = making({workEffortTypeEnumId: "WetEvent", infoUrl: joinUrl}, () =>
+        call("mantle.work.EventServices.create#Event", {
+            workEffortName: title.substring(0, 255),
+            description,
+            estimatedStartDate: startMs,
+            estimatedCompletionDate: endMs,
+            infoUrl: joinUrl,
+            ownerPartyId: userScope.partyId
+        })
+    ).workEffortId
     const now = ec.user.nowTimestamp
     call("create#mantle.work.effort.WorkEffortAssoc", {
         workEffortId: rootId,

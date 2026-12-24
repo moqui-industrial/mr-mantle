@@ -124,6 +124,39 @@ it (the log says `TEST_GATEWAY_PRODUCTION`). Connect the store to a real carrier
 `mantle@allow-test-gateways` to `true` (`MoquiConf.xml`), which allows the test payment gateways too: they approve without a
 charge, so never on a store that sells.
 
+## Entity filters hold writes: what a user may create (December 2026)
+
+The filters of a user's grant now hold their writes as they hold their lists, as the conf's `write-filters` says (mr-moqui
+`docs/dev/Practices-App-Dev.md`, Entity filters hold writes too). `EntityFilter` has a new field, `writeMap`, which the table
+check adds: the rows a user may create that a filter which lists their rows by id cannot name yet. It is on these filters, all
+of them initial data, which a seed load leaves out:
+
+- `data/15-seed-initial/AreaFilters.xml`: maintenance procedures (`MA_MAINTENANCE_WorkEffort`), project work
+  (`MA_PROJECT_STAFF_WorkEffort`), and sales opportunities and orders (`MA_SALES_SalesOpportunity`, `MA_SALES_OrderHeader`,
+  `MA_SALES_OrderPart`, `MA_SALES_OrderItem`, `MA_SALES_OrderPartParty`);
+- `data/15-seed-initial/OrganizationFilters.xml`: requests (`MANTLE_USER_ORG_Request`), posting operations
+  (`MANTLE_USER_ORG_PostingOperation`, `MANTLE_ACTIVE_ORG_PostingOperation`) and facilities (`MANTLE_USER_ORG_F`,
+  `MANTLE_STOCK_FACILITY_F`).
+
+On a database made before, load both files with the server stopped:
+
+```
+moqui load location=runtime/components/addon/mr-mantle/data/15-seed-initial/AreaFilters.xml
+moqui load location=runtime/components/addon/mr-mantle/data/15-seed-initial/OrganizationFilters.xml
+```
+
+They write the rows of the filter sets as shipped, so redo a deployment's own changes to those sets afterwards. Without them
+each such record a user of a filtered grant makes is refused, as `write-filters` is `refuse` by default: load them before the
+new version starts. This holds for MR BOSS's and MR Marble's users alike, since both apps' grants carry these filters; MR
+Marble has two filters of its own besides (mr-marble `docs/Upgrading.md`).
+
+What a person sees when a write is refused, the line the log has for it, and how to let such writes go on
+(`write-filters="log"`, or `off`, and a restart) are in mr-moqui `docs/Run-Deploy.md`, Upgrading. A filter of the installation's
+own that lists records by their ids needs a `writeMap` too, or no user under it can make such a record.
+
+An accepted staff invitation and an author's change to a maintenance procedure that an earlier version left unstored for
+such a user are not made good: the invitation still shows as open, and the procedure is changed again.
+
 ## Mail to a list that does not name it waits for a moderator (December 2026)
 
 A message to a mailing list whose To and Cc name no address of the list is held for the list's moderators, with a new
@@ -438,7 +471,9 @@ URL slugs needs `PRODUCT_CATALOG_EDIT` over the owner of the product or category
 (`service/mantle/product/CatalogPolicy.js`, `Content.js`): one of an organization of theirs, a shared product or the content of
 a shared category by a system administrator, and another change of a shared category with `PRODUCT_CATALOG_ADMIN`. A clone of a
 shared product is of the user's organization, and `clone#Product` leaves out, with a message, the categories, features,
-associations and prices the user could not add. A new document takes only an editor's fields from the call.
+associations and prices the user could not add. A price with neither a vendor nor a customer, as a list price often is, is
+among them for all but a system administrator, `PRICE_EDIT` or not: give the clone a price with their organization as vendor.
+A new document takes only an editor's fields from the call.
 `delete#Product` and `delete#VariantProducts` take a `callOutServiceName` only from another Mantle service: do the work before
 the delete in the component's own service. `StoreServices.clone#ProductStore` needs `COMMERCE_STORE_EDIT`, stays in the base
 store's organization and takes only `storeName` from the call.
@@ -544,3 +579,52 @@ A person's or a REST client's own call of these older services needs a permissio
   the reason as `changeReason`.
 - `EquipmentServices.create#AssetMaintenance` and `update#AssetMaintenance` (new, in place of the entity's own update):
   `MAINTENANCE_RESOURCE_EDIT`, and an asset of the user's maintenance scope.
+
+## Moving a task needs the project's team (December 2026)
+
+A task moves into a project, or under a task of it, only for someone who may add a task there: a member of the project or one
+who manages it, and never while it is closed (`mantle.work.TaskServices.update#Task` and the other services that change a
+work effort). Before, seeing the project was enough. Someone who moves tasks between projects joins both teams.
+
+## A week on another organization's project goes to the line manager (December 2026)
+
+Under the project approval policy, a week of time that nobody of the person's own projects approves, with time on a project
+of an organization they do not work for, is now approved by the person's line manager
+(`mantle.work.TimesheetServices.get#TimesheetApprovers`). Before, only an administrator could approve it. Weeks already
+submitted are approved by the new rule. It needs the line in People (the employment's manager): a person with none still
+waits for an administrator.
+
+## A store's case without its internal notes (December 2026)
+
+`mantle.order.StoreOperationsServices.get#StoreRequest`, which Commerce's case page shows, answers the messages exchanged with
+the customer, no internal note or message of the case; its entries have no `note` any more.
+`add#StoreRequestNote` still writes an internal note, which Customer Service reads.
+
+## A separation closes the account (December 2026)
+
+A People separation closes the person's account on its date, unless HR unticks it: the account is disabled, and its sessions,
+keys, app passwords, SSH keys and phones end. `EmploymentChange` has a new field, `closeAccount`, which the table check
+adds; a caller of `mantle.humanres.PeopleServices.apply#EmploymentChange` who does not give it closes the account, so
+send `N` to keep it open. Load the seed data for the step's new state, `UlstScheduled`
+(`data/10-seed/PartyAndIdentity.xml`). For a later date the job `apply_EmploymentDueAssignments` finishes it: keep it
+running. Separations made before the upgrade, those waiting for approval too, end the group memberships only, as they did;
+disable such an account in Admin. A person hired again after their account closed needs it restored by an identity operator:
+the hire's account request waits for that and says so.
+
+## A draft of release notes leaves out Restricted items (December 2026)
+
+`generate#ReleaseNotes` names no Restricted or Confidential item, nor a merge request of such items alone, whoever makes the
+draft: published notes have more readers than the release. `restrictedCount` answers how many done ones that the user sees were
+left out; a line about one is added by hand. Notes that are already kept stay as they are.
+
+## A project's managers make its owner's labels (December 2026)
+
+`create#Label` takes the project the label is for (`rootWorkEffortId`). For one who manages it the label is the project owner's,
+whichever organization that is, by hand and by the work item import; they also find that owner's labels and put them on the
+project's items (`service/mantle/work/WorkLabels.js`). Anyone else makes labels of their own organizations, as before.
+
+## The text of a calendar's titles and links (December 2026)
+
+`get#FullCalendarData` of EventServices and TaskServices fills two places in `titleGString` and `urlGString`,
+`${workEffort.workEffortName}` and `${workEffort.workEffortId}`, each with the other one or a quoted text after `||` for when it is
+empty. A caller that gave another expression there puts its titles together from the answer instead.

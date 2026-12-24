@@ -19,7 +19,7 @@ const recordNotes = ec.resource.script("component://mr-mantle/service/mantle/rec
 const recordTags = ec.resource.script("component://mr-mantle/service/mantle/record/RecordTags.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
-const {find, one, rows, call, denied, access, ms} = lib
+const {find, one, rows, call, uncheckedCall, denied, access, ms} = lib
 
 const REQUEST = "mantle.request.Request",
     PARTY = "mantle.request.RequestParty",
@@ -233,7 +233,8 @@ function ensure(p) {
                 ruleWorkflowId +
                 ", which its type or policy names now"
         )
-    if (Object.keys(fields).length) call("update#" + REQUEST, Object.assign({requestId: p.requestId}, fields))
+    // the rule chose the organization and queue, not the user, who need not work for that organization
+    if (Object.keys(fields).length) uncheckedCall("update#" + REQUEST, Object.assign({requestId: p.requestId}, fields))
     if (found.inferred)
         call("create#" + PARTY, {requestId: p.requestId, partyId: found.customerPartyId, roleTypeId: "Customer", fromDate: now()})
     // the accepted intake time: the received date of the mail it came by (the one given, filed or not yet), else the request

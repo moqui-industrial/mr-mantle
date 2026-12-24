@@ -532,7 +532,7 @@ General Order Placement and eCommerce Usage
                             in-map="{productId:productId, quantity:quantity, orderId:orderId, orderPartSeqId:orderPartSeqId,
                             orderItemSeqId:orderItemSeqId, requireInventory:requireInventory}"/>
                     <!-- don't let quantity go below quantity issued -->
-                    <entity-find entity-name="mantle.product.issuance.AssetIssuance" list="itemAssetIssuanceList">
+                    <entity-find entity-name="mantle.product.issuance.AssetIssuance" list="itemAssetIssuanceList" disable-authz="true">
                         <econdition field-name="orderId"/><econdition field-name="orderItemSeqId"/></entity-find>
                     <set field="itemQuantityIssued" from="toDecimal(0)"/>
                     <iterate list="itemAssetIssuanceList" entry="itemAssetIssuance">
@@ -2172,7 +2172,7 @@ General Order Placement and eCommerce Usage
                 <econdition field-name="orderId"/>
                 <econdition field-name="requiredWork" value="Y"/>
             </entity-find>
-            <entity-find entity-name="mantle.product.issuance.AssetIssuance" list="orderAssetIssuanceList">
+            <entity-find entity-name="mantle.product.issuance.AssetIssuance" list="orderAssetIssuanceList" disable-authz="true">
                 <econdition field-name="orderId"/></entity-find>
             <entity-find entity-name="mantle.product.receipt.AssetReceipt" list="orderAssetReceiptList">
                 <econdition field-name="orderId"/></entity-find>
@@ -2248,7 +2248,7 @@ General Order Placement and eCommerce Usage
                 </if>
                 <if condition="isFulfilled &amp;&amp; ['PtAsset', 'PtDigitalAsset', 'PtAssetUse', 'PtPickAssembly'].includes(product.productTypeEnumId)">
                     <if condition="orderAssetIssuanceList == null"><then>
-                        <entity-find entity-name="mantle.product.issuance.AssetIssuance" list="currentAssetIssuanceList">
+                        <entity-find entity-name="mantle.product.issuance.AssetIssuance" list="currentAssetIssuanceList" disable-authz="true">
                             <econdition field-name="orderId"/><econdition field-name="orderItemSeqId"/></entity-find>
                     </then><else>
                         <filter-map-list list="orderAssetIssuanceList" to-list="currentAssetIssuanceList">
@@ -2486,7 +2486,7 @@ General Order Placement and eCommerce Usage
                 <return message="Order ${orderId} already Cancelled"/></if>
 
             <!-- cancel item quantities not issued, update or remove ShipmentItemSource records, remove asset reservations if any -->
-            <entity-find entity-name="mantle.product.issuance.AssetIssuance" list="fullAssetIssuanceList">
+            <entity-find entity-name="mantle.product.issuance.AssetIssuance" list="fullAssetIssuanceList" disable-authz="true">
                 <econdition field-name="orderId"/></entity-find>
             <entity-find entity-name="mantle.shipment.ShipmentItemSource" list="fullShipmentItemSourceList">
                 <econdition field-name="orderId"/></entity-find>
@@ -2542,7 +2542,7 @@ General Order Placement and eCommerce Usage
             <entity-find entity-name="mantle.order.OrderItem" list="orderItemList">
                 <econdition field-name="orderId"/><econdition field-name="orderPartSeqId"/></entity-find>
             <!-- nothing of the part issued, so all of it ends: handle#OrderMajorChange says nothing of its tax, as cancel#Order -->
-            <entity-find-count entity-name="mantle.product.issuance.AssetIssuance" count-field="partIssuanceCount">
+            <entity-find-count entity-name="mantle.product.issuance.AssetIssuance" count-field="partIssuanceCount" disable-authz="true">
                 <econdition field-name="orderId"/>
                 <econdition field-name="orderItemSeqId" operator="in" from="Array.from(orderItemList).map(item =&gt; item.orderItemSeqId)" ignore-if-empty="true"/>
             </entity-find-count>
@@ -2604,7 +2604,7 @@ General Order Placement and eCommerce Usage
                     <field-map field-name="productId" from="orderItem.productId"/>
                 </filter-map-list>
             </then><else>
-                <entity-find entity-name="mantle.product.issuance.AssetIssuance" list="itemAssetIssuanceList">
+                <entity-find entity-name="mantle.product.issuance.AssetIssuance" list="itemAssetIssuanceList" disable-authz="true">
                     <econdition field-name="orderId"/>
                     <econdition field-name="orderItemSeqId"/>
                     <econdition field-name="productId" from="orderItem.productId"/>
@@ -2806,7 +2806,7 @@ General Order Placement and eCommerce Usage
                 <return message="Order ${orderId} already Cancelled"/></if>
 
             <!-- cancel item quantities not issued, update or remove ShipmentItemSource records, remove asset reservations if any -->
-            <entity-find entity-name="mantle.product.issuance.AssetIssuance" list="fullAssetIssuanceList">
+            <entity-find entity-name="mantle.product.issuance.AssetIssuance" list="fullAssetIssuanceList" disable-authz="true">
                 <econdition field-name="orderId"/></entity-find>
             <entity-find entity-name="mantle.shipment.ShipmentItemSource" list="fullShipmentItemSourceList">
                 <econdition field-name="orderId"/></entity-find>
@@ -2908,7 +2908,7 @@ General Order Placement and eCommerce Usage
                     <field-map field-name="productId" from="orderItem.productId"/>
                 </filter-map-list>
             </then><else>
-                <entity-find entity-name="mantle.product.issuance.AssetIssuance" list="itemAssetIssuanceList">
+                <entity-find entity-name="mantle.product.issuance.AssetIssuance" list="itemAssetIssuanceList" disable-authz="true">
                     <econdition field-name="orderId"/>
                     <econdition field-name="orderItemSeqId"/>
                     <econdition field-name="productId" from="orderItem.productId"/>

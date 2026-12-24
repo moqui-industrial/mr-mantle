@@ -217,7 +217,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="toDecimal(quantity).compare(0) &lt; 0"><return error="true" message="Quantity cannot be less than zero for shipment ${shipmentId} product ${productId} (${quantity})"/></if>
 
             <!-- don't allow quantity to go below issued or received qty -->
-            <entity-find entity-name="mantle.product.issuance.AssetIssuanceSummary" list="issuanceSummaryList">
+            <entity-find entity-name="mantle.product.issuance.AssetIssuanceSummary" list="issuanceSummaryList" disable-authz="true">
                 <econdition field-name="shipmentId"/>
                 <econdition field-name="productId"/>
                 <select-field field-name="quantity"/>
@@ -405,8 +405,10 @@ along with this software (see the LICENSE.md file). If not, see
 
             <entity-find entity-name="mantle.shipment.ShipmentRouteSegment" list="srsList">
                 <econdition field-name="shipmentId"/></entity-find>
+            <!-- with authorization off, here and below: the row names no organization when the shipment is of several (a sister
+                company's order packed at our facility), so no entity filter has it; the shipment is checked above -->
             <iterate list="srsList" entry="srs">
-                <service-call name="create#mantle.shipment.ShipmentPackageRouteSeg"
+                <service-call name="create#mantle.shipment.ShipmentPackageRouteSeg" disable-authz="true"
                         in-map="{shipmentId:shipmentId, shipmentPackageSeqId:shipmentPackageSeqId,
                                 shipmentRouteSegmentSeqId:srs.shipmentRouteSegmentSeqId}"/>
             </iterate>
@@ -432,7 +434,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <set field="packageFields" from="Object.assign({}, packageFields, {shipmentRouteSegmentSeqId})"/>
             <service-call name="update#mantle.shipment.ShipmentPackage" in-map="packageFields" out-map="context"/>
-            <service-call name="update#mantle.shipment.ShipmentPackageRouteSeg" in-map="packageFields" out-map="context"/>
+            <service-call name="update#mantle.shipment.ShipmentPackageRouteSeg" disable-authz="true" in-map="packageFields" out-map="context"/>
         </actions>
     </service>
     <service verb="delete" noun="ShipmentPackage">
@@ -774,7 +776,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="createPackage">
                 <service-call name="create#mantle.shipment.ShipmentPackage" in-map="context" out-map="context"/></if>
             <if condition="shipmentPackageSeqId &amp;&amp; shipmentRouteSegmentSeqId">
-                <service-call name="create#mantle.shipment.ShipmentPackageRouteSeg"
+                <service-call name="create#mantle.shipment.ShipmentPackageRouteSeg" disable-authz="true"
                         in-map="{shipmentId:shipmentId, shipmentPackageSeqId:shipmentPackageSeqId,
                                 shipmentRouteSegmentSeqId:shipmentRouteSegmentSeqId}"/>
             </if>
@@ -1621,7 +1623,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- check quantity needed for Shipment by all ShipmentItems by BOM vs quantity already issued to assemblyWorkEffortId -->
             <set field="shipmentTotalQuantity" from="Array.from(componentItemList).reduce((sum, it) =&gt; sum.add(toDecimal(it.quantity ?? 0).multiply((it.componentQuantity == null || toDecimal(it.componentQuantity).isZero()) ? 1 : it.componentQuantity)), toDecimal(0))"/>
-            <entity-find entity-name="mantle.product.issuance.AssetIssuance" list="assemblyIssuanceList">
+            <entity-find entity-name="mantle.product.issuance.AssetIssuance" list="assemblyIssuanceList" disable-authz="true">
                 <econdition field-name="workEffortId" from="assemblyWorkEffortId"/>
                 <econdition field-name="productId"/>
             </entity-find>
@@ -1755,7 +1757,8 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- a person's call: SHIPMENT_PACK and the issuance's shipment in a facility of the user's organizations
                 (ShipmentRecords.js); Mantle's own callers beneath pass -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonPackIssuance(assetIssuanceId)</script>
-            <entity-find-one entity-name="mantle.product.issuance.AssetIssuance" value-field="assetIssuance"/>
+            <!-- the stock's owner may be another company of ours -->
+            <entity-find-one entity-name="mantle.product.issuance.AssetIssuance" value-field="assetIssuance" disable-authz="true"/>
             <set field="shipmentId" from="assetIssuance.shipmentId"/>
             <if condition="!shipmentId"><return error="true" message="Cannot unpack issuance ${assetIssuanceId}, not on a shipment"/></if>
             <set field="originalQuantity" from="assetIssuance.quantity"/>
@@ -1849,7 +1852,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <service-call name="create#mantle.shipment.ShipmentPackage" out-map="packageOut"
                         in-map="{shipmentId:shipmentId, shipmentBoxTypeId:packageInfo.shipmentBoxTypeId,
                             weight:packageInfo.weight, weightUomId:packageInfo.weightUomId}"/>
-                <service-call name="create#mantle.shipment.ShipmentPackageRouteSeg"
+                <service-call name="create#mantle.shipment.ShipmentPackageRouteSeg" disable-authz="true"
                         in-map="{shipmentId:shipmentId, shipmentPackageSeqId:packageOut.shipmentPackageSeqId,
                                 shipmentRouteSegmentSeqId:shipmentRouteSegmentSeqId}"/>
                 <iterate list="packageInfo.quantityByProductId" entry="quantity" key="productId">
@@ -2453,7 +2456,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <if condition="undoIssueReceive">
                 <!-- unpack/unissue issuances -->
-                <entity-find entity-name="mantle.product.issuance.AssetIssuance" list="assetIssuanceList">
+                <entity-find entity-name="mantle.product.issuance.AssetIssuance" list="assetIssuanceList" disable-authz="true">
                     <econdition field-name="shipmentId"/><econdition field-name="quantity" operator="greater" from="toDecimal(0)"/></entity-find>
                 <iterate list="assetIssuanceList" entry="assetIssuance">
                     <service-call name="mantle.shipment.ShipmentServices.unpack#ShipmentItemIssuance"
@@ -2495,7 +2498,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <return error="true" message="Incoming shipment ${shipmentId} has items already received, cannot cancel."/></if>
             </if>
             <if condition="isOutgoing || isTransfer">
-                <entity-find-count entity-name="mantle.product.issuance.AssetIssuance" count-field="assetIssuanceCount">
+                <entity-find-count entity-name="mantle.product.issuance.AssetIssuance" count-field="assetIssuanceCount" disable-authz="true">
                     <econdition field-name="shipmentId"/><econdition field-name="quantity" operator="greater" from="toDecimal(0)"/></entity-find-count>
                 <if condition="assetIssuanceCount">
                     <return error="true" message="Outgoing shipment ${shipmentId} has items already issued/packed, cannot cancel."/></if>

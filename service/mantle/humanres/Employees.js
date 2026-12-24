@@ -782,11 +782,15 @@ function storeEmergencyContact(p) {
     if (!link) {
         if (emergencyLinks(p.partyId).length >= emergencyContactCap)
             denied("CONTACT_LIMIT", "A person keeps at most " + emergencyContactCap + " emergency contacts; end one first")
-        partyId = call("create#mantle.party.Party", {
-            partyTypeEnumId: "PtyPerson",
-            privateOwnerUserId: privateHolderId(),
-            ownerPartyId: p.partyId
-        }).partyId
+        // The contact is private to a holder no user is, so the entity filters of whoever stores it would refuse the row:
+        // personAccess above has admitted the person themselves or HR.
+        partyId = ec.service
+            .sync()
+            .name("create#mantle.party.Party")
+            .parameters({partyTypeEnumId: "PtyPerson", privateOwnerUserId: privateHolderId(), ownerPartyId: p.partyId})
+            .disableAuthz()
+            .throwOnError(true)
+            .call().partyId
         call("create#mantle.party.Person", {partyId, firstName: firstName || null, lastName: lastName || null})
         call("create#mantle.party.PartyRelationship", {
             relationshipTypeEnumId: EMERGENCY,

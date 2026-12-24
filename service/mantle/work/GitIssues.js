@@ -232,11 +232,15 @@ function createIssue(p) {
     if (p.rootWorkEffortId && !linked.includes(p.rootWorkEffortId)) return notFound("Project " + p.rootWorkEffortId) || {}
     if (!linked.length) return notFound("A project of " + p.repositoryId) || {}
     const rootWorkEffortId = p.rootWorkEffortId || linked[0]
-    const made = ec.service
-        .sync()
-        .name("mantle.work.TaskServices.create#Task")
-        .parameters({rootWorkEffortId, workEffortName: title, description: p.description || null})
-        .call()
+    // who writes to the repository need not work in its project, whose filter would hold the new task to those who do
+    const work = ec.resource.script("component://mr-mantle/service/mantle/work/WorkAccess.js")
+    const made = work.making({workEffortTypeEnumId: "WetTask", rootWorkEffortId, workEffortName: title}, () =>
+        ec.service
+            .sync()
+            .name("mantle.work.TaskServices.create#Task")
+            .parameters({rootWorkEffortId, workEffortName: title, description: p.description || null})
+            .call()
+    )
     if (ec.message.hasError() || !made?.workEffortId) return {}
     return {workEffortId: made.workEffortId, issueNumber: null, rootWorkEffortId}
 }

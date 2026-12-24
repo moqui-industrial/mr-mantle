@@ -972,7 +972,8 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- NOTE: these are the same excludes as org.moqui.impl.UserServices.create#UserAccount -->
             <auto-parameters entity-name="moqui.security.UserAccount" include="nonpk"><exclude field-name="currentPassword"/>
                 <exclude field-name="resetPassword"/><exclude field-name="passwordSalt"/><exclude field-name="passwordHashType"/>
-                <exclude field-name="passwordBase64"/><exclude field-name="passwordSetDate"/><exclude field-name="hasLoggedOut"/>
+                <exclude field-name="passwordBase64"/><exclude field-name="passwordSetDate"/>
+                <exclude field-name="hasLoggedOut"/><exclude field-name="accessEndedDate"/>
                 <exclude field-name="disabledDateTime"/><exclude field-name="successiveFailedLogins"/>
             </auto-parameters>
 
@@ -1074,7 +1075,7 @@ along with this software (see the LICENSE.md file). If not, see
             <auto-parameters entity-name="moqui.security.UserAccount" include="nonpk">
                 <exclude field-name="currentPassword"/><exclude field-name="resetPassword"/><exclude field-name="passwordSalt"/>
                 <exclude field-name="passwordHashType"/><exclude field-name="passwordBase64"/><exclude field-name="passwordSetDate"/>
-                <exclude field-name="hasLoggedOut"/><exclude field-name="disabledDateTime"/><exclude field-name="successiveFailedLogins"/>
+                <exclude field-name="hasLoggedOut"/><exclude field-name="accessEndedDate"/><exclude field-name="disabledDateTime"/><exclude field-name="successiveFailedLogins"/>
             </auto-parameters>
 
             <parameter name="userId"/>
