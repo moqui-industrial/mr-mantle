@@ -190,6 +190,30 @@ feature("a case's notes are read by who works it, and by a colleague those for t
     }
 })
 
+feature("mail received from an address of no known party is the customer's side of the case, and mail to one is not", {
+    when() {
+        const mail = (statusId, address) => {
+            const {emailMessageId} = make("moqui.basic.email.EmailMessage", {statusId, subject: "Case notes mail", ...address})
+            const communicationEventId = call("mantle.party.CommunicationServices.findOrCreate#EmailCommunicationEvent", {
+                emailMessageId
+            }).communicationEventId
+            make("mantle.request.RequestCommEvent", {requestId: supportCase, communicationEventId})
+            return communicationEventId
+        }
+        const received = mail("ES_RECEIVED", {fromAddress: "case-notes-unknown@example.invalid", toAddresses: "case-notes@example.invalid"})
+        const sent = mail("ES_SENT", {fromAddress: "case-notes@example.invalid", toAddresses: "case-notes-unknown@example.invalid"})
+        const hidden = as(prefix + "_COLLEAGUE", () =>
+            ec.resource.script("component://mr-mantle/service/mantle/request/CaseNotes.js").hiddenEventIds([received, sent])
+        )
+        for (const communicationEventId of [received, sent])
+            call("delete#mantle.request.RequestCommEvent", {requestId: supportCase, communicationEventId})
+        return {hidden, sent}
+    },
+    then({hidden, sent}) {
+        hidden == [sent]
+    }
+})
+
 feature("a request that is no case shows its notes to the colleague", {
     when: () => ({found: timeline(prefix + "_COLLEAGUE", plain)}),
     then({found}) {

@@ -1159,16 +1159,16 @@ function storeRequest(s, requestId) {
     return request
 }
 // get#StoreRequest (RequestDetail's Commerce branch): a case of the user's stores, read only, with its conversation: what was
-// said with the customer, newest first. Its internal notes and messages (RecordNotes.js external) are read in Customer
+// said with the customer, newest first (CaseNotes.js withCustomer). Its internal notes and messages are read in Customer
 // Service, which works it.
 function getStoreRequest(p) {
     const s = scope()
     const request = storeRequest(s, p.requestId)
     const row = requestRows([request.requestId])[0]
     const eventIds = rows("mantle.request.RequestCommEvent", {requestId: request.requestId}).map(r => r.communicationEventId)
-    const recordNotes = ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js")
-    const events = rowsIn("mantle.party.communication.CommunicationEvent", "communicationEventId", eventIds)
-        .filter(recordNotes.external)
+    const caseNotes = ec.resource.script("component://mr-mantle/service/mantle/request/CaseNotes.js")
+    const events = caseNotes
+        .withCustomer(rowsIn("mantle.party.communication.CommunicationEvent", "communicationEventId", eventIds))
         .sort((a, b) => (ms(b.entryDate) ?? 0) - (ms(a.entryDate) ?? 0))
         .slice(0, limits.detail)
     const names = lib.partyNames(events.map(event => event.fromPartyId))

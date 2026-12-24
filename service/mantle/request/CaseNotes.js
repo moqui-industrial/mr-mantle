@@ -1,7 +1,8 @@
 // The internal notes and messages of a support case (a Request with a CaseProfile): outside the case's own page they are read only by
 // the people who may open the case and by those who handle it, whatever else shows the request (its card in Commons, Marble's request
 // page, a project, the search, a notice). Internal is what is not for the customer (RecordNotes.js external), as Commerce leaves them
-// out (StoreOperations.js). The others read the rest and are not told that something is left out.
+// out (StoreOperations.js); mail received from an address of no known party is the customer's side (withCustomer), whatever audience
+// it was filed with. The others read the rest and are not told that something is left out.
 //
 // Who may open a case is the rule of the app that has its page: each registers its own (ServiceRegister, type SupportCaseAccess, a
 // service of the interface SupportCaseServices.check#CaseAccess), as MR BOSS does for Customer Service. With none registered it is who
@@ -77,17 +78,38 @@ function mayOpen(requestId) {
         }
     })
 }
+// The events (rows) that are with the customer: those for them, and the mail received from an address of no known party.
+function withCustomer(events) {
+    const {external} = recordNotes()
+    const unknown = events.filter(event => !external(event) && event.emailMessageId && !event.fromPartyId && event.audienceEnumId !== "RecPrivate")
+    const received = new Set(
+        unknown.length
+            ? Array.from(
+                  find("moqui.basic.email.EmailMessage")
+                      .condition("emailMessageId", "in", unknown.map(event => event.emailMessageId))
+                      .condition("statusId", "in", ["ES_RECEIVED", "ES_VIEWED"])
+                      .selectField("emailMessageId")
+                      .list(),
+                  row => row.emailMessageId
+              )
+            : []
+    )
+    return events.filter(event => external(event) || (!event.fromPartyId && received.has(event.emailMessageId)))
+}
 // The internal events among the ids that are filed on a support case.
 function internalEvents(communicationEventIds, filedOn = supportCases(communicationEventIds)) {
     const ids = Object.keys(filedOn)
     if (!ids.length) return []
-    const {external} = recordNotes()
-    return Array.from(
+    const events = Array.from(
         find(EVENT)
             .condition("communicationEventId", "in", ids)
-            .selectField(["communicationEventId", "audienceEnumId", "noteUserId", "fromPartyId", "toPartyId", "contactListId"])
+            .selectField([
+                "communicationEventId", "audienceEnumId", "noteUserId", "fromPartyId", "toPartyId", "contactListId", "emailMessageId"
+            ])
             .list()
-    ).filter(event => !external(event))
+    )
+    const shared = new Set(withCustomer(events))
+    return events.filter(event => !shared.has(event))
 }
 const onCase = communicationEventIds => internalEvents(communicationEventIds).length > 0
 const anyOnCase = communicationEventIds => Object.keys(supportCases(communicationEventIds)).length > 0
@@ -134,4 +156,4 @@ function documentData(document) {
     if (!internal.size) return null
     return {...document, communicationEvents: events.filter(event => !internal.has(event.communicationEventId))}
 }
-;({anyOnCase, onCase, hiddenEventIds, documentData})
+;({anyOnCase, onCase, withCustomer, hiddenEventIds, documentData})
