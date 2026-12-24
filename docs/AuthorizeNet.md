@@ -13,7 +13,7 @@ implementation record are [plan/payments-shipping-edi.md](../plan/payments-shipp
 
 | Record | What goes there |
 | --- | --- |
-| `PaymentGatewayConfig` | `paymentGatewayTypeEnumId` `PgtAuthorizeNet`, the service names (`mantle.ext.account.gateway.AuthorizeNetServices.authorize#Payment`, `capture#`, `release#`, `refund#Payment`, `get#PaymentGatewayDetails`; for a sale `authorizeAndCapture#Payment` with no capture service), and `systemMessageRemoteId` |
+| `PaymentGatewayConfig` | `paymentGatewayTypeEnumId` `PgtAuthorizeNet`, the service names (`mantle.ext.account.gateway.AuthorizeNetServices.authorize#Payment`, `capture#`, `release#`, `refund#Payment`, `get#PaymentGatewayDetails`; for a sale `authorizeAndCapture#Payment` with no capture service), for new cards staff add `cardEntryServiceName` `prepare#CardEntry` and `cardFindServiceName` `find#EnteredCards`, and `systemMessageRemoteId` |
 | `SystemMessageRemote` | `sendUrl` the API endpoint (`https://apitest.authorize.net/xml/v1/request.api` sandbox, `https://api.authorize.net/xml/v1/request.api` production), `usageCode` `T` or `P` (it picks the Accept.js host), `username` the API login id, `password` the transaction key, `sharedSecret` the webhook signature key, `messageAuthEnumId` `SmatHmacSha512`, `authHeaderName` `X-ANET-Signature`. The secrets are encrypted fields |
 | `PaymentGatewayAuthorizeNet` | Non-secret options: `publicClientKey` (Accept.js), `validationMode` for new payment profiles, `duplicateWindow`, `lookupGraceSeconds` |
 
@@ -42,7 +42,10 @@ product store takes cards with it through a `ProductStorePaymentGateway`.
   the refund (`VOID_BEFORE_SETTLEMENT`; the original stays Delivered with its refund applied); a partial refund before
   settlement is refused (`REFUND_BEFORE_SETTLEMENT`) and can be sent after settlement.
 - **Profiles.** `store#CustomerPaymentProfile` makes a payment profile from a token (on the party's customer profile at
-  that gateway, made when it has none) and keeps the references on the payment method. Deleting the method
+  that gateway, made when it has none) and keeps the references on the payment method. A card the profile has already is
+  the payment method there is, not a second one. When the answer is lost, or the payment is rolled back after the card was
+  stored, the job `finish_CardEntries` finds the card in the profile and keeps it for the payer who agreed to that; an answer
+  lost while the customer profile itself was made leaves a `PgoStoreCim` response with an unknown outcome. Deleting the method
   (`delete#PaymentMethod`) deletes its profile (`delete#CustomerPaymentProfile`, through `service/AuthorizeNet.secas.xml`).
 
 ## Webhooks
@@ -99,6 +102,13 @@ when there is no other approval.
 `getHostedProfilePageRequest` (the customer profile made with the party as `merchantCustomerId` when it has none) with the
 canonical return address; after the page, `sync#CustomerProfile` reads the profile (`getCustomerProfileRequest`, by the
 kept reference) and keeps each new payment profile as a masked card method.
+
+**A card staff add** (`CardEntries.js`, [AccountingImplementation](AccountingImplementation.md)) is typed in the same page, in a
+window of its own: `prepare#CardEntry` gives its form token, for cards alone, with the gateway's `validationMode` as the page's
+own check when that is `liveMode` or `testMode`, else `testMode` (`liveMode` checks the card with the bank and needs the billing
+address; `testMode` mails the merchant a receipt). The page sends its user back to an https address only, so without https the
+choice is closed with that reason. `find#EnteredCards` reads the customer's profile: the card's type, last four digits, expiry
+and the name on it.
 
 **Whose profile** (Shop P8, F97): a customer profile is a party's here only when a payment method of the party keeps it
 or this instance made it (recorded as a `PgoStoreCim` response, reason `CUSTOMER_PROFILE_MADE`, with the party in

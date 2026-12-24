@@ -75,7 +75,9 @@ const paymentTypes = {
             captureServiceName: ext + "AuthorizeNetServices.capture#Payment",
             releaseServiceName: ext + "AuthorizeNetServices.release#Payment",
             refundServiceName: ext + "AuthorizeNetServices.refund#Payment",
-            detailsServiceName: ext + "AuthorizeNetServices.get#PaymentGatewayDetails"
+            detailsServiceName: ext + "AuthorizeNetServices.get#PaymentGatewayDetails",
+            cardEntryServiceName: ext + "AuthorizeNetServices.prepare#CardEntry",
+            cardFindServiceName: ext + "AuthorizeNetServices.find#EnteredCards"
         },
         hosts: {"apitest.authorize.net": "T", "api.authorize.net": "P"},
         address: "https://apitest.authorize.net/xml/v1/request.api",

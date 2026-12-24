@@ -46,7 +46,9 @@ spec({
                 captureServiceName: capture ? A + capture : null,
                 releaseServiceName: A + "release#Payment",
                 refundServiceName: A + "refund#Payment",
-                detailsServiceName: A + "get#PaymentGatewayDetails"
+                detailsServiceName: A + "get#PaymentGatewayDetails",
+                cardEntryServiceName: A + "prepare#CardEntry",
+                cardFindServiceName: A + "find#EnteredCards"
             })
             call("create#mantle.account.method.PaymentGatewayAuthorizeNet", {
                 paymentGatewayConfigId: id,
@@ -1304,6 +1306,197 @@ feature("Accept Hosted profile page: a form token for a new customer profile; th
         methods.length == 1
         methods[0].gatewayCimId == "80100"
         methods[0].description == "Card ending 4242"
+    }
+})
+
+const entries = conditions =>
+    Array.from(ec.entity.find("mantle.account.method.PaymentCardEntry").condition(conditions).disableAuthz().list())
+const newCustomer = firstName =>
+    call("mantle.party.PartyServices.create#Person", {firstName, lastName: "Entry", roleTypeId: "Customer"}).partyId
+feature(
+    "a card staff add in Authorize.Net's own page: its settings, the masked card with its expiry, and its removal once the order is paid",
+    {
+        when() {
+            const partyId = newCustomer("Staff")
+            const cards = ec.resource.script("component://mr-mantle/service/mantle/account/CardEntries.js")
+            const {orderId, orderPartSeqId} = call("mantle.order.OrderServices.create#Order", {
+                customerPartyId: partyId,
+                vendorPartyId: vendorId,
+                currencyUomId: "USD"
+            })
+            const values = {
+                paymentGatewayConfigId: "ANET_SPEC",
+                partyId,
+                organizationPartyId: vendorId,
+                orderId,
+                orderPartSeqId,
+                keepCard: "N"
+            }
+            const plain = cards.availability({...values, siteUrl: "http://boss.example.test"})
+            // a customer with no profile there yet has no card there: nothing is asked
+            const {paymentCardEntryId} = cards.open({...values, siteUrl: "https://boss.example.test"})
+            const asked = sent().length
+            answer("createCustomerProfileRequest", {customerProfileId: "70200", messages: ok})
+            answer("getHostedProfilePageRequest", {token: "spec-profile-token-3", messages: ok})
+            const page = call("mantle.account.CardEntryServices.page#CardEntry", {
+                paymentCardEntryId,
+                siteUrl: "https://boss.example.test",
+                returnUrl: "https://boss.example.test/back"
+            })
+            const pageRequest = sent().find(body => body.getHostedProfilePageRequest).getHostedProfilePageRequest
+            answer("getCustomerProfileRequest", {
+                profile: {
+                    customerProfileId: "70200",
+                    paymentProfiles: [
+                        {
+                            customerPaymentProfileId: "80200",
+                            billTo: {firstName: "Stella", lastName: "Holder"},
+                            payment: {creditCard: {cardNumber: "XXXX4242", expirationDate: "2031-08", cardType: "Visa"}}
+                        }
+                    ]
+                },
+                messages: ok
+            })
+            const done = call("mantle.account.CardEntryServices.status#CardEntry", {paymentCardEntryId, windowState: "returned"})
+            const unmasked = sent().find(body => body.getCustomerProfileRequest).getCustomerProfileRequest.unmaskExpirationDate
+            const {paymentMethodId} = done
+            const method = ec.entity.find("mantle.account.method.PaymentMethod").condition({paymentMethodId}).one().getMap()
+            const card = ec.entity.find("mantle.account.method.CreditCard").condition({paymentMethodId}).one().getMap()
+            const paymentId = cardPayment(33, "ANET_SPEC", {fromPartyId: partyId, orderId, orderPartSeqId, paymentMethodId})
+            answer("authOnlyTransaction", transaction("1", "60300"))
+            call(P + "authorize#SinglePayment", {paymentId})
+            const before = sent().length
+            answer('"transId":"60300"', details("60300", "authorizedPendingCapture"))
+            answer("priorAuthCaptureTransaction", transaction("1", "60300"))
+            answer("deleteCustomerPaymentProfileRequest", {messages: ok})
+            call(P + "capture#SinglePayment", {paymentId})
+            const removal = sent()
+                .slice(before)
+                .find(body => body.deleteCustomerPaymentProfileRequest)?.deleteCustomerPaymentProfileRequest
+            const after = ec.entity.find("mantle.account.method.PaymentMethod").condition({paymentMethodId}).one().getMap()
+            return {
+                plain,
+                asked,
+                page,
+                pageRequest,
+                done,
+                unmasked,
+                method,
+                card,
+                removal,
+                after,
+                stored: JSON.stringify(entries({partyId}).map(row => row.getMap()))
+            }
+        },
+        then({plain, asked, page, pageRequest, done, unmasked, method, card, removal, after, stored}) {
+            plain.code == "NOT_HTTPS"
+            asked == 0
+            page.kind == "page"
+            page.pageUrl == "https://test.authorize.net/customer/addPayment"
+            page.pageFields.token == "spec-profile-token-3"
+            page.hosts.join() == "https://test.authorize.net"
+            const settings = Object.fromEntries(
+                pageRequest.hostedProfileSettings.setting.map(row => [row.settingName, row.settingValue])
+            )
+            settings.hostedProfileReturnUrl == "https://boss.example.test/back"
+            settings.hostedProfileValidationMode == "testMode"
+            settings.hostedProfilePaymentOptions == "showCreditCard"
+            unmasked == true
+            done.state == "done"
+            card.cardNumber == "XXXX4242" && card.expireDate == "08/2031"
+            method.firstNameOnAccount == "Stella" && method.lastNameOnAccount == "Holder"
+            method.thruDateSetAuto == "Y"
+            removal.customerProfileId == "70200" && removal.customerPaymentProfileId == "80200"
+            after.thruDate != null && after.gatewayCimId == null
+            !stored.includes("spec-profile-token-3")
+        }
+    }
+)
+feature("a card the payer keeps whose answer is lost is found by the job; one the profile has already is the same method", {
+    when() {
+        const partyId = "CustJqp"
+        const paymentId = cardPayment(44, "ANET_SPEC", {fromPartyId: partyId})
+        login("joe@public.com")
+        const pay = () =>
+            refusal(A + "submit#BrowserPaymentToken", {
+                paymentId,
+                paymentToken: token(),
+                savePaymentMethod: true,
+                operationId: "spec-lost-0001"
+            })
+        // whether the payer has a customer profile there already depends on the features before this one
+        lostRequest("CustomerPaymentProfile")
+        lostRequest("createCustomerProfileRequest")
+        const lost = pay()
+        http.clear()
+        login("john.doe")
+        const [entry] = entries({partyId, statusId: "PceUnknown"})
+        const record = Array.from(
+            ec.entity
+                .find("mantle.account.method.PaymentGatewayResponse")
+                .condition({paymentOperationEnumId: "PgoStoreCim", resultUnknown: "Y", paymentGatewayConfigId: "ANET_SPEC"})
+                .list()
+        ).length
+        // a customer of one's own, whose profile is known, for what the job then finds
+        const holderId = newCustomer("Payer")
+        answer("createCustomerProfileRequest", {
+            customerProfileId: "70300",
+            customerPaymentProfileIdList: ["80300"],
+            messages: ok
+        })
+        const masked = lastFour => ({
+            creditCard: {cardNumber: "XXXX" + lastFour, expirationDate: "2032-01", cardType: "MasterCard"}
+        })
+        answer("getCustomerPaymentProfileRequest", {paymentProfile: {payment: masked("5454")}, messages: ok})
+        const store = () =>
+            call(A + "store#CustomerPaymentProfile", {
+                partyId: holderId,
+                paymentGatewayConfigId: "ANET_SPEC",
+                paymentToken: token()
+            })
+        const first = store()
+        answer("createCustomerPaymentProfileRequest", {
+            customerPaymentProfileId: "80300",
+            messages: failed("E00039", "A duplicate customer payment profile already exists.")
+        })
+        const second = store()
+        ec.entity
+            .find("mantle.account.method.PaymentCardEntry")
+            .condition({paymentCardEntryId: entry.paymentCardEntryId})
+            .updateAll({partyId: holderId})
+        answer("getCustomerProfileRequest", {
+            profile: {
+                customerProfileId: "70300",
+                paymentProfiles: [
+                    {customerPaymentProfileId: "80300", payment: masked("5454")},
+                    {customerPaymentProfileId: "80301", payment: masked("4444")}
+                ]
+            },
+            messages: ok
+        })
+        const job = call("mantle.account.CardEntryServices.finish#CardEntries", {})
+        const methods = Array.from(
+            ec.entity.find("mantle.account.method.PaymentMethod").condition({ownerPartyId: holderId}).list()
+        )
+        return {
+            lost,
+            entry,
+            record,
+            first,
+            second,
+            job,
+            methods: methods.map(row => row.description).sort(),
+            after: entries({paymentCardEntryId: entry.paymentCardEntryId})[0]
+        }
+    },
+    then({lost, entry, record, first, second, job, methods, after}) {
+        lost.includes("PROFILE_NOT_STORED")
+        entry.userId != null && entry.keepCard == "Y"
+        record >= 1
+        second.paymentMethodId == first.paymentMethodId
+        job.added == 1
+        methods.join() == "Card ending 4444,Card ending 5454"
+        after.statusId == "PceDone"
     }
 })
 

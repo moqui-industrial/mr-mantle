@@ -179,6 +179,8 @@ function keepCards(config, entry, cards) {
     })
     return entry
 }
+const staffAdding = ({paymentGatewayConfigId, partyId}) =>
+    rowsIn(ENTRY, "statusId", live, {paymentGatewayConfigId, partyId}).some(row => row.knownReferences != null)
 // What became of a live entry, asked of its gateway: a new card is kept, and an entry that can have none any more ends. last ends it
 // also when a card could still come, for another one to begin.
 function settle(paymentCardEntryId, last = false) {
@@ -189,6 +191,9 @@ function settle(paymentCardEntryId, last = false) {
         return last || timeOver || entry.closedDate ? ended(entry, timeOver ? L("Time ran out") : L("No card was added")) : entry
     const config = configOf(entry.paymentGatewayConfigId)
     if (labelled(config) && entry.statusId === SENT && !past(entry.sentDate, STORING)) return entry
+    // a payer's own entry (payerCard) has no list of what was there: at a gateway without labels every card not kept here is theirs,
+    // but for one staff are adding now
+    if (!labelled(config) && entry.knownReferences == null && staffAdding(entry)) return entry
     const found = cardsOf(config, entry)
     const before = new Set(lib.json(entry.knownReferences, []))
     const added = found.cards.filter(card => !before.has(card.gatewayCimId) && !isKept(config, card))
@@ -518,6 +523,61 @@ function finishAll(p) {
     return out
 }
 
+// ===== a card the payer keeps while they pay =====
+// The payment method of a card the payer keeps at a gateway by their own agreement (GatewayLib.js submitBrowserToken): work(entryLabel)
+// stores it and answers {paymentMethodId}. Its entry is there before, so when the answer is lost, or the payment method is rolled back
+// with the rest of the payment, the job finds the card at the gateway. A gateway that lists no cards has no entry.
+function payerCard(payment, paymentGatewayConfigId, work) {
+    const config = configOf(paymentGatewayConfigId)
+    if (!config.cardFindServiceName) return work(null)
+    const at = ec.user.nowTimestamp
+    const entry = apart(() => {
+        const value = ec.entity.makeValue(ENTRY).setAll({
+            statusId: SENT,
+            paymentGatewayConfigId,
+            partyId: payment.fromPartyId,
+            organizationPartyId: payment.toPartyId,
+            userId: ec.user.userId,
+            orderId: payment.orderId,
+            orderPartSeqId: payment.orderPartSeqId,
+            keepCard: "Y",
+            consentText: L("The customer keeps the card for later."),
+            openedDate: at,
+            expiresDate: at,
+            sentDate: at,
+            closedDate: at
+        })
+        value.setSequencedIdPrimary().create()
+        return lib.map(value)
+    })
+    const {paymentCardEntryId} = entry
+    let stored
+    try {
+        stored = work(labelOf(entry))
+    } catch (error) {
+        const reasonText = G.clip(String(error.message).replace(/^[A-Z_]+: /, ""))
+        apart(() => {
+            if (error.lost === false) ended(locked(paymentCardEntryId), reasonText)
+            else change(locked(paymentCardEntryId), {statusId: UNKNOWN, reasonText})
+        })
+        throw error
+    }
+    change(locked(paymentCardEntryId), {
+        statusId: DONE,
+        paymentMethodId: stored.paymentMethodId,
+        finishedDate: ec.user.nowTimestamp
+    })
+    return stored
+}
+// The customer keeps a card themselves that staff added for one order: it is an ordinary one from here on.
+function keptByCustomer(paymentMethodId) {
+    const entries = rows(ENTRY, {paymentMethodId, keepCard: "N"})
+    if (!entries.length) return
+    for (const {paymentCardEntryId} of entries)
+        change(locked(paymentCardEntryId), {keepCard: "Y", consentText: L("The customer keeps the card for later.")})
+    call("update#" + METHOD, {paymentMethodId, thruDateSetAuto: null})
+}
+
 // add#EnteredTestCard: a card chosen on the page of the local test gateway, for the caller's own entry there.
 function addTestCard(p) {
     const entry = own(p.paymentCardEntryId)
@@ -545,6 +605,8 @@ const operations = {page, store, status, finishAll, addTestCard}
     open: trusted(open),
     orderOnly,
     requireFor,
+    payerCard,
+    keptByCustomer,
     execute: (op, p) => {
         if (!operations[op]) throw new Error("Unknown card entry operation " + op)
         return trusted(operations[op])(p)

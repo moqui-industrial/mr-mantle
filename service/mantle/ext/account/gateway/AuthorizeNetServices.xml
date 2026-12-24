@@ -251,6 +251,23 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="paymentGatewayResponseId" from="deleteOut.paymentGatewayResponseId"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:interface/AuthorizeNet -->
+    <service verb="prepare" noun="CardEntry" allow-remote="false">
+        <description>Authorize.Net's own page to add a card to the customer's profile (Accept Customer), for a card staff add
+            (mantle.account.CardEntryServices). It sends the user back to an https address only.</description>
+        <implements service="mantle.account.PaymentServices.prepare#CardEntry"/>
+        <actions><script>ec.context.putAll(ec.resource
+            .script('component://mr-mantle/service/mantle/ext/account/gateway/AuthorizeNet.js')
+            .execute('prepareCard', {paymentGatewayConfigId, checkOnly, siteUrl, returnUrl, partyId}))</script></actions>
+    </service>
+    <service verb="find" noun="EnteredCards" allow-remote="false">
+        <description>The cards of the customer's profile at Authorize.Net, each masked and with its expiry.</description>
+        <implements service="mantle.account.PaymentServices.find#EnteredCards"/>
+        <actions><script>ec.context.putAll(ec.resource
+            .script('component://mr-mantle/service/mantle/ext/account/gateway/AuthorizeNet.js')
+            .execute('findCards', {paymentGatewayConfigId, partyId}))</script></actions>
+    </service>
+
     <!-- ========== Webhooks (SystemMessageType AuthorizeNetWebhook) ========== -->
     <!-- hemp: mr-mantle:interface/AuthorizeNet -->
     <service verb="receive" noun="Webhook" allow-remote="false">
