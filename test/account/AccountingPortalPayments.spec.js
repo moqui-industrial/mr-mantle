@@ -359,7 +359,8 @@ feature("no age ends a payment the gateway may have: held, or authorized at a ga
         const held = start("24", "ACCT_PAGE_WAIT")
         const gone = start("25", "ACCT_PAGE_GONE")
         const left = start("26", "ACCT_PAGE_LEFT")
-        c("update#mantle.account.payment.Payment", {paymentId: gone.attemptId, statusId: "PmntAuthorized"})
+        // authorized with no reference kept: its status alone says the gateway has it
+        c("update#mantle.account.payment.Payment", {paymentId: gone.attemptId, statusId: "PmntAuthorized", paymentRefNum: null})
         c("update#mantle.account.method.PaymentGatewayConfig", {
             paymentGatewayConfigId: "ACCT_PAGE_GONE",
             detailsServiceName: null,
