@@ -392,7 +392,9 @@ feature("no REST answer has a card's number or security code, an account's code 
             invoice: ["invoices/" + invoiceId + "/printInfo"],
             contact: ["shipments/" + shipmentId + "/contactInfo"],
             shipment: ["shipments/" + shipmentId + "/displayInfo"],
-            pickPack: ["shipments/" + shipmentId + "/pickPackInfo"]
+            pickPack: ["shipments/" + shipmentId + "/pickPackInfo"],
+            statement: ["financialAccounts/" + finAccountId + "/statement"],
+            check: ["payments/checkInfo", {paymentIdList: [paymentId], organizationPartyId: vendorPartyId}]
         }
         const withdraw = ["financialAccounts/" + finAccountId + "/withdraw", {amount: 1}, "post"]
         const answered = {}
@@ -421,10 +423,12 @@ feature("no REST answer has a card's number or security code, an account's code 
     then({answered, found, reasons, finAccountId, values}) {
         found == []
         // what each of them is answered, so that nothing found is not nothing asked
-        Object.keys(answered["john.doe"]) == ["order", "lookup", "invoice", "contact", "shipment", "pickPack", "withdraw"]
+        Object.keys(answered["john.doe"]) == ["order", "lookup", "invoice", "contact", "shipment", "pickPack", "statement", "check", "withdraw"]
         Object.keys(answered["SPEC_RSTR_CLERK"]) == ["order", "lookup", "invoice", "contact"]
         Object.keys(answered[PARTY]) == ["order", "lookup", "invoice", "contact"]
         Object.values(answered).every(({order}) => /"maskedCardNumber" : "[^"]*1111"/.test(order) && order.includes('"expireDate" : "12/2099"'))
+        // the account itself is in both
+        ["statement", "check"].every(name => answered["john.doe"][name].includes('"finAccountName" : "Gift"'))
         // a payment's record and a withdrawal's answer name the account by its id
         reasons.length == 2
         reasons.every(text => text.includes("account " + finAccountId + ": Gift") && !text.includes(values.code))
