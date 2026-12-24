@@ -51,6 +51,8 @@
         payment-not-done-days: for how many days after a person recorded a card authorization as not done its gateway is still
         asked about it, and an approval that comes late is taken or shown on its order.
         A whole number, 0 for no limit. -->
+    <!-- work-commit-text-chars: how many characters are read of the text of a commit, a tag or a merge request for the work items
+        that it names (work/WorkCommits.js). A whole number, 0 for no limit. -->
     <!-- rate-provider: the exchange rate provider the daily fetch job asks (fetch_ExchangeRates, run#RateFetch; Big-Reviews1
         C1-11), the service of an ExchangeRateProvider enumeration (mantle.ledger.CurrencyServices.get#EcbRates, the European
         Central Bank's reference rates). Empty, the job asks nothing; the job is also seeded paused. It proposes the day's
@@ -67,7 +69,7 @@
             forum-drafts-per-member="50" forum-draft-days="90" forum-report-exports-per-day="20"
             forum-owner-invitations-per-day="2000" forum-archive-reads-per-day="20" forum-sender-sites="" allow-test-gateways="false"
             calendar-feed-max-bytes="2097152" rate-provider="" payment-approval-days="7"
-            payment-not-done-days="30"/>
+            payment-not-done-days="30" work-commit-text-chars="20000"/>
     <!-- the framework's CalDAV and CardDAV servers serve Mantle's calendars, tasks and contact books (mr-moqui docs/interfaces/Sync.md) -->
     <dav-server calendar-services="mantle.work.CalendarDavServices" contact-services="mantle.party.ContactDavServices"/>
     <!-- an internal organization's own Constitution for agent runs and readers (service/mantle/party/ConstitutionServices.xml) -->
@@ -142,6 +144,8 @@
         <!-- a shop's sitemap entries by site, generation and release (ShopCatalog.js getSitemap), for a minute; about 500 KB
             for the most products it lists -->
         <cache name="mantle.product.shopSitemap" type="local" max-elements="50" expire-time-live="60"/>
+        <!-- what a git event's rule has run after its commit (work/WorkCommits.js runAfterEvent) -->
+        <cache name="mantle.work.eventPasses" type="local" max-elements="10000" expire-time-live="600"/>
         <!-- Smithy DG7 (SmithySite.js): a docs or landing page rendered, by its blob id, and the component.xml of a commit,
             by repository and commit id; bounded, as each change leaves the earlier keys behind -->
         <cache name="smithy.docs.rendered" type="local" max-elements="2000" expire-time-live="86400"/>

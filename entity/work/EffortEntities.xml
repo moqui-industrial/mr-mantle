@@ -1099,6 +1099,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="repositoryDismissStale" type="text-indicator"/>
         <!-- ProjConventions -->
         <field name="keywordComplete" type="text-indicator"/>
+        <field name="commitTime" type="text-indicator"><description>Y: PROJ-12 @2h in a commit logs the time of who pushed it, its
+            author; not when empty</description></field>
+        <field name="commitWorkTypeEnumId" type="id"><description>The work type of that time</description></field>
         <field name="branchPattern" type="text-medium"/>
         <field name="mergeRequestMoves" type="text-indicator"/>
         <!-- ProjIntake: the RequestType ids offered and triaged with no project -->
@@ -1130,6 +1133,17 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="descriptionTemplate" type="text-very-long"/>
         <relationship type="one" title="Organization" related="mantle.party.Party">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+    </entity>
+
+    <entity entity-name="WorkCommitWord" package="mantle.work.effort" cache="true">
+        <description>A word that gives a work item of the organization's projects a status from a commit or a merge request (Fixes
+            PROJ-12; service/mantle/work/CommitWords.js). An organization with none has nine that complete an item.</description>
+        <field name="organizationPartyId" type="id" is-pk="true"/>
+        <field name="word" type="text-short" is-pk="true"><description>In lower case</description></field>
+        <field name="statusId" type="id" not-null="true" enable-audit-log="true"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one" related="moqui.basic.StatusItem" short-alias="status"/>
     </entity>
 
     <!-- The status flows of projects' work items (moqui.basic.StatusFlow has the moves; service/mantle/work/WorkRules.js holds an item
@@ -1167,6 +1181,41 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration enumId="WrrProject" description="On the project" sequenceNum="1" enumTypeId="WorkRuleRoleOf"/>
             <moqui.basic.Enumeration enumId="WrrItem" description="On the item" sequenceNum="2" enumTypeId="WorkRuleRoleOf"/>
         </seed-data>
+    </entity>
+    <entity entity-name="WorkFieldRule" package="mantle.work.effort" use="configuration" cache="true">
+        <description>A field of work items that is required or read only in a flow of WorkFlow, for a status and a type or for all
+            (service/mantle/work/WorkFieldRules.js). It holds for everyone but the holders of its roles.</description>
+        <field name="workFieldRuleId" type="id" is-pk="true"/>
+        <field name="statusFlowId" type="id" not-null="true" enable-audit-log="true"/>
+        <field name="statusId" type="id" enable-audit-log="true"><description>Empty: every status of the flow</description></field>
+        <field name="purposeEnumId" type="id" enable-audit-log="true"><description>Empty: every type</description></field>
+        <field name="fieldName" type="text-medium" not-null="true" enable-audit-log="true"><description>A field by its name in
+            WorkFieldRules.js (estimate, component), or custom: and the key of a custom field</description></field>
+        <field name="ruleEnumId" type="id" not-null="true" enable-audit-log="true"/>
+        <relationship type="one" related="mantle.work.effort.WorkFlow" short-alias="workFlow"/>
+        <relationship type="one" title="WorkEffort" related="moqui.basic.StatusItem" short-alias="status"/>
+        <relationship type="one" title="WorkEffortPurpose" related="moqui.basic.Enumeration" short-alias="purpose">
+            <key-map field-name="purposeEnumId"/></relationship>
+        <relationship type="one" title="WorkFieldRule" related="moqui.basic.Enumeration" short-alias="rule">
+            <key-map field-name="ruleEnumId"/></relationship>
+        <relationship type="many" related="mantle.work.effort.WorkFieldRuleRole" short-alias="roles">
+            <key-map field-name="workFieldRuleId"/></relationship>
+        <seed-data>
+            <moqui.basic.EnumerationType description="Work Field Rule" enumTypeId="WorkFieldRule"/>
+            <moqui.basic.Enumeration enumId="WfrRequired" description="Required" sequenceNum="1" enumTypeId="WorkFieldRule"/>
+            <moqui.basic.Enumeration enumId="WfrReadOnly" description="Read only" sequenceNum="2" enumTypeId="WorkFieldRule"/>
+        </seed-data>
+    </entity>
+    <entity entity-name="WorkFieldRuleRole" package="mantle.work.effort" use="configuration" cache="true">
+        <description>A role whose holders a field rule does not hold for.</description>
+        <field name="workFieldRuleId" type="id" is-pk="true"/>
+        <field name="roleOfEnumId" type="id" is-pk="true"><description>Where the role is held: on the project or on the
+            item.</description></field>
+        <field name="roleTypeId" type="id" is-pk="true" enable-audit-log="true"/>
+        <relationship type="one" related="mantle.work.effort.WorkFieldRule" short-alias="fieldRule"/>
+        <relationship type="one" title="WorkRuleRoleOf" related="moqui.basic.Enumeration" short-alias="roleOfEnum">
+            <key-map field-name="roleOfEnumId" related="enumId"/></relationship>
+        <relationship type="one" related="mantle.party.RoleType" short-alias="roleType"/>
     </entity>
     <entity entity-name="WorkTypeFlow" package="mantle.work.effort" cache="true">
         <description>The status flow of a project's work items of a type; without a row they have the project's own (its
@@ -1444,9 +1493,12 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="authorEmail" type="text-medium"/>
         <field name="authorDate" type="date-time"><description>When it was first written: a rebase, an amend and a cherry-pick keep it
             and make another commitId</description></field>
+        <field name="treeId" type="text-medium"><description>What it holds: with the summary, what tells two commits of one author and second
+            apart (WorkCommits.js)</description></field>
         <field name="commitDate" type="date-time"/>
         <field name="keywordDate" type="date-time"><description>When its word for the item (Fixes PROJ-12) was acted on, once for all
             commits of the same author and authorDate (WorkCommits.js)</description></field>
+        <field name="timeEntryId" type="id"><description>The time it logged on the item (PROJ-12 @2h), once in the same way</description></field>
         <field name="refName" type="text-medium"><description>The branch or tag the commit came on</description></field>
         <field name="linkSourceEnumId" type="id"/>
         <field name="linkedByUserId" type="id"/>
@@ -1457,6 +1509,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="linkSourceEnumId"/></relationship>
         <relationship type="one-nofk" title="LinkedBy" related="moqui.security.UserAccount" short-alias="linkedByUser">
             <key-map field-name="linkedByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" related="mantle.work.time.TimeEntry" short-alias="timeEntry"/>
         <index name="WORKEFF_GIT_COMMIT"><index-field name="repositoryId"/><index-field name="commitId"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Work Effort Git Link Source" enumTypeId="WorkEffortGitLinkSource"/>

@@ -6,26 +6,33 @@
 //
 // - The receivables (receivable): invoices that bill this order alone, issued by our organization to a customer outside it, unpaid,
 //   not disputed and not on hold. A supplier's order has none, so nothing of one is applied, charged or sent.
-// - The money (usable): a payment of the order by that customer to that organization, taken. Not one shared by a seller group, what
-//   its refunds will take, one whose posting waits in the error journal, or one a person took off an invoice, until a person
-//   applies it again (PaymentApplication.takenOffByUserId).
+// - The money: a payment of the order by that customer to that organization, taken. Not one shared by a seller group, nor what its
+//   gateway gave back or its refunds will take, one whose record was lost too.
+// - Money that waits (aside) is applied to nothing here, but no other payment is charged for what it covers (waitsFor): taken money
+//   whose posting is in the error journal, or that a person took off an invoice, until a person applies it again
+//   (PaymentApplication.takenOffByUserId), or that another payer gave for the part, or in another currency, which
+//   leaves the whole invoice to a person; and a payment its gateway may have taken, as its answer is not known or it has not decided.
 // - A payment made for an invoice (forInvoiceId) pays that one alone until it is paid or cancelled.
 // - A part's payments pay its own invoices and keep what it has still to bill and owes. What is over pays the other invoices. What is
-//   authorized for a cancelled part is never charged; Accounting releases it, as a cancelled order's.
+//   authorized for a cancelled part is never charged; Accounting releases it, as a cancelled order's. The money taken for a
+//   completed part is held only for what it shipped still to bill; what is authorized for it, for all it has not billed.
 // - settleLater is called by what changes either side: an invoice issued, cancelled or no longer disputed, a payment taken or ended, a
 //   refund called off, a part cancelled or lowered. settle runs as soon as that is committed, as the system and each application
 //   in a transaction of its own. So it never fails, holds up or locks what set it off, nor waits on a gateway: an application that
 //   cannot be made is logged and the money stays, which the order's page says. One another change is in the way of is tried
-//   again, and then by a worker. It charges nothing.
+//   again, and then by a worker. It charges nothing. The daily settle_WaitingOrderPayments takes up what a stopped server left.
 // hemp: mr-mantle:process/InvoiceShipment
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {find, one, rows, call} = lib
 const {rowsIn, unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const {openStatuses} = ec.resource.script("component://mr-mantle/service/mantle/ledger/InvoiceBalances.js")
-const {lineTotal} = ec.resource.script("component://mr-mantle/service/mantle/order/OrderFacts.js")
+const {factsOf, lineTotal} = ec.resource.script("component://mr-mantle/service/mantle/order/OrderFacts.js")
 const guard = () => ec.resource.script("component://mr-mantle/service/mantle/ledger/PostingGuard.js")
+const gateways = () => ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js")
 const INVOICE = "mantle.account.invoice.Invoice",
     PAYMENT = "mantle.account.payment.Payment",
+    SEND = "mantle.account.method.PaymentGatewaySend",
+    ANSWER = "mantle.account.method.PaymentGatewayResponse",
     BILLING = "mantle.order.OrderItemBilling",
     SETTLE = "mantle.account.PaymentServices.settle#OrderPayments"
 const zero = toDecimal(0)
@@ -36,6 +43,53 @@ const taken = p => ["PmntDelivered", "PmntConfirmed"].includes(p.statusId)
 const ended = part => ["OrderCancelled", "OrderRejected"].includes(part.statusId)
 
 // ===== what an order has =====
+// Those of the payments taken whose posting waits in the error journal
+const unposted = paymentIds =>
+    new Set(
+        paymentIds.length
+            ? Array.from(
+                  find("mantle.ledger.transaction.AcctgTrans")
+                      .condition("paymentId", "in", paymentIds)
+                      .condition("acctgTransTypeEnumId", "in", guard().cashTypes)
+                      .condition("isPosted", "not-equals", "Y")
+                      .condition("postingFailureCode", "is-not-null", null)
+                      .list(),
+                  row => row.paymentId
+              )
+            : []
+    )
+// What payments taken have, by id: what is applied to nothing, less what was given back or will be. aside: why it is not used now.
+function moneyOf(payments) {
+    const ids = payments.map(p => p.paymentId)
+    const waiting = unposted(ids)
+    const off = new Set(
+        rowsIn(PAYMENT + "Application", "paymentId", ids)
+            .filter(row => row.takenOffByUserId)
+            .map(row => row.paymentId)
+    )
+    // a refund paid out is off its payment once it is applied to it
+    const refunds = rowsIn(PAYMENT, "refundForPaymentId", ids).filter(
+        p => !["PmntCancelled", "PmntVoid", "PmntDeclined"].includes(p.statusId) && !(taken(p) && p.forInvoiceId)
+    )
+    const sent = new Set(rowsIn(SEND, "paymentId", ids).map(row => row.paymentId))
+    const voided = new Set(
+        rowsIn(ANSWER, "paymentId", ids)
+            .filter(row => row.voidedThereDate)
+            .map(row => row.paymentId)
+    )
+    return new Map(
+        payments.map(p => {
+            const {paymentId} = p
+            const back = sum(
+                refunds.filter(row => row.refundForPaymentId === paymentId),
+                row => (taken(row) ? row.unappliedTotal : row.amount)
+            ).add(sent.has(paymentId) ? gateways().lostRefundTotal(paymentId) : 0)
+            const gone = voided.has(paymentId) && gateways().voidedThere(p)
+            const money = gone ? zero : above(toDecimal(p.unappliedTotal ?? p.amount ?? 0).subtract(back))
+            return [paymentId, {money, aside: waiting.has(paymentId) ? "posting" : off.has(paymentId) ? "takenOff" : null}]
+        })
+    )
+}
 // Its parts, payments and live invoices, read at once: a large order is settled as each of its parts is invoiced.
 function read(orderId) {
     const order = one("mantle.order.OrderHeader", {orderId})
@@ -54,43 +108,28 @@ function read(orderId) {
     )
     const items = rows("mantle.order.OrderItem", {orderId})
     const partOf = new Map(items.map(item => [item.orderItemSeqId, item.orderPartSeqId]))
-    const refunds = rowsIn(PAYMENT, "refundForPaymentId", paymentIds).filter(p =>
-        ["PmntProposed", "PmntPromised", "PmntAuthorized"].includes(p.statusId)
-    )
-    const off = rowsIn(PAYMENT + "Application", "paymentId", paymentIds).filter(row => row.takenOffByUserId)
-    const waiting = paymentIds.length
-        ? Array.from(
-              find("mantle.ledger.transaction.AcctgTrans")
-                  .condition("paymentId", "in", paymentIds)
-                  .condition("acctgTransTypeEnumId", "in", guard().cashTypes)
-                  .condition("isPosted", "not-equals", "Y")
-                  .condition("postingFailureCode", "is-not-null", null)
-                  .list()
-          )
-        : []
-    const kept = new Set([...off, ...waiting].map(row => row.paymentId))
+    const moneys = moneyOf(payments)
     return {
         orderId,
         currencyUomId: order.currencyUomId,
         parts: rows("mantle.order.OrderPart", {orderId}).sort((a, b) => a.orderPartSeqId.localeCompare(b.orderPartSeqId)),
-        payments: payments.map(p => ({
-            payment: p,
-            paymentId: p.paymentId,
-            orderPartSeqId: p.orderPartSeqId,
-            taken: taken(p),
-            // what of it may be used, and what it is made for while that is owed
-            money: kept.has(p.paymentId)
-                ? zero
-                : above(
-                      toDecimal(p.unappliedTotal ?? p.amount ?? 0).subtract(
-                          sum(
-                              refunds.filter(row => row.refundForPaymentId === p.paymentId),
-                              row => row.amount
-                          )
-                      )
-                  ),
-            forInvoiceId: p.forInvoiceId
-        })),
+        payments: payments.map(p => {
+            const {money, aside} = moneys.get(p.paymentId)
+            // it is not compared with what the order's parts owe
+            const foreign = !!order.currencyUomId && p.amountUomId !== order.currencyUomId
+            return {
+                payment: p,
+                paymentId: p.paymentId,
+                orderPartSeqId: p.orderPartSeqId,
+                taken: taken(p),
+                // what of it may be used now, what waits and why, and what it is made for while that is owed
+                money: aside || foreign ? zero : money,
+                waiting: aside && !foreign ? money : zero,
+                foreign: foreign ? money : zero,
+                aside,
+                forInvoiceId: p.forInvoiceId
+            }
+        }),
         items,
         billings: billings.filter(row => invoices.has(row.invoiceId)),
         invoices,
@@ -135,11 +174,21 @@ const between = ({payment}, invoice) =>
     payment.amountUomId === invoice.currencyUomId
 
 // ===== what a part has over =====
-// What a part has still to bill, and what is unpaid of the live invoices that bill it, drafts and disputed ones too.
-function needOf(state, part) {
+// Whether some of the lines, by id, has shipped more than is billed
+function shippedUnbilled(state, ids) {
+    state.lines = state.lines || factsOf(state.orderId).lines
+    return [...ids].some(id => {
+        const line = state.lines.get(id)
+        return !!line && line.units.exceeds(line.inLineUnit(line.shipped), toDecimal(line.billedFinal).add(line.billedInProcess))
+    })
+}
+// What a part has still to bill, and what is unpaid of the live invoices that bill it, drafts and disputed ones too. all: with the
+// lines of a completed part that nothing shipped of, which may yet be billed.
+function needOf(state, part, all) {
     const items = state.items.filter(item => item.orderPartSeqId === part.orderPartSeqId)
     const ids = new Set(items.map(item => item.orderItemSeqId))
     const billings = state.billings.filter(row => ids.has(row.orderItemSeqId))
+    const billable = all || part.statusId !== "OrderCompleted" || shippedUnbilled(state, ids)
     const unbilled = item => {
         const total = toDecimal(lineTotal(item, state.currencyUomId))
         const own = billings.filter(row => row.orderItemSeqId === item.orderItemSeqId)
@@ -150,25 +199,30 @@ function needOf(state, part) {
             return total.subtract(total.multiply(sum(own, row => row.quantity)).divide(quantity, 6, "HALF_UP"))
         return total.subtract(sum(own, row => toDecimal(row.quantity ?? 1).multiply(row.amount ?? 0)))
     }
-    return (ended(part) ? zero : above(sum(items, unbilled))).add(
+    return (ended(part) || !billable ? zero : above(sum(items, unbilled))).add(
         sum(unique(billings.map(row => row.invoiceId)), invoiceId => owed(state.invoices.get(invoiceId)))
     )
 }
 // What a part's payments have beyond its need, those made for an invoice of it counted there.
 function overOf(state, part) {
     const own = state.payments.filter(
-        p => p.orderPartSeqId === part.orderPartSeqId && (p.taken || (!ended(part) && charges(p.payment)))
+        p => p.orderPartSeqId === part.orderPartSeqId && (p.taken || p.aside || (!ended(part) && charges(p.payment)))
     )
     const free = own.filter(p => !madeFor(state, p))
     const covered = sum(
         own.filter(p => madeFor(state, p) && state.partsOf(p.forInvoiceId).includes(part.orderPartSeqId)),
         p => min(p.money, owed(state.invoices.get(p.forInvoiceId)))
     )
-    const need = above(needOf(state, part).subtract(covered))
-    return {
-        free,
-        over: above(ec.l10n.roundCurrency(sum(free, p => p.money).subtract(need), state.currencyUomId))
-    }
+    const overFor = all =>
+        above(
+            ec.l10n.roundCurrency(
+                sum(free, p => p.money).subtract(above(needOf(state, part, all).subtract(covered))),
+                state.currencyUomId
+            )
+        )
+    const over = overFor(false)
+    // what of it may be charged: never what a line may yet be billed for
+    return {free, over, chargeable: part.statusId === "OrderCompleted" ? overFor(true) : over}
 }
 // Whether applying a payment not taken yet asks a gateway for its money (capture#SinglePayment's gateway).
 const charges = p =>
@@ -180,17 +234,18 @@ const charges = p =>
             (p.paymentMethodId &&
                 one("mantle.account.method.PaymentMethod", {paymentMethodId: p.paymentMethodId})?.paymentGatewayConfigId)
         ))
-// What the parts other than those given have over, by payment, the money taken first: [{...payment, amount}].
+// What the parts other than those given have over, by payment, what waits and then the money taken first: [{...payment, amount}].
 function overs(state, partSeqIds = []) {
     return state.parts
         .filter(part => !partSeqIds.includes(part.orderPartSeqId))
         .flatMap(part => {
-            let {free, over} = overOf(state, part)
+            let {free, over, chargeable} = overOf(state, part)
             return free
-                .sort((a, b) => Number(b.taken) - Number(a.taken))
+                .sort((a, b) => Number(!!b.aside) - Number(!!a.aside) || Number(b.taken) - Number(a.taken))
                 .map(p => {
-                    const amount = min(over, p.money)
+                    const amount = min(p.taken || p.aside ? over : min(over, chargeable), p.money)
                     over = over.subtract(amount)
+                    chargeable = above(chargeable.subtract(amount))
                     return Object.assign({}, p, {amount})
                 })
                 .filter(p => p.amount.compare(0) > 0)
@@ -198,25 +253,123 @@ function overs(state, partSeqIds = []) {
 }
 
 // ===== an invoice being issued =====
-// What pays an invoice of a part as it is issued, in the order it is asked: money taken, then what is charged, each time the part's
-// own before what other live parts have over. {payment, amount: the most of it, ownPart}; null for an invoice that is no
-// customer's, whose own part's payments settle it as they are (GroupPayment.js).
+// The payments not taken that their gateway may have taken all the same: sent with no answer known, with it for its decision, or open on
+// the customer's payment page (GatewaySends.js unanswered). By id, why.
+function undecided(payments) {
+    const ids = payments.map(p => p.paymentId)
+    const open = new Set(
+        [...rowsIn(SEND, "paymentId", ids), ...rowsIn(ANSWER, "paymentId", ids).filter(row => row.resultUnknown === "Y")].map(
+            row => row.paymentId
+        )
+    )
+    const reviewed = p => p.statusId !== "PmntAuthorized" && (p.paymentGatewayConfigId || p.paymentMethodId)
+    return new Map(
+        payments
+            .filter(p => open.has(p.paymentId) || reviewed(p))
+            .map(p => [p.paymentId, gateways().unanswered(p)])
+            .filter(([, why]) => why)
+    )
+}
+// Why money that waits is not used for an invoice, to say it with a code.
+const waitsFor = ({paymentId, aside}, invoiceId) =>
+    aside === "posting"
+        ? "PAYMENT_UNPOSTED: Payment " +
+          paymentId +
+          " waits: its posting is in the error journal. Post it, then apply it to invoice " +
+          invoiceId
+        : aside === "takenOff"
+          ? "PAYMENT_TAKEN_OFF: Payment " +
+            paymentId +
+            " waits: it was taken off an invoice. Apply it to invoice " +
+            invoiceId +
+            " or refund it"
+          : aside === "payer"
+            ? "PAYMENT_OTHER_PAYER: Payment " +
+              paymentId +
+              " waits: another party than the customer of invoice " +
+              invoiceId +
+              " paid it"
+            : aside === "currency"
+              ? "PAYMENT_OTHER_CURRENCY: Payment " +
+                paymentId +
+                " waits: it is in another currency than invoice " +
+                invoiceId +
+                ", so no other payment is charged for it. Settle or refund it"
+              : aside.reasonCode + ": " + aside.message
+// What pays an invoice of a part as it is issued, in the order it is asked: money taken, what waits, then what is charged, each time the
+// part's own before what other live parts have over. {payment, amount: the most of it, ownPart, waits: why it is not used, as what
+// it covers is not charged elsewhere, asks: a gateway without an answer is asked again}; null for an invoice that is no customer's,
+// whose own part's payments settle it as they are (GroupPayment.js).
 function offers(orderId, orderPartSeqId, invoiceId) {
     const state = read(orderId)
     const invoice = state?.invoices.get(invoiceId)
     if (!invoice || !saleOf(state, invoiceId)) return null
     const isOwn = p =>
         madeFor(state, p) ? p.forInvoiceId === invoiceId : !p.orderPartSeqId || p.orderPartSeqId === orderPartSeqId
+    // money made for the invoice that names no order
+    const named = rows(PAYMENT, {forInvoiceId: invoiceId}).filter(
+        p => !p.orderId && !p.refundForPaymentId && p.isGroupPayment !== "Y" && p.paymentTypeEnumId === "PtInvoicePayment"
+    )
+    const moneys = moneyOf(named.filter(taken))
+    for (const payment of named) {
+        const {money, aside} = moneys.get(payment.paymentId) || {money: toDecimal(payment.amount ?? 0), aside: null}
+        const {paymentId} = payment
+        state.payments.push({
+            payment,
+            paymentId,
+            taken: taken(payment),
+            money: zero,
+            waiting: money,
+            aside,
+            forInvoiceId: invoiceId
+        })
+    }
+    const may = undecided(
+        state.payments
+            .map(p => p.payment)
+            .filter(p => ["PmntProposed", "PmntPromised", "PmntAuthorized", "PmntDeclined"].includes(p.statusId))
+    )
+    for (const p of state.payments) {
+        if (p.foreign?.compare(0) > 0 && isOwn(p) && (p.taken || may.has(p.paymentId)))
+            Object.assign(p, {aside: "currency", waiting: owed(invoice)})
+        else if (may.has(p.paymentId))
+            Object.assign(p, {aside: may.get(p.paymentId), waiting: p.payment.orderId ? p.money : p.waiting})
+        else if (p.taken && !p.aside && isOwn(p) && !between(p, invoice) && p.payment.amountUomId === invoice.currencyUomId)
+            Object.assign(p, {aside: "payer", waiting: p.money})
+        // here it covers what it would pay
+        if (p.aside) p.money = p.waiting
+    }
+    // what waits goes first to what else the part owes, as it will once it is used
+    let owes = sum(
+        [...state.invoices.keys()].filter(
+            id => id !== invoiceId && receivable(state, id) && state.partsOf(id).includes(orderPartSeqId)
+        ),
+        id => owed(state.invoices.get(id))
+    )
     const own = state.payments
-        .filter(p => isOwn(p) && p.money.compare(0) > 0 && between(p, invoice))
-        .map(p => Object.assign({}, p, {amount: p.money}))
+        .filter(p => isOwn(p) && p.money.compare(0) > 0 && (p.aside || between(p, invoice)))
+        .map(p => {
+            const first = p.aside && p.aside !== "currency" && p.forInvoiceId !== invoiceId ? min(owes, p.money) : zero
+            owes = owes.subtract(first)
+            return Object.assign({}, p, {amount: p.money.subtract(first)})
+        })
+        .filter(p => p.amount.compare(0) > 0)
     // one authorized for a cancelled part is not charged
     const live = p => p.taken || !state.parts.some(part => part.orderPartSeqId === p.orderPartSeqId && ended(part))
     const others = overs(state, unique([orderPartSeqId, ...state.partsOf(invoiceId)])).filter(p => between(p, invoice))
-    const all = [...own, ...others].filter(p => p.taken || (live(p) && charges(p.payment)))
-    return all
-        .sort((a, b) => Number(b.taken) - Number(a.taken))
-        .map(({payment, amount, taken}) => ({payment, amount, taken, ownPart: own.some(p => p.paymentId === payment.paymentId)}))
+    const charged = p => !p.taken && live(p) && charges(p.payment)
+    const turn = p => (p.aside ? 1 : p.taken ? 0 : 2)
+    return [...own, ...others]
+        .filter(p => p.taken || p.aside || charged(p))
+        .sort((a, b) => turn(a) - turn(b))
+        .map(p => ({
+            payment: p.payment,
+            amount: p.amount,
+            taken: p.taken,
+            ownPart: own.some(row => row.paymentId === p.paymentId),
+            waits: p.aside ? waitsFor(p, invoiceId) : null,
+            asks: !!p.aside && charged(p)
+        }))
 }
 
 // ===== money taken over the order's receivables =====
@@ -264,7 +417,9 @@ function dateFor({effectiveDate}, {invoiceId, invoiceDate, fromPartyId}) {
 // A change in the way ends the wait before the database looks for a deadlock, so it is never the other change that fails.
 const WAIT = "400ms"
 const inTheWay = text => /lock timeout|deadlock|could not serialize/i.test(text)
-function applyOne(orderId, wanted, tries) {
+// What set the running application off and who did, for the history of the invoice it pays (InvoiceSettlement.js paid)
+const BECAUSE = "OrderSettlement.because"
+function applyOne(orderId, wanted, tries, because) {
     for (let i = 0; i < tries; i++) {
         try {
             ec.transaction.runRequireNew(null, "Error applying a payment of order " + orderId, () => {
@@ -282,6 +437,7 @@ function applyOne(orderId, wanted, tries) {
                 const current = plan(orderId).find(row => row.paymentId === paymentId && row.invoiceId === invoiceId)
                 if (!current) return
                 const appliedDate = dateFor(one(PAYMENT, {paymentId}), one(INVOICE, {invoiceId}))
+                ec.context.sharedMap[BECAUSE] = because
                 // a customer's payment to the organization, checked here: its application posts there though no user of it makes it
                 ec.context.sharedMap[guard().PORTAL_PAYMENT] = paymentId
                 call("mantle.account.PaymentServices.apply#InvoicePayment", {
@@ -307,28 +463,103 @@ function applyOne(orderId, wanted, tries) {
             return true
         } finally {
             delete ec.context.sharedMap[guard().PORTAL_PAYMENT]
+            delete ec.context.sharedMap[BECAUSE]
         }
     }
     return false
 }
-// settle#OrderPayments. again: a worker's turn, which waits longer.
-function settle({orderId, again}) {
+// settle#OrderPayments. again: a worker's turn, which waits longer. because: what set it off and who did.
+function settle({orderId, again, because}) {
     ec.artifactExecution.runAsSystem(() => {
-        const left = plan(orderId).filter(wanted => !applyOne(orderId, wanted, again ? 100 : 3))
+        const left = plan(orderId).filter(wanted => !applyOne(orderId, wanted, again ? 100 : 3, because))
         if (!left.length) return
-        if (!again) ec.service.async().name(SETTLE).parameters({orderId, again: true}).call()
+        if (!again) ec.service.async().name(SETTLE).parameters({orderId, again: true, because}).call()
         else ec.logger.warn("Order " + orderId + " has money no invoice took: another change was in the way")
     })
 }
-function settleLater(orderId) {
-    if (orderId && find(BILLING, {orderId}).count()) ec.service.special().name(SETTLE).parameters({orderId}).runOnCommit()
+// change: what makes it, in words, as "Payment 1 was taken"
+function settleLater(orderId, change) {
+    if (!orderId || !find(BILLING, {orderId}).count()) return
+    const userId = ec.user.userId || ec.resource.script("component://mr-mantle/service/mantle/party/OtherCompany.js").worker()
+    const because = change + (userId ? ", by user " + userId : "")
+    ec.service.special().name(SETTLE).parameters({orderId, because}).runOnCommit()
+}
+// settle#WaitingOrderPayments: the orders that have money taken beside an unpaid invoice, each settled as after a change of it: what a
+// server that stopped, or another change in the way, left. Those that wait for a person are looked at and left. It ends after so
+// many orders with something to apply, or so many minutes, and starts at another seventh of them each day, so none is always last.
+function settleWaiting({limit, minutes}) {
+    const until = Date.now() + minutes * 60000
+    const {conditionFactory: factory} = ec.entity
+    const paid = Array.from(
+        find(PAYMENT, {paymentTypeEnumId: "PtInvoicePayment", refundForPaymentId: null})
+            .condition("statusId", "in", ["PmntDelivered", "PmntConfirmed"])
+            .condition("orderId", "is-not-null", null)
+            .condition(
+                factory.makeCondition(
+                    factory.makeCondition("unappliedTotal", "greater", 0),
+                    "or",
+                    factory.makeCondition("unappliedTotal", "is-null", null)
+                )
+            )
+            .selectFields(["orderId"])
+            .distinct(true)
+            .list(),
+        row => row.orderId
+    )
+    const orderIds = []
+    for (let i = 0; i < paid.length; i += 500) {
+        const billings = Array.from(
+            find(BILLING)
+                .condition("orderId", "in", paid.slice(i, i + 500))
+                .condition("invoiceId", "is-not-null", null)
+                .selectFields(["orderId", "invoiceId"])
+                .distinct(true)
+                .list()
+        )
+        const unpaid = new Set(
+            rowsIn(INVOICE, "invoiceId", unique(billings.map(row => row.invoiceId)))
+                .filter(row => openStatuses.includes(row.statusId) && owed(row).compare(0) > 0)
+                .map(row => row.invoiceId)
+        )
+        orderIds.push(...unique(billings.filter(row => unpaid.has(row.invoiceId)).map(row => row.orderId)))
+    }
+    orderIds.sort()
+    const from = Math.floor((orderIds.length * (Math.floor(Date.now() / 86400000) % 7)) / 7)
+    const settled = []
+    let failed = 0
+    for (const orderId of [...orderIds.slice(from), ...orderIds.slice(0, from)]) {
+        if (settled.length >= limit || Date.now() > until) {
+            ec.logger.warn(
+                "The settling of order payments ended before all of " + orderIds.length + " orders; the next run goes on"
+            )
+            break
+        }
+        try {
+            if (!plan(orderId).length) continue
+            settled.push(orderId)
+            settle({orderId, again: true, because: "Settled by the daily job"})
+        } catch (error) {
+            failed++
+            ec.message.clearErrors()
+            ec.logger.error("The payments of order " + orderId + " are not settled: " + error.message)
+        }
+    }
+    return {orderIds: settled, failed}
+}
+// After the posting of a payment that waited in the error journal
+function posted(paymentId) {
+    const payment = one(PAYMENT, {paymentId})
+    if (payment && payment.isGroupPayment !== "Y" && !payment.refundForPaymentId)
+        settleLater(payment.orderId, "Payment " + paymentId + " was posted")
 }
 // After a payment's status changed: a refund paid out leaves nothing, one called off gives the money back.
 function paymentChanged(paymentId) {
     const payment = one(PAYMENT, {paymentId})
     if (!payment || payment.isGroupPayment === "Y") return
-    if (!payment.refundForPaymentId) settleLater(payment.orderId)
-    else if (!taken(payment)) settleLater(one(PAYMENT, {paymentId: payment.refundForPaymentId})?.orderId)
+    if (!payment.refundForPaymentId)
+        settleLater(payment.orderId, "Payment " + paymentId + (taken(payment) ? " was taken" : " ended"))
+    else if (!taken(payment))
+        settleLater(one(PAYMENT, {paymentId: payment.refundForPaymentId})?.orderId, "Refund " + paymentId + " was called off")
 }
 const orderOf = invoiceId => {
     const [orderId, another] = unique(rows(BILLING, {invoiceId}).map(row => row.orderId))
@@ -339,4 +570,18 @@ function saleParts(orderId, invoiceId) {
     const state = read(orderId)
     return state && saleOf(state, invoiceId) ? state.partsOf(invoiceId) : []
 }
-;({offers, charges, dateFor, settle, settleLater, paymentChanged, orderOf, saleParts, plan})
+;({
+    offers,
+    charges,
+    unposted,
+    dateFor,
+    settle,
+    settleLater,
+    settleWaiting,
+    posted,
+    paymentChanged,
+    orderOf,
+    saleParts,
+    plan,
+    because: () => ec.context.sharedMap[BECAUSE] || null
+})

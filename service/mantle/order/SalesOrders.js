@@ -517,12 +517,34 @@ const handHoldType = orderId =>
     salesHolds.find(type =>
         holdRules().holdAllowed(orderId, null, type, one("moqui.basic.Enumeration", {enumId: type})?.enumCode)
     ) || salesHolds[0]
+// Whether the caller may hold orders of theirs, and release what a person held: the approval of a Manual hold in any of their sales
+// scope, a Change hold's permissions, or the order desk's reach. Which order and which hold is checked for each.
+function batchAllowed(userScope) {
+    const byPermission = salesHolds.some(type => {
+        const enumCode = one("moqui.basic.Enumeration", {enumId: type})?.enumCode
+        return !!enumCode && ec.user.hasPermission(enumCode)
+    })
+    const change = ec.user.hasPermission("ORDER_CHANGE_APPLY") || ec.user.hasPermission("SALES_ORDER_CHANGE")
+    const manual =
+        !!userScope.capabilities.orderApprove || ec.user.hasPermission("ORDER_APPROVE") || !!salesAccess.deskScope(userScope)
+    return {hold: byPermission || manual || change, release: byPermission || manual}
+}
+// An error's words for a person: its first line, without the code
+const plainly = text =>
+    String(text || "")
+        .split("\n")[0]
+        .replace(/^(Error: )*([A-Z][A-Z_]+: )?/, "")
 function applyBatch(p) {
     const operation = text(p.operation)
     if (!Object.hasOwn(batchVerbs, operation)) denied("OPERATION_INVALID", "Choose approve, close, hold or release")
     const userScope = salesAccess.scope()
     const byReason = ["hold", "release"].includes(operation)
     if (!byReason || !salesAccess.deskScope(userScope)) salesAccess.requireCapability(userScope, "anyRead")
+    if (byReason && !batchAllowed(userScope)[operation])
+        denied(
+            "PERMISSION_DENIED",
+            operation === "hold" ? L("You may not hold orders") : L("You may not release the holds of orders")
+        )
     const reason = text(p.reason)
     if (byReason && !reason) denied("COMMENT_REQUIRED", "Give the reason for the " + operation)
     if (blank(p.operationKey)) denied("OPERATION_KEY_REQUIRED", "A batch carries an operation key")
@@ -544,7 +566,12 @@ function applyBatch(p) {
             results.push({orderId, ok: true, reasonCode: null, outcome, message: operation === "approve" ? L(outcome || "") : ""})
         } catch (error) {
             const message = String(error.message || error).replace(/^Error: /, "")
-            results.push({orderId, ok: false, reasonCode: lib.reasonCode(message), message})
+            const reasonCode = lib.reasonCode(message)
+            const refused = {hold: "You may not hold this order", release: "You may not release this order's hold"}[operation]
+            results.push({
+                ...{orderId, ok: false, reasonCode},
+                message: refused && reasonCode === "PERMISSION_DENIED" ? L(refused) : plainly(message)
+            })
         }
     }
     return {results, successCount: results.filter(row => row.ok).length}
@@ -718,6 +745,8 @@ function findOrders(p) {
     delete result.rows
     result.orderList = orderList
     result.more = search.more
+    const {hold: canHold, release: canRelease} = batchAllowed(userScope)
+    Object.assign(result, {canHold, canRelease})
     // how many each saved list has of what is asked for
     result.counts = flag(p.withCounts)
         ? Object.fromEntries(Object.keys(lists).map(name => [name, name === list ? paged.orderListCount : within(name).count()]))

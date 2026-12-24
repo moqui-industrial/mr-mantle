@@ -254,6 +254,27 @@ function scope(p) {
     if (p.capabilities) result.capabilities = capabilities(found, result.totals)
     return result
 }
+// What issuing a draft of a sales order charges, in words, "" when nothing (GroupPayment.js issueCharges).
+function issueChargeText(invoiceId) {
+    const charges = ec.resource.script("component://mr-mantle/service/mantle/account/GroupPayment.js").issueCharges(invoiceId)
+    if (!charges.length) return ""
+    const methods = ec.resource
+        .script("component://mr-mantle/service/mantle/order/OrderFacts.js")
+        .methodTexts(charges.map(row => row.paymentMethodId))
+    return charges
+        .map(({amount, amountUomId, paymentMethodId}) => {
+            const card = paymentMethodId && one("mantle.account.method.CreditCard", {paymentMethodId})
+            const last4 = lib.entityLib.lastFour(card?.cardNumber)
+            const values = {
+                amountText: ec.l10n.formatCurrency(amount, amountUomId),
+                methodText: last4 || methods.get(paymentMethodId) || ec.l10n.localize("the payment's method")
+            }
+            return last4
+                ? ec.resource.expand("This charges ${amountText} to the card ending ${methodText}.", "", values)
+                : ec.resource.expand("This charges ${amountText} to ${methodText}.", "", values)
+        })
+        .join(" ")
+}
 // What the user may do with an invoice, by the same rules the services apply.
 function capabilities(found, totals) {
     const record = found.record
@@ -283,6 +304,11 @@ function capabilities(found, totals) {
         // why the user may not approve the draft, in their words, for the action shown disabled
         approveRefusal,
         canFinalize,
+        // what the draft's issue charges, for its confirmation
+        issueChargeText:
+            found.receivable && draft && (canFinalize || (approvalRequired && !approveRefusal))
+                ? issueChargeText(record.invoiceId)
+                : "",
         canSend:
             canEdit &&
             (!draft || canFinalize) &&
@@ -1001,7 +1027,9 @@ function receivableQuery(p, overdue = null) {
             query = query.condition(overdue.condition)
         }
     } else if (queue !== "all") denied("QUEUE_INVALID", "Unknown receivables queue")
-    return {query, organizationPartyId, overdue}
+    const custom = ec.resource.script("component://mr-mantle/service/mantle/record/CustomFieldFind.js").of("mantle.account.invoice.Invoice", p.customFind)
+    if (custom) query = custom.narrow(query)
+    return {query, organizationPartyId, overdue, custom}
 }
 function statusNames(ids) {
     const wanted = [...new Set(ids.filter(Boolean))]
@@ -1026,9 +1054,11 @@ function receivableRows(records) {
     )
 }
 function receivables(p) {
-    const {query, overdue} = receivableQuery(p)
-    const result = lib.page(query.orderBy("-invoiceDate,invoiceId"), p, "records", receivableQuery(p, overdue).query.count())
+    const {query, overdue, custom} = receivableQuery(p)
+    const ordered = query.orderBy([...(custom?.orderBy || []), "-invoiceDate", "invoiceId"])
+    const result = lib.page(ordered, p, "records", receivableQuery(p, overdue).query.count())
     result.rows = receivableRows(result.rows)
+    custom?.onto(result.rows)
     result.records = result.rows
     result.counts = {}
     // the Overdue queue could not check every open invoice for an instalment or an invoice day

@@ -401,7 +401,9 @@ function finish(edit, commercial, extra, moved = false) {
         order = one(ORDER, {orderId})
         approvedOrders().recordAuthor(order, after.parts)
         // what its payments have left over now pays its unpaid invoices
-        ec.resource.script("component://mr-mantle/service/mantle/account/OrderSettlement.js").settleLater(orderId)
+        ec.resource
+            .script("component://mr-mantle/service/mantle/account/OrderSettlement.js")
+            .settleLater(orderId, "Order " + orderId + " was changed")
     }
     return Object.assign({orderId, orderRevision: salesOrders.revisionOf(order), statusId: order.statusId}, extra)
 }

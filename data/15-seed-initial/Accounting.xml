@@ -61,6 +61,12 @@
             serviceName="mantle.account.PaymentServices.run#PaymentGatewayLookups" cronExpression="0 5/10 * * * ?"
             paused="N" errorHistoryOnly="Y" transactionTimeout="1800"/>
 
+    <!-- Money taken on sales orders whose settling a stopped server or another change left undone (OrderSettlement.js): applied to the
+        orders' unpaid invoices, once a day. No card is charged. -->
+    <moqui.service.job.ServiceJob jobName="settle_WaitingOrderPayments" description="Apply order money left beside unpaid invoices"
+            serviceName="mantle.account.PaymentServices.settle#WaitingOrderPayments" cronExpression="0 50 3 * * ?"
+            paused="N" errorHistoryOnly="Y" transactionTimeout="1800"/>
+
     <!-- New cards staff add in a payment gateway's own page (mantle.account.CardEntryServices.finish#CardEntries): a card saved there
         after its window was closed is kept, and a card given for one order is removed once the order's payments are done. Nothing
         is asked of a gateway while there are none. -->

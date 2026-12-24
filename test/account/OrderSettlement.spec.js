@@ -1,109 +1,23 @@
 // Money paid on a sales order over that order's invoices (OrderSettlement.js, GroupPayment.js applyOffers), where it could reach too
-// far: a supplier's order, a closed month, two changes at once, a payment made for one invoice or taken off one by hand, a disputed
-// invoice, a cancelled part's card and a gateway in error. SalesOrderSplitPayments has the parts of an order and the random orders.
+// far: a supplier's order, a closed month, two changes at once, a disputed invoice, a cancelled part's card and a gateway in error.
+// SalesOrderSplitPayments has the parts of an order and the random orders, OrderSettlementWaits the money that waits.
 // Standalone: GatewayLedgerFixtures.
 // Run: ./moq test mr-mantle --spec OrderSettlement
 const ledger = ec.resource.script("component://mr-mantle/test/account/GatewayLedgerFixtures.js")
 const lib = ec.resource.script("component://mr-mantle/test/order/SalesOrderEditFixtures.js")
-const {S, O, one, rows, find, n, user, run, orderOf} = lib
-const fx = ledger.fixtures("OSE")
-const {org, productA, productB, state, salesOrder, edit} = fx
-const {PAYMENT, P} = ledger
-const APPLICATION = PAYMENT + "Application",
-    INVOICE = "mantle.account.invoice.Invoice",
-    I = "mantle.account.InvoiceServices."
-const day = 86400000
-
-// 28 of the first part and 14 of the second, approved
-function parted(third) {
-    const orderId = salesOrder(
-        [
-            [productA, 4, 7],
-            [productB, 2, 7]
-        ],
-        third ? {part2: [[productA, 1, 5]]} : {}
-    )
-    edit("move#SalesOrderLines", orderId, {orderItemSeqIds: ["02"], postalContactMechId: state.address2})
-    call(O + "approve#Order", {orderId})
-    return orderId
-}
-const add = (orderId, amount, orderPartSeqId, values) =>
-    call(O + "add#OrderPartPayment", {orderId, orderPartSeqId, amount, ...values}).paymentId
-const promised = (orderId, amount, orderPartSeqId = "01") =>
-    add(orderId, amount, orderPartSeqId, {paymentInstrumentEnumId: "PiCompanyCheck"})
-const arrives = (paymentId, more = {}) => {
-    const {lastUpdatedStamp} = one(PAYMENT, {paymentId})
-    call("update#" + PAYMENT, {
-        paymentId,
-        statusId: "PmntDelivered",
-        effectiveDate: ec.user.nowTimestamp,
-        lastUpdatedStamp,
-        ...more
-    })
-    return paymentId
-}
-const check = (orderId, amount, orderPartSeqId) => arrives(promised(orderId, amount, orderPartSeqId))
-function card(orderId, amount, orderPartSeqId = "01") {
-    const paymentId = add(orderId, amount, orderPartSeqId, {paymentMethodId: state.method})
-    find(PAYMENT, {paymentId}).updateAll({paymentGatewayConfigId: fx.LEDGER})
-    ledger.authorize(paymentId)
-    return paymentId
-}
-const ship = (orderId, orderPartSeqId) =>
-    run("john.doe", "mantle.shipment.ShipmentServices.ship#OrderPart", {orderId, orderPartSeqId}).error
-const cancel = (orderId, orderPartSeqId) => run("john.doe", O + "cancel#OrderPart", {orderId, orderPartSeqId}).error
-const invoicesOf = orderId =>
-    [...new Set(rows("mantle.order.OrderItemBilling", {orderId}).map(row => row.invoiceId))]
-        .sort()
-        .map(invoiceId => one(INVOICE, {invoiceId}))
-// what is unpaid of each invoice of the order, the oldest first
-const unpaid = orderId =>
-    invoicesOf(orderId)
-        .map(row => n(row.unpaidTotal))
-        .join(" ")
-const free = paymentId => n(one(PAYMENT, {paymentId}).unappliedTotal)
-const alerts = orderId =>
-    Array.from(run(state.sales, "mantle.order.OrderRecordServices.get#OrderRecord", {orderId}).alerts, row => row.key).join(" ")
-function past(days, work) {
-    ec.user.setEffectiveTime(Date.now() - days * day)
-    try {
-        return work()
-    } finally {
-        ec.user.setEffectiveTime(null)
-    }
-}
-// work while the organization's books are locked through a day so many days ago
-function locked(lockScope, days, work) {
-    const {accountingLockId} = call("create#mantle.ledger.config.AccountingLock", {
-        ...{organizationPartyId: org, lockScope, isHard: "Y", changeReason: "Month closed"},
-        lockThroughDate: new Date(Date.now() - days * day).toISOString().slice(0, 10)
-    })
-    try {
-        return work()
-    } finally {
-        find("mantle.ledger.config.AccountingLock", {accountingLockId}).deleteAll()
-    }
-}
+const orders = ec.resource.script("component://mr-mantle/test/account/OrderSettlementFixtures.js")
+const {O, one, rows, find, n, user, run, orderOf} = lib
+const {PAYMENT, P, APPLICATION, INVOICE, I, day} = orders
+const at = orders.settlement("OSE")
+const {fx, parted, add, promised, arrives, check, card, ship, cancel, invoicesOf, unpaid, free, alerts, past, locked} = at
+const {org, productA} = fx
 
 spec({
-    setupSpec() {
-        past(36, () => fx.setup())
-        call("mantle.ledger.LedgerServices.get#OrganizationFiscalTimePeriods", {
-            organizationPartyId: org,
-            filterDate: ec.user.nowTimestamp
-        })
-        ec.artifactExecution.enableAuthz()
-    },
+    setupSpec: at.setup,
     setup() {
         ec.artifactExecution.disableAuthz()
     },
-    cleanup() {
-        ec.user.setEffectiveTime(null)
-        ledger.answering({})
-        ec.message.clearErrors()
-        login("john.doe")
-        ec.artifactExecution.enableAuthz()
-    }
+    cleanup: at.cleanup
 })
 
 feature("money of a closed month is applied today, and where the books take nothing the cancel goes on and the money stays", {
@@ -206,45 +120,6 @@ feature("two changes of one order at once: none fails, what the gateway took is 
         told == "checks//0 0/Delivered, captures//0 0/Delivered, cancel//0/Delivered"
     }
 })
-
-feature(
-    "a payment made for an invoice pays that one alone, and one a person took off an invoice stays off until a person applies it",
-    {
-        when() {
-            // the first part's invoice is a draft, the second's issued
-            const orderId = parted()
-            ship(orderId, "02")
-            const {invoiceId} = call(I + "create#EntireOrderPartInvoice", {
-                orderId,
-                orderPartSeqId: "01",
-                statusId: "InvoiceInProcess"
-            })
-            const named = promised(orderId, 42)
-            find(PAYMENT, {paymentId: named}).updateAll({forInvoiceId: invoiceId})
-            arrives(named)
-            const waiting = unpaid(orderId)
-            const {lastUpdatedStamp} = one(INVOICE, {invoiceId})
-            call("update#" + INVOICE, {invoiceId, statusId: "InvoiceFinalized", lastUpdatedStamp})
-            // taken off by hand, and the next shipment's
-            const other = parted()
-            const taken = check(other, 28, "01")
-            ship(other, "01")
-            const [{paymentApplicationId, invoiceId: first}] = rows(APPLICATION, {paymentId: taken})
-            run("john.doe", P + "unapply#PaymentApplication", {paymentApplicationId})
-            ship(other, "02")
-            const off = [unpaid(other), free(taken)].join("/")
-            run("john.doe", P + "apply#InvoicePayment", {paymentId: taken, invoiceId: first, amount: 20})
-            check(other, 1, "02")
-            return {waiting, issued: unpaid(orderId), off, again: [unpaid(other), free(taken)].join("/")}
-        },
-        then({waiting, issued, off, again}) {
-            waiting == "14 28" && issued == "0 0"
-            off == "28 14/28"
-            // applied again it is the order's to settle: what is left of it goes on
-            again == "0 13/0"
-        }
-    }
-)
 
 feature("a shipment charges neither for a disputed invoice nor a cancelled part's card, and a gateway in error is asked once", {
     when() {

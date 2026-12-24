@@ -22,14 +22,20 @@ write of the entity took a move that any flow had, so an item of the Development
 - A word in a commit (`Fixes PROJ-12`) completes an item only for who pushed it and may change the item: a member of one project
   of a shared repository no longer completes another project's. `WstKeywordComplete` N, on the project or its organization, now turns the words off, in
   merge requests too. A commit acts once on an item, also after a rebase, and a revert not at all. Who pushed is told of what was not done on
-  the topic `CommitCommandRefused`. `move#TaskFromCommit` takes the place of `complete#TaskFromCommit`, and only git events call it.
+  the topic `CommitCommandRefused`, and of the time that a push logged on `CommitTimeLogged`. `move#TaskFromCommit` takes the place of `complete#TaskFromCommit`, and only git events call it.
+- `Fixes PROJ-12, PROJ-13` completes both items; only the first was. A word counts right before the item, not across a full stop. An organization
+  may have words and statuses of its own (`WorkCommitWord`); without them the nine forms of Fix, Close and Resolve complete an item as before.
 - A person gives a project (`statusFlowId`), a type of it (`store#ProjectTypeFlows`) or an item a flow that projects take: Default or one with
   a `WorkFlow` row that has not ended; an item's is given by a manager of its project. Marble shows a project's own status along Default, and
   its flow as that of its tasks.
 - A person makes a task (`create#Task`, `create#SimpleTask`) in one of the first statuses of its flow (`StatusFlowItem.isInitial`), or in any open
   one when none is marked: a task is not made Complete by REST or a form any more. One given no status gets the flow's first.
-- Where the flow an item has, or would get, keeps a move for a role, only a manager of the project changes its type, its project or its own
-  flow once work on it has begun (`STATUS_FLOW`), and only a manager makes someone its reporter or owner when that is the role. An
+- A flow with a `WorkFlow` row may have rules of fields (`WorkFieldRule`, but for the roles of `WorkFieldRuleRole`; `WorkFieldRules.js`): a field, a custom
+  one too, is required or read only in a status and for a type. No flow has any until one is added in Projects › Settings › Workflows. A write by a user
+  that they refuse gets a 400 with the field's name from `update#Task`, `set#TaskStatus`, `create#Task`, `clone#WorkEffort`, the services of a task's
+  people, labels and plan items, and `FIELD_RULE` from the entity. A service of your own that writes a value it works out runs the write in `settled`.
+- Where the flow an item has, or would get, keeps a move for a role or has rules of fields, only a manager of the project changes its type, its project or its own
+  flow once work on it has begun (`STATUS_FLOW`), and only a manager makes someone its reporter or owner when that is the role, or one that a rule leaves out. An
   import leaves such a row and names it.
 - `clone#WorkEffort` starts a task's copy in the first status of its flow when none is given, and a person gives it a first one.
 - A task made from a request or an email has no flow of its own any more: it follows its type's or its project's.

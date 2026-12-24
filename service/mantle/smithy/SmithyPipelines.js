@@ -221,12 +221,14 @@ kit => {
     const APPROVAL = M + "SmithyRunApproval"
     /* Whether an account has had a merge request merged in a repository by another account, through merge#MergeRequest
        (mergedByUserId) and so with a change (a merge commit or new commits): its contributions are no longer outside
-       ones. A merge request the git host marked merged because the target already held its head counts for nothing. */
+       ones. A merge request the git host marked merged because the target already held its head, by whoever's push
+       (mergeUpdateId), counts for nothing: nobody has looked at it. */
     function contributed(repositoryId, a) {
         if (!a?.userId) return false
         return Array.from(
             find(GMR, {repositoryId, authorUserId: a.userId, statusId: "GmrMerged"})
                 .condition("mergedByUserId", "not-equals", a.userId)
+                .condition("mergeUpdateId", null)
                 .selectField("mergedByUserId,mergeCommitId")
                 .limit(20)
                 .list()

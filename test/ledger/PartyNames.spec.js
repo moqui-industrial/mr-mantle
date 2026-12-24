@@ -45,7 +45,8 @@ feature("a Chinese locale shows the surname then the given name", {
                 withMiddle: names[withMiddle],
                 org: names[org],
                 regional: named("zh_CN", () => lib.personName("伟", "  ", "张")),
-                script: named("zh-Hans", () => lib.personName("伟", null, "张"))
+                script: named("zh-Hans", () => lib.personName("伟", null, "张")),
+                latin: lib.personName("Dana", null, "Morales") + "/" + lib.personName("José", "Á.", "Núñez")
             }
         })
     },
@@ -59,6 +60,7 @@ feature("a Chinese locale shows the surname then the given name", {
         r.org == "织名公司"
         r.regional == "张伟"
         r.script == "张伟"
+        r.latin == "Dana Morales/José Á. Núñez"
     }
 })
 

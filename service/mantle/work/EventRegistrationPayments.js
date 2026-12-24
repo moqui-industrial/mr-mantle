@@ -662,8 +662,8 @@ function cancelOrderIfEmpty(orderId) {
 // ===== capture on approval (follow-up 1; §4 Nov 15, the user's call) =====
 // invoice#RegistrationOrder, from the EventRegistrationApprovedInvoice SECA once an order's approval commits (autoApprove#Order on the
 // payment's result, or a Sales approver later): a ticket order (OrpEventRegistration) has each approved part with nothing billed
-// yet invoiced through Accounting's create#FulfillmentInvoice (the ordered basis), whose payment application captures the authorized
-// payment and applies it, as Shop's digital lines are billed; each part in its own transaction under its lock, read again there, so
+// yet invoiced through Accounting's create#FulfillmentInvoice (the ordered basis), whose issue captures the authorized payment and
+// applies it, as Shop's digital lines are billed; each part in its own transaction under its lock, read again there, so
 // two approvals' rules at once bill it once (Sales follow-up 2's invoice#RecurringOrder). The lines of places cancelled before the
 // approval are left out (their share is refunded from the capture). Then a refund waiting on the capture is handed over. A part
 // that cannot be billed is logged naming the order and never fails the approval. Any other order is left as it is.
@@ -673,6 +673,7 @@ function invoiceOrder(p) {
     if (!order || order.orderPurposeEnumId !== "OrpEventRegistration") return {invoiceIds: []}
     const invoiceIds = []
     const partOfInvoice = new Map()
+    const billed = new Map()
     for (const listed of rows("mantle.order.OrderPart", {orderId})) {
         ec.message.pushErrors()
         try {
@@ -694,14 +695,7 @@ function invoiceOrder(p) {
                 if (!made.invoiceId) return
                 invoiceIds.push(made.invoiceId)
                 partOfInvoice.set(made.invoiceId, part.orderPartSeqId)
-                const payment = one(P, {paymentId: kept[0].paymentId})
-                for (const row of kept)
-                    places().record(row, "EraInvoiced", {
-                        reason:
-                            "Invoice " +
-                            made.invoiceId +
-                            (payment ? ", payment " + L(payment.statusId === "PmntDelivered" ? "captured" : "not captured") : "")
-                    })
+                billed.set(made.invoiceId, kept)
             })
         } catch (error) {
             ec.logger.error(
@@ -719,7 +713,8 @@ function invoiceOrder(p) {
     }
     // each new invoice finalized and the captured payment applied to it (create#FulfillmentInvoice leaves it in process, to which
     // apply#InvoicePayment applies nothing; as Shop's finalize step and create#SalesShipmentInvoices), in a transaction of its
-    // own: a finalization Accounting refuses (its posting not set up) keeps the invoice and the capture, logged, for Accounting
+    // own: with a finalization that Accounting refuses (its posting not set up) the draft charges nothing by itself, but the places are
+    // sold, so the payment is captured all the same, and the invoice is left for Accounting, logged
     for (const invoiceId of invoiceIds) {
         const out = step("Registration invoice " + invoiceId, () => {
             const invoice = find("mantle.account.invoice.Invoice", {invoiceId}).forUpdate(true).one()
@@ -733,8 +728,28 @@ function invoiceOrder(p) {
             })
             return {}
         })
-        if (out.error)
+        const kept = billed.get(invoiceId)
+        const {paymentId} = kept[0]
+        if (out.error) {
             ec.logger.error("Registration order " + orderId + " invoice " + invoiceId + " was not finalized: " + out.error)
+            if (paymentId && one(P, {paymentId})?.statusId === "PmntAuthorized") {
+                const capture = step("Registration payment " + paymentId, () =>
+                    call("mantle.account.PaymentServices.capture#SinglePayment", {paymentId})
+                )
+                if (capture.error) ec.logger.error("Registration payment " + paymentId + " was not captured: " + capture.error)
+            }
+        }
+        const payment = paymentId ? one(P, {paymentId}) : null
+        step("Registration invoice " + invoiceId + " recorded", () => {
+            for (const row of kept)
+                places().record(row, "EraInvoiced", {
+                    reason:
+                        "Invoice " +
+                        invoiceId +
+                        (payment ? ", payment " + L(payment.statusId === "PmntDelivered" ? "captured" : "not captured") : "")
+                })
+            return {}
+        })
     }
     // a partial cancellation's refund that waited for the capture
     for (const row of rows(REGISTRATION, {orderId, refundStatusId: "ErfRequested"})) {

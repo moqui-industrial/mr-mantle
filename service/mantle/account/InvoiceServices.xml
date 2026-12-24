@@ -4261,7 +4261,13 @@ along with this software (see the LICENSE.md file). If not, see
                         <econdition field-name="changedFieldName" operator="in"
                                 value="fromPartyId,toPartyId,invoiceTypeEnumId,invoiceDate,dueDate,description,referenceNumber,invoiceTotal,appliedPaymentsTotal,unpaidTotal,currencyUomId"/>
                     </econditions>
+                    <econditions>
+                        <econdition field-name="changedEntityName" value="mantle.account.invoice.Invoice"/>
+                        <econdition field-name="changedFieldName" operator="like" value="customFields.%"/>
+                    </econditions>
                 </econditions>
+                <!-- not the changes of a custom field the user does not see -->
+                <econdition-object field="ec.entity.customFieldAuditCondition('mantle.account.invoice.Invoice')"/>
                 <econdition field-name="pkPrimaryValue" from="invoiceId"/>
                 <order-by field-name="-changedDate"/>
             </entity-find>
@@ -4327,7 +4333,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="lastUpdatedStamp" type="Timestamp"/>
             <parameter name="sourceVersion"/>
             <parameter name="totals" type="Map"/>
-            <parameter name="capabilities" type="Map"/>
+            <parameter name="capabilities" type="Map"><description>With issueChargeText, what issuing a draft of a sales order charges
+                and to which card, for its confirmation</description></parameter>
         </out-parameters>
         <actions>
             <set field="workflow" value="component://mr-mantle/service/mantle/account/InvoiceWorkflow.js"/>
@@ -4438,6 +4445,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="dueThruDate" type="Timestamp"/>
             <parameter name="currencyUomId"/>
             <parameter name="text"/>
+            <parameter name="customFind" type="Map"><description>{place, values}: the custom fields the user finds and orders by
+                (mantle/record/CustomFieldFind.js). Each row has the values of those they see there.</description></parameter>
             <parameter name="pageIndex" type="Integer"/>
             <parameter name="pageSize" type="Integer"/>
         </in-parameters>
