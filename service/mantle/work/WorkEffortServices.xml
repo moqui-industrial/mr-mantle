@@ -301,13 +301,13 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="delete" noun="WorkEffort">
-        <description>Delete a work effort if it has nothing related to it. Called by a person (not through another Mantle
-            service), one they may change, by the rule of its kind (WorkAccess.js requireChange).</description>
+        <description>Delete a work effort if it has nothing related to it; one with time on it stays (delete#TimeEntry asks for each
+            entry's). Called by a person (not through another Mantle service), one they may change, by the rule of its kind
+            (WorkAccess.js requireChange).</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="parentWorkEffortId"/>
             <parameter name="deleteChildWorkEfforts" type="Boolean" default-value="false"/>
-            <parameter name="deleteTimeEntries" type="Boolean" default-value="false"/>
             <parameter name="deleteWorkEffortParties" type="Boolean" default-value="false"/>
         </in-parameters>
         <actions>
@@ -331,7 +331,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <message error="true">Cannot delete work effort ${workEffortId}. Found child Work Efforts.</message></if>
             <entity-find entity-name="mantle.work.time.TimeEntry" list="timeEntries">
                 <econdition field-name="workEffortId"/></entity-find>
-            <if condition="(timeEntries?.length > 0) &amp;&amp; !deleteTimeEntries">
+            <if condition="timeEntries?.length > 0">
                 <message error="true">Cannot delete work effort ${workEffortId}. Found Time Entries.</message></if>
             <entity-find entity-name="mantle.work.effort.WorkEffortParty" list="workEffortParties">
                 <econdition field-name="workEffortId"/></entity-find>
@@ -349,10 +349,6 @@ along with this software (see the LICENSE.md file). If not, see
             <iterate list="childWorkEfforts" entry="childWorkEffort">
                 <service-call name="mantle.work.WorkEffortServices.delete#WorkEffort" ignore-error="true"
                               in-map="Object.assign({}, context, {workEffortId:childWorkEffort.workEffortId, parentWorkEffortId:workEffortId})"/></iterate>
-
-            <iterate list="timeEntries" entry="timeEntry">
-                <service-call name="mantle.work.TimeServices.delete#TimeEntry" ignore-error="true"
-                              in-map="{timeEntryId:timeEntry.timeEntryId,deleteChildTimeEntries:true}"/></iterate>
 
             <iterate list="workEffortParties" entry="workEffortParty">
                 <service-call name="delete#mantle.work.effort.WorkEffortParty" ignore-error="true"

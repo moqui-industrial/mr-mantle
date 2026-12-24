@@ -929,7 +929,7 @@ along with this software (see the LICENSE.md file). If not, see
             const newDue = dueDay == null ? oldDue : (dueDay === '' ? null : String(dueDay))
             if (newStart && newDue && newDue < newStart) { ec.message.addError(L('${id} is due on or after the day it starts', {id: workEffortId})); return }
             write(item, startDay == null ? undefined : newStart, dueDay == null ? undefined : newDue)
-            if (ec.message.hasError()) return
+            if (ec.message.hasError()) { answer(); return }
 
             // a summary bar moved: its sub-items by the same days
             const shift = shiftBy != null && Number.isFinite(shiftBy) ? shiftBy
@@ -944,7 +944,7 @@ along with this software (see the LICENSE.md file). If not, see
                         const childDue = dayOf(child.estimatedCompletionDate)
                         if (!childStart && !childDue) continue
                         write(child, childStart ? addDays(childStart, shift) : undefined, childDue ? addDays(childDue, shift) : undefined)
-                        if (ec.message.hasError()) return
+                        if (ec.message.hasError()) { answer(); return }
                     }
                 }
             }

@@ -546,8 +546,9 @@ along with this software (see the LICENSE.md file). If not, see
             item (storedOnItem); and, for a change of the rate alone (rateOnly: its rate type or rates, the
             person, item, times, hours, work type, comment and pieces as stored), a holder of TIME_ENTRY_RATE who works for one
             of the person's organizations. Its callers ask it of a person's call only (EntityLib.personCall, asked in the caller's
-            own actions): a Mantle service beneath them (stop#Timer, the badge scan, a maintenance or production entry point)
-            checks its own. A call with authorization off or with no user passes. PERMISSION_DENIED otherwise. A person's own time
+            own actions): a Mantle service beneath them (stop#Timer, a maintenance or production entry point) checks its own.
+            The badge scan (PartyServices scan#PartyBadge) records the time of the badge's person whoever calls it: only its
+            grant says who may. A call with authorization off or with no user passes. PERMISSION_DENIED otherwise. A person's own time
             goes on a work item they see (WorkAccess.js seenByUser) or on none, else RECORD_UNAVAILABLE. Time that names no person
             is for one who approves its week (timesheetId) or manages its item's project: of a new entry each of the two it
             names, of a stored one either; of an entry that names neither, an administrator; PARTY_REQUIRED otherwise.</description>

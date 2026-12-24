@@ -28,39 +28,44 @@ const managedOwner = workEffortId => {
     const {canManage, project} = access(workEffortId)
     return (canManage && project?.ownerPartyId) || null
 }
+const systemCall = () => ec.resource.script(base + "WorkAccess.js").systemCall()
+const userScope = () => ec.resource.script(base + "ProjectScope.js")
+const refused = (text, parameters) => {
+    ec.message.addError(ec.resource.expand(text, "", parameters || {}))
+    return null
+}
 /* Whose label create#Label makes, {ownerPartyId, managed}: for a project its user manages and may change, its owner's (managed,
  * past the user's filters); else the organization given, else the project's owner. Null, with an error, for a project the user
- * does not see and no organization. */
+ * does not see and no organization, and for a label of no owner by one who may not change those (mayChange). */
 function making(rootWorkEffortId, ownerPartyId) {
-    if (!rootWorkEffortId) return {ownerPartyId: ownerPartyId || null, managed: false}
-    const {canChange, project} = access(rootWorkEffortId)
+    const {canChange, project} = rootWorkEffortId ? access(rootWorkEffortId) : {}
     if (canChange && project.ownerPartyId) return {ownerPartyId: project.ownerPartyId, managed: true}
-    if (ownerPartyId || project) return {ownerPartyId: ownerPartyId || project.ownerPartyId || null, managed: false}
-    ec.message.addError(ec.resource.expand("Project ${rootWorkEffortId} is not available", "", {rootWorkEffortId}))
-    return null
+    if (rootWorkEffortId && !ownerPartyId && !project)
+        return refused("Project ${rootWorkEffortId} is not available", {rootWorkEffortId})
+    const owner = ownerPartyId || project?.ownerPartyId || null
+    if (owner || mayChange({ownerPartyId: null})) return {ownerPartyId: owner, managed: false}
+    return refused("PERMISSION_DENIED: A label of no organization is shared by all: name the organization it is for")
 }
 // a find of labels, of a managed project's owner past the user's filters
 const labels = managed => (managed ? find(CATEGORY, LABEL) : ec.entity.find(CATEGORY).condition(LABEL))
 /* Whether the user changes, merges away or deletes the label (a row the user finds): one of their organizations', or any for an
- * administrator of Projects limited to no organization, who alone does so to one with no owner, as every organization uses it. */
+ * administrator of Projects limited to no organization. One with no owner, which every organization uses, is for those who
+ * change what all share (ProjectScope.js changesShared). */
 function mayChange(label) {
-    if (ec.resource.script(base + "WorkAccess.js").systemCall()) return true
-    const user = ec.resource.script(base + "ProjectScope.js").scope()
-    return user.all || (!!label.ownerPartyId && user.orgIds.includes(label.ownerPartyId))
+    if (systemCall()) return true
+    if (!label.ownerPartyId) return userScope().changesShared()
+    const user = userScope().scope()
+    return user.all || user.orgIds.includes(label.ownerPartyId)
 }
 /* The label with the id for a change of it; null, with an error, when there is none or it is not the user's to change. */
 function changeable(workEffortCategoryId) {
     const label = ec.entity.find(CATEGORY).condition({workEffortCategoryId}).one()
-    if (label?.categoryTypeEnumId !== "WcatLabel") {
-        ec.message.addError(ec.resource.expand("${workEffortCategoryId} is not a label", "", {workEffortCategoryId}))
-        return null
-    }
+    if (label?.categoryTypeEnumId !== "WcatLabel") return refused("${workEffortCategoryId} is not a label", {workEffortCategoryId})
     if (mayChange(label)) return label
     const message = label.ownerPartyId
         ? "PERMISSION_DENIED: Label ${name} is another organization's"
         : "PERMISSION_DENIED: Label ${name} is shared by all organizations: make one of your own organization instead"
-    ec.message.addError(ec.resource.expand(message, "", {name: label.description || workEffortCategoryId}))
-    return null
+    return refused(message, {name: label.description || workEffortCategoryId})
 }
 /* The labels of a project's owner for one who manages it, by name; none for anyone else. */
 function ofManaged(rootWorkEffortId) {

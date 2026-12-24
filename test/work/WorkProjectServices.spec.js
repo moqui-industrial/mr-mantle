@@ -156,7 +156,7 @@ feature("clone the project, then delete the clone", {
         const clone = we(cloneRootId)
         const kids = Array.from(ec.entity.find("mantle.work.effort.WorkEffort").condition("rootWorkEffortId", cloneRootId).list()).length
         // the clone has the content and product of WPS-1, which delete#WorkEffort will not remove
-        const refused = errorOf("mantle.work.WorkEffortServices.delete#WorkEffort", { workEffortId: cloneRootId, deleteChildWorkEfforts: true, deleteWorkEffortParties: true, deleteTimeEntries: true })
+        const refused = errorOf("mantle.work.WorkEffortServices.delete#WorkEffort", { workEffortId: cloneRootId, deleteChildWorkEfforts: true, deleteWorkEffortParties: true })
         return { clone, kids, refused, still: we(cloneRootId) }
     },
     then({ clone, kids, refused, still }) {

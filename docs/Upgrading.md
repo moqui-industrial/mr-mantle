@@ -671,7 +671,9 @@ What some people notice:
 - `store#WorkEffortPartyTime` has no `moveToTeam` any more: a person joins or leaves a team in People.
 - `create#ProjectExpenseInvoice` without `expenseClaim` is for one's own invoice, or needs `PAYABLE_EDIT` in the organization it is to,
   and the worker works on the project.
-- A label with no owner, which all organizations use, is changed, merged away or deleted only by a Projects administrator limited to no
-  organization. Others make one of their own organization.
+- Labels with no owner, work statuses and status flows, which all organizations use, are made, changed and removed (labels, and in BOSS
+  Projects' settings) only by a Projects administrator limited to no organization, or by one whose organizations are all there are.
+  Others make a label of their own organization: `create#Label` without `ownerPartyId`, or a project's, is refused to them.
+- `delete#WorkEffort` has no `deleteTimeEntries` any more: work with time on it stays until each entry is deleted.
 - `set#TaskDates` and `complete#Sprint` name the items the user sees and count the others (`otherMovedCount`, `otherFailedCount`,
   `otherCarriedCount`).
