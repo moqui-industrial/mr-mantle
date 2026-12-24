@@ -406,10 +406,11 @@ function cancelRemainder(p) {
     approvedOrders().recordAuthor(one(ORDER, {orderId}), rows(PART, {orderId}))
     return Object.assign(outcomeOf(orderId), {cancelledCount})
 }
-// clone#SalesOrder: a copy as a new direct order draft of the caller (clone#Order without files, notes or payments; retaxed).
+// clone#SalesOrder: a copy of an order the caller may change as a new direct order draft (clone#Order without files, notes or payments;
+// retaxed). It is the caller's in Sales; one the order desk makes stays with the order's own representative.
 function cloneOrder(p) {
     const userScope = salesAccess.scope()
-    const so = salesAccess.requireOrder(userScope, text(p.orderId), true)
+    const so = salesAccess.requireEditableOrder(userScope, text(p.orderId))
     const cloned = call("mantle.order.OrderServices.clone#Order", {
         baseOrderId: so.order.orderId,
         statusId: "OrderOpen",
@@ -425,20 +426,22 @@ function cloneOrder(p) {
     // follow-up 5: a copy keeps the order's facility, else takes the seller's default
     approvals().applyDefaultFacility(orderId)
     const part = rows(PART, {orderId})[0]
-    for (const row of rows(PART_PARTY, {orderId, roleTypeId: salesAccess.quoteRoles.owner}))
-        call("delete#" + PART_PARTY, {
-            orderId,
-            orderPartSeqId: row.orderPartSeqId,
-            partyId: row.partyId,
-            roleTypeId: row.roleTypeId
-        })
-    if (userScope.partyId)
-        call("create#" + PART_PARTY, {
-            orderId,
-            orderPartSeqId: part.orderPartSeqId,
-            partyId: userScope.partyId,
-            roleTypeId: salesAccess.quoteRoles.owner
-        })
+    if (!so.orderDesk) {
+        for (const row of rows(PART_PARTY, {orderId, roleTypeId: salesAccess.quoteRoles.owner}))
+            call("delete#" + PART_PARTY, {
+                orderId,
+                orderPartSeqId: row.orderPartSeqId,
+                partyId: row.partyId,
+                roleTypeId: row.roleTypeId
+            })
+        if (userScope.partyId)
+            call("create#" + PART_PARTY, {
+                orderId,
+                orderPartSeqId: part.orderPartSeqId,
+                partyId: userScope.partyId,
+                roleTypeId: salesAccess.quoteRoles.owner
+            })
+    }
     call("update#" + PART, {
         orderId,
         orderPartSeqId: part.orderPartSeqId,

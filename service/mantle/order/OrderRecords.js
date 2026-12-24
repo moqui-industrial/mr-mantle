@@ -1000,7 +1000,7 @@ function record(orderId, audienceOf, {orderItemSeqId = null, approvalWarnings = 
                 editor && !draft && openLines && salesOrders.openStatuses.includes(order.statusId),
                 refusals.remainder(facts, !!so?.orderDesk)
             ),
-            clone: can(audience.sales && editor),
+            clone: can(editor),
             proposeChange,
             print: can(audience.amounts, order.placedDate ? null : because(L("The order has not been placed"))),
             resendConfirmation: can(
