@@ -2734,10 +2734,12 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- a lost authorization the gateway has, held for its review: its outcome stays unknown until it is decided -->
             <set field="underReview" from="operationFound === true &amp;&amp; !detailOut.gatewayStatusId
                     &amp;&amp; ['PgoAuthorize', 'PgoAuthAndCapture'].includes(unknownResponse?.paymentOperationEnumId)"/>
-            <!-- a shared payment's capture found done is recorded at its own amount, before anything reads the payment's status -->
-            <if condition="payment.isGroupPayment == 'Y' &amp;&amp; ['PgoCapture', 'PgoAuthAndCapture'].includes(lookedUp?.paymentOperationEnumId)">
+            <!-- a shared payment's capture found done is recorded at its own amount, before anything reads the payment's status, and
+                so is the renewal of its authorization -->
+            <if condition="payment.isGroupPayment == 'Y' &amp;&amp; ['PgoCapture', 'PgoAuthAndCapture', 'PgoAuthorize'].includes(lookedUp?.paymentOperationEnumId)">
                 <script>groupCapture.found(paymentId, {paymentGatewayResponseId:lookedUp.paymentGatewayResponseId, operationFound,
-                    gatewayStatusId:detailOut.gatewayStatusId})</script>
+                    gatewayStatusId:detailOut.gatewayStatusId, referenceNum:detailOut.referenceNum,
+                    approvalCode:detailOut.approvalCode})</script>
                 <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
             </if>
             <set field="gatewayStatusId" from="groupCapture.partly(payment) ? null : detailOut.gatewayStatusId"/>

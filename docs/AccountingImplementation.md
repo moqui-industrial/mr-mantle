@@ -166,7 +166,8 @@ lookup made a day or more after the send could not tell. `poll#PaymentGatewayDet
 PayTrace, Authorize.Net) implement the same interfaces. Only a payment shared by a group of orders is captured in parts,
 each shipment's invoice on its own, where its gateway allows several captures. One that allows a single capture is charged
 at the first shipment for what the orders need by then (`OrderGroups.needed`), so a discount given after the authorization
-is never taken, and the payment becomes that amount. What a later discount leaves over is unapplied credit.
+is never taken, and the payment becomes that amount. A capture made for a change that then failed counts first for the next
+shipment, whichever invoice it was for, and a renewal of the authorization whose answer was lost is taken from its lookup. What a later discount leaves over is unapplied credit.
 
 **Movements.** `PaymentOrganization` says which way a book's money moves and on which method (`legRole`,
 `legPaymentMethodId`; empty for a seller that has no money of its own in a shared payment). `PaymentLeg` is one movement

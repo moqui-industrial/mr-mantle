@@ -528,6 +528,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="amountUomId" type="id"/>
         <field name="organizationPartyId" type="id"><description>The side the payment is made in, as its caller named it, for an
             invoice between two internal organizations.</description></field>
+        <field name="captureInvoiceId" type="id"><description>For a shared payment's capture, the invoice it is taken
+            for.</description></field>
         <field name="operationKey" type="text-medium"/>
         <field name="idempotencyKey" type="text-short"><description>The key the gateway was given for the operation, which a
             lookup finds it by (PaymentGatewayResponse.idempotencyKey).</description></field>

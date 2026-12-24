@@ -61,7 +61,7 @@ function apart(label, work) {
         if (!was) ec.artifactExecution.enableAuthz()
     }
 }
-function store({operation, payment, config, parameters, organizationPartyId}) {
+function store({operation, payment, config, parameters, organizationPartyId, captureInvoiceId}) {
     return apart(
         "recording",
         () =>
@@ -77,6 +77,7 @@ function store({operation, payment, config, parameters, organizationPartyId}) {
                     amount: parameters.amount ?? payment.amount,
                     amountUomId: payment.amountUomId,
                     organizationPartyId,
+                    captureInvoiceId,
                     operationKey: parameters.operationKey,
                     idempotencyKey: parameters.idempotencyKey,
                     sentDate: ec.user.nowTimestamp
@@ -107,9 +108,10 @@ function answerOf(out, {paymentId, idempotencyKey}) {
 }
 // One operation (a key of operations) of the payment sent to its gateway with the service's parameters, the payment's row locked by the
 // caller: the response the adapter recorded; one that says nothing of what it sent leaves a response whose outcome is unknown, and one
-// that failed before it sent anything none (null). organizationPartyId is the side the payment is made in, as the caller names it. The local gateway's send is not recorded: its
-// answer is in this database and a rollback undoes it with the rest.
-function send({operation, payment, config, parameters, organizationPartyId}) {
+// that failed before it sent anything none (null). organizationPartyId is the side the payment is made in, as the caller names it, and
+// captureInvoiceId the invoice a shared payment's capture is for. The local gateway's send is not recorded: its answer is in this
+// database and a rollback undoes it with the rest.
+function send({operation, payment, config, parameters, organizationPartyId, captureInvoiceId}) {
     const {paymentId} = payment
     const {service: name, does} = operations[operation]
     const service = config[name]
@@ -120,13 +122,13 @@ function send({operation, payment, config, parameters, organizationPartyId}) {
         if (!answer) ec.logger.error("Service " + service + " answered nothing for payment " + paymentId)
         else if (parameters.operationKey) {
             const {paymentGatewayResponseId} = answer
-            call("update#" + R, {paymentGatewayResponseId, operationKey: parameters.operationKey})
+            call("update#" + R, {paymentGatewayResponseId, operationKey: parameters.operationKey, captureInvoiceId})
         }
         return answer
     }
     if (config.paymentGatewayTypeEnumId === "PgtFinancialAccount") return finish(call(service, parameters))
     const shared = ec.context.sharedMap
-    const paymentGatewaySendId = store({operation, payment, config, parameters, organizationPartyId})
+    const paymentGatewaySendId = store({operation, payment, config, parameters, organizationPartyId, captureInvoiceId})
     // an adapter that does not say counts as one that sent
     shared[SENDING] = "sent"
     const discardUnsent = () => {
@@ -192,9 +194,12 @@ function takeAuthorization({paymentId, paymentGatewayConfigId, answer, organizat
     else if (referenceNum && answer.resultUnknown !== "Y" && !flagged(answer, refusals))
         call("update#" + P, {paymentId, paymentRefNum: referenceNum, paymentGatewayConfigId})
 }
-// Delivered on the day of the capture, or declined.
+// Delivered on the day of the capture, or declined. A shared payment's captures are each recorded at their own amount, and one refused
+// leaves it as it is.
 function takeCapture({paymentId, answer, organizationPartyId, direction}) {
-    if (answer.resultSuccess === "Y") {
+    if (one(P, {paymentId}).isGroupPayment === "Y")
+        ec.resource.script("component://mr-mantle/service/mantle/account/GroupCapture.js").record(paymentId)
+    else if (answer.resultSuccess === "Y") {
         const effectiveDate = one(P, {paymentId}).effectiveDate || answer.transactionDate || ec.user.nowTimestamp
         const statusId = "PmntDelivered"
         settlement().charged("update#" + P, {paymentId, statusId, effectiveDate, organizationPartyId, direction})
@@ -406,8 +411,8 @@ const left = paymentId => apart("reading", () => openSends(paymentId).length > 0
 // ===== the lost answers =====
 // A send as a response dated when it was sent, in its place: with the answer it has, else with an unknown outcome and why.
 function respond(row, lost) {
-    // a method or an account made in the transaction that ended is gone with it
-    const kept = (entity, field) => (row[field] && one(entity, {[field]: row[field]}) ? row[field] : null)
+    // a method, an account or an invoice made in the transaction that ended is gone with it
+    const kept = (entity, field, key = field) => (row[field] && one(entity, {[key]: row[field]}) ? row[field] : null)
     const known = !!row.answeredDate
     const {paymentGatewayResponseId} = call("create#" + R, {
         paymentGatewayConfigId: row.paymentGatewayConfigId,
@@ -416,6 +421,7 @@ function respond(row, lost) {
         refundPaymentId: refundOf(row),
         paymentMethodId: kept("mantle.account.method.PaymentMethod", "paymentMethodId"),
         finAccountId: kept("mantle.account.financial.FinancialAccount", "finAccountId"),
+        captureInvoiceId: kept("mantle.account.invoice.Invoice", "captureInvoiceId", "invoiceId"),
         amount: row.amount,
         amountUomId: row.amountUomId,
         operationKey: row.operationKey,

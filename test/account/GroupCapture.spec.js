@@ -141,6 +141,61 @@ feature("a renewal approved in a change that then failed is not asked for again:
         reference === "TEST"
     }
 })
+feature("a capture made in a change that then failed is not asked for again, though the next try has another invoice", {
+    when() {
+        const {run, money, docs, paymentId} = late("multiple_undone", "alwaysApprove")
+        const {invoiceId} = docs[0]
+        let failed = ""
+        try {
+            ec.transaction.runRequireNew(null, "Spec", () => {
+                docs[0].invoiceId = helper().invoice(seller, "60", "receivable", {toPartyId: seller.customer})
+                ec.entity.find("mantle.order.OrderItemBilling").condition({invoiceId}).updateAll({invoiceId: docs[0].invoiceId})
+                run(0)
+                throw new Error("a later change failed")
+            })
+        } catch (error) {
+            failed = String(error.message)
+        }
+        docs[0].invoiceId = invoiceId
+        const refused = helper().rejected("update#" + payment, {paymentId, statusId: "PmntDelivered",
+            lastUpdatedStamp: helper().lib.one(payment, {paymentId}).lastUpdatedStamp})
+        const lost = money()
+        run(0)
+        const first = money()
+        run(1)
+        return {failed, refused, lost, first, last: money()}
+    },
+    then({failed, refused, lost, first, last}) {
+        failed.includes("a later change failed")
+        refused.includes("GROUP_CAPTURE_PENDING")
+        lost.asked === 0 && lost.applications === 0
+        first.charges === "60" && first.asked === 1 && first.applications === 1 && first.legs === "60" && first.posted && first.linked
+        last.charges === "40,60" && last.status === "PmntDelivered" && last.applications === 2
+    }
+})
+feature("a renewal whose answer was lost is found by its lookup, and the next try captures from it", {
+    when() {
+        const {run, ask, expire, money, paymentId} = late("multiple_found", "alwaysApprove")
+        const {call, lib} = helper()
+        const authorizeBy = verb => call("update#mantle.account.method.PaymentGatewayConfig", {
+            paymentGatewayConfigId: "SPLIT_multiple_found", authorizeServiceName: adapters + verb + "#PaymentAuthorization"})
+        run(0)
+        expire()
+        authorizeBy("alwaysUnknown")
+        run(1)
+        const waiting = money()
+        ask()
+        const {paymentRefNum, paymentAuthCode, statusId} = lib.one(payment, {paymentId})
+        authorizeBy("alwaysDecline")
+        run(1)
+        return {waiting, paymentRefNum, paymentAuthCode, statusId, last: money()}
+    },
+    then({waiting, paymentRefNum, paymentAuthCode, statusId, last}) {
+        waiting.charges === "60" && waiting.authorized === "100"
+        paymentRefNum.startsWith("TEST-") && paymentAuthCode === "TESTFOUND" && statusId === "PmntAuthorized"
+        last.authorized === "40,100" && last.charges === "40,60" && last.status === "PmntDelivered"
+    }
+})
 feature("retrying a shipment cannot double capture and a renewal authorizes only the uncaptured amount", {
     when() {
         const {run,state,expire} = group("multiple")
