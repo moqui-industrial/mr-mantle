@@ -95,7 +95,7 @@ feature("the order record has every part with its lines, totals, holds, payments
 })
 
 feature(
-    "one alert an address names its parts, and only what ships is offered to ship",
+    "one alert an address names its parts, only what ships is offered to ship, and a remainder cancelled says nothing of the tax",
     {
         when() {
             const service = "SOR_SERVICE"
@@ -136,7 +136,20 @@ feature(
             const shipper = lib.user("SOR_SHIPS", ["SALES_TEAM_VIEW", "SALES_ORDER_EDIT", "SHIPMENT_LOAD_EDIT"], org)
             const offers = () => reads(shipper).parts.map(({can}) => [can.createShipment.allowed, can.createShipment.reason])
             const offered = offers()
-            return {invalid, correction, offered, third}
+            const {assetId} = rows("mantle.product.asset.Asset", {productId: productA, ownerPartyId: org})[0]
+            call("create#mantle.product.issuance.AssetIssuance", {
+                orderId,
+                orderItemSeqId: "01",
+                assetId,
+                productId: productA,
+                quantity: 1
+            })
+            // a store's order, whose promotions, shipping and tax are worked out by its rules until it is approved
+            find("mantle.order.OrderHeader", {orderId}).updateAll({productStoreId: "POPC_DEFAULT"})
+            ec.message.clearAll()
+            const cancelled = edit("cancel#SalesOrderRemainder", orderId, {}, state.sales)
+            const messages = Array.from(ec.message.messages || [])
+            return {invalid, correction, offered, third, cancelled, messages}
         },
         then(r) {
             r.invalid.map(row => row.text) ==
@@ -147,6 +160,8 @@ feature(
                 r.correction[0].text.includes("1 Edit St")
             r.offered[0] == [true, ""]
             r.offered[1] == [false, "Nothing is left to ship"]
+            r.cancelled.error === ""
+            r.messages.filter(message => message.includes("Not updating")) == []
         }
     }
 )

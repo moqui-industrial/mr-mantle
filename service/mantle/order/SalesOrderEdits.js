@@ -471,7 +471,7 @@ function closeLine(p) {
     const {line} = lineOf(edit, p.orderItemSeqId)
     refuse(closeRefusal(line))
     if (salesOrders.isDirectDraft(edit.facts)) denied("ORDER_NOT_PLACED", "Delete the line of a draft instead")
-    call(ORDERS + "cancel#OrderItem", {orderId: edit.orderId, orderItemSeqId: line.orderItemSeqId})
+    salesOrders.cancelLine(edit.orderId, line.orderItemSeqId)
     return finish(edit, true)
 }
 
