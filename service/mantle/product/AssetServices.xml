@@ -1009,8 +1009,16 @@ along with this software (see the LICENSE.md file). If not, see
                     <script>if (explicitAsset != null) sortedExplicitAssetList.push(explicitAsset)</script>
                 </iterate>
                 <!-- <log level="warn" message="explicitAssetIdList ${explicitAssetIdList}"/><log level="warn" message="sortedExplicitAssetList ${sortedExplicitAssetList}"/> -->
+                <!-- an asset a person names is stock the order may take, as the search below finds it (StockScope.js); Mantle's
+                    own callers name one they have chosen (a pick put back, a purchase peg, a quality hold) -->
+                <set field="personNamed" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()"/>
                 <iterate list="sortedExplicitAssetList" entry="checkAsset">
                     <if condition="toDecimal(checkQuantityRemaining).compare(0) &lt;= 0"><break/></if>
+
+                    <if condition="personNamed &amp;&amp; !ec.resource.script('component://mr-mantle/service/mantle/product/StockScope.js').orderMayTake(checkAsset, ownerPartyIdSet)">
+                        <message type="danger">Not reserving specified asset ${checkAsset.assetId}, it is stock of another organization that is not shared in its facility</message>
+                        <continue/>
+                    </if>
 
                     <!-- if checkAsset.assetPoolId make sure order qualifies for pool -->
                     <if condition="checkAsset.assetPoolId &amp;&amp; !assetPoolIdSet.includes(checkAsset.assetPoolId)">

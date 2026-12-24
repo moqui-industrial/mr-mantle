@@ -32,7 +32,8 @@ along with this software (see the LICENSE.md file). If not, see
         approved or not at all.</text></step>
     <step id="t79sh"><text>Look at stock that is available, belongs to the seller, is in the part's facility, is not
         expired where that matters, and is in no pool the order has no part in; respect a customer who wants one lot or
-        newer stock.</text></step>
+        newer stock. An asset a person names is taken first; it belongs to the seller, a parent company or an outside owner, or
+        to another company of ours where its facility allows other owners.</text></step>
     <step id="tmzuj"><text>Take from the locations for picking before others, and in the order set, by default what
         was received first.</text></step>
     <step id="t8v66"><text>When a kit is short, reserve its components.</text></step>
