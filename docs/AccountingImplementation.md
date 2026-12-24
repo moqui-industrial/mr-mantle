@@ -81,7 +81,10 @@ P4 and P5 use Mantle's existing services and extend them with parameters; the re
   `apply#InvoiceCredit` applies it through `apply#InvoiceToInvoice`. A return's credit over several invoices is linked to none:
   its `ReturnItemBilling` rows name them, and it is applied to each for no more than its lines of it. `InvoiceWorkflowLib.js` has
   the one reading of both kinds: `creditsOf` (an invoice's credits and what each credits of it), `creditedTotal`, `creditLeft`
-  and `creditTargets` (a credit's invoices).
+  and `creditTargets` (a credit's invoices). `ledger/InvoiceBalances.js` `isCredit` (with `creditCondition` for a find) says
+  whether an invoice is a credit in a book: a credit memo, and a return's on our receivables (a customer's return on our
+  payables is what we owe). An open credit is minus in the aging, statements and reconciliation, under the party credited; it is
+  never overdue, collected or dunned, and with the customer's unapplied payments it may cover what is overdue (`COVERED`).
 - **Approved time.** `find#ApprovedTimeBilling` and `create#InvoiceFromApprovedTime` bill a project's approved time
   and worker expenses at their billing rates (`ApprovedTimeBilling.js`).
 - **Statements.** `CollectionServices.get#Statements` gives one statement per customer and currency over

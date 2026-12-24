@@ -300,7 +300,7 @@ function capabilities(found, totals) {
             found.receivable &&
             ["InvoiceInProcess", "InvoiceFinalized", "InvoiceSent", "InvoiceAcked"].includes(record.statusId),
         canCredit: canEdit && issued,
-        canApply: canEdit && issued && record.invoiceTypeEnumId !== "InvoiceCreditMemo" && totals.unpaidTotal.compare(0) > 0,
+        canApply: canEdit && issued && !balances.isCredit(record) && totals.unpaidTotal.compare(0) > 0,
         canCancel: canChangeExistingState,
         canResume: canChangeExistingState && !draft,
         // the guarded cancel with payments, where Cancel is refused (applied or posted): reversing postings needs
@@ -449,7 +449,7 @@ function approveByPayer(p) {
 // whichever it is applied to, so the same holds for it, with no tolerance.
 function creditNeedsApprover(scope) {
     const record = scope.record
-    if (!scope.receivable || !(record.creditForInvoiceId || record.invoiceTypeEnumId === "InvoiceCreditMemo")) return false
+    if (!scope.receivable || !(record.creditForInvoiceId || balances.isCredit(record))) return false
     if (find("mantle.order.return.ReturnItemBilling", {invoiceId: record.invoiceId}).count()) return false
     if (!record.creditForInvoiceId) return true
     if (record.workflowSourceKey === lib.promptDiscountKey(record.creditForInvoiceId)) return false
@@ -970,7 +970,7 @@ function receivableQuery(p, overdue = null) {
         if (p[input]) query = query.condition(field, op, field === "dueDate" ? lib.entityLib.rangeDay(p[input]) : p[input])
     const queue = p.queue || "all"
     if (queue === "draft") query = query.condition("statusId", "InvoiceInProcess")
-    else if (queue === "credits") query = query.condition("invoiceTypeEnumId", "InvoiceCreditMemo")
+    else if (queue === "credits") query = query.condition(balances.creditCondition())
     else if (["unpaid", "overdue"].includes(queue)) {
         query = query.condition("statusId", "in", balances.openStatuses)
         query = query.condition("unpaidTotal", "greater", 0)
@@ -1047,7 +1047,7 @@ function summary(p) {
                 invoiceTotal: toDecimal(0),
                 unpaidTotal: toDecimal(0)
             })
-        const sign = record.invoiceTypeEnumId === "InvoiceCreditMemo" ? -1 : 1
+        const sign = balances.isCredit(record) ? -1 : 1
         item.invoiceCount++
         item.invoiceTotal = item.invoiceTotal.add(record.invoiceTotal.multiply(sign))
         item.unpaidTotal = item.unpaidTotal.add(record.unpaidTotal.multiply(sign))

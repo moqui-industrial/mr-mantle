@@ -7,6 +7,7 @@ const {masked} = ec.resource.script("component://mr-mantle/service/mantle/ledger
 const I = "mantle.account.invoice.Invoice",
     P = "mantle.account.payment.Payment",
     A = "mantle.account.payment.PaymentApplication"
+const balances = ec.resource.script("component://mr-mantle/service/mantle/ledger/InvoiceBalances.js")
 const kinds = ["invoice", "credit", "payment", "paymentTarget"]
 function context(p, write = false, lock = false, requireParty = true) {
     const direction = p.direction || "receivable"
@@ -76,7 +77,7 @@ function privateQuery(query) {
     return query
 }
 const invoiceStatuses = (direction, kind) => direction === "receivable"
-    ? ec.resource.script("component://mr-mantle/service/mantle/ledger/InvoiceBalances.js").issuedStatuses
+    ? balances.issuedStatuses
     : ["InvoiceApproved", "InvoicePmtSent", ...(kind === "credit" ? ["InvoiceFinalized"] : [])]
 function query(scope, kind, filters = {}) {
     const invoice = ["invoice", "credit"].includes(kind),
@@ -103,7 +104,7 @@ function query(scope, kind, filters = {}) {
     const origin = ec.resource.script("component://mr-mantle/service/mantle/account/PayrollOrigin.js")
     const originCondition = invoice ? origin.invoiceCondition() : origin.paymentCondition()
     if (originCondition) q = q.condition(originCondition)
-    if (invoice) q = q.condition("invoiceTypeEnumId", kind === "credit" ? "equals" : "not-equals", "InvoiceCreditMemo")
+    if (invoice) q = q.condition(balances.creditCondition(kind === "credit"))
     else {
         const source = scope.direction === "receivable" ? "incoming" : "outgoing"
         q = q.condition("legRole", kind === "payment" ? "equals" : "not-equals", source)

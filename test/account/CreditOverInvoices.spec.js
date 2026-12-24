@@ -1,5 +1,6 @@
 // A return's credit over several invoices applied to them. It names no invoice (creditForInvoiceId); its billing links say what
-// of it is for which. How a return's settlement makes one: ReturnCredits.spec.js. Run: ./moq test mr-mantle --spec CreditOverInvoices
+// of it is for which; and how an open credit counts in what a customer owes (InvoiceBalances.js isCredit). How a return's
+// settlement makes one: ReturnCredits.spec.js. Run: ./moq test mr-mantle --spec CreditOverInvoices
 const settle = () => ec.resource.script("component://mr-mantle/test/account/AccountingSettlementFixtures.js")
 const helper = () => ec.resource.script("component://mr-mantle/test/ledger/AccountingReceivablesFixtures.js")
 const lib = () => ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js")
@@ -19,11 +20,11 @@ spec({
 })
 
 // The finalized credit of a return, of the amount given for each invoice.
-function creditOver(amounts, creditForInvoiceId = null) {
-    const {returnId} = call("create#mantle.order.return.ReturnHeader", {customerPartyId: f.customer, vendorPartyId: f.org,
+function creditOver(amounts, creditForInvoiceId = null, customerPartyId = f.customer) {
+    const {returnId} = call("create#mantle.order.return.ReturnHeader", {customerPartyId, vendorPartyId: f.org,
         statusId: "ReturnCompleted", currencyUomId: "USD"})
     const {returnItemSeqId} = call("create#mantle.order.return.ReturnItem", {returnId, returnQuantity: 1, statusId: "ReturnCompleted"})
-    const {invoiceId} = call(A + "create#Invoice", {invoiceTypeEnumId: "InvoiceReturn", fromPartyId: f.customer, toPartyId: f.org,
+    const {invoiceId} = call(A + "create#Invoice", {invoiceTypeEnumId: "InvoiceReturn", fromPartyId: customerPartyId, toPartyId: f.org,
         invoiceDate: f.timestamp, currencyUomId: "USD", creditForInvoiceId, financeOrganizationPartyId: f.org, financeDirection: "receivable"})
     helper().call("update#" + I, {invoiceId, statusId: "InvoiceInProcess"})
     for (const [originalInvoiceId, amount] of Object.entries(amounts)) {
@@ -128,5 +129,94 @@ feature("a credit whose refund is on its way is applied for the rest only, linke
         rest == 5
         after == 20
         late.includes("CREDIT_USED")
+    }
+})
+
+// Another customer (or supplier) of the organization, with the fixtures' fields
+function another(partyId) {
+    call("create#mantle.party.Party", {partyId, partyTypeEnumId: "PtyOrganization"})
+    call("create#mantle.party.Organization", {partyId, organizationName: partyId})
+    return {...f, customer: partyId}
+}
+const aging = invoiceType => {
+    login(f.users.financeadmin)
+    ec.artifactExecution.disableAuthz()
+    const rows = Array.from(call("mantle.ledger.LedgerReportServices.run#Aging", {organizationPartyId: f.org, invoiceType}).agingRows)
+    return rows.map(row => [row.partyId, number(row.total)])
+}
+
+feature("a return's open credit takes from what its customer owes: aging, statement, collections, reminders and queues", {
+    when() {
+        const c = another("CROI_OWES"), dueDate = lib().entityLib.addDays(f.day, -5)
+        const invoiceIds = ["100", "50", "30"].map(amount => settle().invoice(c, amount, "receivable", {dueDate})).sort()
+        const amounts = values => Object.fromEntries(invoiceIds.map((invoiceId, i) => [invoiceId, values[i]]))
+        const creditId = creditOver(amounts(["70", "40", "10"]), null, c.customer)
+        login(f.users.financeadmin)
+        call("mantle.account.CollectionServices.store#Level", {organizationPartyId: f.org, emailTemplateId: f.emailTemplateId,
+            description: "Reminder", daysOverdueFrom: 1})
+        login(f.users.ar)
+        const ids = result => Array.from(result.records).map(row => row.invoiceId).sort()
+        const queue = (name, customerPartyId = c.customer) => ids(call(A + "find#Receivables", {organizationPartyId: f.org, customerPartyId, queue: name}))
+        const remind = () => {
+            const {dunningRunId} = call("mantle.account.CollectionServices.preview#Dunning", {organizationPartyId: f.org})
+            return Array.from(call("mantle.account.CollectionServices.get#DunningRun", {dunningRunId}).notices)
+                .filter(row => [c.customer, f.org].includes(row.customerPartyId))
+                .map(row => [row.customerPartyId, row.excludedReason || "sent", number(row.overdueAmount)])
+        }
+        const statements = Array.from(call("mantle.account.CollectionServices.get#Statements", {organizationPartyId: f.org}).statementRows)
+            .filter(row => [c.customer, f.org].includes(row.customerPartyId))
+            .map(row => [row.customerPartyId, number(row.closingBalance), Array.from(row.invoiceRows).length])
+        const work = Array.from(call("mantle.account.CollectionServices.find#CollectionWork", {organizationPartyId: f.org}).workRows)
+            .filter(row => [c.customer, f.org].includes(row.customerPartyId))
+            .map(row => [row.customerPartyId, number(row.overdueTotal), Number(row.invoiceCount)])
+        const items = call("mantle.account.PaymentServices.find#OpenItems", {organizationPartyId: f.org, partyId: c.customer,
+            direction: "receivable", currencyUomId: "USD"})
+        const listed = [items.creditRows, items.invoiceRows].map(rows => Array.from(rows).map(row => row.sourceId).sort())
+        const summary = Array.from(call(A + "get#ReceivableSummary", {organizationPartyId: f.org, customerPartyId: c.customer}).summaryRows)
+            .reduce((sum, row) => sum.add(row.unpaidTotal), toDecimal(0))
+        const queues = {credits: queue("credits"), overdue: queue("overdue")}
+        const reminded = remind()
+        // a second credit covers the rest of what is overdue
+        creditOver(amounts(["30", "10", "20"]), null, c.customer)
+        login(f.users.ar)
+        const covered = remind()
+        login(f.users.read)
+        const {timePeriodId} = ec.entity.find("mantle.party.time.TimePeriod").condition({partyId: f.org, timePeriodTypeId: "FiscalMonth"})
+            .condition("fromDate", "less-equals", f.day).condition("thruDate", "greater-equals", f.day).disableAuthz().list()[0]
+        const {agingOpen} = call("mantle.ledger.LedgerReportServices.run#InvoiceReconciliation", {organizationPartyId: f.org, timePeriodId}).summary
+        const all = aging("receivable")
+        return {creditId, agingOpen: number(agingOpen), total: all.reduce((sum, [, amount]) => sum + amount, 0), invoiceIds, statements, work, listed, summary: number(summary), queues, reminded, covered,
+            aged: all.filter(([partyId]) => [c.customer, f.org].includes(partyId))}
+    },
+    then({creditId, agingOpen, total, invoiceIds, statements, work, listed, summary, queues, reminded, covered, aged}) {
+        statements == [["CROI_OWES", 60, 4]]
+        work == [["CROI_OWES", 180, 3]]
+        listed == [[creditId], invoiceIds]
+        summary == 60
+        queues == {credits: [creditId], overdue: invoiceIds}
+        reminded == [["CROI_OWES", "sent", 180]]
+        covered == [["CROI_OWES", "COVERED", 180]]
+        aged == [["CROI_OWES", 0]]
+        // the reconciliation's open total is the aging's
+        agingOpen == total
+    }
+})
+
+feature("on payables a supplier's credit takes from what we owe, and a customer's return is what we owe", {
+    when() {
+        const s = another("CROI_SELLS")
+        const billId = settle().invoice(s, "40", "payable")
+        const made = (invoiceTypeEnumId, fromPartyId, toPartyId, amount, extra = {}) =>
+            settle().invoice(s, amount, "payable", {invoiceTypeEnumId, fromPartyId, toPartyId, ...extra})
+        const memoId = made("InvoiceCreditMemo", f.org, s.customer, "15")
+        const linkedId = made("InvoiceReturn", f.org, s.customer, "5", {creditForInvoiceId: billId})
+        const returnId = made("InvoiceReturn", s.customer, f.org, "10")
+        login(f.users.ap)
+        const credits = Array.from(call(A + "find#Payables", {organizationPartyId: f.org, queue: "credits"}).records).map(row => row.invoiceId).sort()
+        return {credits, expected: [memoId, linkedId].sort(), returnId, aged: aging("payable").filter(([partyId]) => [s.customer, f.org].includes(partyId))}
+    },
+    then({credits, expected, returnId, aged}) {
+        credits == expected
+        aged == [["CROI_SELLS", 30]]
     }
 })

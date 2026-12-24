@@ -105,7 +105,7 @@ function invoice(p, permission = null, lock = false) {
     record = books.project(record,selected)
     const receivable = selected.direction === "receivable"
     const from = record.fromPartyId===organizationPartyId || (record.overrideOrgPartyId === organizationPartyId &&
-        (record.invoiceTypeEnumId==="InvoiceCreditMemo" ? !receivable : receivable))
+        (ec.resource.script("component://mr-mantle/service/mantle/ledger/InvoiceBalances.js").isCredit(record) ? !receivable : receivable))
     const partyId = from ? record.toPartyId : record.fromPartyId
     const party = one("mantle.party.Party", {partyId})
     if (party?.privateOwnerUserId && party.privateOwnerUserId !== ec.user.userId && !access.systemAdmin())

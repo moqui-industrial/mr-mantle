@@ -546,6 +546,8 @@ along with this software (see the LICENSE.md file). If not, see
                 applied to one) is on a statement for a reader of payroll alone (its payrollOrigin mark, PayrollOrigin.js) -->
             <set field="payrollReader" from="ec.user.hasPermission('PAYROLL_VIEW')"/>
             <!-- all Invoices -->
+            <set field="isCreditCondition" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/InvoiceBalances.js').creditCondition()"/>
+            <set field="notCreditCondition" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/InvoiceBalances.js').creditCondition(false)"/>
             <entity-find entity-name="mantle.account.invoice.InvoiceAndOrganization" list="allInvoiceList">
                 <econdition field-name="payrollOrigin" operator="not-equals" value="Y" or-null="true" ignore="payrollReader"/>
                 <econdition field-name="statusId" operator="in" value="InvoiceFinalized,InvoiceSent,InvoiceAcked"/>
@@ -554,11 +556,11 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="direction" value="receivable"/>
                 <econditions combine="or">
                     <econditions>
-                        <econdition field-name="invoiceTypeEnumId" value="InvoiceCreditMemo"/>
+                        <econdition-object field="isCreditCondition"/>
                         <econdition field-name="fromPartyId" from="toPartyId"/>
                     </econditions>
                     <econditions>
-                        <econdition field-name="invoiceTypeEnumId" operator="not-equals" value="InvoiceCreditMemo" or-null="true"/>
+                        <econdition-object field="notCreditCondition"/>
                         <econdition field-name="toPartyId"/>
                     </econditions>
                 </econditions>
@@ -4530,7 +4532,7 @@ along with this software (see the LICENSE.md file). If not, see
                 recipientName:(issuerIsFrom ? scope.invoice.toName : scope.invoice.fromName),
                 issuerContactInfo:(issuerIsFrom ? printInfo.fromContactInfo : printInfo.toContactInfo),
                 recipientContactInfo:(issuerIsFrom ? printInfo.toContactInfo : printInfo.fromContactInfo),
-                isCredit:scope.invoice.invoiceTypeEnumId == 'InvoiceCreditMemo', invoiceDateText:scope.invoice.invoiceDateText,
+                isCredit:ec.resource.script('component://mr-mantle/service/mantle/ledger/InvoiceBalances.js').isCredit(scope.invoice), invoiceDateText:scope.invoice.invoiceDateText,
                 dueDateText:scope.invoice.dueDateText, documentFooter:documentOut.documentPolicy?.documentFooter})"/>
             <set field="printHtml" from="ec.resource.template(templateLocation, printData)"/>
             <set field="currencyUomId" from="scope.invoice.currencyUomId"/>

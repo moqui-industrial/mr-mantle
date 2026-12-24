@@ -233,11 +233,14 @@ function plannedSchedule(invoice, total, organizationPartyId = lib.entityLib.int
         }
     })
 }
-// Write an issued invoice's due schedule once (the InvoiceIssuedDueSchedule SECA): nothing for a credit memo, an invoice
+// Write an issued invoice's due schedule once (the InvoiceIssuedDueSchedule SECA): nothing for a credit, an invoice
 // with no date or no total, or one that has its schedule.
 function writeSchedule(p) {
     const invoice = one(I, {invoiceId: p.invoiceId})
-    if (!invoice || !invoice.invoiceDate || invoice.invoiceTypeEnumId === "InvoiceCreditMemo") return {written: false}
+    if (!invoice || !invoice.invoiceDate) return {written: false}
+    const {isCredit} = ec.resource.script("component://mr-mantle/service/mantle/ledger/InvoiceBalances.js")
+    const {forInvoice, project} = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js")
+    if (isCredit(invoice) || forInvoice(p.invoiceId).some(book => isCredit(project(invoice, book)))) return {written: false}
     if (find(S, {invoiceId: p.invoiceId}).count() > 0) return {written: false}
     const total = lib.totals(invoice).invoiceTotal
     if (total.compare(0) <= 0) return {written: false}
