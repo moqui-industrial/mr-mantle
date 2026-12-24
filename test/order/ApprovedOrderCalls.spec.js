@@ -24,23 +24,28 @@ spec({
     }
 })
 
+// REST calls about an order, as the API runs them with authorization on: what each one answers. A path with no slash first is the
+// orders' own.
+const sender = orderId => {
+    const rest = screenTest("rest")
+    return (method, path, parameters) => {
+        const out = rest.render(
+            "s1/mantle/orders/" + (path.startsWith("/") ? orderId : "") + path,
+            {moquiSessionToken: "TestSessionToken", ...parameters},
+            method
+        )
+        const told = Array.from(out.errorMessages || []).join(" ") + " " + out.output
+        ec.message.clearErrors()
+        return told
+    }
+}
+
 feature("over REST an approved order's ship-to, facility and lines are refused and its handling is taken", {
     when() {
         const orderId = salesOrder([[productA, 2, 5]])
         call(O + "approve#Order", {orderId})
-        const rest = screenTest("rest")
-        // as the API runs, with authorization on
+        const send = sender(orderId)
         ec.artifactExecution.enableAuthz()
-        const send = (method, path, parameters) => {
-            const out = rest.render(
-                "s1/mantle/orders/" + (path.startsWith("/") ? orderId : "") + path,
-                {moquiSessionToken: "TestSessionToken", ...parameters},
-                method
-            )
-            const told = Array.from(out.errorMessages || []).join(" ") + " " + out.output
-            ec.message.clearErrors()
-            return told
-        }
         const added = {orderPartSeqId: "01", productId: productB, quantity: 1}
         const sent = {
             address: send("patch", "/parts/01", {postalContactMechId: state.address2}),
@@ -133,5 +138,64 @@ feature("a person's payment term, shipping and tax on an order take the order's 
         r.agent.map(code) == ["PERMISSION_DENIED", "PERMISSION_DENIED", "PERMISSION_DENIED"]
         r.placed.map(out => out.error) == ["", "", ""] && r.term.error === "" && r.payment.error === ""
         r.approved.map(code) == ["ORDER_APPROVED", "ORDER_APPROVED", "ORDER_APPROVED"]
+    }
+})
+
+// (last: the seller's approval setting stays on)
+feature("with the approval setting on, a part not approved changes over REST while another is approved, as on the order's page", {
+    when() {
+        call("create#mantle.sales.policy.SalesPolicy", {
+            salesPolicyId: "SAC_POLICY",
+            organizationPartyId: org,
+            fromDate: lib.since,
+            orderApprovalRequired: "Y"
+        })
+        const orderId = salesOrder([[productA, 2, 5]], {part2: [[productB, 1, 6]]})
+        call(O + "update#OrderStatus", {orderId, orderPartSeqId: "01", statusId: "OrderApproved"})
+        const lineOf = orderPartSeqId =>
+            rows("mantle.order.OrderItem", {orderId, orderPartSeqId}).find(row => row.productId).orderItemSeqId
+        const [first, second] = ["01", "02"].map(lineOf)
+        const send = sender(orderId)
+        const changes = (orderPartSeqId, orderItemSeqId) => ({
+            address: send("patch", "/parts/" + orderPartSeqId, {postalContactMechId: state.address2}),
+            shippingInfo: send("put", "/shippingBilling", {orderPartSeqId, shippingPostalContactMechId: state.address2}),
+            line: send("patch", "/items/" + orderItemSeqId, {quantity: 3}),
+            productItem: send("patch", "/productItems/" + orderItemSeqId, {quantity: 4}),
+            created: send("post", "/items", {orderPartSeqId, productId: productA, quantity: 1, unitAmount: 5}),
+            shipping: send("post", "/parts/" + orderPartSeqId + "/shipping/calculate", {})
+        })
+        ec.artifactExecution.enableAuthz()
+        const approved = changes("01", first)
+        const placed = changes("02", second)
+        const across = {
+            moved: send("patch", "/items/" + second, {orderPartSeqId: "01"}),
+            movedOut: send("patch", "/items/" + first, {orderPartSeqId: "02"}),
+            whole: send("post", "/salesTax/calculate", {}),
+            newPart: send("post", "/parts", {vendorPartyId: org, customerPartyId: "SAC_CUST"})
+        }
+        ec.artifactExecution.disableAuthz()
+        const party = orderPartSeqId => {
+            const key = {orderId, orderPartSeqId, partyId: "SAC_CUST2", roleTypeId: "CustomerBillTo"}
+            return run("john.doe", O + "add#OrderPartParty", key)
+        }
+        return {
+            approved,
+            placed,
+            across,
+            parties: ["01", "02"].map(seq => code(party(seq))),
+            quantities: [first, second].map(seq => n(itemOf(orderId, seq).quantity)),
+            addresses: ["01", "02"].map(seq => partOf(orderId, seq).postalContactMechId === state.address2),
+            statuses: ["01", "02"].map(seq => partOf(orderId, seq).statusId)
+        }
+    },
+    then(r) {
+        const refused = out => /(ORDER_APPROVED|PART_NOT_EDITABLE): /.test(out)
+        Object.keys(r.approved).filter(name => !refused(r.approved[name])) == []
+        Object.keys(r.across).filter(name => !refused(r.across[name])) == []
+        Object.keys(r.placed).filter(name => /[A-Z]+_[A-Z_]+: /.test(r.placed[name])) == []
+        r.parties == ["PART_NOT_EDITABLE", ""]
+        r.quantities == [2, 4]
+        r.addresses == [false, true]
+        r.statuses == ["OrderApproved", "OrderPlaced"]
     }
 })

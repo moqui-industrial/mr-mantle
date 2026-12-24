@@ -562,9 +562,10 @@ A person's call of `OrderServices`, `OrderBulkServices.store#Order` and `Promoti
 permission of the order's direction in an organization of theirs (`service/mantle/order/OrderNotes.js`): `SALES_ORDER_EDIT` where
 it sells, `PURCHASE_ORDER_EDIT` where it buys. Stock reserved for a line and a part's shipment go with a warehouse permission
 too. A customer's own call changes the shipping and payment of their cart only; a shop changes its lines through `ShopCart.js`. An
-approved order's lines, parties and terms wait for its revision where the organization has orders approved
-(`ApprovedOrders.js`), and `calculatedUnitAmount` and `priceSource` of a line are the server's. So the user of a REST client
-that enters or changes orders needs that permission and an organization of theirs as the seller or buyer; the status and totals it
+approved sales order, or an approved part of one, changes by a proposed change; an approved purchase order's lines, parties and
+terms wait for its revision where its buyer has orders approved (`ApprovedOrders.js`). A line's `calculatedUnitAmount` and
+`priceSource` are the server's. So the user of a REST client that enters or changes orders needs that permission and an
+organization of theirs as the seller or buyer; the status and totals it
 sends are dropped, and a new order starts open.
 
 Where a sales approval rule on a discount is in effect, a line with an entered price of a product that has no calculated price waits

@@ -302,48 +302,54 @@ feature("how an approved sales part is handled, and who looks after it, change b
     }
 })
 
-feature("a part approved on its own keeps its approval over a hold of the whole order, whose lines wait for its revision", {
-    when() {
-        const orderServices = "mantle.order.OrderServices."
-        const line = (orderId, orderPartSeqId) =>
-            call(orderServices + "create#OrderItem", {
-                orderId,
-                orderPartSeqId,
-                productId: f.product,
-                itemTypeEnumId: "ItemProduct",
-                quantity: 1,
-                unitAmount: 100,
-                requireInventory: false
-            }).orderItemSeqId
-        const order = system(() => {
-            const parties = {vendorPartyId: f.orgA, customerPartyId: f.accounts.a}
-            const {orderId, orderPartSeqId} = call(orderServices + "create#Order", {...parties, currencyUomId: "USD"})
-            line(orderId, orderPartSeqId)
-            const second = call(orderServices + "create#OrderPart", {orderId, ...parties}).orderPartSeqId
-            const orderItemSeqId = line(orderId, second)
-            call(orderServices + "place#Order", {orderId, requireInventory: false})
-            call(orderServices + "update#OrderStatus", {orderId, orderPartSeqId, statusId: "OrderApproved"})
-            return {orderId, orderItemSeqId}
-        })
-        const {orderId} = order
-        const parts = () =>
-            Array.from(
-                system(() => ec.entity.find("mantle.order.OrderPart").condition({orderId}).orderBy("orderPartSeqId").list())
-            ).map(row => row.statusId)
-        const change = () => native(users.seller, orderServices + "update#OrderItem", {...order, quantity: 2})
-        const before = {parts: parts(), change: change()}
-        const {orderHoldReasonId} = system(() =>
-            call(orderServices + "hold#Order", {orderId, holdTypeEnumId: "OhtManual", holdComment: "Spec"})
-        )
-        const held = parts()
-        system(() => call(orderServices + "release#OrderHold", {orderHoldReasonId, releaseComment: "Spec"}))
-        return {before, held, after: {parts: parts(), change: change()}}
-    },
-    then({before, held, after}) {
-        before.parts == ["OrderApproved", "OrderPlaced"]
-        held == ["OrderHold", "OrderHold"]
-        after.parts == before.parts
-        ;[before, after].every(row => row.change.includes("change it by a revision or an order change"))
+feature(
+    "a part approved on its own keeps its approval over a hold of the whole order: its lines wait for a proposal, the other part's do not",
+    {
+        when() {
+            const orderServices = "mantle.order.OrderServices."
+            const line = (orderId, orderPartSeqId) =>
+                call(orderServices + "create#OrderItem", {
+                    orderId,
+                    orderPartSeqId,
+                    productId: f.product,
+                    itemTypeEnumId: "ItemProduct",
+                    quantity: 1,
+                    unitAmount: 100,
+                    requireInventory: false
+                }).orderItemSeqId
+            const order = system(() => {
+                const parties = {vendorPartyId: f.orgA, customerPartyId: f.accounts.a}
+                const {orderId, orderPartSeqId} = call(orderServices + "create#Order", {...parties, currencyUomId: "USD"})
+                const approvedSeqId = line(orderId, orderPartSeqId)
+                const second = call(orderServices + "create#OrderPart", {orderId, ...parties}).orderPartSeqId
+                const placedSeqId = line(orderId, second)
+                call(orderServices + "place#Order", {orderId, requireInventory: false})
+                call(orderServices + "update#OrderStatus", {orderId, orderPartSeqId, statusId: "OrderApproved"})
+                return {orderId, lines: [approvedSeqId, placedSeqId]}
+            })
+            const {orderId, lines} = order
+            const parts = () =>
+                Array.from(
+                    system(() => ec.entity.find("mantle.order.OrderPart").condition({orderId}).orderBy("orderPartSeqId").list())
+                ).map(row => row.statusId)
+            const change = quantity =>
+                lines.map(orderItemSeqId =>
+                    native(users.seller, orderServices + "update#OrderItem", {orderId, orderItemSeqId, quantity})
+                )
+            const before = {parts: parts(), change: change(2)}
+            const {orderHoldReasonId} = system(() =>
+                call(orderServices + "hold#Order", {orderId, holdTypeEnumId: "OhtManual", holdComment: "Spec"})
+            )
+            const held = parts()
+            system(() => call(orderServices + "release#OrderHold", {orderHoldReasonId, releaseComment: "Spec"}))
+            return {before, held, after: {parts: parts(), change: change(3)}}
+        },
+        then({before, held, after}) {
+            before.parts == ["OrderApproved", "OrderPlaced"]
+            held == ["OrderHold", "OrderHold"]
+            after.parts == before.parts
+            ;[before, after].every(row => row.change[0].includes("PART_NOT_EDITABLE: ") && row.change[1] === "")
+        }
     }
 })
 

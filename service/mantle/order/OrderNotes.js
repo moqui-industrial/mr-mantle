@@ -134,9 +134,9 @@ function deleteNote(p) {
 }
 
 // A part's parties (who is billed among them) are terms of an approved order; who looks after it is not
-function requireRoleChange(orderId, roleTypeId) {
+function requireRoleChange({orderId, orderPartSeqId, roleTypeId}) {
     const approved = approvedOrders()
-    if (!approved.ASSIGNMENT_ROLES.includes(roleTypeId)) approved.requireChange(orderId)
+    if (!approved.ASSIGNMENT_ROLES.includes(roleTypeId)) approved.requireChange(orderId, orderPartSeqId)
 }
 // Another party of an order part in a role (a contact, a ship-to, an agent): an existing party and role type, once.
 function addPartParty(p) {
@@ -150,7 +150,7 @@ function addPartParty(p) {
     if (!roleTypeId || !one("mantle.party.RoleType", {roleTypeId})) denied("ROLE_INVALID", "Choose a role")
     const key = {orderId: p.orderId, orderPartSeqId: p.orderPartSeqId, partyId, roleTypeId}
     if (one(PART_PARTY, key)) return {alreadyAdded: true}
-    requireRoleChange(p.orderId, roleTypeId)
+    requireRoleChange(key)
     call("create#" + PART_PARTY, key)
     return {alreadyAdded: false}
 }
@@ -160,7 +160,7 @@ function removePartParty(p) {
     const key = {orderId: p.orderId, orderPartSeqId: p.orderPartSeqId, partyId: text(p.partyId), roleTypeId: text(p.roleTypeId)}
     if (!key.partyId || !key.roleTypeId || !one(PART_PARTY, key))
         denied("PARTY_ROLE_UNAVAILABLE", "The party is not in that role on the order part")
-    requireRoleChange(p.orderId, key.roleTypeId)
+    requireRoleChange(key)
     call("delete#" + PART_PARTY, key)
     return {}
 }

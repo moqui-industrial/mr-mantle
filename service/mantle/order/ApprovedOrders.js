@@ -5,7 +5,8 @@
 // - A sales order, or a part of it, approved or sent, on hold too, or in processing where its seller's approval setting is on,
 //   changes by a proposed change (OrderChanges.js, SalesOrderChanges.js), whoever approved it: the order page's own refusals
 //   (SalesOrderEdits.js refusals), in its words. What is left of one that shipped in part may be cancelled at once. Nobody takes
-//   its approval back: a move to a status before it is refused in the same words (statusRefusal).
+//   its approval back: a move to a status before it is refused in the same words (statusRefusal). A change that names a part, or a
+//   line of it, goes by that part, as on the order page; with the setting on, one that names neither waits once any part is approved.
 // - A purchase order whose buyer's approval gate is on (PurchaseOrders.js gatedParts), once approved, changes by its revision
 //   (PurchaseRevisions.js) or order change, or goes back to Placed first; its approvers are then asked at the new revision. One sent
 //   changes by its revision or order change alone.
@@ -54,11 +55,7 @@ const HANDLING = [
 const gated = parts => purchases().gatedParts(parts).length > 0 || sales().gatedParts(parts).length > 0
 // Whether the order, or a part of it, is approved, or on a hold that returns to an approved status: a hold of the whole order
 // gives each part its own status back (OrderFacts.js standingStatus)
-function approved(order, parts) {
-    const orderFacts = ec.resource.script("component://mr-mantle/service/mantle/order/OrderFacts.js")
-    const facts = orderFacts.factsOf(order.orderId)
-    return [null, ...parts].some(part => approvedStatuses.includes(orderFacts.standingStatus(facts, part)))
-}
+const approved = facts => [null, ...facts.parts].some(part => approvedStatuses.includes(orderFacts().standingStatus(facts, part)))
 // Whether an order, or the part of it given, counts as completed or as one the order page takes as settled (OrderFacts.js
 // standingStatus)
 function settled(facts, part = null) {
@@ -66,10 +63,14 @@ function settled(facts, part = null) {
     const over = status => status === "OrderCompleted" || pageEdits().settled(facts, status)
     return over(standingStatus(facts)) || (!!part && over(standingStatus(facts, part)))
 }
-// Of a purchase order approved, and of a sales order that has another part approved
-function gateRefusal({orderId, order, parts}) {
-    if (!gated(parts) || !approved(order, parts)) return null
-    const message = purchases().gatedParts(parts).length
+// Of a purchase order approved, and of a sales order that has another part approved, for a change that names no part of it (named):
+// a sales part not approved yet changes, as on the order's page.
+function gateRefusal(facts, named) {
+    const {orderId, parts} = facts
+    if (!gated(parts) || !approved(facts)) return null
+    const bought = purchases().gatedParts(parts).length > 0
+    if (!bought && named && sales().isSalesPart(named)) return null
+    const message = bought
         ? " is approved: change it by a revision or an order change, or take it back to Placed first"
         : " has an approved part; propose a change of it"
     return {code: "ORDER_APPROVED", message: "Order " + orderId + message}
@@ -85,7 +86,7 @@ function refusalOf(orderId, orderPartSeqId = null, what = "part", facts = orderF
             sales().isSalesPart(row) &&
             settled(facts, what === "order" ? null : row)
     )
-    if (!part) return gateRefusal(facts)
+    if (!part) return gateRefusal(facts, orderPartSeqId && facts.parts.find(row => row.orderPartSeqId === String(orderPartSeqId)))
     return what === "order" ? pageRefusals().order(facts) : pageRefusals()[what](facts, part)
 }
 // Why lines of a part are not cancelled now, {code, message}, or null: of a sales part as the order page cancels what is left of an
