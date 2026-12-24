@@ -4,14 +4,14 @@
 //
 // A spec reads and writes its state with load and save:
 // - tx: the authorizations {ref, key, gw, kind: "auth", paymentId, amount, state, captured, refunded, captures} and the refunds
-//   (kind "refund"). An authorization is review, authorized, captured, voided, expired or declined.
+//   (kind "refund"); told, the reference a lookup answers in place of its own. An authorization is review, authorized, captured, voided, expired or declined.
 // - mode: how each operation answers, by its name (authorize, capture, release, refund, details): "ok", or
 //   decline, error                    refused
 //   held, lostHeld                    an authorization under review, its answer given or lost
 //   lostDone, lostNot                 done or not, its answer lost
 //   throwAfter, throwBefore, silent   done, not done or done, and the adapter throws or says nothing
 //   dup                               refused as a duplicate, with the reference of another transaction
-//   and of a lookup, fail (it throws) and nothing (it cannot tell).
+//   and of a lookup, fail (it throws), nothing (it cannot tell) and noAmount (it does not say how much was taken).
 // - failRefs: the references of the transactions whose lookup throws.
 // - log: every operation asked for.
 const STATE = "mantle.testGateway"
@@ -139,8 +139,9 @@ function details(p) {
         operationFound: true,
         operationEnded: ["voided", "expired", "declined"].includes(tx.state),
         gatewayStatusId: tx.state === "voided" ? voided : statusOf[tx.state] || null,
-        referenceNum: tx.ref,
-        approvalCode: tx.kind === "auth" ? "AP" + tx.ref : null
+        referenceNum: tx.told || tx.ref,
+        approvalCode: tx.kind === "auth" ? "AP" + tx.ref : null,
+        capturedAmount: tx.state === "captured" && mode !== "noAmount" ? tx.captured : null
     })
     const own = state.tx.find(row => row.ref === payment.paymentRefNum && row.gw === gw)
     if (!idempotencyKey) return own ? told(own) : {}

@@ -1720,6 +1720,9 @@ along with this software (see the LICENSE.md file). If not, see
                 Mantle Payment statusId based on gateway transaction status.
                 If returned and is different from current Payment.statusId calling service will update.
             </description></parameter>
+            <parameter name="capturedAmount" type="BigDecimal"><description>What the gateway took by the transaction, when it says
+                so: another amount than was asked for is not recorded (GatewaySends.js takenOther). Empty when the gateway does not
+                tell, never a guess</description></parameter>
             <parameter name="effectiveDate" type="Timestamp"/>
             <parameter name="settlementDate" type="Timestamp"/>
         </out-parameters>
@@ -2356,7 +2359,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="paymentGatewayResponse" type="EntityValue"/>
             <parameter name="reasonCode"><description>GATEWAY_OUTCOME_UNKNOWN when it sent nothing because an earlier
                 operation of the payment has an unknown outcome; GATEWAY_APPROVAL_EXCEEDED because the gateway approved less than
-                the amount, or another currency; BILL_BUSY because the transaction captured another bill before</description></parameter>
+                the amount, or another currency; GATEWAY_TAKEN_OTHER because the gateway took another amount already; BILL_BUSY because the
+                transaction captured another bill before</description></parameter>
         </out-parameters>
         <actions>
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment" for-update="true"/>
@@ -2512,8 +2516,13 @@ along with this software (see the LICENSE.md file). If not, see
                         <set field="reasonCode" from="authOut.reasonCode || (authOut.paymentGatewayResponse?.resultUnknown == 'Y'
                                 ? 'GATEWAY_OUTCOME_UNKNOWN' : null)"/>
                         <return message="Not capturing Payment ${paymentId}: its authorization had expired, and it was not approved again"/></if>
-                </then><else-if condition="detailOut.gatewayStatusId == 'PmntDelivered'">
+                </then><else-if condition="gatewaySends.takenOther(paymentId, detailOut, {amount, strict:!wholeAmount})">
+                    <set field="reasonCode" value="GATEWAY_TAKEN_OTHER"/>
+                    <message type="warning">Not capturing Payment ${paymentId}: the gateway took money for it already, and not this amount</message>
+                    <return/>
+                </else-if><else-if condition="detailOut.gatewayStatusId == 'PmntDelivered'">
                     <!-- already captured, update status -->
+                    <script>gatewaySends.tookPart(payment, {paymentOperationEnumId:'PgoCapture', amount})</script>
                     <!-- NOTE: somehow get actual capture date from gateway to use as effectiveDate? possible? -->
                     <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceSettlement.js')
                         .taken('update#mantle.account.payment.Payment', {paymentId, statusId:'PmntDelivered',
@@ -2522,6 +2531,7 @@ along with this software (see the LICENSE.md file). If not, see
                 </else-if><else-if condition="detailOut.gatewayStatusId == 'PmntConfirmed'">
                     <!-- already settled, update status (to PmntDelivered first) -->
                     <script>
+                        gatewaySends.tookPart(payment, {paymentOperationEnumId:'PgoCapture', amount})
                         const settlement = ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceSettlement.js')
                         settlement.taken('update#mantle.account.payment.Payment', {paymentId, statusId:'PmntDelivered',
                             effectiveDate:(payment.effectiveDate || detailOut.effectiveDate || detailOut.settlementDate || ec.user.nowTimestamp),
@@ -2923,6 +2933,11 @@ along with this software (see the LICENSE.md file). If not, see
                         referenceNum:gatewaySends.knownReference(lookedUp),
                         paymentOperationEnumId:lookedUp?.paymentOperationEnumId}"/>
             <set field="paymentGatewayResponseId" from="detailOut.paymentGatewayResponseId"/>
+            <if condition="gatewaySends.takenOther(paymentId, detailOut, {lost:unknownResponse})">
+                <return type="warning" message="The gateway took ${ec.l10n.formatCurrency(detailOut.capturedAmount, payment.amountUomId)} for Payment ${paymentId}, not its amount, so nothing is recorded"/></if>
+            <if condition="detailOut.capturedAmount == null &amp;&amp; ['PmntDelivered', 'PmntConfirmed'].includes(detailOut.gatewayStatusId)
+                    &amp;&amp; !['PmntDelivered', 'PmntConfirmed'].includes(payment.statusId) &amp;&amp; !payment.refundForPaymentId">
+                <message type="warning">The gateway did not say how much it took for Payment ${paymentId}; compare it there with the amount recorded here</message></if>
             <service-call name="mantle.account.PaymentServices.apply#PaymentGatewayDetails"
                     in-map="{paymentId:paymentId, paymentGatewayConfigId:paymentGatewayConfigId, details:detailOut,
                         lookedUpResponseId:lookedUp?.paymentGatewayResponseId, organizationPartyId:organizationPartyId,
@@ -4654,6 +4669,9 @@ along with this software (see the LICENSE.md file). If not, see
                 than is left of the payment: amount, amountUomId and referenceNum</description></parameter>
             <parameter name="voidedThere" type="Map"><description>For a payment recorded as taken whose transaction a lookup found
                 voided at the gateway, with no refund here that says why: amount, amountUomId, referenceNum and foundDate</description></parameter>
+            <parameter name="takenThere" type="Map"><description>For a payment not recorded as taken whose transaction a lookup found
+                captured for another amount: amount (empty when the gateway did not say), amountUomId, referenceNum and foundDate
+                </description></parameter>
             <parameter name="refundSummary" type="Map"/>
             <parameter name="canRefund" type="Boolean"><description>Whether a manual refund may be reviewed
                 (get#PaymentRefundSummary)</description></parameter>
@@ -4692,6 +4710,9 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="voidedApproval" from="gatewaySends.voidedThere(payment)"/>
             <set field="voidedThere" from="voidedApproval ? {amount:payment.amount, amountUomId:payment.amountUomId,
                     referenceNum:payment.paymentRefNum, foundDate:voidedApproval.voidedThereDate} : null"/>
+            <set field="takenAnswer" from="gatewaySends.takenThere(payment)"/>
+            <set field="takenThere" from="takenAnswer ? {amount:takenAnswer.takenThereAmount, amountUomId:payment.amountUomId,
+                    referenceNum:payment.paymentRefNum, foundDate:takenAnswer.takenThereDate} : null"/>
             <if condition="outcomeUnknown || openOperation">
                 <set field="actionList" from="[
                         ['lookup', openOperation ? openOperation.hasLookup : !!gatewayConfig?.detailsServiceName],

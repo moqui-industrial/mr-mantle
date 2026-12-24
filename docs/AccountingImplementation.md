@@ -219,6 +219,15 @@ or that several orders share, stays as it is: the money is told as voided (`void
 the payment and on its order) until a person records its refund, or a lookup finds it there again. The notice
 `PaymentFoundLate` tells of both.
 
+**Taken at the gateway itself** (`takenOther`). A lookup answers what the gateway took (`capturedAmount`: Authorize.Net's
+`settleAmount`, PayTrace's `settle_amount`), and the books never say that more was taken than the gateway did. The amount the payment
+would be recorded with is recorded. Another amount is not, whoever asks: the payment stays as it is, and what the gateway answered is
+kept (`takenThereDate`, `takenThereAmount` on the authorization or the lost capture) and told by a warning on the payment and on its
+order (`paymentTakenThere`) and the notice `PaymentFoundLate`, until a lookup says otherwise. When the gateway does not say how much,
+the release of what an order left records nothing either; a lookup or a capture that was asked for records the payment's amount and
+says so. `capture#SinglePayment` for the amount that was taken makes the payment that amount and records it, with no charge sent;
+for another it answers `GATEWAY_TAKEN_OTHER`. A payment shared by several orders is not compared.
+
 **The gateway jobs.** The job `run_PaymentGatewayLookups` (every ten minutes) asks for the lost, the held and these,
 each later than the time before and the longest not asked first, and logs which; `poll#PaymentGatewayDetails`, paused as
 seeded, asks for all of them and for every authorized and delivered payment.

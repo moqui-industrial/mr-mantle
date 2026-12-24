@@ -579,6 +579,7 @@ function paymentRows(facts, audience, editor) {
             gatewayHeld: !!open?.held && gatewaySends().held(payment),
             approvalStands: (audience.finance || editor) && !!gatewaySends().standing(payment),
             voidedThere: (audience.finance || editor) && !!gatewaySends().voidedThere(payment),
+            takenThereText: audience.finance || editor ? takenText(payment, amount) : "",
             approvedLaterText: late
                 .map(row => [amount(row.amount, row.amountUomId), audience.finance ? row.referenceNum : ""].filter(Boolean).join(" · "))
                 .join("; "),
@@ -669,6 +670,19 @@ function historyTexts({changedMs, fieldName, oldText, newText}, currencyUomId) {
 
 // ===== alerts =====
 const settlement = () => ec.resource.script("component://mr-mantle/service/mantle/account/OrderSettlement.js")
+// What a gateway took by the payment that is not recorded here (GatewaySends.js takenOther), or ""
+function takenText(payment, amountText) {
+    const row = gatewaySends().takenThere(payment)
+    if (!row) return ""
+    if (row.takenThereAmount == null)
+        return L("The gateway took money and did not say how much; it is not recorded here, and Accounting settles it")
+    return [
+        L("The gateway took another amount than it was asked for; it is not recorded here, and Accounting settles it"),
+        amountText(row.takenThereAmount, payment.amountUomId)
+    ]
+        .filter(Boolean)
+        .join(": ")
+}
 // What is authorized for a completed order that nothing of it needs (OrderSettlement.js leftOver)
 function leftOn({orderId, payments}) {
     const {left} = settlement().leftOver(orderId)
@@ -755,6 +769,8 @@ function alertsOf(facts, record, audience, invoices) {
                 .filter(Boolean)
                 .join(": ")
         )
+    for (const payment of record.payments.filter(row => row.takenThereText))
+        add("paymentTakenThere", "warning", payment.takenThereText)
     const completed = order.statusId === "OrderCompleted"
     if (completed) {
         const left = facts.payments.some(row => row.paymentRefNum && !["PmntDelivered", "PmntConfirmed"].includes(row.statusId))
