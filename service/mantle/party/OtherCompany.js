@@ -49,6 +49,8 @@ const callForOrder = (orderId, name, parameters) => callFor(partsOf([orderId]), 
 const callForShipment = (shipmentId, name, parameters) => callFor(dealsOfShipment(shipmentId), name, parameters)
 // Whether the shipment is another company's, for a service that calls itself again for it once it has checked what the user names
 const isOthersShipment = shipmentId => areOthers(dealsOfShipment(shipmentId))
+// Whether an organization is another company's, for work that is done in its name alone
+const isOthers = partyId => areOthers([[partyId]])
 // Less of a reservation, whose order and asset may each be another company's
 function reduceReservation(parameters) {
     const {orderId, assetId} = one("mantle.product.issuance.AssetReservation", {assetReservationId: parameters.assetReservationId})
@@ -61,4 +63,4 @@ const cancelInvoice = ({invoiceId, fromPartyId, toPartyId}) =>
     run([[fromPartyId, toPartyId]], () =>
         call("update#mantle.account.invoice.Invoice", {invoiceId, statusId: "InvoiceCancelled", statusId_changeReason: reason()})
     )
-;({worker, userId, reason, run, callFor, callForOrder, callForShipment, isOthersShipment, reduceReservation, cancelInvoice})
+;({worker, userId, reason, run, callFor, callForOrder, callForShipment, isOthers, isOthersShipment, reduceReservation, cancelInvoice})

@@ -28,7 +28,9 @@ along with this software (see the LICENSE.md file). If not, see
     <trigger>Packer puts picked products into the packages of a shipment.</trigger>
     <step id="tc43m"><text>Record what is in each package.</text></step>
     <step id="tu235"><text>Issue the reserved stock to the shipment, or an asset the packer names or scans that the order may take
-        (ReserveStock); return the components of a kit that were not used.</text></step>
+        (ReserveStock). A kit is made as often as its scarcest component allows, and components not used are returned. The kit of
+        another company of ours takes only stock of the warehouse that packs it: what is reserved for it elsewhere stays reserved,
+        and one that company sells to us is packed by someone who works for it.</text></step>
     <step id="tfvwg"><text>Lower the shipment to what was packed, and leave the rest of the order to be shipped
         later.</text></step>
     <step id="tmiye"><text>Set the shipment as packed, and check whether the order is complete.</text></step>

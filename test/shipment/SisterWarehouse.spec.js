@@ -298,17 +298,29 @@ feature("our warehouse packs and ships what a sister company sold, and the siste
 })
 
 // a sister company's order of two kits, on a shipment out of our warehouse
-function kitShipment() {
-    const parts = [stock(sister, ours, 2, null, caseId), stock(sister, ours, 4, null, otherProductId)]
-    const {orderId, orderPartSeqId} = approvedOrder(sister, customer, ours, 2, null, kitId)
+const kitParts = facilityId => [stock(sister, facilityId, 2, null, caseId), stock(sister, facilityId, 4, null, otherProductId)]
+function kitShipment(reservedAt = ours) {
+    const there = reservedAt === ours ? [] : kitParts(reservedAt)
+    const {orderId, orderPartSeqId} = approvedOrder(sister, customer, reservedAt, 2, null, kitId)
+    // what is reserved elsewhere is there before our stock is
+    const parts = kitParts(ours)
     const made = {orderId, orderPartSeqId, originFacilityId: ours, createPackage: true}
     const {shipmentId} = call(SHIPMENTS + "create#OrderPartShipment", made)
     const pack = (componentId, quantity) =>
         as("SWH_WORKER", SHIPMENTS + "pack#ShipmentAssemblyComponent", {shipmentId, productId: componentId, quantity})
     const shipment = () => one("mantle.shipment.Shipment", {shipmentId})
     const onHand = () => parts.map(assetId => number(one("mantle.product.asset.Asset", {assetId}).quantityOnHandTotal))
+    // on hand, available and reserved for the order
+    const held = () =>
+        [parts, there].map(assetIds =>
+            assetIds.map(assetId => {
+                const asset = one("mantle.product.asset.Asset", {assetId})
+                const [reservation] = rows("mantle.product.issuance.AssetReservation", {assetId, orderId})
+                return [asset.quantityOnHandTotal, asset.availableToPromiseTotal, reservation?.quantityNotIssued].map(number).join()
+            })
+        )
     const kits = () => rows("mantle.product.receipt.AssetReceipt", {workEffortId: shipment().assemblyWorkEffortId})
-    return {orderId, orderPartSeqId, shipmentId, pack, shipment, onHand, kits}
+    return {orderId, orderPartSeqId, shipmentId, pack, shipment, onHand, held, kits}
 }
 
 feature("our warehouse packs a sister company's kits: they are made in the sister's name, naming who packed them, shipped and billed", {
@@ -367,6 +379,97 @@ feature("our warehouse takes a sister company's kits off a shipment, and cancels
         again == [0, 0]
         cancelled == [2, 4]
         statusId == "ShipCancelled"
+    }
+})
+
+feature("a sister company's kits reserved in its own warehouse take the parts of ours, which packs them, and theirs stay reserved", {
+    when() {
+        const {shipmentId, pack, held} = kitShipment(theirs)
+        const before = held()
+        pack(caseId, 2)
+        pack(otherProductId, 3)
+        const short = held()
+        pack(otherProductId, 1)
+        const packed = held()
+        const [issuance] = rows("mantle.product.issuance.AssetIssuance", {shipmentId, productId: kitId})
+        as("SWH_WORKER", SHIPMENTS + "unpack#ShipmentItemIssuance", {assetIssuanceId: issuance.assetIssuanceId})
+        const unpacked = held()
+        pack(caseId, 2)
+        as("SWH_WORKER", SHIPMENTS + "cancel#Shipment", {shipmentId})
+        return {before, short, packed, unpacked, cancelled: held()}
+    },
+    then({before, short, packed, unpacked, cancelled}) {
+        before == [["2,2,0", "4,4,0"], ["2,0,2", "4,0,4"]]
+        short == [["0,0,0", "1,1,0"], ["2,0,2", "4,0,4"]]
+        packed == [["0,0,0", "0,0,0"], ["2,0,2", "4,0,4"]]
+        unpacked == before
+        cancelled == before
+    }
+})
+
+feature("a kit that a sister company sells to us is not ours to make, and the packer is told so", {
+    allowMessageErrors: true,
+    when() {
+        kitParts(ours)
+        const {orderId, orderPartSeqId} = approvedOrder(sister, org, ours, 1, null, kitId)
+        const made = {orderId, orderPartSeqId, originFacilityId: ours, createPackage: true}
+        const {shipmentId} = call(SHIPMENTS + "create#OrderPartShipment", made)
+        try {
+            as("SWH_WORKER", SHIPMENTS + "pack#ShipmentAssemblyComponent", {shipmentId, productId: caseId, quantity: 1})
+        } catch (problem) {
+            return {shipmentId, told: String(problem.message)}
+        }
+        return {shipmentId}
+    },
+    then({shipmentId, told}) {
+        told.includes("The kits of shipment " + shipmentId + " are made by the company that sells them")
+        !told.includes("AT_ENTITY")
+    }
+})
+
+feature("a kit short of any one of its parts is made, shipped and billed only as often as that part allows", {
+    when() {
+        // two of each part a kit: one of them short leaves half a kit, whichever part is read first
+        const pairId = "SWH_PAIR"
+        call("create#mantle.product.Product", {
+            productId: pairId,
+            productName: "Sister Warehouse pair",
+            productTypeEnumId: "PtPickAssembly",
+            assetTypeEnumId: "AstTpInventory",
+            amountUomId: "OTH_ea"
+        })
+        const pair = [caseId, otherProductId]
+        for (const toProductId of pair)
+            call("create#mantle.product.ProductAssoc", {
+                productId: pairId,
+                toProductId,
+                productAssocTypeEnumId: "PatMfgBom",
+                quantity: 2,
+                fromDate: since
+            })
+        const kitsAndBilled = pair.map(shortId => {
+            fixture()
+            for (const partId of pair) stock(org, ours, 4, null, partId)
+            const {orderId, orderPartSeqId} = approvedOrder(org, customer, ours, 2, null, pairId)
+            const made = {orderId, orderPartSeqId, originFacilityId: ours, createPackage: true}
+            const {shipmentId} = call(SHIPMENTS + "create#OrderPartShipment", made)
+            for (const partId of pair)
+                as("SWH_WORKER", SHIPMENTS + "pack#ShipmentAssemblyComponent", {
+                    shipmentId,
+                    productId: partId,
+                    quantity: partId === shortId ? 3 : 4
+                })
+            const {assemblyWorkEffortId: workEffortId} = one("mantle.shipment.Shipment", {shipmentId})
+            const kits = rows("mantle.product.receipt.AssetReceipt", {workEffortId}).map(receipt => number(receipt.quantityAccepted))
+            as("SWH_WORKER", SHIPMENTS + "pack#Shipment", {shipmentId})
+            as("SWH_WORKER", SHIPMENTS + "ship#Shipment", {shipmentId})
+            const [{invoiceId}] = rows("mantle.shipment.ShipmentItemSource", {shipmentId}).filter(source => source.invoiceId)
+            return [...kits, number(one("mantle.account.invoice.Invoice", {invoiceId}).invoiceTotal)].join()
+        })
+        return {kitsAndBilled}
+    },
+    then({kitsAndBilled}) {
+        kitsAndBilled == ["1,5", "1,5"]
     }
 })
 
