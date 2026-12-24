@@ -4615,12 +4615,13 @@ along with this software (see the LICENSE.md file). If not, see
                 cf.makeCondition('rootCommEventId', 'equals', communicationEventId)], 'or'))
                     .condition(cf.makeCondition('communicationEventId', 'not-equals', communicationEventId)).disableAuthz().count()
             if (replies > 0) { ec.message.addError('This note has replies: delete the replies first'); return }
+            // past the filters: the caller checked who may delete it, and its links go with it, also those to records the user does not find
             for (const entityName of ['mantle.party.communication.CommunicationEventRecord', 'mantle.request.RequestCommEvent',
                     'mantle.work.effort.WorkEffortCommEvent', 'mantle.order.OrderCommunicationEvent',
                     'mantle.party.communication.WikiPageCommunicationEvent', 'mantle.party.communication.CommunicationEventParty',
                     'mantle.party.communication.CommunicationEventPurpose', 'mantle.party.communication.CommunicationEventProduct',
                     'mantle.forum.ForumReaction']) {
-                ec.entity.find(entityName).condition('communicationEventId', communicationEventId).deleteAll()
+                ec.entity.find(entityName).condition('communicationEventId', communicationEventId).disableAuthz().deleteAll()
             }
             // the attachments: a file of the event's own content folder goes with its row (save#CommunicationEventContentFile)
             const folder = `/CommunicationEvent/${communicationEventId}/`

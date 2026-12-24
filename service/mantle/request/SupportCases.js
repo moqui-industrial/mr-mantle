@@ -536,6 +536,20 @@ function withAssigneeWrite(requestId, fn) {
         shared[ASSIGNEE_WRITE] = before
     }
 }
+// The marker of a case made in a queue its caller checked (CaseRelations.js: a split and a follow-up may go to a queue the user
+// is not in the team of), for create#Request: the new request is written past the user's filters in that queue alone
+const CHECKED_QUEUE = "SupportCaseCheckedQueue"
+function createInQueue(fields) {
+    const shared = ec.context.sharedMap
+    const before = shared[CHECKED_QUEUE]
+    shared[CHECKED_QUEUE] = fields.requestCategoryId
+    try {
+        return call("mantle.request.RequestServices.create#Request", fields).requestId
+    } finally {
+        shared[CHECKED_QUEUE] = before
+    }
+}
+const queueChecked = requestCategoryId => !blank(requestCategoryId) && ec.context.sharedMap[CHECKED_QUEUE] === requestCategoryId
 function assign(theCase, assigneePartyId) {
     if (assigneePartyId === theCase.assigneePartyId) return false
     ec.resource.script("component://mr-mantle/service/mantle/PeriodGuard.js").lockParties(assigneePartyId)
@@ -1349,6 +1363,8 @@ const operations = {
     typeOf,
     assignParty: assign,
     withAssigneeWrite,
+    createInQueue,
+    queueChecked,
     transitionCase: transition,
     setTags: tags,
     updateCase: update,

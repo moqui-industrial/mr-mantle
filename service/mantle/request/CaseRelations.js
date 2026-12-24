@@ -14,6 +14,10 @@
 //   (referenced, never copied across audiences), its clock from the earliest chosen message's receipt, or from a manager's
 //   start with its reason, assigned by the queue's rules unless an assignee is given, with no template values unless given;
 //   the source stays open.
+// - The new case of a split and of an agent's follow-up may be in any current service queue of the case's organization, also one
+//   whose team the user is not in, a restricted one too (the owner's decision of December 2026): it is made past the user's
+//   filters after the named checks here, with its people, links and items. Who sees it afterwards is the queue's rule and the
+//   request's (opens below), and a relation names a case the user does not see by its id and queue alone.
 // - A reply from the customer side to a resolved case within the reopen window (ServicePolicy.reopenWindowDays, 14) reopens
 //   it (the status rule starts the new resolution episode, P4); after the window, once auto-close set the closed date, or to
 //   a cancelled case, it makes a follow-up case linked by the relation, or joins the open follow-up it already has.
@@ -152,9 +156,18 @@ function linkMessage(requestId, communicationEventId) {
     if (!one(COMM_LINK, {requestId, communicationEventId}))
         uncheckedCall("create#" + COMM_LINK, {requestId, communicationEventId})
 }
+// As link#RequestRecord, for a case checked or made here, which the user may not see: the record must be one they see.
 function linkRecord(requestId, recordEntityName, recordId) {
-    if (!one(RECORD, {requestId, recordEntityName, recordId}))
-        call(R + "link#RequestRecord", {requestId, recordEntityName, recordId})
+    if (one(RECORD, {requestId, recordEntityName, recordId})) return
+    const info = call("mantle.party.CommunicationServices.get#RecordLinkInfo", {recordEntityName, recordId})
+    const name = info.recordEntityName
+    // a maintenance request's one target
+    ec.resource.script("component://mr-mantle/service/mantle/work/MaintenanceIntake.js").checkTargetLink(requestId, name, recordId)
+    const join = info.requestJoin
+    const entity = join ? join.entityName : RECORD
+    const keys = join ? {requestId, [join.keyField]: recordId} : {requestId, recordEntityName: name, recordId}
+    if (one(entity, keys)) return
+    uncheckedCall("create#" + entity, join ? keys : {...keys, linkedByUserId: ec.user.userId, linkedDate: now()})
 }
 function linkWork(requestId, workEffortId) {
     if (!one(WORK, {requestId, workEffortId})) uncheckedCall("create#" + WORK, {requestId, workEffortId})
@@ -162,7 +175,35 @@ function linkWork(requestId, workEffortId) {
 // The new case's contact (Reporter), unless it is already (create#Request makes the filer one)
 function setReporter(requestId, partyId) {
     if (!partyId || cases.roleParty(cases.partiesOf(requestId), "Reporter") === partyId) return
-    call(R + "replace#RequestParty", {requestId, roleTypeId: "Reporter", newPartyId: partyId})
+    // the new case's, past the user's filters, as the case itself
+    ec.resource
+        .script("component://mr-mantle/service/mantle/request/RequestPartyPeriods.js")
+        .replace({requestId, roleTypeId: "Reporter", newPartyId: partyId})
+}
+// A current service queue of the case's organization, which takes a part of the case: whether the user is in its team is not asked.
+function targetQueue(requestCategoryId, organizationPartyId) {
+    const queue = cases.queueOf(requestCategoryId)
+    if (!queue || queue.organizationPartyId !== organizationPartyId)
+        denied("QUEUE_UNAVAILABLE", "Choose a service queue of " + cases.partyName(organizationPartyId))
+    return queue
+}
+// Whether the user opens a case, by the rules of its page: its queue's (SupportCases.js caseOf) and the request's own.
+function opens(request) {
+    if (!request) return false
+    const assigneePartyId = cases.roleParty(cases.partiesOf(request.requestId), "Assignee")
+    return (
+        ec.resource
+            .script("component://mr-mantle/service/mantle/request/QueueAccess.js")
+            .canWork(cases.queueOf(request.requestCategoryId)?.queue, request.organizationPartyId, assigneePartyId) &&
+        ec.resource.script("component://mr-mantle/service/mantle/request/RequestScope.js").visible(request)
+    )
+}
+const queueNameOf = requestCategoryId =>
+    (requestCategoryId && cases.queueOf(requestCategoryId)?.category.description) || requestCategoryId || ""
+// What the user is told of a case just made: its queue, and whether they open it.
+function withQueue(result) {
+    const request = result.requestId ? one(REQUEST, {requestId: result.requestId}) : null
+    return request ? {...result, queueName: queueNameOf(request.requestCategoryId), canOpen: opens(request)} : result
 }
 const comment = (requestId, body) =>
     recordNotes.create(
@@ -520,16 +561,14 @@ function split(p) {
         communicationEventIds: evidence.messages.filter(row => row.chosen).map(row => row.communicationEventId),
         requestName: text(p.requestName)
     })
-    if (operation.old) return lib.previous(operation)
+    if (operation.old) return withQueue(lib.previous(operation))
     cases.checkRevision(source, p.caseRevision)
     const organizationPartyId = source.organizationPartyId
     const name = text(p.requestName)
     if (!name) denied("NAME_REQUIRED", "The new case needs a subject")
     const requestTypeEnumId = text(p.requestTypeEnumId) || source.request.requestTypeEnumId || "RqtSupport"
     const requestCategoryId = text(p.requestCategoryId) || source.request.requestCategoryId
-    const queue = cases.queueOf(requestCategoryId)
-    if (!queue || queue.organizationPartyId !== organizationPartyId)
-        denied("QUEUE_UNAVAILABLE", "Choose a service queue of " + cases.partyName(organizationPartyId))
+    const queue = targetQueue(requestCategoryId, organizationPartyId)
     const offered = cases.listOf(queue.queue.offeredTypeEnumIds)
     if (offered.length && !offered.includes(requestTypeEnumId))
         denied("TYPE_NOT_OFFERED", "The queue " + (queue.category.description || requestCategoryId) + " does not take this type")
@@ -550,7 +589,7 @@ function split(p) {
             templateValues = checked.values
         }
     }
-    const requestId = call(R + "create#Request", {
+    const requestId = cases.createInQueue({
         organizationPartyId,
         requestName: name.substring(0, 255),
         description: p.description || null,
@@ -561,7 +600,7 @@ function split(p) {
         requestDate: stamp(start.startMs),
         salesChannelEnumId: source.request.salesChannelEnumId || null,
         customerPartyId: source.customerPartyId
-    }).requestId
+    })
     setReporter(requestId, cases.roleParty(source.parties, "Reporter"))
     const made = cases.ensureCase({
         requestId,
@@ -606,7 +645,12 @@ function split(p) {
     }
     for (const row of evidence.files.filter(row => row.chosen))
         item({itemTypeEnumId: "CriFile", recordContentId: row.requestContentId, audienceEnumId: row.audienceEnumId})
-    if (assigneePartyId) cases.assignParty(cases.caseOf(requestId), assigneePartyId)
+    // the new case has no assignee yet; the user may not see it, so it is not asked for as theirs (caseOf)
+    if (assigneePartyId)
+        cases.assignParty(
+            {requestId, request: one(REQUEST, {requestId}), customerPartyId: source.customerPartyId, assigneePartyId: null},
+            assigneePartyId
+        )
     if (templateFormId) templates().record(requestId, templateFormId, templateValues)
     comment(source.requestId, L("Split into case") + " " + requestId + ": " + name)
     comment(
@@ -618,12 +662,12 @@ function split(p) {
     )
     const result = {requestId, sourceRequestId: source.requestId, caseRelationId}
     lib.complete(operation, RELATION, caseRelationId, result)
-    return result
+    return withQueue(result)
 }
 
 // ===== follow-up =====
 // A follow-up case of a closed or cancelled case (or one past its reopen window): the same customer and organization, the
-// case's queue while it is one of the organization's (else the default queue) and type when the queue takes it, its
+// queue an agent names, else the case's while it is one of the organization's (else the default queue) and type when the queue takes it, its
 // reporter (or the reply's sender when that is the customer's contact), dated by the reply's receipt; a case at once, assigned
 // by the queue's rules; the reply on it (a mail filed, a message referenced), and the relation and its item.
 function makeFollowUp(requestId, o = {}) {
@@ -631,8 +675,9 @@ function makeFollowUp(requestId, o = {}) {
     const parties = cases.partiesOf(requestId)
     const organizationPartyId = request.organizationPartyId
     const customerPartyId = cases.roleParty(parties, "Customer")
-    let requestCategoryId = request.requestCategoryId
-    let queue = cases.queueOf(requestCategoryId)
+    const chosen = text(o.requestCategoryId)
+    let requestCategoryId = chosen || request.requestCategoryId
+    let queue = chosen ? targetQueue(chosen, organizationPartyId) : cases.queueOf(requestCategoryId)
     if (!queue || queue.organizationPartyId !== organizationPartyId) {
         requestCategoryId = cases.policyOf(organizationPartyId)?.defaultCategoryId || null
         queue = cases.queueOf(requestCategoryId)
@@ -643,7 +688,7 @@ function makeFollowUp(requestId, o = {}) {
     const requestTypeEnumId =
         !offered.length || offered.includes(request.requestTypeEnumId) ? request.requestTypeEnumId : offered[0]
     const name = text(o.requestName) || L("Follow-up") + ": " + (request.requestName || requestId)
-    const newId = call(R + "create#Request", {
+    const newId = cases.createInQueue({
         organizationPartyId,
         requestName: name.substring(0, 255),
         description: o.description || null,
@@ -656,7 +701,7 @@ function makeFollowUp(requestId, o = {}) {
         customerPartyId,
         filedByPartyId: o.senderPartyId || ec.user.userAccount?.partyId || null,
         emailContactMechId: o.emailContactMechId || null
-    }).requestId
+    })
     const sender = o.senderPartyId
     const reporterPartyId =
         sender && sender !== customerPartyId && customerSide(sender, parties) ? sender : cases.roleParty(parties, "Reporter")
@@ -708,12 +753,15 @@ function createFollowUp(p) {
         denied("CASE_OPEN", "Case " + theCase.requestId + " is open: add to it instead of following it up")
     if (state.reopenable(nowMs()))
         denied("CASE_REOPENABLE", "Case " + theCase.requestId + " can still be reopened: reopen it instead")
-    return makeFollowUp(theCase.requestId, {
-        requestName: p.requestName,
-        description: p.description,
-        reason: p.reason,
-        byAgent: true
-    })
+    return withQueue(
+        makeFollowUp(theCase.requestId, {
+            requestName: p.requestName,
+            requestCategoryId: p.requestCategoryId,
+            description: p.description,
+            reason: p.reason,
+            byAgent: true
+        })
+    )
 }
 // make#FollowUpCase (after the commit of a customer's reply on a closed or cancelled case): once per reply; a second reply
 // joins the follow-up still open.
@@ -967,6 +1015,8 @@ function lineage(p) {
                 audienceEnumId: row.audienceEnumId,
                 audienceText: recordNotes.external(row) ? L("Customer-visible") : L("Internal")
             }))
+            const other = one(REQUEST, {requestId: otherRequestId})
+            const canOpen = opens(other)
             const user = relation.userId ? one("moqui.security.UserAccount", {userId: relation.userId}) : null
             return {
                 caseRelationId: relation.caseRelationId,
@@ -974,8 +1024,10 @@ function lineage(p) {
                 direction,
                 relationText: L((relationTexts[relation.relationTypeEnumId] || ["", ""])[direction === "from" ? 0 : 1]),
                 otherRequestId,
-                otherName: one(REQUEST, {requestId: otherRequestId})?.requestName || otherRequestId,
-                otherStatusText: statusText(one(REQUEST, {requestId: otherRequestId})?.statusId),
+                canOpen,
+                otherName: canOpen ? other.requestName || otherRequestId : "",
+                otherStatusText: canOpen ? statusText(other.statusId) : "",
+                otherQueueName: queueNameOf(other?.requestCategoryId),
                 dateText: dateText(relation.relationDate),
                 userName: user ? cases.partyName(user.partyId) || user.username || "" : L("The customer's reply"),
                 reason: relation.reason || "",
@@ -992,11 +1044,14 @@ function lineage(p) {
         })
     const relations = relationsOf("fromRequestId", "from").concat(relationsOf("toRequestId", "to"))
     const kept = mergedInto(requestId)
+    const keptCase = kept ? one(REQUEST, {requestId: kept}) : null
+    const keptOpens = opens(keptCase)
     const state = finishState(theCase.request, theCase.profile, theCase.organizationPartyId)
     return {
         relations,
         mergedIntoRequestId: kept,
-        mergedIntoName: kept ? one(REQUEST, {requestId: kept})?.requestName || kept : null,
+        mergedIntoCanOpen: keptOpens,
+        mergedIntoName: kept && keptOpens ? keptCase.requestName || kept : kept ? "" : null,
         closed: state.closed,
         closedText: dateText(theCase.profile.closedDate),
         cancelled: state.cancelled,
