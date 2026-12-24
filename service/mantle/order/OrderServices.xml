@@ -399,7 +399,12 @@ General Order Placement and eCommerce Usage
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/ApprovedOrders.js').requireParentPart(orderId, orderPartSeqId, parentItemSeqId)</script>
             <set field="isProductItem" from="false"/>
             <if condition="productId">
-                <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true"/>
+                <!-- a person adds a product they find; Mantle's services one of theirs, which may be a sister company's -->
+                <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()"><then>
+                    <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true"/>
+                </then><else>
+                    <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true" disable-authz="true"/>
+                </else></if>
                 <if condition="product == null"><return error="true" message="Product ${productId} not found"/></if>
                 <if condition="product.productTypeEnumId == 'PtVirtual'">
                     <return error="true" message="Product ${productId} is a Virtual product and may not be used on an Order"/></if>
@@ -1579,7 +1584,7 @@ General Order Placement and eCommerce Usage
                     <set field="isProductItem" from="productItemTypes.includes(orderItem.itemTypeEnumId) &amp;&amp; orderItem.productId"/>
                     <if condition="!isProductItem"><continue/></if>
 
-                    <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true">
+                    <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true" disable-authz="true">
                         <field-map field-name="productId" from="orderItem.productId"/></entity-find-one>
                     <if condition="!(['PtAsset', 'PtDigitalAsset', 'PtAssetUse', 'PtPickAssembly'].includes(product?.productTypeEnumId))">
                         <continue/></if>
@@ -2322,7 +2327,7 @@ General Order Placement and eCommerce Usage
             <!-- set to true, if any evidence found that it is not fulfilled will set to false -->
             <set field="isFulfilled" from="true"/>
             <if condition="orderItem.productId &amp;&amp; productItemTypes.includes(orderItem.itemTypeEnumId)"><then>
-                <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true">
+                <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true" disable-authz="true">
                     <field-map field-name="productId" from="orderItem.productId"/></entity-find-one>
 
                 <if condition="['PtDigital', 'PtDigitalAsset'].includes(product.productTypeEnumId)">
@@ -4142,7 +4147,7 @@ General Order Placement and eCommerce Usage
             <set field="stockFactor" from="toDecimal(1)"/>
             <set field="converted" from="false"/>
             <if condition="!productId || !quantityUomId"><return/></if>
-            <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true"/>
+            <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true" disable-authz="true"/>
             <if condition="!product?.amountUomId || product.amountUomId == quantityUomId"><return/></if>
             <!-- the conversion in effect, not convert#Uom, which fails when there is none; a linear one only -->
             <service-call name="org.moqui.impl.BasicServices.get#UomConversionFactor" out-map="found" disable-authz="true"

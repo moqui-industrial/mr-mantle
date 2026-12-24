@@ -912,7 +912,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- pre-process ShipmentItems -->
             <set field="shipmentProductList" from="[]"/>
             <iterate list="shipmentItemList" entry="shipmentItem">
-                <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true">
+                <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true" disable-authz="true">
                     <field-map field-name="productId" from="shipmentItem.productId"/></entity-find-one>
 
                 <!-- if product type is PtPickAssembly look up components and build info for each -->
@@ -934,7 +934,7 @@ along with this software (see the LICENSE.md file). If not, see
             </iterate>
 
             <iterate list="shipmentProductList" entry="shipmentProduct">
-                <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true">
+                <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true" disable-authz="true">
                     <field-map field-name="productId" from="shipmentProduct.productId"/></entity-find-one>
 
                 <entity-find entity-name="mantle.shipment.ShipmentItemSource" list="sisList">

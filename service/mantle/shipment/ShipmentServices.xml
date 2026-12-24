@@ -358,7 +358,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- if product is a PtPickAssembly update produce qty for itself and consume quantities for its components on Assembly Task -->
             <if condition="shipment.assemblyWorkEffortId">
-                <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true"/>
+                <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true" disable-authz="true"/>
                 <if condition="product.productTypeEnumId == 'PtPickAssembly'">
                     <service-call name="mantle.work.ManufacturingServices.set#ProducedProductQuantity"
                             in-map="{workEffortId:shipment.assemblyWorkEffortId, productId:productId, estimatedQuantity:quantity}"/>
@@ -674,7 +674,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="!orderItem.productId || !productItemTypes.includes(orderItem.itemTypeEnumId)"><continue/></if>
 
                 <!-- see if Product is a physical item -->
-                <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true">
+                <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true" disable-authz="true">
                     <field-map field-name="productId" from="orderItem.productId"/></entity-find-one>
                 <if condition="!(['PtAsset', 'PtDigitalAsset', 'PtAssetUse', 'PtPickAssembly'].includes(product.productTypeEnumId))"><continue/></if>
 
@@ -848,7 +848,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="!orderItem.productId || !productItemTypes.includes(orderItem.itemTypeEnumId)"><continue/></if>
 
                 <!-- see if Product is a physical item -->
-                <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true">
+                <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true" disable-authz="true">
                     <field-map field-name="productId" from="orderItem.productId"/></entity-find-one>
                 <if condition="!(['PtAsset', 'PtDigitalAsset', 'PtAssetUse', 'PtPickAssembly'].includes(product.productTypeEnumId))"><continue/></if>
 
@@ -1164,7 +1164,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="productIdList.includes(scanInput)"><set field="productId" from="scanInput"/></if>
             <!-- Product.pseudoId -->
             <if condition="!productId">
-                <entity-find entity-name="mantle.product.Product" list="pseudoProductList">
+                <entity-find entity-name="mantle.product.Product" list="pseudoProductList" disable-authz="true">
                     <econdition field-name="productId" operator="in" from="productIdList"/>
                     <econdition field-name="pseudoId" from="scanInput"/>
                 </entity-find>
@@ -1247,7 +1247,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="productIdList" from="Array.from(shipmentItemList ?? [], (it) =&gt; it.productId)"/>
                 <set field="pickAssemblyIdList" from="[]"/>
                 <iterate list="productIdList" entry="paProductId">
-                    <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true">
+                    <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true" disable-authz="true">
                         <field-map field-name="productId" from="paProductId"/></entity-find-one>
                     <if condition="product.productTypeEnumId == 'PtPickAssembly'">
                         <script>pickAssemblyIdList.push(paProductId)</script></if>
@@ -1267,7 +1267,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <if condition="componentProductIds.includes(scanInput)"><set field="productId" from="scanInput"/></if>
                     <!-- Product.pseudoId -->
                     <if condition="!productId">
-                        <entity-find entity-name="mantle.product.Product" list="pseudoProductList">
+                        <entity-find entity-name="mantle.product.Product" list="pseudoProductList" disable-authz="true">
                             <econdition field-name="productId" operator="in" from="componentProductIds"/>
                             <econdition field-name="pseudoId" from="scanInput"/>
                         </entity-find>
@@ -1352,7 +1352,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonPack(shipmentId)</script>
             <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js')
                 .requirePersonPackAsset({assetId, shipmentId, productId})</script>
-            <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true"/>
+            <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true" disable-authz="true"/>
             <if condition="!(['PtAsset', 'PtDigitalAsset', 'PtAssetUse', 'PtPickAssembly'].includes(product.productTypeEnumId))">
                 <return message="Not packing Product ${productId}, type ${product.type?.description || product.productTypeEnumId} is not a physical product type"/></if>
 
@@ -1608,7 +1608,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <order-by field-name="productId"/>
             </entity-find>
 
-            <entity-find-one entity-name="mantle.product.Product" value-field="componentProduct" cache="true">
+            <entity-find-one entity-name="mantle.product.Product" value-field="componentProduct" cache="true" disable-authz="true">
                 <field-map field-name="productId"/></entity-find-one>
 
             <if condition="!assemblyProductId"><then>
@@ -1619,7 +1619,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <return error="true" message="No assembly product found for component ${ec.resource.expand('ProductNameTemplate', null, componentProduct)} on Shipment ${shipmentId}"/>
                 </else></if>
             </then><else>
-                <entity-find-one entity-name="mantle.product.Product" value-field="assemblyProduct" cache="true">
+                <entity-find-one entity-name="mantle.product.Product" value-field="assemblyProduct" cache="true" disable-authz="true">
                     <field-map field-name="productId" from="assemblyProductId"/></entity-find-one>
                 <!-- make sure assemblyProductId is on Shipment -->
                 <entity-find-one entity-name="mantle.shipment.ShipmentItem" value-field="shipmentItem">
@@ -1829,7 +1829,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- if product unpacked is a PtPickAssembly and was produced by the Shipment's Assembly Task then
                 also un-produce so component quantities are not used, and if unpackAssemblyComponents unpack/unissue the components as well -->
-            <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true">
+            <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true" disable-authz="true">
                 <field-map field-name="productId" from="assetIssuance.productId"/></entity-find-one>
             <if condition="product.productTypeEnumId == 'PtPickAssembly'">
                 <entity-find-one entity-name="mantle.product.asset.Asset" value-field="asset">
@@ -2056,7 +2056,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="originalQuantityUomId" from="shipmentBoxType.capacityUomId"/>
             </if>
 
-            <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true"/>
+            <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true" disable-authz="true"/>
             <if condition="!product?.amountUomId"><return error="true" message="Cannot convert quantity for product [${productId}], no amountUomId found."/></if>
 
             <service-call name="org.moqui.impl.BasicServices.convert#Uom" out-map="convertQuantityOut"

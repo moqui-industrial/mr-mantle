@@ -290,7 +290,7 @@ along with this software (see the LICENSE.md file). If not, see
 
                 <set field="isProductItemType" from="productItemTypes.includes(item.itemTypeEnumId)"/>
 
-                <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true">
+                <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true" disable-authz="true">
                     <field-map field-name="productId" from="item.productId"/></entity-find-one>
                 <set field="isShippable" from="isProductItemType &amp;&amp; product != null ? ['PtAsset', 'PtDigitalAsset', 'PtAssetUse', 'PtPickAssembly'].includes(product.productTypeEnumId) : false"/>
 

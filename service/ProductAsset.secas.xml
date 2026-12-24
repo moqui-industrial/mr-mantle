@@ -13,14 +13,15 @@ along with this software (see the LICENSE.md file). If not, see
 <http://creativecommons.org/publicdomain/zero/1.0/>.
 -->
 <secas xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-eca.xsd">
+    <!-- what is reserved follows the status whether or not who changed it sees the asset after -->
     <!-- hemp: mr-mantle:process/ReserveStock -->
     <seca id="AssetStatusAvailableReservations" service="update#mantle.product.asset.Asset" when="post-service">
         <condition><expression>statusChanged &amp;&amp; statusId == 'AstAvailable'</expression></condition>
-        <actions><service-call name="mantle.product.AssetServices.reserve#IncreasedAsset" in-map="context"/></actions>
+        <actions><service-call name="mantle.product.AssetServices.reserve#IncreasedAsset" in-map="context" disable-authz="true"/></actions>
     </seca>
     <seca id="AssetStatusNotAvailableReservations" service="update#mantle.product.asset.Asset" when="post-service">
         <condition><expression>statusChanged &amp;&amp; oldStatusId == 'AstAvailable'</expression></condition>
-        <actions><service-call name="mantle.product.AssetServices.check#AssetReservations" in-map="context"/></actions>
+        <actions><service-call name="mantle.product.AssetServices.check#AssetReservations" in-map="context" disable-authz="true"/></actions>
     </seca>
 
     <!-- hemp: mr-mantle:process/ReserveStock -->
