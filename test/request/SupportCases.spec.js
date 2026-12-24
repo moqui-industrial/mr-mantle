@@ -509,6 +509,14 @@ feature("on every path: a draft submitted, a Customer party added, a move into a
     when() {
         const draft = request(state.agent, {customerPartyId: customer, statusId: "ReqDraft"})
         const draftProfile = profileOf(draft, false)
+        // a note written before it is a case: the search has it until then
+        const noteId = ec.resource
+            .script("component://mr-mantle/service/mantle/record/RecordNotes.js")
+            .create(REQUEST, draft, {body: "Spec note of the draft", audienceEnumId: "RecInternal"})
+        ec.search.indexDocuments(ec.entity.getDataDocuments("MantleRequest", {requestId: draft}))
+        const indexedNotes = () =>
+            Array.from(ec.search.getDocument("MantleRequest", draft)?.communicationEvents || [], event => event.communicationEventId)
+        const indexed = {noteId, before: indexedNotes()}
         run(state.agent, R + "update#Request", {requestId: draft, statusId: "ReqSubmitted"})
         const noCustomer = request(state.agent, {})
         const beforeCustomer = profileOf(noCustomer, false)
@@ -567,10 +575,12 @@ feature("on every path: a draft submitted, a Customer party added, a move into a
             employee: call(S + "ensure#CaseProfile", {requestId: employeeRequest}),
             other: call(S + "ensure#CaseProfile", {requestId: otherRequest}),
             staff: call(S + "ensure#CaseProfile", {requestId: staffRequest}),
-            inProgress: call(S + "ensure#CaseProfile", {requestId: inProgress})
+            inProgress: call(S + "ensure#CaseProfile", {requestId: inProgress}),
+            indexed: Object.assign(indexed, {after: indexedNotes()})
         }
     },
     then(r) {
+        r.indexed.before == [r.indexed.noteId] && r.indexed.after == []
         r.draftProfile == null
         r.draftCase != null
         r.beforeCustomer == null

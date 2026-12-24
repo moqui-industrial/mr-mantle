@@ -147,13 +147,44 @@ function hiddenEventIds(communicationEventIds) {
         .filter(event => !received.has(event.communicationEventId) && !readable.includes(event.contactListId))
         .map(event => event.communicationEventId)
 }
-// A support case's search document without its internal notes and messages: who finds the request by its text may not be who reads
-// them. Null when the document stays as it is.
+// The search document of a request or a task without the internal notes and messages of support cases, nor what is filed on a
+// confidential case (PeopleCases.js): who finds the record by its text may not be who reads them. Null when the document stays as it is.
 function documentData(document) {
     const events = Array.from(document?.communicationEvents || [])
-    if (!document?.requestId || !events.length || !find(PROFILE, {requestId: document.requestId}).count()) return null
-    const internal = new Set(internalEvents(events.map(event => event.communicationEventId)).map(event => event.communicationEventId))
-    if (!internal.size) return null
-    return {...document, communicationEvents: events.filter(event => !internal.has(event.communicationEventId))}
+    if (!events.length) return null
+    const ids = events.map(event => event.communicationEventId)
+    const confidential = ec.resource.script("component://mr-mantle/service/mantle/request/PeopleCases.js").caseEvents(ids)
+    const left = new Set(internalEvents(ids).map(event => event.communicationEventId))
+    const kept = events.filter(event => !left.has(event.communicationEventId) && !confidential[event.communicationEventId])
+    return kept.length < events.length ? {...document, communicationEvents: kept} : null
 }
-;({anyOnCase, onCase, withCustomer, hiddenEventIds, documentData})
+// Indexes the request again, and the tasks that its notes and messages are also on, as it has become a case: their documents may have
+// been made before. A failure is logged and undoes nothing.
+function indexAgain(requestId) {
+    try {
+        if (!ec.search.isAvailable()) return
+        const eventIds = Array.from(
+            find("mantle.request.RequestCommEvent", {requestId}).selectField("communicationEventId").list(),
+            row => row.communicationEventId
+        )
+        // the document as it was indexed had no note to leave out
+        if (!eventIds.length) return
+        const tasks = Array.from(
+            find("mantle.work.effort.WorkEffortCommEvent")
+                .condition("communicationEventId", "in", eventIds)
+                .selectField("workEffortId")
+                .distinct(true)
+                .list(),
+            row => row.workEffortId
+        )
+        const documents = [
+            ...ec.entity.getDataDocuments("MantleRequest", {requestId}),
+            ...tasks.flatMap(workEffortId => Array.from(ec.entity.getDataDocuments("MantleTask", {workEffortId})))
+        ]
+        if (documents.length) ec.search.indexDocuments(documents)
+    } catch (error) {
+        ec.message.clearErrors()
+        ec.logger.error("Case " + requestId + ": its search document was not made again: " + (error?.message || error))
+    }
+}
+;({anyOnCase, onCase, withCustomer, hiddenEventIds, documentData, indexAgain})

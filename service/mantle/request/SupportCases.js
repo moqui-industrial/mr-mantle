@@ -261,6 +261,8 @@ function ensure(p) {
         communicationEventId: eventId,
         emailMessageId: intakeMailId
     })
+    // the search may have indexed the request before it was a case, with the notes that are now internal
+    ec.resource.script("component://mr-mantle/service/mantle/request/CaseNotes.js").indexAgain(p.requestId)
     // its clocks (P4, mantle.request.SlaServices.start#CaseEpisode): a failure is logged, never the case's
     ec.message.pushErrors()
     try {

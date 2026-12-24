@@ -57,6 +57,7 @@ function user(kind, permissions) {
     return id
 }
 const events = {}
+const notes = () => ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js")
 function write(username, requestId, body, audienceEnumId) {
     return as(username, () =>
         ec.resource
@@ -211,6 +212,31 @@ feature("mail received from an address of no known party is the customer's side 
     },
     then({hidden, sent}) {
         hidden == [sent]
+    }
+})
+
+feature("a note of a case that is also on a task is listed there, and searched by the task, only where it is read on the case", {
+    when() {
+        const workEffortId = make(WORK, {
+            workEffortTypeEnumId: "WetTask",
+            workEffortName: "Case notes task",
+            statusId: "WeInProgress"
+        }).workEffortId
+        for (const communicationEventId of [events.internal, events.shared, events.plain])
+            make(WORK + "CommEvent", {workEffortId, communicationEventId})
+        const listed = kind =>
+            as(prefix + "_" + kind, () => notes().visibleList(WORK, workEffortId).map(row => row.communicationEventId).sort())
+        const [document] = Array.from(ec.entity.getDataDocuments("MantleTask", {workEffortId}))
+        return {
+            agent: listed("AGENT"),
+            colleague: listed("COLLEAGUE"),
+            indexed: Array.from(document.communicationEvents, event => event.communicationEventId).sort()
+        }
+    },
+    then({agent, colleague, indexed}) {
+        agent == [events.internal, events.shared, events.plain].sort()
+        colleague == [events.shared, events.plain].sort()
+        indexed == [events.shared, events.plain].sort()
     }
 })
 

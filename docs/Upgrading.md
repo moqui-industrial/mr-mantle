@@ -230,15 +230,22 @@ Everybody still reads their own notes, the messages they take part in and the po
   moved to another queue or assigned to somebody else, or the membership ends, it is as for any colleague. This is for reading the
   notes, and for the notices of them; opening, changing and answering the case need what they needed. Look at who is in your service
   teams: each member reads the internal notes of the team's cases in every app that shows the request.
-- **The search** (`MantleRequest`) no longer has the text of these notes, for anyone: a case is found by its name, description, parties and
-  what was said with the customer. Index the requests again once after the start, to take the earlier text out:
-  `org.moqui.search.SearchServices.index#DataFeedDocuments` with `dataFeedId` `MantleSearch` and `dataDocumentId` `MantleRequest`.
-  Until that has run, a search can still find a case by the text of its earlier notes.
+- **The search** (`MantleRequest`, `MantleTask`) no longer has the text of these notes, for anyone: a case is found by its name,
+  description, parties and what was said with the customer, and a task that such a note is also filed on by its other text. Index the
+  requests and the tasks again once after the start, to take the earlier text out:
+  `org.moqui.search.SearchServices.index#DataFeedDocuments` with `dataFeedId` `MantleSearch` and `dataDocumentId` `MantleRequest`,
+  then with `dataDocumentId` `MantleTask`.
+  Until that has run, a search can still find them by the text of the earlier notes.
 - **Received mail** on a case from an address of no known party counts as said with the customer, so a colleague reads it too.
 - **A queue that has ended** keeps its cases: its organization's service managers (`SUPPORT_CASE_MANAGE` or `SUPPORT_POLICY_EDIT`) open
   them, find them and move them to another queue, and their assignees as before. The cases of a restricted queue stay closed to them.
 
-The type is seed data: `moqui load types=seed`, with the server stopped.
+The type is seed data: `moqui load types=seed`, with the server stopped. The task's search document is initial data, which a seed load
+leaves out:
+
+```sh
+moqui load location=runtime/components/addon/mr-mantle/data/15-seed-initial/InventoryAndWorkDocuments.xml
+```
 
 ## A second person for a payment above an amount (December 2026)
 
