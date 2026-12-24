@@ -14,8 +14,9 @@
 // Not held to the amount (leftOut), as what moves the money was approved, stays with the organizations or has moved already: a
 // payment run's payment while it pays what the run was approved for (byRun), payroll's of a pay period's own services, a transfer
 // between the organization's own accounts, a settlement between two organizations, a credit to a balance the organization keeps for
-// the payee, a payment recorded from a bank's line and one a gateway has made (a refund to the method the money came from). Payments each within the
-// amount are not added up.
+// the payee, a payment recorded from a bank's line and one a gateway has made (a refund to the method the money came from). A
+// transfer's fee is held to it: one above the amount is no part of the transfer (requireFeeWithin). Payments each within the amount
+// are not added up.
 // hemp: mr-mantle:process/ApprovePayment
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const policy = ec.resource.script("component://mr-mantle/service/mantle/ledger/AccountingPolicy.js")
@@ -105,14 +106,19 @@ function inBase(payment, organizationPartyId) {
         .rateOn(payment.amountUomId, base, policy.todayOf(organizationPartyId))
     return found ? amount.multiply(toDecimal(found.rate)) : null
 }
+// What an organization asks for a payment of this amount and currency ({organizationPartyId, limit}), or null: it is within the amount.
+function above(payment, organizationPartyId) {
+    const limit = organizationPartyId ? policy.accountingPolicy(organizationPartyId).paymentApprovalAmount : null
+    if (limit == null) return null
+    const amount = inBase(payment, organizationPartyId)
+    return amount && amount.compare(toDecimal(limit)) <= 0 ? null : {organizationPartyId, limit: toDecimal(limit)}
+}
 // What asks for the approval of a payment ({organizationPartyId, limit}), or null: nothing does.
 function requirement(payment) {
     if (!payment || payment.amount == null || toDecimal(payment.amount).compare(0) <= 0) return null
     const organizationPartyId = payerOf(payment)
-    const limit = organizationPartyId ? policy.accountingPolicy(organizationPartyId).paymentApprovalAmount : null
-    if (limit == null || leftOut(payment, organizationPartyId)) return null
-    const amount = inBase(payment, organizationPartyId)
-    return amount && amount.compare(toDecimal(limit)) <= 0 ? null : {organizationPartyId, limit: toDecimal(limit)}
+    const need = above(payment, organizationPartyId)
+    return need && !leftOut(payment, organizationPartyId) ? need : null
 }
 const approvedNow = (payment, need) => engine().holds(KIND, payment.paymentId, need.organizationPartyId).holds
 function unapproved(payment) {
@@ -138,6 +144,21 @@ function refuse(payment, need) {
                 " is above " +
                 limitText(need) +
                 ", so a payment approver who did not make or change it approves it first. Keep it promised and ask for its approval"
+        )
+}
+// The fee of a transfer between the organization's own accounts, before the transfer is made (get#InternalTransferPlan): both are
+// delivered at once, so a fee above the amount, which waits for its approval, does not go with the transfer.
+function requireFeeWithin({organizationPartyId, amount, amountUomId}) {
+    const need = above({amount, amountUomId}, organizationPartyId)
+    if (need)
+        denied(
+            "TRANSFER_FEE_NEEDS_APPROVAL",
+            "The fee of " +
+                amountText(amount, amountUomId) +
+                " is above " +
+                limitText(need) +
+                ", so another person approves it first. Transfer without the fee, and record the fee as a payment of its own or from the" +
+                " bank's statement line"
         )
 }
 // The status of a payment changed (SecondPersonForPayment): a delivery needs its approval; one that is over ends a request still
@@ -296,4 +317,4 @@ function execute(op, context) {
     ec.context.putAll(result)
     return result
 }
-;({execute, KIND, PERMISSION, paymentOf, payerOf, version, authorsOf, waits, waitingIds, requireApproved, asksFirst, statusChanged, summary})
+;({execute, KIND, PERMISSION, paymentOf, payerOf, version, authorsOf, waits, waitingIds, requireApproved, requireFeeWithin, asksFirst, statusChanged, summary})

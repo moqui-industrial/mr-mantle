@@ -185,7 +185,8 @@ the outgoing and incoming transactions through the `PtInternalTransfer` transit 
 default); `get#PaymentMethodGlAccount` takes `isPayable` so each side finds its own method's cash account. A fee is
 its own `PtDisbursement` payment to an outside party, by default the from bank's party, posted to the chosen expense
 account (`Payment.overrideTypeGlAccountId`), and points at its transfer (`Payment.feeForPaymentId`). One service
-transaction holds them all, so they post together or not at all.
+transaction holds them all, so they post together or not at all. A fee above the organization's payment approval amount
+(below) is therefore refused at the review (`TRANSFER_FEE_NEEDS_APPROVAL`).
 
 **Between organizations.** A shared payment applied to another seller's invoice leaves `GatDueToOrg` in the receiver's
 book and `GatDueFromOrg` in the seller's, each entry naming the other organization (`ledger/GroupPosting.js`).
@@ -413,7 +414,10 @@ raised and cleared as the policy's other controls are, with a reason and an audi
 - Not held to the amount: a payment run's payments (the run is approved; below), payroll's paid by a pay period's own services, a
   transfer between the organization's own accounts, a settlement between two organizations, a credit to a balance the organization keeps
   for the payee, a payment recorded from a bank's line, and a gateway's refund to the method the money came from.
-  A transfer's fee is a payment of its own, so one above the amount needs the approval.
+- A transfer's fee is a payment to another party, so one above the amount needs the approval and cannot be delivered with its transfer:
+  the review refuses it (`TRANSFER_FEE_NEEDS_APPROVAL`). Transfer without the fee, and record the fee from the bank's statement line,
+  which needs no approval as the bank has taken it, or as a payment of its own for another person to approve. With the amount 0 every
+  fee goes this way. The bank's own fee is no exception, as who the bank is, is a field of the bank account.
 - A payment run's payment goes by the run's approval while it pays what was approved: the supplier and the bank account of every bill it
   pays, in the run's currency, for no more than their amounts. One changed since then needs an approval of its own when it is above the
   amount, also after its bank file is cancelled and it is open again; one that is as the run made it does not.
