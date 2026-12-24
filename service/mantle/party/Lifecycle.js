@@ -398,6 +398,7 @@ const signInKinds = [
     "fastTokens",
     "deviceCredentials",
     "passDelegations",
+    "factorRecoveries",
     "issuedAccess",
     "agents"
 ]
