@@ -137,7 +137,13 @@ feature("the order desk edits a placed order's lines at the revision it read, an
             closedAgain,
             closedItem: itemOf(orderId, secondId),
             closedReserved: reserved(orderId, secondId),
-            order: orderOf(orderId)
+            order: orderOf(orderId),
+            audited: rows("moqui.entity.EntityAuditLog", {pkPrimaryValue: orderId, changedFieldName: "orderRevision"}).length,
+            told: call("mantle.party.CommunicationServices.get#RecordTimeline", {
+                recordEntityName: "mantle.order.OrderHeader",
+                recordId: orderId,
+                kinds: "changes"
+            }).entryList.map(entry => entry.fieldName)
         }
     },
     then(r) {
@@ -174,6 +180,9 @@ feature("the order desk edits a placed order's lines at the revision it read, an
         r.closedReserved === 0
         n(r.order.grandTotal) === 27
         r.order.statusId === "OrderPlaced"
+        // the timeline tells what changed; that the order's revision went up with it stays in the audit log
+        r.audited > 5
+        r.told.includes("statusId") && !r.told.includes("orderRevision")
     }
 })
 
