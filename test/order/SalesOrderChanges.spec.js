@@ -408,11 +408,20 @@ feature("a commercial change waits on an active pick, a shipped and invoiced lin
             quantity: 1
         })
         call("mantle.shipment.ShipmentServices.pack#Shipment", {shipmentId: out.shipmentId})
+        // packed, the order is completed: no commercial change of it is filed while its package waits to ship either
+        const packedChange = run(state.requester, S + "propose#OrderChange", {
+            orderId: shippedOrder,
+            orderChangeKindEnumId: "OckShipDate",
+            reason: "Spec",
+            lines: [{orderItemSeqId: "01", requiredByDate: "2031-03-01T00:00:00Z"}]
+        })
+        const packedStatusId = one("mantle.order.OrderHeader", {orderId: shippedOrder}).statusId
         call("mantle.shipment.ShipmentServices.ship#Shipment", {shipmentId: out.shipmentId})
         shipped.preview = run(state.salesChange, S + "preview#OrderChange", {requestId: shipped.requestId}).preview
         const shippedApply = salesApply(shipped, {previewVersion: shipped.preview?.previewVersion})
         // the order is completed then, and takes no other
         const completed = {
+            packed: [packedStatusId, code(packedChange)],
             options: run(state.requester, S + "get#OrderChangeOptions", {orderId: shippedOrder}),
             filed: run(state.requester, S + "propose#OrderChange", {
                 orderId: shippedOrder,
@@ -481,6 +490,7 @@ feature("a commercial change waits on an active pick, a shipped and invoiced lin
         code(r.shippedApply) === "ALREADY_SHIPPED"
         r.completed.options.reason.endsWith("Completed and takes no change")
         code(r.completed.filed) === "ORDER_STATE"
+        r.completed.packed == ["OrderCompleted", "ORDER_STATE"]
         n(r.shippedItem.unitAmount) === 5
         code(r.staleApply) === "STALE_ORDER"
         code(r.expired) === "APPROVAL_EXPIRED"
