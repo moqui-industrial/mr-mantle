@@ -39,6 +39,7 @@ function set(entity, key, fields) {
 function site(siteId) {
     make("mantle.public.PublicSite", {
         siteId,
+        ownerPartyId: "ORG_ZIZI_SERVICES",
         name: siteId,
         statusId: "PsiPublished",
         registrationModeEnumId: "PrmClosed",

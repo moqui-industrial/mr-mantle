@@ -2715,6 +2715,10 @@ along with this software (see the LICENSE.md file). If not, see
                             .condition('scopeToPartyId', null).condition('scopeOverrideOrgPartyId', null)
                             .disableAuthz().limit(1).list()[0]
                 }
+                // A site's record is its members' (siteField, below), of whatever organization, where the filters find it for the
+                // organization that owns the site.
+                if (!value && registrations[entityName]?.siteField && !ec.resource.script('component://mr-mantle/service/mantle/party/RecordLinkTypes.js')
+                        .overridesCode(registrations[entityName])) value = ec.entity.find(entityName).condition(keyField, id).disableAuthz().one()
                 if (value == null) return false
                 // A registration may not replace the actual parent rule of a merged attachment.
                 if (contentRow) {

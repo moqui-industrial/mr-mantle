@@ -383,7 +383,7 @@ kit => {
                     // importedHistory is set only on a repository the import made, and only on an operator's word
                     // (SEC-PFS-110): a commit's author address alone makes a signature its author's own there
                     createdByImport,
-                    byOperator: forum.isOperator()
+                    byOperator: forum.isOperator(p.siteId)
                 }),
                 countsJson: "{}",
                 reportJson: JSON.stringify({items: [], notCarried: {}}),

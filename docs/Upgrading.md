@@ -63,6 +63,29 @@ These changes now write audit rows: an own bank account's routing and account nu
 account number encrypted, also in the audit log), a `RateAmount`'s amount, currency, unit and dates, and the person of a user account
 (`UserAccount.partyId`). Nothing is to do.
 
+## A public site belongs to an organization (December 2026)
+
+`PublicSite` has a new field, `ownerPartyId`, which the table check adds: the internal organization that answers for the site.
+A holder of `PUBLIC_SITE_OPERATE` who is limited to some organizations operates only the sites those own; one who is limited to
+none (a system administrator) operates every site, as before. The Owners named in a site's members keep that one site, whatever
+organization they are of, and nothing changes for its members and visitors. **A site without an owner organization is
+administered only by its Owners and by an operator limited to none**, so give each existing site its organization before the
+operators of one organization work in it: in PASS, Sites, the site, Owner organization, or with
+`mantle.public.SiteServices.update#Site` (`input: {siteId, ownerOrganizationId, expectedRevision}`), as an operator limited
+to none.
+
+`create#Site` takes `ownerOrganizationId`; without it the site is the caller's active organization's, and with neither it is
+refused. A mount's new target has to be of an organization the operator is of, a mailbox is bound by who operates its
+organization's sites, and a support channel's forum route takes a site of the queue's organization only (a route that has
+another keeps it).
+
+The organization filters find a site and its settings the same way (`MANTLE_USER_ORG_PublicSite`, `MANTLE_ACTIVE_ORG_PublicSite`
+and those for `PublicSiteApp`, which also find a mount by the organization it serves). Load them before the new version starts:
+
+```
+moqui load location=runtime/components/addon/mr-mantle/data/15-seed-initial/OrganizationFilters.xml
+```
+
 ## Organization filters: which ones hold some records only, and a party's files (December 2026)
 
 `EntityFilter` has a new field, `someRecordsOnly`, which the table check adds. It is `Y` on the filters that limit some kinds of an

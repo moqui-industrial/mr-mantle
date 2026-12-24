@@ -150,16 +150,19 @@
         const out = []
         const siteName = (siteId) =>
             one(S + 'PublicSite', { siteId })?.name || siteId
-        const siteIds = isOperator()
-            ? rows(S + 'PublicSite', {}, 200).map((s) => s.siteId)
-            : rows(S + 'PublicSiteParty', { partyId }, 200)
-                  .filter(
-                      (m) =>
-                          active(m) &&
-                          m.statusId === 'PspActive' &&
-                          ['PsroOwner', 'PsroModerator'].includes(m.roleEnumId),
-                  )
-                  .map((m) => m.siteId)
+        const siteIds = [
+            ...new Set([
+                ...core.operatedSites(),
+                ...rows(S + 'PublicSiteParty', { partyId }, 200)
+                    .filter(
+                        (m) =>
+                            active(m) &&
+                            m.statusId === 'PspActive' &&
+                            ['PsroOwner', 'PsroModerator'].includes(m.roleEnumId),
+                    )
+                    .map((m) => m.siteId),
+            ]),
+        ]
         for (const siteId of siteIds) {
             try {
                 staff(siteId, null)
@@ -945,7 +948,7 @@
     })
     /* Staff act only on lower-ranked parties: operator > site owner > site moderator > list owner > list moderator > member. */
     function rank(siteId, contactListId, partyId, actor) {
-        if (actor && isOperator()) return 5
+        if (actor && isOperator(siteId)) return 5
         const m = member(siteId, partyId)
         const siteRole =
             active(m) && m.statusId === 'PspActive'
@@ -1247,7 +1250,7 @@
             const config = JSON.parse(run.checkpoint)
             const op = String(run.jobTypeCode || '').startsWith('op-')
             // Import runs change a staging site's data: an operator recovers them.
-            if (String(run.jobTypeCode).startsWith('op-import') && !isOperator())
+            if (String(run.jobTypeCode).startsWith('op-import') && !isOperator(p.siteId))
                 fail('Unauthorized', 'An operator recovers import runs')
             // A resumed operation run continues from its checkpoint; a retry, or any other job, starts its pass again.
             if (!(op && p.action === 'resume')) {

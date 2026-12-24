@@ -19,7 +19,7 @@
 // hemp: mr-mantle:process/PublishProducts
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const stores = ec.resource.script("component://mr-mantle/service/mantle/product/StoreAdmin.js")
-const {find, one, rows, denied, call, ms, active, dateText, access} = lib
+const {find, one, rows, denied, call, uncheckedCall, ms, active, dateText, access} = lib
 const S = "mantle.product.store."
 const PUBLICATION = S + "ProductStoreProduct"
 const STORE_CATEGORY = S + "ProductStoreCategory"
@@ -101,14 +101,15 @@ function categoryOf(store, productCategoryId) {
 // ===== generation =====
 // The sites selling from a store: the sites of the `shop` mounts naming it (Shop P1), read by target and app.
 const storeSiteIds = productStoreId => unique(rows(SITE_APP, {appCode: "shop", targetId: productStoreId}).map(row => row.siteId))
-// Advance each site's generation, in the caller's transaction; the sites and their new generations.
+// Advance each site's generation, in the caller's transaction; the sites and their new generations. A store may sell on a site
+// of another organization, whose record its staff do not write otherwise.
 function advanceGeneration(productStoreIds) {
     const advanced = []
     for (const siteId of unique(listOf(productStoreIds).flatMap(storeSiteIds))) {
         const site = find(SITE, {siteId}).forUpdate(true).one()
         if (!site) continue
         const generation = Number(site.generation || 0) + 1
-        call("update#" + SITE, {siteId, generation})
+        uncheckedCall("update#" + SITE, {siteId, generation})
         advanced.push({siteId, generation})
     }
     return advanced

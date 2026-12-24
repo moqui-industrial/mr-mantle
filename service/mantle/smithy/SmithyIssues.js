@@ -1334,8 +1334,8 @@ kit => {
     function taskHidden(workEffortId, userId) {
         const issue = workEffortId ? one(M + "SmithyIssue", {workEffortId}) : null
         if (!issue || issue.confidential !== "Y") return false
-        if (userId && userId === ec.user.userId && forum.isOperator()) return false
         const repo = one(M + "SmithyRepository", {repositoryId: issue.repositoryId})
+        if (repo && userId && userId === ec.user.userId && forum.isOperator(repo.siteId)) return false
         return !(userId && repo && core.repositoryRights(repo, core.actor(userId)).rank >= RANK.SmrOwner)
     }
     function hiddenTaskIds(userId, projectIds, workEffortIds) {
@@ -1551,7 +1551,7 @@ kit => {
         const repo = issue ? one(M + "SmithyRepository", {repositoryId: issue.repositoryId}) : null
         if (!repo) return {}
         const confidential = issue.confidential === "Y"
-        const operator = !!userId && userId === ec.user.userId && forum.isOperator()
+        const operator = !!userId && userId === ec.user.userId && forum.isOperator(repo.siteId)
         if (confidential && !operator && !(userId && core.repositoryRights(repo, core.actor(userId)).rank >= RANK.SmrOwner))
             return {}
         return {

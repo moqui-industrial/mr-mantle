@@ -57,6 +57,7 @@ spec({
         sys(() =>
             call("create#mantle.public.PublicSite", {
                 siteId: SITE,
+                ownerPartyId: "ORG_ZIZI_SERVICES",
                 name: SITE,
                 statusId: "PsiPublished",
                 registrationModeEnumId: "PrmClosed",
@@ -70,6 +71,7 @@ spec({
         sys(() =>
             call("create#mantle.public.PublicSite", {
                 siteId: OTHER_SITE,
+                ownerPartyId: "ORG_ZIZI_SERVICES",
                 name: OTHER_SITE,
                 statusId: "PsiPublished",
                 registrationModeEnumId: "PrmClosed",

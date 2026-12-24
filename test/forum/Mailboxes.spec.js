@@ -572,7 +572,7 @@ feature('a public member archives a mailbox thread by its marker, and its thread
 feature('a bound mailbox keeps internal members, named recipients and mentions before publication',{
     when(){
         at(70)
-        const siteId=call('mantle.public.SiteServices.create#Site',{input:{name:'Bound mailbox',ownerPartyId:ec.user.userAccount.partyId}}).result.siteId
+        const siteId=call('mantle.public.SiteServices.create#Site',{input:{name:'Bound mailbox',ownerOrganizationId:'ORG_ZIZI_SERVICES',ownerPartyId:ec.user.userAccount.partyId}}).result.siteId
         const listId=asCall('Olga',`${LISTS}.create#ContactList`,{contactListTypeEnumId:'MAILBOX',contactListName:'Bound internal mailbox',isPublic:'N',memberPartyIdList:[party.Paul,party.Mia]}).contactListId
         call('mantle.forum.ForumServices.bind#Mailbox',{input:{siteId,contactListId:listId,confirm:true,operationId:'mailbox-bind-0001'}})
         call('mantle.forum.BootstrapServices.dispatch#Conversions',{})

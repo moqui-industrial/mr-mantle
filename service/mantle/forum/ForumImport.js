@@ -278,7 +278,7 @@
     /* ---- Registration and preflight ---- */
     function operatorOnly(siteId) {
         site(siteId, true)
-        if (!isOperator()) fail('Unauthorized', 'An operator runs imports')
+        if (!isOperator(siteId)) fail('Unauthorized', 'An operator runs imports')
     }
     function ownerOrOperator(siteId) {
         site(siteId, true)
@@ -2339,7 +2339,7 @@
                 'The operator and the site owner approvals come from two people',
             )
         if (p.role === 'operator') {
-            if (!isOperator())
+            if (!isOperator(p.siteId))
                 fail('Unauthorized', 'An operator approves for operations')
             update(imp, {
                 operatorPartyId: me(),
