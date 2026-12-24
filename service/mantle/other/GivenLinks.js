@@ -7,9 +7,9 @@ const {endGiven, isSet, before, until, now} = ec.resource.script("component://fr
 
 const noReturnKey = () => ({returnKeyHash: null})
 const sets = {
-    invitations: [
+    issuedAccess: [
         {entity: "mantle.party.UserInvitation", fields: "userInvitationId,expireDate", conditions: {statusId: "UinvPending"},
-            live: before("expireDate"), set: () => ({statusId: "UinvRevoked", revokedDate: ec.user.nowTimestamp})},
+            live: before("expireDate"), set: () => ({statusId: "UinvRevoked", revokedDate: ec.user.nowTimestamp, revokedByUserId: ec.user.userId})},
         {entity: "mantle.public.PublicSiteInvitation", fields: "publicSiteInvitationId,expireDate",
             conditions: {redeemedDate: null, revokedDate: null}, live: before("expireDate"), set: now("revokedDate")}
     ],

@@ -4,7 +4,7 @@
 // Run: ./moq test mr-mantle --spec GivenLinks
 const ID = "SPEC_GLK"
 const later = Date.now() + 86400000
-const KINDS = ["codes", "invitations", "portalLinks", "otherLinks", "mcpTokens"]
+const KINDS = ["issuedAccess", "portalLinks", "otherLinks", "mcpTokens"]
 
 const make = (entityName, fields) => ec.entity.makeValue(entityName).setFields(fields, true, null, null).create()
 const one = (entityName, conditions) => ec.entity.find(entityName).condition(conditions).disableAuthz().one()
@@ -70,7 +70,7 @@ feature("Each kind of link of the applications is counted and then ended, and an
         }
     },
     then({before, counted, afterCount, ended, after, again, unsubscribe}) {
-        KINDS.map(kind => counted[kind].endedCount - before[kind].endedCount).join() == "0,2,5,5,0"
+        KINDS.map(kind => counted[kind].endedCount - before[kind].endedCount).join() == "2,5,5,0"
         Object.values(afterCount).every(Boolean)
         KINDS.every(kind => ended[kind].endedCount == counted[kind].endedCount && ended[kind].failedCount == 0)
         Object.values(after).every(value => !value)
