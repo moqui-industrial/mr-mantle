@@ -775,14 +775,31 @@ function alertsOf(facts, record, audience, invoices) {
         })
     }
     // money taken that no invoice has, while one is unpaid or once nothing more is billed
+    const taken = facts.payments.filter(
+        row => ["PmntDelivered", "PmntConfirmed"].includes(row.statusId) && !row.refundForPaymentId
+    )
+    // of another currency than the order: what it pays is for a person to say, and no card is charged for an invoice meanwhile
+    const foreign = new Set(taken.filter(row => row.amountUomId !== currencyUomId).map(row => row.paymentId))
+    const foreignLeft = taken.filter(row => foreign.has(row.paymentId) && toDecimal(row.unappliedTotal ?? 0).compare(0) > 0)
+    if (foreignLeft.length)
+        add(
+            "paymentOtherCurrency",
+            "warning",
+            [
+                L(
+                    "Money taken is in another currency than the order, so it pays no invoice yet and no other payment is charged for its part; Accounting settles or refunds it"
+                ),
+                audience.amounts ? foreignLeft.map(row => moneyText(row.unappliedTotal, row.amountUomId)).join(", ") : ""
+            ]
+                .filter(Boolean)
+                .join(": ")
+        )
     const unposted = ec.resource
         .script("component://mr-mantle/service/mantle/account/OrderSettlement.js")
-        .unposted(
-            facts.payments.filter(row => ["PmntDelivered", "PmntConfirmed"].includes(row.statusId)).map(row => row.paymentId)
-        )
+        .unposted(taken.map(row => row.paymentId))
     const {unapplied: waiting} = orderFacts.openMoney(
         invoices,
-        facts.payments.filter(row => unposted.has(row.paymentId))
+        taken.filter(row => unposted.has(row.paymentId) && !foreign.has(row.paymentId))
     )
     if (waiting.compare(0) > 0)
         add(
@@ -799,7 +816,7 @@ function alertsOf(facts, record, audience, invoices) {
         )
     const {unpaid, unapplied} = orderFacts.openMoney(
         invoices,
-        facts.payments.filter(row => !unposted.has(row.paymentId))
+        taken.filter(row => !unposted.has(row.paymentId) && !foreign.has(row.paymentId))
     )
     if (unapplied.compare(0) > 0 && (unpaid.compare(0) > 0 || order.statusId === "OrderCompleted"))
         add(

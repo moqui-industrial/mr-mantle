@@ -1268,7 +1268,9 @@ function proposeOnce(p, now, found = null) {
 // A change applied, and what the order's payments have left over then given to its unpaid invoices.
 function applyChange(ch, p, options) {
     const result = writeChange(ch, p, options)
-    ec.resource.script("component://mr-mantle/service/mantle/account/OrderSettlement.js").settleLater(ch.so.orderId)
+    ec.resource
+        .script("component://mr-mantle/service/mantle/account/OrderSettlement.js")
+        .settleLater(ch.so.orderId, "Order change " + ch.requestId + " was applied")
     return result
 }
 // The checks under the lock and the writes; a policy decision (a customer's immediate cancel) skips the user's preview.
