@@ -68,11 +68,12 @@ feature("a Developer opens a merge request from a branch; its number is apart fr
             twice,
             read: request(null, 1),
             mine: request("SMQ_DEV", 1),
+            owners: request("SMQ_OWNER", 1),
             list: op(null, "findMergeRequests", {}),
             unconfirmed: lib.op(null, SITE, "createMergeRequest", {repositoryId: ids.repositoryId, sourceRef: "second", title: "x", operationId: "smq-nobody-1"})
         }
     },
-    then({issue, byStranger, opened, again, twice, read, mine, list, unconfirmed}) {
+    then({issue, byStranger, opened, again, twice, read, mine, owners, list, unconfirmed}) {
         // opening needs push to the source: a stranger has none on a branch of the repository itself
         byStranger.reason == "accessDenied"
         unconfirmed.kind == "AuthenticationRequired"
@@ -99,6 +100,9 @@ feature("a Developer opens a merge request from a branch; its number is apart fr
         mine.capabilities.canMerge == false
         // the issue its text names after Fixes, to complete on the merge
         read.linkedIssues.map(link => [link.issueNumber, link.completeOnMerge]) == [[1, true]]
+        // what the merge does is told to one who may merge
+        owners.mergeEffects == {issues: [{issueNumber: 1, commitId: null}], otherCount: 0}
+        [read.mergeEffects, mine.mergeEffects] == [null, null]
         list.counts == {open: 1, merged: 0, closed: 0}
         list.mergeRequestList.map(row => row.mergeRequestNum) == [1]
     }

@@ -17,7 +17,8 @@ const NAMES = [
     "forum-archive-reads-per-day",
     "calendar-feed-max-bytes",
     "payment-approval-days",
-    "payment-not-done-days"
+    "payment-not-done-days",
+    "work-commit-text-chars"
 ]
 /* Why the setting is not a count, or null. */
 function problem(name) {

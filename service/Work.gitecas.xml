@@ -29,8 +29,12 @@ along with this software (see the LICENSE.md file). If not, see
         <condition><expression>changeType == 'delete'</expression></condition>
         <actions><service-call disable-authz="true" name="mantle.work.GitServices.close#RefLinks" in-map="context"/></actions>
     </giteca>
-    <giteca rule-name="CompleteKeywordTasks" source="push,fetch,import,write" event="ref-update" default-branch-only="true">
+    <giteca rule-name="CompleteKeywordTasks" source="push,fetch,import,write" event="ref-update" default-branch-only="true"
+            transaction-timeout="1800">
         <condition><expression>newCommitIds.length &gt; 0</expression></condition>
         <actions><service-call disable-authz="true" name="mantle.work.GitServices.apply#CommitKeywords" in-map="context"/></actions>
+    </giteca>
+    <giteca rule-name="TellCommitCommands" source="push,fetch,import,write" event="post-receive" run-on-error="true">
+        <actions><service-call disable-authz="true" name="mantle.work.GitServices.notify#CommitCommands" in-map="context"/></actions>
     </giteca>
 </gitecas>
