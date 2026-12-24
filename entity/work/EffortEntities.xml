@@ -1132,6 +1132,17 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
     </entity>
 
+    <entity entity-name="WorkCommitWord" package="mantle.work.effort" cache="true">
+        <description>A word that gives a work item of the organization's projects a status from a commit or a merge request (Fixes
+            PROJ-12; service/mantle/work/CommitWords.js). An organization with none has nine that complete an item.</description>
+        <field name="organizationPartyId" type="id" is-pk="true"/>
+        <field name="word" type="text-short" is-pk="true"><description>In lower case</description></field>
+        <field name="statusId" type="id" not-null="true" enable-audit-log="true"/>
+        <relationship type="one" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one" related="moqui.basic.StatusItem" short-alias="status"/>
+    </entity>
+
     <!-- The status flows of projects' work items (moqui.basic.StatusFlow has the moves; service/mantle/work/WorkRules.js holds an item
         to its flow): which flows are theirs, the flow of a type in a project, and who may make a move -->
     <entity entity-name="WorkFlow" package="mantle.work.effort" use="configuration" cache="true">

@@ -198,6 +198,38 @@ feature("a word completes a task only for who pushed it and may change it, in a 
     },
 })
 
+feature("each organization has its own words for commits and their statuses, by the item's project", {
+    when() {
+        const words = ec.resource.script("component://mr-mantle/service/mantle/work/CommitWords.js")
+        const ORG = "ORG_ZIZI_SERVICES"
+        const refusal = (...args) => {
+            ec.transaction.runUseOrBegin(null, "Not saved", () => words.save(ORG, ...args))
+            const text = ec.message.getErrorsString().trim()
+            ec.message.clearErrors()
+            return text
+        }
+        const before = words.wordsOf(ORG).length
+        const saved = [refusal(" Tested ", "WeInTesting"), refusal("fixes", null)]
+        const refused = [refusal("no way", "WeComplete"), refusal("ships", "OrderPlaced")]
+        const task = (rootWorkEffortId, statusFlowId, statusId) => call("mantle.work.TaskServices.create#Task", { rootWorkEffortId, workEffortName: "Worded", statusFlowId, statusId }).workEffortId
+        const mine = task(PROJECT, null, "WeInProgress")
+        const theirs = [1, 2, 3].map(() => task("GITQ", "WorkEffortDevelopment", "WeInReview"))
+        commitFiles(`Fixes ${mine}, ${theirs[0]}\n\nTested ${theirs[1]} and ${theirs[2]}. Tested ${mine}`, { "src/words.js": "words()\n" })
+        const statuses = [mine, ...theirs].map((id) => workEffort(id).statusId)
+        ec.entity.find("mantle.work.effort.WorkCommitWord").condition("organizationPartyId", ORG).deleteAll()
+        return { before, saved, refused, statuses }
+    },
+    then({ before, saved, refused, statuses }) {
+        failures() == []
+        before == 9
+        saved == ["", ""]
+        refused[0].includes("no way is not a word for commits")
+        refused[1].includes("is not a status of a work item")
+        // "tested" is no word of the first project, "fixes" none of the other any more
+        statuses == ["WeComplete", "WeInReview", "WeInTesting", "WeInTesting"]
+    },
+})
+
 feature("a word in an agent's push or merge moves nothing, and the user it works for is told; one item refused does not undo a merge", {
     when() {
         const task = (name, more) => call("mantle.work.TaskServices.create#Task", { rootWorkEffortId: PROJECT, workEffortName: name, statusId: "WeInProgress", ...more }).workEffortId

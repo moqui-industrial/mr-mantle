@@ -17,8 +17,8 @@ along with this software (see the LICENSE.md file). If not, see
     link services on each push or mirror fetch are service/Work.gitecas.xml. Conventions, in a repository linked to a
     project:
     - a task ID of the project as a word of a commit message (PROJ-100023), or a "Task: <workEffortId>" trailer for
-      any task, links the commit; "Fixes PROJ-100023" (also Closes, Resolves) completes the task when the commit
-      reaches the default branch, for one who may change it (WorkCommits.js)
+      any task, links the commit; "Fixes PROJ-100023" (a word of the organization's, CommitWords.js) gives the task the
+      word's status when the commit reaches the default branch, for one who may change it (WorkCommits.js)
     - a branch named PROJ-100023 or PROJ-100023-some-words links the branch to the task
     - a tag named <workEffortId> or <workEffortId>/<anything> (PROJ/v1.2.0, PROJ-100023/review) links the tag to that
       project, milestone or task; an annotated tag's message is read for task IDs as a commit's is; a tag named as a
@@ -273,11 +273,12 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========== Task references ========== -->
 
     <service verb="find" noun="TaskReferences">
-        <description>The tasks a text names: a word that is the ID of a task of a project linked to the repository
-            (PROJ-100023), and each Task trailer value (an ID of any task). A word right after Fix, Fixes, Fixed,
-            Close, Closes, Closed, Resolve, Resolves or Resolved (any case) marks its task to complete. At most 50
-            candidate words are read. In a repository that has a Smithy row with issues on, #12 names that repository's
-            issue 12 and marks it to complete after the same words, and path#12 another repository's public issue as a
+        <description>What a text says of tasks (CommitText.js): each word that is the ID of a task of a project linked to the
+            repository (PROJ-100023), with the status that a word before it asks for (Fixes PROJ-1, PROJ-2) and the time after it
+            (@2h), and each Task trailer value (an ID of any task). The words are those of the organization of the task's project
+            (CommitWords.js), and none where the project has them turned off (WstKeywordComplete). At most 50 IDs are read. In a
+            repository that has a Smithy row with issues on, #12 names that repository's issue 12 and marks it to complete after
+            Fix, Close or Resolve in any form, and path#12 another repository's public issue as a
             link only (mantle.smithy.SmithyIssueServices.find#IssueReferences, mr-pass design-smithy §8.4); the key and
             trailer rules are unchanged. The text is a commit message as written: any characters, read as text.</description>
         <in-parameters>
@@ -290,7 +291,8 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters>
             <parameter name="referenceList" type="List"><description>Maps: workEffortId, rootWorkEffortId,
-                linkSourceEnumId (WglsMessage or WglsTrailer), complete (Boolean)</description></parameter>
+                linkSourceEnumId (WglsMessage or WglsTrailer), statusId (asked for, or null), hours (or null), complete (Boolean:
+                statusId is Complete)</description></parameter>
             <parameter name="missingIdList" type="List"><description>The IDs after such a word that no task of the projects has</description></parameter>
         </out-parameters>
         <actions>
@@ -300,35 +302,15 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="projectIdList" from="projectOut.projectIdList"/>
             </if>
             <script><![CDATA[
-                const prefixes = new Set(projectIdList ?? [])
-                const keywords = /^(fix|fixes|fixed|close|closes|closed|resolve|resolves|resolved)$/i
-                const fromText = new Map()
-                const word = /[A-Za-z0-9][A-Za-z0-9_-]*/g
-                let match
-                let previous = null
-                let candidates = 0
-                while ((match = word.exec(text ?? '')) !== null && candidates < 50) {
-                    const token = match[0].replace(/[-_]+$/, '')
-                    const dash = token.indexOf('-')
-                    if (dash > 0 && prefixes.has(token.substring(0, dash))) {
-                        candidates++
-                        const complete = previous != null && keywords.test(previous)
-                        fromText.set(token, (fromText.get(token) ?? false) || complete)
-                    }
-                    previous = token
-                }
-                const fromTrailers = new Set()
-                for (const value of trailerValues ?? []) {
-                    for (const id of String(value).split(/[\s,]+/)) {
-                        if (id) fromTrailers.add(id)
-                    }
-                }
-                textIds = Array.from(fromText.keys())
-                trailerIds = Array.from(fromTrailers)
-                completeIds = Array.from(fromText.entries()).filter(([, complete]) => complete).map(([id]) => id)
+                const said = ec.resource.script('component://mr-mantle/service/mantle/work/CommitText.js').read(text, projectIdList,
+                    ec.resource.script('component://mr-mantle/service/mantle/work/WorkCommits.js').wordsByProject())
+                saidById = Object.fromEntries(said.map((item) => [item.id, item]))
+                textIds = said.map(({id}) => id)
+                trailerIds = Array.from(new Set(Array.from(trailerValues ?? []).flatMap((value) => String(value).split(/[\s,]+/)).filter((id) => id)))
+                const asksFor = said.filter(({statusId}) => statusId).map(({id}) => id)
+                missingIdList = asksFor
             ]]></script>
             <set field="referenceList" from="[]"/>
-            <set field="missingIdList" from="completeIds"/>
             <if condition="textIds.length">
                 <entity-find entity-name="mantle.work.effort.WorkEffort" list="textTaskList">
                     <econdition field-name="workEffortId" operator="in" from="textIds"/>
@@ -340,9 +322,10 @@ along with this software (see the LICENSE.md file). If not, see
                     <!-- a trailer is the explicit form, so it names the source when the text has the ID too -->
                     <script>referenceList.push({workEffortId:task.workEffortId, rootWorkEffortId:task.rootWorkEffortId,
                         linkSourceEnumId:trailerIds.includes(task.workEffortId) ? 'WglsTrailer' : 'WglsMessage',
-                        complete:completeIds.includes(task.workEffortId)})</script>
+                        statusId:saidById[task.workEffortId].statusId, hours:saidById[task.workEffortId].hours,
+                        complete:saidById[task.workEffortId].statusId === 'WeComplete'})</script>
                 </iterate>
-                <set field="missingIdList" from="completeIds.filter(id => !referenceList.some(ref => ref.workEffortId == id))"/>
+                <set field="missingIdList" from="missingIdList.filter(id => !referenceList.some(ref => ref.workEffortId == id))"/>
             </if>
             <if condition="trailerIds.length">
                 <entity-find entity-name="mantle.work.effort.WorkEffort" list="trailerTaskList">
@@ -353,7 +336,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <iterate list="trailerTaskList" entry="task">
                     <if condition="!referenceList.some(ref => ref.workEffortId == task.workEffortId)">
                         <script>referenceList.push({workEffortId:task.workEffortId, rootWorkEffortId:task.rootWorkEffortId,
-                            linkSourceEnumId:'WglsTrailer', complete:false})</script>
+                            linkSourceEnumId:'WglsTrailer', statusId:null, hours:null, complete:false})</script>
                     </if>
                 </iterate>
             </if>
@@ -668,12 +651,11 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- hemp: mr-mantle:process/LinkCodeToWork -->
     <service verb="apply" noun="CommitKeywords" allow-remote="false">
-        <description>For a ref-update event of the default branch: complete (and resolve) each task a commit the branch
-            gained names after Fixes, Closes or Resolves, in the name of whoever pushed: one who may change the task, by a move
-            that its status flow has for them (WorkCommits.js). Only for a project whose commits complete its tasks
-            (WstKeywordComplete), and only commits made after the repository was linked to it, so the first fetch of a mirror
-            does not complete tasks from old history. A commit acts once on a task, also after a rebase, an amend or a cherry-pick; one
-            that reverts another completes nothing; a task already done is left. Whoever pushed is told of what was not
+        <description>For a ref-update event of the default branch: give each task that a commit the branch gained names after a
+            word (Fixes PROJ-12) the word's status (find#TaskReferences), in the name of whoever pushed: one who may change the
+            task, by a move that its status flow has for them (WorkCommits.js). Only commits made after the repository was linked to it, so the first fetch of a mirror
+            does not change tasks from old history. A commit acts once on a task, also after a rebase, an amend or a cherry-pick; one
+            that reverts another changes nothing; a task already done is left. Whoever pushed is told of what was not
             done, in one notice (topic CommitCommandRefused).</description>
         <implements service="org.moqui.GitServices.process#GitEca"/>
         <actions>

@@ -17,6 +17,7 @@ const {inLogin} = ec.resource.script("component://mr-mantle/service/mantle/ledge
 const rules = ec.resource.script("component://mr-mantle/service/mantle/work/WorkRules.js")
 const closing = ec.resource.script("component://mr-mantle/service/mantle/work/WorkClosing.js")
 const {WORK, DONE} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkItems.js")
+const commitWords = ec.resource.script("component://mr-mantle/service/mantle/work/CommitWords.js")
 const COMMIT = WORK + "GitCommit"
 const TOPIC = "CommitCommandRefused"
 const SUMMARY = 200
@@ -121,16 +122,23 @@ function markActed(workEffortId, commit) {
 }
 // Whether the commit takes another one back (git revert), whose words its own message repeats.
 const isRevert = message => /^\s*This reverts commit [0-9a-f]{7,64}\b/m.test(String(message ?? ""))
-// (projectId) => whether words in commits and merge requests complete the project's items: its setting, else its organization's.
-function wordsAct() {
+// (projectId) => the words of commits and merge requests that act on the project's items, a map to their statuses: those of its
+// organization, none where the project, or else the organization, has them turned off.
+function wordsByProject() {
     const byProject = new Map()
     return projectId => {
         if (!byProject.has(projectId)) {
-            const {settings} = system("mantle.work.ProjectServices.get#ProjectSettings", {workEffortId: projectId})
-            byProject.set(projectId, settings?.WstKeywordComplete !== "N")
+            const {settings, organizationPartyId} = system("mantle.work.ProjectServices.get#ProjectSettings", {workEffortId: projectId})
+            const words = settings?.WstKeywordComplete === "N" ? [] : commitWords.wordsOf(organizationPartyId)
+            byProject.set(projectId, new Map(words.map(({word, statusId}) => [word, statusId])))
         }
         return byProject.get(projectId)
     }
+}
+// Whether any do: for an issue that a text names by its number, whose words are the tracker's own.
+function wordsAct() {
+    const words = wordsByProject()
+    return projectId => words(projectId).size > 0
 }
 
 // Tells who pushed or merged, alone, of what was not done: refusals [{workEffortId, text}] of one change, in one notice.
@@ -174,16 +182,20 @@ function applyWords({repositoryId, newId, newCommitIds, userId}) {
         })
         // a commit time has whole seconds
         const heeds = projectId => toMillis(commit.committerDate) + 999 >= linkedFrom.get(projectId) && acts(projectId)
+        // an issue's number asks to complete it, with no status of its own
+        const statusOf = ({statusId, complete}) => statusId || (complete ? "WeComplete" : null)
         for (const id of missingIdList || [])
             if (heeds(projectIdList.find(projectId => id.startsWith(projectId + "-"))))
                 refusals.push({workEffortId: id, text: unavailable(id)})
-        const ids = Array.from(referenceList || [])
-            .filter(({complete, rootWorkEffortId}) => complete && heeds(rootWorkEffortId))
-            .map(({workEffortId}) => workEffortId)
+        const asked = new Map(
+            Array.from(referenceList || [])
+                .filter(reference => statusOf(reference) && heeds(reference.rootWorkEffortId))
+                .map(reference => [reference.workEffortId, statusOf(reference)])
+        )
         // a sub-item or a blocker the same message names first
-        for (const workEffortId of closing.order(ids)) {
+        for (const workEffortId of closing.order(asked.keys())) {
             if (hasActed(workEffortId, repositoryId, commit)) continue
-            const {refusal} = move(workEffortId, "WeComplete", {userId, repositoryId})
+            const {refusal} = move(workEffortId, asked.get(workEffortId), {userId, repositoryId})
             if (refusal) refusals.push({workEffortId, text: refusal})
             else markActed(workEffortId, commit)
         }
@@ -191,4 +203,4 @@ function applyWords({repositoryId, newId, newCommitIds, userId}) {
     tell(userId, repositoryId, newId, refusals)
 }
 
-;({move, moveSignedIn, unknownMerger, wordsAct, applyWords, tell})
+;({move, moveSignedIn, unknownMerger, wordsAct, wordsByProject, applyWords, tell})

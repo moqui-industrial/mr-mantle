@@ -28,8 +28,8 @@ along with this software (see the LICENSE.md file). If not, see
         branch, title or description name.</text></step>
     <step id="th5vb"><text>When a merge request is opened, move its tasks in progress to In Review, if the project
         wants that.</text></step>
-    <step id="tko3z"><text>When it is merged, or a commit with Fixes, Closes or Resolves before a task reaches the
-        main branch, complete that task, if whoever merged or pushed may change it and the project lets words complete
+    <step id="tko3z"><text>When it is merged, or a commit with one of the organization's words before a task (Fixes)
+        reaches the main branch, complete that task or give it the word's status, if whoever merged or pushed may change it and the project lets words change
         its tasks. A commit does so once, also after a rebase.</text></step>
     <step id="tog5k"><text>A task that is done, or that its statuses do not let complete from where it is, stays as
         it is; old commits from before the repository was linked, and one that takes another back, complete nothing. Whoever
