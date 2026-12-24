@@ -20,7 +20,7 @@ spec({
         grants.workItemScreen("PF_SCREEN")
         grants.services("PF_SCREEN", [`${TASK}.set#TaskStatus`, `${TASK}.update#Task`, `${TASK}.get#TaskStatusFlow`, `${TASK}.create#Task`,
             ...["update#WorkEffort", "clone#WorkEffort", "add#WorkEffortParty", "update#WorkEffortParty"].map((name) => "mantle.work.WorkEffortServices." + name),
-            "mantle.work.WorkItemImportServices.import#WorkItems", "mantle.work.GitServices.complete#TaskFromCommit"])
+            "mantle.work.WorkItemImportServices.import#WorkItems"])
         call("create#moqui.security.ArtifactGroupMember", { artifactGroupId: "PF_SCREEN", artifactName: WORK, artifactTypeEnumId: "AT_ENTITY",
             nameIsPattern: "N", inheritAuthz: "Y" })
         call("create#moqui.security.UserGroupMember", { userGroupId: "PF_SCREEN", fromDate: "0", userId })
@@ -67,7 +67,7 @@ feature("a move that the item's flow has not is refused on every way in, though 
         ec.artifactExecution.disableAuthz()
         ec.message.clearErrors()
         const commit = item("PFD", "WeInPlanning")
-        const fromCommit = call("mantle.work.GitServices.complete#TaskFromCommit", { workEffortId: commit, commitId: "abc123" }).completed
+        const fromCommit = call("mantle.work.GitServices.move#TaskFromCommit", { workEffortId: commit }).moved
         return { tried, answers, stays: [kept, wide, commit].map(statusOf), goes: statusOf(moved), fromCommit }
     },
     then({ tried, answers, stays, goes, fromCommit }) {
@@ -215,10 +215,11 @@ feature("a move kept for roles is made by who has one on the project or the item
             call("mantle.work.GitServices.handle#MergeRequestEvent", { mergeRequestId, action: "merged", actorUserId })
             return statusOf(id)
         })
-        // another account is the git event's to name, not a caller's
-        const named = reviewed()
-        commits.push(grants.granted(people.Pat.username, () => call("mantle.work.GitServices.complete#TaskFromCommit", { workEffortId: named, commitId: "abc",
-            actorUserId: people.Quinn.userId }).completed, "Lantern-quartz-41!"))
+        // a mirror's fetch has no person, who has no role
+        const fetched = reviewed()
+        ec.user.logoutLocal()
+        ec.artifactExecution.disableAuthz()
+        commits.push(call("mantle.work.GitServices.move#TaskFromCommit", { workEffortId: fetched }).moved)
         return { ...out, commits }
     },
     then({ refused, updated, stays, reporter, lead, manager, commits }) {

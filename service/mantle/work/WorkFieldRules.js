@@ -13,13 +13,12 @@
 //
 // What decides is read past the user's filters, as in WorkRules.js. Not inert: who the user is counts at each call.
 const {find, one, blank, toMillis, statusText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
-const {denied, inLogin, mantleInStack} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {denied, mantleInStack} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {WORK, DONE, itemOf, ownAccess} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkItems.js")
 const {flowOf, rolesOf} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkRules.js")
 const RULE = "mantle.work.effort.WorkFieldRule"
 const SETTLED = "WorkFieldRules|settled"
 const ALL = "_ALL_"
-const NOBODY = "_NA_"
 const CUSTOM = "custom:"
 const [REQUIRED, READ_ONLY] = ["WfrRequired", "WfrReadOnly"]
 // The statuses of one who is on a work item in name only.
@@ -203,26 +202,18 @@ function problems(task, changes, {now = {}, saved = []} = {}, holds = null) {
     }
     return found
 }
-// Why a user's save of a task (problems) is not made; null when it is, and for work that is no work item. One outside the organization is
+// The resolution that a move to a status brings by itself (set#TaskStatus), as a value there is and no write of the user.
+const workedOut = statusId =>
+    statusId === "WeComplete" ? {resolution: "WerCompleted"} : statusId === "WeCancelled" ? {resolution: "WerWontComplete"} : {}
+// Why a user's save of a task (problems) is not made, or with holds one of no user; null when it is, and for work that is no work item. One outside the organization is
 // told of no field.
-function refusal(task, changes, given) {
-    if (!ec.user.userId) return null
-    const found = problems(task, changes, given)
+function refusal(task, changes, given, holds) {
+    if (!ec.user.userId && !holds) return null
+    const found = problems(task, changes, given, holds)
     if (!found.length || (task.workEffortId && !itemOf(task.workEffortId))) return null
     if (!ownAccess(task.workEffortId ? [task.workEffortId] : []).staff)
         return L("The rules of the project do not allow this change now")
     return found.map(({text}) => text).join("; ")
-}
-// The same for the account that a git event comes from: actorUserId, _NA_ for one that is not known, who has no role; none for the current
-// user.
-function refusalAs(task, changes, actorUserId) {
-    if (!actorUserId || actorUserId === ec.user.userId) return refusal(task, changes)
-    const textOf = holds =>
-        problems(task, changes, {}, holds)
-            .map(({text}) => text)
-            .join("; ") || null
-    const asNobody = () => textOf(() => false)
-    return actorUserId === NOBODY ? asNobody() : inLogin(actorUserId, () => textOf(), asNobody)
 }
 // Why a user does not make a task of the parameters of create#Task (p), its first status in statusId; null when they do. others are the
 // values of the fields that are no parameter there and that it is given next.
@@ -320,7 +311,7 @@ function guard(value, original) {
     problems,
     readOnlyText,
     refusal,
-    refusalAs,
+    workedOut,
     refusalOf,
     newRefusal,
     assigneeRefusal,

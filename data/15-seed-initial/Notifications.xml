@@ -160,6 +160,11 @@
     <moqui.security.user.NotificationTopic topic="CommitStatusFailed" inboxEnumId="NinNotifications" description="Commit Check Failed" typeString="warning"
             showAlert="Y" persistOnSend="Y" receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
             titleTemplate="${checkContext} ${stateLabel} on ${shortId} of ${repositoryId}: ${summary}"/>
+    <!-- what the words of a push or a merge did not do, to who pushed or merged alone (mantle.work.GitServices apply#CommitKeywords and
+        complete#MergeRequestItems): repositoryId, commitId, refusedCount, refusalList (each {workEffortId, text}) and summary -->
+    <moqui.security.user.NotificationTopic topic="CommitCommandRefused" inboxEnumId="NinNotifications" description="Commit Command Not Done" typeString="warning"
+            showAlert="Y" persistOnSend="Y" receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
+            titleTemplate="Not done by your change to ${repositoryId}: ${summary}"/>
     <!-- a page to review and the decision on it: the framework seeds both topics (moqui.resource.wiki.WikiPageReview in
         framework/entity/ResourceEntities.xml), with the approval services of WikiPageReview (approveServiceName,
         refuseServiceName, refuseReasonRequired) and the message fields (wikiPageReviewId, wikiPageId, wikiSpaceId, pagePath,

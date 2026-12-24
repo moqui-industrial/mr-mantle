@@ -15,11 +15,9 @@
 // What decides is read past the user's filters: a rule holds though its user sees neither the project nor the flow. Not inert: who
 // the user is counts at each call.
 const {find, one, blank, statusText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
-const {active, denied, inLogin} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {active, denied} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {WORK, DONE, itemOf, ownAccess} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkItems.js")
 const ASKED = "WorkRules|asked"
-const GROUP = "WorkRules|group"
-const NOBODY = "_NA_"
 const MOVE = "moqui.basic.StatusFlowTransition"
 const ON_PROJECT = "WrrProject"
 const L = (text, values) => ec.resource.expand(text, "", values || {})
@@ -34,12 +32,10 @@ const typeFlow = (workEffortId, purposeEnumId) =>
 // The flow of a task: a row, or a map with its statusFlowId, rootWorkEffortId and purposeEnumId.
 const flowOf = task =>
     task.statusFlowId ||
-    (task.rootWorkEffortId && (typeFlow(task.rootWorkEffortId, task.purposeEnumId) || projectFlow(task.rootWorkEffortId))) ||
+    (task.rootWorkEffortId &&
+        (typeFlow(task.rootWorkEffortId, task.purposeEnumId) ||
+            one(WORK, {workEffortId: task.rootWorkEffortId})?.statusFlowId)) ||
     "Default"
-const projectFlow = projectId => {
-    const group = groupOf(projectId)
-    return group ? group.flows[projectId] : one(WORK, {workEffortId: projectId})?.statusFlowId
-}
 // The flows a project may take, {statusFlowId, description}: Default and the projects' own that have not ended, with those given that
 // a project or a type of it has now.
 function choices(...current) {
@@ -124,61 +120,24 @@ function movesFrom(statusFlowId, statusId) {
 // The roles of a move, {roleOfEnumId, roleTypeId}; none when whoever may change the item makes it.
 const moveRoles = (statusFlowId, statusId, toStatusId) =>
     keptMoves(statusFlowId).filter(row => row.statusId === statusId && row.toStatusId === toStatusId)
-const partiesOn = (workEffortIds, partyIds) =>
-    partyIds.length && workEffortIds.length
+const rolesOn = (workEffortId, partyIds) =>
+    partyIds.length && workEffortId
         ? Array.from(
-              find(WORK + "Party")
-                  .condition("workEffortId", "in", workEffortIds)
+              find(WORK + "Party", {workEffortId})
                   .condition("partyId", "in", partyIds)
                   .conditionDate("fromDate", "thruDate", null)
                   .list()
           )
               .filter(row => !["WeptDeclined", "WeptUnassigned"].includes(row.statusId))
-              .map(({workEffortId, partyId, roleTypeId}) => ({workEffortId, partyId, roleTypeId}))
+              .map(row => row.roleTypeId)
         : []
-const rolesOn = (workEffortId, partyIds) =>
-    (groupOf(workEffortId)?.parties || partiesOn(workEffortId ? [workEffortId] : [], partyIds))
-        .filter(row => row.workEffortId === workEffortId && partyIds.includes(row.partyId))
-        .map(row => row.roleTypeId)
 const teamsOf = partyId =>
-    ec.context.sharedMap[GROUP]?.teams ||
     Array.from(
         find("mantle.party.PartyRelationship", {fromPartyId: partyId, relationshipTypeEnumId: "PrtMember"})
             .conditionDate("fromDate", "thruDate", null)
             .list(),
         row => row.toPartyId
     )
-// Runs body, a change of the tasks of workEffortIds, and of the projects named, one after the other: the flows of their projects and
-// what the user holds on them all are read at the first question, once, as they are then.
-function together(workEffortIds, body) {
-    const before = ec.context.sharedMap[GROUP] ?? null
-    ec.context.sharedMap[GROUP] = {ids: Array.from(workEffortIds, String), userId: ec.user.userId}
-    try {
-        return body()
-    } finally {
-        ec.context.sharedMap[GROUP] = before
-    }
-}
-// What together has read, when the task or project is one of its; else null.
-function groupOf(workEffortId) {
-    let group = ec.context.sharedMap[GROUP]
-    if (!group || !workEffortId || group.userId !== ec.user.userId) return null
-    if (!group.parties) {
-        const read = ids =>
-            ids.length
-                ? Array.from(find(WORK).condition("workEffortId", "in", ids).selectField("workEffortId,rootWorkEffortId,statusFlowId").list())
-                : []
-        const rows = read(group.ids)
-        const roots = new Set(rows.map(row => row.rootWorkEffortId).filter(id => id && !group.ids.includes(id)))
-        const flows = Object.fromEntries(rows.concat(read(Array.from(roots))).map(row => [row.workEffortId, row.statusFlowId || null]))
-        const partyId = ec.user.userAccount?.partyId
-        const teams = partyId ? teamsOf(partyId) : []
-        const ids = Object.keys(flows)
-        group = {...group, ids, flows, teams, parties: partyId ? partiesOn(ids, [partyId, ...teams]) : []}
-        ec.context.sharedMap[GROUP] = group
-    }
-    return group.ids.includes(workEffortId) ? group : null
-}
 // Whether the user manages the projects' work: an administrator of Projects, a manager of the project, or one who manages projects
 // and sees it.
 function manages(projectId) {
@@ -223,14 +182,13 @@ function movesOfUser(task) {
     return movesFrom(statusFlowId, task.statusId).filter(({toStatusId}) => holds(moveRoles(statusFlowId, task.statusId, toStatusId)))
 }
 const mayMove = (task, toStatusId) => movesOfUser(task).some(move => move.toStatusId === toStatusId)
-// The same for the account that a git event comes from: actorUserId, _NA_ for one that is not known, who has no role; none for the
-// current user.
-function mayMoveAs(task, toStatusId, actorUserId) {
-    if (!actorUserId || actorUserId === ec.user.userId) return mayMove(task, toStatusId)
+// Whether a move is of the item's flow and kept for no role: what a change with no person (a mirror's fetch) may make.
+function isOpenMove(task, toStatusId) {
     const statusFlowId = flowOf(task)
-    if (!movesFrom(statusFlowId, task.statusId).some(move => move.toStatusId === toStatusId)) return false
-    if (!moveRoles(statusFlowId, task.statusId, toStatusId).length) return true
-    return actorUserId !== NOBODY && inLogin(actorUserId, () => mayMove(task, toStatusId), () => false)
+    return (
+        movesFrom(statusFlowId, task.statusId).some(move => move.toStatusId === toStatusId) &&
+        !moveRoles(statusFlowId, task.statusId, toStatusId).length
+    )
 }
 
 // ---- why a move is not made ----
@@ -383,5 +341,5 @@ function guard(original, row) {
 const isUnknownMove = (statusId, toStatusId) =>
     !cached(MOVE, {statusId, toStatusId}).some(move => !move.userPermissionId || ec.user.hasPermission(move.userPermissionId))
 
-;({flowOf, together, rolesOf, flowOfAll, statusesOf, isStop, firstStatuses, firstStatus, choices, isChoice, strandedCount, manages, movesOfUser, mayMoveAs, refusal, refusalOf, moveRefusal, keepsFor, roleRefusal,
+;({flowOf, rolesOf, flowOfAll, statusesOf, isStop, firstStatuses, firstStatus, choices, isChoice, strandedCount, manages, movesOfUser, isOpenMove, reason, refusal, refusalOf, moveRefusal, keepsFor, roleRefusal,
     isUnknownMove, asked, guard})
