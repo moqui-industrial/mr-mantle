@@ -88,13 +88,10 @@ const amountPermissions = ["PRICE_VIEW", "ACCOUNTING_VIEW", "RECEIVABLE_VIEW", "
 const financePermissions = ["ACCOUNTING_VIEW", "RECEIVABLE_VIEW"]
 const changeableOrderStatuses = ["OrderOpen", "OrderPlaced", "OrderProcessing", "OrderApproved", "OrderHold"]
 const shippedStatuses = ["ShipShipped", "ShipDelivered"]
-// Whether an order takes a change of the kind. A completed one takes a commercial kind only while a package of it waits to ship, as
-// packing completes the part; what of its lines may still be cancelled or substituted their own checks say.
-const isChangeable = ({order, orderId}, kind) =>
-    changeableOrderStatuses.includes(order.statusId) ||
-    (order.statusId === "OrderCompleted" &&
-        (appliedKinds.includes(kind) ||
-            factsOf(orderId).shipments.some(row => !shippedStatuses.concat("ShipCancelled", "ShipRejected").includes(row.statusId))))
+// Whether an order takes a change of the kind. Packing completes an order, and until the package ships it is opened again for a line
+// cancelled or substituted (the lines' own checks say what of them): a completed order takes no other change.
+const isChangeable = ({order}, kind) =>
+    changeableOrderStatuses.includes(order.statusId) || (order.statusId === "OrderCompleted" && appliedKinds.includes(kind))
 const substituteTypes = ["PatEquivalent", "PatReplacement"]
 const defaultApprovalDays = 7
 
@@ -290,7 +287,7 @@ const openStatuses = ["ReqSubmitted", "ReqWaitingCustomer"]
 // ===== the facts of an order line =====
 // What a line has: its quantity, cancelled, reserved, picked, issued (packed on a shipment not shipped yet), shipped and
 // billed (on a finalized invoice, or one still in process from the pack), and the shipments it is on (OrderFacts.js).
-const {factsOf, lineFacts, finishedRefusal} = ec.resource.script("component://mr-mantle/service/mantle/order/OrderFacts.js")
+const {lineFacts, finishedRefusal} = ec.resource.script("component://mr-mantle/service/mantle/order/OrderFacts.js")
 // The fingerprint of the fulfillment facts a preview shows and apply compares (STOCK_CHANGED).
 const factsVersion = facts =>
     lib.hash(facts.map(f => [f.orderItemSeqId, f.quantity, f.cancelled, f.reserved, f.picked, f.issued, f.shipped, f.short]))

@@ -363,7 +363,9 @@ function partRow(facts, part, names, audience, children, order) {
     const lines = items
         .filter(item => !item.parentItemSeqId && itemKinds.kindOf(item) !== "tax")
         .map(item => lineRow(facts, facts.lines.get(String(item.orderItemSeqId)), names, audience, children, rights))
-    const productLines = items.filter(item => item.productId).map(item => facts.lines.get(String(item.orderItemSeqId)))
+    const productLines = items
+        .filter(item => delays().shipsLine(item, names.products.get(item.productId)))
+        .map(item => facts.lines.get(String(item.orderItemSeqId)))
     const toShip = productLines.some(line => line.open > 0)
     // a shipment that is not sent yet has its share of the part already
     const toPlan = productLines.some(line => line.open > 0 && line.quantity > line.inLineUnit(sumOf(line.sources, "quantity")))
@@ -621,25 +623,29 @@ function alertsOf(facts, record, audience) {
         })
     if (record.approval.waiting)
         add("approval", "info", L("Waiting for approval"), {action: record.can.approve.allowed ? "approve" : null})
+    // one alert an address, for all the parts that go there: its correction is confirmed for them together
+    const addAddress = (parts, text, action = null) => {
+        const orderPartSeqIds = parts.map(part => part.orderPartSeqId)
+        const first = action ? parts.find(part => part.can[action].allowed) : null
+        add("address", "warning", delays().partsSaid(record, orderPartSeqIds) + text, {
+            orderPartSeqId: (first || parts[0]).orderPartSeqId,
+            orderPartSeqIds,
+            action: first ? action : null
+        })
+    }
+    const addressed = new Map()
     for (const part of ended ? [] : record.parts) {
         const {shipTo} = part
-        const extra = {orderPartSeqId: part.orderPartSeqId}
-        if (shipTo?.correction)
-            add("address", "warning", L("The carrier corrected the address to") + " " + shipTo.correction.text, {
-                ...extra,
-                action: part.can.confirmAddress.allowed ? "confirmAddress" : null
-            })
-        else if (shipTo?.validateMessage) add("address", "warning", L("Address") + ": " + shipTo.validateMessage, extra)
-        else if (
-            !shipTo &&
-            order.placedDate &&
-            order.statusId !== "OrderCompleted" &&
-            part.lines.some(line => line.productId)
-        )
-            add("address", "warning", L("No ship-to address"), {
-                ...extra,
-                action: part.can.delivery.allowed ? "delivery" : null
-            })
+        if (shipTo) {
+            const key = shipTo.contactMechId + ":" + (shipTo.correction?.contactMechId || "")
+            addressed.set(key, (addressed.get(key) || []).concat(part))
+        } else if (order.placedDate && order.statusId !== "OrderCompleted" && part.lines.some(line => line.productId))
+            addAddress([part], L("No ship-to address"), "delivery")
+    }
+    for (const parts of addressed.values()) {
+        const {correction, validateMessage} = parts[0].shipTo
+        if (correction) addAddress(parts, L("The carrier corrected the address to") + " " + correction.text, "confirmAddress")
+        else if (validateMessage) addAddress(parts, L("Address") + ": " + validateMessage)
     }
     if (!audience.payments) return found
     const amount = value => (audience.amounts ? moneyText(value, currencyUomId) : "")

@@ -7,11 +7,15 @@
 // - What holds it back is what the record shows its reader: a hold, a missing approval, the address, a payment, a shipment not sent yet
 //   and stock, first what the reader can do something about. Who may not see the payments is not told that nothing holds it back.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {ms} = lib
+const {ms, find} = lib
 const {unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const L = value => ec.l10n.localize(value)
 
 const shippingTypes = ["PtAsset", "PtDigitalAsset", "PtAssetUse", "PtPickAssembly"]
+// Whether a line is one that ships, as create#OrderPartShipment takes it: a product's line, of a product of these types
+const shipsLine = (item, product) =>
+    shippingTypes.includes(product?.productTypeEnumId) &&
+    !!find("moqui.basic.EnumGroupMember", {enumGroupEnumId: "EngItemsProduct", enumId: item.itemTypeEnumId}).useCache(true).one()
 const finishedStatuses = ["OrderCompleted", "OrderCancelled", "OrderRejected"]
 const sentStatuses = ["ShipShipped", "ShipDelivered"]
 // the alerts of a payment that keeps an order from being paid or authorized (OrderRecords.js alertsOf)
@@ -29,7 +33,7 @@ function lateOf(facts, part, products) {
     const lines = Array.from(facts.lines.values()).filter(
         ({item, quantity, shipped, inLineUnit}) =>
             item.orderPartSeqId === part.orderPartSeqId &&
-            shippingTypes.includes(products.get(item.productId)?.productTypeEnumId) &&
+            shipsLine(item, products.get(item.productId)) &&
             quantity - inLineUnit(shipped) > 0 &&
             (partOver || over(item.requiredByDate))
     )
@@ -56,7 +60,7 @@ function causesOf(record, part, lines) {
     if (!holds.length && [record.order.statusId, part.statusId].includes("OrderHold")) add("hold", L("on hold"))
     if (part.statusId === "OrderPlaced")
         add("approval", L("waiting for approval"), {action: record.can.approve.allowed ? "approve" : null})
-    const address = record.alerts.find(row => row.key === "address" && ofPart(row))
+    const address = record.alerts.find(row => row.key === "address" && row.orderPartSeqIds.includes(part.orderPartSeqId))
     if (address) alert("address", part.shipTo ? L("the address is not confirmed") : L("no ship-to address"), address)
     const payment = record.alerts.find(row => paymentKeys.includes(row.key) || (row.key === "paymentDifference" && row.under))
     if (payment) alert("payment", L("the payment is not authorized"), payment)
@@ -95,6 +99,11 @@ function stockShort(record, line) {
                 .join(" ")
         )
 }
+// The parts an alert is about, before what it says: "" for an order of one part.
+function partsSaid(record, orderPartSeqIds) {
+    if (record.parts.length === 1) return ""
+    return L(orderPartSeqIds.length === 1 ? "Part" : "Parts") + " " + orderPartSeqIds.join(", ") + ": "
+}
 // The alert of each part that is late, {key, level, text, action, causes, orderPartSeqId, dueText and what the action is about}: the
 // day it was due and what holds it back. record is the order's, with its other alerts.
 function alertsOf(facts, record, products) {
@@ -110,7 +119,7 @@ function alertsOf(facts, record, products) {
             Object.assign({action: null}, first, {
                 key: "late",
                 level: "warning",
-                text: (record.parts.length > 1 ? L("Part") + " " + part.orderPartSeqId + ": " : "") + said,
+                text: partsSaid(record, [part.orderPartSeqId]) + said,
                 causes,
                 orderPartSeqId: part.orderPartSeqId,
                 dueText
@@ -119,4 +128,4 @@ function alertsOf(facts, record, products) {
     })
 }
 
-;({alertsOf})
+;({alertsOf, partsSaid, shipsLine})

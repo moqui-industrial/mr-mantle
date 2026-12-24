@@ -415,9 +415,13 @@ function sourceOf(p) {
 }
 const requireSource = source =>
     lib.organization(source.organizationPartyId, source.payable ? "PAYABLE_EDIT" : "RECEIVABLE_EDIT", true)
-function requireApprovedOrder(header) {
-    if (!["OrderApproved", "OrderSent", "OrderProcessing", "OrderCompleted"].includes(header.statusId))
-        denied("ORDER_STATE_INVALID", "Only an approved order is invoiced")
+// A sale is invoiced by its part, as the order page offers it (OrderRecords.js) and Warehouse ships it: a part approved before the
+// others is, an order in processing nobody has approved is not. A purchase is billed by its order.
+function requireApprovedOrder({part, header, payable}) {
+    const approved = payable
+        ? ["OrderApproved", "OrderSent", "OrderProcessing", "OrderCompleted"].includes(header.statusId)
+        : ["OrderApproved", "OrderSent", "OrderCompleted"].includes(part.statusId)
+    if (!approved) denied("ORDER_STATE_INVALID", "Only an approved order is invoiced")
 }
 function invoiceFromSource(p) {
     const source = sourceOf(p)
@@ -431,7 +435,7 @@ function orderPartRequest(p) {
     if (!lib.entityLib.personCall()) return {}
     const source = sourceOf(p)
     requireSource(source)
-    if (source.payable) requireApprovedOrder(source.header)
+    if (source.payable) requireApprovedOrder(source)
     if (p.partialOrderItemList?.length) denied("SOURCE_LINES_INVALID", "An order is invoiced on its own lines")
     return {}
 }
@@ -446,9 +450,9 @@ function fulfillmentInvoice(p) {
 }
 function invoiceSource(p, {part, payable, organizationPartyId}) {
     // of two people who invoice the part at the same moment the second waits here, and is told the first one's invoice
-    find("mantle.order.OrderPart", {orderId: p.orderId, orderPartSeqId: part.orderPartSeqId}).forUpdate(true).one()
+    const locked = find("mantle.order.OrderPart", {orderId: p.orderId, orderPartSeqId: part.orderPartSeqId}).forUpdate(true).one()
     const header = find("mantle.order.OrderHeader", {orderId: p.orderId}).forUpdate(true).one()
-    requireApprovedOrder(header)
+    requireApprovedOrder({part: locked, header, payable})
     // a recurring base (RecurringTemplate, X5) is the next period's template, never invoiced (mr-pass impl-shop P7)
     if (header.orderPurposeEnumId === "OrpRecurringTemplate")
         denied("RECURRING_TEMPLATE", "A recurring template is not invoiced; its renewal orders are")

@@ -471,7 +471,7 @@ function closeLine(p) {
     const {line} = lineOf(edit, p.orderItemSeqId)
     refuse(closeRefusal(line))
     if (salesOrders.isDirectDraft(edit.facts)) denied("ORDER_NOT_PLACED", "Delete the line of a draft instead")
-    call(ORDERS + "cancel#OrderItem", {orderId: edit.orderId, orderItemSeqId: line.orderItemSeqId})
+    salesOrders.cancelLine(edit.orderId, line.orderItemSeqId)
     return finish(edit, true)
 }
 
@@ -628,7 +628,8 @@ function changeFacility(p) {
 }
 function requirePhone(part, contactMechId) {
     const isPhone = !!one("mantle.party.contact.TelecomNumber", {contactMechId})
-    if (!isPhone || !orderFacts.contactIdsOf(part.customerPartyId).includes(contactMechId)) denied("PHONE_INVALID", "The phone number is not one of the customer's")
+    if (!isPhone || !orderFacts.contactIdsOf(part.customerPartyId).includes(contactMechId))
+        denied("PHONE_INVALID", "The phone number is not one of the customer's")
 }
 
 // ===== payments =====
@@ -682,7 +683,11 @@ function addPayment(p) {
     if (!blank(p.unpaidAmount) && remaining.compare(toDecimal(p.unpaidAmount)) !== 0)
         denied(
             "PAYMENTS_CHANGED",
-            "The payments of order " + edit.orderId + " changed; it needs " + moneyText(remaining, facts.order.currencyUomId) + " now"
+            "The payments of order " +
+                edit.orderId +
+                " changed; it needs " +
+                moneyText(remaining, facts.order.currencyUomId) +
+                " now"
         )
     refuse(addPaymentRefusal(facts))
     const values = {}

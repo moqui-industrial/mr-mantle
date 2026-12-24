@@ -368,6 +368,18 @@ function releaseHold(p) {
 }
 
 // ===== cancel the remainder, clone =====
+// What is left of a line cancelled (cancel#OrderItem) with its share of the tax and discounts. On an approved order nothing else is
+// worked out again, which handle#OrderMajorChange then does not say, as for the whole order (cancel#Order).
+function cancelLine(orderId, orderItemSeqId) {
+    const shared = ec.context.sharedMap,
+        flag = "OrderCancel" + orderId
+    shared[flag] = true
+    try {
+        return call("mantle.order.OrderServices.cancel#OrderItem", {orderId, orderItemSeqId})
+    } finally {
+        delete shared[flag]
+    }
+}
 // cancel#SalesOrderRemainder: each line's quantity not yet issued cancelled (cancel#OrderItem; the shipped and billed history kept),
 // for an order the caller may change, at its revision, while it is open and none of its open lines waits for a proposed change
 // (SalesOrderEdits.js remainderRefusal).
@@ -383,7 +395,7 @@ function cancelRemainder(p) {
     for (const item of linesOf(orderId)) {
         // quantity is what the line still asks for: a cancel takes what it cancels off it
         if (toDecimal(item.quantity ?? 0).compare(0) <= 0) continue
-        const out = call("mantle.order.OrderServices.cancel#OrderItem", {orderId, orderItemSeqId: item.orderItemSeqId})
+        const out = cancelLine(orderId, item.orderItemSeqId)
         if (out.quantityCancelled != null && toDecimal(out.quantityCancelled).compare(0) > 0) cancelledCount++
     }
     if (!cancelledCount) denied("NOTHING_TO_CANCEL", "Order " + orderId + " has no quantity left to cancel")
@@ -1125,6 +1137,7 @@ const operations = {
     orderText,
     kindText,
     addressCheckable,
+    cancelLine,
     addressEditable,
     addressTarget,
     salesOwned,
