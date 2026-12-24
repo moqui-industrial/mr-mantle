@@ -179,9 +179,15 @@ feature("update Facility, get FacilitiesByOwner, create FacilityLocation and Fac
         call("mantle.facility.FacilityServices.create#FacilityNote", { facilityId, noteText: "Dock door 3 is jammed" })
         const notes = ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js").list("mantle.facility.Facility", facilityId)
         const scanned = call("mantle.facility.FacilityServices.get#ScannedIdGeneral", { facilityId, scanId: facilityLocationSeqId })
-        return { out, owned, notes, scanned }
+        // a change over REST, at the version read
+        const location = () => ec.entity.find("mantle.facility.FacilityLocation").condition({ facilityId, locationSeqId: facilityLocationSeqId }).one()
+        const path = "rest/s1/mantle/facilities/" + facilityId + "/locations/" + facilityLocationSeqId
+        const patch = parameters => ec.screen.makeTest().rootScreen("component://webroot/screen/webroot.xml").render(path, parameters, "patch").status
+        const patched = [patch({ description: "Door side" }), patch({ description: "Door side", lastUpdatedStamp: Number(location().lastUpdatedStamp) })]
+        return { out, owned, notes, scanned, patched, description: location().description }
     },
-    then({ out, owned, notes, scanned }) {
+    then({ out, owned, notes, scanned, patched, description }) {
+        patched[0] >= 400 && patched[1] === 200 && description === "Door side"
         out.facilityName == "Contact Warehouse 2"
         out.address1 == "101 Dock Rd"
         out.contactNumber == "555-0201"
@@ -242,7 +248,7 @@ feature("update the other contact info of a facility by purpose", {
 
 feature("a facility certification document is stored and its record updated", {
     when() {
-        const certId = call("create#mantle.facility.FacilityCertification", { facilityId, otherCertId: "CERT-1" }).facilityCertificationId
+        const certId = call("mantle.facility.FacilityServices.create#FacilityCertification", { facilityId, otherCertId: "CERT-1" }).facilityCertificationId
         call("mantle.facility.FacilityServices.update#FacilityCertification", { facilityCertificationId: certId, auditScore: "95", documentLocation: "dbresource://mantle/elsewhere/cert.txt",
             documentFile: uploadedFile("cert.txt", "certified") })
         const cert = ec.entity.find("mantle.facility.FacilityCertification").condition("facilityCertificationId", certId).one()

@@ -211,9 +211,28 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <service verb="create" noun="FacilityCertification">
+        <description>Adds a certification to a facility, with its document as update#FacilityCertification takes it. A person needs
+            FACILITY_EDIT and a facility of their organizations.</description>
+        <in-parameters>
+            <parameter name="facilityId" required="true"/>
+            <auto-parameters entity-name="mantle.facility.FacilityCertification" include="nonpk"><exclude field-name="facilityId"/>
+                <exclude field-name="documentLocation"/></auto-parameters>
+            <parameter name="documentFile" type="FileItem"/>
+        </in-parameters>
+        <out-parameters><parameter name="facilityCertificationId"/></out-parameters>
+        <actions>
+            <script>if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())
+                ec.resource.script('component://mr-mantle/service/mantle/facility/FacilitySetup.js').requireFacilityEdit(facilityId)</script>
+            <service-call name="create#mantle.facility.FacilityCertification" in-map="context" out-map="context"/>
+            <if condition="documentFile != null">
+                <service-call name="mantle.facility.FacilityServices.update#FacilityCertification"
+                        in-map="{facilityCertificationId, documentFile}"/></if>
+        </actions>
+    </service>
     <service verb="update" noun="FacilityCertification">
-        <description>Changes a certification of a facility of the user's organizations. Its document is the file given (documentFile),
-            kept in the certification's own place, which the service makes.</description>
+        <description>Changes a certification of a facility of the user's organizations, for a person with FACILITY_EDIT. Its document is
+            the file given (documentFile), kept in the certification's own place, which the service makes.</description>
         <in-parameters>
             <parameter name="facilityCertificationId" required="true"/>
             <auto-parameters entity-name="mantle.facility.FacilityCertification" include="nonpk"><exclude field-name="facilityId"/>
@@ -224,7 +243,8 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.facility.FacilityCertification" value-field="facilityCertification"/>
             <if condition="facilityCertification == null"><return error="true" message="Facility certification ${facilityCertificationId} not found"/></if>
             <set field="facilityId" from="facilityCertification.facilityId"/>
-            <script>ec.resource.script('component://mr-mantle/service/mantle/facility/FacilityScope.js').requirePersonFacility(facilityId)</script>
+            <script>if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())
+                ec.resource.script('component://mr-mantle/service/mantle/facility/FacilitySetup.js').requireFacilityEdit(facilityId)</script>
             <if condition="documentFile != null &amp;&amp; documentFile.size &gt; 0">
                 <set field="filename" from="ec.resource.script('component://mr-mantle/service/mantle/product/Content.js').safeName(documentFile.getName())"/>
                 <if condition="ResourceReference.isTextFilename(filename)"><then>
@@ -245,6 +265,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="create" noun="FacilityLocation">
+        <description>A person needs FACILITY_EDIT and a facility of their organizations; store#FacilityLocation checks the values too and
+            changes a location.</description>
         <in-parameters>
             <auto-parameters entity-name="mantle.facility.FacilityLocation"/>
             <parameter name="facilityId" required="true"/>
@@ -252,7 +274,8 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="locationSeqId"/></out-parameters>
         <actions>
-            <script>ec.resource.script('component://mr-mantle/service/mantle/facility/FacilityScope.js').requirePersonFacility(facilityId)</script>
+            <script>if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())
+                ec.resource.script('component://mr-mantle/service/mantle/facility/FacilitySetup.js').requireFacilityEdit(facilityId)</script>
             <if condition="!locationSeqId"><return error="true" message="No location ID specified, and no area, aisle, section, level, or position to generate it"/></if>
             <entity-find-one entity-name="mantle.facility.FacilityLocation" value-field="existingLoc"/>
             <if condition="existingLoc != null"><return error="true" message="Location with ID ${locationSeqId} already exists in facility ${facilityId}"/></if>

@@ -131,14 +131,6 @@ function facilityOrganization(facility) {
 function ownsFacility(userScope, facility) {
     return owns(userScope, facilityOrganization(facility))
 }
-// The facility a person's call of an older service writes to: one of the user's organizations (Mantle's own callers check theirs).
-function requirePersonFacility(facilityId) {
-    const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-    if (!lib.personCall()) return
-    const userScope = scope()
-    if (facilityRow(facilityId) && (!userScope.organizationPartyIds || ownsFacility(userScope, facilityId))) return
-    lib.denied("RECORD_UNAVAILABLE", "Facility " + (facilityId || "") + " is not available")
-}
 // Whether a look-up names a facility to the user: one of their organizations, one no organization owns, and a supplier's or a
 // customer's, which trading needs; not another internal organization's. Any for one of every organization, with authorization
 // off and in a call with no user.
@@ -183,7 +175,6 @@ function defaultOrganization(userScope) {
     follow,
     facilityIdsFor,
     ownsFacility,
-    requirePersonFacility,
     named,
     defaultOrganization
 })
