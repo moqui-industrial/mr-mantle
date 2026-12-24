@@ -54,7 +54,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <!-- hemp: mr-mantle:interface/PayTrace -->
     <service verb="release" noun="Payment">
-        <description>Void an authorization (/v3/card/batch/void). A void refused for the transaction's state (818) whose
+        <description>Void an authorization (/v3/card/batch/void) that PayTrace lists as capturable. One it does not list and that has
+            not ended was captured: nothing is sent (ALREADY_CAPTURED), as when that cannot be read (DETAILS_UNAVAILABLE). A void refused for the transaction's state (818) whose
             transaction is already voided is a success (ALREADY_VOIDED).</description>
         <implements service="mantle.account.PaymentServices.release#Payment"/>
         <actions>

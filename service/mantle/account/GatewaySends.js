@@ -42,6 +42,8 @@ const ATTEMPT = "mantle.account.payment.PortalPaymentAttempt"
 const SVC = "mantle.account.PaymentServices."
 const SENDING = "mantle.gatewaySend"
 const authorizations = ["PgoAuthorize", "PgoAuthAndCapture"]
+// An adapter refuses a release with this when the gateway has taken the money already.
+const CAPTURED = "ALREADY_CAPTURED"
 const approvedStatuses = ["PmntAuthorized", "PmntDelivered", "PmntConfirmed"]
 const takesAtOnce = config => String(config.authorizeServiceName).includes("authorizeAndCapture#")
 // The operations: the gateway's service, what each is recorded as, and what a gateway without the service does not do.
@@ -244,8 +246,13 @@ const released = ({paymentId, statusId}) => ({
     paymentAuthCode: null,
     paymentRefNum: null
 })
+// A release refused because the money was taken (CAPTURED) is told as a lookup's that does not say how much; one that is done leaves
+// nothing of that to settle.
 function takeRelease({paymentId, answer}) {
-    if (answer.resultSuccess !== "Y") return
+    const done = answer.resultSuccess === "Y"
+    if (done || answer.reasonCode === CAPTURED)
+        takenOther(paymentId, {gatewayStatusId: done ? "PmntPromised" : "PmntDelivered"}, {strict: true})
+    if (!done) return
     // what a cancel released says which one, in the payment's history
     const because = ec.resource.script("component://mr-mantle/service/mantle/account/OrderReleases.js").because()
     call("update#" + P, {...released(one(P, {paymentId})), ...(because ? {statusId_changeReason: because} : {})})
@@ -676,6 +683,8 @@ function takenOther(
     const other =
         paidStatuses.includes(gatewayStatusId) && (capturedAmount == null ? strict : toDecimal(capturedAmount).compare(due) !== 0)
     const before = takenThere(payment)
+    // a lookup that says authorized does not undo what a release was told; a capture that was asked for is sent
+    if (before && gatewayStatusId === "PmntAuthorized" && toldAtRelease(paymentId)) return strict || amount == null
     const row = before || lost || lastApproved(payment) || undecided(payment)
     if (!row || (!other && !before)) return other
     const {paymentGatewayResponseId} = row
@@ -690,6 +699,11 @@ function takenOther(
             referenceNum: referenceNum || payment.paymentRefNum
         })
     return other
+}
+// Whether the last release of the payment's authorization was refused because its gateway took the money.
+function toldAtRelease(paymentId) {
+    const last = answersOf(paymentId).find(row => [...authorizations, "PgoRelease"].includes(row.paymentOperationEnumId))
+    return last?.paymentOperationEnumId === "PgoRelease" && last.reasonCode === CAPTURED
 }
 // The answer on which that is kept of a payment not recorded as taken, or null.
 const takenThere = ({paymentId, statusId}) =>

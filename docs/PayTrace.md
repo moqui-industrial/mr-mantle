@@ -66,6 +66,10 @@ token is never logged.
   `A`/`auth_only`, whether it was captured is read from the capturable list (`GET
   /v3/card/transactions/capturable/{merchant_id}`, searched by its id): a lost capture, or a capture refused with 816,
   whose transaction PayTrace no longer lists is captured.
+- **Release.** A void of a captured charge gives the money back, so a release asks that list first, whoever asks for it. Only a
+  transaction that is listed, or has ended, is sent the void. One that is not listed was captured: nothing is sent
+  (`ALREADY_CAPTURED`), the payment stays authorized, and Accounting is told, as of any amount the gateway does not tell. When the
+  list or the record cannot be read nothing is sent either (`DETAILS_UNAVAILABLE`).
 
 ## Enhanced (level 2/3) data
 
