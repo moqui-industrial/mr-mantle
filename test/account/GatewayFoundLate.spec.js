@@ -117,7 +117,7 @@ feature("money the gateway took late is the customer's credit, told to finance, 
         jobs(attemptId, ended.paymentId)
         jobs(attemptId, ended.paymentId)
         const [reference] = lib.transactions(ended.paymentId).map(row => row.ref)
-        const made = rows(lib.PAYMENT, {paymentRefNum: reference})
+        const made = rows(lib.PAYMENT, {paymentRefNum: reference, paymentGatewayConfigId: fx.LEDGER})
         const listed = run(state.finance, lib.P + "find#Payments", {
             organizationPartyId: fx.org,
             queue: "unapplied",

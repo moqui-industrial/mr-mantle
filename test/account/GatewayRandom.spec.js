@@ -30,6 +30,8 @@ const paid = row => ["PmntDelivered", "PmntConfirmed"].includes(row.statusId)
 const paymentsOf = story =>
     story.invoiceId ? rows(ATTEMPT, {invoiceId: story.invoiceId}).map(row => row.paymentId) : [story.paymentId]
 const current = story => story.paymentId || paymentsOf(story).pop()
+// The payments with the reference of a transaction, which is its gateway's own.
+const paymentsWith = ({ref, gw}) => rows(PAYMENT, {paymentRefNum: ref, paymentGatewayConfigId: gw})
 const refundsOf = paymentId => rows(PAYMENT, {refundForPaymentId: paymentId}).map(row => row.paymentId)
 // The payment, or a refund of it, that an answer is looked up or recorded for.
 const asked = story => pick([current(story), ...refundsOf(current(story))])
@@ -44,7 +46,7 @@ function recorded(paymentId, mistakes) {
     const all = transactions(paymentOf(paymentId).refundForPaymentId || paymentId)
     const last = all.filter(row => row.kind === (operation === "PgoRefund" ? "refund" : "auth")).pop()
     const doneStates = {PgoAuthorize: "authorized", PgoCapture: "captured", PgoRelease: "voided", PgoRefund: "refunded"}
-    const others = last ? rows(PAYMENT, {paymentRefNum: last.ref}).filter(row => row.paymentId !== paymentId) : []
+    const others = last ? paymentsWith(last).filter(row => row.paymentId !== paymentId) : []
     const own = ["PgoCapture", "PgoRelease"].includes(operation) || !others.length
     let done = last?.state === doneStates[operation] && own
     if (mistaken) done = operation === "PgoRelease"
@@ -144,7 +146,7 @@ function differences(paymentId) {
         if (!shown && !isTold(row)) found.push("holds " + row.ref + " " + row.amount)
     }
     for (const row of captured)
-        if (!rows(PAYMENT, {paymentRefNum: row.ref}).some(shown => paid(shown) && n(shown.amount) === row.captured))
+        if (!paymentsWith(row).some(shown => paid(shown) && n(shown.amount) === row.captured))
             found.push("took " + row.ref + " " + row.captured)
     if (paid(payment) && !captured.some(row => row.ref === payment.paymentRefNum)) found.push("shown as paid, not taken")
     // an approval that expired at a gateway that cannot be asked is found out by its capture, which is refused
