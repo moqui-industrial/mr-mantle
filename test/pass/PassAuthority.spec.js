@@ -91,8 +91,17 @@ feature("an operation runs its schema service and a field the schema does not li
     when() {
         // whether the visitors of a call's client share one requester: those of a registered client that names no address
         const shared = [{}, {visitorAddress: "203.0.113.9"}, {clientId: null}].map(extra => {
-            handle({operation: "getSiteInfo", clientId: CLIENT, clientVerified: true, ...extra})
-            return ec.user.context.passRequesterShared
+            let during = null
+            // a call's delegation is read once its client is known
+            const call = {
+                ...{siteId: SITE, input: {}, operation: "getSiteInfo", clientId: CLIENT, clientVerified: true, ...extra},
+                get delegation() {
+                    during = ec.user.context.passRequesterShared
+                    return null
+                }
+            }
+            authority().handle(call)
+            return [during, ec.user.context.passRequesterShared ?? null]
         })
         return {
             shared,
@@ -105,7 +114,8 @@ feature("an operation runs its schema service and a field the schema does not li
         }
     },
     then({shared, info, client, extra, otherSite, unrouted, noSite}) {
-        shared == [true, false, false]
+        // nothing of it is left after the call
+        shared == [[true, null], [false, null], [false, null]]
         info.result.site.siteId == SITE
         !info.result.capabilities.canManageSite
         !info.error
