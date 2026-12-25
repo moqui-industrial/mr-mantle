@@ -1142,8 +1142,34 @@
     const HELD_PER_ROUTE_DAY = 200
     // one sender domain, with its subdomains, takes at most half of a route's day
     const HELD_PER_DOMAIN_DAY = 100
-    /* The part of an address's domain that its subdomains share: its last two labels. */
-    const senderDomain = address => address.split("@").pop().split(".").slice(-2).join(".")
+    /* The part of an address's domain that its subdomains share: its last two labels, or three when those are a country's code
+       under which names are registered a level lower (co.uk, com.au), told by a second label of two or three letters. */
+    const senderDomain = address => {
+        const labels = address.split("@").pop().split(".")
+        return labels.slice(/^[a-z]{2,3}\.[a-z]{2}$/.test(labels.slice(-2).join(".")) ? -3 : -2).join(".")
+    }
+    /* A mailbox is one address, whatever +tag a message of it is sent with. */
+    const untagged = address => address.replace(/\+[^@]*@/, "@")
+    /* The held messages of a mailbox. */
+    const heldOf = (address, conditions = {}) => {
+        const own = untagged(address)
+        const {conditionFactory} = ec.entity
+        const [local, domain] = own.split("@")
+        const rows = find(HELD, conditions)
+            .condition(
+                conditionFactory.makeCondition(
+                    [
+                        conditionFactory.makeCondition("senderAddress", "equals", own),
+                        conditionFactory.makeCondition("senderAddress", "like", local + "+%@" + domain)
+                    ],
+                    "or"
+                )
+            )
+            .selectField("forumHeldMailId,senderAddress,noticeSentDate")
+            .limit(1000)
+            .list()
+        return Array.from(rows).filter(row => untagged(row.senderAddress) === own)
+    }
     /* Whether mail to a route from an address that is no account's is kept for its sender to claim: a report address,
        and a list's address. */
     const holds = route =>
@@ -1155,8 +1181,7 @@
        (the message does not name the list). */
     function hold(m) {
         const {siteId, route} = m
-        const waiting = find(HELD, {senderAddress: m.sender, statusId: "FhmHeld"}).count()
-        if (waiting >= HELD_PER_ADDRESS)
+        if (heldOf(m.sender, {statusId: "FhmHeld"}).length >= HELD_PER_ADDRESS)
             return {refused: "Not kept: " + HELD_PER_ADDRESS + " messages of this sender, who has no verified account address, wait already"}
         // and an address takes no more a day than its moderators could read, whoever sends
         const today = () =>
@@ -1201,10 +1226,7 @@
                 plainText(m.html)
             ).slice(0, 3500)
         })
-        const answered =
-            find(HELD, {senderAddress: m.sender})
-                .condition("noticeSentDate", "greater-equals", stamp(millis(now()) - 86400000))
-                .count() > 0
+        const answered = heldOf(m.sender).some(row => millis(row.noticeSentDate) >= millis(now()) - 86400000)
         create(HELD, {
             forumHeldMailId: heldId,
             siteId,

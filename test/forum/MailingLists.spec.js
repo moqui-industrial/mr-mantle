@@ -465,9 +465,26 @@ feature("one sender domain, with its subdomains, has at most half of what a list
         const kept = [mail("last@new.many.test", to, "One more", "MLS-DAY-ONE"), mail("first@other.test", to, "Another", "MLS-DAY-TWO")]
         ec.entity.find("mantle.forum.ForumHeldMail").condition({siteId: SITE}).condition("senderAddress", "like", "%many.test")
             .disableAuthz().deleteAll()
-        return {kept}
+        // names are registered under co.uk, so each has its own count; one mailbox's messages count together, whatever their tag
+        for (let n = 0; n < 100; n++)
+            lib.make("mantle.forum.ForumHeldMail", {siteId: SITE, forumMailRouteId: route.forumMailRouteId, statusId: "FhmHeld",
+                senderAddress: "n" + n + "@mail" + n + ".many.co.uk", createdDate: ec.user.nowTimestamp})
+        const country = [mail("last@many.co.uk", to, "One more", "MLS-DAY-UK-ONE"), mail("first@other.co.uk", to, "Another", "MLS-DAY-UK-TWO")]
+        ec.entity.find("mantle.forum.ForumHeldMail").condition({siteId: SITE}).condition("senderAddress", "like", "%.co.uk")
+            .disableAuthz().deleteAll()
+        for (let n = 0; n < 20; n++)
+            lib.make("mantle.forum.ForumHeldMail", {siteId: SITE, forumMailRouteId: route.forumMailRouteId, statusId: "FhmHeld",
+                senderAddress: "tagged+" + n + "@tags.test", createdDate: ec.user.nowTimestamp})
+        const tagged = [mail("tagged+more@tags.test", to, "Tagged", "MLS-TAG-ONE"), mail("other+more@tags.test", to, "Tagged", "MLS-TAG-TWO")]
+        ec.entity.find("mantle.forum.ForumHeldMail").condition({siteId: SITE}).condition("senderAddress", "like", "%@tags.test")
+            .disableAuthz().deleteAll()
+        return {kept, country, tagged}
     },
-    then({kept}) {
+    then({kept, country, tagged}) {
+        country[0].heldId == null && country[0].reason.includes("the day is full for many.co.uk")
+        country[1].heldId != null
+        tagged[0].heldId == null && tagged[0].reason.includes("messages of this sender")
+        tagged[1].heldId != null
         kept[0].result == "held" && kept[0].heldId == null
         kept[0].reason.includes("the day is full for many.test")
         kept[1].result == "held" && kept[1].heldId != null
