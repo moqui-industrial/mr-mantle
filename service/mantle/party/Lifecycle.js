@@ -2179,19 +2179,25 @@ function groupsLost(operation, steps) {
         .sort()
         .join(", ")
 }
-const lockedEmployments = (partyId, organizationPartyId) =>
+// the person's employments, at the organization or at all, locked in one order
+const lockedEmployments = (partyId, organizationPartyId = null) =>
     Array.from(
-        find(RELATIONSHIP, {relationshipTypeEnumId: "PrtEmployee", fromPartyId: partyId, toPartyId: organizationPartyId})
+        find(RELATIONSHIP, {
+            relationshipTypeEnumId: "PrtEmployee",
+            fromPartyId: partyId,
+            ...(organizationPartyId && {toPartyId: organizationPartyId})
+        })
             .orderBy("partyRelationshipId")
             .forUpdate(true)
             .list()
     )
-// An account made as an invitation was accepted: an end of the person's employment there that is set already, by a separation or a
-// fixed term, holds for it as if the account had been there. A separation had no account to act on then (NO_ACCOUNT), so its
+// An account that came to the person after an end of their employment was set, by a separation or a fixed term: one made as an
+// invitation was accepted (of the employments there), or either person's of a merge (of all of them). The end holds for each open
+// account that has none of it yet, as if it had been there. A separation had no account to act on then (NO_ACCOUNT), so its
 // access end is recorded now, by the system as the daily job closes an account: HR decided the date, and an account the system may
 // not close waits for an operator. A term is told and set when it ends within the notice days; the job sees a later one. The
 // employments are read under a lock, which a separation and its withdrawal take too: one withdrawn meanwhile records nothing.
-function endsOfNewAccount(partyId, organizationPartyId) {
+function endsToCome(partyId, organizationPartyId = null) {
     recordWrite(() => {
         const now = nowMs()
         const ending = lockedEmployments(partyId, organizationPartyId).filter(row => ms(row.thruDate) > now)
@@ -2384,12 +2390,12 @@ const operations = {
 ;({
     // for People's find#EmploymentChanges, after its own check (Employment.js)
     accessEndWaits,
-    // for the invitations of the people hired (Invitations.js)
+    // for the invitations of the people hired (Invitations.js), endsToCome for merge#Parties as well
     hireOf,
     separatedSince,
     invitationEnded,
     lockedEmployments,
-    endsOfNewAccount,
+    endsToCome,
     // for People's hire, which confirms the one its invitation goes to (Employment.js)
     workAddress,
     execute: (op, parameters) => {

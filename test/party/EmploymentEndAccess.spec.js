@@ -539,3 +539,25 @@ feature("an invitation of a contractor whose work there ended since is neither r
             "WORK_ENDED|WORK_ENDED|This invitation ended with your work for Ending Spec A: ask them for a new invitation"
     }
 })
+
+feature("a merge of a person whose separation is still to come with one who has an account gives both accounts the end", {
+    when() {
+        const date = ec.user.timestampMillis(ec.user.nowTimestamp) + 5 * day
+        const out = {}
+        for (const kept of ["leaver", "other"]) {
+            const who = leaver("MergeEnds" + kept, date, "Y")
+            endAccess(who.changeId)
+            const other = person("MergeOther" + kept, [], "eend.mergeother" + kept)
+            const [to, from] = kept === "leaver" ? [who, other] : [other, who]
+            call("mantle.party.DuplicateServices.merge#Parties", {toPartyId: to.partyId, fromPartyId: from.partyId})
+            const ends = [who, other].map(each => endOf(each) === date).join()
+            const {accountsClosed} = runDueJob([to], date)
+            out[kept] = [ends, accountsClosed, isOpen(who), isOpen(other)].join()
+        }
+        return out
+    },
+    then(out) {
+        out.leaver === "true,true,2,false,false"
+        out.other === "true,true,2,false,false"
+    }
+})

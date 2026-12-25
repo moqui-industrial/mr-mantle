@@ -1223,7 +1223,7 @@ function acceptInvitation(p) {
         if (!authzOff) ec.artifactExecution.enableAuthz()
     }
     // an end of the employment that is set already, by a separation or a fixed term, ends the new account's access as well
-    lifecycle().endsOfNewAccount(account.partyId, row.organizationPartyId)
+    lifecycle().endsToCome(account.partyId, row.organizationPartyId)
     // and one that came while this ran gives no account: all of it is rolled back
     const passed = endedRefusal(row, [account.partyId])
     if (passed) throw new Error(passed.reason)
