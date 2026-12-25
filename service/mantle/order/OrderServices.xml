@@ -1446,7 +1446,7 @@ General Order Placement and eCommerce Usage
             processing where its seller's approval setting is on, it changes by a proposed change (ORDER_APPROVED,
             PART_NOT_EDITABLE, ORDER_NOT_EDITABLE). A person's call to Approved is approve#Order's, with its checks, and none makes an
             order count as approved another way (APPROVAL_REQUIRED). A person gives the statuses no other service gives (Requested,
-            Being Changed, Processing), none past an open hold (ORDER_HOLD_OPEN); any other is refused naming its service
+            Being Changed and from it Open again, Processing), none past an open hold (ORDER_HOLD_OPEN); any other is refused naming its service
             (STATUS_BY_SERVICE: propose#, place#, hold#, complete#, cancel#, reject#Order, send#PurchaseOrder).</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>
@@ -2642,7 +2642,8 @@ General Order Placement and eCommerce Usage
             <!-- cancel or complete order parts -->
             <set field="targetStatusId" from="hasIssuedQuantity ? 'OrderCompleted' : 'OrderCancelled'"/>
             <entity-find entity-name="mantle.order.OrderPart" list="orderPartList"><econdition field-name="orderId"/></entity-find>
-            <iterate list="orderPartList" entry="orderPart">
+            <!-- but for a part cancelled or rejected before -->
+            <iterate list="ec.resource.script('component://mr-mantle/service/mantle/order/OrderFacts.js').movedParts(orderPartList)" entry="orderPart">
                 <service-call name="update#mantle.order.OrderPart" out-map="context"
                         in-map="{orderId:orderId, orderPartSeqId:orderPart.orderPartSeqId, statusId:targetStatusId}"/>
             </iterate>
@@ -2981,7 +2982,8 @@ General Order Placement and eCommerce Usage
             <!-- cancel or complete order parts -->
             <set field="targetStatusId" from="hasIssuedQuantity ? 'OrderCompleted' : 'OrderRejected'"/>
             <entity-find entity-name="mantle.order.OrderPart" list="orderPartList"><econdition field-name="orderId"/></entity-find>
-            <iterate list="orderPartList" entry="orderPart">
+            <!-- but for a part cancelled or rejected before -->
+            <iterate list="ec.resource.script('component://mr-mantle/service/mantle/order/OrderFacts.js').movedParts(orderPartList)" entry="orderPart">
                 <service-call name="update#mantle.order.OrderPart" out-map="context"
                         in-map="{orderId:orderId, orderPartSeqId:orderPart.orderPartSeqId, statusId:targetStatusId}"/>
             </iterate>

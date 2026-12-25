@@ -167,9 +167,24 @@ feature("cancel an item and a part, reject an item, a part and an order", {
         call("mantle.order.OrderServices.add#OrderProductQuantity", { orderId: e.orderId, orderPartSeqId: e.partSeqId, productId: "DEMO_1_1", quantity: 1, unitAmount: 10, requireInventory: false })
         call("mantle.order.OrderServices.place#Order", { orderId: e.orderId, requireInventory: false })
         call("mantle.order.OrderServices.reject#Order", { orderId: e.orderId })
-        return { cancelItem, itemAfter, b: part(b.orderId, b.partSeqId), cRejected: n(items(c.orderId)[0].quantityCancelled), d: part(d.orderId, d.partSeqId), e: header(e.orderId) }
+
+        // a part cancelled before stays so when the rest of the order is cancelled or rejected
+        const rest = ["cancel#Order", "reject#Order"].map(name => {
+            const { orderId, partSeqId } = newOrder()
+            const { orderPartSeqId } = call("mantle.order.OrderServices.create#OrderPart", { orderId, vendorPartyId: part(orderId, partSeqId).vendorPartyId,
+                customerPartyId: part(orderId, partSeqId).customerPartyId })
+            for (const seqId of [partSeqId, orderPartSeqId])
+                call("mantle.order.OrderServices.add#OrderProductQuantity", { orderId, orderPartSeqId: seqId, productId: "DEMO_1_1", quantity: 1, unitAmount: 10, requireInventory: false })
+            call("mantle.order.OrderServices.cancel#OrderPart", { orderId, orderPartSeqId })
+            call("mantle.order.OrderServices.place#Order", { orderId, requireInventory: false })
+            call("mantle.order.OrderServices." + name, { orderId })
+            return [header(orderId), part(orderId, partSeqId), part(orderId, orderPartSeqId)].map(row => row.statusId).join()
+        })
+        return { rest, cancelItem, itemAfter, b: part(b.orderId, b.partSeqId), cRejected: n(items(c.orderId)[0].quantityCancelled), d: part(d.orderId, d.partSeqId), e: header(e.orderId) }
     },
-    then({ cancelItem, itemAfter, b, cRejected, d, e }) {
+    then({ rest, cancelItem, itemAfter, b, cRejected, d, e }) {
+        rest[0] == "OrderCancelled,OrderCancelled,OrderCancelled"
+        rest[1] == "OrderRejected,OrderRejected,OrderCancelled"
         n(cancelItem.quantityCancelled) == 2
         n(itemAfter.quantityCancelled) == 2
         b.statusId == "OrderCancelled"

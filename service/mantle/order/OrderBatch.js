@@ -75,7 +75,7 @@ function requireNoHold(orderId, orderPartSeqId) {
 }
 // The statuses an order gets by a service of its own, with what that asks and does (stock, shipments, payments, holds, notices);
 // approve#Order's is passed on to it. update#OrderStatus and change#OrderPartsStatus ask it on a person's call: a person gives
-// an order the others by them (Requested, Being Changed, Processing), none of them past an open hold.
+// an order the others by them (Requested, Being Changed and from it Open again, Processing), none of them past an open hold.
 const STATUS_SERVICES = {
     OrderProposed: "propose#Order",
     OrderPlaced: "place#Order",
