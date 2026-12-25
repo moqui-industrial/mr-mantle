@@ -101,6 +101,30 @@ function currentBank(run, item) {
     const method = item.toPaymentMethodId && one(M, {paymentMethodId: item.toPaymentMethodId})
     return !!method && method.ownerPartyId === item.supplierPartyId && activeUntil(method, payDayEnd(run))
 }
+// Of the payments for a bank file of an account of the organization: those whose other party's account, paid into or debited, has ended
+// by now or by the file's entry day (when it has one ahead), or is not that party's, as currentBank asks of a run's. Each with its
+// reason, and a warning says what to do. One with no such account at all is for the file to name.
+function endedAccounts(payments, organizationPartyId, entryDate = null) {
+    const at = entryDate ? payDayEnd({payDate: entryDate, organizationPartyId}) : null
+    const day = at && lib.ms(at) > lib.ms(ec.user.nowTimestamp) ? at : null
+    const left = Array.from(payments || []).flatMap(payment => {
+        const isPaid = payment.fromPartyId === organizationPartyId
+        const method = one(M, {paymentMethodId: isPaid ? payment.toPaymentMethodId : payment.paymentMethodId})
+        if (!method || (method.ownerPartyId === (isPaid ? payment.toPartyId : payment.fromPartyId) && activeUntil(method, day))) return []
+        const party = isPaid ? "payee" : "payer"
+        return [{paymentId: payment.paymentId, party, reason: "the " + party + "'s bank account has ended or is no longer theirs"}]
+    })
+    for (const party of ["payee", "payer"]) {
+        const ids = left.filter(row => row.party === party).map(row => row.paymentId)
+        if (ids.length)
+            ec.message.addMessage(
+                "Left out of the file, as the " + party + "'s bank account has ended or is no longer theirs: payments " + ids.join(", ") +
+                    ". Give each the " + party + "'s current account to send it in the next file",
+                "warning"
+            )
+    }
+    return left.map(({paymentId, reason}) => ({paymentId, reason}))
+}
 const items = (paymentRunId, conditions = {}) =>
     Array.from(find(RI, Object.assign({paymentRunId}, conditions)).orderBy("paymentRunItemSeqId").list())
 const selectedItems = paymentRunId => items(paymentRunId, {isSelected: "Y"})
@@ -1658,6 +1682,6 @@ function personRefund(payment) {
     payrollOrigin().requirePayment(payment)
     requireOrganization(payment)
 }
-;({execute: run, version, supplierBank, unfinishedRunPaymentIds, withoutCancelledFiles, requireMethods, refundTotal,
+;({execute: run, version, supplierBank, unfinishedRunPaymentIds, withoutCancelledFiles, endedAccounts, requireMethods, refundTotal,
     requirePersonUpdate, requirePersonPayment, personAuthorize, personGateway, personRefund, personal, personPayments, personApply,
     personPost, personVoid, personSend})

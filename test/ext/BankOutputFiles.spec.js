@@ -118,6 +118,55 @@ feature("a payee's name with a line break stays one field of one record in NACHA
     },
 })
 
+feature("a payment whose payee's or payer's account ended, or is another party's, is left out of the file, and given the current one is in the next", {
+    when() {
+        const NACHA = "mantle.ext.account.NachaServices.generate#NachaFile"
+        const account = (ownerPartyId, accountNumber) => call("mantle.account.PaymentMethodServices.create#BankAccount", { ownerPartyId,
+                bankName: "Other Bank", routingNumber: "011000015", accountNumber, typeEnumId: "BatChecking" }).paymentMethodId
+        // the second pays by debit, the others are paid
+        const parties = ["Ended", "Debited", "Moved", "Ending"].map(lastName =>
+                call("mantle.party.PartyServices.create#Person", { firstName: "Pat", lastName }).partyId)
+        const [ended, debited, moved, ending] = parties.map((partyId, index) => account(partyId, "60000" + index))
+        const company = { party: organizationPartyId, method: companyBankId }
+        const ids = [ended, debited, moved, ending].map((method, index) => {
+            const other = { party: parties[index], method }
+            const [from, to] = index === 1 ? [other, company] : [company, other]
+            return call("mantle.account.PaymentServices.create#Payment", { fromPartyId: from.party, toPartyId: to.party, amount: "21.00",
+                    amountUomId: "USD", paymentMethodId: from.method, toPaymentMethodId: to.method, paymentInstrumentEnumId: "PiAch",
+                    statusId: "PmntAuthorized", effectiveDate: effectiveTime - 3600000 }).paymentId
+        })
+        const set = (paymentMethodId, fields) =>
+            ec.entity.find("mantle.account.method.PaymentMethod").condition("paymentMethodId", paymentMethodId).updateAll(fields)
+        const past = { thruDate: effectiveTime - 60000 }
+        for (const id of [ended, debited]) set(id, past)
+        set(moved, { ownerPartyId: payeeId })
+        // this one ends before the day of the file's entries
+        set(ending, { thruDate: effectiveTime + 86400000 })
+        const legs = paymentId => Array.from(ec.entity.find("mantle.account.payment.PaymentLeg").condition("paymentId", paymentId).list())
+        const inFile = () => ids.map(paymentId => legs(paymentId).some(row => row.paymentMethodFileId))
+        ec.message.clearAll()
+        const first = call(NACHA, { paymentMethodId: companyBankId,
+                effectiveEntryDate: new Date(effectiveTime + 5 * 86400000).toISOString().slice(0, 10) })
+        const text = ec.message.messagesString
+        ec.message.clearAll()
+        const before = inFile()
+        set(ending, past)
+        ids.forEach((paymentId, index) => call("mantle.account.PaymentServices.update#Payment", { paymentId,
+                [index === 1 ? "paymentMethodId" : "toPaymentMethodId"]: account(parties[index], "70000" + index) }))
+        const next = call(NACHA, { paymentMethodId: companyBankId })
+        return { ids, first, text, before, next, after: inFile() }
+    },
+    then({ ids, first, text, before, next, after }) {
+        first.paymentMethodFileId == null && before == [false, false, false, false]
+        const reasons = ids.map(id => first.leftOutPayments.find(row => row.paymentId === id)?.reason)
+        const expected = ["payee", "payer", "payee", "payee"].map(party => "the " + party + "'s bank account has ended or is no longer theirs")
+        reasons == expected && ids.every(id => text.includes(id))
+        text.includes("Give each the payee's current account") && text.includes("Give each the payer's current account")
+        after == [true, true, true, true] && next.leftOutPayments.length == 0
+        [0, 1, 2, 3].every(index => next.fileText.includes("70000" + index) && !next.fileText.includes("60000" + index))
+    },
+})
+
 // SEC-BAP-08: a caller whom an app root's grant lets run the bank file services, with no finance authority, is refused by
 // the services themselves (check#BankAccess); the holder's runs are the features above, with authorization off as a job's
 feature("the bank file services refuse a caller without finance authority in the bank account's organization", {
