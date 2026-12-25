@@ -258,7 +258,7 @@ const goesOn = (row, at) => (ms(row.thruDate) ?? Infinity) > Math.max(at, ms(row
 // An invitation gives access for work at the organization, so it goes with the employment. One made for a hire (Lifecycle.js
 // inviteFor) is accepted while the person is employed there, at an address they have still; any other of a person whose
 // employment there ended after it was sent, or whose separation was recorded since, is not accepted, unless they are employed there
-// again, or will be. A separation applied revokes
+// again, or will be; so it is with one for other work, as a contractor or a member, that ended since. A separation applied revokes
 // the person's open invitations there, whatever its date, and the daily job those of an employment that ended in any other way, a
 // fixed term's among them; a new invitation, sent since, is accepted as any.
 const lifecycle = () => ec.resource.script("component://mr-mantle/service/mantle/party/Lifecycle.js")
@@ -284,11 +284,13 @@ function invitedPeople(row) {
         .filter(row => openAt(row, nowMs()))
         .map(row => row.partyId)
 }
-// Why an open invitation is accepted no more: EMPLOYMENT_ENDED or ADDRESS_CHANGED, null for one that may be. people: whom it is of
+// Why an open invitation is accepted no more: EMPLOYMENT_ENDED, WORK_ENDED (the work it is for, other than an employment) or
+// ADDRESS_CHANGED, null for one that may be. people: whom it is of
 function endedReason(row, people = null) {
     return unfiltered(() => {
         const now = nowMs()
         const sent = ms(row.sentDate) ?? 0
+        const kind = row.relationshipTypeEnumId || "PrtEmployee"
         const related = (partyId, relationshipTypeEnumId) =>
             rows(RELATIONSHIP, {fromPartyId: partyId, toPartyId: row.organizationPartyId, relationshipTypeEnumId})
         const hire = lifecycle().hireOf(row)
@@ -300,6 +302,8 @@ function endedReason(row, people = null) {
                 ms(employment.thruDate) >= sent || lifecycle().separatedSince(employment.partyRelationshipId, sent)
             if (employments.length && !employments.some(employment => goesOn(employment, now)) && employments.some(ended))
                 return "EMPLOYMENT_ENDED"
+            const others = kind === "PrtEmployee" ? [] : related(partyId, kind)
+            if (others.some(work => ms(work.thruDate) >= sent) && !others.some(work => goesOn(work, now))) return "WORK_ENDED"
         }
         return null
     })
@@ -309,6 +313,13 @@ const endedTexts = {
     EMPLOYMENT_ENDED: [
         organization => "This invitation ended with your employment at " + organization + ": ask them for a new invitation",
         organization => "The person is not employed by " + organization + " any more: nothing is given. Hire them again to give them access"
+    ],
+    WORK_ENDED: [
+        organization => "This invitation ended with your work for " + organization + ": ask them for a new invitation",
+        organization =>
+            "The person's work for " +
+            organization +
+            " has ended: revoke this invitation, and send a new one if they work there again"
     ],
     ADDRESS_CHANGED: [
         organization => organization + " has another address for you since this invitation was sent: ask them for a new invitation",
@@ -350,7 +361,7 @@ const endOfSeparated = (partyId, organizationPartyId) =>
             "The person was separated"
         )
     )
-// Those of every employment that ended by now (the daily job, Employment.js), or of the employments given
+// Those of every employment or other work that ended by now (the daily job, Employment.js), or of the people of the employments given
 const endOfEmployments = (partyRelationshipIds = []) =>
     unfiltered(() => {
         const only = partyRelationshipIds.map(partyRelationshipId => one(RELATIONSHIP, {partyRelationshipId})).filter(Boolean)
@@ -358,8 +369,8 @@ const endOfEmployments = (partyRelationshipIds = []) =>
             !only.length ||
             only.some(of => of.toPartyId === row.organizationPartyId && invitedPeople(row).includes(of.fromPartyId))
         return revokeEnded(
-            openInvitations({}).filter(row => asked(row) && endedReason(row) === "EMPLOYMENT_ENDED"),
-            "The employment ended"
+            openInvitations({}).filter(row => asked(row) && ["EMPLOYMENT_ENDED", "WORK_ENDED"].includes(endedReason(row))),
+            "The employment, or the other work it was for, ended"
         )
     })
 

@@ -525,3 +525,17 @@ feature("an invitation of a person employed there again after a term ended is re
         out.answer.join("|") === "true|UinvPending||2"
     }
 })
+
+feature("an invitation of a contractor whose work there ended since is neither resent nor accepted", {
+    when() {
+        const who = person("InvContractor", [state.orgA], null, "PrtAgent")
+        inviteAs(who, "PrtAgent", "invcontractor.eend@example.com")
+        const {partyRelationshipId} = one("mantle.party.PartyRelationship", {fromPartyId: who.partyId, toPartyId: state.orgA})
+        call("update#mantle.party.PartyRelationship", {partyRelationshipId, thruDate: ec.user.nowTimestamp})
+        return {answer: [resend(who), accept(who, "invcontractor"), who.refusal]}
+    },
+    then(out) {
+        out.answer.join("|") ===
+            "WORK_ENDED|WORK_ENDED|This invitation ended with your work for Ending Spec A: ask them for a new invitation"
+    }
+})
