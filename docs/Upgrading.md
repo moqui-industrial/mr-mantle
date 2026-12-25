@@ -1210,6 +1210,9 @@ The ledger account a user gives to a payment method of an internal organization 
 - Who changed a submitted purchase request does not approve it.
 - One's own manager is set by another HR editor, and one's own pay rate and the worker rate of one's own time by another payroll
   editor. In a company with one such editor an administrator does it, or a second person is given the permission for a day.
+- A recurring invoice schedule whose template invoice was pointed to another customer or supplier makes no more drafts: each period
+  fails and its billers are told (`RecurringInvoiceFailed`). End the schedule and add a new one from an invoice of the other party. A
+  schedule keeps its side (`InvoiceSchedule.isPayable`) from when it is made; one made before has its template's.
 - In `update#Payment` a value sent empty is a change of it, refused where another value would be: leave out what you do not change.
 - `Budget`, `BudgetItem`, `BudgetRevision` and `BudgetRevisionImpact` are written by their services only (`generic-access="read"`):
   the generic REST, Tools › Data › Load, an ETL and an entity sync leave them out. `moqui load` takes them.

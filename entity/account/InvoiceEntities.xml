@@ -932,6 +932,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="organizationPartyId" type="id" enable-audit-log="true"/>
         <field name="partyId" type="id" enable-audit-log="true"><description>The customer, or the supplier of a recurring
             bill.</description></field>
+        <field name="isPayable" type="text-indicator" create-only="true"><description>Y: a supplier's recurring bill; N: a
+            customer's invoice. The side the schedule was made with: a template whose parties were changed since makes
+            nothing for it. Empty on one made before it was kept, whose side is its template's.</description></field>
         <!-- hemp: mr-mantle:data-statement/InvoiceTerms#dws36 -->
         <field name="templateInvoiceId" type="id" enable-audit-log="true"/>
         <field name="description" type="text-medium" enable-audit-log="true"/>
