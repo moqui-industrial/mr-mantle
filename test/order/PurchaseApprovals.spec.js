@@ -611,14 +611,38 @@ feature("a user who may both enter and approve a supplier does not approve their
             )[0]
         const own = decide(both)
         const afterOwn = profile()
+        // another's later change of what is still to approve leaves its first writer an author
+        const store = fields =>
+            run(state.buyer, "mantle.party.SupplierServices.store#SupplierProfile", {
+                organizationPartyId: org,
+                supplierPartyId: created.partyId,
+                ...fields
+            }).error
+        const changed = store({currencyUomId: "EUR"})
+        const ownAfterChange = decide(both).error
         const other = decide(state.first)
-        return {both, created, own, afterOwn, other, after: profile()}
+        const after = profile()
+        // who suspended it, or wrote what was approved before, approves what another submits again
+        const hour = 3600000
+        const suspended = run(both, P + "suspend#Supplier", {
+            organizationPartyId: org,
+            supplierPartyId: created.partyId,
+            fromDate: new Date(Number(ec.user.nowTimestamp) - 2 * hour),
+            thruDate: new Date(Number(ec.user.nowTimestamp) - hour),
+            reason: "Late deliveries"
+        }).error
+        const again = run(state.buyer, P + "submit#SupplierApproval", {organizationPartyId: org, supplierPartyId: created.partyId})
+            .error
+        return {both, created, own, afterOwn, changed, ownAfterChange, other, after, suspended, again, restored: decide(both)}
     },
-    then({both, created, own, afterOwn, other, after}) {
+    then({both, created, own, afterOwn, changed, ownAfterChange, other, after, suspended, again, restored}) {
         created.error == ""
         own.error.includes("SELF_APPROVAL")
         afterOwn.approvalStatusId == "SupaPending" && afterOwn.createdByUserId == both
+        changed == "" && ownAfterChange.includes("SELF_APPROVAL")
         other.error == "" && after.approvalStatusId == "SupaApproved"
+        suspended == "" && again == ""
+        restored.error == "" && restored.approvalStatusId == "SupaApproved"
     }
 })
 

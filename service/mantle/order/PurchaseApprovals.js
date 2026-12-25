@@ -471,9 +471,29 @@ function orderSource(po) {
             (!!partyId && order.enteredByPartyId === partyId) || orderAuthors(order).includes(userId)
     }
 }
+// What an organization buys from a supplier on: the profile fields an approval covers.
+const supplierTerms = ["settlementTermId", "isSelfBilling", "currencyUomId", "incotermEnumId"]
+// Who wrote a supplier's profile since its last approval: who started each profile row after it, up to the row given. A row that
+// only records a decision or a suspension (another status, the terms as they were) is no writing: who refused a supplier or
+// suspended it may approve it once it is submitted again.
+function supplierAuthors(profileRows, current) {
+    if (!current) return []
+    let authors = []
+    let previous = null
+    for (const row of profileRows.slice().sort((a, b) => (ms(a.fromDate) ?? 0) - (ms(b.fromDate) ?? 0))) {
+        const changedStatus = !!previous && (row.approvalStatusId || null) !== (previous.approvalStatusId || null)
+        const sameTerms = !!previous && supplierTerms.every(field => (row[field] ?? null) === (previous[field] ?? null))
+        const decision = changedStatus && sameTerms && ["SupaApproved", "SupaRejected", "SupaSuspended"].includes(row.approvalStatusId)
+        if (decision && row.approvalStatusId === "SupaApproved") authors = []
+        else if (!decision) authors.push(row.createdByUserId)
+        if (row.supplierProfileId === current.supplierProfileId) break
+        previous = row
+    }
+    return unique(authors)
+}
 // A supplier as a source of an organization: its record is its profile row in effect, its revision the count of its profile
-// rows (each change starts one), and the user who submitted it is the one who started the profile row in effect (or the
-// profile row given: the hook's).
+// rows (each change starts one), and its authors those of the profile since its last approval (supplierAuthors; of the profile
+// row given, the hook's).
 function supplierSource(organizationPartyId, supplierPartyId, profileRow = null) {
     const profileRows = rows(PROFILE, {organizationPartyId, supplierPartyId})
     const current = profileRow || lib.rowInEffect(profileRows)
@@ -492,8 +512,8 @@ function supplierSource(organizationPartyId, supplierPartyId, profileRow = null)
         statusId: current?.approvalStatusId || null,
         label: "supplier " + partyName(supplierPartyId),
         sourceText: "supplier " + partyName(supplierPartyId),
-        authors: () => (current?.createdByUserId ? [current.createdByUserId] : []),
-        submittedBy: userId => !!current && current.createdByUserId === userId
+        authors: () => supplierAuthors(profileRows, current),
+        submittedBy: userId => supplierAuthors(profileRows, current).includes(userId)
     }
 }
 // A source rebuilt from the record of its kind (the hook's: it runs with no caller scope), or null.
