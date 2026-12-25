@@ -165,7 +165,8 @@ function versionOf(book, invoiceId) {
 function refusal(book, invoiceId, locked) {
     const version = () => versionOf(book, invoiceId)
     const current = version()
-    return lockWaits.tried(INVOICE, invoiceId, "Checked the approval of bill " + invoiceId, () => {
+    const asBusy = error => (lockWaits.timedOut(error) ? busy(invoiceId) : error)
+    const trial = () => lockWaits.tried(INVOICE, invoiceId, "Checked the approval of bill " + invoiceId, () => {
         try {
             if (version() !== current)
                 denied("APPROVAL_REQUIRED", "Bill " + invoiceId + " is not approved: it was just changed, so approve it before it is paid")
@@ -174,9 +175,15 @@ function refusal(book, invoiceId, locked) {
             withCallersLocks(locked, () => approveByPayer(book, invoiceId))
             return null
         } catch (error) {
-            return lockWaits.timedOut(error) ? busy(invoiceId) : error
+            return asBusy(error)
         }
     })
+    // where the bill itself is waited for before the trial, as on MySQL, that ends here
+    try {
+        return trial()
+    } catch (error) {
+        return asBusy(error)
+    }
 }
 // A payment made for a bill (forInvoiceId) as its money moves, between the bill's own parties. A proposed or promised one waits
 // for no approval, and one that names no bill, or another party's, is a prepayment.
