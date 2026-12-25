@@ -420,29 +420,35 @@ feature("a sister company's reservation is moved, by who works for both, to stoc
     }
 })
 
+// one that the sister sold from our warehouse, returned for credit and received there, its return shipment not yet delivered
+function soldAndBack() {
+    const productId = "SWH_BACK"
+    stock(sister, ours, 1, null, productId)
+    const {orderId, orderPartSeqId, orderItemSeqId} = approvedOrder(sister, customer, ours, 1, null, productId)
+    const part = {orderId, orderPartSeqId}
+    const sold = call(SHIPMENTS + "create#OrderPartShipment", {...part, originFacilityId: ours, createPackage: true})
+    call(SHIPMENTS + "pack#ShipmentProduct", {shipmentId: sold.shipmentId, productId, quantity: 1})
+    call(SHIPMENTS + "pack#Shipment", {shipmentId: sold.shipmentId})
+    call(SHIPMENTS + "ship#Shipment", {shipmentId: sold.shipmentId})
+    const {returnId} = call(RETURNS + "create#ReturnFromOrder", part)
+    call(RETURNS + "add#OrderItemToReturn", {
+        returnId,
+        orderId,
+        orderItemSeqId,
+        returnQuantity: 1,
+        returnReasonEnumId: "RrsnDidNotWant",
+        returnResponseEnumId: "RrspCredit"
+    })
+    call(RETURNS + "request#Return", {returnId})
+    call(RETURNS + "approve#Return", {returnId})
+    const [{shipmentId}] = rows("mantle.shipment.ShipmentItemSource", {returnId})
+    call(SHIPMENTS + "receive#ShipmentProduct", {shipmentId, productId, quantityAccepted: 1})
+    return {returnId, shipmentId}
+}
+
 feature("our warehouse takes back what a sister company sold: its return and credit memo name who delivered it", {
     when() {
-        const productId = "SWH_BACK"
-        stock(sister, ours, 1, null, productId)
-        const {orderId, orderPartSeqId, orderItemSeqId} = approvedOrder(sister, customer, ours, 1, null, productId)
-        const part = {orderId, orderPartSeqId}
-        const sold = call(SHIPMENTS + "create#OrderPartShipment", {...part, originFacilityId: ours, createPackage: true})
-        call(SHIPMENTS + "pack#ShipmentProduct", {shipmentId: sold.shipmentId, productId, quantity: 1})
-        call(SHIPMENTS + "pack#Shipment", {shipmentId: sold.shipmentId})
-        call(SHIPMENTS + "ship#Shipment", {shipmentId: sold.shipmentId})
-        const {returnId} = call(RETURNS + "create#ReturnFromOrder", part)
-        call(RETURNS + "add#OrderItemToReturn", {
-            returnId,
-            orderId,
-            orderItemSeqId,
-            returnQuantity: 1,
-            returnReasonEnumId: "RrsnDidNotWant",
-            returnResponseEnumId: "RrspCredit"
-        })
-        call(RETURNS + "request#Return", {returnId})
-        call(RETURNS + "approve#Return", {returnId})
-        const [{shipmentId}] = rows("mantle.shipment.ShipmentItemSource", {returnId})
-        call(SHIPMENTS + "receive#ShipmentProduct", {shipmentId, productId, quantityAccepted: 1})
+        const {returnId, shipmentId} = soldAndBack()
         as("SWH_COUNTER", SHIPMENTS + "deliver#Shipment", {shipmentId})
         const [item] = rows("mantle.order.return.ReturnItem", {returnId})
         const [billed] = rows("mantle.order.return.ReturnItemBilling", {returnId})
@@ -462,7 +468,6 @@ feature("our warehouse takes back what a sister company sold: its return and cre
 })
 
 feature("who works for both companies, with one chosen, receives for the other: the bill and the order name them", {
-    allowMessageErrors: true,
     when() {
         const {orderId, orderPartSeqId} = approvedOrder(supplier, sister, ours, 2)
         const {shipmentId} = call(SHIPMENTS + "create#OrderPartShipment", {orderId, orderPartSeqId, destinationFacilityId: ours})
@@ -476,29 +481,84 @@ feature("who works for both companies, with one chosen, receives for the other: 
         })
         as("SWH_BOTH", SHIPMENTS + "deliver#Shipment", {shipmentId})
         const [{invoiceId}] = rows("mantle.order.OrderItemBilling", {orderId})
-        fixture()
-        let cancel = ""
-        try {
-            call(SHIPMENTS + "cancel#Shipment", {shipmentId})
-        } catch (problem) {
-            cancel = String(problem.message)
-        }
-        ec.message.clearErrors()
         return {
-            cancel,
             shipment: one("mantle.shipment.Shipment", {shipmentId}),
             bill: one("mantle.account.invoice.Invoice", {invoiceId}),
             drafters: drafters(invoiceId),
             reason: changeReason("mantle.order.OrderHeader", orderId, "OrderCompleted")
         }
     },
-    then({cancel, shipment, bill, drafters, reason}) {
-        // what is billed is not taken back beneath its bill
-        cancel.includes("DELIVERY_FINAL")
+    then({shipment, bill, drafters, reason}) {
         shipment.statusId == "ShipDelivered"
         bill.toPartyId == sister
         drafters == ["SWH_BOTH"]
         reason == "Changed by user SWH_BOTH"
+    }
+})
+
+feature("a shipment whose receipt is billed or credited is cancelled once the bill or the credit is", {
+    allowMessageErrors: true,
+    when() {
+        const INVOICES = "mantle.account.InvoiceServices."
+        const cancel = shipmentId => {
+            try {
+                as("SWH_COUNTER", SHIPMENTS + "cancel#Shipment", {shipmentId})
+                return "cancelled"
+            } catch (problem) {
+                return String(problem.message)
+            } finally {
+                fixture()
+            }
+        }
+        const left = shipmentId => {
+            const [receipt] = rows("mantle.product.receipt.AssetReceipt", {shipmentId})
+            const {quantityOnHandTotal} = one("mantle.product.asset.Asset", {assetId: receipt.assetId})
+            return [receipt.invoiceId, number(quantityOnHandTotal), one("mantle.shipment.Shipment", {shipmentId}).statusId]
+        }
+        const {orderId, orderPartSeqId} = approvedOrder(supplier, sister, ours, 2)
+        const {shipmentId} = call(SHIPMENTS + "create#OrderPartShipment", {orderId, orderPartSeqId, destinationFacilityId: ours})
+        as("SWH_COUNTER", TASKS + "receive#ShipmentStock", {
+            operationKey: "swh-billed",
+            shipmentId,
+            productId,
+            quantityAccepted: 2
+        })
+        fixture()
+        const {invoiceIdList} = call(INVOICES + "create#PurchaseShipmentInvoices", {shipmentId, acceptedOnly: true})
+        const billId = invoiceIdList[0]
+        const billed = cancel(shipmentId)
+        // billed in part, as a match of a supplier's bill leaves it: the receipt has no mark of its own
+        const [{assetReceiptId, invoiceItemSeqId}] = rows("mantle.product.receipt.AssetReceipt", {shipmentId})
+        const mark = values => call("update#mantle.product.receipt.AssetReceipt", {assetReceiptId, ...values})
+        mark({invoiceId: null, invoiceItemSeqId: null})
+        const matched = cancel(shipmentId)
+        mark({invoiceId: billId, invoiceItemSeqId})
+        call(INVOICES + "cancel#Invoice", {invoiceId: billId})
+        const afterBill = [cancel(shipmentId), ...left(shipmentId)]
+
+        const back = soldAndBack()
+        for (const {returnItemSeqId} of rows("mantle.order.return.ReturnItem", {returnId: back.returnId}))
+            call("update#mantle.order.return.ReturnItem", {returnId: back.returnId, returnItemSeqId, statusId: "ReturnReceived"})
+        const {returnInvoiceId} = call(RETURNS + "process#ReturnItemResponses", {returnId: back.returnId})
+        const credited = cancel(back.shipmentId)
+        call(INVOICES + "cancel#Invoice", {invoiceId: returnInvoiceId})
+        return {
+            billId,
+            billed,
+            matched,
+            afterBill,
+            returnInvoiceId,
+            credited,
+            afterCredit: [cancel(back.shipmentId), ...left(back.shipmentId)]
+        }
+    },
+    then({billId, billed, matched, afterBill, returnInvoiceId, credited, afterCredit}) {
+        !!billId && !!returnInvoiceId
+        billed.includes("DELIVERY_FINAL") && billed.includes("by " + billId + ": cancel that first")
+        matched == billed
+        afterBill == ["cancelled", null, 0, "ShipCancelled"]
+        credited.includes("by " + returnInvoiceId + ": cancel that first")
+        afterCredit == ["cancelled", null, 0, "ShipCancelled"]
     }
 })
 

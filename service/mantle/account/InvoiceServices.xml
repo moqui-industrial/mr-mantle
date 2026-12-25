@@ -2866,24 +2866,24 @@ along with this software (see the LICENSE.md file). If not, see
                 <entity-update value-field="web" disable-authz="true"/>
             </iterate>
 
-            <!-- clear ShipmentItemSource, AssetIssuance, AssetReceipt -->
-            <entity-find entity-name="mantle.shipment.ShipmentItemSource" list="sisList">
+            <!-- clear ShipmentItemSource, AssetIssuance, AssetReceipt: past the filters too, a receipt or a shipment of another company's stock among them -->
+            <entity-find entity-name="mantle.shipment.ShipmentItemSource" list="sisList" disable-authz="true">
                 <econdition field-name="invoiceId"/></entity-find>
             <iterate list="sisList" entry="sis">
                 <set field="sis.invoiceId" from="null"/><set field="sis.invoiceItemSeqId" from="null"/>
-                <entity-update value-field="sis"/>
+                <entity-update value-field="sis" disable-authz="true"/>
             </iterate>
-            <entity-find entity-name="mantle.product.issuance.AssetIssuance" list="aisList">
+            <entity-find entity-name="mantle.product.issuance.AssetIssuance" list="aisList" disable-authz="true">
                 <econdition field-name="invoiceId"/></entity-find>
             <iterate list="aisList" entry="ais">
                 <set field="ais.invoiceId" from="null"/><set field="ais.invoiceItemSeqId" from="null"/>
-                <entity-update value-field="ais"/>
+                <entity-update value-field="ais" disable-authz="true"/>
             </iterate>
-            <entity-find entity-name="mantle.product.receipt.AssetReceipt" list="arcList">
+            <entity-find entity-name="mantle.product.receipt.AssetReceipt" list="arcList" disable-authz="true">
                 <econdition field-name="invoiceId"/></entity-find>
             <iterate list="arcList" entry="arc">
                 <set field="arc.invoiceId" from="null"/><set field="arc.invoiceItemSeqId" from="null"/>
-                <entity-update value-field="arc"/>
+                <entity-update value-field="arc" disable-authz="true"/>
             </iterate>
 
             <!-- clear TimeEntry (by invoiceId, vendorInvoiceId) -->

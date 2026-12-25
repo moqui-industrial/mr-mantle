@@ -457,6 +457,35 @@ function requirePersonReceive(shipmentId, facilityId, ownerPartyId, acquireCost)
     // offers), as receive#Asset takes it
     stockScope.requireReceiptOwner(userScope.organizationPartyIds, ownerPartyId)
 }
+// The bills and credits that hold what a shipment received: a receipt's own mark, the quantity of it on a bill or on the credit of a
+// return, and the credit of its return item that names no receipt, as Mantle's own responses leave it. A credit given before the goods
+// came back, or without them (responseImmediate, receiptless), is not of the receipt. cancel#Invoice frees them all.
+function receiptBills(shipmentId) {
+    const receipts = rows("mantle.product.receipt.AssetReceipt", {shipmentId})
+    if (!receipts.length) return []
+    const among = (entity, field, ids) => find(entity).condition(field, "in", Array.from(new Set(ids)))
+    const billed = (entity, field, ids) => {
+        const query = among(entity, field, ids).condition("quantity", "greater", 0)
+        return Array.from(query.list())
+    }
+    const RETURN_BILLING = "mantle.order.return.ReturnItemBilling"
+    const receiptIds = receipts.map(row => row.assetReceiptId)
+    const links = ["mantle.order.OrderItemBilling", RETURN_BILLING].flatMap(entity =>
+        billed(entity, "assetReceiptId", receiptIds)
+    )
+    const accepted = receipts.filter(row => row.returnId && toDecimal(row.quantityAccepted ?? 0).compare(0) > 0)
+    if (accepted.length) {
+        const returnIds = accepted.map(row => row.returnId)
+        const item = row => row.returnId + " " + row.returnItemSeqId
+        const items = new Set(accepted.map(item))
+        for (const row of among("mantle.order.return.ReturnItem", "returnId", returnIds).list())
+            if (row.responseImmediate === "Y") items.delete(item(row))
+        const unnamed = row => !row.assetReceiptId && row.receiptless !== "Y" && items.has(item(row))
+        links.push(...billed(RETURN_BILLING, "returnId", returnIds).filter(unnamed))
+    }
+    const invoiceIds = receipts.concat(links).map(row => row.invoiceId)
+    return Array.from(new Set(invoiceIds.filter(Boolean))).sort()
+}
 // cancel#Shipment's check for a person's call: one of the warehouse permissions of a shipment's work and a shipment of a
 // facility of the user's organizations (its first origin, else its last destination; a drop shipment, which passes through
 // no facility of ours, is refused to a person and cancelled by Mantle's own order and return services). A packed shipment,
@@ -517,5 +546,6 @@ function wasUndelivered(shipmentId) {
     requirePersonPackIssuance,
     requirePersonProduce,
     requirePersonReceive,
+    receiptBills,
     requirePersonCancel
 })

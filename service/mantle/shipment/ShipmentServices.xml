@@ -2531,9 +2531,10 @@ along with this software (see the LICENSE.md file). If not, see
                     <econdition field-name="shipmentId"/><econdition field-name="quantity" operator="greater" from="toDecimal(0)"/></entity-find>
                 <entity-find entity-name="mantle.product.receipt.AssetReceipt" list="assetReceiptList" disable-authz="true">
                     <econdition field-name="shipmentId"/><econdition field-name="quantityAccepted" operator="greater" from="toDecimal(0)"/></entity-find>
-                <!-- a bill holds what it was made for: it is not taken back beneath it, as unship#Shipment takes back no such delivery -->
-                <if condition="assetReceiptList.some(it =&gt; it.invoiceId)">
-                    <return error="true" message="DELIVERY_FINAL: Shipment ${shipmentId} is a billed receipt; it is not cancelled"/></if>
+                <!-- a bill or a credit holds what it was made for: it is cancelled first, which frees the receipts -->
+                <set field="receiptBills" from="ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').receiptBills(shipmentId)"/>
+                <if condition="receiptBills.length">
+                    <return error="true" message="DELIVERY_FINAL: What shipment ${shipmentId} received is billed or credited by ${receiptBills.join(', ')}: cancel that first, then the shipment"/></if>
                 <entity-find entity-name="mantle.product.issuance.AssetIssuance" list="kitIssuanceList" disable-authz="true">
                     <econdition field-name="workEffortId" from="shipment.assemblyWorkEffortId || '_NA_'"/></entity-find>
                 <!-- their stock and its organizations, before the invoices (OrderLocks.js) -->
