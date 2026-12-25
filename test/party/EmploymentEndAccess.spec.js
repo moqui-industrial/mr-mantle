@@ -439,3 +439,43 @@ feature("an employment ended in Admin before its term keeps the account open, to
         out.told === 1 && out.toldHr === 1
     }
 })
+
+feature("the end of an employment closes each open account of the person, told to HR once; a repeat of the request answers the first", {
+    when() {
+        const date = ec.user.timestampMillis(ec.user.nowTimestamp) + 5 * day
+        // a second account, of a record of the person that is merged into theirs
+        const withTwo = (who, key) => {
+            const other = person(key, [], "eend." + key.toLowerCase())
+            call("mantle.party.DuplicateServices.merge#Parties", {toPartyId: who.partyId, fromPartyId: other.partyId})
+            return [who, {partyId: who.partyId, userId: other.userId}]
+        }
+        const separated = withTwo(leaver("TwoLeaver", date, "Y"), "TwoLeaverOther")
+        const term = withTwo(fixedTerm("TwoTerm", date), "TwoTermOther")
+        const first = endAccess(separated[0].changeId)
+        const again = endAccess(separated[0].changeId)
+        const out = {
+            ends: separated.map(who => endOf(who) === date).join(),
+            again: again.retried && again.operationId === first.operationId,
+            noted:
+                one("mantle.humanres.employment.EmploymentChange", {employmentChangeId: separated[0].changeId}).accessOperationId ===
+                first.operationId
+        }
+        for (const run of [1, 2]) runDueJob([term[0]])
+        out.operations = separated.concat(term).map(who => operationsOf(who).length).join()
+        out.toldHr = rows("moqui.security.user.NotificationMessageUser", {userId: state.hr.userId})
+            .map(row => one("moqui.security.user.NotificationMessage", {notificationMessageId: row.notificationMessageId}))
+            .filter(message => message?.topic === "PeopleTermEnding" && JSON.parse(message.messageJson).partyId === term[0].partyId).length
+        out.closed = runDueJob([separated[0], term[0]], date).accountsClosed
+        out.open = separated.concat(term).map(isOpen).join()
+        return out
+    },
+    then(out) {
+        out.ends === "true,true"
+        out.again === true
+        out.noted === true
+        out.operations === "1,1,1,1"
+        out.toldHr === 1
+        out.closed === 4
+        out.open === "false,false,false,false"
+    }
+})
