@@ -674,6 +674,26 @@ function unfinishedRunPaymentIds(payments, paymentRunId = null) {
     })
     return [...new Set(held.map(row => row.paymentId))].sort()
 }
+// The payments given without those that the new file of a run's cancelled one would hold (newFilePayments), of any run but the one named:
+// an approver ended that file, so only the run writes them another (writeNewFile). A warning names each such run and its payments.
+function withoutCancelledFiles(payments, paymentRunId = null) {
+    const paymentIds = Array.from(payments || [], row => row.paymentId)
+    if (!paymentIds.length) return payments
+    const items = Array.from(find(RI, {isSelected: "Y"}).condition("paymentId", "in", paymentIds).list())
+    const held = []
+    for (const runId of [...new Set(items.map(row => row.paymentRunId))].sort()) {
+        const run = runId === paymentRunId ? null : one(R, {paymentRunId: runId})
+        const ids = run ? newFilePayments(run).map(payment => payment.paymentId).filter(paymentId => paymentIds.includes(paymentId)) : []
+        if (!ids.length) continue
+        held.push(...ids)
+        ec.message.addMessage(
+            "Left out of the file, as the bank file of payment run " + runId + " was cancelled: payments " + ids.join(", ") +
+                ". Write a new bank file on that run to send them",
+            "warning"
+        )
+    }
+    return held.length ? Array.from(payments).filter(row => !held.includes(row.paymentId)) : payments
+}
 // Claim an approved run for execution, in its own transaction: the approved selection must be the run's now.
 function claim(p) {
     const run = runScope(p, "PAYMENT_EDIT", true)
@@ -1000,7 +1020,7 @@ function writePayments(run) {
             effectiveEntryDate: dayText(run.payDate) > today(run.organizationPartyId) ? dayText(run.payDate) : null
         })
     else if (bank?.posPayFormatEnumId)
-        made = generate("mantle.ext.account.PositivePayServices.generate#PositivePayFile", {})
+        made = generate("mantle.ext.account.PositivePayServices.generate#PositivePayFile", {paymentRunId: run.paymentRunId})
     const fileId = made?.paymentMethodFileId || null
     if (fileId) call("update#" + R, {paymentRunId: run.paymentRunId, paymentMethodFileId: fileId})
     if (!ach) return fileId
@@ -1626,5 +1646,5 @@ function personRefund(payment) {
     payrollOrigin().requirePayment(payment)
     requireOrganization(payment)
 }
-;({execute: run, version, supplierBank, unfinishedRunPaymentIds, requireMethods, refundTotal, requirePersonUpdate, requirePersonPayment,
-    personAuthorize, personGateway, personRefund, personal, personPayments, personApply, personPost, personVoid, personSend})
+;({execute: run, version, supplierBank, unfinishedRunPaymentIds, withoutCancelledFiles, requireMethods, refundTotal, requirePersonUpdate,
+    requirePersonPayment, personAuthorize, personGateway, personRefund, personal, personPayments, personApply, personPost, personVoid, personSend})

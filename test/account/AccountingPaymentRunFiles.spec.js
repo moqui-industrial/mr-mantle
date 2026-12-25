@@ -1,6 +1,7 @@
 // The bank file of a payment run: it pays only into the accounts the run was approved with, and treasury releases what it left out; one
 // that an approver cancelled is written again only as its own action, by who executes and approves runs, with nothing posted twice; the
-// bank's return of a payment of a cancelled file, and a payment of one whose supplier changed the account. Standalone.
+// bank's return of a payment of a cancelled file, and a payment of one whose supplier changed the account; no file made from the bank
+// account takes the payments that the run's new file would hold. Standalone.
 const helper = () => ec.resource.script("component://mr-mantle/test/account/AccountingSettlementFixtures.js")
 const runs = (name, p) => helper().call("mantle.account.PaymentRunServices." + name, p)
 const refused = (name, p) => helper().rejected(name.includes(".") ? name : "mantle.account.PaymentRunServices." + name, p)
@@ -30,11 +31,11 @@ function bill(fromPartyId, amount, extra = {}) {
 }
 const stamp = paymentRunId => one("mantle.account.payment.PaymentRun", {paymentRunId}).lastUpdatedStamp
 // A run of the organization's bank paying its due bills, approved by the run approver; AP leaves out the bills not named.
-function approvedRun(instrument, keep) {
+function approvedRun(instrument, keep, paymentMethodId = bankId) {
     login(users.ap)
     const made = runs("create#Run", {
         organizationPartyId: f.org,
-        paymentMethodId: bankId,
+        paymentMethodId,
         paymentInstrumentEnumId: instrument,
         dueThroughDate: "2099-12-31",
         payDate: today
@@ -54,6 +55,16 @@ const runItem = (paymentRunId, invoiceId) =>
     rows("mantle.account.payment.PaymentRunItem", {paymentRunId}).find(row => row.invoiceId === invoiceId)
 const FILE = "mantle.account.method.PaymentMethodFile"
 const cancelFile = paymentMethodFileId => helper().call("mantle.account.PaymentMethodServices.cancel#PaymentMethodFile", {paymentMethodFileId})
+const isInFile = paymentId => rows("mantle.account.payment.PaymentLeg", {paymentId}).some(row => row.paymentMethodFileId)
+// A file made from the bank account, by a user other than a run's, as a job makes it: what it says of the payments it left out
+function fromBank(service, p) {
+    login("john.doe")
+    ec.message.clearAll()
+    const made = ec.service.sync().name("mantle.ext.account." + service).parameters(p).call()
+    const text = String(ec.message.messagesString || "") + String(ec.message.errorsString || "")
+    ec.message.clearAll()
+    return {fileId: made?.paymentMethodFileId || null, count: Number(made?.paymentCount || 0), text}
+}
 const cashOf = paymentId => rows("mantle.ledger.transaction.AcctgTrans", {paymentId}).filter(row => row.acctgTransTypeEnumId !== "AttOutgoingPaymentAp")
 
 spec({
@@ -122,8 +133,7 @@ feature("a run's bank file pays only into the accounts it was approved with; tre
             h.call("update#mantle.account.method.BankAccount", {paymentMethodId: misrouted, routingNumber: "1100"})
             const direct = () => {
                 h.call("mantle.ext.account.NachaServices.generate#NachaFile", {paymentMethodId: bankId})
-                return rows("mantle.account.payment.PaymentLeg", {paymentId: runItem(paymentRunId, changed).paymentId})
-                    .some(row => row.paymentMethodFileId)
+                return isInFile(runItem(paymentRunId, changed).paymentId)
             }
             const taken = [direct()]
             login(treasury)
@@ -150,11 +160,14 @@ feature("a run's bank file pays only into the accounts it was approved with; tre
             const stopFile = paymentMethodFileId => {
                 login(users.runApprover)
                 cancelFile(paymentMethodFileId)
+                const general = fromBank("NachaServices.generate#NachaFile", {paymentMethodId: bankId})
                 login(treasury)
                 const files = rows(FILE, {paymentMethodId: bankId}).length
                 const asked = [runs("generate#RunFile", {paymentRunId}), runs("get#RunFile", {paymentRunId})]
                 const page = runs("get#Run", {paymentRunId})
                 return {
+                    general: !general.fileId && !isInFile(keptId) && general.text,
+                    runId: paymentRunId,
                     texts: asked.map(row => row.fileText),
                     says: asked.map(row => row.cancelledText).concat(page.run.fileCancelledText),
                     unsent: page.run.unsentText,
@@ -209,6 +222,7 @@ feature("a run's bank file pays only into the accounts it was approved with; tre
         cancelled[0].includes("BANK_FILE_CANCELLED") && cancelled[0].includes("Write a new bank file") && cancelled[1].includes("NOTHING_LEFT_OUT")
         stops.every(row => row.texts.every(text => text == null) && row.says.every(text => text.includes("was cancelled by ") && text.includes(" on ")))
         stops.every(row => !row.offered && row.status == "PmntAuthorized" && row.made == 0 && row.unsent == "1 payments are in no bank file: " + sent.paymentId)
+        stops.every(row => row.general.includes("payment run " + row.runId + " was cancelled: payments " + sent.paymentId + ". Write a new bank file"))
         stops.every(row => row.refusals[0].includes("PAYMENT_RUN_APPROVE") && row.refusals[1].includes("BANK_FILE_CANCELLED"))
         writes.every(row => row.canWrite && row.count == 1 && row.total == 60 && row.changed.includes("RUN_CHANGED") && row.written.paymentCount == 1)
         unneeded.includes("BANK_FILE_NOT_CANCELLED") && after.run.unsentText == null
@@ -265,6 +279,75 @@ feature("the bank's return of a payment whose file was cancelled opens its bill,
     }
 })
 
+feature("checks of an executed run whose Positive Pay file was cancelled go in the run's new file alone, other checks in one from the bank account", {
+    when() {
+        const h = helper()
+        const supplierPartyId = prefix + "_CHECKS"
+        supplier(supplierPartyId, "4446701")
+        const checkBankId = h.call("mantle.account.PaymentMethodServices.create#BankAccount", {
+            ownerPartyId: f.org, bankName: "Check Bank", routingNumber: "021000021", accountNumber: "5550002222", typeEnumId: "BatChecking",
+            currencyUomId: "USD", posPayFormatEnumId: "PmftCityBankCnb", posPayBankNumber: "123", nextCheckNumber: 501
+        }).paymentMethodId
+        const invoiceId = bill(supplierPartyId, "55")
+        const paymentRunId = approvedRun("PiCompanyCheck", [invoiceId], checkBankId)
+        login(users.treasury)
+        const executed = runs("execute#Run", {paymentRunId, operationKey: prefix + "-CHECKS-" + paymentRunId})
+        login("john.doe")
+        const {paymentId} = runItem(paymentRunId, invoiceId)
+        cancelFile(executed.paymentMethodFileId)
+        const input = {paymentMethodId: checkBankId}
+        const job = fromBank("PositivePayServices.send#PositivePayJob", input)
+        const taken = [isInFile(paymentId)]
+        const otherId = h.payment(f, "12", "payable", {toPartyId: supplierPartyId, paymentMethodId: checkBankId, paymentRefNum: "900"})
+        const general = fromBank("PositivePayServices.generate#PositivePayFile", input)
+        taken.push(isInFile(paymentId), isInFile(otherId))
+        login(h.user(f, "CHECKBOTH", ["PAYABLE_VIEW", "PAYMENT_VIEW", "PAYMENT_EDIT", "PAYMENT_RUN_APPROVE"]))
+        const written = runs("write#NewRunFile", {paymentRunId})
+        login("john.doe")
+        return {paymentRunId, paymentId, executed, job, general, taken, written, isWritten: isInFile(paymentId)}
+    },
+    then({paymentRunId, paymentId, executed, job, general, taken, written, isWritten}) {
+        executed.statusId == "PrunExecuted" && executed.paymentMethodFileId != null
+        const says = "the bank file of payment run " + paymentRunId + " was cancelled: payments " + paymentId + ". Write a new bank file"
+        job.text.includes(says) && job.fileId == null
+        general.text.includes(says) && general.count == 1
+        taken == [false, false, true]
+        written.paymentCount == 1 && isWritten && written.paymentMethodFileId != general.fileId
+    }
+})
+
+feature("a payment that the new file of an executed run leaves out goes, given the current account, in a file from the bank account", {
+    when() {
+        const [keptParty, movedParty] = ["KEEP", "MOVE"].map(suffix => prefix + "_LATER_" + suffix)
+        supplier(keptParty, "4446801")
+        const paymentMethodId = supplier(movedParty, "4446802")
+        const [kept, moved] = [keptParty, movedParty].map(partyId => bill(partyId, "45"))
+        const paymentRunId = approvedRun("PiAch", [kept, moved])
+        login(users.treasury)
+        const executed = runs("execute#Run", {paymentRunId, operationKey: prefix + "-LATER-" + paymentRunId})
+        login("john.doe")
+        const [keptId, movedId] = [kept, moved].map(invoiceId => runItem(paymentRunId, invoiceId).paymentId)
+        cancelFile(executed.paymentMethodFileId)
+        const input = {paymentMethodId: bankId}
+        const none = fromBank("NachaServices.generate#NachaFile", input)
+        const changed = {paymentMethodId, accountNumber: "4446803"}
+        const toPaymentMethodId = helper().call("mantle.account.PaymentMethodServices.update#BankAccount", changed).paymentMethodId
+        login(helper().user(f, "LATERBOTH", ["PAYABLE_VIEW", "PAYMENT_VIEW", "PAYMENT_EDIT", "PAYMENT_RUN_APPROVE"]))
+        const written = runs("write#NewRunFile", {paymentRunId})
+        login(users.treasury)
+        const inRunFile = [isInFile(keptId), isInFile(movedId)]
+        helper().call("mantle.account.PaymentServices.update#Payment", {paymentId: movedId, toPaymentMethodId})
+        const general = fromBank("NachaServices.generate#NachaFile", input)
+        return {executed, none, ids: [keptId, movedId], written, inRunFile, general, isSent: isInFile(movedId)}
+    },
+    then({executed, none, ids, written, inRunFile, general, isSent}) {
+        executed.statusId == "PrunExecuted"
+        none.fileId == null && ids.every(paymentId => none.text.includes(paymentId))
+        written.paymentCount == 1 && inRunFile == [true, false]
+        general.fileId != null && isSent && !general.text.includes("Left out")
+    }
+})
+
 feature("a payment of a cancelled file whose supplier changed the account goes in a file from the bank account, and its run then finishes", {
     when() {
         const supplierPartyId = prefix + "_REDIRECT"
@@ -280,19 +363,17 @@ feature("a payment of a cancelled file whose supplier changed the account goes i
         const {paymentId} = runItem(paymentRunId, invoiceId)
         cancelFile(one("mantle.account.payment.PaymentRun", {paymentRunId}).paymentMethodFileId)
         const newBank = helper().call("mantle.account.PaymentMethodServices.update#BankAccount", {paymentMethodId, accountNumber: "4447002"}).paymentMethodId
-        const fromBank = () => {
-            login("john.doe")
-            helper().call("mantle.ext.account.NachaServices.generate#NachaFile", {paymentMethodId: bankId})
-            const isInFile = rows("mantle.account.payment.PaymentLeg", {paymentId}).some(row => row.paymentMethodFileId)
+        const isTaken = () => {
+            fromBank("NachaServices.generate#NachaFile", {paymentMethodId: bankId})
             login(users.treasury)
-            return isInFile
+            return isInFile(paymentId)
         }
         login(users.treasury)
         const waiting = runs("execute#Run", {paymentRunId, operationKey})
         const message = runItem(paymentRunId, invoiceId).resultMessage
-        const taken = [fromBank()]
+        const taken = [isTaken()]
         helper().call("mantle.account.PaymentServices.update#Payment", {paymentId, toPaymentMethodId: newBank})
-        taken.push(fromBank())
+        taken.push(isTaken())
         const finished = runs("execute#Run", {paymentRunId, operationKey})
         login("john.doe")
         return {waiting, paymentId, message, taken, finished, item: runItem(paymentRunId, invoiceId), cash: cashOf(paymentId).length}

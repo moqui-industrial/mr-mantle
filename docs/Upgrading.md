@@ -1252,7 +1252,8 @@ The ledger account a user gives to a payment method of an internal organization 
   `release#LeftOutPayments` (BOSS: Release the payments left out) cancels such payments and frees their bills; resume the run then.
   Where the run's bank file was cancelled, only `write#NewRunFile` (BOSS: Write a new bank file) writes another, by who may both execute
   and approve runs.
-  `generate#NachaFile` called for a bank account leaves out the payments of a run that is not finished.
+  `generate#NachaFile` called for a bank account leaves out the payments of a run that is not finished, and both it and
+  `generate#PositivePayFile` (with `send#PositivePayJob`) those of a run whose bank file was cancelled, until the run's new file is written.
 - `cancel#PaymentMethodFile` refuses a file that the bank has: one with a payment that is confirmed, declined or answered by the bank.
 - A changed text or signer of a purchase agreement in force is a revision that waits for approval, as a changed amount is: the
   agreement takes no release until it is approved.
