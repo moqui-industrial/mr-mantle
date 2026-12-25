@@ -267,6 +267,13 @@ feature("a cancel reverses what the other company's book still has, and says who
         const [closed, removed, reversed] = ["31", "32", "33"].map(between)
         setClosed(a, "Y")
         const refusal = change(closed, "cancelWithPayments")
+        // with its posting guard off the other company's ledger holds a posting for its error journal
+        const guard = postingGuardEnabled => call(ledger + "store#OrganizationSwitches", {organizationPartyId: a.org,
+            settings: {postingGuardEnabled}, changeReason: "Spec switch"})
+        guard("N")
+        const unposted = change(closed, "cancelWithPayments")
+        const reversals = other(closed).length - 1
+        guard("Y")
         setClosed(a, "N")
         const kept = live({invoiceId: closed})
         const [{acctgTransId}] = other(removed)
@@ -274,9 +281,10 @@ feature("a cancel reverses what the other company's book still has, and says who
         call(ledger + "delete#AcctgTrans", {acctgTransId})
         call(ledger + "post#ReverseAcctgTrans", {acctgTransId: other(reversed)[0].acctgTransId})
         const errors = [removed, reversed].map(invoiceId => change(invoiceId, "cancelWithPayments"))
-        return {refusal, kept, errors, left: [removed, reversed].map(invoiceId => [live({invoiceId}), other(invoiceId).length])}
+        return {refusal, unposted, reversals, kept, errors, left: [removed, reversed].map(invoiceId => [live({invoiceId}), other(invoiceId).length])}
     },
-    then({refusal, kept, errors, left}) {
+    then({refusal, unposted, reversals, kept, errors, left}) {
+        unposted.includes("REVERSAL_NOT_POSTED") && unposted.includes("in the books of ") && reversals === 0
         refusal.includes("PERIOD_CLOSED") && refusal.includes("in the books of ") && kept === [a.org, b.org].sort().join()
         errors == ["", ""]
         left == [["", 0], ["", 2]]

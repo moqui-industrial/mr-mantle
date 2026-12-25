@@ -91,17 +91,25 @@ function postSides(name, parameters, books, waiting) {
         if (waiting[bookSide]) posted[bookSide] = inBooks(books[bookSide], () => call(name, {...parameters, bookSide}))
     return posted
 }
-// The reversal of a document's posting, or the end of one not posted
+// The reversal of a document's posting, or the end of one not posted. In another company's books it is posted or the document's change
+// is refused, both books alike: the user cannot finish there what an error journal keeps.
 const reversePosting = ({acctgTransId, organizationPartyId}, reversalDate = null) =>
-    inBooks(organizationPartyId, () =>
-        call("mantle.ledger.LedgerServices.post#ReverseAcctgTrans", {
+    inBooks(organizationPartyId, () => {
+        const made = call("mantle.ledger.LedgerServices.post#ReverseAcctgTrans", {
             acctgTransId,
             deleteIfNotPosted: true,
             reviewed: true,
             reversalDate,
             changeReason: reason()
         })
-    )
+        const original = worker() && one("mantle.ledger.transaction.AcctgTrans", {acctgTransId})
+        if (original && !original.reversedByAcctgTransId) {
+            const {denied, partyName} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+            denied("REVERSAL_NOT_POSTED", "The posting cannot be reversed in the books of " + partyName(organizationPartyId) +
+                ": its accounting has to open the period or correct the accounts first")
+        }
+        return made
+    })
 // A document's posting taken out before it is posted again
 const removePosting = ({acctgTransId, organizationPartyId}) =>
     inBooks(organizationPartyId, () => {
