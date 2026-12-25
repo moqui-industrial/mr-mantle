@@ -552,9 +552,9 @@ function clone(p) {
             })
         }
     }
-    // and on each of the destination's own rows that start later, against what it would have inherited that day
+    // and in the destination's own rows from now on, against what it would have inherited then
     const keptLater = targetPref ? [] : organizationPolicies.laterRaises(target)
-    for (const {row, amount} of keptLater)
+    for (const {fromDate, amount} of keptLater)
         kept.push({
             kind: "paymentApprovalAmount",
             key: String(amount),
@@ -562,7 +562,7 @@ function clone(p) {
                 "The amount above which a payment needs approval is " +
                 String(amount) +
                 " from " +
-                lib.calendarDateText(row.fromDate) +
+                lib.calendarDateText(fromDate) +
                 " too: ACCOUNTING_SELF_APPROVAL is required to raise or remove it"
         })
     conflicts.push(...kept)
@@ -674,7 +674,7 @@ function clone(p) {
         // with no copied row to carry it: on the destination's own row, or its first one
         if (keptAmount != null)
             organizationPolicies.store("accounting", target, {paymentApprovalAmount: keptAmount}, lib.reason(p))
-        organizationPolicies.keepLaterAmounts(keptLater, lib.reason(p))
+        organizationPolicies.keepLaterAmounts(target, keptLater, lib.reason(p))
         if (kept.length) ec.message.addMessage(kept.map(row => row.reason).join(". ") + ".", "warning")
     }
     return {

@@ -625,19 +625,39 @@ feature("an organization's own configuration made by finance administration keep
             settings: {paymentApprovalAmount: "100"},
             changeReason: "Spec payment amount"
         })
+        // rows of their own before that: one with a higher amount that starts later, ends, and has none after it
+        const day = count => new Date(Number(ec.user.nowTimestamp) + count * 86400000)
+        const saved = prefix + "_AMTSAVE"
+        party(saved, "OrgInternal")
+        svc("create#mantle.party.PartyRelationship", {relationshipTypeEnumId: "PrtOrgRollup", fromPartyId: saved, fromRoleTypeId: "OrgInternal",
+            toPartyId: parent, toRoleTypeId: "OrgInternal", fromDate: 0})
+        for (const organizationPartyId of [made, saved])
+            svc("create#mantle.ledger.config.AccountingPolicy", {organizationPartyId, fromDate: day(10), thruDate: day(20), paymentApprovalAmount: "700"})
         login(users.admin)
         svc("mantle.ledger.LedgerServices.init#PartyAccountingConfiguration", {
             organizationPartyId: made,
             sourcePartyId: "DefaultSettings",
             baseCurrencyUomId: "USD"
         })
+        svc("mantle.ledger.SetupServices.store#Preferences", {
+            organizationPartyId: saved,
+            settings: {writeOffToleranceAmount: "2"},
+            changeReason: "Spec first preference",
+            lastUpdatedStamp: new Date(policies.revision(saved))
+        })
         login("john.doe")
-        const {paymentApprovalAmount, policyOrganizationPartyId} = policies.accounting(made)
-        return {amount: toDecimal(paymentApprovalAmount).toNumber(), own: policyOrganizationPartyId === made}
+        const read = organizationPartyId =>
+            [0, 15, 25].map(count => {
+                const {paymentApprovalAmount, policyOrganizationPartyId} = policies.accounting(organizationPartyId, day(count))
+                return paymentApprovalAmount == null
+                    ? "none"
+                    : toDecimal(paymentApprovalAmount).toNumber() + (policyOrganizationPartyId === organizationPartyId ? " own" : "")
+            })
+        return {made: read(made), saved: read(saved)}
     },
-    then({amount, own}) {
-        amount == 100
-        own == true
+    then({made, saved}) {
+        made == ["100 own", "100 own", "100 own"]
+        saved == made
     }
 })
 
