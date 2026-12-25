@@ -1061,7 +1061,15 @@ function staffNow(partyId) {
 // framework's EECAs decide each) and, when a bundle's group requires a factor the account lacks, an authenticator factor to
 // confirm; all or nothing. A second accept by the same account answers the first.
 function acceptInvitation(p) {
-    const row = locked(byToken(p.token))
+    const found = byToken(p.token)
+    // the employments before the invitation, in the order a separation takes them
+    if (found)
+        unfiltered(() => {
+            const own = ec.user.userId ? one(ACCOUNT, {userId: ec.user.userId})?.partyId : null
+            for (const partyId of Array.from(new Set(invitedPeople(found).concat(own || []))).sort())
+                lifecycle().lockedEmployments(partyId, found.organizationPartyId)
+        })
+    const row = locked(found)
     const step = stepOf(row)
     if (row && step !== "invitation" && ec.user.userId && row.userId === ec.user.userId)
         return {applied: true, reasonCode: null, reason: null, userId: row.userId, step, retried: true}
@@ -1216,6 +1224,9 @@ function acceptInvitation(p) {
     }
     // an end of the employment that is set already, by a separation or a fixed term, ends the new account's access as well
     lifecycle().endsOfNewAccount(account.partyId, row.organizationPartyId)
+    // and one that came while this ran gives no account: all of it is rolled back
+    const passed = endedRefusal(row, [account.partyId])
+    if (passed) throw new Error(passed.reason)
     ec.logger.info("Invitation " + row.userInvitationId + " accepted by " + account.username + (created ? " (new account)" : ""))
     return {
         applied: true,

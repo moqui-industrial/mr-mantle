@@ -2179,18 +2179,22 @@ function groupsLost(operation, steps) {
         .sort()
         .join(", ")
 }
+const lockedEmployments = (partyId, organizationPartyId) =>
+    Array.from(
+        find(RELATIONSHIP, {relationshipTypeEnumId: "PrtEmployee", fromPartyId: partyId, toPartyId: organizationPartyId})
+            .orderBy("partyRelationshipId")
+            .forUpdate(true)
+            .list()
+    )
 // An account made as an invitation was accepted: an end of the person's employment there that is set already, by a separation or a
 // fixed term, holds for it as if the account had been there. A separation had no account to act on then (NO_ACCOUNT), so its
 // access end is recorded now, by the system as the daily job closes an account: HR decided the date, and an account the system may
-// not close waits for an operator. A term is told and set when it ends within the notice days; the job sees a later one.
+// not close waits for an operator. A term is told and set when it ends within the notice days; the job sees a later one. The
+// employments are read under a lock, which a separation and its withdrawal take too: one withdrawn meanwhile records nothing.
 function endsOfNewAccount(partyId, organizationPartyId) {
     recordWrite(() => {
         const now = nowMs()
-        const ending = rows(RELATIONSHIP, {
-            relationshipTypeEnumId: "PrtEmployee",
-            fromPartyId: partyId,
-            toPartyId: organizationPartyId
-        }).filter(row => ms(row.thruDate) > now)
+        const ending = lockedEmployments(partyId, organizationPartyId).filter(row => ms(row.thruDate) > now)
         for (const employment of ending) {
             const {partyRelationshipId} = employment
             const change = separationsOf(partyRelationshipId).find(row => ms(row.effectiveDate) === ms(employment.thruDate))
@@ -2384,6 +2388,7 @@ const operations = {
     hireOf,
     separatedSince,
     invitationEnded,
+    lockedEmployments,
     endsOfNewAccount,
     // for People's hire, which confirms the one its invitation goes to (Employment.js)
     workAddress,
