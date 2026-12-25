@@ -57,7 +57,7 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="mantle.ledger.PaymentAutoPostServices.get#PaymentPartyAcctgPreferences"
                     in-map="{payment:payment}" out-map="context"/>
 
-            <set field="completes" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/BookSides.js').completes(existingTransList)"/>
+            <set field="completes" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/BookSides.js').completes(existingTransList, bookSide)"/>
             <if condition="existing.from || !completes"><set field="fromPartyAcctgPreference" from="null"/></if>
             <if condition="existing.to || !completes"><set field="toPartyAcctgPreference" from="null"/></if>
             <if condition="!fromPartyAcctgPreference &amp;&amp; !toPartyAcctgPreference">
@@ -875,7 +875,6 @@ along with this software (see the LICENSE.md file). If not, see
                     <order-by field-name="organizationPartyId,acctgTransId"/>
                 </entity-find>
                 <if condition="directCash.length">
-                    <script>posting.checkCashReversal(paymentApplication.paymentId, directCash)</script>
                     <!-- unapplied cash again in each book that had it, and in no other -->
                     <script><![CDATA[
                         const {paymentId} = paymentApplication
@@ -886,10 +885,13 @@ along with this software (see the LICENSE.md file). If not, see
                                 () => posting.unlink(paymentId, cash.acctgTransId))
                             otherCompany.removePosting(cash)
                         }
-                        for (const cash of postings)
-                            otherCompany.inBooks(cash.organizationPartyId, () =>
+                        const {requirePosted} = ec.resource.script('component://mr-mantle/service/mantle/ledger/BookSides.js')
+                        for (const cash of postings) {
+                            const made = otherCompany.inBooks(cash.organizationPartyId, () =>
                                 ec.service.sync().name('mantle.ledger.PaymentAutoPostServices.post#Payment')
                                     .parameters({paymentId, bookSide: standing.from === cash.acctgTransId ? 'from' : 'to'}).call())
+                            if (!ec.message.hasError()) requirePosted(made?.acctgTransId, cash.organizationPartyId)
+                        }
                     ]]></script>
                 </if>
             </if>
@@ -927,7 +929,8 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- unpost and delete existing -->
             <set field="posting" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/PaymentPosting.js')"/>
             <set field="otherCompany" from="ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js')"/>
-            <iterate list="otherCompany.inOrder(otherCompany.ownPostings(existingTransList))" entry="acctgTrans">
+            <set field="ownPostings" from="otherCompany.inOrder(otherCompany.ownPostings(existingTransList))"/>
+            <iterate list="ownPostings" entry="acctgTrans">
                 <script>otherCompany.inBooks(acctgTrans.organizationPartyId,
                         () => posting.unlink(paymentId, acctgTrans.acctgTransId))
                     otherCompany.removePosting(acctgTrans)</script>
@@ -935,6 +938,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- now post the Payment again -->
             <service-call name="mantle.ledger.PaymentAutoPostServices.post#Payment" in-map="{paymentId:paymentId}"/>
+            <script>posting.reposted(payment, ownPostings)</script>
             <!-- post each PaymentApplication -->
             <iterate list="paymentApplicationList" entry="paymentApplication">
                 <service-call name="mantle.ledger.PaymentAutoPostServices.post#PaymentApplication"

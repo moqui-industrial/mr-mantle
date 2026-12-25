@@ -57,7 +57,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- a book that has the posting keeps it -->
             <set field="existing" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/InvoicePosting.js')
                     .posted(existingTransList, fromBookId, toBookId)"/>
-            <set field="completes" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/BookSides.js').completes(existingTransList)"/>
+            <set field="completes" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/BookSides.js').completes(existingTransList, bookSide)"/>
             <if condition="existing.from || !completes"><set field="fromPartyAcctgPreference" from="null"/></if>
             <if condition="existing.to || !completes"><set field="toPartyAcctgPreference" from="null"/></if>
             <if condition="existingTransList.length &amp;&amp; !fromPartyAcctgPreference &amp;&amp; !toPartyAcctgPreference">
@@ -829,12 +829,14 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!existingTransList?.length"><log level="warn" message="In repost#Invoice ${invoiceId} no existing AcctgTrans records found"/></if>
             <!-- unpost and delete existing -->
             <set field="otherCompany" from="ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js')"/>
-            <iterate list="otherCompany.inOrder(otherCompany.ownPostings(existingTransList))" entry="acctgTrans">
+            <set field="ownPostings" from="otherCompany.inOrder(otherCompany.ownPostings(existingTransList))"/>
+            <iterate list="ownPostings" entry="acctgTrans">
                 <script>otherCompany.removePosting(acctgTrans)</script>
             </iterate>
 
             <!-- now post the Invoice again -->
             <service-call name="mantle.ledger.InvoiceAutoPostServices.post#Invoice" in-map="{invoiceId:invoiceId}"/>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/InvoicePosting.js').reposted(invoice, ownPostings)</script>
         </actions>
     </service>
     <service verb="repost" noun="InvoiceAdjustment">
@@ -870,7 +872,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="otherCompany" from="ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js')"/>
                 <set field="itemChanged" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').ruleBeneath()"/>
                 <set field="postings" from="Array.from(new Map(Array.from(existingTransList, trans =&gt; [trans.acctgTransId, trans])).values())"/>
-                <iterate list="otherCompany.inOrder(itemChanged ? postings : otherCompany.ownPostings(postings))" entry="acctgTrans">
+                <set field="removed" from="otherCompany.inOrder(itemChanged ? postings : otherCompany.ownPostings(postings))"/>
+                <iterate list="removed" entry="acctgTrans">
                     <script>otherCompany.removePosting(acctgTrans)</script>
                 </iterate>
             </then><else>
@@ -880,6 +883,12 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- now post the Invoice Adjustment again -->
             <service-call name="mantle.ledger.InvoiceAutoPostServices.post#InvoiceAdjustment"
                     in-map="{invoiceId:invoiceId, invoiceItemSeqId:invoiceItemSeqId}"/>
+            <entity-find entity-name="mantle.ledger.transaction.AcctgTransAndEntry" list="standingTransList" disable-authz="true">
+                <econdition field-name="invoiceId"/><econdition field-name="invoiceItemSeqId"/>
+                <econdition field-name="acctgTransTypeEnumId" value="AttInvoiceAdjust"/>
+                <econdition field-name="reversedByAcctgTransId" from="null"/><econdition field-name="reverseOfAcctgTransId" from="null"/>
+            </entity-find>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/BookSides.js').requireAgain(removed || [], standingTransList)</script>
         </actions>
     </service>
 

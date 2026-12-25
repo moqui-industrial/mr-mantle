@@ -182,6 +182,14 @@ const held = (service, parameters) => {
     const kit = ec.resource.script("component://mr-mantle/test/ServiceGrants.js")
     return kit.held(clerk, service, parameters).error
 }
+// takes a posting out of a company's book, as one that was never made there
+function takeOut(paymentId, acctgTransId) {
+    const {call} = helper()
+    const postings = ec.resource.script("component://mr-mantle/service/mantle/ledger/PaymentPosting.js")
+    ec.transaction.runUseOrBegin(null, "Unlink", () => postings.unlink(paymentId, acctgTransId))
+    call(ledger + "unpost#AcctgTrans", {acctgTransId})
+    call(ledger + "delete#AcctgTrans", {acctgTransId})
+}
 const change = (invoiceId, action) =>
     held("mantle.account.InvoiceServices.change#InvoiceState", {
         invoiceId,
@@ -244,18 +252,14 @@ feature("a document in one company's book is applied, unapplied and adjusted the
     when() {
         const {call, lib, payment} = helper()
         const post = "mantle.ledger.PaymentAutoPostServices.post#Payment", post2 = "mantle.ledger.InvoiceAutoPostServices.post#Invoice"
-        const postings = ec.resource.script("component://mr-mantle/service/mantle/ledger/PaymentPosting.js")
         const invoiceId = between("30"), paymentId = payment(b, "40", "receivable", {fromPartyId: a.org})
         const errors = []
         const side = {invoiceId, organizationPartyId: b.org, direction: "receivable"}
         const state = () => [live({invoiceId}), live({paymentId}), lib.one("mantle.account.invoice.InvoiceOrganization", side).statusId]
         const apply = () => errors.push(held(pay + "apply#InvoicePayment", {paymentId, invoiceId, organizationPartyId: b.org}))
         // both were posted before the other company had its accounting settings, and its days are closed
-        for (const {acctgTransId} of [{invoiceId}, {paymentId}].flatMap(key => lib.rows(T, {...key, organizationPartyId: a.org}))) {
-            ec.transaction.runUseOrBegin(null, "Unlink", () => postings.unlink(paymentId, acctgTransId))
-            call(ledger + "unpost#AcctgTrans", {acctgTransId})
-            call(ledger + "delete#AcctgTrans", {acctgTransId})
-        }
+        for (const {acctgTransId} of [{invoiceId}, {paymentId}].flatMap(key => lib.rows(T, {...key, organizationPartyId: a.org})))
+            takeOut(paymentId, acctgTransId)
         setClosed(a, "Y")
         apply()
         const applied = state()
@@ -274,6 +278,48 @@ feature("a document in one company's book is applied, unapplied and adjusted the
         applied == [twice, twice, "InvoicePmtRecvd"]
         unapplied == [twice, b.org, "InvoiceFinalized"]
         completed == [both(3), both(2), "InvoicePmtRecvd"]
+    }
+})
+feature("a payment one of the two companies delivers is in both books with its application, and unapplied is in both as cash", {
+    when() {
+        const {call, lib, payment} = helper()
+        const errors = [], as = (service, parameters) => errors.push(held(service, parameters))
+        const promised = amount => payment(b, amount, "receivable", {fromPartyId: a.org, statusId: "PmntPromised"})
+        const applyTo = (paymentId, amount) =>
+            call("create#" + P + "Application", {paymentId, invoiceId: between(amount), amountApplied: amount, appliedDate: b.timestamp})
+                .paymentApplicationId
+        const deliver = paymentId => {
+            const {lastUpdatedStamp} = lib.one(P, {paymentId})
+            as("update#" + P, {paymentId, statusId: "PmntDelivered", lastUpdatedStamp})
+        }
+        // of more than its invoice: the application has a posting of its own
+        const part = promised("40")
+        applyTo(part, "30")
+        deliver(part)
+        // of its invoice alone, posted straight to it
+        const single = promised("30")
+        applyTo(single, "30")
+        deliver(single)
+        // the same, and unapplied by a user of the receiver, and by one of both companies
+        const [byClerk, byBoth, inOne] = ["31", "32", "33"].map(amount => {
+            const paymentId = promised(amount), paymentApplicationId = applyTo(paymentId, amount)
+            call("update#" + P, {paymentId, statusId: "PmntDelivered", lastUpdatedStamp: lib.one(P, {paymentId}).lastUpdatedStamp})
+            return {paymentId, paymentApplicationId, delivered: live({paymentId})}
+        })
+        as(pay + "unapply#PaymentApplication", {paymentApplicationId: byClerk.paymentApplicationId})
+        // in the receiver's book alone, it stays there alone
+        takeOut(inOne.paymentId, lib.rows(T, {paymentId: inOne.paymentId, organizationPartyId: a.org})[0].acctgTransId)
+        as(pay + "unapply#PaymentApplication", {paymentApplicationId: inOne.paymentApplicationId})
+        call(pay + "unapply#PaymentApplication", {paymentApplicationId: byBoth.paymentApplicationId})
+        const cash = [byClerk, byBoth, inOne].map(({paymentId}) => [live({paymentId}), lib.rows(T, {paymentId}).some(tx => tx.invoiceId)])
+        return {errors, part: live({paymentId: part}), delivered: [live({paymentId: single}), byClerk.delivered], cash}
+    },
+    then({errors, part, delivered, cash}) {
+        const both = [a.org, b.org].sort().join()
+        errors.join("") === ""
+        part === [a.org, a.org, b.org, b.org].sort().join()
+        delivered == [both, both]
+        cash == [[both, false], [both, false], [b.org, false]]
     }
 })
 feature("a cancel reverses what the other company's book still has, and says whose book refuses it", {

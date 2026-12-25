@@ -106,4 +106,10 @@ function checkReversal(app, originals) {
     }
     requirePair(applications(app, originals, from, to), from, to)
 }
-;({movement, preference, cash, result, unlink, applications, checkReversal, checkCashReversal})
+// After a payment's repost, which took some of its postings out (removed)
+function reposted(payment, removed) {
+    const isCash = tx => cashTypes.includes(tx.acctgTransTypeEnumId)
+    bookSides.requireAgain(Array.from(removed).filter(isCash), rows("mantle.ledger.transaction.AcctgTrans", {paymentId: payment.paymentId})
+        .filter(tx => isCash(tx) && !tx.reversedByAcctgTransId && !tx.reverseOfAcctgTransId))
+}
+;({reposted, movement, preference, cash, result, unlink, applications, checkReversal, checkCashReversal})

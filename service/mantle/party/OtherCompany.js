@@ -92,14 +92,19 @@ function inOrder(transactions) {
     return organizationPartyIds.flatMap(partyId => Array.from(transactions).filter(tx => tx.organizationPartyId === partyId))
 }
 // The posting of a document whose two books, from and to, are not both the user's: the service once for each side that waits
-// (bookSide), each in its company's name. Null when the service posts both itself.
+// (bookSide), each in its company's name; one that makes no posting refuses the whole. Null when the service posts both itself.
 function postSides(name, parameters, books, waiting) {
     if (!books.from || !books.to) return null
     if (waiting.from && waiting.to && books.from !== books.to) lockBooks([books.from, books.to])
     if (!areOthers([[books.from], [books.to]], BOOKS)) return null
+    const {requirePosted} = ec.resource.script("component://mr-mantle/service/mantle/ledger/BookSides.js")
     const posted = {}
-    for (const bookSide of ["from", "to"])
-        if (waiting[bookSide]) posted[bookSide] = inBooks(books[bookSide], () => call(name, {...parameters, bookSide}))
+    for (const bookSide of ["from", "to"]) {
+        if (!waiting[bookSide]) continue
+        const made = inBooks(books[bookSide], () => call(name, {...parameters, bookSide}))
+        requirePosted(made.acctgTransId || made[bookSide + "AcctgTransId"], books[bookSide])
+        posted[bookSide] = made
+    }
     return posted
 }
 // The reversal of a document's posting, or the end of one not posted. In another company's books it is posted or the document's change

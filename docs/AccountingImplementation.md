@@ -141,7 +141,7 @@ along `StatusFlowTransition`, so the Payment SECAs post, void, unapply and clear
 A document between two companies of ours is posted and reversed in the books of both, whichever of them the user works
 for: the other company's side by the system in its name, for that user (`party/OtherCompany.js` `inBooks`, `postSides`), where the
 other company's period and locks hold and a refusal names it; a reversal that does not post there refuses the change whole, also with
-the other company's posting guard off. A document that is in one of the two books only, since the other company
+the other company's posting guard off, and so does a posting that leaves out a side the document waits for (`BOOK_NOT_POSTED`). A document that is in one of the two books only, since the other company
 got its accounting settings later, is applied, adjusted and unapplied in that book; a person's own `post#Invoice` or `post#Payment`
 completes the other with all that belongs to it (`ledger/BookSides.js`). A repost makes the postings again in the books the user works in
 and keeps the other's; an adjustment whose amount changes is posted again in both. A transaction made or taken out in the other company's
