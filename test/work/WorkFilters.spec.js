@@ -345,6 +345,9 @@ feature("a biller of the project's vendor bills all its approved time, and an or
         ec.artifactExecution.disableAuthz()
         person("WFS_ISS", [orgA], "WFS_USER_GRANT", ["RECEIVABLE_VIEW", "RECEIVABLE_EDIT"])
         make("mantle.work.effort.WorkEffortParty", {workEffortId: "WFB_P", partyId: "WFS_ISS", roleTypeId: "Worker", fromDate: 0, statusId: "WeptAssigned"})
+        // and for one of the client, which is a company of ours too, who pays it
+        person("WFS_PAY", [orgB], "WFS_USER_GRANT", ["PAYABLE_VIEW", "PAYABLE_EDIT"])
+        make("mantle.work.effort.WorkEffortParty", {workEffortId: "WFB_P", partyId: "WFS_PAY", roleTypeId: "Worker", fromDate: 0, statusId: "WeptAssigned"})
         ec.artifactExecution.enableAuthz()
         const timeOf = (username, wholeWork) =>
             under(username, null, () => {
@@ -357,7 +360,8 @@ feature("a biller of the project's vendor bills all its approved time, and an or
                 }
             })
         const issuer = [timeOf("WFS_ISS", false), timeOf("WFS_ISS", true)]
-        const refused = [timeOf("WFS_CLK", true), timeOf("WFS_CON", false)]
+        const refused = [timeOf("WFS_CLK", true), timeOf("WFS_PAY", true), timeOf("WFS_CON", false)]
+        const payer = timeOf("WFS_PAY", false)
         ec.artifactExecution.disableAuthz()
         const links = Array.from(
             ec.entity.find("mantle.work.time.TimeEntry").condition("timesheetId", "WFB_W").list(),
@@ -365,9 +369,9 @@ feature("a biller of the project's vendor bills all its approved time, and an or
         )
         call("update#" + WORK, {workEffortId: "WFB_P2", statusId: "WeComplete"})
         ec.artifactExecution.enableAuthz()
-        return {...clerk, detail, issuer, refused, links, done: under("WFS_CLK", null, fulfilled)}
+        return {...clerk, detail, issuer, payer, refused, links, done: under("WFS_CLK", null, fulfilled)}
     },
-    then({finds, billed, detail, issuer, refused, open, links, done}) {
+    then({finds, billed, detail, issuer, payer, refused, open, links, done}) {
         finds == []
         billed.invoiceItemCreatedCount == 2
         // the invoice's time is whole, its work by name only to who sees it
@@ -375,7 +379,8 @@ feature("a biller of the project's vendor bills all its approved time, and an or
         detail.entryList.map(row => [row.workEffortId, row.workEffortName]) == [[null, "Other work"], [null, "Other work"]]
         detail.entryList.every(row => row.rootWorkEffortId == null && row.workTypeEnumId == null) && detail.projectIdList == []
         issuer == [["WFB_P1 WFB_P", "Other work null"], ["WFB_P1 WFB_P", "WFB_P2 WFB_P"]]
-        refused == ["PERMISSION_DENIED", "RECORD_UNAVAILABLE"]
+        payer == ["WFB_P1 WFB_P", "Other work null"]
+        refused == ["PERMISSION_DENIED", "PERMISSION_DENIED", "RECORD_UNAVAILABLE"]
         links == [billed.invoiceId, billed.invoiceId]
         open == false
         done == true

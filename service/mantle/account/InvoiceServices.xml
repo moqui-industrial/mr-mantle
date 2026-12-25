@@ -2483,7 +2483,8 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="invoiceId" required="true"/>
             <parameter name="wholeWork" type="Boolean" default="false"><description>Every entry with its work, for the invoice as
-                it is printed or sent: for its project billing editor, who issues it, or a caller with authorization off that
+                it is printed or sent: for who issues it (InvoiceWorkflowLib.js projectIssuer: the project billing editor of a client's
+                invoice as its seller, of a worker's as its payer), or a caller with authorization off that
                 has decided who sees it (PERMISSION_DENIED otherwise).</description></parameter>
         </in-parameters>
         <out-parameters>
@@ -2505,7 +2506,7 @@ along with this software (see the LICENSE.md file). If not, see
             if (person && !ec.artifactExecution.authzDisabled()) {
                 if (!ec.entity.find('mantle.account.invoice.Invoice').condition('invoiceId', invoiceId).one())
                     entityLib.denied('RECORD_UNAVAILABLE', 'Invoice ' + invoiceId + ' is not available')
-                if (wholeWork && !ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js').projectEditor({invoiceId}))
+                if (wholeWork && !ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js').projectIssuer(invoiceId))
                     entityLib.denied('PERMISSION_DENIED', 'The whole time of an invoice is for who issues it')
             }
             const clientRows = Array.from(ec.entity.find('mantle.work.time.TimeEntryAndWorkEffort').condition('invoiceId', invoiceId).orderBy('fromDate').orderBy('timeEntryId').disableAuthz().list())

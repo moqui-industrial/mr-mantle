@@ -163,6 +163,15 @@ function projectEditorOf(found, memo = {}) {
 function projectEditor(p, memo = {}) {
     return projectEditorOf(invoice(p), memo)
 }
+// Whether the user issues a project invoice, whose print and email name all of its time: the billing editor (projectEditor) of the
+// side that makes it, of a client's invoice its seller (receivable), of a worker's its payer (payable), at an organization they
+// reach. Answers false, never an error, as readable.
+function projectIssuer(invoiceId) {
+    const billsTime = field => find("mantle.work.time.TimeEntry", {[field]: invoiceId}).count() > 0
+    const direction = !billsTime("invoiceId") && billsTime("vendorInvoiceId") ? "payable" : "receivable"
+    const side = books.forInvoice(invoiceId).find(row => row.direction === direction)
+    return !!side && quietly(() => projectEditor({invoiceId, organizationPartyId: side.organizationPartyId, direction}))
+}
 // Refuses unless the user is the invoice's project billing editor; found as for projectEditorOf.
 function requireProjectEditor(found, memo = {}) {
     if (!projectEditorOf(found, memo)) denied("PERMISSION_DENIED", "Project invoice view authority is required")
@@ -171,15 +180,21 @@ function requireProjectEditor(found, memo = {}) {
 // Whether the user reads an invoice outside the finance screens (record mounts, search): its reader (readInvoice) or a
 // project's billing editor (projectEditor). Answers false, never an error: a lookup that fails leaves no message behind.
 function readable(invoiceId, memo = {}) {
-    ec.message.pushErrors()
-    try {
+    return quietly(() => {
         try {
             readInvoice({invoiceId})
             return true
         } catch (error) {
             ec.message.clearErrors()
-            return projectEditor({invoiceId}, memo) && !ec.message.hasError()
+            return projectEditor({invoiceId}, memo)
         }
+    })
+}
+// The answer of check, false when it refuses or fails, with no message left behind.
+function quietly(check) {
+    ec.message.pushErrors()
+    try {
+        return check() && !ec.message.hasError()
     } catch (other) {
         return false
     } finally {
@@ -480,6 +495,7 @@ function writeOffTolerated(organizationPartyId, amount, currencyUomId, originalI
     readInvoice,
     projectEditor,
     projectEditorOf,
+    projectIssuer,
     requireProjectEditor,
     invoiceProjectIds,
     readable,
