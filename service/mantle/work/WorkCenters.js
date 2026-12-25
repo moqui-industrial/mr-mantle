@@ -156,7 +156,10 @@ function capacity(p) {
         productTypeEnumId: blank(p.productTypeEnumId) ? null : p.productTypeEnumId
     }
     if (data.productId && data.productTypeEnumId) throw new Error("Choose a product or a product type, not both")
-    if (data.productId && !one("mantle.product.Product", {productId: data.productId}))
+    if (
+        data.productId &&
+        !ec.resource.script("component://mr-mantle/service/mantle/product/ProductReads.js").named(data.productId)
+    )
         denied("RECORD_UNAVAILABLE", "Product " + data.productId + " is not available")
     if (basis === "WccbSlots") {
         const slots = Number(p.parallelSlots)
