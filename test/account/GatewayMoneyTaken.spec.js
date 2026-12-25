@@ -260,6 +260,8 @@ feature("a plain cancel waits for a finance operation that has the organization 
     when() {
         const met = second => {
             const {invoiceId, paymentId} = paidInvoice({capture: "error"})
+            // released before, so that only the cancel's own locks meet the other's
+            lib.release(paymentId)
             const refused = lib.meets(paymentId, second(invoiceId, paymentId), f.org)
             return [...refused, statusOf(invoiceId), books(paymentId), atGateway(paymentId).join()]
         }
