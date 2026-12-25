@@ -7,10 +7,10 @@
         <!-- see the mantle.humanres.PayrollDocumentServices.get#UsaIrsW2FormData service for data prep -->
         <!-- print coordinates are for the 8.5"x5.5" form -->
 
-        <moqui.screen.form.DbFormField fieldName="w2_a" title="a Employee's social security number"
+        <moqui.screen.form.DbFormField fieldName="w2_a" isRestricted="Y" title="a Employee's social security number"
                 layoutSequenceNum="1" fieldTypeEnumId="DBFFT_text-line" printTop="0.5in" printLeft="2.25in" printWidth="1.5in" printHeight="">
             <moqui.screen.form.DbFormFieldAttribute attributeName="size" value="12"/></moqui.screen.form.DbFormField>
-        <moqui.screen.form.DbFormField fieldName="w2_b" title="b Employer identification number (EIN)"
+        <moqui.screen.form.DbFormField fieldName="w2_b" isRestricted="Y" title="b Employer identification number (EIN)"
                 layoutSequenceNum="2" fieldTypeEnumId="DBFFT_text-line" printTop="0.8125in" printLeft="0.5625in" printWidth="" printHeight="">
             <moqui.screen.form.DbFormFieldAttribute attributeName="size" value="12"/></moqui.screen.form.DbFormField>
         <moqui.screen.form.DbFormField fieldName="w2_c" title="c Employer's name, address, and ZIP code"
@@ -164,10 +164,10 @@
             <moqui.screen.form.DbFormFieldAttribute attributeName="cols" value="60"/>
             <moqui.screen.form.DbFormFieldAttribute attributeName="rows" value="5"/>
         </moqui.screen.form.DbFormField>
-        <moqui.screen.form.DbFormField fieldName="1099m_b" title="PAYER's federal identification number"
+        <moqui.screen.form.DbFormField fieldName="1099m_b" isRestricted="Y" title="PAYER's federal identification number"
                 layoutSequenceNum="2" fieldTypeEnumId="DBFFT_text-line" printTop="2in" printLeft="0.8125in" printWidth="" printHeight="">
             <moqui.screen.form.DbFormFieldAttribute attributeName="size" value="12"/></moqui.screen.form.DbFormField>
-        <moqui.screen.form.DbFormField fieldName="1099m_c" title="RECIPIENT's identification number"
+        <moqui.screen.form.DbFormField fieldName="1099m_c" isRestricted="Y" title="RECIPIENT's identification number"
                 layoutSequenceNum="3" fieldTypeEnumId="DBFFT_text-line" printTop="2in" printLeft="2.5in" printWidth="" printHeight="">
             <moqui.screen.form.DbFormFieldAttribute attributeName="size" value="12"/></moqui.screen.form.DbFormField>
 
