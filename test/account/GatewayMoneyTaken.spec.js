@@ -29,24 +29,7 @@ spec({
     }
 })
 
-const statusOf = invoiceId => one("mantle.account.invoice.Invoice", {invoiceId}).statusId.slice(7)
-const stampOf = (entity, key) => one(entity, key).lastUpdatedStamp
-// an invoice of 60 its customer paid by card, or whose payment only is authorized
-function paidInvoice(answers = {}) {
-    const {invoiceId, token} = invoice()
-    answering(answers)
-    const {attemptId: paymentId} = pay(token)
-    answering()
-    return {invoiceId, paymentId}
-}
-const cancelInvoice = (invoiceId, user = finance) =>
-    run(user, I + "change#InvoiceState", {
-        invoiceId,
-        organizationPartyId: f.org,
-        action: "cancelWithPayments",
-        lastUpdatedStamp: stampOf("mantle.account.invoice.Invoice", {invoiceId}),
-        changeReason: "Billed in error"
-    })
+const {statusOf, stampOf, paidInvoice, cancelInvoice} = ec.resource.script("component://mr-mantle/test/account/GatewayCancelFixtures.js").of(lib, fx, () => finance)
 const detail = paymentId => run(finance, P + "get#PaymentFinanceDetail", {organizationPartyId: f.org, paymentId})
 const reviewVoid = paymentId =>
     run(finance, P + "preview#PaymentState", {
@@ -196,96 +179,6 @@ feature("an authorized payment with a refused capture left unrecorded is release
         // a declined payment stays so
         open == [1, "", "Cancelled", "Declined 60", "voided 60"]
         guarded == open
-    }
-})
-
-// Two transactions: the first has the payment for some time, as a capture has it, and then captures it; the work of the second starts
-// meanwhile. Each one's refusal and seconds.
-const besideCapture = (paymentId, second, wait = 3000) =>
-    parallel(2, (threadNum, args) => {
-        login(threadNum ? args.user : "john.doe")
-        const started = Date.now()
-        let refused = ""
-        try {
-            ec.transaction.runRequireNew(30, "Not done", () => {
-                if (!threadNum) {
-                    ec.artifactExecution.disableAuthz()
-                    ec.entity.find("mantle.account.payment.Payment").condition("paymentId", args.paymentId).forUpdate(true).one()
-                    sleep(args.wait)
-                    return call(args.capture, {paymentId: args.paymentId})
-                }
-                sleep(300)
-                if (args.held) {
-                    // as a cancel has its invoice already when its payment is taken
-                    ec.artifactExecution.disableAuthz()
-                    ec.entity.find("mantle.account.invoice.Invoice").condition("invoiceId", args.held).forNoKeyUpdate(true).one()
-                    return ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js").lockToEnd([args.paymentId])
-                }
-                if (args.unchecked) ec.artifactExecution.disableAuthz()
-                return call(args.service, args.parameters)
-            })
-        } catch (e) { refused = String(e.message); ec.message.clearErrors() }
-        return [refused, (Date.now() - started) / 1000]
-    }, {paymentId, wait, capture: P + "capture#SinglePayment", ...second}, {timeout: 40, transaction: false})
-const cancelOf = invoiceId => ({user: finance, unchecked: true, service: I + "change#InvoiceState", parameters: {invoiceId,
-    organizationPartyId: f.org, action: "cancelWithPayments", changeReason: "Billed in error",
-    lastUpdatedStamp: stampOf("mantle.account.invoice.Invoice", {invoiceId})}})
-function cancelledBeside(second, wait) {
-    const {invoiceId, paymentId} = paidInvoice({capture: "error"})
-    const [captured, cancelled] = besideCapture(paymentId, second(invoiceId, paymentId), wait)
-    return {
-        captured: captured[0],
-        refused: (/PAYMENT_BUSY(?=: .*Try again)|GATEWAY_[A-Z_]+/.exec(cancelled[0]) || [cancelled[0]])[0],
-        fast: cancelled[1] < 8 && captured[1] < 10,
-        end: [statusOf(invoiceId), books(paymentId), atGateway(paymentId).join()]
-    }
-}
-const keepsCapture = ({captured, refused, fast, end}) =>
-    captured === "" && refused === "PAYMENT_BUSY" && fast && end.join() === "Finalized,Delivered 60,captured 60"
-feature("a cancel pressed while its invoice's card is being captured is refused in a few seconds, and the capture is kept", {
-    when() {
-        // the second has its invoice already when the payment is taken
-        return {pressed: cancelledBeside(cancelOf), locked: cancelledBeside(held => ({user: "john.doe", held})),
-            taken: cancelledBeside(cancelOf, 1200)}
-    },
-    then({pressed, locked, taken}) {
-        keepsCapture(pressed)
-        keepsCapture(locked)
-        // it waited until the capture was done
-        [taken.captured, taken.refused] == ["", TAKEN]
-    }
-})
-// each locks the organization before the invoice (OrderLocks.js finance)
-feature("a plain cancel waits for a finance operation that has the organization and then wants the payment, not each for the other", {
-    when() {
-        const met = second => {
-            const {invoiceId, paymentId} = paidInvoice({capture: "error"})
-            // released before, so that only the cancel's own locks meet the other's
-            lib.release(paymentId)
-            const refused = lib.meets(paymentId, second(invoiceId, paymentId), f.org)
-            return [...refused, statusOf(invoiceId), books(paymentId), atGateway(paymentId).join()]
-        }
-        return {
-            invoice: met(invoiceId => [I + "cancel#InvoiceAndPayments", {invoiceId}]),
-            payment: met((_, paymentId) => [P + "cancel#PaymentAndInvoices", {paymentId}])
-        }
-    },
-    then({invoice, payment}) {
-        invoice == ["", "", "Cancelled", "Cancelled 60", "voided 60"]
-        payment == invoice
-    }
-})
-feature("the plain cancels of an invoice with its payments and of a payment with its invoices are refused beside a capture too", {
-    when() {
-        const plain = (service, parameters) => ({user: "john.doe", unchecked: true, service, parameters})
-        return {
-            invoice: cancelledBeside(invoiceId => plain(I + "cancel#InvoiceAndPayments", {invoiceId})),
-            payment: cancelledBeside((_, paymentId) => plain(P + "cancel#PaymentAndInvoices", {paymentId}))
-        }
-    },
-    then({invoice, payment}) {
-        keepsCapture(invoice)
-        keepsCapture(payment)
     }
 })
 

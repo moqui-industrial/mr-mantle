@@ -200,6 +200,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="billToCountryGeoId"/>
             <parameter name="countryGeoId"/>
             <parameter name="explain" type="Boolean" default="false"/>
+            <parameter name="priceEntered" type="Boolean" default="false"><description>A person gives the price, and this one is only
+                compared with it: a price list whose rule finds no base price does not apply, where it is an error otherwise.</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="price" type="BigDecimal"/>
@@ -272,6 +274,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="billToCountryGeoId"/>
             <parameter name="countryGeoId"/>
             <parameter name="explain" type="Boolean" default="false"/>
+            <parameter name="priceEntered" type="Boolean" default="false"><description>A person gives the price, and this one is only
+                compared with it: a price list whose rule finds no base price does not apply, where it is an error otherwise.</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="price" type="BigDecimal"/>

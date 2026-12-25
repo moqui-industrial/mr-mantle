@@ -2124,7 +2124,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Send a payment to its gateway for authorization. A proposed one is promised first. One that is authorized
             answers its approval and sends nothing until the approval expires (authorizationExpiresDate) or is
             released. One that waits while an earlier approval may still stand, as after a declined capture, has that again when the
-            gateway says it stands for the same amount and method; another is released first.</description>
+            gateway says it stands for the same amount and method; another is released first. A person's call for an order, or
+            a part, that is cancelled or rejected and has nothing to pay is refused (ORDER_ENDED).</description>
         <in-parameters>
             <parameter name="paymentGatewayConfigId"><description>A payment gateway config is required, but may be
                 determined by a default (such as from PaymentMethod, auto for FinancialAccount payments, etc)</description></parameter>
@@ -2197,6 +2198,8 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <if condition="['PmntCancelled', 'PmntVoid'].includes(payment.statusId)">
                 <return message="Not authorizing cancelled or void Payment ${paymentId} [${payment.statusId}]"/></if>
+            <!-- nor, by a person, one of a cancelled order that has nothing to pay -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/OrderSettlement.js').requireWanted(payment)</script>
             <!-- a card the customer gave for one order pays for no other -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/account/CardEntries.js')
                     .requireFor(payment.paymentMethodId, payment.orderId)</script>
@@ -2378,7 +2381,8 @@ along with this software (see the LICENSE.md file). If not, see
             bill nobody approved holds its records until its transaction ends, so a second bill's in the same transaction is
             not sent (reasonCode BILL_BUSY, a warning and no error) before its gateway is asked: the transaction goes on and
             keeps the record of the first charge, and the second waits, authorized, for a capture of its own. A charge the
-            gateway reports as made is always recorded.</description>
+            gateway reports as made is always recorded. A person's call for an order, or a part, that is cancelled or rejected and
+            has nothing to pay is refused (ORDER_ENDED).</description>
         <in-parameters>
             <parameter name="paymentId" required="true"/>
             <parameter name="payment" type="EntityValue"/>
@@ -2498,8 +2502,11 @@ along with this software (see the LICENSE.md file). If not, see
                 made is recorded whatever the bill's state (the details lookup below) -->
             <set field="chargeable" from="payment.statusId == 'PmntPromised' || !payment.paymentRefNum"/>
             <script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentApprovals.js').requireApproved(payment)</script>
+            <!-- a person charges nothing for a cancelled order that has nothing to pay: asked before anything new is sent, here,
+                before an expired authorization is asked again and before the capture, as what the gateway took is recorded -->
             <if condition="chargeable">
-                <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceSettlement.js')
+                <script>ec.resource.script('component://mr-mantle/service/mantle/account/OrderSettlement.js').requireWanted(payment)
+                    ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceSettlement.js')
                     .requireChargeable({paymentId, organizationPartyId, direction})</script></if>
             <!-- check Payment status, need to do an auth first? -->
             <if condition="payment.statusId == 'PmntPromised'">
@@ -2551,6 +2558,7 @@ along with this software (see the LICENSE.md file). If not, see
                         in-map="{paymentId:paymentId, payment:payment, paymentGatewayConfigId:paymentGatewayConfigId}"/>
                 <if condition="detailOut.gatewayStatusId == 'PmntPromised'"><then>
                     <!-- probably expired, set Payment to Promised, then auth and don't return now so will capture below -->
+                    <script>ec.resource.script('component://mr-mantle/service/mantle/account/OrderSettlement.js').requireWanted(payment)</script>
                     <set field="busyRefusal" from="ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceSettlement.js')
                         .busyOrChargeable({paymentId, organizationPartyId, direction})"/>
                     <if condition="busyRefusal"><set field="reasonCode" value="BILL_BUSY"/>
@@ -2600,6 +2608,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <!-- NOTE: if PmntAuthorized is returned or there is a gateway transaction status that isn't mapped to a Mantle one just try to capture anyway -->
             </if>
 
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/OrderSettlement.js').requireWanted(payment)</script>
             <!-- call the configured capture service with the operation's identity -->
             <service-call name="mantle.account.PaymentServices.make#GatewayIdempotencyKey" out-map="keyOut"
                     in-map="{payment:payment, paymentGatewayConfigId:paymentGatewayConfigId, operation:'capture',

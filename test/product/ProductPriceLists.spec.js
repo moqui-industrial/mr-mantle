@@ -240,6 +240,27 @@ feature("publication pins reviewed scope and a missing typed base is a named fai
         missing.error.includes("Missing PptWholesale base")
     }
 })
+feature("a line at an entered price is added though the price list finds no base for its product; with no price given it is refused", {
+    when() {
+        const productId = "P5B_NOBASE",
+            O = "mantle.order.OrderServices."
+        product(productId)
+        const id = list("No base", {priority: 1})
+        rule(id, {productId})
+        publish(id)
+        const order = call(O + "create#Order", {customerPartyId: "CustJqp", vendorPartyId: "ORG_ZIZI_SERVICES", currencyUomId: "USD"})
+        const add = more => invoke(O + "create#OrderItem", Object.assign({}, order, {itemTypeEnumId: "ItemProduct", productId, quantity: 1}, more))
+        const entered = add({unitAmount: 25}),
+            changed = invoke(O + "update#OrderItem", {orderId: order.orderId, orderItemSeqId: entered.orderItemSeqId, unitAmount: 26})
+        const line = ec.entity.find("mantle.order.OrderItem").condition({orderId: order.orderId, orderItemSeqId: entered.orderItemSeqId}).disableAuthz().one()
+        return {errors: [entered.error, changed.error], line: [line?.unitAmount?.toNumber(), line?.priceSource, line?.calculatedUnitAmount ?? null], bare: add({}).error}
+    },
+    then({errors, line, bare}) {
+        errors == ["", ""]
+        line == [26, "manual", null]
+        bare.includes("Missing PptCurrent base")
+    }
+})
 feature("anonymous callers receive the public price without internal lists, supplier values or trace", {
     when() {
         price("P5B_RULE", {vendorPartyId: null, price: 7})

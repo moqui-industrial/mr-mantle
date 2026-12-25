@@ -429,7 +429,8 @@ function personPrice(p, item, isProductItem) {
         productId,
         quantity,
         quantityUomId: quantityUomId || item?.quantityUomId,
-        priceListId
+        priceListId,
+        priceEntered: true
     })
     const calculatedUnitAmount = found?.priceAvailable ? found.price : null
     if (!item && calculatedUnitAmount != null && toDecimal(calculatedUnitAmount).eq(toDecimal(p.unitAmount)))
