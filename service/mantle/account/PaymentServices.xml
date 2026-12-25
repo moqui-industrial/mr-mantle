@@ -4420,8 +4420,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="issue" noun="PaymentDocuments" allow-remote="false">
         <description>Issue the documents of a delivered payment as its content, each a PDF of the PaymentDocument template
             under the content-large-root setting (mantle@content-large-root): the receipt (PctReceipt) and detail (PctPaymentDocument), and the check
-            (PctCheckImage) of a payment with a check number; an internal transfer gets its detail only. A check whose bank account number could not be decrypted is left out, with a message:
-            the payment is delivered all the same. The exact bytes are retained at issue. Refuses a payment that is not
+            (PctCheckImage) of a payment with a check number; an internal transfer gets its detail only. A check whose bank account number could not be decrypted is left out, with a message to
+            enter the number again, void the payment and pay again: the payment is delivered all the same. The exact bytes are retained at issue. Refuses a payment that is not
             delivered.</description>
         <in-parameters>
             <parameter name="paymentId" required="true"/>
@@ -4448,7 +4448,7 @@ along with this software (see the LICENSE.md file). If not, see
                 </entity-find>
                 <set field="lostAccount" from="Array.from(accountList).find((row) =&gt; row.isUnreadable('accountNumber')) || null"/>
                 <if condition="lostAccount">
-                    <message type="warning">The check of payment ${paymentId} was not issued: the account number of payment method ${lostAccount.paymentMethodId} could not be decrypted, enter it again</message>
+                    <message type="warning">The check of payment ${paymentId} was not issued: the account number of payment method ${lostAccount.paymentMethodId} could not be decrypted. Enter it again, void this payment and pay again</message>
                 </if>
             </if>
             <set field="outputTypeList" from="noCheck ? ['detail']
