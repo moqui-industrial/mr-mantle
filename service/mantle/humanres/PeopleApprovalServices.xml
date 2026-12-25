@@ -230,7 +230,7 @@ along with this software (see the LICENSE.md file). If not, see
             handle (resourceId case:id, named "Confidential case" alone, not transferable: when they leave, each goes back to the
             employer's case intake handlers; impl-people P21, the user's call of Nov 12, 2026), each {resourceId, resourceName,
             resourceKind, transferable, note}; names only. The caller's own, or another user's with PEOPLE_APPROVAL_OWNER_CHANGE;
-            a rule of an employer such an operator does not work for is listed, not transferable.</description>
+            a rule or an opening of an employer such an operator does not work for is listed, not transferable.</description>
         <implements service="org.moqui.admin.IdentityServices.define#OwnedResourceLookup"/>
         <actions>
             <set field="resourceList" from="ec.resource.script('component://mr-mantle/service/mantle/humanres/Approvals.js').execute('findOwnedApprovals', context).resourceList"/>
@@ -244,7 +244,8 @@ along with this software (see the LICENSE.md file). If not, see
             not choose who decides in their place). Refuses a resource that is not such a row (RECORD_UNAVAILABLE), a waiting request or a confidential case (NOT_TRANSFERABLE), a new owner with no enabled account and person
             (OWNER_INVALID), one who does not work for the employer (NOT_EMPLOYED) and the rule's own employee
             (SELF_APPROVAL). An opening (opening:id, impl-people P16) gets the new recruiting owner, audit-logged with the reason:
-            with PEOPLE_APPROVAL_OWNER_CHANGE or as a recruiter who changes the employer's openings; the new owner works for the
+            with PEOPLE_APPROVAL_OWNER_CHANGE at an employer the user works for (any, for an administrator limited to no
+            organization) or as a recruiter who changes the employer's openings; the new owner works for the
             employer (NOT_EMPLOYED) with an enabled account (OWNER_INVALID).</description>
         <implements service="org.moqui.admin.IdentityServices.define#OwnedResourceTransfer"/>
         <in-parameters><parameter name="approvalResourceId" required="true"/></in-parameters>
