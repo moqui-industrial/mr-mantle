@@ -20,7 +20,9 @@
 // for it: a pack holds it only while it issues its invoice. So a finance operation that changes what an order's lines have billed,
 // or what a return has credited, locks those lines and returns before its organization (invoice, LineUnits.js lock). And whoever locks
 // a payment and may record money of it, a capture above all, locks its organizations before it (payment, GatewaySends.js
-// organizationsFirst): the gateway has the money by then, so that transaction must not be the one that fails.
+// organizationsFirst): the gateway has the money by then, so that transaction must not be the one that fails. A capture has its
+// payment before the invoice it is applied to, so whoever ends the payments of an invoice does not wait for them in a ring with it
+// (GatewaySends.js lockToEnd).
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {rowsIn, unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const {find, rows} = lib

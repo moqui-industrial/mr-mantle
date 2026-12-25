@@ -54,6 +54,7 @@ along with this software (see the LICENSE.md file). If not, see
         payment; an invoice with nothing left to pay becomes Payment Received.</text></step>
     <step id="t7ijc"><text>An authorized payment that is not needed is released at the processor when someone asks
         for it; one that several sellers' orders share is released when the last of them is closed and does not need
-        it.</text></step>
+        it. An invoice cancelled with its payments has them released first; while one is being captured the cancel is refused, to be
+        tried again.</text></step>
     <step id="tyfke"><text>Refund at most what is left of the payment after its other refunds.</text></step>
 </process-outline>
