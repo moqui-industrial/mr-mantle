@@ -223,7 +223,11 @@ feature("a product with no price set is on an order at once, and placed or appro
         const placed = place(state.desk, orderId)
         const [freeId, created] = draft("create#OrderItem")
         const bySales = place(state.sales, freeId)
-        const approved = [state.approver, "john.doe"].map(name => code(run(name, O + "approve#Order", {orderId: freeId})))
+        const approver = user("SOE_EDITS_APPROVES", ["SALES_TEAM_VIEW", "SALES_ORDER_EDIT", "ORDER_APPROVE"], org)
+        const approved = ["approve#Order", "update#OrderStatus"].map(service =>
+            code(run(approver, O + service, {orderId: freeId, statusId: "OrderApproved"}))
+        )
+        approved.push(code(run("john.doe", O + "update#OrderStatus", {orderId: freeId, statusId: "OrderApproved"})), orderOf(freeId).statusId)
         const errors = [added, more, priced, created].map(out => out.error)
         // of the seller's rules, once its approval setting is on, a discount rule finds nothing on such a line, a free line rule does
         find("mantle.approval.ApprovalPolicy", {organizationPartyId: org}).updateAll({thruDate: since})
@@ -245,7 +249,7 @@ feature("a product with no price set is on an order at once, and placed or appro
         placed == "" && bySales == ""
         source == null
         judged == ["FREE_LINE_DENIED", ""]
-        approved == ["FREE_LINE_DENIED", ""]
+        approved == ["FREE_LINE_DENIED", "FREE_LINE_DENIED", "", "OrderApproved"]
     }
 })
 

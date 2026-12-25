@@ -1471,6 +1471,8 @@ General Order Placement and eCommerce Usage
                 ec.resource.script('component://mr-mantle/service/mantle/order/ApprovedOrders.js').requireStatus(orderId, orderPartSeqId, statusId, holdReturnStatusId)
             </script>
                 <if condition="statusId == 'OrderApproved'">
+                    <!-- approve#Order asks this of a person's own call alone -->
+                    <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePricedLines(orderId, orderPartSeqId)</script>
                     <service-call name="mantle.order.OrderServices.approve#Order" out-map="context"
                             in-map="Object.assign({orderId:orderId, orderPartSeqId:orderPartSeqId}, approvedDate == null ? {} : {approvedDate:approvedDate})"/>
                     <return/>

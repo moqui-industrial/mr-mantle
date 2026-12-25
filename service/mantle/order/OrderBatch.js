@@ -139,6 +139,7 @@ const operations = {
     uncomplete: {
         from: ["OrderCompleted"],
         run: ({orderId, orderPartSeqId}) => {
+            orderNotes().requirePricedLines(orderId, orderPartSeqId)
             call(SERVICES + "approve#Order", {orderId, orderPartSeqId})
             return {outcome: "approved"}
         }
