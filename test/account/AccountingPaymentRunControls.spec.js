@@ -376,6 +376,13 @@ feature("a supplier's bank account added, ended or given an end date voids an ap
                 toPartyId: supplierA, toPaymentMethodId: takesOld, amount: 1, amountUomId: "USD", effectiveDate: ec.user.nowTimestamp})
             .setSequencedIdPrimary()
             .create()
+        // a later payment that named no account leaves the last one that did
+        ec.entity
+            .makeValue("mantle.account.payment.Payment")
+            .setAll({paymentTypeEnumId: "PtInvoicePayment", paymentInstrumentEnumId: "PiCompanyCheck", statusId: "PmntDelivered",
+                fromPartyId: f.org, toPartyId: supplierA, amount: 1, amountUomId: "USD", effectiveDate: ec.user.nowTimestamp})
+            .setSequencedIdPrimary()
+            .create()
         const warnedOld = approveAgain()
         // another account's end, already past, and its corrected date change nothing; an end of the account the run pays into does
         // once it falls on the pay date or before, though it is still to come

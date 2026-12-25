@@ -895,21 +895,24 @@ function markReturned(p) {
 
 // A run for its screen: header, totals, capabilities and its bills with names, masked bank accounts and results.
 // The suppliers of an ACH run still to be executed whose account changed since they were last paid, for the approver's second
-// look, each with the day of that payment: it went to another account, or was made another way before this account was added.
+// look, each with the day of that payment: the last one that named an account went to another, or, when none did, the last payment
+// was made another way before this account was added.
 // Read past the user's filters: a payment they are not shown (payroll's) counts too.
 function changedBanks(run, list) {
     const changed = {}
     if (run.paymentInstrumentEnumId !== "PiAch" || !openRunStatuses.includes(run.statusId) || run.executeOperationKey) return changed
     for (const {supplierPartyId, toPaymentMethodId} of list) {
         if (!toPaymentMethodId || supplierPartyId in changed) continue
-        const last = Array.from(
-            find(P, {fromPartyId: run.organizationPartyId, toPartyId: supplierPartyId})
-                .condition("statusId", "in", ["PmntDelivered", "PmntConfirmed"])
-                .orderBy("-effectiveDate,-paymentId")
-                .limit(1)
-                .disableAuthz()
-                .list()
-        )[0]
+        const lastPaid = named => {
+            const query = find(P, {fromPartyId: run.organizationPartyId, toPartyId: supplierPartyId}).condition(
+                "statusId",
+                "in",
+                ["PmntDelivered", "PmntConfirmed"]
+            )
+            if (named) query.condition("toPaymentMethodId", "is-not-null", null)
+            return Array.from(query.orderBy("-effectiveDate,-paymentId").limit(1).disableAuthz().list())[0]
+        }
+        const last = lastPaid(true) || lastPaid(false)
         const since = last?.effectiveDate
         changed[supplierPartyId] =
             last &&
