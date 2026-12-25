@@ -28,6 +28,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="fromAcctgTransId"/><parameter name="toAcctgTransId"/></out-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/BookSides.js').requireWhole(bookSide)</script>
             <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice" for-no-key-update="true"/>
             <if condition="invoice == null"><return error="true" message="Could not find Invoice with ID ${invoiceId}"/></if>
             <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('posting', {invoiceId})</script>
@@ -409,6 +410,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="fromAcctgTransId"/><parameter name="toAcctgTransId"/></out-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/BookSides.js').requireWhole(bookSide)</script>
             <!-- NOTE: a lot of redundancy between this and post#Invoice, consider extracting some into service(s) both use -->
 
             <!-- the AttInvoiceAdjust AcctgTrans/Entry of this invoiceId/invoiceItemSeqId that stand, in whichever books -->

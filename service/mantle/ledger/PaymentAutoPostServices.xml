@@ -28,6 +28,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="acctgTransId"/></out-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/BookSides.js').requireWhole(bookSide)</script>
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment" for-update="true"/>
             <if condition="payment == null"><return error="true" message="Payment is unavailable"/></if>
             <script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentRuns.js').personPost(payment)</script>
@@ -505,7 +506,8 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- hemp: mr-mantle:process/PostFromWork -->
     <service verb="post" noun="PaymentApplication">
         <description>If payment was posted as unapplied then post to consider it applied in the GL, in each of its organizations'
-            books that the payment's cash is in; post#Payment completes a book without it, with its applications.</description>
+            books that the payment's cash is in; post#Payment completes a book without it, with its applications. A person's own call needs
+            what post#Payment asks of its payment, or post#Invoice of its invoice when no payment is applied.</description>
         <in-parameters>
             <parameter name="paymentApplicationId" required="true"/>
             <parameter name="bookSide"><description>from or to: post only that side's book, as this service calls itself for
@@ -513,7 +515,18 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="acctgTransId"/></out-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/BookSides.js').requireWhole(bookSide)</script>
             <entity-find-one entity-name="mantle.account.payment.PaymentApplication" value-field="paymentApplication" for-update="true"/>
+            <if condition="paymentApplication == null"><return error="true" message="Payment application ${paymentApplicationId} is not available"/></if>
+            <if condition="paymentApplication.paymentId"><then>
+                <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment">
+                    <field-map field-name="paymentId" from="paymentApplication.paymentId"/></entity-find-one>
+                <if condition="payment == null"><return error="true" message="Could not find from Payment with ID ${paymentApplication.paymentId}"/></if>
+                <script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentRuns.js').personPost(payment)</script>
+            </then><else-if condition="paymentApplication.invoiceId">
+                <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('posting',
+                    {invoiceId:paymentApplication.invoiceId})</script>
+            </else-if></if>
             <if condition="paymentApplication.amountApplied != null &amp;&amp; toDecimal(paymentApplication.amountApplied).isZero()"><return/></if>
 
             <set field="paymentId" from="paymentApplication.paymentId"/>
@@ -545,10 +558,6 @@ along with this software (see the LICENSE.md file). If not, see
             </entity-find>
             <set field="posting" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/PaymentPosting.js')"/>
 
-            <if condition="paymentId">
-                <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
-                <if condition="payment == null"><return error="true" message="Could not find from Payment with ID ${paymentId}"/></if>
-            </if>
             <if condition="toPaymentId">
                 <entity-find-one entity-name="mantle.account.payment.Payment" value-field="toPayment">
                     <field-map field-name="paymentId" from="toPaymentId"/></entity-find-one>
