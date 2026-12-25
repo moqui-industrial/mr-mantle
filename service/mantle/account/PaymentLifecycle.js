@@ -128,16 +128,11 @@ function methodEvidence(scope, p, date, lock = false) {
         }
     }
 }
+const cashTypes = ["AttPayment", "AttDisbursement", "AttReceipt", "AttIncomingPayment", "AttOutgoingPayment"]
 function nativeTransactions(paymentId, org, lock = false) {
     return Array.from(
         find(TX, {paymentId, organizationPartyId: org})
-            .condition("acctgTransTypeEnumId", "in", [
-                "AttPayment",
-                "AttDisbursement",
-                "AttReceipt",
-                "AttIncomingPayment",
-                "AttOutgoingPayment"
-            ])
+            .condition("acctgTransTypeEnumId", "in", cashTypes)
             .condition("reverseOfAcctgTransId", "is-null", null)
             .condition("reversedByAcctgTransId", "is-null", null)
             .orderBy("acctgTransId")
@@ -825,6 +820,16 @@ function notSentReason(paymentId) {
         return ["PAYMENT_ALREADY_FINANCIAL", "The payment already has cash or application evidence"]
     return null
 }
+// Whether a payment that becomes Declined was delivered: from Delivered, or put back since (a cancelled bank file) with its posting or
+// what it pays still standing, or taken back in this change. Not one of a gateway, whose refusal of a try leaves the money it took.
+function wasDelivered(paymentId, oldStatusId) {
+    if (oldStatusId === "PmntDelivered") return true
+    if (one(P, {paymentId})?.paymentGatewayConfigId) return false
+    return (
+        find(TX, {paymentId, reverseOfAcctgTransId: null}).condition("acctgTransTypeEnumId", "in", cashTypes).limit(1).list().length > 0 ||
+        paymentApplications([paymentId]).some(row => toDecimal(row.amountApplied || 0).compare(0) > 0)
+    )
+}
 // Cancel an authorized payment that nothing has sent: in no gateway, with no posting and nothing applied. For the service that made
 // it (a payment run its bank file left out), which checks who may and holds what it is part of.
 function cancelAuthorized({paymentId, organizationPartyId, reason}) {
@@ -1338,5 +1343,6 @@ function execute(op, context) {
     evidenceOptions,
     event,
     notSentReason,
+    wasDelivered,
     cancelAuthorized
 })
