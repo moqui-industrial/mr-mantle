@@ -322,8 +322,8 @@ function siteAccess(siteId, a) {
 }
 /* Whether a site has Smithy: an enabled mount of the app. Without one no operation answers, and git takes no write. */
 const mounted = siteId => remember("mount|" + siteId, () => !!publicApps().mount(siteId, "smithy"))
-/* The site of a page operation, or Not Found: a site that is not open to the caller, who holds no role in it either, and one
-   that does not mount Smithy, whatever rows it has. */
+/* The site of a page operation, or Not Found: a site that is not open to the caller, who is no internal party with a role in it
+   either, and one that does not mount Smithy, whatever rows it has. */
 function site(siteId) {
     const a = actor()
     const access = siteAccess(siteId, a)
@@ -393,11 +393,12 @@ function projectRank(repositoryId, a) {
         .count()
     return shared > 0 ? RANK.SmrGuest : 0
 }
-/* Whether what a chain of groups and a record allow is viewable: the site open, or a role given on the record or a group above
-   it, which opens these before the site is published; every group active (else only its
+const internal = partyId => remember("internal|" + partyId, () => internalParty(partyId))
+/* Whether what a chain of groups and a record allow is viewable: the site open, or a role given to an internal party on the record
+   or a group above it, which opens these while the site is not published; every group active (else only its
    requester and the operators), not hidden (else only an Owner and the site's staff), and the effective visibility. */
 function viewable(access, a, chain, rank, visibility, hidden, given) {
-    if (!(access.open || (access.site && given >= RANK.SmrGuest)) || !chain) return false
+    if (!(access.open || (access.site && given >= RANK.SmrGuest && internal(a.partyId))) || !chain) return false
     const pending = chain.filter(group => group.statusId !== "SmgActive")
     if (pending.length && !access.operator && !pending.every(group => !!a.partyId && group.requestedByPartyId === a.partyId))
         return false

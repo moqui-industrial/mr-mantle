@@ -26,6 +26,7 @@ spec({
             lib.make("mantle.party.PartyRelationship", {fromPartyId: id, fromRoleTypeId: "Employee", toPartyId, toRoleTypeId: "OrgInternal",
                 relationshipTypeEnumId: "PrtEmployee", fromDate: ec.user.timestampMillis(ec.user.nowTimestamp) - 1000})
         }
+        lib.account(SITE, "SMV_INSIDER", {internal: true})
         lib.make("mantle.forum.ForumSanction", {
             forumSanctionId: "SMV_SANCTION",
             siteId: SITE,
@@ -49,6 +50,7 @@ spec({
             }).repositoryId
         lib.role(SITE, {repositoryId: ids.private}, "SMV_GUEST", "SmrGuest")
         lib.role(SITE, {repositoryId: ids.public}, "SMV_OWNER", "SmrOwner")
+        lib.role(SITE, {repositoryId: ids.private}, "SMV_INSIDER", "SmrDeveloper")
     }
 })
 
@@ -210,7 +212,7 @@ feature("a group that is not active is Not Found to all but its requester and th
     }
 })
 
-feature("a site that is not published is Not Found but to its moderators, its organization's staff and, for what they have a role in, others", {
+feature("a site that is not published is Not Found but to its moderators, its organization's staff and, for what they have a role in, internal people", {
     when() {
         const before = view(null, ids.public)
         lib.set("mantle.public.PublicSite", {siteId: SITE}, {statusId: "PsiDisabled"})
@@ -222,18 +224,23 @@ feature("a site that is not published is Not Found but to its moderators, its or
             moderator: view("SMV_MODERATOR", ids.public),
             staff: view("SMV_STAFF", ids.public),
             other: view("SMV_OTHER", ids.public),
-            role: [view("SMV_GUEST", ids.private), view("SMV_GUEST", ids.public)],
-            roleGit: ["private", "public"].map(name => lib.authz("SMV_GUEST", ids[name], "VIEW")),
-            siteInfo: ["SMV_GUEST", "SMV_OTHER"].map(username => lib.op(username, SITE, "getSiteInfo").kind || "open")
+            role: [view("SMV_INSIDER", ids.private), view("SMV_INSIDER", ids.public)],
+            roleGit: [["private", "VIEW"], ["private", "CREATE"], ["public", "VIEW"]].map(([name, action]) => lib.authz("SMV_INSIDER", ids[name], action)),
+            // a role from outside, on the pages, reading and pushing
+            outside: [view("SMV_GUEST", ids.private), view("SMV_OWNER", ids.public)].map(out => out.kind),
+            outsideGit: [["SMV_GUEST", "private", "VIEW"], ["SMV_OWNER", "public", "VIEW"], ["SMV_OWNER", "public", "CREATE"]].map(
+                ([username, name, action]) => lib.authz(username, ids[name], action)),
+            siteInfo: ["SMV_INSIDER", "SMV_GUEST", "SMV_OTHER"].map(username => lib.op(username, SITE, "getSiteInfo").kind || "open")
         }
     },
-    then({before, anonymous, member, git, moderator, staff, other, role, roleGit, siteInfo}) {
+    then({before, anonymous, member, git, moderator, staff, other, role, roleGit, outside, outsideGit, siteInfo}) {
         moderator.repository.repositoryId == ids.public
         staff.repository.repositoryId == ids.public
         other.kind == "NotFound"
         role[0].repository.repositoryId == ids.private && role[1].kind == "NotFound"
-        roleGit[0] != "AUTHZT_NONE" && roleGit[1] == "AUTHZT_NONE"
-        siteInfo == ["open", "NotFound"]
+        roleGit == ["AUTHZT_ALLOW", "AUTHZT_ALLOW", "AUTHZT_NONE"]
+        outside == ["NotFound", "NotFound"] && outsideGit.every(answer => answer == "AUTHZT_NONE")
+        siteInfo == ["open", "NotFound", "NotFound"]
         before.repository.repositoryId == ids.public
         anonymous.kind == "NotFound"
         member.kind == "NotFound"

@@ -307,10 +307,11 @@ function staffOfSite(v, partyId = me()) {
         find(F + 'ForumCategory', { siteId: v.siteId }).condition('contactListId', 'in', lists).count() > 0
     )
 }
-/* Whether a party holds a role in a Smithy group or repository of a site it is not held out of. Before the site is published it
-   opens the site for them, and in Smithy those groups and repositories alone (SmithyCore.js viewable). */
+/* Whether an internal party (internalParty) holds a role in a Smithy group or repository of a site it is not held out of. While the
+   site is not published, before it is or taken offline, it opens the site for them, and in Smithy those groups and repositories
+   alone (SmithyCore.js viewable); a role of anyone else opens nothing then. */
 function holdsSmithyRole(siteId, partyId = me()) {
-    if (!partyId || heldOut(member(siteId, partyId)) || sanctioned(siteId, partyId, null, 'suspend')) return false
+    if (!internalParty(partyId) || heldOut(member(siteId, partyId)) || sanctioned(siteId, partyId, null, 'suspend')) return false
     return ['SmithyGroupParty', 'SmithyRepositoryParty'].some(
         (name) =>
             find('mantle.smithy.' + name, { siteId, partyId }).conditionDate('fromDate', 'thruDate', now()).count() > 0,
@@ -323,7 +324,7 @@ function site(id, staff = false) {
     if (!v) missing()
     const administrator = isSiteOwner(id) || isOperator(v)
     // An unpublished site is Not Found, as an id of none is, before anything else is said of it, but for the staff of its
-    // organization and who has a role there; category access still decides what they can read there.
+    // organization and an internal person with a role there; category access still decides what they can read there.
     if (v.statusId !== 'PsiPublished' && !administrator && !staffOfSite(v) && !holdsSmithyRole(id)) missing()
     if (staff && !administrator)
         fail('Unauthorized', 'Site owner access required')

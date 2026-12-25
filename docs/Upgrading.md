@@ -360,9 +360,10 @@ and answer in the forum only as its moderators. Who moderates a topic and does n
 name and status.
 
 A site that is not published is Not Found to everyone but its Owners and moderators, its operators, the internal staff of its
-organization and the internal members of its mailboxes, who work in them through Comms before the site is published. Who holds a
-role in one of its Smithy groups or repositories opens the site, and in Smithy what the role is on. The staff of another internal
-organization no longer open it, so give each site its organization before its staff prepare it.
+organization and the internal members of its mailboxes, who work in them through Comms before the site is published. An
+internal person with a role in one of its Smithy groups or repositories opens the site, and in Smithy what the role is on. A site
+taken offline is the same: people from outside do not reach it, on its pages or in git, whatever their role. The staff of
+another internal organization no longer open it, so give each site its organization before its staff prepare it.
 
 The organization filters find a site and its settings the same way (`MANTLE_USER_ORG_PublicSite`, `MANTLE_ACTIVE_ORG_PublicSite`
 and those for `PublicSiteApp`, which also find a mount by the organization it serves). Load them before the new version starts:

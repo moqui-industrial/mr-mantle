@@ -1603,7 +1603,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>The authzServiceName of the ALL_USERS grant on the GitRepositories artifact group (design-projects.md
             §7, §15 "Repository access by role"; mr-pass plan/design-smithy.md §5.4), for git over HTTP and SSH, the framework's REST and its
             hosting services: for a repository with a SmithyRepository row Smithy's answer alone, which counts the project
-            roles as one of the role's sources and fails closed (hidden, a site that is not published, a suspension); for
+            roles as one of the role's sources and fails closed (hidden, a site that is not published but to its staff and an
+            internal person with a role on the repository, a suspension); for
             any other repository the project roles' answer. The userId is empty for a request with no credentials.
 
             By project roles, the user's party's current WorkEffortParty roles on the projects the repository is linked to:
