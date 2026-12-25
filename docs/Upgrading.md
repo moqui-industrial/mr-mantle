@@ -1121,7 +1121,9 @@ What some people notice:
   approved, of another vendor, with no hours or no rate in a line of several) is refused with its reason (`TIME_NOT_BILLED`); before, it
   was left out.
 - `get#InvoiceTimeDetail` answers all of an invoice's time, so its totals are the invoice's; an entry of a work item the user does
-  not see is "Other work", without its item and comment. `get#UnbilledSummary` counts time that names another vendor than the project's in
+  not see is "Other work", without its item, project, type of work and comment. A person who calls it has to find the invoice.
+  `wholeWork` answers every entry with its work, for the invoice as it is printed or sent, to who issues it: BOSS's printed and mailed
+  project invoice is the same whoever makes it. `get#UnbilledSummary` counts time that names another vendor than the project's in
   `otherVendorHours`, not in `waitingHours`.
 - Called by a person, `process#TimePeriodPay`, `process#EmploymentPay` and `reopen#PayrollPeriod` ask for `PAYROLL_VIEW` and
   `PAYROLL_EDIT` with the employer in the user's People scope, and `get#EmploymentPayAmount`, `get#EmploymentPayDetail` and

@@ -2475,11 +2475,17 @@ along with this software (see the LICENSE.md file). If not, see
             vendorInvoiceId (a worker's), each with its item, person, work item and project, day, hours, the hour rate it was
             billed at (the entry's own rate, else its RateAmount's, as get#TimeEntryAmount reads it) and the amount (hours times
             the rate, to the cent), and its comment; the items' totals (hours, amount, entryCount by invoiceItemSeqId); the work
-            items and the projects the time is on. No access check: the caller decides who sees an invoice's time. All of its time
-            is in the list and the totals, whatever the user's filters find; the entry of a work item the user does not see is
-            other work, without its item and comment.
+            items and the projects the time is on. A person who calls it with authorization on has to find the invoice; with it
+            off the caller decides who sees an invoice's time. All of its time is in the list and the totals, whatever the
+            user's filters find; the entry of a work item the user does not see is other work, without its item, project, type
+            of work and comment, unless the whole is asked for.
         </description>
-        <in-parameters><parameter name="invoiceId" required="true"/></in-parameters>
+        <in-parameters>
+            <parameter name="invoiceId" required="true"/>
+            <parameter name="wholeWork" type="Boolean" default="false"><description>Every entry with its work, for the invoice as
+                it is printed or sent: for its project billing editor, who issues it, or a caller with authorization off that
+                has decided who sees it (PERMISSION_DENIED otherwise).</description></parameter>
+        </in-parameters>
         <out-parameters>
             <parameter name="entryList" type="List"/>
             <parameter name="itemTotals" type="Map"/>
@@ -2494,13 +2500,21 @@ along with this software (see the LICENSE.md file). If not, see
             hours = toDecimal(0)
             amount = toDecimal(0)
             projectIdList = []
+            const entityLib = ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
+            const person = entityLib.personCall()
+            if (person && !ec.artifactExecution.authzDisabled()) {
+                if (!ec.entity.find('mantle.account.invoice.Invoice').condition('invoiceId', invoiceId).one())
+                    entityLib.denied('RECORD_UNAVAILABLE', 'Invoice ' + invoiceId + ' is not available')
+                if (wholeWork && !ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js').projectEditor({invoiceId}))
+                    entityLib.denied('PERMISSION_DENIED', 'The whole time of an invoice is for who issues it')
+            }
             const clientRows = Array.from(ec.entity.find('mantle.work.time.TimeEntryAndWorkEffort').condition('invoiceId', invoiceId).orderBy('fromDate').orderBy('timeEntryId').disableAuthz().list())
             workerInvoice = !clientRows.length
             const rows = workerInvoice ? Array.from(ec.entity.find('mantle.work.time.TimeEntryAndWorkEffort').condition('vendorInvoiceId', invoiceId)
                     .orderBy('fromDate').orderBy('timeEntryId').disableAuthz().list()) : clientRows
             if (!rows.length) { workerInvoice = false; return }
             const workIds = rows.map((row) => row.workEffortId).filter((id) => id)
-            const seen = ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()
+            const seen = person && !wholeWork
                     ? ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').seenByUser(workIds) : new Set(workIds)
             const names = {}
             const nameOf = (id) => {
@@ -2521,12 +2535,12 @@ along with this software (see the LICENSE.md file). If not, see
                 const entryAmount = rate == null ? null : entryHours.multiply(rate).setScale(2, 'HALF_UP')
                 const seqId = (workerInvoice ? row.vendorInvoiceItemSeqId : row.invoiceItemSeqId) || ''
                 const project = row.workEffortTypeEnumId === 'WetProject' ? row.workEffortId : (row.rootWorkEffortId || null)
-                if (project) projects.add(project)
                 const shown = !row.workEffortId || seen.has(row.workEffortId)
+                if (project && shown) projects.add(project)
                 entryList.push({timeEntryId: row.timeEntryId, invoiceItemSeqId: seqId || null, partyId: row.partyId, personName: nameOf(row.partyId),
-                    workEffortId: shown ? row.workEffortId || null : null, workEffortName: shown ? row.workEffortName || '' : ec.l10n.localize('Other work'), rootWorkEffortId: project,
+                    workEffortId: shown ? row.workEffortId || null : null, workEffortName: shown ? row.workEffortName || '' : ec.l10n.localize('Other work'), rootWorkEffortId: shown ? project : null,
                     fromDate: row.fromDate == null ? null : Number(String(row.fromDate)), thruDate: row.thruDate == null ? null : Number(String(row.thruDate)),
-                    hours: entryHours, rate: rate, amount: entryAmount, workTypeEnumId: row.workTypeEnumId || null, comments: shown ? row.comments || '' : ''})
+                    hours: entryHours, rate: rate, amount: entryAmount, workTypeEnumId: shown ? row.workTypeEnumId || null : null, comments: shown ? row.comments || '' : ''})
                 const total = itemTotals[seqId] || (itemTotals[seqId] = {hours: toDecimal(0), amount: toDecimal(0), entryCount: 0})
                 total.hours = total.hours.add(entryHours)
                 if (entryAmount != null) total.amount = total.amount.add(entryAmount)
