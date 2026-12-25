@@ -180,3 +180,55 @@ feature("an owner with no grant of the report engine's still leaves the marker, 
         userId == "BEV_OWNER"
     }
 })
+
+// An owner's service that another service called with authorization off, for a user who holds no grant of either: the call
+// registered for the commit is the server's own bookkeeping, checked as nobody's. It was refused as it was registered, and
+// only logged.
+feature("an event registered with authorization off, for a user with no grant, is recorded after the commit", {
+    when() {
+        const id = "BEV_NO_GRANT"
+        call("create#moqui.security.UserAccount", {
+            userId: id,
+            username: id.toLowerCase(),
+            currentPassword: "16ac58bbfa332c1c55bd98b53e60720bfa90d394",
+            passwordHashType: "SHA"
+        })
+        call("create#mantle.product.ProductPriceList", {
+            productPriceListId: "BEV_LATER",
+            listName: "Later list",
+            statusId: "PplPublished",
+            organizationPartyId: "BEV_ORG",
+            direction: "sales",
+            fromDate: Date.now() - 3600000
+        })
+        const parameters = {event: "PriceListPublished", recordId: "BEV_LATER"}
+        login(id.toLowerCase())
+        ec.artifactExecution.enableAuthz()
+        let checked = ""
+        try {
+            // the control: with authorization on this user runs neither
+            try {
+                call("mantle.eventtest.EventTestServices.own#Event", parameters)
+            } catch (error) {
+                checked = String(error.message)
+            }
+            ec.message.clearErrors()
+            ec.service.sync().name("mantle.eventtest.EventTestServices.own#Event").parameters(parameters).disableAuthz().call()
+        } finally {
+            login("john.doe")
+            ec.artifactExecution.disableAuthz()
+        }
+        // on a service worker, once the call's transaction committed
+        let found = markers("BEV_LATER")
+        for (let tries = 0; tries < 100 && !found.length; tries++) {
+            sleep(50)
+            found = markers("BEV_LATER")
+        }
+        return {checked, count: found.length, text: found[0]?.body.text}
+    },
+    then({checked, count, text}) {
+        checked.includes("is not authorized for AT_SERVICE")
+        count == 1
+        text == "Price list published: Later list"
+    }
+})

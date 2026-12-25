@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<!-- Test runs only (test/MoquiConf.xml): an owner's service that registers its business event, for the BusinessEvents spec. -->
+<services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
+    <service verb="own" noun="Event" allow-remote="false">
+        <description>Registers the event of a change of its own (BusinessEvents.js register), to be recorded after the commit.</description>
+        <in-parameters>
+            <parameter name="event" required="true"/>
+            <parameter name="recordId" required="true"/>
+        </in-parameters>
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/party/BusinessEvents.js').register(event, recordId)</script></actions>
+    </service>
+</services>
