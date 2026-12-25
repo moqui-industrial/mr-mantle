@@ -500,3 +500,39 @@ feature("a person names no product, warehouse or stock of an unrelated organizat
         free == [60, 9]
     }
 })
+
+feature(
+    "a returned product of a sister company is replaced by itself or another variant of its base, not by any other of theirs",
+    {
+        when() {
+            fixture()
+            const [base, small, large] = ["_BASE", "_SMALL", "_LARGE"].map(name => "SSK" + name)
+            product(base, {ownerPartyId: sister, productTypeEnumId: "PtVirtual"})
+            for (const productId of [small, large]) {
+                product(productId, {ownerPartyId: sister})
+                const variant = {productId: base, toProductId: productId, productAssocTypeEnumId: "PatVariant", fromDate: since}
+                call("create#mantle.product.ProductAssoc", variant)
+            }
+            const {orderId, orderItemSeqId} = approvedOrder(org, ours, small, 1)
+            const {replacing, brought, variantsOf} = ec.resource.script(
+                "component://mr-mantle/service/mantle/product/ProductReads.js"
+            )
+            const found = replacementProductId =>
+                replacing({orderId, orderItemSeqId, productId: small, replacementProductId}, () =>
+                    brought(replacementProductId || small)
+                )
+            return {
+                found: [null, large, theirPart].map(found),
+                offered: variantsOf(small).sort(),
+                none: variantsOf(bolt),
+                small,
+                large
+            }
+        },
+        then({found, offered, none, small, large}) {
+            found == [true, true, false]
+            offered == [large, small]
+            none == []
+        }
+    }
+)

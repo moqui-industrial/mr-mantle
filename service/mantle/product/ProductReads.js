@@ -29,13 +29,24 @@ function bringing(productId, action) {
     }
 }
 const brought = productId => !!productId && ec.context.sharedMap[BROUGHT] === productId
-// bringing for a return item's product, when it is the one of the order line it returns; the product a person chose to replace it with
-// is found as they find it.
+// The variants of the base product that a document's product is a variant of, itself among them, whichever organization has them:
+// what a returned one may be exchanged for. None for a product that is no variant.
+function variantsOf(productId) {
+    const variants = conditions =>
+        Array.from(rows("mantle.product.ProductAssoc", {...conditions, productAssocTypeEnumId: "PatVariant"})).filter(row =>
+            active(row)
+        )
+    const bases = new Set(variants({toProductId: productId}).map(row => row.productId))
+    return [...new Set([...bases].flatMap(baseId => variants({productId: baseId}).map(row => row.toProductId)))]
+}
+// bringing for what replaces a return item's product, when that is the one of the order line it returns: the product itself or another
+// variant of its base. Any other product a person chose to replace it with is found as they find it.
 function replacing(returnItem, action) {
     const {orderId, orderItemSeqId, productId, replacementProductId} = returnItem
     const line = orderId && orderItemSeqId ? one("mantle.order.OrderItem", {orderId, orderItemSeqId}) : null
-    const same = !replacementProductId || replacementProductId === productId
-    return same && productId && line?.productId === productId ? bringing(productId, action) : action()
+    const chosen = replacementProductId || productId
+    const held = productId && line?.productId === productId && (chosen === productId || variantsOf(productId).includes(chosen))
+    return held ? bringing(chosen, action) : action()
 }
 // What a quantity of a product needs of a part of its kit, through the kits in it; zero when it is no part of it
 function partNeed(productId, partId, quantity, above = []) {
@@ -48,4 +59,4 @@ function partNeed(productId, partId, quantity, above = []) {
         return need.add(toProductId === partId ? wanted : partNeed(toProductId, partId, wanted, above.concat(productId)))
     }, toDecimal(0))
 }
-;({named, held, shown, bringing, brought, replacing, partNeed})
+;({named, held, shown, bringing, brought, variantsOf, replacing, partNeed})
