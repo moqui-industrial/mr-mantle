@@ -1999,11 +1999,13 @@ function storeGroup(p) {
     const localizationPayeePartyId = text(pick("localizationPayeePartyId")) || null
     if (localizationPayeePartyId && !one("mantle.party.Party", {partyId: localizationPayeePartyId}))
         denied("PAYEE_INVALID", localizationPayeePartyId + " is not a party")
+    if (localizationPayeePartyId && localizationPayeePartyId === organizationPartyId)
+        denied("PAYEE_INVALID", "The employer is not its own payee")
     const localizationLiabilityGlAccountId = text(pick("localizationLiabilityGlAccountId")) || null
     const localizationExpenseGlAccountId = text(pick("localizationExpenseGlAccountId")) || null
     for (const glAccountId of [localizationLiabilityGlAccountId, localizationExpenseGlAccountId])
-        if (glAccountId && !one("mantle.ledger.account.GlAccount", {glAccountId}))
-            denied("ACCOUNT_INVALID", glAccountId + " is not an account")
+        if (glAccountId && !one("mantle.ledger.account.GlAccountOrganization", {glAccountId, organizationPartyId}))
+            denied("ACCOUNT_INVALID", "Account " + glAccountId + " is not one of the employer's")
     // P27: live pay only where the group's readiness allows it (a real localization covering today, Accounting's projection in
     // place): never in this build, whose one localization is the demonstration (LIVE_NOT_AVAILABLE)
     const liveWanted = given(p.liveEnabled) ? flag(p.liveEnabled) : existing?.liveEnabled === "Y"

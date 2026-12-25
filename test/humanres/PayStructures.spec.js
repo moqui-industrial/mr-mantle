@@ -551,7 +551,11 @@ feature("a pay group assumes no currency or divisor, is preview only, and its pe
             payrollLocalizationId: "PlzDemonstration"
         }
         const store = (changes, username = state.config) => run(username, G + "store#Group", Object.assign({}, fields, changes))
+        account(prefix + "_LEVY_A", "CURRENT_LIABILITY", orgA)
+        account(prefix + "_LEVY_B", "CURRENT_LIABILITY", orgB)
         state.groupRefusals = {
+            account: code(store({localizationLiabilityGlAccountId: prefix + "_LEVY_B"})),
+            payee: code(store({localizationPayeePartyId: orgA})),
             currency: code(store({currencyUomId: ""})),
             divisor: code(store({periodsPerYear: ""})),
             payDate: code(store({payDateOffsetDays: ""})),
@@ -560,7 +564,7 @@ feature("a pay group assumes no currency or divisor, is preview only, and its pe
             operator: code(store({}, state.operator)),
             otherEmployer: code(store({}, state.configB))
         }
-        const group = store({})
+        const group = store({localizationPayeePartyId: orgB, localizationLiabilityGlAccountId: prefix + "_LEVY_A"})
         state.group = group.payrollGroupId
         const unbound = store({groupName: "Unbound", payrollLocalizationId: ""})
         state.groups = run(state.operator, G + "find#Groups", {organizationPartyId: orgA}).groups
@@ -590,6 +594,7 @@ feature("a pay group assumes no currency or divisor, is preview only, and its pe
         })
     },
     then() {
+        state.groupRefusals.account === "ACCOUNT_INVALID" && state.groupRefusals.payee === "PAYEE_INVALID"
         state.groupRefusals.currency === "CURRENCY_REQUIRED"
         state.groupRefusals.divisor === "DIVISOR_REQUIRED"
         state.groupRefusals.payDate === "PAY_DATE_REQUIRED"
