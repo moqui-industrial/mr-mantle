@@ -784,7 +784,8 @@ function scope(p) {
 // ---- The rules of every application write, run by apply#InvoicePayment, apply#PaymentToPayment, apply#InvoiceToInvoice
 // and unapply#PaymentApplication.
 
-// Lock the internal organizations, then the invoices, then the payments, each in id order: the order settlement uses.
+// Lock the organizations whose postings are guarded, then the invoices, then the payments, each in id order (OrderLocks.js): the order
+// settlement uses. Another organization is not locked: a refund or a capture has its payment by now, without its organization.
 const refuseOwnMoney = () => denied("TRANSFER_APPLICATION_REFUSED",
     "Internal transfers and settlements between organizations cannot fund trade applications or refunds")
 function lockApplication(p) {
@@ -797,11 +798,9 @@ function lockApplication(p) {
     // it has nothing unapplied, which an application would otherwise take as nothing to do
     if (documents.some(row => row.paymentId && row.paymentTypeEnumId === "PtOrgSettlement")) refuseOwnMoney()
     const parties = [...new Set(documents.flatMap(row => [row.fromPartyId, row.toPartyId]).filter(Boolean))]
-    const orgs = parties.length
-        ? Array.from(find("mantle.party.PartyRole", {roleTypeId: "OrgInternal"}).condition("partyId", "in", parties).list())
-              .map(row => row.partyId)
-              .sort()
-        : []
+    const {lockedByCaller} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+    const orgs = ec.resource.script("component://mr-mantle/service/mantle/order/OrderLocks.js").guarded(parties)
+        .filter(partyId => !lockedByCaller(partyId))
     if (orgs.length)
         Array.from(find("mantle.party.Party").condition("partyId", "in", orgs).orderBy("partyId").forNoKeyUpdate(true).list())
     if (invoiceIds.length)

@@ -258,7 +258,7 @@ function finalizeStep(p) {
     const list = lockRows(p.orderId).filter(row => row.invoicedDate && !row.paidDate)
     if (!list.length) return {}
     const invoiceId = list[0].invoiceId
-    let invoice = find("mantle.account.invoice.Invoice", {invoiceId}).forUpdate(true).one()
+    let invoice = find("mantle.account.invoice.Invoice", {invoiceId}).forNoKeyUpdate(true).one()
     if (invoice.statusId === "InvoiceInProcess") {
         call("update#mantle.account.invoice.Invoice", {invoiceId, statusId: "InvoiceFinalized"})
         invoice = one("mantle.account.invoice.Invoice", {invoiceId})

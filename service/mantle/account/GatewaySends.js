@@ -992,14 +992,18 @@ function takeLate(payment, answer, organizationPartyId) {
         )
 }
 // The organizations of the payment, before its row is locked, where the operation may record money (OrderLocks.js): a capture, a refund,
-// a sale, an answer left to record, or an authorization of a payment with an approval that stands, whose gateway is asked first and may
-// have taken it (useStanding). Another authorization or a release moves none, so no one waits for its gateway. The release of what an
-// ended order left asks first too (OrderReleases.js).
-function organizationsFirst(paymentId, operation, paymentGatewayConfigId) {
+// a sale, an answer left to record but a refusal, or an authorization of a payment with an approval that stands, whose gateway is
+// asked first and may have taken it (useStanding). Another authorization or a release moves none, so no one waits for its gateway.
+// The release of what an ended order left asks first too (OrderReleases.js). refundPaymentId: a refund's, whose credit may need its
+// approval.
+function organizationsFirst(paymentId, operation, paymentGatewayConfigId, refundPaymentId) {
     const payment = operation === "authorize" ? one(P, {paymentId}) : null
     const authorizes = payment && (sold(payment, paymentGatewayConfigId) || standing(payment))
-    if (["capture", "refund"].includes(operation) || sendsOf(paymentId).length || authorizes)
-        ec.resource.script("component://mr-mantle/service/mantle/order/OrderLocks.js").payment(paymentId)
+    if (!["capture", "refund"].includes(operation) && !openSends(paymentId).length && !authorizes) return
+    const locks = ec.resource.script("component://mr-mantle/service/mantle/order/OrderLocks.js")
+    const {fromPartyId, toPartyId} = one(P, {paymentId}) || {}
+    settlement().organizationsFree(refundPaymentId || paymentId, locks.guarded([fromPartyId, toPartyId]))
+    locks.payment(paymentId)
 }
 // Whether authorizing the payment takes its money at once.
 function sold(payment, asked) {

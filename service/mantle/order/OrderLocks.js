@@ -114,16 +114,19 @@ function invoice(invoiceId) {
     lineUnits().lock(rows("mantle.order.OrderItemBilling", {invoiceId}))
     returns(rows("mantle.order.return.ReturnItemBilling", {invoiceId}).map(row => row.returnId))
 }
-// The organizations among the parties, whose books what follows posts to, where the posting will lock them (postingGuardEnabled).
-function organizations(partyIds) {
+// The organizations among the parties whose books a posting locks (postingGuardEnabled).
+function guarded(partyIds) {
     const {accountingPolicy} = ec.resource.script("component://mr-mantle/service/mantle/ledger/AccountingPolicy.js")
     const ids = rowsIn("mantle.party.PartyRole", "partyId", unique(partyIds), {roleTypeId: "OrgInternal"}).map(row => row.partyId)
-    for (const partyId of unique(ids).sort())
-        if (accountingPolicy(partyId)?.postingGuardEnabled === "Y") locked(find("mantle.party.Party", {partyId}))
+    return unique(ids).sort().filter(partyId => accountingPolicy(partyId)?.postingGuardEnabled === "Y")
+}
+// The organizations among the parties, whose books what follows posts to, where the posting will lock them.
+function organizations(partyIds) {
+    for (const partyId of guarded(partyIds)) locked(find("mantle.party.Party", {partyId}))
 }
 // The organizations of a payment that is about to be taken, sent or given back, unless it has the status already.
 function payment(paymentId, statusId) {
     const found = ec.entity.find("mantle.account.payment.Payment").condition({paymentId}).useCache(false).disableAuthz().one()
     if (found && found.statusId !== statusId) organizations([found.fromPartyId, found.toPartyId])
 }
-;({order, totals, shipment, sources, returns, returnedLines, wholeReturn, invoice, organizations, payment})
+;({order, totals, shipment, sources, returns, returnedLines, wholeReturn, invoice, guarded, organizations, payment})

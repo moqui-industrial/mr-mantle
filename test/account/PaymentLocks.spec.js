@@ -104,6 +104,18 @@ feature("money received or given back is recorded by hand while the organization
         refunded == ["", "", "Delivered 5"]
     }
 })
+// what an invoice's issue does, as a registration's order is invoiced while its place is cancelled: it has the invoice, and wants the payment
+feature("a payment is refunded while the invoice it paid, of an organization whose postings are not guarded, applies its payments", {
+    when() {
+        guarded("N")
+        const paymentId = taken()
+        const refund = single("refund", paymentId, {amount: 5})
+        return {done: [...meets(paymentId, refund, fx.org), books(paymentId), ...lib.refundsOf(paymentId)]}
+    },
+    then({done}) {
+        done == ["", "", "Delivered 20", "Delivered 5"]
+    }
+})
 feature("an organization whose postings are not guarded is waited for by no capture and no invoice", {
     when() {
         guarded("N")
