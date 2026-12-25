@@ -235,15 +235,21 @@ feature("the name, details and contact information of a shared customer or suppl
             partner: rename(partner, "Spec Pnt Partner"),
             kind: settle().rejected(P + "convert#PartyToPerson", {partyId: customer})
         }
+        // the trust level of an address is finance's or a contact administrator's, its other marks its editor's
+        const {contactMechId} = rows("mantle.party.contact.PartyContactMech", {partyId: customer, contactMechPurposeId: "PostalPrimary"})[0]
+        const mark = fields => settle().rejected(C + "update#ContactMechMutable", {contactMechId, ...fields})
+        out.trust = [mark({validateMessage: "Suite missing"}), mark({trustLevelEnumId: "CmtlVerified"}), mark({trustLevelEnumId: null})]
         login(clerk)
         out.clerk = rename(customer, "Spec Pnt Clerk")
         login(directory)
         out.directory = rename(partner, "Spec Pnt Partner")
+        out.trust.push(mark({trustLevelEnumId: "CmtlVerified"}))
         login("john.doe")
         const nameOf = partyId => rows("mantle.party.Organization", {partyId})[0].organizationName
         return Object.assign(out, {names: [customer, both, partner].map(nameOf)})
     },
-    then({customer, both, partner, kind, clerk, directory, names, contacts, idNumber}) {
+    then({customer, both, partner, kind, clerk, directory, names, contacts, idNumber, trust}) {
+        !trust[0] && trust[1].includes("TRUST_PROTECTED") && trust[2].includes("TRUST_PROTECTED") && !trust[3]
         contacts.every(row => row.before == "EmailPrimary,PhonePrimary,PostalPrimary,WebUrlPrimary")
         contacts.every(row => row.after == "PhonePrimary,PostalPrimary,WebUrlPrimary")
         idNumber.includes("PERMISSION_DENIED")

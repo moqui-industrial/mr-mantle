@@ -1479,7 +1479,8 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="update" noun="ContactMechMutable">
         <description>Update mutable fields on ContactMech. A person's call needs the right to change one of the parties or
-            facilities that have it (PartyNotes.js requireMechEdit).</description>
+            facilities that have it (PartyNotes.js requireMechEdit), and PAYMENT_EDIT or CONTACT_ADMIN to change its trust level
+            (TRUST_PROTECTED).</description>
         <in-parameters>
             <parameter name="contactMechId" required="true"/>
             <parameter name="dataSourceId"/>
@@ -1487,8 +1488,13 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="validateMessage"/>
         </in-parameters>
         <actions>
-            <script>if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())
-                ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js').requireMechEdit(contactMechId)</script>
+            <script><![CDATA[
+                if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()) {
+                    const party = ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js')
+                    party.requireMechEdit(contactMechId)
+                    if ('trustLevelEnumId' in context) party.requireTrustEdit(contactMechId, trustLevelEnumId)
+                }
+            ]]></script>
             <service-call name="update#mantle.party.contact.ContactMech" in-map="context"/>
         </actions>
     </service>
