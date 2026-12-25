@@ -12,7 +12,7 @@
 // Permissions (with COMMERCE_VIEW and the store's scope through StoreAdmin.js, as Themes.js): COMMERCE_VIEW reads;
 // COMMERCE_THEME_EDIT edits a draft's identity, composition, settings, assets and translations and assigns a template;
 // COMMERCE_THEME_CODE reads and changes source files (templates, sections, blocks, snippets, layouts, schemas), which no
-// visual edit needs; a preview is made with either or COMMERCE_THEME_PUBLISH.
+// visual edit needs, and imports a package that brings source of its own; a preview is made with either or COMMERCE_THEME_PUBLISH.
 //
 // A preview (design-shop §12.6, impl-commerce F54) is a PublicThemePreview row: one site's Shop mount, one theme's draft,
 // one actor, one page kind and record, for a short time, its token carried in the preview URL on the site's preview host
@@ -247,7 +247,30 @@ function findThemes(p) {
 // or packageFile, a .tar.gz the caller staged and scanned). Draft only: nothing is validated or published. Refused: a
 // Liquid or other engine (ENGINE_UNSUPPORTED), a .liquid, script or other file that is not a theme file
 // (FILE_KIND_REFUSED), a path outside the package (INVALID_PATH), a package over its bounds (PACKAGE_TOO_LARGE), no
-// theme.json (MANIFEST_REQUIRED). COMMERCE_THEME_EDIT and the store's scope.
+// theme.json (MANIFEST_REQUIRED). COMMERCE_THEME_EDIT and the store's scope; a package whose source files are not all those
+// of one release of a theme of the user's stores needs COMMERCE_THEME_CODE too, as any change of source does.
+// The files of a package that no visual edit writes: all but its templates, settings, translations, images and fonts.
+const editedFiles = [/^templates\/[^/]+\.json$/, /^config\/settings\.json$/, /^locales\/[^/]+\.json$/, /^assets\/.+\.svg$/]
+const isSource = path => !themes.isBinaryPath(path) && !editedFiles.some(pattern => pattern.test(path))
+// A source file of the package that is not a release's, when no release of a theme in scope has them all; null when one has.
+function changedSource(s, files) {
+    const sources = Object.keys(files).filter(isSource)
+    const digests = Object.fromEntries(sources.map(path => [path, ec.resource.digestText(files[path], "sha256")]))
+    let nearest = sources
+    for (const {publicThemeReleaseId} of rows(RELEASE_FILE, {filePath: "theme.json", digest: digests["theme.json"]})) {
+        try {
+            themes.themeOf(s, one(RELEASE, {publicThemeReleaseId})?.publicThemeId)
+        } catch (error) {
+            if (lib.reasonCode(error) !== "RECORD_UNAVAILABLE") throw error
+            continue
+        }
+        const pinned = new Map(rows(RELEASE_FILE, {publicThemeReleaseId}).map(row => [row.filePath, row.digest]))
+        const changed = sources.filter(path => pinned.get(path) !== digests[path])
+        if (!changed.length) return null
+        if (changed.length < nearest.length) nearest = changed
+    }
+    return nearest[0]
+}
 function importTheme(p) {
     const s = themes.scopeWith(EDIT)
     const store = stores.storeOf(s, p.productStoreId)
@@ -259,6 +282,15 @@ function importTheme(p) {
         refuse("ENGINE_UNSUPPORTED", "Liquid themes are not supported; this store renders js-fancy themes", "Unprocessable")
     if (!themes.renderers[engine])
         refuse("ENGINE_UNSUPPORTED", "Engine " + (engine || "(none)") + " is not installed; use js-fancy", "Unprocessable")
+    const changed = access.has(CODE[0]) ? null : changedSource(s, files)
+    if (changed)
+        refuse(
+            "PERMISSION_DENIED",
+            CODE[0] +
+                " is required to import theme source (" +
+                changed +
+                "): import a release's export with its templates, settings, translations and images changed, or ask a theme developer"
+        )
     // as every save (checkedSave): an SVG cleaned to the safe set, and a file the adapter finds an error in (a script, an
     // event handler) refuses the import with its file and line, so a draft never holds one
     for (const path of Object.keys(files)) if (path.endsWith(".svg")) files[path] = ec.resource.theme.sanitizeSvg(files[path])

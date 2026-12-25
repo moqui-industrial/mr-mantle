@@ -135,7 +135,7 @@ const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwA
 const jpegBytes =
     "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q=="
 function draft() {
-    return run(state.designer, T + "import#Theme", {productStoreId: storeA, name: "Authoring", files: packageFiles()})
+    return run(state.developer, T + "import#Theme", {productStoreId: storeA, name: "Authoring", files: packageFiles()})
 }
 
 spec({
@@ -329,7 +329,7 @@ feature("a required checkout component cannot be removed or hidden; Liquid and s
             files: Object.assign(packageFiles(), {"assets/app.js": "alert(1)"})
         })
         // review: an import is checked as a save is, so a draft never holds an event handler
-        const handler = run(state.designer, T + "import#Theme", {
+        const handler = run(state.developer, T + "import#Theme", {
             productStoreId: storeA,
             files: Object.assign(packageFiles(), {"sections/note.html.fancy-locked": '<aside onclick="steal()">x</aside>'})
         })
@@ -390,10 +390,21 @@ feature("an image must be its type and is scanned; an export of a release with a
         const exported = run(state.publisher, T + "export#ThemeRelease", {releaseId: published.releaseId, includeFiles: true})
         // Shop F55: the release pins the image by its bytes; the export still carries the base64 an import takes
         const pinned = one("mantle.public.PublicThemeReleaseFile", {publicThemeReleaseId: published.releaseId, filePath: "assets/hero.png"})
-        Object.assign(state, {mismatch, noScanner, svg, assets, validated, published, exported, pinned})
+        // a designer imports the export with its settings changed, and no source of its own; a developer imports either
+        const imported = (username, changes) => {
+            const files = Object.assign({}, exported.files, changes)
+            delete files["assets/hero.png"]
+            return run(username, T + "import#Theme", {productStoreId: storeA, name: "Copy", files})
+        }
+        const settings = {"config/settings.json": JSON.stringify({accent: "#654321"})}
+        const source = {"sections/note.html.fancy-locked": "<aside><b>${section.settings.text}</b></aside>"}
+        const imports = [imported(state.designer, settings), imported(state.designer, source), imported(state.developer, source)]
+        Object.assign(state, {mismatch, noScanner, svg, assets, validated, published, exported, pinned, imports})
     },
     then() {
-        const {mismatch, noScanner, svg, assets, validated, published, exported, pinned} = state
+        const {mismatch, noScanner, svg, assets, validated, published, exported, pinned, imports} = state
+        imports[0].error === "" && imports[2].error === ""
+        imports[1].error.includes("COMMERCE_THEME_CODE is required") && imports[1].error.includes("sections/note.html")
         code(mismatch) === "ASSET_TYPE_MISMATCH"
         code(noScanner) === "SCANNER_UNAVAILABLE"
         svg.error === ""

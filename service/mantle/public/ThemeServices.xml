@@ -552,7 +552,7 @@
         </actions>
     </service>
     <service verb="import" noun="Theme" allow-remote="false">
-        <description>A new theme of a store from a package: files (path to text, a binary asset's base64) or packageFile (a staged .tar.gz location the caller scanned). Draft only, never validated or published here. Refuses a Liquid or other engine (ENGINE_UNSUPPORTED), a file that is not a theme file such as a script (FILE_KIND_REFUSED), a path outside the package (INVALID_PATH), a package over its bounds (PACKAGE_TOO_LARGE) and one without theme.json (MANIFEST_REQUIRED); each image or font is checked as store#ThemeAsset checks an upload (type, size, the scanner). COMMERCE_THEME_EDIT and the store's scope.</description>
+        <description>A new theme of a store from a package: files (path to text, a binary asset's base64) or packageFile (a staged .tar.gz location the caller scanned). Draft only, never validated or published here. Refuses a Liquid or other engine (ENGINE_UNSUPPORTED), a file that is not a theme file such as a script (FILE_KIND_REFUSED), a path outside the package (INVALID_PATH), a package over its bounds (PACKAGE_TOO_LARGE) and one without theme.json (MANIFEST_REQUIRED); each image or font is checked as store#ThemeAsset checks an upload (type, size, the scanner). COMMERCE_THEME_EDIT and the store's scope, and COMMERCE_THEME_CODE for a package whose source files (theme.json, layouts, sections, blocks, snippets, schemas, styles) are not those of a release of a theme in scope.</description>
         <in-parameters>
             <parameter name="productStoreId" required="true"/>
             <parameter name="name"/>
