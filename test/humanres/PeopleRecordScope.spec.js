@@ -111,6 +111,8 @@ feature("an employment and what is known of a person are found by their employer
                 put(H + "employment.EmploymentChangePay", {employmentChangeId: prefix + suffix, salaryAmount: 5000})
                 // a second offer of each employer, with its pay terms
                 put(H + "recruitment.EmploymentOffer", {employmentOfferId: prefix + suffix + "_PAY", organizationPartyId: suffix === "_A" ? orgA : orgB, payAmount: 5000})
+                // and a letter of them
+                put(H + "employment.EmploymentLetter", {employmentLetterId: prefix + suffix + "_PAY", organizationPartyId: suffix === "_A" ? orgA : orgB, includesPay: "Y"})
             }
         })
         const people = (entity, organizations) => organizations.map(partyId => person(suffixes[partyId]))
@@ -121,25 +123,30 @@ feature("an employment and what is known of a person are found by their employer
             pay: differences([H + "employment.EmploymentPayHistory", H + "employment.EmploymentSalary", H + "employment.EmploymentChangePay"],
                 theirs, payReaders()),
             tax: differences([H + "employment.Employee"], people, payReaders()),
-            // a tax statement is not one of zero for who does not find the pay
-            statement: as(users.hr, null, () => {
-                try {
-                    call(H + "PayrollDocumentServices.get#EmploymentInfo", {timePeriodId: prefix, partyRelationshipId: prefix + "_A"})
-                } catch (e) {
-                    ec.message.clearErrors()
-                    return /PERMISSION_DENIED/.test(e.message)
-                }
-            }),
-            offers: [users.hr, users.payroll].map(username => as(username, null, () => idsOf(H + "recruitment.EmploymentOffer").join())).join("/")
+            // a tax statement is not one of zero for who does not find the pay, nor are the year's records and file of them made
+            statement: as(users.hr, null, () =>
+                [["get#EmploymentInfo", {partyRelationshipId: prefix + "_A"}], ["create#PeriodWageAndTaxRecords", {}], ["generate#Efw2File", {submitterPartyId: orgA}]]
+                    .every(([name, parameters]) => {
+                        try {
+                            call(H + "PayrollDocumentServices." + name, {timePeriodId: prefix, ...parameters})
+                        } catch (e) {
+                            ec.message.clearErrors()
+                            return /PERMISSION_DENIED: Reading pay/.test(e.message)
+                        }
+                    })),
+            offers: [users.hr, users.payroll].map(username => as(username, null, () => idsOf(H + "recruitment.EmploymentOffer").join())).join("/"),
+            letters: [[users.hr, null], [users.payroll, null], [users.admin, orgB]].map(([username, chosen]) =>
+                as(username, chosen, () => idsOf(H + "employment.EmploymentLetter").join())).join("/")
         }
     },
-    then({employments, people, pay, tax, statement, offers}) {
+    then({employments, people, pay, tax, statement, offers, letters}) {
         employments.join("\n") == ""
         people.join("\n") == ""
         pay.join("\n") == ""
         tax.join("\n") == ""
         statement
         offers == "HRS_A/HRS_A,HRS_A_PAY,HRS_B,HRS_B_PAY"
+        letters == "HRS_A/HRS_A,HRS_A_PAY,HRS_B,HRS_B_PAY/HRS_B,HRS_B_PAY"
     }
 })
 

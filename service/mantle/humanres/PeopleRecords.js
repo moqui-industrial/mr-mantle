@@ -57,6 +57,10 @@ const pay = (kind, organizationIds, own = false) => held(["PAYROLL_VIEW"], kind,
 // A job offer is found by who reads people's records, one with its pay terms by who reads payroll.
 const offers = organizationIds =>
     ({_join: "or", _list: [pay("organization", organizationIds), {...general("organization", organizationIds), payAmount: null}]})
+// The same of the letters issued to people, one that holds pay terms.
+const letters = organizationIds =>
+    ({_join: "or", _list: [pay("organization", organizationIds),
+        {_join: "and", _list: [general("organization", organizationIds), {_join: "or", _list: [{includesPay: null}, {includesPay: "Y", _comp: "not-equals"}]}]}]})
 // A confidential case, for who handles them.
 const cases = organizationIds => employers("organization", reads(["PEOPLE_CASE_HANDLE"]) ? organizationIds : [])
 // A rate is an organization's, else that of its project; one of neither is every organization's. What a person is paid is found
@@ -78,4 +82,4 @@ function rates(organizationIds) {
         shown.push({_join: "or", _list: [{partyId: null}, {ratePurposeEnumId: null}, {ratePurposeEnumId: "RaprVendor", _comp: "not-equals"}, ...theirs]})
     return {_join: "and", _list: shown}
 }
-;({call, employers, general, pay, offers, cases, rates})
+;({call, employers, general, pay, offers, letters, cases, rates})

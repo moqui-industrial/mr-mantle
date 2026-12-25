@@ -1240,9 +1240,9 @@ A user held to their organizations finds, in lists, reports, searches and by RES
 show them: payroll's own records (`mantle.humanres.payroll.*`), payroll adjustments and their calculations, salaries, pay history, the
 salary of a pay change, the bands of a pay grade, and an employee's tax settings (`Employee`), which the person still finds of their
 own. `PEOPLE_HR_VIEW`, `PEOPLE_RECRUIT_VIEW`, `PEOPLE_DEVELOP_VIEW` and the edit rights find the other people's records as before. A job
-offer with pay terms is found by who reads payroll, one without by who reads people's records. An administrator with an organization
-chosen needs `PAYROLL_VIEW` too, and `PAYROLL_EDIT` alone finds none. A tax statement (`PayrollDocumentServices`) is refused without
-`PAYROLL_VIEW`.
+offer with pay terms, or an issued letter that holds them, is found by who reads payroll, one without by who reads people's records. An
+administrator with an organization chosen needs `PAYROLL_VIEW` too, and `PAYROLL_EDIT` alone finds none. A tax statement, the year's wage
+and tax records and their file (`PayrollDocumentServices`) are refused without `PAYROLL_VIEW`.
 
 The People and Payroll pages, an own payslip and a payroll run are as before. A report, a data document or an integration of your own
 that reads pay needs a user with `PAYROLL_VIEW`. On a database made before, with the server stopped, load
