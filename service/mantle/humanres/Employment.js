@@ -1611,6 +1611,7 @@ function planHire(p, userScope, lockedOffer = null) {
         assignmentFromMs,
         findings
     )
+    if (person?.partyId && terms.managerPartyId) attempt(findings, () => people.refuseOwnManager(person.partyId))
     // P17: the offer's working schedule, which the hire's first assignment follows
     if (offer?.workingScheduleId)
         attempt(findings, () => schedules().checkAssignable(offer.workingScheduleId, organizationPartyId, assignmentFromMs))

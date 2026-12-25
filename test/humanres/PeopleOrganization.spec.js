@@ -499,7 +499,15 @@ feature("an HR editor's own manager is changed by another HR editor, on the char
             })
         const change = {partyRelationshipId, changeKind: "manager", managerPartyId: state.HEAD}
         const preview = run(hr, P + "preview#EmploymentChange", change)
+        // one who works for the employer with no employment yet, hired by themselves: with no manager, whom another editor names
+        const contractor = person("CONTRACTOR")
+        call("create#mantle.party.PartyRelationship", {relationshipTypeEnumId: "PrtAgent", fromPartyId: contractor, toPartyId: orgA,
+            toRoleTypeId: "OrgInternal", fromDate: since})
+        const contracted = user("CONTRACTOR", ["PEOPLE_HR_VIEW", "PEOPLE_HR_EDIT"], [orgA], contractor)
+        const hire = managerPartyId =>
+            run(contracted, P + "preview#Hire", {organizationPartyId: orgA, partyId: contractor, managerPartyId, fromDate: since})
         return {
+            hired: [hire(state.HEAD), hire(null)].map(row => (row.findings || []).some(finding => finding.code === "SELF_APPROVAL")),
             offered: [editor, state.OTHER].map(partyId => node(hr, partyId).canChangeManager),
             chart: code(chart(hr)),
             preview: (preview.findings || []).map(row => row.code),
@@ -515,7 +523,8 @@ feature("an HR editor's own manager is changed by another HR editor, on the char
             manager: node(hr, editor).managerPartyId
         }
     },
-    then({offered, chart, preview, applied, line, byAnother, manager}) {
+    then({hired, offered, chart, preview, applied, line, byAnother, manager}) {
+        hired == [true, false]
         offered == [false, true]
         chart == "SELF_APPROVAL"
         preview == ["SELF_APPROVAL"]
