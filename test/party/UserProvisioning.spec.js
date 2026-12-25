@@ -3,7 +3,7 @@
 // when the HR officer who hired could not run them, and the operator's retry sending the invitation; an access end for one
 // employer keeping the account's access for the other, and the last employer's ending its memberships; the account closed with a
 // separation that says so, now or on its date, given back by a withdrawal or to a person who works on, and restored for a person
-// hired again; of two employers' separations the last to take effect closes it; a move keeps the groups the new employer gives;
+// hired again; a fixed term's end closes it too, told ahead; of two employers' separations the last to take effect closes it; a move keeps the groups the new employer gives;
 // an operator of one organization gives a hire's groups to an account of its own people, one of both to a person of both.
 // Standalone: spec-local organizations, people, groups, a registered bundle and accounts; the calls run with authorization on, as
 // the services' own checks and the identity scope read it. Run: ./moq test mr-mantle --spec UserProvisioning
@@ -593,6 +593,65 @@ feature("a separation set for a later date ends sign-in on it, and the daily job
         out.after.join("|") ===
             "endRelationships:Done,endDate:Done,endMemberships:Done,revokeAccess:Done,disableAccount:Done|UlopCompleted|disabled  "
         out.stays === "enabled app ssh"
+    }
+})
+
+feature("a fixed term's end closes the account as a separation does, told to HR and the operator days ahead, unless the person is hired on", {
+    when() {
+        const now = ec.user.timestampMillis(ec.user.nowTimestamp)
+        const date = now + 5 * day
+        // a person of A with keys whose employment ends at the date, with no separation
+        const fixed = key => {
+            const who = leaver(key, date, "Y")
+            call("delete#mantle.humanres.employment.EmploymentChange", {employmentChangeId: who.changeId})
+            return who
+        }
+        const ends = fixed("TermEnds")
+        const renewed = fixed("TermRenewed")
+        const extended = fixed("TermExtended")
+        const separated = fixed("TermSeparated")
+        const contractor = fixed("TermAgent")
+        call("create#mantle.party.PartyRelationship", {
+            relationshipTypeEnumId: "PrtAgent",
+            fromPartyId: contractor.partyId,
+            toPartyId: state.orgA,
+            toRoleTypeId: "OrgInternal",
+            fromDate: since
+        })
+        const everyone = [ends, renewed, extended, separated, contractor]
+        const operationsOf = who =>
+            rows("mantle.party.UserLifecycleOperation", {userId: who.userId}).map(row =>
+                [row.statusId.replace("Ulop", ""), steps(row.userLifecycleOperationId)].join(" ")
+            )
+        const out = {set: runDueJob(everyone).termEnds, again: runDueJob(everyone).termEnds}
+        out.first = operationsOf(ends)
+        const {userLifecycleOperationId: operationId} = rows("mantle.party.UserLifecycleOperation", {userId: ends.userId})[0]
+        const hrNotices = rows("moqui.security.user.NotificationMessageUser", {userId: state.hr.userId})
+            .map(row => one("moqui.security.user.NotificationMessage", {notificationMessageId: row.notificationMessageId}))
+            .filter(message => message?.topic === "PeopleTermEnding" && message.messageJson.includes(ends.partyId))
+        out.told = [toldOf(operationId).length, hrNotices.length, hrNotices[0]?.titleText]
+        out.dayText = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js").dateText(date)
+        // before the date one is hired again, one's term is made longer and one is separated, keeping the account
+        hireAt(renewed, state.orgA, date)
+        call("update#mantle.party.PartyRelationship", {partyRelationshipId: extended.employmentId, thruDate: now + 90 * day})
+        change(separated.partyId, state.orgA, "EckSeparation", state.hr.userId, {effectiveDate: date, closeAccount: "N"})
+        out.closed = runDueJob(everyone, date).accountsClosed
+        out.after = everyone.map(who => operationsOf(who).join(";"))
+        out.accounts = everyone.map((who, index) =>
+            openAccount(who, ["TermEnds", "TermRenewed", "TermExtended", "TermSeparated", "TermAgent"][index])
+        )
+        return out
+    },
+    then(out) {
+        const all = state => ["endDate", "revokeAccess", "disableAccount", "endMemberships"].map(kind => kind + ":" + state).join()
+        out.set === 4 && out.again === 0
+        out.first.join() === "Scheduled " + all("Scheduled")
+        out.told.join("|") ===
+            "1|1|Fixed term ends " + out.dayText + ", and the account closes unless they are hired on: TermEnds Provision (Provision Spec A)"
+        out.closed === 1
+        out.after.join("|") ===
+            ["Completed " + all("Done"), "Completed " + all("Skipped"), "Withdrawn " + all("Skipped"), "Withdrawn " + all("Skipped"), ""].join("|")
+        out.accounts.join("|") === ["disabled  "].concat(Array(4).fill("enabled app ssh")).join("|")
     }
 })
 

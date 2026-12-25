@@ -835,15 +835,20 @@ along with this software (see the LICENSE.md file). If not, see
             manager change or reorganization applied for a date now come and not yet routed from it (EmploymentChange
             reroutedDate) routes its waiting People decisions again, each employer in its own transaction, so a leaver's
             decisions move on the date. And each account that closes with a separation whose date has come (party/Lifecycle.js
-            closeDueAccounts) is disabled, with its sessions, keys, app passwords, SSH keys and phones revoked.</description>
+            closeDueAccounts) is disabled, with its sessions, keys, app passwords, SSH keys and phones revoked. A fixed-term
+            employment that ends with no separation closes the account as one does, unless the person is hired on or works for
+            another organization then: the employer's HR editors and identity operators are told some days before
+            (mantle@term-end-notice-days; closeDueAccounts, scheduleTermEnds).</description>
         <in-parameters>
             <parameter name="partyRelationshipIds" type="List"><description>Only the seats of these employments and the
-                accounts that close with their separations; the decisions are routed for every employer</description></parameter>
+                accounts that close with their separations or terms; the decisions are routed for every employer</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="applied" type="Integer"/>
             <parameter name="rerouted" type="Integer"><description>Employers whose waiting People decisions were routed again</description></parameter>
-            <parameter name="accountsClosed" type="Integer"><description>Accounts closed for a separation whose date has come</description></parameter>
+            <parameter name="accountsClosed" type="Integer"><description>Accounts closed for a separation or a fixed
+                term whose date has come</description></parameter>
+            <parameter name="termEnds" type="Integer"><description>Fixed terms ending soon whose account is set to close then</description></parameter>
             <parameter name="failed" type="Integer"/>
             <parameter name="failedList" type="List"/>
         </out-parameters>
@@ -852,6 +857,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="applied" from="out.applied"/>
             <set field="rerouted" from="out.rerouted"/>
             <set field="accountsClosed" from="out.accountsClosed"/>
+            <set field="termEnds" from="out.termEnds"/>
             <set field="failed" from="out.failed"/>
             <set field="failedList" from="out.failedList"/>
         </actions>

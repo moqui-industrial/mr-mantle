@@ -597,10 +597,13 @@ function applyDueAssignments(p) {
     // F134: the employers whose separation or manager change has come since it was applied (dated later) route their waiting
     // People decisions again on its date, each employer in its own transaction (a leaver decides nothing from then)
     const rerouted = rerouteDueChanges(failedList)
-    // the accounts that close with a separation whose date has come (Lifecycle.js; each in its own transaction)
-    const accounts = ec.resource.script("component://mr-mantle/service/mantle/party/Lifecycle.js").closeDueAccounts(only)
-    failedList.push(...accounts.failedList)
-    return {applied, rerouted, accountsClosed: accounts.closed, failed: failedList.length, failedList}
+    // the fixed terms that end soon, told and set to close their account, and the accounts that close with a separation or a term
+    // whose date has come (Lifecycle.js; each in its own transaction)
+    const lifecycle = ec.resource.script("component://mr-mantle/service/mantle/party/Lifecycle.js")
+    const terms = lifecycle.scheduleTermEnds(only)
+    const accounts = lifecycle.closeDueAccounts(only)
+    failedList.push(...terms.failedList, ...accounts.failedList)
+    return {applied, rerouted, accountsClosed: accounts.closed, termEnds: terms.scheduled, failed: failedList.length, failedList}
 }
 const rerouteKinds = ["EckSeparation", "EckManager", "EckTransfer", "EckReorganization"]
 function rerouteDueChanges(failedList) {

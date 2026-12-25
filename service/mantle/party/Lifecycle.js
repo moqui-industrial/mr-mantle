@@ -905,8 +905,9 @@ function retryLifecycleStep(p) {
             const reauth = recentAuthRefusal()
             if (reauth) return reauth
         }
-        // a separation ends neither the account nor its memberships for a person who works for an internal organization again
-        const ends = isSeparation(operation) && closingKinds.concat("endMemberships").includes(step.stepKind)
+        // a separation, or a term's end, ends neither the account nor its memberships for a person who works for an internal
+        // organization again
+        const ends = (isSeparation(operation) || isTermEnd(operation)) && closingKinds.concat("endMemberships").includes(step.stepKind)
         const stays = ends ? staysOpen(operation) : null
         outcome = stays
             ? {statusId: "UlstSkipped", reasonCode: "WORKS_AGAIN", reason: stays}
@@ -1009,6 +1010,10 @@ const INVITATION = "mantle.party.UserInvitation"
 const peopleSource = changeId => "EmploymentChange:" + changeId
 const isSeparation = operation =>
     operation.kindEnumId === "UlkOrgRemoval" && text(operation.sourceReference).startsWith(peopleSource(""))
+// the end of a fixed term, with no separation (scheduleTermEnds): its operation is of the employment
+const termSource = partyRelationshipId => "Employment:" + partyRelationshipId
+const isTermEnd = operation =>
+    operation.kindEnumId === "UlkOrgRemoval" && text(operation.sourceReference).startsWith(termSource(""))
 // The change the request is for and whether the caller may make it: an applied change of the kind, asked for by the caller, or
 // the caller an HR editor of its employer (People's scope), an identity operator of the organization or the one whose decision
 // applied it. Refused alike when missing (RECORD_UNAVAILABLE).
@@ -1498,19 +1503,19 @@ function otherOrganizations(partyId, organizationPartyId, at) {
     return Array.from(new Set(ids)).filter(id => !!one("mantle.party.PartyRole", {partyId: id, roleTypeId: "OrgInternal"}))
 }
 // The internal organizations a separated person works for from the separation's date on: another one, or the employer that hired
-// them again.
+// them again. A separation ends their other relationships with the employer; the end of a term does not, so one that goes on (a
+// contractor's) counts too.
 function worksFor(operation) {
     const at = Math.max(ms(operation.effectiveDate) ?? 0, nowMs())
-    const hiredAgain = rows(RELATIONSHIP, {
-        relationshipTypeEnumId: "PrtEmployee",
-        fromPartyId: operation.partyId,
-        toPartyId: operation.organizationPartyId
-    }).some(row => (ms(row.thruDate) ?? Infinity) > at)
+    const kinds = isTermEnd(operation) ? membershipRelationships : ["PrtEmployee"]
+    const hiredAgain = relationshipsTo(operation.partyId, operation.organizationPartyId, at).some(row =>
+        kinds.includes(row.relationshipTypeEnumId)
+    )
     return otherOrganizations(operation.partyId, operation.organizationPartyId, at).concat(
         hiredAgain ? [operation.organizationPartyId] : []
     )
 }
-// Why a separated person's account stays open, else null. Only a separation closes it: no fixed term's end does.
+// Why the account of a person whose separation or fixed term's end comes stays open, else null.
 function staysOpen(operation) {
     const works = worksFor(operation).map(partyName).join(", ")
     return works ? "Works for " + works + ": the account stays open until they are separated there" : null
@@ -1645,7 +1650,147 @@ function requestAccessEnd(p) {
     return {applied: true, reasonCode: null, reason: null, operationId, statusId, retried: false}
 }
 
-// ===== the accounts of separations whose date has come =====
+// ===== the end of a fixed term =====
+// An employment with an end date and no separation closes the person's account on the date as a separation does, unless it is
+// extended or renewed by then. People's daily job sets that some days ahead (mantle@term-end-notice-days): an operation of the
+// employer with the closing steps for the date, which closeDueAccounts runs, or skips for a person who works on, and tells the
+// employer's HR editors (PeopleTermEnding) and identity operators, once. An operation whose term was moved, or ended by a
+// separation, which says itself what becomes of the account, is withdrawn. A term that ended within as many days, as one shorter
+// than a day, is set too; an older one is left as it is. A person with no account, or one closed by then, and one who works for
+// an internal organization from the date on have nothing to close. With employments given, only the terms of those.
+const DAY = 86400000
+function noticeDays() {
+    const days = Number(ec.factory.getConfValue("mantle@term-end-notice-days"))
+    if (!Number.isInteger(days) || days < 1) throw new Error("mantle@term-end-notice-days is not a count of days, at least 1")
+    return days
+}
+const separated = partyRelationshipId =>
+    rows(CHANGE, {partyRelationshipId, changeKindEnumId: "EckSeparation", statusId: "EchApplied"}).length > 0
+function scheduleTermEnds(partyRelationshipIds = []) {
+    const only = new Set(partyRelationshipIds)
+    const failedList = []
+    const result = {scheduled: 0, failedList}
+    const each = (partyRelationshipId, action) => {
+        if (only.size && !only.has(partyRelationshipId)) return
+        ec.message.pushErrors()
+        try {
+            ec.transaction.runRequireNew(null, "Error setting the end of employment " + partyRelationshipId, () => recordWrite(action))
+            if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
+        } catch (error) {
+            ec.logger.error("The end of employment " + partyRelationshipId + " was not set: " + error.message)
+            failedList.push({partyRelationshipId, message: String(error.message)})
+        } finally {
+            ec.message.clearErrors()
+            ec.message.popErrors()
+        }
+    }
+    for (const operation of rows(OPERATION, {kindEnumId: "UlkOrgRemoval", statusId: "UlopScheduled"}).filter(isTermEnd)) {
+        const partyRelationshipId = separatedEmployment(operation)
+        const moved = ms(one(RELATIONSHIP, {partyRelationshipId})?.thruDate) !== ms(operation.effectiveDate)
+        if (moved || separated(partyRelationshipId))
+            each(partyRelationshipId, () => withdrawTermEnd(operation, moved ? "The term's end moved" : "A separation ends the employment"))
+    }
+    let days
+    try {
+        days = noticeDays()
+    } catch (error) {
+        ec.logger.error("The fixed terms that end soon were not read: " + error.message)
+        failedList.push({message: String(error.message)})
+        return result
+    }
+    const now = nowMs()
+    const ending = Array.from(
+        find(RELATIONSHIP)
+            .condition("relationshipTypeEnumId", "PrtEmployee")
+            .condition("thruDate", ">", iso(now - days * DAY))
+            .condition("thruDate", "<=", iso(now + days * DAY))
+            .list()
+    )
+    for (const row of ending)
+        each(row.partyRelationshipId, () => {
+            if (scheduleTermEnd(row)) result.scheduled++
+        })
+    return result
+}
+function scheduleTermEnd(employment) {
+    const {partyRelationshipId, fromPartyId: partyId, toPartyId: organizationPartyId} = employment
+    const at = ms(employment.thruDate)
+    if (at <= (ms(employment.fromDate) ?? -Infinity) || !one("mantle.humanres.employment.Employment", {partyRelationshipId})) return false
+    const account = one(ACCOUNT, {partyId})
+    if (!account || closedAt(account, at) || separated(partyRelationshipId)) return false
+    const fields = {
+        userId: account.userId,
+        partyId,
+        kindEnumId: "UlkOrgRemoval",
+        organizationPartyId,
+        effectiveDate: iso(at),
+        reason: "Fixed term ended",
+        sourceReference: termSource(partyRelationshipId),
+        accountRevision: stamp(account),
+        statusId: "UlopScheduled"
+    }
+    const set = rows(OPERATION, {sourceReference: fields.sourceReference, kindEnumId: fields.kindEnumId})
+    if (set.some(row => row.statusId !== "UlopWithdrawn" && ms(row.effectiveDate) === at) || staysOpen(fields)) return false
+    const operation = newOperation(fields)
+    // a membership given from the end on is not the term's
+    const named = currentMemberships(account.userId, at)
+        .filter(row => ms(row.fromDate) < at)
+        .map(periodOf)
+    ;["endDate", "revokeAccess", "disableAccount", "endMemberships"].forEach((stepKind, index) =>
+        makeStep(operation.userLifecycleOperationId, index + 1, {
+            stepKind,
+            title: stepTitles[stepKind],
+            statusId: "UlstScheduled",
+            attemptCount: 0,
+            reason: "On " + timeText(at) + ", unless the person is hired on or works for another organization then",
+            ...(stepKind === "endMemberships" && {membershipEndsJson: JSON.stringify(named)})
+        })
+    )
+    const day = lib.dateText(employment.thruDate)
+    const noticeText =
+        at > nowMs() ? "Fixed term ends " + day + ", and the account closes unless they are hired on" : "Fixed term ended " + day + ", and the account closes"
+    tellOperators(operation, organizationPartyId, {kind: "termEnd", actionText: noticeText})
+    tellHrEditors(operation, partyRelationshipId, noticeText)
+    ec.logger.info("The account of " + userName(account.userId) + " closes " + timeText(at) + " with the end of a fixed term")
+    return true
+}
+function withdrawTermEnd(operation, why) {
+    const {userLifecycleOperationId} = operation
+    for (const step of rows(STEP, {userLifecycleOperationId}))
+        keepOnStep(step, {statusId: "UlstSkipped", reasonCode: "WITHDRAWN", reason: why})
+    const value = ec.entity.makeValue(OPERATION)
+    value.setFields({userLifecycleOperationId, statusId: "UlopWithdrawn"}, true, null, null)
+    value.update()
+}
+// The employer's HR editors told of a fixed term that ends, never the person. A failure is logged and the operation stays.
+function tellHrEditors(operation, partyRelationshipId, noticeText) {
+    try {
+        const {holdersOf} = ec.resource.script("component://mr-mantle/service/mantle/approval/Approvals.js")
+        const at = nowMs()
+        const partyIds = holdersOf("PEOPLE_HR_EDIT", operation.organizationPartyId, at).filter(id => id !== operation.partyId)
+        const userIds = partyIds.length
+            ? Array.from(find(ACCOUNT).condition("partyId", "in", partyIds).list())
+                  .filter(account => usable(account, at))
+                  .map(account => account.userId)
+            : []
+        if (!userIds.length) return
+        ec.makeNotificationMessage()
+            .topic("PeopleTermEnding")
+            .message({
+                partyId: operation.partyId,
+                partyRelationshipId,
+                personName: lib.partyName(operation.partyId, {stored: true}),
+                organizationName: partyName(operation.organizationPartyId),
+                noticeText
+            })
+            .userIds(userIds)
+            .send()
+    } catch (error) {
+        ec.logger.error("The HR editors were not told of the end of employment " + partyRelationshipId + ": " + error.message)
+    }
+}
+
+// ===== the accounts of separations and fixed terms whose date has come =====
 // The steps an access end set for its date (revokeAccess and disableAccount, UlstScheduled) run once it has come, by People's
 // daily job (PeopleServices.apply#DueAssignments), each operation in its own transaction, a failing one logged and the others
 // done. Who may decided it when the account's end date was set (the endDate step), and sign-in has stopped by that date already:
@@ -1685,8 +1830,9 @@ function closeDueAccounts(partyRelationshipIds = []) {
     }
     return {closed, failedList}
 }
-// the employment that ended with the separation an access end is of
+// the employment that ended with the separation an access end is of, or whose fixed term did
 function separatedEmployment(operation) {
+    if (isTermEnd(operation)) return text(operation.sourceReference).replace(termSource(""), "")
     return changeOf(operation)?.partyRelationshipId
 }
 function closeDueAccount(operation) {
@@ -1973,5 +2119,6 @@ const operations = {
     },
     // for People's withdraw#EmploymentChange, after its own check, and its daily job (Employment.js)
     withdrawAccessEnd,
-    closeDueAccounts
+    closeDueAccounts,
+    scheduleTermEnds
 })

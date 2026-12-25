@@ -53,6 +53,8 @@
         A whole number, 0 for no limit. -->
     <!-- work-commit-text-chars: how many characters are read of the text of a commit, a tag or a merge request for the work items
         that it names (work/WorkCommits.js). A whole number, 0 for no limit. -->
+    <!-- term-end-notice-days: how many days before a fixed-term employment ends its employer's HR editors and identity operators
+        are told that the person's account closes then (party/Lifecycle.js scheduleTermEnds). A whole number, at least 1. -->
     <!-- rate-provider: the exchange rate provider the daily fetch job asks (fetch_ExchangeRates, run#RateFetch; Big-Reviews1
         C1-11), the service of an ExchangeRateProvider enumeration (mantle.ledger.CurrencyServices.get#EcbRates, the European
         Central Bank's reference rates). Empty, the job asks nothing; the job is also seeded paused. It proposes the day's
@@ -69,7 +71,7 @@
             forum-drafts-per-member="50" forum-draft-days="90" forum-report-exports-per-day="20"
             forum-owner-invitations-per-day="2000" forum-archive-reads-per-day="20" forum-sender-sites="" allow-test-gateways="false"
             calendar-feed-max-bytes="2097152" rate-provider="" payment-approval-days="7"
-            payment-not-done-days="30" work-commit-text-chars="20000"/>
+            payment-not-done-days="30" work-commit-text-chars="20000" term-end-notice-days="14"/>
     <!-- the framework's CalDAV and CardDAV servers serve Mantle's calendars, tasks and contact books (mr-moqui docs/interfaces/Sync.md) -->
     <dav-server calendar-services="mantle.work.CalendarDavServices" contact-services="mantle.party.ContactDavServices"/>
     <!-- an internal organization's own Constitution for agent runs and readers (service/mantle/party/ConstitutionServices.xml) -->
