@@ -936,7 +936,7 @@ function endInvitationsOf(p) {
                 userInvitationId: row.userInvitationId,
                 statusId: "UinvRevoked",
                 revokedDate: ec.user.nowTimestamp,
-                revokedByUserId: ec.user.userId
+                revokedByUserId: text(p.endedByUserId) || ec.user.userId
             })
             ec.logger.info("Invitation " + row.userInvitationId + " revoked: its account was closed, revoked or given another address")
         })
