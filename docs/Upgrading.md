@@ -1216,6 +1216,13 @@ The ledger account a user gives to a payment method of an internal organization 
 - A payment run's bank file leaves out a payment whose supplier's account is no more the one approved, and the run stays open.
   `release#LeftOutPayments` (BOSS: Release the payments left out) cancels such payments and frees their bills; resume the run then.
   `generate#NachaFile` called for a bank account leaves out the payments of a run that is not finished.
+- A changed text or signer of a purchase agreement in force is a revision that waits for approval, as a changed amount is: the
+  agreement takes no release until it is approved.
+- An agreement with an item that has neither a quantity nor a value cap goes to the approvers of the highest band, and an item's
+  tolerance counts in the value approved.
+- A recruiter does not decide on their own application or their own offer: another recruiter does.
+- Who wrote any part of a campaign, an automation or an experiment does not release or activate it, not only its last writer. The
+  rule of a team of one stays.
 - In `update#Payment` a value sent empty is a change of it, refused where another value would be: leave out what you do not change.
 - `Budget`, `BudgetItem`, `BudgetItemDetail`, `BudgetParty`, `BudgetControlPolicy`, `BudgetRevision` and `BudgetRevisionImpact` are
   written by their services only (`generic-access="read"`): the generic REST, Tools › Data › Load, an ETL and an entity sync leave
