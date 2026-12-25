@@ -1174,6 +1174,41 @@ entities directly finds less for a user limited to an organization, and nothing 
 no organization. A person's own membership of a list is still theirs to end, and an unsubscribe link still works, whatever the
 list's organization.
 
+## A return's discounts and charges are worked out as they are billed (December 2026)
+
+- **The order's own discount** comes back in shares with the order's lines (`service/mantle/order/ReturnAdjustments.js`); before, a
+  return of all that was billed was refused (`CREDIT_EXCEEDS_INVOICE`). An invoice that billed more of a discount than goes with
+  its goods is credited for no more than its total: the rest of a credit is on another invoice of the order, as two lines of
+  the credit memo that name the invoices and come to nothing together.
+- **A supplier return** is credited with its line's discount, charge and tax, and has them as items of the return
+  (`add#ReceiptToReturn`, `settle#Return`), so a caller that adds them itself counts them twice.
+- **An amount given for freight** (`add#OrderItemToReturn` with `responseAmount`, a line that is no product) is the return item's
+  `returnPrice`, for a quantity of 1; `responseAmount` is empty until it is credited. Before, the credit memo was made for all of it.
+- **A piece that is replaced** has no share of the discounts and charges; before, it took one, and the pieces credited from other
+  returns were credited too much or too little.
+- **The shares are worked out again** at an item's first credit by `settle#Return`. `delete#ReturnItem` of a discount, charge or
+  tax that was worked out sets it to Cancelled, so that it does not come again; before, it was deleted.
+- `ReturnItem.proratedPrice` is new: what an adjustment's price was worked out as. A return made before has none, and its
+  adjustments are credited as they are.
+
+## One order of locks for an order's records (December 2026)
+
+`service/mantle/order/OrderLocks.js` has the order in which a transaction locks shipments, orders, returns, organizations, invoices and
+payments, and the functions that take them. A component's service that locks more than one of them in another order can deadlock with
+Mantle's: call `OrderLocks.js` `order(orderId)` or `shipment(shipmentId)` first. One that locks a payment and then
+captures, refunds or delivers it calls `GatewaySends.js` `organizationsFirst(paymentId, "capture")` before the lock.
+`OrderChanges.js` no longer has `lockShipmentsOf`.
+`ship#OrderPart` with nothing left to ship is refused as `NOTHING_TO_SHIP`, and `receive#ShipmentProduct` on a cancelled shipment as
+`SHIPMENT_CANCELLED`.
+
+## What was added to an order after its invoice is billed (December 2026)
+
+- `create#InvoiceFromSource` bills what was added to an order part after an invoice made from it; before, it was refused
+  (`SOURCE_ALREADY_INVOICED`), which now says that nothing is left to bill.
+- A shipment of a sale whose goods were all billed before makes an invoice (`create#SalesShipmentInvoices`) when charges were added
+  to the part since.
+- `create#PurchaseShipmentInvoices` bills nothing of a receipt matched to the supplier's bill.
+
 ## An order is approved by its approval alone (December 2026)
 
 A person's call that gives an order the status Approved runs `approve#Order`, whose checks (the approver's permission, the decisions the

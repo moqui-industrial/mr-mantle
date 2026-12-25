@@ -45,12 +45,17 @@ const inOurBooks = approval => configOf(approval)?.paymentGatewayTypeEnumId === 
 const ofRegistration = paymentId =>
     find("mantle.work.registration.EventRegistration", {paymentId, refundStatusId: "ErfRequested"}).count() > 0
 
+// The payment, after its organizations: the gateway is asked and may have taken the money, which is recorded (OrderLocks.js)
+function locked(paymentId) {
+    ec.resource.script("component://mr-mantle/service/mantle/order/OrderLocks.js").payment(paymentId)
+    return find(PAYMENT, {paymentId}).useCache(false).forUpdate(true).one()
+}
 // daily: the job's, long after the order ended
 function releaseOne({orderId, orderPartSeqId, paymentId, because, daily}) {
     if (!daily && gateways().unanswered(one(PAYMENT, {paymentId})))
         try {
             ec.transaction.runRequireNew(null, "Error asking about payment " + paymentId, () => {
-                find(PAYMENT, {paymentId}).forUpdate(true).one()
+                locked(paymentId)
                 if (gateways().unanswered(one(PAYMENT, {paymentId})))
                     call(SERVICE + "get#SinglePaymentGatewayDetails", {paymentId})
             })
@@ -61,7 +66,7 @@ function releaseOne({orderId, orderPartSeqId, paymentId, because, daily}) {
     let asked = null
     try {
         return ec.transaction.runRequireNew(null, "Error releasing payment " + paymentId, () => {
-            const payment = find(PAYMENT, {paymentId}).useCache(false).forUpdate(true).one()
+            const payment = locked(paymentId)
             if (gateways().unanswered(payment) || ofRegistration(paymentId)) return false
             const approval = approvalOf(payment)
             if (!approval || !settlement().leftOver(orderId, orderPartSeqId).free.includes(paymentId)) return false

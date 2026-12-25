@@ -510,6 +510,8 @@ General Order Placement and eCommerce Usage
             <if condition="quoteRefusal"><return error="true" message="${quoteRefusal}"/></if>
             <!-- a person's change of an approved order's lines waits for its revision (ApprovedOrders.js) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/ApprovedOrders.js').requireLineChange(orderId, orderItemSeqId, orderPartSeqId)</script>
+            <!-- the order locked before its line (OrderLocks.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').order(orderId)</script>
             <entity-find-one entity-name="mantle.order.OrderItem" value-field="orderItem" for-update="true"/>
             <if condition="orderItem == null"><return error="true" message="ORDER_ITEM_UNAVAILABLE: Order ${orderId} item ${orderItemSeqId} not found"/></if>
             <if condition="expectedOrderRevision != null">
@@ -745,6 +747,8 @@ General Order Placement and eCommerce Usage
             <if condition="quoteRefusal"><return error="true" message="${quoteRefusal}"/></if>
             <!-- a person's change of an approved order's lines waits for its revision (ApprovedOrders.js) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/ApprovedOrders.js').requireLineChange(orderId, orderItemSeqId)</script>
+            <!-- the order locked before its line (OrderLocks.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').order(orderId)</script>
             <entity-find-one entity-name="mantle.order.OrderItem" value-field="orderItem"/>
             <if condition="orderItem == null"><return message="Order ${orderId} item ${orderItemSeqId} not found"/></if>
 
@@ -776,6 +780,8 @@ General Order Placement and eCommerce Usage
                 order's price waits for its revision (ApprovedOrders.js) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonEdit(orderId)
                 ec.resource.script('component://mr-mantle/service/mantle/order/ApprovedOrders.js').requireLineChange(orderId, orderItemSeqId)</script>
+            <!-- the order locked before its line (OrderLocks.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').order(orderId)</script>
             <entity-find-one entity-name="mantle.order.OrderItem" value-field="orderItem" for-update="true"/>
             <if condition="orderItem.productId == null"><return/></if>
 
@@ -809,6 +815,8 @@ General Order Placement and eCommerce Usage
             <!-- a person's call: the order's organization and the edit permission of its direction (OrderNotes.js) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonEdit(orderId, orderPartSeqId)
                 ec.resource.script('component://mr-mantle/service/mantle/order/ApprovedOrders.js').requireChange(orderId, orderPartSeqId)</script>
+            <!-- the order locked before its part (OrderLocks.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').order(orderId)</script>
             <entity-find-one entity-name="mantle.order.OrderPart" value-field="orderPart" for-update="true"/>
 
             <entity-find entity-name="moqui.basic.EnumGroupMember" list="productItemTypeEgms" cache="true">
@@ -963,7 +971,8 @@ General Order Placement and eCommerce Usage
                 <set field="orderPartSeqId" from="orderPartList[0]?.orderPartSeqId"/>
             </if>
 
-            <entity-find-one entity-name="mantle.order.OrderHeader" value-field="orderHeader" for-update="true"/>
+            <!-- as each change of it (OrderLocks.js) -->
+            <set field="orderHeader" from="ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').order(orderId)"/>
             <entity-find-one entity-name="mantle.order.OrderPart" value-field="orderPart" for-update="true"/>
 
             <set field="productStoreId" from="productStoreId || orderHeader?.productStoreId"/>
@@ -1131,7 +1140,8 @@ General Order Placement and eCommerce Usage
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonEdit(orderId)</script>
             <!-- a person's change of an approved order's lines waits for its revision (ApprovedOrders.js) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/ApprovedOrders.js').requireLineChange(orderId, orderItemSeqId)</script>
-            <entity-find-one entity-name="mantle.order.OrderHeader" value-field="orderHeader" for-update="true"/>
+            <!-- as each change of it (OrderLocks.js) -->
+            <set field="orderHeader" from="ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').order(orderId)"/>
             <if condition="toDecimal(quantity).compare(0) &lt;= 0">
                 <service-call name="mantle.order.OrderServices.delete#OrderItem"
                         in-map="{orderId:orderId, orderItemSeqId:orderItemSeqId}"/>
@@ -2620,7 +2630,7 @@ General Order Placement and eCommerce Usage
             <set field="quoteRefusal" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesQuoteGuard.js').refusalOf(orderId)"/>
             <if condition="quoteRefusal"><return error="true" message="${quoteRefusal}"/></if>
             <!-- does partial cancel if already partially shipped, and then set what is left as completed; otherwise does a full cancel -->
-            <entity-find-one entity-name="mantle.order.OrderHeader" value-field="orderHeader" for-update="true"/>
+            <set field="orderHeader" from="ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').order(orderId)"/>
             <if condition="orderHeader == null"><return error="true" message="Order ${orderId} not found"/></if>
             <if condition="orderHeader.statusId == 'OrderCompleted'"><return error="true" message="Cannot cancel order ${orderId}, already Completed"/></if>
             <if condition="['OrderRejected', 'OrderCancelled'].includes(orderHeader.statusId)">
@@ -2678,7 +2688,8 @@ General Order Placement and eCommerce Usage
             <!-- a person's cancel of one part of several of an approved order is lines cancelled (ApprovedOrders.js) -->
             <script>if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())
                 ec.resource.script('component://mr-mantle/service/mantle/order/ApprovedOrders.js').requirePartCancel(orderId, orderPartSeqId)</script>
-            <entity-find-one entity-name="mantle.order.OrderPart" value-field="orderPart" for-update="true"/>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').order(orderId)</script>
+            <entity-find-one entity-name="mantle.order.OrderPart" value-field="orderPart"/>
             <if condition="orderPart == null"><return error="true" message="Order Part ${orderId}:${orderPartSeqId} not found"/></if>
             <if condition="orderPart.statusId == 'OrderCompleted'">
                 <return error="true" message="Cannot cancel Order Part ${orderId}:${orderPartSeqId}, already Completed"/></if>
@@ -2743,6 +2754,8 @@ General Order Placement and eCommerce Usage
                 <set field="orderItem" from="null"/></if>
             <if condition="cancelQuantity != null &amp;&amp; toDecimal(cancelQuantity).compare(0) &lt; 0"><return error="true"
                     message="The quantity to cancel of Order Item ${orderId}:${orderItemSeqId} cannot be below zero"/></if>
+            <!-- of an order or a part being ended its service has the locks (OrderLocks.js) -->
+            <if condition="checkCancelPart"><script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').order(orderId)</script></if>
             <if condition="orderItem == null"><entity-find-one entity-name="mantle.order.OrderItem" value-field="orderItem"/></if>
             <if condition="orderItem == null"><return error="true" message="Order Item ${orderId}:${orderItemSeqId} not found"/></if>
 
@@ -2808,11 +2821,6 @@ General Order Placement and eCommerce Usage
             <!-- adjust child items (usually discount and tax) for new quantity -->
             <!-- NOTE this is simpler than other prorating because it is only done once, then the item is either completed if partially filled or cancelled otherwise -->
             <!-- NOTE skip discounts if isPromo=Y? those will be handled by order update triggers, if enabled; maybe best to calc here and disable promo calc (are disabled by default for orders Approved, etc) -->
-            <if condition="quantityLeft.isZero()"><then>
-                <set field="childCancelRatio" from="toDecimal(1)"/>
-            </then><else>
-                <set field="childCancelRatio" from="toDecimal(quantityCancelled).divide(itemQuantity, 6, 'HALF_EVEN')"/>
-            </else></if>
             <set field="childOrderItemList" from="orderItem['Child#mantle.order.OrderItem']"/>
             <order-map-list list="childOrderItemList"><order-by field-name="orderItemSeqId"/></order-map-list>
             <iterate list="childOrderItemList" entry="childOrderItem">
@@ -2824,8 +2832,9 @@ General Order Placement and eCommerce Usage
                         quantityCancelled:itemQuantity.subtract(quantityLeft).add(childOrderItem.quantityCancelled ?? 0),
                         quantity:quantityLeft}"/>
                 </then><else>
-                    <!-- quantity doesn't match, leave quantity alone and prorate unitAmount -->
-                    <set field="newUnitAmount" from="toDecimal(childOrderItem.unitAmount ?? 0).subtract(ec.l10n.roundCurrency(childCancelRatio.multiply(childOrderItem.unitAmount ?? 0), orderItem.header?.currencyUomId || null))"/>
+                    <!-- quantity doesn't match, leave quantity alone and prorate unitAmount, as an invoice of the line has its share -->
+                    <set field="newUnitAmount" from="ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js').cutAmount(
+                        childOrderItem, orderItem, quantityLeft, orderItem.header?.currencyUomId)"/>
                     <service-call name="update#mantle.order.OrderItem" in-map="{orderId:orderId,
                         orderItemSeqId:childOrderItem.orderItemSeqId, unitAmount:newUnitAmount}"/>
                 </else></if>
@@ -2968,7 +2977,7 @@ General Order Placement and eCommerce Usage
             <set field="quoteRefusal" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesQuoteGuard.js').refusalOf(orderId)"/>
             <if condition="quoteRefusal"><return error="true" message="${quoteRefusal}"/></if>
             <!-- does partial cancel if already partially shipped, and then set what is left as completed; otherwise does a full cancel -->
-            <entity-find-one entity-name="mantle.order.OrderHeader" value-field="orderHeader" for-update="true"/>
+            <set field="orderHeader" from="ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').order(orderId)"/>
             <if condition="orderHeader == null"><return error="true" message="Order ${orderId} not found"/></if>
             <if condition="orderHeader.statusId == 'OrderCompleted'"><return error="true" message="Cannot reject order ${orderId}, already Completed"/></if>
             <if condition="['OrderRejected', 'OrderCancelled'].includes(orderHeader.statusId)">
@@ -3021,7 +3030,8 @@ General Order Placement and eCommerce Usage
             <!-- a person's reject of one part of several of an approved order is lines cancelled, as cancel#OrderPart (ApprovedOrders.js) -->
             <script>if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())
                 ec.resource.script('component://mr-mantle/service/mantle/order/ApprovedOrders.js').requirePartCancel(orderId, orderPartSeqId)</script>
-            <entity-find-one entity-name="mantle.order.OrderPart" value-field="orderPart" for-update="true"/>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').order(orderId)</script>
+            <entity-find-one entity-name="mantle.order.OrderPart" value-field="orderPart"/>
             <if condition="orderPart == null"><return error="true" message="Order Part ${orderId}:${orderPartSeqId} not found"/></if>
             <if condition="orderPart.statusId == 'OrderRejected'">
                 <return error="true" message="Cannot reject Order Part ${orderId}:${orderPartSeqId}, already Completed"/></if>
@@ -3077,6 +3087,8 @@ General Order Placement and eCommerce Usage
                 <set field="orderItem" from="null"/></if>
             <if condition="cancelQuantity != null &amp;&amp; toDecimal(cancelQuantity).compare(0) &lt; 0"><return error="true"
                     message="The quantity to cancel of Order Item ${orderId}:${orderItemSeqId} cannot be below zero"/></if>
+            <!-- of an order or a part being ended its service has the locks (OrderLocks.js) -->
+            <if condition="checkRejectedPart"><script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').order(orderId)</script></if>
             <if condition="orderItem == null"><entity-find-one entity-name="mantle.order.OrderItem" value-field="orderItem"/></if>
             <if condition="orderItem == null"><return error="true" message="Order Item ${orderId}:${orderItemSeqId} not found"/></if>
 
@@ -3140,11 +3152,6 @@ General Order Placement and eCommerce Usage
             <!-- adjust child items (usually discount and tax) for new quantity -->
             <!-- NOTE this is simpler than other prorating because it is only done once, then the item is either completed if partially filled or cancelled otherwise -->
             <!-- NOTE skip discounts if isPromo=Y? those will be handled by order update triggers, if enabled; maybe best to calc here and disable promo calc (are disabled by default for orders Approved, etc) -->
-            <if condition="quantityLeft.isZero()"><then>
-                <set field="childCancelRatio" from="toDecimal(1)"/>
-            </then><else>
-                <set field="childCancelRatio" from="toDecimal(quantityCancelled).divide(itemQuantity, 6, 'HALF_EVEN')"/>
-            </else></if>
             <set field="childOrderItemList" from="orderItem['Child#mantle.order.OrderItem']"/>
             <order-map-list list="childOrderItemList"><order-by field-name="orderItemSeqId"/></order-map-list>
             <iterate list="childOrderItemList" entry="childOrderItem">
@@ -3156,8 +3163,9 @@ General Order Placement and eCommerce Usage
                         quantityCancelled:itemQuantity.subtract(quantityLeft).add(childOrderItem.quantityCancelled ?? 0),
                         quantity:quantityLeft}"/>
                 </then><else>
-                    <!-- quantity doesn't match, leave quantity alone and prorate unitAmount -->
-                    <set field="newUnitAmount" from="toDecimal(childOrderItem.unitAmount ?? 0).subtract(ec.l10n.roundCurrency(childCancelRatio.multiply(childOrderItem.unitAmount ?? 0), orderItem.header?.currencyUomId || null))"/>
+                    <!-- quantity doesn't match, leave quantity alone and prorate unitAmount, as an invoice of the line has its share -->
+                    <set field="newUnitAmount" from="ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js').cutAmount(
+                        childOrderItem, orderItem, quantityLeft, orderItem.header?.currencyUomId)"/>
                     <service-call name="update#mantle.order.OrderItem" in-map="{orderId:orderId,
                         orderItemSeqId:childOrderItem.orderItemSeqId, unitAmount:newUnitAmount}"/>
                 </else></if>
@@ -3674,7 +3682,8 @@ General Order Placement and eCommerce Usage
                     orderPartSeqId != originalValue.orderPartSeqId
             ]]></script>
             <if condition="itemChanged"><then>
-                <entity-find-one entity-name="mantle.order.OrderHeader" value-field="orderHeader" for-update="true"/>
+                <!-- its parts before it (OrderLocks.js) -->
+                <set field="orderHeader" from="ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').totals(orderId)"/>
                 <service-call name="mantle.order.OrderServices.update#OrderPartTotal" in-map="context"/>
                 <if condition="hasOriginal &amp;&amp; orderPartSeqId != originalValue.orderPartSeqId">
                     <service-call name="mantle.order.OrderServices.update#OrderPartTotal"
@@ -3786,7 +3795,9 @@ General Order Placement and eCommerce Usage
             <set field="sharedFlagKey" from="'OrderMajorChange' + orderId + orderPartSeqId"/>
             <if condition="ec.context.sharedMap[sharedFlagKey]"><return/></if>
 
-            <if condition="orderHeader == null"><entity-find-one entity-name="mantle.order.OrderHeader" value-field="orderHeader" for-update="true"/></if>
+            <!-- its parts before it (OrderLocks.js) -->
+            <set field="lockedHeader" from="ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').totals(orderId)"/>
+            <if condition="orderHeader == null"><set field="orderHeader" from="lockedHeader"/></if>
             <!-- X1 (impl-sales P7; design-sales §5): an order without a store runs the tax step alone, through its seller's tax
                 gateway (calculate#OrderSalesTax), when a seller of it names one; promotions and carrier estimates stay store-only,
                 and freight on a storeless order is a charge line. A storeless order of sellers without a gateway is untouched. -->

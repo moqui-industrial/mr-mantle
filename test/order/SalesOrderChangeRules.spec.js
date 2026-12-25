@@ -177,6 +177,8 @@ function discountedOrder() {
         ["SOC_BR", 2, 5],
         ["SOC_AR", 2, 5]
     ])
+    // the rules of its approval are done with its lines, which are written straight here
+    ec.factory.waitWorkerPoolEmpty(100)
     const priced = (orderItemSeqId, calculatedUnitAmount, priceSource) =>
         call("update#mantle.order.OrderItem", {orderId, orderItemSeqId, calculatedUnitAmount, priceSource})
     priced("01", 7, "manual")

@@ -24,6 +24,7 @@ const orders = () => ec.resource.script("component://mr-mantle/service/mantle/or
 const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/order/PurchaseApprovals.js")
 const documents = () => ec.resource.script("component://mr-mantle/service/mantle/order/PurchaseOrderDocuments.js")
 const orderParts = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderParts.js")
+const orderLocks = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderLocks.js")
 const orderScope = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderScope.js")
 const {find, one, rows, call, uncheckedCall, denied, access} = lib
 
@@ -128,7 +129,7 @@ function create(p) {
     const salesOrderId = text(p.salesOrderId)
     const result = {purchaseOrderIds: [], createdOrderIds: [], skippedItems: [], unpricedItems: []}
     // the sales order locked, so two runs (the approval's and a route's) make one order per line
-    const header = salesOrderId ? find(ORDER, {orderId: salesOrderId}).forUpdate(true).one() : null
+    const header = salesOrderId ? orderLocks().order(salesOrderId) : null
     if (!header) return result
     const groups = plan(header, result)
     const enteredByPartyId = ec.user.userId ? ec.user.userAccount?.partyId || null : text(p.enteredByPartyId)
@@ -610,11 +611,8 @@ function salesShipments(po, moved, lines, p) {
                     .shipmentId || null
         if (!shipmentId)
             denied("SALES_SHIPMENT", "Order " + salesOrderId + " part " + orderPartSeqId + " has nothing left to ship")
-        // packed and billed in this transaction: the shipment and the part's lines are locked before the sources change
-        // (LineUnits.js)
-        find("mantle.shipment.Shipment", {shipmentId}).forUpdate(true).one()
-        ec.resource.script("component://mr-mantle/service/mantle/order/LineUnits.js")
-            .lock(rows(ITEM, {orderId: salesOrderId, orderPartSeqId}))
+        // packed and billed in this transaction: the shipment and its order are locked before the sources change
+        orderLocks().shipment(shipmentId)
         const packageSeqId = call("mantle.shipment.ShipmentServices.create#ShipmentPackage", {shipmentId}).shipmentPackageSeqId
         for (const entry of entries) {
             const source = Array.from(
@@ -788,7 +786,7 @@ function finalize(p) {
 function route(p) {
     orders().requirePermission("PURCHASE_ORDER_EDIT")
     const orderId = text(p.orderId)
-    const header = orderId ? find(ORDER, {orderId}).forUpdate(true).one() : null
+    const header = orderId ? orderLocks().order(orderId) : null
     const item = header ? one(ITEM, {orderId, orderItemSeqId: text(p.orderItemSeqId)}) : null
     const part = item ? one(PART, {orderId, orderPartSeqId: item.orderPartSeqId}) : null
     if (!part || !isInternal(part.vendorPartyId) || !facilityScope.owns(facilityScope.scope(), part.vendorPartyId))

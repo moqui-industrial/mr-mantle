@@ -377,6 +377,35 @@ feature("with no baseUrl and no web host name on the template the links start wi
     },
 })
 
+feature("the confirmation link's token is part of the unsubscribe, undone with it; a mail that cannot go leaves the unsubscribe standing", {
+    when() {
+        at(20)
+        call("create#mantle.marketing.contact.ContactListParty", { contactListId: updatesId, partyId: party.Fay, fromDate: ec.user.nowTimestamp,
+            statusId: "CLPT_ACCEPTED", preferredContactMechId: email.Fay2 })
+        const tokens = () => ec.entity.find("mantle.marketing.contact.ContactListToken").condition({ contactListId: updatesId, partyId: party.Fay }).count()
+        // the token names the list, which the unsubscribe locks: made in another transaction it waits for this one on MySQL
+        ec.transaction.begin(null)
+        let undone
+        try { undone = call(UNSUBSCRIBE, { contactListId: updatesId, partyId: party.Fay }) } finally { ec.transaction.rollback("undone", null) }
+        const left = tokens()
+        const statusLeft = statusOf(updatesId, "Fay")
+        // no capture: the server refuses the connection
+        capture.reset()
+        let unsent
+        try { unsent = call(UNSUBSCRIBE, { contactListId: updatesId, partyId: party.Fay }) } finally { capture.enable() }
+        return { undone, left, statusLeft, unsent, after: tokens(), statusAfter: statusOf(updatesId, "Fay") }
+    },
+    then({ undone, left, statusLeft, unsent, after, statusAfter }) {
+        undone.verifyEmailSent
+        left == 0
+        statusLeft == "CLPT_ACCEPTED"
+        unsent.unsubscribePending
+        !unsent.verifyEmailSent
+        after == 1
+        statusAfter == "CLPT_UNSUBS_PENDING"
+    },
+})
+
 feature("a policy requiring confirmation without an explicit template uses the built-in message", {
     when() {
         at(1440)

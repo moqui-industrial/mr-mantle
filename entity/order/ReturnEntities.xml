@@ -207,6 +207,8 @@ along with this software (see the LICENSE.md file). If not, see
             <description>Quantity actually received from customer, in the product's stock unit</description></field>
         <field name="returnPrice" type="currency-amount" enable-audit-log="update"><description>For one of the order line's unit,
             as OrderItem.unitAmount is</description></field>
+        <field name="proratedPrice" type="currency-amount"><description>Of a discount, charge or tax that came with its line
+            (parentItemSeqId), its share as worked out (ReturnAdjustments.js): another returnPrice is a person's</description></field>
         <field name="responseAmount" type="currency-amount"><description>Total response amount, independent of quantity.
             Manually set before response processes to use the given amount, otherwise calculated during process response from
             received/return quantity, in the order line's unit, * returnPrice (defaults to OrderItem.unitAmount)</description></field>

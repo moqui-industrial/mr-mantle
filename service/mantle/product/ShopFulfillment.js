@@ -195,13 +195,15 @@ const lockRows = orderId => Array.from(find(F, {orderId}).forUpdate(true).list()
 const setRows = (list, values) => {
     for (const row of list) call("update#" + F, Object.assign({storeItemFulfillmentId: row.storeItemFulfillmentId}, values))
 }
-// capture: the checkout's payment captured in full in a transaction that holds only it (no provider is asked while an
-// invoice, the order or the rows are held; one capture of an authorization is what a provider allows, so a mixed order's
-// physical part applies the captured payment at its invoice), with the payment's operation key so a retry asks nothing new.
-// Captured already, or nothing due: on. Not captured: the rows are held or wait (captureOutcome).
+// capture: the checkout's payment captured in full in a transaction that holds only it, and its organization where postings are
+// guarded (no provider is asked while an invoice, the order or the rows are held; one capture of an authorization is what a
+// provider allows, so a mixed order's physical part applies the captured payment at its invoice), with the payment's operation key
+// so a retry asks nothing new. Captured already, or nothing due: on. Not captured: the rows are held or wait (captureOutcome).
 function captureStep(p) {
     const paymentId = rows(F, {orderId: p.orderId}).find(row => row.paymentId)?.paymentId
     if (!paymentId) return {}
+    // the organization it is posted to before it (OrderLocks.js)
+    ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js").organizationsFirst(paymentId, "capture")
     const payment = find(P, {paymentId}).forUpdate(true).one()
     if (paidStatuses.includes(payment.statusId)) return {}
     if (payment.statusId !== "PmntAuthorized") return {wait: true, statusId: payment.statusId}
@@ -256,7 +258,7 @@ function finalizeStep(p) {
     const list = lockRows(p.orderId).filter(row => row.invoicedDate && !row.paidDate)
     if (!list.length) return {}
     const invoiceId = list[0].invoiceId
-    let invoice = find("mantle.account.invoice.Invoice", {invoiceId}).forUpdate(true).one()
+    let invoice = find("mantle.account.invoice.Invoice", {invoiceId}).forNoKeyUpdate(true).one()
     if (invoice.statusId === "InvoiceInProcess") {
         call("update#mantle.account.invoice.Invoice", {invoiceId, statusId: "InvoiceFinalized"})
         invoice = one("mantle.account.invoice.Invoice", {invoiceId})

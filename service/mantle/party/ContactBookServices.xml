@@ -1138,8 +1138,9 @@ along with this software (see the LICENSE.md file). If not, see
             not-duplicate decisions and record followers. A party that other rows refer to (orders, invoices, payments,
             shipments, accounts, assets, agreements, work efforts, requests, messages and records filed on it, consents, lists,
             time, employment, relationships of other parties to it, parties merged into it: every foreign key to Party in the
-            data model) is disabled instead (Party.disabled Y, as a merge leaves a party), its current book memberships end and
-            it leaves its book groups, so its history stays whole. referencedByList names what kept it.
+            data model, and the messages sent to it) is disabled instead (Party.disabled Y, as a merge leaves a party), its
+            current book memberships end and it leaves its book groups, so its history stays whole. referencedByList names
+            what kept it.
         </description>
         <in-parameters><parameter name="partyId" required="true"/></in-parameters>
         <out-parameters>
@@ -1211,6 +1212,7 @@ along with this software (see the LICENSE.md file). If not, see
                 'mantle.order.OrderItemFormResponse': ['partyId'], 'mantle.order.OrderItemParty': ['partyId'],
                 'mantle.order.OrderPart': ['vendorPartyId', 'customerPartyId', 'carrierPartyId'], 'mantle.order.OrderPartParty': ['partyId'],
                 'mantle.order.return.ReturnHeader': ['customerPartyId', 'vendorPartyId', 'carrierPartyId'],
+                'mantle.party.MessageDelivery': ['recipientPartyId'],
                 'mantle.party.Party': ['ownerPartyId', 'mergedToPartyId'], 'mantle.party.PartyBadge': ['partyId', 'organizationPartyId'],
                 'mantle.party.PartyConsent': ['partyId'], 'mantle.party.PartyIdentification': ['issuedByPartyId'],
                 'mantle.party.PartyRelationship': ['toPartyId'],

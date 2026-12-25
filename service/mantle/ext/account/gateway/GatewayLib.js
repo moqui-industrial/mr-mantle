@@ -285,6 +285,8 @@ const last4Of = masked =>
 // payment chooses the organization, gateway, amount and currency. Only a promised or declined payment of a gateway that
 // gatewayOf accepts, whose payment method (if any) is of the same gateway, so the token cannot go to another one.
 function browserPayment(paymentId, lock, gatewayOf) {
+    // a sale takes the money: the organization it is posted to before it (OrderLocks.js)
+    if (paymentId && lock) ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js").organizationsFirst(paymentId, "authorize")
     const payment = paymentId && find(P, {paymentId}).forUpdate(!!lock).one()
     if (!payment) throw new Error("PAYMENT_NOT_FOUND: The payment is not available")
     const partyId = ec.user.userAccount?.partyId
