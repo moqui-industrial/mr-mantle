@@ -22,7 +22,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Add a schedule from a template invoice of the organization (its customer, or its supplier for a
             recurring bill, is the schedule's party), change one, or change its state (statusId: pause, resume, end). A
             change applies to the periods not yet made; a made period keeps its invoice, and the next period is the
-            changed schedule's first after the last one made. Refuses a cancelled or empty template, one of
+            changed schedule's first after the last one made. Refuses, of what is given, a cancelled or empty template, one of
             another side or party than a stored schedule's (TEMPLATE_PARTY), an interval other than
             1 to 60 weeks, months or years, an end before the start and an unknown term. Needs RECEIVABLE_EDIT for a
             customer schedule, PAYABLE_EDIT for a supplier's, in the organization; a stored schedule's is its own side's.</description>

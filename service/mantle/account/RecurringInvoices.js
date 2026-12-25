@@ -67,6 +67,14 @@ function templateScope(organizationPartyId, templateInvoiceId) {
         viewPermission: receivable ? "RECEIVABLE_VIEW" : "PAYABLE_VIEW"
     }
 }
+// The party of the invoices a template makes for the organization, null when the organization is on neither side
+const partyOf = (template, organizationPartyId) =>
+    template.fromPartyId === organizationPartyId ? template.toPartyId : template.toPartyId === organizationPartyId ? template.fromPartyId : null
+// Why a stored schedule's template makes nothing for it any more, or null: a draft one's parties may have been changed since
+const templateMoved = (schedule, template) =>
+    partyOf(template, schedule.organizationPartyId) === schedule.partyId
+        ? null
+        : "The template invoice is no longer of the schedule's customer or supplier; choose another template, or end the schedule"
 function scheduleScope(p, need) {
     const schedule = p.invoiceScheduleId ? one(S, {invoiceScheduleId: p.invoiceScheduleId}) : null
     if (!schedule) denied("SCHEDULE_UNAVAILABLE", "The schedule is not available")
@@ -79,7 +87,8 @@ function scheduleScope(p, need) {
 }
 
 // Add a schedule, change one (its future occurrences; a made occurrence keeps its invoice) or change its state
-// (pause, resume, end).
+// (pause, resume, end). What is given is checked, not what is stored: a schedule whose template was cancelled or got another party
+// since is still changed, paused and ended.
 function store(p) {
     let existing = null
     if (p.invoiceScheduleId) {
@@ -89,17 +98,19 @@ function store(p) {
     const organizationPartyId = existing ? existing.organizationPartyId : p.organizationPartyId
     const templateInvoiceId = p.templateInvoiceId || existing?.templateInvoiceId
     // a stored schedule's side is its own, whatever template is named: its permission first, then a template of its side and party
-    const receivable = existing
-        ? one(lib.invoiceEntity, {invoiceId: existing.templateInvoiceId})?.fromPartyId === organizationPartyId
-        : null
+    const stored = existing ? one(lib.invoiceEntity, {invoiceId: existing.templateInvoiceId}) : null
+    const receivable = stored?.fromPartyId === organizationPartyId
     if (existing) lib.organization(organizationPartyId, receivable ? "RECEIVABLE_EDIT" : "PAYABLE_EDIT")
-    const scope = templateScope(organizationPartyId, templateInvoiceId)
-    lib.organization(organizationPartyId, scope.editPermission)
-    if (existing && (scope.receivable !== receivable || scope.partyId !== existing.partyId))
-        denied("TEMPLATE_PARTY", "Choose a template of the schedule's own customer or supplier; for another, end this schedule and add one")
-    const party = one("mantle.party.Party", {partyId: scope.partyId})
-    if (party?.privateOwnerUserId && party.privateOwnerUserId !== ec.user.userId)
-        denied("TEMPLATE_UNAVAILABLE", "Choose an invoice of the organization as the template")
+    const isOther = !existing || templateInvoiceId !== existing.templateInvoiceId
+    const scope = isOther ? templateScope(organizationPartyId, templateInvoiceId) : {template: stored, partyId: existing.partyId}
+    if (isOther) {
+        lib.organization(organizationPartyId, scope.editPermission)
+        if (existing && (scope.receivable !== receivable || scope.partyId !== existing.partyId))
+            denied("TEMPLATE_PARTY", "Choose a template of the schedule's own customer or supplier; for another, end this schedule and add one")
+        const party = one("mantle.party.Party", {partyId: scope.partyId})
+        if (party?.privateOwnerUserId && party.privateOwnerUserId !== ec.user.userId)
+            denied("TEMPLATE_UNAVAILABLE", "Choose an invoice of the organization as the template")
+    }
     if (existing && p.statusId && p.statusId !== existing.statusId) {
         const allowed = one("moqui.basic.StatusFlowTransition", {
             statusFlowId: "Default",
@@ -115,7 +126,7 @@ function store(p) {
         intervalQuantity: Number(p.intervalQuantity ?? existing?.intervalQuantity ?? 1),
         startDate: dayText(p.startDate) || dayText(existing?.startDate) || today(organizationPartyId),
         endDate: p.endDate === "" ? null : dayText(p.endDate) || dayText(existing?.endDate),
-        settlementTermId: p.settlementTermId ?? existing?.settlementTermId ?? scope.template.settlementTermId ?? null,
+        settlementTermId: p.settlementTermId ?? existing?.settlementTermId ?? scope.template?.settlementTermId ?? null,
         description:
             String(p.description ?? existing?.description ?? "")
                 .trim()
@@ -127,7 +138,7 @@ function store(p) {
     if (values.endDate && values.endDate < values.startDate) denied("END_BEFORE_START", "The schedule ends before it starts")
     if (values.settlementTermId && !one("mantle.account.invoice.SettlementTerm", {settlementTermId: values.settlementTermId}))
         denied("TERM_INVALID", "Choose a payment term")
-    if (!rows("mantle.account.invoice.InvoiceItem", {invoiceId: templateInvoiceId}).length)
+    if (isOther && !rows("mantle.account.invoice.InvoiceItem", {invoiceId: templateInvoiceId}).length)
         denied("TEMPLATE_EMPTY", "The template invoice has no lines")
     if (!existing) {
         const created = call(
@@ -194,7 +205,7 @@ function preview(p) {
         total,
         invoiceId: occurrence?.invoiceId || null,
         occurrenceStatusId: occurrence?.statusId || null,
-        errorMessage: occurrence?.errorMessage || null
+        errorMessage: (!occurrence?.invoiceId && templateMoved(schedule, template)) || occurrence?.errorMessage || null
     }
 }
 function addDays(day, days) {
@@ -255,6 +266,8 @@ function occurrence(p) {
     const template = one(lib.invoiceEntity, {invoiceId: schedule.templateInvoiceId})
     if (!template || template.statusId === "InvoiceCancelled")
         denied("TEMPLATE_UNAVAILABLE", "The template invoice is not available")
+    const moved = templateMoved(schedule, template)
+    if (moved) denied("TEMPLATE_PARTY", moved)
     const lines = templateLines(template.invoiceId)
     if (!lines.length) denied("TEMPLATE_EMPTY", "The template invoice has no lines")
     const invoiceDate = lib.policy.dayStartOf(day, schedule.organizationPartyId)

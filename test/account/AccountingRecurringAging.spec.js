@@ -224,6 +224,37 @@ feature("the job makes the periods due and records a failure with its reason and
     }
 })
 
+feature("a schedule whose template got another customer or was cancelled bills nobody, and is changed, paused and ended", {
+    when() {
+        const S = "mantle.account.invoice.InvoiceSchedule"
+        login("john.doe")
+        const other = prefix + "_OTHERCUST"
+        svc("create#mantle.party.Party", {partyId: other, partyTypeEnumId: "PtyOrganization"})
+        const walk = change => {
+            login(f.users.ar)
+            const {invoiceId} = helper().draft(f, "75")
+            const {invoiceScheduleId} = recurring("store#Schedule", {organizationPartyId: f.org, templateInvoiceId: invoiceId,
+                intervalUomId: "TF_mon", intervalQuantity: 1, startDate: day(0)})
+            login("john.doe")
+            svc("update#mantle.account.invoice.Invoice", {invoiceId, ...change})
+            recurring("run#Schedules", {})
+            const made = one("mantle.account.invoice.InvoiceScheduleOccurrence", {invoiceScheduleId, occurrenceDate: day(0)})
+            login(f.users.ar)
+            const states = [{description: "Later"}, {statusId: "IschPaused"}, {statusId: "IschActive"}, {statusId: "IschEnded"}].map(values => {
+                recurring("store#Schedule", {invoiceScheduleId, ...values})
+                return one(S, {invoiceScheduleId}).statusId
+            })
+            return {made, states, description: one(S, {invoiceScheduleId}).description}
+        }
+        return {all: [walk({toPartyId: other}), walk({statusId: "InvoiceCancelled"})]}
+    },
+    then({all}) {
+        all.every(walk => walk.states.join() == "IschActive,IschPaused,IschActive,IschEnded" && walk.description == "Later")
+        all.every(walk => walk.made.statusId == "IsoFailed" && walk.made.invoiceId == null)
+        all[0].made.errorMessage.includes("TEMPLATE_PARTY")
+    }
+})
+
 feature("a draft copies every template line but its calculated tax, a child under its parent, and no reference", {
     when() {
         login(f.users.ar)
