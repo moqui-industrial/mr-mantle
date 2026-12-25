@@ -614,6 +614,10 @@ function requireChangeable(payment, values) {
 // as refundPaymentId.
 const everSent = paymentId =>
     sendsOf(paymentId).length > 0 || find(R, {paymentId}).count() > 0 || find(R, {refundPaymentId: paymentId}).count() > 0
+// Whether a gateway was asked for an operation of the payment, or of the refund it is: a response without an operation is a bank's
+// return (NachaServices.xml import#NachaReturn).
+const wasAsked = paymentId =>
+    sendsOf(paymentId).length > 0 || ofPayment(find(R), paymentId).condition("paymentOperationEnumId", "is-not-null", null).count() > 0
 
 // Whether a send of the payment that may hold money is left, as another transaction sees it: for a caller whose own one has failed.
 const left = paymentId => apart("reading", () => openSends(paymentId).length > 0)
@@ -1744,6 +1748,7 @@ function recordOutcome(p) {
     releaseToEnd,
     requireChangeable,
     everSent,
+    wasAsked,
     left,
     openOperation,
     recordLost,

@@ -143,7 +143,7 @@ for: the other company's side by the system in its name, for that user (`party/O
 other company's period and locks hold and a refusal names it; a reversal that does not post there refuses the change whole, also with
 the other company's posting guard off, and so does a posting that leaves out a side the document waits for (`BOOK_NOT_POSTED`); an adjustment of no amount
 is in neither. A document that is in one of the two books only, since the other company
-got its accounting settings later, is applied, adjusted and unapplied in that book; a person's own `post#Invoice` or `post#Payment`
+got its accounting settings later, is applied, adjusted, unapplied and reversed (voided, undelivered, returned) in that book; a person's own `post#Invoice` or `post#Payment`
 completes the other with all that belongs to it (`ledger/BookSides.js`). A repost makes the postings again in the books the user works in
 and keeps the other's, with a message where that one has another amount, date or currency than the document; an adjustment whose amount changes is posted again in both. A transaction made or taken out in the other company's
 books keeps "Changed by user ..." in its `changeReason`, and its `PostingOperation` names that user.
@@ -707,8 +707,14 @@ change of a bank account and the operations of payroll do, mr-moqui
   `cancel#PaymentMethodFile` the run has none: its payments are authorized again and keep their posting and applications.
   Asking for the file then writes nothing and says who cancelled it and when (`cancelledText`), and the execution is not resumed
   (`BANK_FILE_CANCELLED`) until `write#NewRunFile` wrote another (`PAYMENT_EDIT` and `PAYMENT_RUN_APPROVE`, a recent sign-in); delivering
-  the payments again posts nothing more. A bank's return of one meanwhile reverses and unapplies it as it does a delivered one. A
-  payment of such a file whose supplier changed the account goes, given the current account, in a file made from the bank account, also
+  the payments again posts nothing more. A NACHA or Positive Pay file made from the bank account, by a person or a job, leaves the
+  payments of that new file out too, with a warning that names the run (`withoutCancelledFiles`); a job leaves out every payment of a run
+  whose file was cancelled, as an approver sends those that the run's new file does not take. Any NACHA file leaves out a payment
+  whose payee's account, or whose payer's for a debit, has ended by the entry day or is another party's (`endedAccounts`); an order's
+  payment is debited from, and its refund paid to, whoever may pay for the order's part (`OrderNotes.js` `payersOf`). A bank's return of one meanwhile
+  reverses and unapplies it as it does a delivered one, but a gateway's refusal of a payment it was asked about reverses nothing. A
+  payment of such a file whose supplier changed the account goes, given the current account, in a file made from the bank account, as does
+  one dated after the run's pay date since, or given another bank account or instrument (`fitsRunFile`), also
   while its run is open. `get#Run` and the execution name the payments that are in no bank file (`unsentText`). A file that the bank has as
   far as the system knows (a payment confirmed, declined or answered by the bank) is not cancelled (`BANK_HAS_FILE`). A file with a payroll-origin
   payment is read and sent with `PAYROLL_VIEW` (`PayrollOrigin.js` `requireFile`), the run's or the bank account's

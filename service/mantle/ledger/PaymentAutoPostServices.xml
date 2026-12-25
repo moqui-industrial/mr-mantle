@@ -894,16 +894,19 @@ along with this software (see the LICENSE.md file). If not, see
                                 requirePosted(made?.acctgTransId, cash.organizationPartyId)
                         }
                     ]]></script>
-                    <!-- what the payment still pays, which the cash covered, posts once the cash is in each book, as in post#Payment -->
-                    <entity-find entity-name="mantle.account.payment.PaymentApplication" list="stillApplied" disable-authz="true">
-                        <econdition field-name="paymentId" from="paymentApplication.paymentId"/>
-                        <econdition field-name="amountApplied" operator="not-equals" from="0.0"/>
-                        <order-by field-name="paymentApplicationId"/>
-                    </entity-find>
-                    <iterate list="stillApplied" entry="other">
-                        <service-call name="mantle.ledger.PaymentAutoPostServices.post#PaymentApplication"
-                                in-map="{paymentApplicationId:other.paymentApplicationId}"/>
-                    </iterate>
+                    <!-- what the payment still pays, which the cash covered, posts once the cash is in each book, as in post#Payment; not
+                        of a payment that is no longer delivered, whose other applications and cash are taken out next -->
+                    <if condition="posting.isDelivered(paymentApplication.paymentId)">
+                        <entity-find entity-name="mantle.account.payment.PaymentApplication" list="stillApplied" disable-authz="true">
+                            <econdition field-name="paymentId" from="paymentApplication.paymentId"/>
+                            <econdition field-name="amountApplied" operator="not-equals" from="0.0"/>
+                            <order-by field-name="paymentApplicationId"/>
+                        </entity-find>
+                        <iterate list="stillApplied" entry="other">
+                            <service-call name="mantle.ledger.PaymentAutoPostServices.post#PaymentApplication"
+                                    in-map="{paymentApplicationId:other.paymentApplicationId}"/>
+                        </iterate>
+                    </if>
                 </if>
             </if>
         </actions>
