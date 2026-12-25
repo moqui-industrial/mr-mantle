@@ -172,11 +172,12 @@ feature("make the order conditions and create loads for the remaining approved o
     },
 })
 
-feature("one call that fills a picklist and starts a second puts each order on its own load", {
+feature("one call that fills a picklist and starts a second puts each order on its own load, in the order asked for", {
     when() {
         // the second load is created and then locked for update in the same transaction as the first
         const orderF = approvedOrder(1).orderId, orderG = approvedOrder(1).orderId
         const out = call("mantle.work.ShipmentWorkServices.create#ShipmentLoadsForOrders", { facilityId, workEffortName: "Two Loads", ordersPerPicklist: 1, excludeNotPickLoc: "false",
+                orderByField: "-orderId",
                 inputFieldsMap: { orderId: orderF + "," + orderG, orderId_op: "in" } })
         const loads = Array.from(out.workEffortIdList || []).map(id => effort(id))
         const loadOfOrder = (orderId) => Array.from(ec.entity.find("mantle.shipment.ShipmentItemSource").condition("orderId", orderId).list())
@@ -188,7 +189,7 @@ feature("one call that fills a picklist and starts a second puts each order on i
         loads.length == 2
         loads.every(we => we != null && we.statusId == "WeInPlanning")
         onF != null && onG != null && onF != onG
-        out.workEffortIdList.includes(onF) && out.workEffortIdList.includes(onG)
+        Array.from(out.workEffortIdList) == [onG, onF]
     },
 })
 

@@ -336,8 +336,8 @@ along with this software (see the LICENSE.md file). If not, see
             <log message="excludeOnPicklistCond ${excludeOnPicklistCond}"/>
 
             <entity-find entity-name="mantle.order.OrderPartFindView" list="orderPartList" limit="500">
-                <search-form-inputs default-order-by="${orderByField}"
-                        paginate="false" input-fields-map="inputFieldsMap"
+                <search-form-inputs paginate="false"
+                        input-fields-map="Object.assign({}, inputFieldsMap, {orderByField:orderByField || inputFieldsMap.orderByField})"
                         skip-fields="vendorRoleTypeId,customerRoleTypeId,customerClassificationId,itemTypeEnumId,orderType,facilityId,workEffortId"/>
                 <econdition field-name="partStatusId" value="OrderApproved"/>
                 <econdition field-name="vendorRoleTypeId" value="OrgInternal"/>
@@ -424,8 +424,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="enumGroupEnumId" value="EngItemsProduct"/></entity-find>
             <set field="itemTypeEnumIdList" from="productItemTypeEgms.map((it) =&gt; it.enumId)"/>
             <entity-find entity-name="mantle.order.OrderPartFindView" list="candidateList" limit="500" distinct="true">
-                <search-form-inputs default-order-by="${orderByField || 'orderId,orderPartSeqId'}" paginate="false"
-                        input-fields-map="inputFieldsMap"
+                <search-form-inputs default-order-by="orderId,orderPartSeqId" paginate="false"
+                        input-fields-map="Object.assign({}, inputFieldsMap, {orderByField:orderByField || inputFieldsMap.orderByField})"
                         skip-fields="vendorRoleTypeId,customerRoleTypeId,customerClassificationId,itemTypeEnumId,orderType,
                             facilityId,workEffortId,partStatusId"/>
                 <econdition field-name="partStatusId" operator="in" value="OrderApproved,OrderHold"/>
