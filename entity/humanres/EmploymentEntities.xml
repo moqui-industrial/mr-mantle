@@ -345,6 +345,8 @@ along with this software (see the LICENSE.md file). If not, see
             F134)</description></field>
         <field name="accessRequested" type="text-indicator"><description>A hire's: Y when HR asked for the person's account (the
             provisioning request after commit; nobody gets a login merely to be paid)</description></field>
+        <field name="accessEmailAddress" type="text-medium"><description>A hire's: the address HR gave or confirmed for the
+            invitation to the account</description></field>
         <field name="closeAccount" type="text-indicator"><description>A separation's: Y when the person's account closes on its date
             (disabled, with its sessions, keys, app passwords, SSH keys and phones revoked) unless they work for another internal
             organization then; N when only its access ends</description></field>

@@ -246,8 +246,14 @@ feature(
             out.preview = [preview.canHire, preview.plan, preview.findings.map(row => row.code).includes("OTHER_RELATIONSHIP")]
             out.reader = code(hire(terms, state.reader))
             out.otherHr = code(hire(terms, state.hrB))
+            // an account asked with no work email given is invited at the address on record, once HR confirms it
+            Object.assign(terms, {workEmail: null, requestAccount: true})
+            out.address = JSON.stringify(preview.accountAddress) + JSON.stringify(previewHire({...terms}).accountAddress)
+            out.unconfirmed = code(hire(terms))
+            terms.accountEmail = emailOf(contractor)
             const hired = hire(terms)
             out.hired = [hired.error, hired.repeated]
+            out.invitedAt = one("mantle.humanres.employment.EmploymentChange", {employmentChangeId: hired.employmentChangeId}).accessEmailAddress
             out.retry = hire(terms)
             out.retryText = [out.retry.partyRelationshipId === hired.partyRelationshipId, out.retry.repeated]
             out.employments = employments(contractor, orgA).length
@@ -285,6 +291,9 @@ feature(
             out.reader == "PERMISSION_DENIED"
             out.otherHr == "ORGANIZATION_DENIED"
             out.hired.join() == ",false"
+            out.address == JSON.stringify({emailAddress: emailOf(state.CONTRACTOR), onRecord: true}).repeat(2)
+            out.unconfirmed == "ACCOUNT_EMAIL_UNCONFIRMED"
+            out.invitedAt == emailOf(state.CONTRACTOR)
             out.retryText.join() == "true,true"
             out.employments == 1
             out.agent == 1

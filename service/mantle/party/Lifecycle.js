@@ -1050,19 +1050,33 @@ function closedAt(account, at) {
 }
 const closedText = account =>
     "The account " + (account.username || account.userId) + " is closed: restore it, then run this step"
+// The person's email addresses on record now: of a purpose, else of any.
+function emailsOf(partyId, contactMechPurposeId = null) {
+    const mechIds = rows("mantle.party.contact.PartyContactMech", {partyId, ...(contactMechPurposeId && {contactMechPurposeId})})
+        .filter(row => openAt(row))
+        .map(row => row.contactMechId)
+    if (!mechIds.length) return []
+    return Array.from(find("mantle.party.contact.ContactMech").condition("contactMechId", "in", mechIds).list())
+        .map(row => text(row.infoString).toLowerCase())
+        .filter(address => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(address))
+}
 // The person's work address (EmailWork, else EmailPrimary), for an invitation.
-function workAddress(partyId) {
-    for (const purpose of ["EmailWork", "EmailPrimary"]) {
-        const mechIds = rows("mantle.party.contact.PartyContactMech", {partyId, contactMechPurposeId: purpose})
-            .filter(row => openAt(row))
-            .map(row => row.contactMechId)
-        if (!mechIds.length) continue
-        const mech = Array.from(find("mantle.party.contact.ContactMech").condition("contactMechId", "in", mechIds).list()).find(
-            row => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(text(row.infoString))
-        )
-        if (mech) return text(mech.infoString).toLowerCase()
-    }
-    return null
+const workAddress = partyId => emailsOf(partyId, "EmailWork")[0] || emailsOf(partyId, "EmailPrimary")[0] || null
+// The address a hire's invitation goes to: the one HR gave or confirmed with the hire (accessEmailAddress), which is on the person's
+// record still; for a hire with none, the work address added since. {address}, or {problem} with what to do.
+function invitationAddress(change, partyId) {
+    const confirmed = text(change?.accessEmailAddress).toLowerCase()
+    if (confirmed && !emailsOf(partyId).includes(confirmed))
+        return {
+            problem:
+                "The address confirmed with the hire, " + confirmed + ", is no longer the person's: invite them from Invitations, at their own address"
+        }
+    const address = confirmed || workAddress(partyId)
+    return address ? {address} : {problem: "No work email: add one to the person, then retry"}
+}
+const changeOf = operation => {
+    const employmentChangeId = text(operation.sourceReference).replace(peopleSource(""), "")
+    return employmentChangeId ? one(CHANGE, {employmentChangeId}) : null
 }
 // the grant proposal the operation carries (its grants step's resource)
 function proposalOf(operation) {
@@ -1084,14 +1098,14 @@ function membershipReason(operation) {
         ? {ok: true, text: "The employment is the organization membership"}
         : {ok: false, text: "The person is not employed by " + partyName(operation.organizationPartyId)}
 }
-// The invitation (invite#User as the caller, under a key of the operation, so a retry answers it): the person's work address,
+// The invitation (invite#User as the caller, under a key of the operation, so a retry answers it): the hire's address (invitationAddress),
 // the employer and the grant proposal; the invite and notify steps follow its outcome.
 function inviteFor(operation) {
     const account = operation.partyId ? one(ACCOUNT, {partyId: operation.partyId}) : null
     if (account && closedAt(account, ms(operation.effectiveDate))) throw new Error(closedText(account))
     if (account) return "Has the account " + (account.username || account.userId)
-    const address = workAddress(operation.partyId)
-    if (!address) throw new Error("No work email: add one to the person, then retry")
+    const {address, problem} = invitationAddress(changeOf(operation), operation.partyId)
+    if (problem) throw new Error(problem)
     const out = ownCall("mantle.party.IdentityServices.invite#User", {
         emailAddress: address,
         partyId: operation.partyId,
@@ -1435,17 +1449,13 @@ function requestProvisioning(p) {
         attemptCount: 0,
         reason: account ? "Has an account" : "Sent with the invitation"
     })
+    const noAddress = account ? null : invitationAddress(change, change.partyId).problem
     let accountOutcome
     // a person hired again whose account closed with a separation: an operator restores it
     if (account && closedAt(account, ms(change.effectiveDate)))
         accountOutcome = {statusId: "UlstWaiting", attemptCount: 0, reasonCode: "OPERATOR_REQUIRED", reason: closedText(account)}
     else if (account) accountOutcome = {statusId: "UlstSkipped", reason: "Has the account " + (account.username || account.userId)}
-    else if (!workAddress(change.partyId))
-        accountOutcome = {
-            statusId: "UlstFailed",
-            reasonCode: "NO_EMAIL",
-            reason: "No work email: add one to the person, then retry"
-        }
+    else if (noAddress) accountOutcome = {statusId: "UlstFailed", reasonCode: "NO_EMAIL", reason: noAddress}
     else accountOutcome = stepOutcome(operation, "invite", runNow, reasonText)
     record(
         2,
@@ -1677,8 +1687,7 @@ function closeDueAccounts(partyRelationshipIds = []) {
 }
 // the employment that ended with the separation an access end is of
 function separatedEmployment(operation) {
-    const employmentChangeId = text(operation.sourceReference).replace(peopleSource(""), "")
-    return one(CHANGE, {employmentChangeId})?.partyRelationshipId
+    return changeOf(operation)?.partyRelationshipId
 }
 function closeDueAccount(operation) {
     const operationId = operation.userLifecycleOperationId
@@ -1956,6 +1965,8 @@ const operations = {
 ;({
     // for People's find#EmploymentChanges, after its own check (Employment.js)
     accessEndWaits,
+    // for People's hire, which confirms the one its invitation goes to (Employment.js)
+    workAddress,
     execute: (op, parameters) => {
         if (!Object.hasOwn(operations, op)) throw new Error("Unknown lifecycle operation " + op)
         return operations[op](parameters)

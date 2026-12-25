@@ -1660,6 +1660,31 @@ function planHire(p, userScope, lockedOffer = null) {
         offer
     }
 }
+// Where the invitation to a hire's account goes: the work email given with the hire, else the one on the person's record, which
+// others who know the person (Sales, a supplier's contact) may have changed, so HR confirms it (accountEmail). null for a person
+// with an account, who gets no invitation, and with no address.
+function accountAddress(plan, p) {
+    const partyId = plan.person?.partyId
+    if (partyId && one("moqui.security.UserAccount", {partyId})) return null
+    const given = text(p.workEmail).toLowerCase()
+    if (given) return {emailAddress: given, onRecord: false}
+    const recorded = partyId
+        ? ec.resource.script("component://mr-mantle/service/mantle/party/Lifecycle.js").workAddress(partyId)
+        : null
+    return recorded ? {emailAddress: recorded, onRecord: true} : null
+}
+// The address an account asked for with the hire is invited at; one on record only as confirmed (ACCOUNT_EMAIL_UNCONFIRMED).
+function confirmedAddress(plan, p) {
+    const address = truthy(p.requestAccount) ? accountAddress(plan, p) : null
+    if (address?.onRecord && text(p.accountEmail).toLowerCase() !== address.emailAddress)
+        denied(
+            "ACCOUNT_EMAIL_UNCONFIRMED",
+            "The invitation to the account goes to " +
+                address.emailAddress +
+                ", the address on record: confirm that it is the person's, or give their work email with the hire"
+        )
+    return address?.emailAddress || null
+}
 const planTexts = {
     new: "A new employment",
     complete: "The existing employee relationship is completed",
@@ -1688,6 +1713,7 @@ function previewHire(p) {
             thruDateText: plan.thruMs == null ? "" : dateText(plan.thruMs)
         }),
         findings: plan.findings,
+        accountAddress: accountAddress(plan, p),
         canHire: !!plan.person && !firstError(plan.findings)
     }
 }
@@ -1738,6 +1764,7 @@ function hireEmployee(p) {
     const plan = planHire(p, userScope, lockedOffer)
     if (!plan.person) denied("PERSON_REQUIRED", "Choose or name the person")
     refuseErrors(plan.findings)
+    const accessEmailAddress = confirmedAddress(plan, p)
     const reason = text(p.reason) || "Hired"
     let partyId = plan.person.partyId
     if (!partyId) {
@@ -1775,6 +1802,7 @@ function hireEmployee(p) {
         appliedDate: ec.user.nowTimestamp,
         // P7: HR asked for the person's account (the provisioning request after commit); none merely to be paid
         accessRequested: truthy(p.requestAccount) ? "Y" : "N",
+        accessEmailAddress,
         reroutedDate: ec.user.nowTimestamp
     })
     const employmentAssignmentId = startAssignment(employment, plan.terms, plan.assignmentFromMs, null, {

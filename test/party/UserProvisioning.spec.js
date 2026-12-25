@@ -162,7 +162,21 @@ feature(
         when() {
             const out = {}
             const hired = person("Hired", [state.orgA])
-            const changeId = change(hired.partyId, state.orgA, "EckHire", state.hr.userId, {accessRequested: "Y"})
+            const changeId = change(hired.partyId, state.orgA, "EckHire", state.hr.userId, {
+                accessRequested: "Y",
+                accessEmailAddress: "hired.uprov@example.com"
+            })
+            // a work email added since, which HR did not confirm
+            call("mantle.party.ContactServices.create#EmailAddress", {
+                emailAddress: "another.uprov@example.com",
+                partyId: hired.partyId,
+                contactMechPurposeId: "EmailWork"
+            })
+            // one whose confirmed address is no longer theirs
+            const moved = change(person("Moved", [state.orgA]).partyId, state.orgA, "EckHire", state.hr.userId, {
+                accessRequested: "Y",
+                accessEmailAddress: "earlier.uprov@example.com"
+            })
             const plain = change(person("Plain", [state.orgA]).partyId, state.orgA, "EckHire", state.hr.userId, {
                 accessRequested: "N"
             })
@@ -170,6 +184,8 @@ feature(
             out.reader = code(
                 as(state.reader.username, S + "request#Provisioning", Object.assign({employmentChangeId: changeId}, proposal))
             )
+            const movedId = as(state.hr.username, S + "request#Provisioning", Object.assign({employmentChangeId: moved}, proposal)).operationId
+            out.moved = one("mantle.party.UserLifecycleOperationStep", {userLifecycleOperationId: movedId, stepKind: "invite"}).reason
             out.notAsked = code(
                 as(state.hr.username, S + "request#Provisioning", Object.assign({employmentChangeId: plain}, proposal))
             )
@@ -257,6 +273,7 @@ feature(
         then(out) {
             out.reader === "RECORD_UNAVAILABLE"
             out.notAsked === "NOT_REQUESTED"
+            out.moved.endsWith("is no longer the person's: invite them from Invitations, at their own address")
             out.unregistered === "GRANT_INVALID"
             out.notYours === "GRANT_NOT_YOURS"
             out.told.join("|") === "1|An account to set up: Hired Provision (Provision Spec A)|0"
