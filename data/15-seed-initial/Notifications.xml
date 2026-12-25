@@ -59,7 +59,7 @@
         Notifications inbox. The app that shows work items sets the link (IronStone Projects: BossSetupData02Projects.xml). -->
     <moqui.security.user.NotificationTopic topic="WorkItemAssigned" inboxEnumId="NinNotifications" description="Work Item Assigned to You" typeString="info"
             showAlert="Y" persistOnSend="Y" receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
-            titleTemplate="${assignedByName} assigned you ${itemCount > 1 ? itemCount + ' work items: ' + summary : workEffortId + ': ' + workEffortName + ' (' + projectName + ')'}"/>
+            titleTemplate="${itemCount > 1 ? ec.resource.expand('$' + '{assignedByName} assigned you $' + '{itemCount} work items: $' + '{summary}', '', {assignedByName: assignedByName, itemCount: itemCount, summary: summary}) : ec.resource.expand('$' + '{assignedByName} assigned you $' + '{workEffortId}: $' + '{workEffortName} ($' + '{projectName})', '', {assignedByName: assignedByName, workEffortId: workEffortId, workEffortName: workEffortName, projectName: projectName})}"/>
     <!-- the changes one save made to a work item the user follows, is assigned to or reported (mantle.work.TaskServices.
         notify#WorkItemChanged): workEffortId, workEffortName, rootWorkEffortId, projectName, authorUserId, authorName (none for a
         change with no user), itemCount (1), changeList (each {fieldName, label, text}) and summary, of the changes the user may
