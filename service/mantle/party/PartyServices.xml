@@ -2080,7 +2080,18 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="valEnum == null || valEnum.enumTypeId != partySettingType.enumTypeId">
                     <return error="true" message="Selected value ${valEnum?.description||settingValue} is not valid"/></if>
             </then><else-if condition="partySettingType.validRegexp">
-                <if condition="!new RegExp('^(?:' + partySettingType.validRegexp + ')$').test(settingValue)">
+                <!-- matched in linear time: an administrator's pattern never keeps a request busy going back over its value -->
+                <script><![CDATA[
+                    let settingValid = null
+                    try {
+                        settingValid = StringUtilities.regexTest('^(?:' + partySettingType.validRegexp + ')$', String(settingValue))
+                    } catch (err) {
+                        ec.logger.error('The pattern of party setting type ' + partySettingTypeId + ' cannot be used: ' + err.message)
+                    }
+                ]]></script>
+                <if condition="settingValid == null">
+                    <return error="true" message="The pattern (validRegexp) of setting type ${partySettingTypeId} cannot be used: it is over 1,000 characters, looks around or back, or is not a pattern"/></if>
+                <if condition="!settingValid">
                     <return error="true" message="Value ${settingValue} is not valid"/></if>
             </else-if></if>
             <!-- a template's location is run as server script where the document is printed: a component's file, whoever sets it -->
