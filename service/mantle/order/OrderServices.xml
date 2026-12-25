@@ -2763,7 +2763,7 @@ General Order Placement and eCommerce Usage
             <set field="hasIssuedQuantity" from="itemQuantityIssued.compare(0) &gt; 0"/>
             <!-- issuances and shipment sources are in the product's stock unit, the item's quantity in its own (F186; LineUnits.js) -->
             <set field="units" from="ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js').of(orderItem)"/>
-            <set field="itemQuantityIssued" from="units.line(itemQuantityIssued)"/>
+            <set field="itemQuantityIssued" from="units.ordered(itemQuantityIssued)"/>
 
             <!-- determine quantity to cancel -->
             <set field="itemQuantity" from="toDecimal(orderItem.quantity ?? 1)"/>
@@ -2786,10 +2786,11 @@ General Order Placement and eCommerce Usage
             <if condition="quantityCancelled == null || toDecimal(quantityCancelled).isZero()"><return/></if>
 
             <!-- update the OrderItem -->
+            <set field="quantityLeft" from="units.left(quantityCancelled)"/>
             <service-call name="update#mantle.order.OrderItem" in-map="{orderId:orderId,
                         orderItemSeqId:orderItem.orderItemSeqId,
-                        quantityCancelled:toDecimal(quantityCancelled).add(orderItem.quantityCancelled ?? 0),
-                        quantity:itemQuantity.subtract(quantityCancelled)}"/>
+                        quantityCancelled:itemQuantity.subtract(quantityLeft).add(orderItem.quantityCancelled ?? 0),
+                        quantity:quantityLeft}"/>
 
             <!-- adjust child items (usually discount and tax) for new quantity -->
             <!-- NOTE this is simpler than other prorating because it is only done once, then the item is either completed if partially filled or cancelled otherwise -->
@@ -2807,8 +2808,8 @@ General Order Placement and eCommerce Usage
                     <!-- if child qty == parent qty no need to prorate, just adjust quantities to match -->
                     <service-call name="update#mantle.order.OrderItem" in-map="{orderId:orderId,
                         orderItemSeqId:childOrderItem.orderItemSeqId,
-                        quantityCancelled:toDecimal(quantityCancelled).add(childOrderItem.quantityCancelled ?? 0),
-                        quantity:itemQuantity.subtract(quantityCancelled)}"/>
+                        quantityCancelled:itemQuantity.subtract(quantityLeft).add(childOrderItem.quantityCancelled ?? 0),
+                        quantity:quantityLeft}"/>
                 </then><else>
                     <!-- quantity doesn't match, leave quantity alone and prorate unitAmount -->
                     <set field="newUnitAmount" from="toDecimal(childOrderItem.unitAmount ?? 0).subtract(ec.l10n.roundCurrency(childCancelRatio.multiply(childOrderItem.unitAmount ?? 0), orderItem.header?.currencyUomId || null))"/>
@@ -2827,7 +2828,7 @@ General Order Placement and eCommerce Usage
             </else></if>
 
             <set field="shipmentItemQuantityReducedMap" from="{}"/>
-            <set field="shipQuantityRemaining" from="units.stock(quantityCancelled)"/>
+            <set field="shipQuantityRemaining" from="units.shipped(quantityCancelled)"/>
             <iterate list="itemShipmentItemSourceList" entry="itemShipmentItemSource">
                 <set field="shipQuantityToReduce" from="shipQuantityRemaining.compare(itemShipmentItemSource.quantityNotHandled ?? 0) &gt; 0 ?
                         toDecimal(itemShipmentItemSource.quantityNotHandled ?? 0) : shipQuantityRemaining"/>
@@ -3083,6 +3084,9 @@ General Order Placement and eCommerce Usage
             <iterate list="itemAssetIssuanceList" entry="itemAssetIssuance">
                 <set field="itemQuantityIssued" from="itemQuantityIssued.add(itemAssetIssuance.quantity ?? 0)"/></iterate>
             <set field="hasIssuedQuantity" from="itemQuantityIssued.compare(0) &gt; 0"/>
+            <!-- issuances and shipment sources are in the product's stock unit, the item's quantity in its own (LineUnits.js) -->
+            <set field="units" from="ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js').of(orderItem)"/>
+            <set field="itemQuantityIssued" from="units.ordered(itemQuantityIssued)"/>
 
             <!-- determine quantity to cancel -->
             <set field="itemQuantity" from="toDecimal(orderItem.quantity ?? 1)"/>
@@ -3105,10 +3109,11 @@ General Order Placement and eCommerce Usage
             <if condition="quantityCancelled == null || toDecimal(quantityCancelled).isZero()"><return/></if>
 
             <!-- update the OrderItem -->
+            <set field="quantityLeft" from="units.left(quantityCancelled)"/>
             <service-call name="update#mantle.order.OrderItem" in-map="{orderId:orderId,
                         orderItemSeqId:orderItem.orderItemSeqId,
-                        quantityCancelled:toDecimal(quantityCancelled).add(orderItem.quantityCancelled ?? 0),
-                        quantity:itemQuantity.subtract(quantityCancelled)}"/>
+                        quantityCancelled:itemQuantity.subtract(quantityLeft).add(orderItem.quantityCancelled ?? 0),
+                        quantity:quantityLeft}"/>
 
             <!-- adjust child items (usually discount and tax) for new quantity -->
             <!-- NOTE this is simpler than other prorating because it is only done once, then the item is either completed if partially filled or cancelled otherwise -->
@@ -3126,8 +3131,8 @@ General Order Placement and eCommerce Usage
                     <!-- if child qty == parent qty no need to prorate, just adjust quantities to match -->
                     <service-call name="update#mantle.order.OrderItem" in-map="{orderId:orderId,
                         orderItemSeqId:childOrderItem.orderItemSeqId,
-                        quantityCancelled:toDecimal(quantityCancelled).add(childOrderItem.quantityCancelled ?? 0),
-                        quantity:itemQuantity.subtract(quantityCancelled)}"/>
+                        quantityCancelled:itemQuantity.subtract(quantityLeft).add(childOrderItem.quantityCancelled ?? 0),
+                        quantity:quantityLeft}"/>
                 </then><else>
                     <!-- quantity doesn't match, leave quantity alone and prorate unitAmount -->
                     <set field="newUnitAmount" from="toDecimal(childOrderItem.unitAmount ?? 0).subtract(ec.l10n.roundCurrency(childCancelRatio.multiply(childOrderItem.unitAmount ?? 0), orderItem.header?.currencyUomId || null))"/>
@@ -3146,7 +3151,7 @@ General Order Placement and eCommerce Usage
             </else></if>
 
             <set field="shipmentItemQuantityReducedMap" from="{}"/>
-            <set field="shipQuantityRemaining" from="toDecimal(quantityCancelled)"/>
+            <set field="shipQuantityRemaining" from="units.shipped(quantityCancelled)"/>
             <iterate list="itemShipmentItemSourceList" entry="itemShipmentItemSource">
                 <set field="shipQuantityToReduce" from="shipQuantityRemaining.compare(itemShipmentItemSource.quantityNotHandled ?? 0) &gt; 0 ?
                         toDecimal(itemShipmentItemSource.quantityNotHandled ?? 0) : shipQuantityRemaining"/>
