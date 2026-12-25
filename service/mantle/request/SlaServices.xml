@@ -84,8 +84,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="get" noun="CaseSlaHistory">
         <description>A case's clocks and their events (design CaseDetail's clocks, CaseAnalytics CaseMetrics): each clock's
             state, start, due, warning and actual times in its zone, its elapsed and remaining business time, pauses and breach,
-            and the policy row and calendar it was bound to; each event in order with its reason and who. A case of the user's
-            organizations only (RECORD_UNAVAILABLE).</description>
+            and the policy row and calendar it was bound to; each event in order with its reason and who. A case the user
+            may open only, by its organization and its queue (RECORD_UNAVAILABLE).</description>
         <in-parameters><parameter name="requestId" required="true"/></in-parameters>
         <out-parameters>
             <parameter name="clocks" type="List"/>

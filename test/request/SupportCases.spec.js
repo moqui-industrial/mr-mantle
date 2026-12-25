@@ -1147,12 +1147,27 @@ feature("a privacy case lands in the restricted Privacy queue and only its team 
                 login("john.doe")
             }
         }
-        return {profile, team: seen(state.agent2), notTeam: seen(state.admin)}
+        // what is read of a case beside its page: its article suggestions, template values and clocks
+        const readsOf = username =>
+            [
+                "mantle.request.KnowledgeServices.find#ArticleSuggestions",
+                "mantle.request.SupportCaseServices.get#CaseTemplateValues",
+                "mantle.request.SlaServices.get#CaseSlaHistory"
+            ].map(name => code(run(username, name, {requestId})))
+        return {
+            profile,
+            team: seen(state.agent2),
+            notTeam: seen(state.admin),
+            teamReads: readsOf(state.agent2),
+            otherReads: readsOf(state.admin)
+        }
     },
     then(r) {
         r.profile.intakeCategoryId == state.privacy
         r.team == true
         r.notTeam == false
+        r.teamReads.every(refusal => !refusal)
+        r.otherReads.every(refusal => refusal == "RECORD_UNAVAILABLE")
     }
 })
 
