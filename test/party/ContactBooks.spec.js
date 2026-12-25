@@ -1144,6 +1144,8 @@ feature("the shared book its only manager owns is listed and handed to a colleag
         out.shares = Array.from(ec.entity.find("mantle.party.contact.ContactBookShare").condition("contactBookId", teamBookId)
                 .condition(ec.entity.conditionFactory.makeConditionDate("fromDate", "thruDate", null)).list())
                 .map((share) => `${share.userId || share.userGroupId}:${share.permissionEnumId}`)
+        // the department leaves the demo company, whose departments other specs count
+        ec.entity.find("mantle.party.PartyRelationship").condition("fromPartyId", department).deleteAll()
         return out
     },
     then({ owned, personal, peek, take, colleague, outside, handed, shares }) {
