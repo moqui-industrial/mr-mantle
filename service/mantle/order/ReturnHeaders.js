@@ -335,6 +335,7 @@ function awaitedOf(item) {
 // A return item of another organization, received by a warehouse whose delivery was checked: recorded as the system, as the
 // return and the responses its receipt starts are that organization's, up to what was authorized and not yet received. What is
 // over stays in the receipt. Answers whether it was; what the services said names that organization's records, so it is logged.
+// Who received is the reason of the return's changes of status and the drafter of its credit memo (OtherCompany.js).
 function receiveForOther({returnId, returnItemSeqId, receivedQuantity}) {
     const item = find(ITEM, {returnId, returnItemSeqId}).forUpdate(true).one()
     if (!item) return false
@@ -344,7 +345,7 @@ function receiveForOther({returnId, returnItemSeqId, receivedQuantity}) {
     const quantity = over ? left : toDecimal(receivedQuantity)
     if (over) ec.logger.warn(`${about}: received ${receivedQuantity}, authorized and not yet received ${left}`)
     if (quantity.compare(0) <= 0) return true
-    return ec.artifactExecution.runAsSystem(() => {
+    return ec.resource.script("component://mr-mantle/service/mantle/party/OtherCompany.js").runForOther(() => {
         try {
             call("mantle.order.ReturnServices.receive#ReturnItem", {returnId, returnItemSeqId, receivedQuantity: quantity})
             if (ec.message.messagesString) ec.logger.info(about + ": " + ec.message.messagesString)

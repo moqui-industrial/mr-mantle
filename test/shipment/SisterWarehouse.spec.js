@@ -20,6 +20,8 @@ const SHIPMENTS = "mantle.shipment.ShipmentServices.",
     ORDERS = "mantle.order.OrderServices.",
     ORDER_PAGE = "mantle.order.OrderInfoServices.get#OrderDisplayInfo",
     DISPLAY = "mantle.shipment.ShipmentInfoServices.get#ShipmentDisplayInfo",
+    CORRECT = "mantle.product.AssetServices.update#AssetAndReceipt",
+    RETURNS = "mantle.order.ReturnServices.",
     PICK = "mantle.shipment.ShipmentInfoServices.get#ShipmentPickPackInfo"
 const grants = ec.resource.script("component://mr-mantle/test/ServiceGrants.js")
 const rows = (entity, conditions) => Array.from(ec.entity.find(entity).condition(conditions).disableAuthz().list())
@@ -143,6 +145,15 @@ spec({
             DISPLAY,
             PICK
         ])
+        // two who receive and correct what is posted
+        for (const id of ["SWH_COUNTER", "SWH_COLLEAGUE"])
+            user(id, ["STOCK_RECEIVE", "SHIPMENT_PACK", "SHIPMENT_SHIP", "SHIPMENT_VIEW", "ACCOUNTING_POSTED_EDIT"], [
+                TASKS + "receive#ShipmentStock",
+                CORRECT,
+                "mantle.product.AssetServices.move#AssetReservation",
+                SHIPMENTS + "cancel#Shipment",
+                SHIPMENTS + "deliver#Shipment"
+            ])
         // administers the warehouses of every company, and works in no other area of the sister's
         user("SWH_ADMIN", ["SHIPMENT_PACK", "SHIPMENT_VIEW"], [SHIPMENTS + "pack#ShipmentProduct"])
         ec.resource.script("component://mr-mantle/test/AreaGrants.js").grantArea("SWH_ADMIN", "WAREHOUSE")
@@ -175,7 +186,7 @@ spec({
             contactMechPurposeId: "PostalShippingDest",
             fromDate: since
         })
-        for (const id of [productId, otherProductId, caseId, kitId])
+        for (const id of [productId, otherProductId, caseId, kitId, "SWH_POOLED", "SWH_BACK"])
             call("create#mantle.product.Product", {
                 productId: id,
                 productName: "Sister Warehouse " + id,
@@ -232,6 +243,119 @@ feature("our warehouse receives a sister company's purchase: the sister's stock,
         asset.ownerPartyId == sister && asset.facilityId == ours
         number(asset.acquireCost) == 5 && number(asset.quantityOnHandTotal) == 4
         details.length == 1 && number(details[0].unitCost) == 5
+    }
+})
+
+feature("who received a sister company's stock corrects the quantity in its name, another receiver does not, and a cancel undoes it", {
+    allowMessageErrors: true,
+    when() {
+        const {orderId, orderPartSeqId} = approvedOrder(supplier, sister, ours, 4)
+        const {shipmentId} = call(SHIPMENTS + "create#OrderPartShipment", {orderId, orderPartSeqId, destinationFacilityId: ours})
+        as("SWH_COUNTER", TASKS + "receive#ShipmentStock", {operationKey: "swh-correct", shipmentId, productId, quantityAccepted: 4})
+        const [{assetId, assetReceiptId}] = rows("mantle.product.receipt.AssetReceipt", {shipmentId})
+        const correct = (username, change) => {
+            try {
+                as(username, CORRECT, {assetId, assetReceiptId, shipmentId, ...change})
+            } catch (problem) {
+                return String(problem.message)
+            }
+            return ""
+        }
+        const now = () => [
+            number(one("mantle.product.receipt.AssetReceipt", {assetReceiptId}).quantityAccepted),
+            number(one("mantle.product.asset.Asset", {assetId}).quantityOnHandTotal)
+        ]
+        const colleague = correct("SWH_COLLEAGUE", {quantityAccepted: 3})
+        const cost = correct("SWH_COUNTER", {acquireCost: 7})
+        const kept = now()
+        const own = correct("SWH_COUNTER", {quantityAccepted: 3})
+        const corrected = now()
+        const details = rows("mantle.product.asset.AssetDetail", {assetId})
+        as("SWH_COLLEAGUE", SHIPMENTS + "cancel#Shipment", {shipmentId})
+        return {
+            colleague,
+            cost,
+            kept,
+            own,
+            corrected,
+            reasons: details.filter(detail => number(detail.quantityOnHandDiff) < 0).map(detail => detail.description),
+            owners: [...new Set(details.map(detail => detail.organizationPartyId))],
+            cancelled: now(),
+            statusId: one("mantle.shipment.Shipment", {shipmentId}).statusId
+        }
+    },
+    then({colleague, cost, kept, own, corrected, reasons, owners, cancelled, statusId}) {
+        colleague.includes("is not available")
+        cost.includes("The cost of another organization's stock is that organization's to change")
+        kept == [4, 4]
+        own == ""
+        corrected == [3, 3]
+        reasons == ["Changed by user SWH_COUNTER"]
+        owners == [sister]
+        cancelled == [0, 0] && statusId == "ShipCancelled"
+    }
+})
+
+feature("a sister company's reservation is moved to stock of a pool that its own order may take", {
+    when() {
+        const from = stock(sister, ours, 1, null, "SWH_POOLED")
+        const {orderId} = approvedOrder(sister, customer, ours, 1, null, "SWH_POOLED")
+        call("create#mantle.product.asset.AssetPool", {assetPoolId: "SWH_POOL", ownerPartyId: sister})
+        const member = {partyId: customer, roleTypeId: "Customer", fromDate: since}
+        call("create#mantle.product.asset.AssetPoolParty", {assetPoolId: "SWH_POOL", ...member})
+        const to = stock(sister, ours, 1, null, "SWH_POOLED")
+        call("update#mantle.product.asset.Asset", {assetId: to, assetPoolId: "SWH_POOL"})
+        const reserved = () => rows("mantle.product.issuance.AssetReservation", {orderId})
+        const [{assetId, assetReservationId}] = reserved()
+        const move = {assetReservationId, assetId: to, quantity: 1}
+        const {quantityMoved} = as("SWH_COUNTER", "mantle.product.AssetServices.move#AssetReservation", move)
+        return {from, to, before: assetId, moved: number(quantityMoved), after: reserved().map(row => row.assetId)}
+    },
+    then({from, to, before, moved, after}) {
+        before == from
+        moved == 1
+        after == [to]
+    }
+})
+
+feature("our warehouse takes back what a sister company sold: its return and credit memo name who delivered it", {
+    when() {
+        const productId = "SWH_BACK"
+        stock(sister, ours, 1, null, productId)
+        const {orderId, orderPartSeqId, orderItemSeqId} = approvedOrder(sister, customer, ours, 1, null, productId)
+        const part = {orderId, orderPartSeqId}
+        const sold = call(SHIPMENTS + "create#OrderPartShipment", {...part, originFacilityId: ours, createPackage: true})
+        call(SHIPMENTS + "pack#ShipmentProduct", {shipmentId: sold.shipmentId, productId, quantity: 1})
+        call(SHIPMENTS + "pack#Shipment", {shipmentId: sold.shipmentId})
+        call(SHIPMENTS + "ship#Shipment", {shipmentId: sold.shipmentId})
+        const {returnId} = call(RETURNS + "create#ReturnFromOrder", part)
+        call(RETURNS + "add#OrderItemToReturn", {
+            returnId,
+            orderId,
+            orderItemSeqId,
+            returnQuantity: 1,
+            returnReasonEnumId: "RrsnDidNotWant",
+            returnResponseEnumId: "RrspCredit"
+        })
+        call(RETURNS + "request#Return", {returnId})
+        call(RETURNS + "approve#Return", {returnId})
+        const [{shipmentId}] = rows("mantle.shipment.ShipmentItemSource", {returnId})
+        call(SHIPMENTS + "receive#ShipmentProduct", {shipmentId, productId, quantityAccepted: 1})
+        as("SWH_COUNTER", SHIPMENTS + "deliver#Shipment", {shipmentId})
+        const [item] = rows("mantle.order.return.ReturnItem", {returnId})
+        const [billed] = rows("mantle.order.return.ReturnItemBilling", {returnId})
+        return {
+            received: number(item.receivedQuantity),
+            reason: changeReason("mantle.order.return.ReturnHeader", returnId, "ReturnReceived"),
+            memo: billed && one("mantle.account.invoice.Invoice", {invoiceId: billed.invoiceId}),
+            drafters: billed && drafters(billed.invoiceId)
+        }
+    },
+    then({received, reason, memo, drafters}) {
+        received == 1
+        reason == "Changed by user SWH_COUNTER"
+        memo.toPartyId == sister || memo.fromPartyId == sister
+        drafters == ["SWH_COUNTER"]
     }
 })
 

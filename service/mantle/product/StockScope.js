@@ -221,6 +221,19 @@ function assetPosted(assetId) {
     if (receiptIds.length) ofAsset.push(cf.makeCondition("assetReceiptId", "in", receiptIds))
     return lib.find("mantle.ledger.transaction.AcctgTrans", {isPosted: "Y"}).condition(cf.makeCondition(ofAsset, "or")).count() > 0
 }
+// Stock of another internal organization in a facility of the user's is corrected by who received it, once their part in its shipment
+// is checked: they correct what they counted, never its cost, which is that organization's.
+const receivedForOther = asset => internal(asset.ownerPartyId) && !ownerAllowed(scope(), asset.ownerPartyId)
+function receivedAsset(userScope, assetId, receipt) {
+    const asset = one("mantle.product.asset.Asset", {assetId})
+    const own = receipt?.assetId === assetId && receipt.shipmentId && receipt.receivedByUserId === ec.user.userId
+    if (!asset || !own || !receivedForOther(asset)) return correctableAsset(userScope, assetId)
+    if (!assetAllowed(userScope, asset)) unavailable("Asset", assetId)
+    ec.resource
+        .script("component://mr-mantle/service/mantle/shipment/ShipmentRecords.js")
+        .requirePersonWork(receipt.shipmentId, "STOCK_RECEIVE")
+    return asset
+}
 // update#AssetAndReceipt for a person's call: STOCK_RECEIVE, an asset whose owner and facility are the user's to correct, and
 // its own receipt. The owner, facility, status and expiry are not changed by it (CHANGE_PATH; Asset Detail's correction, the
 // stock status, move and lot services change them), but that incoming stock given its received date has arrived and is
@@ -232,7 +245,7 @@ function personReceiptChange(p, receipt) {
     if (!lib.personCall()) return null
     requirePermission("STOCK_RECEIVE")
     const userScope = scope()
-    const asset = correctableAsset(userScope, p.assetId)
+    const asset = receivedAsset(userScope, p.assetId, receipt)
     const facilityOpen = facilityId => facilityAllowed(userScope, one("mantle.facility.Facility", {facilityId}))
     if (userScope.organizationIds != null && !blank(asset.facilityId) && !facilityOpen(asset.facilityId)) unavailable("Asset", p.assetId)
     const other = (value, stored) => !blank(value) && value !== stored
@@ -260,6 +273,8 @@ function personReceiptChange(p, receipt) {
     const minute = value => Math.floor(lib.ms(value) / 60000)
     const redated = !blank(p.receivedDate) && (blank(asset.receivedDate) || minute(p.receivedDate) !== minute(asset.receivedDate))
     const costChanged = differs(p.acquireCost, asset.acquireCost) || other(p.acquireCostUomId, asset.acquireCostUomId)
+    if (costChanged && receivedForOther(asset))
+        denied("CHANGE_PATH", "The cost of another organization's stock is that organization's to change")
     const posted = assetPosted(asset.assetId)
     if ((costChanged && !incoming) || (posted && (costChanged || differs(p.quantityAccepted, receipt.quantityAccepted) || (redated && !arrives))))
         requirePermission(POSTED_EDIT)
@@ -323,6 +338,7 @@ function requirePersonCountDate(physicalInventoryId, date) {
     assetPosted,
     personReceiptChange,
     receiptFields,
+    receivedForOther,
     countRedated,
     requirePersonCountDate
 })

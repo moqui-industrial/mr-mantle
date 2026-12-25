@@ -2562,11 +2562,13 @@ along with this software (see the LICENSE.md file). If not, see
                 </iterate>
 
                 <!-- un-receive receipts (zero out) -->
-                <entity-find entity-name="mantle.product.receipt.AssetReceipt" list="assetReceiptList">
+                <!-- all of the shipment's, each undone in the name of the company whose stock it is -->
+                <entity-find entity-name="mantle.product.receipt.AssetReceipt" list="assetReceiptList" disable-authz="true">
                     <econdition field-name="shipmentId"/><econdition field-name="quantityAccepted" operator="greater" from="toDecimal(0)"/></entity-find>
                 <iterate list="assetReceiptList" entry="assetReceipt">
-                    <service-call name="mantle.product.AssetServices.update#AssetAndReceipt" in-map="{assetId:assetReceipt.assetId,
-                        assetReceiptId:assetReceipt.assetReceiptId, shipmentId:shipmentId, quantityAccepted:toDecimal(0), quantityRejected:toDecimal(0)}"/>
+                    <script>ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js')
+                        .callFor([[assetReceipt.organizationPartyId]], 'mantle.product.AssetServices.update#AssetAndReceipt', {assetId:assetReceipt.assetId,
+                            assetReceiptId:assetReceipt.assetReceiptId, shipmentId, quantityAccepted:toDecimal(0), quantityRejected:toDecimal(0)})</script>
                 </iterate>
             </if>
 

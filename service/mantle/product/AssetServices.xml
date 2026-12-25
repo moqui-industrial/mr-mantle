@@ -1619,11 +1619,17 @@ along with this software (see the LICENSE.md file). If not, see
                     <set field="quantityMoved" from="toDecimal(0)"/>
                     <return/>
                 </if>
-                <set field="orderItem" from="assetReservation.orderItem"/>
-                <set field="orderPart" from="orderItem.part"/>
-                <set field="orderHeader" from="orderItem.header"/>
+                <!-- the found reservation's own order, which may be another company of ours' -->
+                <entity-find-one entity-name="mantle.order.OrderItem" value-field="orderItem" disable-authz="true">
+                    <field-map field-name="orderId" from="assetReservation.orderId"/>
+                    <field-map field-name="orderItemSeqId" from="assetReservation.orderItemSeqId"/></entity-find-one>
+                <entity-find-one entity-name="mantle.order.OrderPart" value-field="orderPart" disable-authz="true">
+                    <field-map field-name="orderId" from="assetReservation.orderId"/>
+                    <field-map field-name="orderPartSeqId" from="orderItem?.orderPartSeqId"/></entity-find-one>
+                <entity-find-one entity-name="mantle.order.OrderHeader" value-field="orderHeader" disable-authz="true">
+                    <field-map field-name="orderId" from="assetReservation.orderId"/></entity-find-one>
                 <service-call name="mantle.product.AssetServices.get#AssetPools" disable-authz="true" out-map="poolsOut"
-                        in-map="{productStoreId:orderHeader.productStoreId, vendorPartyId:orderPart?.vendorPartyId,
+                        in-map="{productStoreId:orderHeader?.productStoreId, vendorPartyId:orderPart?.vendorPartyId,
                             customerPartyId:orderPart?.customerPartyId}"/>
                 <set field="assetPoolIdSet" from="poolsOut.assetPoolIdSet"/>
                 <if condition="!assetPoolIdSet.includes(asset.assetPoolId)">
@@ -2081,7 +2087,8 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- NOTE: AssetDetail must be created before potentially changing the status below; in condition below it uses the prior asset record (ie not refreshed from DB to update QOH) -->
             <!-- of an issuance written beneath a Mantle service the detail is, as the issuance, the stock owner's, who may be another
                 company of ours (StockOwnership.js issueUnreserved) -->
-            <set field="detailMap" from="Object.assign({}, context, {quantityOnHandDiff:quantityDiff, availableToPromiseDiff:quantityDiff})"/>
+            <set field="detailMap" from="Object.assign({}, context, {quantityOnHandDiff:quantityDiff, availableToPromiseDiff:quantityDiff,
+                    description:(description || ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js').reason())})"/>
             <if condition="assetIssuanceId &amp;&amp; !ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()"><then>
                 <service-call name="create#mantle.product.asset.AssetDetail" disable-authz="true" in-map="detailMap"/>
             </then><else>
@@ -3260,7 +3267,9 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="update" noun="AssetAndReceipt">
         <description>Correct what a receipt recorded: the receipt, its asset, the quantity and the postings that follow. A person's
-            call needs STOCK_RECEIVE and the asset's own receipt, in the user's organizations (RECORD_UNAVAILABLE). It changes the
+            call needs STOCK_RECEIVE and the asset's own receipt, in the user's organizations or, of another company's delivery to
+            the user's warehouse, one they received themselves (RECORD_UNAVAILABLE), which is corrected in that company's name and
+            without a cost. It changes the
             quantities and rejection reason, the received date, the lot, serial number, pool, location, container and comments,
             and the cost; the owner, facility, status and expiry are changed on the asset (CHANGE_PATH), except that incoming
             stock given its received date becomes available. Once the asset is posted, a changed cost, received date or accepted
@@ -3302,20 +3311,28 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- update the AssetReceipt -->
             <if condition="!assetReceiptId &amp;&amp; shipmentId"><then>
-                <entity-find entity-name="mantle.product.receipt.AssetReceipt" list="assetReceiptList">
+                <!-- past the filters, for a person's call before StockScope.js checks it below -->
+                <entity-find entity-name="mantle.product.receipt.AssetReceipt" list="assetReceiptList" disable-authz="true">
                     <econdition field-name="assetId"/><econdition field-name="shipmentId"/>
                     <order-by field-name="assetReceiptId"/>
                 </entity-find>
                 <set field="originalAssetReceipt" from="assetReceiptList.length ? assetReceiptList[0] : null"/>
                 <set field="assetReceiptId" from="originalAssetReceipt?.assetReceiptId"/>
             </then><else>
-                <entity-find-one entity-name="mantle.product.receipt.AssetReceipt" value-field="originalAssetReceipt"/>
+                <entity-find-one entity-name="mantle.product.receipt.AssetReceipt" value-field="originalAssetReceipt" disable-authz="true"/>
             </else></if>
             <if condition="!assetReceiptId"><return error="true" message="Cannot update Asset and Receipt, could not find AssetReceipt record for assetId [${assetId}], shipmentId [${shipmentId}]"/></if>
             <!-- a person's call: checked, and what it does not take kept as stored (StockScope.js); null for Mantle's own -->
             <set field="stockScope" from="ec.resource.script('component://mr-mantle/service/mantle/product/StockScope.js')"/>
             <set field="personChange" from="stockScope.personReceiptChange(context, originalAssetReceipt)"/>
             <if condition="personChange"><script>Object.assign(context, personChange)</script></if>
+            <!-- another company's stock is corrected in its name, as it was received -->
+            <if condition="personChange &amp;&amp; stockScope.receivedForOther(asset)">
+                <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js').runForOther(() =&gt;
+                    ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').call('mantle.product.AssetServices.update#AssetAndReceipt',
+                        {...stockScope.receiptFields(context), lotNumber, mfgPartyId})))</script>
+                <return/>
+            </if>
 
             <!-- calculate the quantityAccepted difference, will be set in quantityOnHandDiff and availableToPromiseDiff -->
             <set field="quantityDiff" from="toDecimal(quantityAccepted != null ? quantityAccepted : (originalAssetReceipt.quantityAccepted ?? 0)).subtract(originalAssetReceipt.quantityAccepted ?? 0)"/>

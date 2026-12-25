@@ -30,16 +30,17 @@ function areOthers(deals, areas = [...STOCK, ...BOOKS]) {
         return ours.some(partyIds => !partyIds.some(partyId => owns(userScope, partyId)))
     })
 }
-// The work, for deals
-function run(deals, work, areas) {
-    if (!areOthers(deals, areas)) return work()
-    const workerUserId = ec.user.userId
+// Work that is another company's, for a service that has found so itself
+function runForOther(work) {
+    const workerUserId = userId()
     return ec.artifactExecution.runAsSystem(() => {
         // the shared map of the system's own scope, gone with it
         ec.context.sharedMap[WORKER] = workerUserId
         return work()
     })
 }
+// The work, for deals
+const run = (deals, work, areas) => (areOthers(deals, areas) ? runForOther(work) : work())
 function partsOf(orderIds) {
     const parts = rowsIn("mantle.order.OrderPart", "orderId", [...new Set(orderIds.filter(Boolean))])
     return parts.map(part => [part.vendorPartyId, part.customerPartyId])
@@ -137,5 +138,5 @@ const removePosting = ({acctgTransId, organizationPartyId}) =>
         call("mantle.ledger.LedgerServices.unpost#AcctgTrans", {acctgTransId})
         call("mantle.ledger.LedgerServices.delete#AcctgTrans", {acctgTransId})
     })
-;({worker, userId, reason, run, callFor, callForOrder, callForShipment, isOthers, isOthersShipment, reduceReservation, cancelInvoice,
-    inBooks, inOrder, postSides, reversePosting, ownPostings, removePosting})
+;({worker, userId, reason, run, runForOther, callFor, callForOrder, callForShipment, isOthers, isOthersShipment, reduceReservation,
+    cancelInvoice, inBooks, inOrder, postSides, reversePosting, ownPostings, removePosting})
