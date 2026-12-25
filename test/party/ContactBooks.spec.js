@@ -1114,6 +1114,31 @@ feature("the shared book its only manager owns is listed and handed to a colleag
         }))
         out.peek = as("cbk.blake", () => errorOf(C + "find#OwnedContactBooks", { userId: averyUserId }))
         out.take = as("cbk.blake", () => errorOf(C + "transfer#ContactBookOwner", { contactBookId: teamBookId, fromUserId: averyUserId, toUserId: blakeUserId }))
+        // two operators who hand over contact books, one of the book's organization and one of another
+        call("create#moqui.security.UserGroup", { userGroupId: "CBK_OPERATORS", description: "Contact books operators" })
+        call("create#moqui.security.UserGroupPermission", { userGroupId: "CBK_OPERATORS", userPermissionId: "CONTACT_BOOK_OWNER_CHANGE", fromDate: 0 })
+        const elsewhere = call("mantle.party.PartyServices.create#Organization", { organizationName: "Bookkeeper Sister", roleTypeId: "OrgInternal" }).partyId
+        const devon = call("mantle.party.PartyServices.create#Person", { firstName: "Devon", lastName: "Bookkeeper" }).partyId
+        const devonUserId = call("mantle.party.PartyServices.create#PartyUserAccount", { partyId: devon, emailAddress: "cbk.devon@example.com",
+                username: "cbk.devon", newPassword: "Lantern-quartz-41!", newPasswordVerify: "Lantern-quartz-41!" }).userId
+        call("create#mantle.party.PartyRelationship", { relationshipTypeEnumId: "PrtEmployee", fromPartyId: devon, fromRoleTypeId: "Employee",
+                toPartyId: elsewhere, toRoleTypeId: "OrgInternal", fromDate: effectiveTime - dayMillis })
+        for (const userId of [caseyUserId, devonUserId])
+            call("create#moqui.security.UserGroupMember", { userGroupId: "CBK_OPERATORS", userId, fromDate: effectiveTime - dayMillis })
+        const listed = () => call(C + "find#OwnedContactBooks", { userId: averyUserId }).resourceList
+                .map((row) => [row.resourceId, row.transferable, row.resourceName])
+        // a department of the book's organization has a book too
+        const department = call("mantle.party.PartyServices.create#Organization", { organizationName: "Bookkeeper Department", roleTypeId: "OrgDepartment" }).partyId
+        call("create#mantle.party.PartyRelationship", { relationshipTypeEnumId: "PrtOrgRollup", fromPartyId: department, toPartyId: "ORG_ZIZI_RETAIL",
+                fromDate: effectiveTime - dayMillis })
+        const { contactBookId } = call("create#mantle.party.contact.ContactBook", { contactBookName: "Department Book", visibilityEnumId: "CbvShared",
+                ownerPartyId: department, organizationPartyId: department })
+        const { contactBookShareId } = call("create#mantle.party.contact.ContactBookShare", { contactBookId, userId: averyUserId,
+                permissionEnumId: "CbpManage", fromDate: effectiveTime - dayMillis })
+        out.colleague = as("cbk.casey", listed)
+        out.outside = as("cbk.devon", () => ({ list: listed(), refused: errorOf(C + "transfer#ContactBookOwner",
+                { contactBookId: teamBookId, fromUserId: averyUserId, toUserId: blakeUserId }) }))
+        call("update#mantle.party.contact.ContactBookShare", { contactBookShareId, thruDate: effectiveTime - dayMillis })
         out.handed = as("cbk.avery", () => call(C + "transfer#ContactBookOwner", { contactBookId: teamBookId, fromUserId: averyUserId,
                 toUserId: blakeUserId, reason: "Leaving" }))
         out.shares = Array.from(ec.entity.find("mantle.party.contact.ContactBookShare").condition("contactBookId", teamBookId)
@@ -1121,8 +1146,11 @@ feature("the shared book its only manager owns is listed and handed to a colleag
                 .map((share) => `${share.userId || share.userGroupId}:${share.permissionEnumId}`)
         return out
     },
-    then({ owned, personal, peek, take, handed, shares }) {
+    then({ owned, personal, peek, take, colleague, outside, handed, shares }) {
         owned == [teamBookId]
+        colleague.map(([, transferable, name]) => [name, transferable]).sort() == [["Department Book", true], ["Team Book", true]]
+        outside.list.length == 2 && outside.list.every(([, transferable, name]) => !transferable && name == "Contact book of another organization")
+        outside.refused.includes("ORGANIZATION_DENIED")
         personal.includes("is personal")
         peek.includes("CONTACT_BOOK_OWNER_CHANGE") && take.includes("CONTACT_BOOK_OWNER_CHANGE")
         handed.transferred == true

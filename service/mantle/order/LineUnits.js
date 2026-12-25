@@ -48,15 +48,16 @@ function standingOf(links, currencyUomId) {
 }
 // How a part of a line (share: its quantity, for its billing link), after what stands, reads on an invoice: {quantity,
 // amount}, the share at the line's price, or, where a share of six decimals does not come to the part's money, the nearest
-// quantity that does (0.334 of a box at 10.00 for 3.34), or for a price no such quantity meets, the price that does.
-function part(stands, share, price, currencyUomId) {
+// quantity that does (0.334 of a box at 10.00 for 3.34), or for a price no such quantity meets, the price that does. Of a line that is
+// not converted the quantity stays, and the price comes to the money.
+function part(stands, share, price, currencyUomId, keepsQuantity) {
     const money = value => ec.l10n.roundCurrency(value, currencyUomId || null)
     const amount = dec(price)
     const due = money(stands.value.add(share.multiply(amount))).subtract(stands.money)
     const meets = (quantity, at) => money(quantity.multiply(at)).eq(due)
     if (share.isZero() || amount.isZero() || meets(share, amount)) return {quantity: share, amount: price}
     const quantity = due.divide(amount, SCALE, "HALF_UP")
-    if (meets(quantity, amount)) return {quantity, amount: price}
+    if (!keepsQuantity && meets(quantity, amount)) return {quantity, amount: price}
     const at = due.divide(share, AMOUNT_SCALE, "HALF_UP")
     return meets(share, at) ? {quantity: share, amount: at} : {quantity: toDecimal(1), amount: due}
 }
@@ -98,26 +99,29 @@ function of(line, changed = null) {
     function after(billed, moved) {
         return converted ? inLine(stock(billed).add(dec(moved))) : dec(billed).add(dec(moved))
     }
-    // What stands of the line by its billing links (standingOf); of a line that is not converted, its quantity alone.
-    function standing(links, currencyUomId) {
+    // What stands of the line by its billing links (standingOf); of a line that is not converted its quantity alone, unless its money
+    // is counted too, for a price finer than the currency (counted).
+    function standing(links, currencyUomId, counted = converted) {
         const list = Array.from(links || [])
         return Object.assign(
             {quantity: list.reduce((sum, row) => sum.add(dec(row.quantity)), zero())},
-            converted ? standingOf(list, currencyUomId) : null
+            counted ? standingOf(list, currencyUomId) : null
         )
     }
     // The part of the line that takes it from what stands to `to`: {share, quantity, amount} as part() reads, what that comes
-    // to for the billing link (partAmount, only of a line that is converted), and in stands what stands with it.
+    // to for the billing link (partAmount; of a line that is not converted only where its quantity at the price comes to another
+    // amount), and in stands what stands with it. A line that is not converted is counted by its money where stands has that.
     function bill(stands, to, price, currencyUomId) {
         const share = to.subtract(stands.quantity)
-        if (!converted) return {share, quantity: share, amount: price, stands: {quantity: to}}
-        const {quantity: billed, amount} = part(stands, share, price, currencyUomId)
-        const partAmount = ec.l10n.roundCurrency(dec(billed).multiply(dec(amount)), currencyUomId || null)
+        if (!converted && stands.money == null) return {share, quantity: share, amount: price, stands: {quantity: to}}
+        const money = value => ec.l10n.roundCurrency(value, currencyUomId || null)
+        const {quantity: billed, amount} = part(stands, share, price, currencyUomId, !converted)
+        const partAmount = money(dec(billed).multiply(dec(amount)))
         return {
             share,
             quantity: billed,
             amount,
-            partAmount,
+            ...(converted || !partAmount.eq(money(share.multiply(dec(price)))) ? {partAmount} : {}),
             stands: {
                 quantity: to,
                 value: stands.value.add(share.multiply(dec(price))),
@@ -149,6 +153,19 @@ function of(line, changed = null) {
             whole: (charged, price, currencyUomId) => bill(charged, charged.quantity.add(share()), price, currencyUomId)
         }
     }
+    const perOrdered = selected.isZero() ? toDecimal(1) : selected
+    const ordered = moved =>
+        converted && !selected.isZero() ? plain(inLine(moved).divide(selected, SCALE, "HALF_UP")) : inLine(moved)
+    // The ordered quantity left once so much of it is cancelled: 1.666667 boxes of three less 0.333333 are 1.333333, which says the
+    // four pieces left, where 1.333334 would leave a millionth of one to ship.
+    function left(cancelled) {
+        const all = dec(orderItem.quantity ?? 1),
+            rest = all.subtract(dec(cancelled))
+        if (!converted || rest.isZero()) return rest
+        const stockLeft = stockQuantity.subtract(stock(dec(cancelled).multiply(perOrdered)))
+        const says = value => of(line, Object.assign({}, changed, {quantity: value})).stockQuantity.eq(stockLeft)
+        return !says(rest) && says(ordered(stockLeft)) ? ordered(stockLeft) : rest
+    }
     return {
         converted,
         factor: factor ?? toDecimal(1),
@@ -159,9 +176,10 @@ function of(line, changed = null) {
         line: inLine,
         stock,
         // the ordered quantity (OrderItem.quantity, for each of which the selected amount is taken) that needs so much stock
-        ordered: moved => (converted && !selected.isZero()
-            ? plain(inLine(moved).divide(selected, SCALE, "HALF_UP"))
-            : inLine(moved)),
+        ordered,
+        // the stock a shipment takes for so much of the ordered quantity
+        shipped: value => stock(dec(value).multiply(perOrdered)),
+        left,
         // a price or cost of one of the line's unit, for one of the stock unit
         unitPrice: price => (converted && price != null ? dec(price).divide(factor, SCALE, "HALF_UP") : price),
         after,
@@ -226,6 +244,40 @@ function leftOf(orderItem, links, currencyUomId) {
     const one = toDecimal(1)
     return {share: one, quantity: one, amount: left, price: left}
 }
+// The unitAmount of a discount, charge or tax under a line, for a total and not for each of the line, once the line is cut to a
+// quantity of `left`: its share, rounded as an invoice rounds it, or, with exactly that much of the line billed, what was billed of
+// it, unless its amount was changed since.
+function cutAmount(under, line, left, currencyUomId) {
+    const linksOf = ({orderId, orderItemSeqId}) =>
+        Array.from(ec.entity.find("mantle.order.OrderItemBilling").condition({orderId, orderItemSeqId}).disableAuthz().list())
+            .filter(row => !dec(row.quantity).isZero())
+    const count = of(under).quantity,
+        price = dec(under.unitAmount),
+        rest = of(line, {quantity: left}),
+        billed = rest.standing(linksOf(line), currencyUomId).quantity,
+        links = linksOf(under)
+    if (rest.quantity.isZero()) return zero()
+    const all = links.length > 0 && !rest.exceeds(billed, rest.quantity) && !rest.exceeds(rest.quantity, billed)
+    const share = ec.l10n.roundCurrency(
+        count.multiply(price).multiply(rest.quantity).divide(of(line).quantity, 12, "HALF_UP"),
+        currencyUomId || null
+    )
+    const money = all ? standingOf(links, currencyUomId).money : share
+    const total = money.subtract(share).abs().compare(smallest(currencyUomId).multiply(links.length || 1)) <= 0 ? money : share
+    return count.eq(1) ? total : total.divide(count, AMOUNT_SCALE, "HALF_UP")
+}
+// What handle#OrderMajorChange works out anew when a line of an order part changes: its promotions, and its tax. Those of a line whose
+// quantity was cut are for what is left of it already, so they are not cut with it (cancel#OrderItem, reject#OrderItem).
+const reworkedKey = ({orderId, orderPartSeqId}) => "OrderPartReworked" + orderId + ":" + orderPartSeqId
+const reworked = {
+    watch: part => void (ec.context.sharedMap[reworkedKey(part)] = {}),
+    mark: (part, what) =>
+        void (ec.context.sharedMap[reworkedKey(part)] = {...ec.context.sharedMap[reworkedKey(part)], [what]: true}),
+    has(under) {
+        const done = ec.context.sharedMap[reworkedKey(under)] || {}
+        return ["ItemSalesTax", "ItemVatTax"].includes(under.itemTypeEnumId) ? !!done.tax : under.isPromo === "Y" && !!done.promotions
+    }
+}
 // Whether an invoice line's quantity bills the same as the billing links' (see part): they differ by less than the
 // currency's smallest amount at the line's price.
 function billsSame(quantity, share, price, currencyUomId) {
@@ -245,8 +297,8 @@ function amountOf(invoiceItem, before, share, currencyUomId) {
 }
 // Locks the order lines that rows (order lines, shipment sources, allocations) name, always in the same order. Whatever bills
 // an order line calls it, once for all the lines it bills, before it reads or locks what stands of them and of their shipment
-// sources: of two invoices one waits for the other, and never each for the other. The organization, where a finance operation
-// locks it, and an invoice that is there already are locked before the lines.
+// sources: of two invoices one waits for the other, and never each for the other (OrderLocks.js: what is locked before the lines,
+// and what after).
 // It answers the lines as they stand once locked: one read before may have been cut or cancelled while this waited.
 // The lock lets another transaction add an issuance or a receipt of the line meanwhile. Two that each issued stock of it and
 // then bill it would wait for each other with a for-update lock; `alone` takes that one, for a caller that reads the
@@ -264,4 +316,4 @@ function lock(rows, {alone = false} = {}) {
     return locked
 }
 
-;({of, ofReturnItems, creditedOf, leftOf, billsSame, amountOf, smallest, lock})
+;({of, ofReturnItems, creditedOf, leftOf, cutAmount, reworked, billsSame, amountOf, smallest, lock})

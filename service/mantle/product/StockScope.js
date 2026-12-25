@@ -156,6 +156,12 @@ function requireTakes(assetId, lines) {
     if (asset && !Array.from(lines).every(line => orderMayTake(asset, sellerOf(line)) || reserved(line)))
         denied("OTHER_OWNER", "Asset " + assetId + " is stock of another organization that is not shared in its facility")
 }
+// Refuses (OTHER_OWNER) stock a user of a facility's organization makes into other stock (a repack) when it is another internal
+// organization's that the facility does not share and the user does not work for.
+function requireHandles(asset, facilityOrganizationId) {
+    if (orderMayTake(asset, facilityOrganizationId) || ownerAllowed(scope(), asset.ownerPartyId)) return
+    denied("OTHER_OWNER", "Asset " + asset.assetId + " is stock of another organization that is not shared in its facility")
+}
 // requireTakes for an asset named or scanned to pack: for the line given, else for each line of the shipment with something left to
 // pack that takes the product, as its own or as a component of its kit.
 function requirePackTakes({assetId, shipmentId, shipmentItemSourceId, productId}) {
@@ -215,6 +221,71 @@ function assetPosted(assetId) {
     if (receiptIds.length) ofAsset.push(cf.makeCondition("assetReceiptId", "in", receiptIds))
     return lib.find("mantle.ledger.transaction.AcctgTrans", {isPosted: "Y"}).condition(cf.makeCondition(ofAsset, "or")).count() > 0
 }
+// Stock of another internal organization in a facility of the user's is corrected by who received it, once their part in its shipment
+// is checked: what they counted, and no more. Whose stock it is the warehouse and the accounting area both say (OtherCompany.js), as
+// for the receipt itself: who administers the warehouses of every company has no part in the books of each.
+const receivedForOther = asset =>
+    ec.resource.script("component://mr-mantle/service/mantle/party/OtherCompany.js").isOthersStock(asset.ownerPartyId)
+function receivedAsset(userScope, assetId, receipt) {
+    const asset = one("mantle.product.asset.Asset", {assetId})
+    if (!asset || !receivedForOther(asset)) return correctableAsset(userScope, assetId)
+    const own = receipt?.assetId === assetId && receipt.shipmentId && receipt.receivedByUserId === ec.user.userId
+    if (!own || !assetAllowed(userScope, asset)) unavailable("Asset", assetId)
+    ec.resource
+        .script("component://mr-mantle/service/mantle/shipment/ShipmentRecords.js")
+        .requirePersonWork(receipt.shipmentId, "STOCK_RECEIVE")
+    return asset
+}
+// What a page asks of its rows of stock, read once for all of them: the user's facilities and organizations (null for every one), the
+// organizations of the books they work in, the internal organizations, and whether they receive. A page of many lists reads it once
+// and gives it to each of them; without one it is read for the list.
+function pageScope() {
+    const {organizationIds} = scope()
+    return {
+        facilityIds: facilityScope.facilityIdsFor(organizationIds),
+        organizationIds,
+        bookOrganizationIds: facilityScope.scope("ACCOUNTING").organizationPartyIds,
+        internalIds: Array.from(lib.rows("mantle.party.PartyRole", {roleTypeId: "OrgInternal"})).map(row => row.partyId),
+        receives: access.has("STOCK_RECEIVE"),
+        userId: ec.user.userId
+    }
+}
+const within = (ids, id) => ids == null || (!!id && ids.includes(id))
+// Of rows of stock (assetId, ownerPartyId, facilityId) the assets in the user's scope, by id
+function heldAssets(stock, page) {
+    const {facilityIds, organizationIds} = page ?? pageScope()
+    const held = row => within(facilityIds, row.facilityId) || within(organizationIds, row.ownerPartyId)
+    return Object.fromEntries(Array.from(stock).filter(held).map(row => [row.assetId, true]))
+}
+// Of receipts (assetReceiptId, receivedByUserId, and their asset's ownerPartyId and facilityId) those the user may correct, as
+// personReceiptChange answers it, by id
+function correctableReceipts(receipts, givenPage) {
+    const page = givenPage ?? pageScope()
+    if (!page.receives) return {}
+    const others = ({ownerPartyId}) =>
+        page.internalIds.includes(ownerPartyId) &&
+        !(within(page.organizationIds, ownerPartyId) && within(page.bookOrganizationIds, ownerPartyId))
+    const correctable = row =>
+        (blank(row.facilityId) ? within(page.organizationIds, row.ownerPartyId) : within(page.facilityIds, row.facilityId)) &&
+        (!others(row) || row.receivedByUserId === page.userId)
+    return Object.fromEntries(Array.from(receipts).filter(correctable).map(row => [row.assetReceiptId, true]))
+}
+// The lot given for another organization's stock: the one it has, one the user finds (a lot with stock of theirs, or with none
+// anywhere) by its id or by its number and maker, or a new number
+function receivedLot(p, asset) {
+    const found = lotId => lib.checkedFind("mantle.product.asset.LotAndAsset", {lotId}).selectField("lotId").limit(1).list().length > 0
+    if (!blank(p.lotId)) {
+        if (p.lotId !== asset.lotId && !found(p.lotId)) unavailable("Lot", p.lotId)
+        return p.lotId
+    }
+    if (blank(p.lotNumber)) return asset.lotId
+    const stored = blank(asset.lotId) ? null : one("mantle.product.asset.Lot", {lotId: asset.lotId})
+    if (stored?.lotNumber === p.lotNumber && (blank(p.mfgPartyId) || p.mfgPartyId === stored.mfgPartyId)) return asset.lotId
+    const mfgPartyId = blank(p.mfgPartyId) ? null : p.mfgPartyId
+    const [lot] = Array.from(lib.rows("mantle.product.asset.Lot", {lotNumber: p.lotNumber, mfgPartyId}))
+    if (lot && !found(lot.lotId)) unavailable("Lot", p.lotNumber)
+    return lot?.lotId || null
+}
 // update#AssetAndReceipt for a person's call: STOCK_RECEIVE, an asset whose owner and facility are the user's to correct, and
 // its own receipt. The owner, facility, status and expiry are not changed by it (CHANGE_PATH; Asset Detail's correction, the
 // stock status, move and lot services change them), but that incoming stock given its received date has arrived and is
@@ -226,7 +297,7 @@ function personReceiptChange(p, receipt) {
     if (!lib.personCall()) return null
     requirePermission("STOCK_RECEIVE")
     const userScope = scope()
-    const asset = correctableAsset(userScope, p.assetId)
+    const asset = receivedAsset(userScope, p.assetId, receipt)
     const facilityOpen = facilityId => facilityAllowed(userScope, one("mantle.facility.Facility", {facilityId}))
     if (userScope.organizationIds != null && !blank(asset.facilityId) && !facilityOpen(asset.facilityId)) unavailable("Asset", p.assetId)
     const other = (value, stored) => !blank(value) && value !== stored
@@ -254,11 +325,25 @@ function personReceiptChange(p, receipt) {
     const minute = value => Math.floor(lib.ms(value) / 60000)
     const redated = !blank(p.receivedDate) && (blank(asset.receivedDate) || minute(p.receivedDate) !== minute(asset.receivedDate))
     const costChanged = differs(p.acquireCost, asset.acquireCost) || other(p.acquireCostUomId, asset.acquireCostUomId)
+    const forOther = receivedForOther(asset)
+    if (
+        forOther &&
+        (costChanged ||
+            (redated && !arrives) ||
+            other(p.assetPoolId, asset.assetPoolId) ||
+            (!blank(p.manufacturedDate) && lib.dateText(p.manufacturedDate) !== lib.dateText(asset.manufacturedDate)))
+    )
+        denied(
+            "CHANGE_PATH",
+            "Of another organization's stock you correct what you counted: the quantities, rejection reason, lot, serial number, location and comments"
+        )
     const posted = assetPosted(asset.assetId)
     if ((costChanged && !incoming) || (posted && (costChanged || differs(p.quantityAccepted, receipt.quantityAccepted) || (redated && !arrives))))
         requirePermission(POSTED_EDIT)
     else if (costChanged) requireCostRead(p.acquireCost)
     return {
+        // of another organization's stock what is not the user's to change stays as it is
+        ...(forOther ? {lotId: receivedLot(p, asset), assetPoolId: asset.assetPoolId, manufacturedDate: asset.manufacturedDate} : {}),
         assetReceiptId: receipt.assetReceiptId,
         shipmentId: receipt.shipmentId,
         workEffortId: receipt.workEffortId,
@@ -310,12 +395,17 @@ function requirePersonCountDate(physicalInventoryId, date) {
     orderMayTake,
     sellerOf,
     requireTakes,
+    requireHandles,
     requirePackTakes,
     requirePersonCorrection,
     personCorrectionCondition,
     assetPosted,
     personReceiptChange,
     receiptFields,
+    receivedForOther,
+    pageScope,
+    heldAssets,
+    correctableReceipts,
     countRedated,
     requirePersonCountDate
 })

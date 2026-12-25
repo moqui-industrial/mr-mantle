@@ -99,13 +99,15 @@ function currentRowClause(scope, name, clause) {
 // the clauses that show a type's records under the limit, any one of them; none leaves the type out. extraClauses: more
 // alternatives the caller has (the mailboxes the user reads, for a communication event)
 function scopeClauses(type, scope, orgIds, userPartyId, extraClauses = []) {
-    const orgValues = type === "MantleParty" ? orgIds.concat(["_NA_"]) : orgIds
+    const orgValues = ["MantleParty", "MantleProduct"].includes(type) ? orgIds.concat(["_NA_"]) : orgIds
     const partyValues = userPartyId ? orgIds.concat([userPartyId]) : orgIds
     const any = []
     const add = (name, field) => any.push(currentRowClause(scope, name, {field: Object.assign({name}, field)}))
     if (orgValues.length) for (const name of scope.org || []) add(name, {op: "in", values: orgValues})
     if (userPartyId) for (const name of scope.user || []) add(name, {op: "eq", value: userPartyId})
     if (partyValues.length) for (const name of scope.party || []) add(name, {op: "in", values: partyValues})
+    // a product with no owner is every organization's, as one of _NA_ is (FacilityScope.js ownsProduct)
+    if (type === "MantleProduct") any.push({field: {name: "ownerPartyId", op: "exists", negate: true}})
     return any.concat(extraClauses)
 }
 
@@ -137,14 +139,23 @@ function keptTasks(workEffortIds, userPartyId) {
     return kept
 }
 
+// Of the messages, those that are on a confidential case or are a support case's internal ones that the user does not read, as a Set.
+function hiddenEventsOf(communicationEventIds) {
+    const ids = Array.from(new Set(communicationEventIds))
+    if (!ids.length) return new Set()
+    const script = name => ec.resource.script("component://mr-mantle/service/mantle/request/" + name)
+    const confidential = script("PeopleCases.js").caseEvents(ids)
+    return new Set([...ids.filter(id => confidential[id]), ...script("CaseNotes.js").hiddenEventIds(ids)])
+}
+
 // Whether a hit's record is kept from the user inside their organizations, by the record's own rule as get#RecordLinkInfo
 // has it: a confidential HR case and a message filed on one (PeopleCases.js), an internal message of a support case the user
 // neither may open nor handles (CaseNotes.js), a person who is only an applicant the user does not recruit
 // (Recruiting.js hiddenApplicants), a protected People task (Checklists.js hiddenTaskIds), the task of a
 // confidential Smithy issue (check#TaskHidden), and a maintenance work order or request outside the user's Maintenance reach
 // (MaintenanceAccess.js). current is the hit's primary entity row. search#Universal and Marble's search#MantleFiltered ask
-// it of every hit (SEC-DAT-98).
-function hitHidden(documentId, current, userPartyId) {
+// it of every hit (SEC-DAT-98), with hiddenEvents, the answer for all messages of their page (hiddenEventsOf).
+function hitHidden(documentId, current, userPartyId, hiddenEvents = null) {
     if (!current) return true
     const script = location => ec.resource.script("component://mr-mantle/service/mantle/" + location)
     if (documentId === "MantleRequest") {
@@ -158,8 +169,7 @@ function hitHidden(documentId, current, userPartyId) {
     }
     if (
         documentId === "MantleCommunicationEvent" &&
-        (script("request/PeopleCases.js").caseEvents([current.communicationEventId])[current.communicationEventId] ||
-            script("request/CaseNotes.js").hiddenEventIds([current.communicationEventId]).length)
+        (hiddenEvents || hiddenEventsOf([current.communicationEventId])).has(current.communicationEventId)
     )
         return true
     if (
@@ -408,6 +418,7 @@ function amountScope(fields = withheldFields()) {
     privateClause,
     keptTasks,
     hitHidden,
+    hiddenEventsOf,
     recordSeen,
     financeHidden,
     keepPage,

@@ -33,7 +33,8 @@ along with this software (see the LICENSE.md file). If not, see
             method date, BOM, routing and demand links audit-logged fields. A retry with the same operation key answers the
             first draft (existing true). Requires PRODUCTION_PLAN (PERMISSION_DENIED) and the method read the explosion
             checks; refuses an organization or facility outside the user's (RECORD_UNAVAILABLE), a facility of another owner
-            (FACILITY_OWNER), no product (PRODUCT_REQUIRED) or quantity (QUANTITY_INVALID), a requirement of another
+            (FACILITY_OWNER), no product (PRODUCT_REQUIRED), another organization's (RECORD_UNAVAILABLE), no quantity
+            (QUANTITY_INVALID), a requirement of another
             organization (REQUIREMENT_INVALID), a sales order (or its line) by which the organization does not sell the
             product, unless the requirement covers that line (DEMAND_INVALID), a product that cannot be produced
             (PRODUCT_NOT_USABLE), no released BOM at the date (METHOD_REQUIRED), several (METHOD_AMBIGUOUS) and an explosion
@@ -1405,8 +1406,8 @@ along with this software (see the LICENSE.md file). If not, see
             the revision counted up. The run's own product is not changed here (OUTPUT_PRIMARY). A retry with the same
             operation key answers the first. Requires PRODUCTION_PLAN; refuses a run outside the user's organizations
             (RECORD_UNAVAILABLE), a changed revision (REVISION_REQUIRED, REVISION_CHANGED), a released run (RUN_NOT_DRAFT), a
-            line of another run or role (LINE_INVALID), another role (ROLE_INVALID), no product (PRODUCT_REQUIRED) or
-            quantity (QUANTITY_INVALID), a unit without a conversion (UNIT_CONVERSION) and an operation not in the run's
+            line of another run or role (LINE_INVALID), another role (ROLE_INVALID), no product (PRODUCT_REQUIRED), another
+            organization's product (RECORD_UNAVAILABLE), no quantity (QUANTITY_INVALID), a unit without a conversion (UNIT_CONVERSION) and an operation not in the run's
             routings (OPERATION_INVALID).</description>
         <in-parameters>
             <parameter name="operationKey" required="true"/>
@@ -1518,8 +1519,10 @@ along with this software (see the LICENSE.md file). If not, see
             hook posts it into WIP so the loss reaches production variance at the cost close, never a Warehouse adjustment;
             needs STOCK_ISSUE), or of output scrapped before it was stock (no asset); PltProcessLoss, a quantity only; and
             PltRework, units sent to rework (reworkWorkEffortId). A loss in output units writes its quantity event. The reason
-            is an active production reason of the run's owner in the loss's category, or a reason's text; above the reason's
-            approval threshold (a percent of the line's quantity) the loss waits for a supervisor (PlsPending, the
+            is an active production reason of the run's owner in the loss's category, or a reason's text, which is held to the
+            lowest approval threshold of the category's reasons. When it and the line's losses of the category recorded with no
+            approval are together above the reason's approval threshold (a percent of the line's quantity) the loss waits for a
+            supervisor (PlsPending, the
             ProductionLossApproval notice) with no effect until approve#ProductionException, unless a supervisor records it.
             Free stock outside a run is scrapped in Warehouse (scrap#Asset). A retry with the same operation key answers the
             first. Requires PRODUCTION_OPERATE; refuses a run outside the user's organizations (RECORD_UNAVAILABLE), one not

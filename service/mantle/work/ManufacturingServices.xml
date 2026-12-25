@@ -128,8 +128,9 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="workEffortId"/></out-parameters>
         <actions>
-            <!-- a person's call: PRODUCTION_PLAN, the user's organizations and products the user finds (WorkAccess.js) -->
-            <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireRunCreate(context)</script>
+            <!-- a person's call: PRODUCTION_PLAN, the user's organizations, products the user finds, and under work they may work in
+                (WorkAccess.js) -->
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireRunCreate(context)"><return/></if>
             <service-call name="create#mantle.work.effort.WorkEffort" in-map="context" out-map="context"/>
 
             <if condition="consumeProductId">
@@ -977,8 +978,8 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="consumeProductIdList" from="consumeProductList.map((it) =&gt; it.productId)"/>
 
             <iterate list="consumeProductList" entry="consumeItem">
-                <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true">
-                    <field-map field-name="productId" from="consumeItem.productId"/></entity-find-one>
+                <!-- what the run uses, whichever organization has the product -->
+                <set field="product" from="ec.resource.script('component://mr-mantle/service/mantle/product/ProductReads.js').shown(consumeItem.productId)"/>
 
                 <set field="productLocationInfoMap" from="{}"/>
 

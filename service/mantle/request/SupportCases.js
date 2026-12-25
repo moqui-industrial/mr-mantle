@@ -261,6 +261,8 @@ function ensure(p) {
         communicationEventId: eventId,
         emailMessageId: intakeMailId
     })
+    // the search may have indexed the request before it was a case, with the notes that are now internal
+    ec.resource.script("component://mr-mantle/service/mantle/request/CaseNotes.js").indexAgain(p.requestId)
     // its clocks (P4, mantle.request.SlaServices.start#CaseEpisode): a failure is logged, never the case's
     ec.message.pushErrors()
     try {
@@ -441,6 +443,14 @@ function confirmSender(requestId, by, newTransaction = false) {
         return false
     }
 }
+// Whether the user may open a case, with its parties: of one of their organizations, in a queue they may work
+function opens(request, parties) {
+    const {organizationPartyId, requestCategoryId} = request
+    if (!organizationPartyId || !facilityScope.owns(facilityScope.requestScope(), organizationPartyId)) return false
+    const current = queueOf(requestCategoryId)
+    if (current && current.organizationPartyId !== organizationPartyId) return false
+    return queueAccess.canWork(current?.queue, organizationPartyId, roleParty(parties, "Assignee"), requestCategoryId)
+}
 // A case of one of the user's organizations; a missing request, one that is not a case and another organization's are
 // refused alike (RECORD_UNAVAILABLE).
 function caseOf(requestId, lock = false) {
@@ -450,11 +460,8 @@ function caseOf(requestId, lock = false) {
     const profile = request ? one(PROFILE, {requestId}) : null
     if (!profile) unavailable()
     const parties = partiesOf(requestId)
+    if (!opens(request, parties)) unavailable()
     const organizationPartyId = request.organizationPartyId
-    if (!organizationPartyId || !facilityScope.owns(facilityScope.requestScope(), organizationPartyId)) unavailable()
-    const current = queueOf(request.requestCategoryId)
-    if ((current && current.organizationPartyId !== organizationPartyId) ||
-        !queueAccess.canWork(current?.queue, organizationPartyId, roleParty(parties, "Assignee"))) unavailable()
     return {
         request,
         profile,
@@ -653,9 +660,8 @@ function create(p) {
 // (SUPPORT_CASE_EDIT) changes their own case or an unassigned one, a service manager (SUPPORT_CASE_MANAGE) any. What it covers:
 // these services (Customer Service's screens, bulk and saved replies; Commons' and Projects' moves, assignments, priority and
 // edits through mr-boss CaseGuard). The other paths are refused on a case whoever asks: update#Request a change of a case's
-// due date, resolution, status, priority or queue (guardUpdate, CASE_MANAGED), and any write of a case's Assignee row
-// outside assign (guardAssignee, the RequestParty rule). Not covered: a case's name, description or type through
-// update#Request from another path (mr-marble's EditRequest), and make#WorkItemFromRequest's accept move (Submitted to
+// date, type, due date, resolution, status, priority or queue (guardUpdate, CASE_MANAGED), and any write of a case's Assignee
+// row outside assign (guardAssignee, the RequestParty rule). Not covered: a case's name or description through update#Request from another path (mr-marble's EditRequest), and make#WorkItemFromRequest's accept move (Submitted to
 // Reviewed, written on the Request).
 function requireMine(theCase) {
     const mine = !theCase.assigneePartyId || theCase.assigneePartyId === ec.user.userAccount?.partyId
@@ -1007,8 +1013,19 @@ function syncFlow(workflowId) {
         })
     }
 }
-function saveMapping(p) {
+// All organizations share the case workflows and what a status means in them: they are changed by a holder of
+// SUPPORT_POLICY_EDIT who is limited to none of several (Access.js changesShared).
+const changesWorkflows = () => access.has("SUPPORT_POLICY_EDIT") && access.changesShared("CUSTOMER_SERVICE")
+function requireWorkflowEditor() {
     requirePermission("SUPPORT_POLICY_EDIT")
+    if (!changesWorkflows())
+        denied(
+            "PERMISSION_DENIED",
+            "All organizations share the case statuses and workflows: ask a Customer Service administrator of all of them, who changes them with all organizations chosen"
+        )
+}
+function saveMapping(p) {
+    requireWorkflowEditor()
     const caseWorkflowId = p.caseWorkflowId || defaultWorkflow
     requireWorkflow(caseWorkflowId)
     if (one("moqui.basic.StatusItem", {statusId: p.statusId})?.statusTypeId !== "Request")
@@ -1033,7 +1050,7 @@ function saveMapping(p) {
 }
 // save#CaseWorkflow: a workflow (a new one by its description) and one of its moves, started or ended by date.
 function saveWorkflow(p) {
-    requirePermission("SUPPORT_POLICY_EDIT")
+    requireWorkflowEditor()
     let caseWorkflowId = text(p.caseWorkflowId)
     if (!caseWorkflowId) {
         if (!text(p.description)) denied("NAME_REQUIRED", "A workflow needs a name")
@@ -1270,35 +1287,32 @@ function checkChange(p) {
     requireMine(theCase)
     return {isCase: true}
 }
-// update#Request's guard (F64): on a case, a due date (SlaServices', P4), a resolution, a status, a priority or a queue is
+// update#Request's guard (F64): on a case, its date (a warranty claim's coverage is read at it: save#WarrantyClaim changes it with
+// a reason), a type, a due date (SlaServices', P4), a resolution, a status, a priority or a queue is
 // changed only through the case services (transition#Case, update#Case), where the case's rules apply (its workflow, the
 // agent's own or an unassigned case); any other path (update#Request: mr-marble's EditRequest, Commons' and Projects' edits
 // that do not route through CaseGuard) is refused naming the case (CASE_MANAGED); a field given blank clears it, a change as
 // any other. The case services write the Request entity
-// directly, past this guard. A name, description or type is not guarded here (CaseGuard checkChange is, for BOSS's edits).
+// directly, past this guard. A name or description is not guarded here (CaseGuard checkChange is, for BOSS's edits).
 function guardUpdate(p) {
     const f = p.fields
     if (!one(PROFILE, {requestId: p.requestId})) return {}
     const request = one(REQUEST, {requestId: p.requestId})
     const same = field => !(field in f) || String(f[field] ?? "") === String(request?.[field] ?? "")
+    // to the minute, as a form gives it back
+    const minute = value => Math.floor(Number(ms(value) || 0) / 60000)
+    const sameDate = !("requestDate" in f) || minute(request?.requestDate) === minute(f.requestDate)
     const sameDue =
         !("responseRequiredDate" in f) || Number(ms(request?.responseRequiredDate) || 0) === Number(ms(f.responseRequiredDate) || 0)
-    if (sameDue && ["requestResolutionEnumId", "statusId", "priority", "requestCategoryId"].every(same)) return {}
+    const guarded = ["requestTypeEnumId", "requestResolutionEnumId", "statusId", "priority", "requestCategoryId"]
+    if (sameDate && sameDue && guarded.every(same)) return {}
     denied(
         "CASE_MANAGED",
         "Request " +
             p.requestId +
-            " is a support case: its due date, resolution, status, priority and queue are set in Customer Service"
+            " is a support case: its date, type, due date, resolution, status, priority and queue are set in Customer Service"
     )
 }
-// Whether a case is in a restricted queue, and so seen only by its team (record visibility, Customer Service's scope).
-function restrictedTeam(requestId, requestCategoryId) {
-    if (!requestCategoryId) return null
-    const queue = currentRow(QUEUE, {requestCategoryId})
-    if (queue?.visibilityEnumId !== "SqvRestricted") return null
-    return one(PROFILE, {requestId}) ? queue.responsibleTeamPartyId || "_NA_" : null
-}
-
 const operations = {
     ensure,
     state,
@@ -1323,8 +1337,7 @@ const operations = {
     // Big-Reviews1 6.11 (B-8): whether a case may take a type, for Customer Service's suggested type
     retypeRefusal,
     ownedTypes,
-    // for the record visibility rule and Customer Service's reads
-    restrictedTeam,
+    // for Customer Service's reads
     isTeamMember,
     currentRows,
     queueOf,
@@ -1338,7 +1351,10 @@ const operations = {
     ensureCase: p => ensure(p),
     // M9: create#Request's statusFlowId
     caseFlowOf,
+    // for Customer Service's settings
+    changesWorkflows,
     caseOf,
+    opens,
     policyOf,
     servedCustomer,
     customerSidesOf,

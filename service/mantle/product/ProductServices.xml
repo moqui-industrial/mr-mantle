@@ -309,41 +309,35 @@ along with this software (see the LICENSE.md file). If not, see
                     <set field="ownerPartyIds" from="['_NA_'].concat(assetOwnerPartyList.map((it) =&gt; it.partyId))"/></if>
             </else></if>
 
-            <!-- see if idValue is a pseudoId -->
-            <entity-find entity-name="mantle.product.Product" list="productByPseudoList">
-                <econdition field-name="pseudoId" from="idValue"/>
-                <econdition field-name="ownerPartyId" operator="in" from="ownerPartyIds" ignore-if-empty="true"/>
-                <econdition field-name="productId" operator="in" from="productIdList" ignore-if-empty="true"/>
-                <select-field field-name="productId"/>
-            </entity-find>
-            <if condition="(productByPseudoList?.length > 0)"><set field="productId" from="productByPseudoList[0].productId"/></if>
-            <!-- see if idValue is a ProductIdentification.idValue -->
-            <if condition="!productId">
-                <entity-find entity-name="mantle.product.ProductIdentificationAndProduct" list="prodIdentList">
-                    <econdition field-name="idValue"/>
-                    <econdition field-name="ownerPartyId" operator="in" from="ownerPartyIds" ignore-if-empty="true"/>
-                    <econdition field-name="productId" operator="in" from="productIdList" ignore-if-empty="true"/>
-                </entity-find>
-                <if condition="prodIdentList.length == 1"><then>
-                    <set field="productId" from="prodIdentList[0].productId"/>
-                </then><else-if condition="prodIdentList.length &gt; 1">
-                    <message type="warning">Found multiple products with ID ${idValue}: ${prodIdentList.map((it) =&gt; it.productId).join(', ')}</message>
-                </else-if></if>
-            </if>
-            <!-- lastly see if idValue is a productId, respecting ownerPartyId if specified -->
-            <if condition="!productId">
-                <entity-find entity-name="mantle.product.Product" list="productByProdIdList">
-                    <econdition field-name="productId" from="idValue"/>
-                    <econdition field-name="ownerPartyId" operator="in" from="ownerPartyIds" ignore-if-empty="true"/>
-                    <select-field field-name="productId"/>
-                </entity-find>
-                <if condition="(productByProdIdList?.length > 0)"><set field="productId" from="productByProdIdList[0].productId"/></if>
-            </if>
+            <script><![CDATA[
+                const {find, checkedFind} = ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
+                const factory = ec.entity.conditionFactory
+                const lineIds = Array.from(new Set(productIdList || [])).filter((id) => id)
+                // the products of the lines of a shipment the user finds are named by it, a sister company's too, so they are looked up
+                // past the user's grant; every other product as the grant shows it. One with no owner is every organization's.
+                const search = (entityName, conditions, onLines) => {
+                    const query = (onLines ? find : checkedFind)(entityName, conditions).selectField('productId')
+                    if (onLines) query.condition('productId', 'in', lineIds)
+                    if (ownerPartyIds?.length) query.condition(factory.makeCondition([factory.makeCondition('ownerPartyId', 'in', ownerPartyIds),
+                            factory.makeCondition('ownerPartyId', 'is-null', null)], 'or'))
+                    return Array.from(query.list()).map((row) => row.productId)
+                }
+                const onLines = lineIds.length > 0
+                // a pseudoId, then a ProductIdentification.idValue, lastly a productId
+                productId = search('mantle.product.Product', {pseudoId: idValue}, onLines)[0] || null
+                if (!productId) {
+                    const identified = search('mantle.product.ProductIdentificationAndProduct', {idValue}, onLines)
+                    if (identified.length === 1) productId = identified[0]
+                    else if (identified.length) ec.message.addMessage(`Found multiple products with ID ${idValue}: ${identified.join(', ')}`, 'warning')
+                }
+                if (!productId) productId = search('mantle.product.Product', {productId: idValue}, lineIds.includes(idValue))[0] || null
+            ]]></script>
         </actions>
     </service>
 
     <service verb="clone" noun="Product">
-        <description>A copy of a product with what the copy flags name. A person's call needs catalog edit authority
+        <description>A copy of a product with what the copy flags name; a document kept in the base's own folder is copied with its
+            file. A person's call needs catalog edit authority
             (PRODUCT_CATALOG_EDIT) and a base they read; the copy is of the organization given or the base's, one of theirs (of a
             shared base's, their own organization's), and takes only the categories, features, associations and prices they could
             add themself (CatalogPolicy.js clonable).</description>
@@ -450,10 +444,20 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="copyContent">
                 <entity-find entity-name="mantle.product.ProductContent" list="pcntList" cache="false">
                     <date-filter/><econdition field-name="productId" from="baseProductId"/></entity-find>
+                <!-- a file in the base's own folder is copied into the new product's, so each is changed alone (Content.js copyFile) -->
+                <set field="content" from="ec.resource.script('component://mr-mantle/service/mantle/product/Content.js')"/>
                 <iterate list="pcntList" entry="pcnt">
+                    <set field="ownFile" from="content.owned(pcnt, content.config({})) ? pcnt.contentLocation : null"/>
                     <set field="pcnt.productId" from="productId"/>
                     <set field="pcnt.productContentId" from="null"/>
                     <entity-sequenced-id-primary value-field="pcnt"/>
+                    <if condition="ownFile">
+                        <set field="pcnt.contentLocation" from="content.copyFile(ownFile, productId, pcnt.productContentId)"/>
+                        <if condition="!pcnt.contentLocation">
+                            <message type="warning">The file of content ${pcnt.description || pcnt.productContentTypeEnumId} of product ${baseProductId} is missing; it was not copied</message>
+                            <continue/>
+                        </if>
+                    </if>
                     <entity-create value-field="pcnt"/>
                 </iterate>
             </if>
@@ -939,8 +943,20 @@ along with this software (see the LICENSE.md file). If not, see
 
             <entity-find-one entity-name="mantle.product.Product" value-field="product"/>
             <if condition="product != null">
-                <script>deletedProduct = product.deleteWithRelated(['assocs', 'toAssocs', 'contents', 'dimensions', 'geos',
-                                                                   'identifications', 'parties', 'prices', 'categories', 'features', 'variantIdentities', 'baseVariantIdentities'])</script>
+                <script><![CDATA[
+                    const own = ['assocs', 'toAssocs', 'contents', 'dimensions', 'geos', 'identifications', 'parties', 'prices',
+                        'categories', 'features', 'variantIdentities', 'baseVariantIdentities']
+                    const ownEntities = ['ProductAssoc', 'ProductContent', 'ProductUomDimension', 'ProductGeo', 'ProductIdentification',
+                        'ProductParty', 'ProductPrice', 'ProductCategoryMember', 'ProductFeatureAppl', 'ProductVariantIdentity']
+                    // what uses it counts whoever finds it: another organization's kit or order too
+                    const kits = () => ec.entity.find('mantle.product.ProductAssoc').condition({toProductId: productId}).useCache(false)
+                    const found = kits().count()
+                    const authzWasDisabled = ec.artifactExecution.disableAuthz()
+                    let used
+                    try { used = kits().count() > found || product.findRelatedFk(ownEntities).length > 0 }
+                    finally { if (!authzWasDisabled) ec.artifactExecution.enableAuthz() }
+                    deletedProduct = !used && product.deleteWithRelated(own)
+                ]]></script>
                 <if condition="deletedProduct"><then><message>Deleted product ${product.pseudoId}: ${product.productName}</message></then>
                     <else><message>Not deleting product ${product.pseudoId}: ${product.productName}, has records that use it</message></else></if>
             </if>

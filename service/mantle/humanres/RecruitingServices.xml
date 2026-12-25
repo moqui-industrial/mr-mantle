@@ -95,7 +95,7 @@ along with this software (see the LICENSE.md file). If not, see
             (RECORD_UNAVAILABLE outside), by stage (the open stages unless asked), an applicant name search ignoring case; each with
             the applicant, opening, stage, owner, applied date, next interview, source, a possible duplicate, whether the caller
             changes and moves it, and its revision; stages: the board's columns with their counts. Paged. Panel members read their
-            applications through get#Application, never this list.</description>
+            applications through get#Application, never this list; a recruiter's own application is left out.</description>
         <in-parameters>
             <parameter name="jobOpeningId"/>
             <parameter name="statusId"><description>One stage, or a comma list</description></parameter>
@@ -124,8 +124,9 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="create" noun="Application" allow-remote="false">
         <description>A recruiter (PEOPLE_RECRUIT_EDIT) records an application to an open opening of an employer in scope
             (OPENING_CLOSED for one that takes none): the applicant a person chosen (one related to the employer: an employee, an
-            agent or an applicant to it; any other RECORD_UNAVAILABLE, as a missing one), else the person of the exact email given,
-            else a new person (NAME_REQUIRED) with the email, with the Applicant role; the source and the referring employee
+            agent or an applicant to it; any other RECORD_UNAVAILABLE, as a missing one), else the person of the exact email given
+            who is related to the employer or left it, else a new person (NAME_REQUIRED) with the email, with the Applicant role
+            (flagged as a possible duplicate, Party.hasDuplicates, when the address is another person's); the source and the referring employee
             (SOURCE_INVALID, REFERRER_INVALID), the contact permission and notes. Received; another open application of the person to
             the employer is flagged (duplicateOfApplicationId), never merged.</description>
         <in-parameters>
@@ -159,7 +160,9 @@ along with this software (see the LICENSE.md file). If not, see
             its interviews (the user's call of Nov 12, 2026) the applicant's name, the opening and its employer, the interviews they
             are on the panel of with their own scorecards only (myScorecards: to answer or answered) and the files shared with the
             panel (sharedFiles), never the stage, source, contact, notes, other files or interviews, nor another reviewer's
-            scorecard. The scorecards are the application's record: the framework's get#FormResponse is never the way to read one.</description>
+            scorecard. The caller's own application is another recruiter's to read and change (SELF_APPROVAL, here and in every
+            change of an application or its interviews).
+            The scorecards are the application's record: the framework's get#FormResponse is never the way to read one.</description>
         <in-parameters><parameter name="employmentApplicationId" required="true"/></in-parameters>
         <out-parameters><parameter name="application" type="Map"/></out-parameters>
         <actions>
@@ -275,7 +278,7 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="cancel" noun="Interview" allow-remote="false">
         <description>A recruiter (PEOPLE_RECRUIT_EDIT of the employer; RECORD_UNAVAILABLE otherwise) cancels a scheduled interview
             (INTERVIEW_CANCELLED when it already is): its event is cancelled, its room booking cancelled (as the system), its
-            scorecards stay as they are, and the attendees are
+            unanswered scorecards are withdrawn (an answered one stays, with its reviewer's access) and the attendees are
             told once it commits (send#InterviewInvitations, by a tx-commit rule: the cancel); a failure to send is logged and the
             cancel stays.
             reason is kept as the status change's reason.</description>
@@ -430,7 +433,8 @@ along with this software (see the LICENSE.md file). If not, see
             action's value names, else the open opening whose plus tag a To or Cc address carries) when the opening takes
             applications and the rule may file into it: the opening's intake account is the message's, or the rule's owner is its
             recruiting owner now, with an enabled account, PEOPLE_RECRUIT_EDIT and still working for the employer. The sender is the
-            applicant (the person of the address, else a new person with the Applicant role). When the trusted mail gateway did not
+            applicant (the person of the address the employer knows, as create#Application finds them, else a new person with the
+            Applicant role). When the trusted mail gateway did not
             authenticate the sender (smtp-server@authserv-id, mantle@mail-provider-authserv-ids) the notes say so, and an address on
             file makes a new person without it. The subject is the notes, the attachments the application's private files (the first its
             resume, shared with the interview panel, P17); a possible duplicate is flagged. Otherwise nothing is made and the reason is logged and answered.</description>
@@ -589,7 +593,8 @@ along with this software (see the LICENSE.md file). If not, see
             drafted by a recruiter with PEOPLE_RECRUIT_EDIT or an HR editor of its employer (PERMISSION_DENIED; RECORD_UNAVAILABLE
             outside), which moves the application to Offer; or a change of an offer's terms at the revision read (REVISION_CHANGED)
             while it is a draft, waiting or approved (OFFER_LOCKED): changed terms make a waiting or approved offer a draft again and
-            supersede its approval; who drafted it or changed its terms or pay does not decide it. The terms: a seat of the opening (POSITION_REQUIRED, POSITION_NOT_OF_OPENING) checked as a hire
+            supersede its approval; who drafted it or changed its terms or pay does not decide it; an offer to the caller is made and
+            changed by another (SELF_APPROVAL). The terms: a seat of the opening (POSITION_REQUIRED, POSITION_NOT_OF_OPENING) checked as a hire
             checks it (POSITION_NOT_IN_EFFECT, POSITION_INACTIVE, POSITION_OCCUPIED), its department, a manager employed by the
             employer (MANAGER_NOT_EMPLOYED), a work location of the employer (FACILITY_OUTSIDE), a working schedule of the employer
             in effect then, the start (START_REQUIRED) before an optional end (DATES_INVALID), the expiry and a note (NO_EXPRESSIONS).

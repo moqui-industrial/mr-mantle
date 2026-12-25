@@ -7,9 +7,10 @@
  * what a missed wakeup left, settles a worker that stopped after the hand-off by its stored message, and backs off a temporary
  * refusal; each destination's later outcome (sent, failed, uncertain for review) is its own and is shown by find#InvoiceDeliveries.
  *
- * - The message as issued: the subject, sender and body send#Invoice made (with the pay link it issued for the send), kept with
- *   its digest under dbresource://mantle/content/invoice-delivery/, and the issued PDF and supporting files by their protected
- *   versions (the immutable RecordContent rows): each attempt sends those bytes, verified, never a new rendering.
+ * - The message as issued: the subject, sender and body send#Invoice made, kept with its digest under
+ *   dbresource://mantle/content/invoice-delivery/, and the issued PDF and supporting files by their protected versions (the
+ *   immutable RecordContent rows): each attempt sends those bytes, verified, never a new rendering. The pay link's token is not
+ *   kept (MessageLinks.js): each attempt's message has one of its own.
  * - A store's notice (InvoiceFinalizedSendEmail, when the invoice is finalized): the store's template with its parameters, once
  *   for an invoice, type and address (the event key); the finalize of send#Invoice (its ISSUE_REASON) queues none, as the
  *   issued message is its notice.
@@ -28,15 +29,21 @@ const {text} = ec.resource.script("component://framework/service/org/moqui/Scrip
 // store notice's rule queues nothing for that finalize, whose issued message is the invoice's notice. A parameter of the finalize
 // itself, so it holds in that call alone and goes with its transaction.
 const ISSUE_REASON = "Finalize invoice for delivery"
+const messageLinks = () => ec.resource.script("component://mr-mantle/service/mantle/party/MessageLinks.js")
 
 // The message send#Invoice made, kept for its attempts: {location, hash}.
 function keepMessage(p) {
+    const {strike, struck} = messageLinks().striker()
+    const body = strike(p.body || "")
+    const bodyText = strike(p.bodyText || "")
     const json = JSON.stringify({
         subject: p.subject || null,
         fromAddress: p.fromAddress || null,
         fromName: p.fromName || null,
-        body: p.body || "",
-        bodyText: p.bodyText || ""
+        body,
+        bodyText,
+        // what was struck out of them, by which each attempt makes its link
+        links: struck()
     })
     const location = folder + p.invoiceId + "/" + ec.resource.digestText(p.key).slice(0, 32) + ".json"
     ec.resource.getLocationReference(location).putText(json)
@@ -69,6 +76,15 @@ function buildMessage(p) {
     if (!stored || ec.resource.digestText(stored) !== queued.messageHash)
         throw new Error("The message of invoice " + invoice.invoiceId + " as issued is not available")
     const message = JSON.parse(stored)
+    // the pay link's new token; an invoice paid since goes out as issued, and its link says that nothing is due
+    const links = messageLinks().restorer(message.links, [
+        {
+            recordEntityName: INVOICE,
+            recordId: invoice.invoiceId,
+            organizationPartyId: delivery.organizationPartyId,
+            partyId: delivery.recipientPartyId
+        }
+    ])
     return {
         bodyParameters: {
             invoiceId: invoice.invoiceId,
@@ -76,8 +92,8 @@ function buildMessage(p) {
             fromAddress: message.fromAddress,
             fromName: message.fromName
         },
-        body: message.body,
-        bodyText: message.bodyText,
+        body: links.restore(message.body),
+        bodyText: links.restore(message.bodyText),
         attachments: Array.from(queued.files || []).map(file => ({
             fileName: file.fileName,
             contentType: file.contentType,

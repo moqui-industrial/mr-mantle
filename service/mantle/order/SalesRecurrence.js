@@ -909,8 +909,9 @@ function invoiceRecurringOrder(p) {
         try {
             // each part in its own transaction under its lock, read again there: two approvals' rules (a re-approval, two at
             // once on the service workers) bill it once
-            ec.transaction.runRequireNew(null, "Invoicing recurring order " + order.orderId + " failed", () => {
-                const part = find(PART, {orderId: order.orderId, orderPartSeqId: listed.orderPartSeqId}).forUpdate(true).one()
+            const locks = ec.resource.script("component://mr-mantle/service/mantle/order/OrderLocks.js")
+            const invoicing = () => {
+                const part = one(PART, {orderId: order.orderId, orderPartSeqId: listed.orderPartSeqId})
                 if (!part || part.statusId !== "OrderApproved" || !salesAccess.isInternal(part.vendorPartyId)) return
                 const billed = find("mantle.order.OrderItemBillingDetail", {
                     orderId: order.orderId,
@@ -922,7 +923,10 @@ function invoiceRecurringOrder(p) {
                     orderPartSeqId: part.orderPartSeqId
                 })
                 if (made.invoiceId) invoiceIds.push(made.invoiceId)
-            })
+            }
+            ec.transaction.runRequireNew(null, "Invoicing recurring order " + order.orderId + " failed", () =>
+                locks.withOrder(order.orderId, invoicing)
+            )
         } catch (error) {
             ec.logger.error(
                 "Recurring order " +

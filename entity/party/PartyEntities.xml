@@ -61,6 +61,18 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="EXT_ACCESS_BOUND"><index-field name="boundCapabilityId"/></index>
     </entity>
 
+    <entity entity-name="StoredMessageLink" package="mantle.party" cache="never" generic-access="none">
+        <description>What was struck out of the stored copy of a sent message (MessageLinks.js): a link, whose capability a message
+            sent again makes a new one by, or, with no capability, a link or code that is not made again. The text shows the
+            row's random id after LINK-NOT-KEPT. Only MessageLinks.js reads it.</description>
+        <field name="storedMessageLinkId" type="id" is-pk="true"/>
+        <field name="emailMessageId" type="id"/>
+        <field name="externalAccessCapabilityId" type="id"/>
+        <relationship type="one-nofk" related="moqui.basic.email.EmailMessage"/>
+        <relationship type="one-nofk" related="mantle.party.ExternalAccessCapability"/>
+        <index name="STORED_MSG_LINK"><index-field name="emailMessageId"/></index>
+    </entity>
+
     <entity entity-name="ExternalAccessContact" package="mantle.party" cache="never" generic-access="read">
         <description>A public account's grant as a contact of an outside party (a customer, a supplier) on one app of one
             organization's site, made by redeeming an invite#Contact invitation. The Billing and Supplier pages check it;
@@ -371,8 +383,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="revokedDate" type="date-time" enable-audit-log="true"/>
         <field name="factorId" type="id"><description>The authenticator factor the acceptance made when a bundle's group
             requires one, until its first code confirms it.</description></field>
-        <field name="acceptVisitId" type="id"><description>The session (Visit) the acceptance ran in: only it, or the account
-            signed in, sees the factor step and its key.</description></field>
+        <field name="acceptVisitId" type="id"><description>The session the acceptance ran in (its Visit, or its own key
+            where the server keeps no visits: ec.user.sessionKey): only it, or the account signed in, sees the factor step
+            and its key.</description></field>
         <field name="inviterUserId" type="id"/>
         <field name="revokedByUserId" type="id"/>
         <field name="operationKey" type="text-medium"><description>The caller's key of the request: a retry with the same
@@ -571,11 +584,12 @@ along with this software (see the LICENSE.md file). If not, see
       deliveries of a record are a find, and a party merge or the import sees the id that is inside eventKey</description></field>
     <field name="recordId" type="id"><description>With recordEntityName, a record pair (M3): it names a record of any registered
       entity, so it has no relationship of its own</description></field>
-    <relationship type="one" title="Recipient" related="mantle.party.Party">
+    <relationship type="one" title="MessageDeliveryState" related="moqui.basic.StatusItem"/>
+    <!-- no foreign keys: the delivery commits in a transaction of its own, before a list or an address its caller is making, and
+      while its caller may hold the party (on MySQL a foreign key's check waits for that until the lock times out) -->
+    <relationship type="one-nofk" title="Recipient" related="mantle.party.Party">
       <key-map field-name="recipientPartyId" related="partyId"/>
     </relationship>
-    <relationship type="one" title="MessageDeliveryState" related="moqui.basic.StatusItem"/>
-    <!-- no foreign keys: the delivery commits in a transaction of its own, before a list or an address its caller is making -->
     <relationship type="one-nofk" title="Consent" related="mantle.marketing.contact.ContactList">
       <key-map field-name="consentContactListId" related="contactListId"/>
     </relationship>
@@ -610,6 +624,11 @@ along with this software (see the LICENSE.md file). If not, see
     <index name="MESSAGE_DELIVERY_DUE">
       <index-field name="statusId"/>
       <index-field name="nextAttemptDate"/>
+    </index>
+    <!-- an organization's deliveries, the latest first: also what its filter rule asks -->
+    <index name="MESSAGE_DELIVERY_ORG">
+      <index-field name="organizationPartyId"/>
+      <index-field name="createdDate"/>
     </index>
     <index name="MESSAGE_DELIVERY_PROFILE">
       <index-field name="messageSendingProfileId"/>
@@ -680,6 +699,8 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="providerMessageId" type="text-medium"/>
     <field name="emailMessageId" type="id"/>
     <field name="error" type="text-medium"/>
+    <field name="secretDigests" type="text-long"><description>While the attempt is pending: digests of the codes its message holds,
+      by which they are struck out of the stored message when the worker stops before it does so itself</description></field>
     <relationship type="one" related="mantle.party.MessageDelivery" filter-through="all"/>
     <relationship type="one-nofk" related="moqui.basic.email.EmailMessage"/>
     <!-- the mail queue finds the attempt of a stored message by the key its header carries (find#MailOutcomeOwners) -->

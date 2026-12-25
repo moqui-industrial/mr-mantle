@@ -84,8 +84,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="get" noun="CaseSlaHistory">
         <description>A case's clocks and their events (design CaseDetail's clocks, CaseAnalytics CaseMetrics): each clock's
             state, start, due, warning and actual times in its zone, its elapsed and remaining business time, pauses and breach,
-            and the policy row and calendar it was bound to; each event in order with its reason and who. A case of the user's
-            organizations only (RECORD_UNAVAILABLE).</description>
+            and the policy row and calendar it was bound to; each event in order with its reason and who. A case the user
+            may open only, by its organization and its queue (RECORD_UNAVAILABLE).</description>
         <in-parameters><parameter name="requestId" required="true"/></in-parameters>
         <out-parameters>
             <parameter name="clocks" type="List"/>
@@ -100,6 +100,25 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="events" from="out.events"/>
             <set field="configured" from="!!out.configured"/>
             <set field="noPolicy" from="!!out.noPolicy"/>
+        </actions>
+    </service>
+    <service verb="get" noun="ClockRowFilter" allow-remote="false">
+        <description>The report engine's row filter for a dataset of cases' clocks (a framework rowFilterService, the
+            ReportScopePolicy MantleCaseClocks): the rows of the viewer's organizations (get#OrganizationRowFilter, on the
+            organizationField of rowFilterParameters) without those of a restricted queue whose team the viewer is not in, on
+            requestCategoryId. The engine calls it with the signed-in viewer.</description>
+        <in-parameters>
+            <parameter name="userId"/>
+            <parameter name="datasetId"/>
+            <parameter name="rowFilterParameters" type="Map"/>
+        </in-parameters>
+        <out-parameters><parameter name="filter" type="Map"/></out-parameters>
+        <actions>
+            <service-call name="mantle.party.PartyServices.get#OrganizationRowFilter" out-map="organizations" disable-authz="true"
+                    in-map="{userId: userId, datasetId: datasetId, rowFilterParameters: rowFilterParameters}"/>
+            <set field="closed" from="!ec.user.userId ? [] : ec.resource.script('component://mr-mantle/service/mantle/request/QueueAccess.js').closedToUser()"/>
+            <set field="filter" from="!closed.length ? organizations.filter : {bool: {all: [organizations.filter],
+                none: [{field: {name: 'requestCategoryId', op: 'in', values: closed}}]}}"/>
         </actions>
     </service>
     <!-- hemp: mr-mantle:process/RunCaseClocks -->

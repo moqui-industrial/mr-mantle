@@ -201,12 +201,21 @@ function requireFields(requestId, fields) {
                 (type ? "type" : names.map(name => askedFields[name]).join(", ")) +
                 " is fixed"
         )
+    revisedBy(pr)
 }
 // Whether cancelling a request (its stored row) lets go of demand and budget, which its approval made: cancel's alone.
 const cancelReleases = request =>
     request?.requestTypeEnumId === purchaseType &&
     !!request.organizationPartyId &&
     ![...editableStatuses, ...closedStatuses].includes(request.statusId)
+// Whether completing it does: complete's alone when a line still has demand or the request still holds budget. One In Progress
+// with neither (bought outside the system) is completed as any request is.
+const completeReleases = request =>
+    cancelReleases(request) &&
+    (rows(REQUIREMENT_ITEM, {requestId: request.requestId}).some(link =>
+        liveRequirementStatuses.includes(one(REQUIREMENT, {requirementId: link.requirementId})?.statusId)
+    ) ||
+        rows(COMMITMENT, {recordEntityName: REQUEST, recordId: request.requestId, statusId: "BcReserved"}).length > 0)
 function requireRead(pr) {
     if (!pr.own && !readPermissions.some(permission => access.has(permission)))
         denied("PERMISSION_DENIED", "Purchase request " + pr.requestId + " is its people's, or " + readPermissions.join(" or "))
@@ -380,11 +389,9 @@ function storeItem(p) {
     } else if (Object.keys(changes).length) {
         uncheckedCall("update#" + ITEM, Object.assign({requestId: pr.requestId, requestItemSeqId}, changes))
     }
-    // a submitted request changed goes back to its approvers at its new revision; earlier decisions no longer count
-    if (
-        status === "ReqSubmitted" &&
-        Object.keys(changes).some(field => revisionFields.includes(field))
-    )
+    // a submitted request changed goes back to its approvers at its new revision, whose writer is not one of them; earlier
+    // decisions no longer count
+    if (Object.keys(changes).some(field => revisionFields.includes(field)) && revisedBy(pr))
         approvals().notify(requestSource(purchaseRequest(pr.requestId)))
     return {requestId: pr.requestId, requestItemSeqId, sourceRevision: revisionOf(pr.requestId)}
 }
@@ -402,16 +409,17 @@ function removeItem(p) {
 }
 
 // ===== the approval =====
-// Whether the user filed or submitted the request (self-approval).
-function submittedBy(pr, userId, partyId) {
-    if (partyId && pr.request.filedByPartyId === partyId) return true
-    return rows("moqui.entity.EntityAuditLog", {
-        changedEntityName: REQUEST,
-        changedFieldName: "statusId",
-        pkPrimaryValue: pr.requestId,
-        newValueText: "ReqSubmitted"
-    }).some(row => row.changedByUserId === userId)
+const engine = () => ec.resource.script("component://mr-mantle/service/mantle/approval/Approvals.js")
+// The user is an author of a submitted request they change (a buyer who corrects a draft is not: its requester submits it).
+// Whether it is submitted.
+function revisedBy(pr) {
+    if (pr.request.statusId !== "ReqSubmitted") return false
+    engine().contribute(REQUEST, pr.requestId)
+    return true
 }
+// Whether the user filed, submitted or revised the request (self-approval).
+const submittedBy = (pr, userId, partyId) =>
+    (!!partyId && pr.request.filedByPartyId === partyId) || authorsOf(pr).includes(userId)
 // A purchase request as an approval source (PurchaseApprovals.js): its lines' maximum amounts in the request's currency, its
 // facility, the categories of its products, its revision and its people.
 function requestSource(pr) {
@@ -458,8 +466,8 @@ function requestSource(pr) {
         submittedBy: (userId, partyId) => submittedBy(pr, userId, partyId)
     }
 }
-// Who filed or submitted the request (its contributors, who do not approve it unless self-approval is allowed): the users of
-// the filer's accounts and who put it Submitted (the audit log of its status).
+// Who filed, submitted or revised the request (its contributors, who do not approve it unless self-approval is allowed): the
+// users of the filer's accounts, who put it Submitted (the audit log of its status) and who changed it since (revisedBy).
 function authorsOf(pr) {
     const filers = pr.request.filedByPartyId
         ? rows("moqui.security.UserAccount", {partyId: pr.request.filedByPartyId}).map(row => row.userId)
@@ -470,7 +478,7 @@ function authorsOf(pr) {
         pkPrimaryValue: pr.requestId,
         newValueText: "ReqSubmitted"
     }).map(row => row.changedByUserId)
-    return [...new Set(filers.concat(submitters).filter(Boolean))]
+    return [...new Set(filers.concat(submitters, engine().contributorsOf(REQUEST, pr.requestId)).filter(Boolean))]
 }
 
 // The lines of a request with no maximum amount, named for its approvers (F-P10-2).
@@ -1542,6 +1550,7 @@ const operations = {create, storeItem, removeItem, submit, decide, cancel, compl
     mayAssign,
     requireFields,
     cancelReleases,
+    completeReleases,
     // Maintenance's get#PurchaseRequestWork reads a request under this rule (impl-maintenance P10 review)
     requireRead,
     convertOrderCommitments,

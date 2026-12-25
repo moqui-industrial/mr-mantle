@@ -78,7 +78,7 @@ feature("a user without ADMIN_IDENTITY_MANAGE changes their own account and no o
         mine.middleName == "Own"
         byUserId.includes("That account is not yours")
         byPartyId.includes("That account is not yours")
-        mixed.includes("That account is not yours")
+        mixed.includes("That account is not the party's")
         theirs.middleName == null
         theirAccount.emailAddress == "spec.accown.other@example.com"
     }
@@ -87,12 +87,51 @@ feature("a user without ADMIN_IDENTITY_MANAGE changes their own account and no o
 feature("an account administrator changes another user's account", {
     when() {
         login("john.doe")
-        const error = update({userId: OTHER, middleName: "ByAdmin"})
-        return {error, theirs: person(OTHER)}
+        const mixed = update({userId: PLAIN, partyId: OTHER, middleName: "Mixed"})
+        const error = update({userId: OTHER, partyId: OTHER, middleName: "ByAdmin"})
+        return {mixed, error, theirs: person(OTHER)}
     },
-    then({error, theirs}) {
+    then({mixed, error, theirs}) {
+        mixed.includes("That account is not the party's")
         error == ""
         theirs.middleName == "ByAdmin"
+    }
+})
+
+// a party with no account is no account administrator's by that permission: the party's own edit rule
+feature("the name and email address of a person with no account are changed by one who may edit the party", {
+    when() {
+        const contact = "SPEC_ACCOWN_CONTACT"
+        const operator = "SPEC_ACCOWN_OPER"
+        makeUser(operator, "spec.accown.oper", "spec.accown.oper@example.com")
+        sys(() => {
+            call("create#mantle.party.Party", {partyId: contact, partyTypeEnumId: "PtyPerson"})
+            call("create#mantle.party.Person", {partyId: contact, firstName: "Spec", lastName: "Contact"})
+            call("create#moqui.security.UserGroup", {userGroupId: operator, description: "Spec account administrators"})
+            call("create#moqui.security.UserGroupPermission", {userGroupId: operator, userPermissionId: "ADMIN_IDENTITY_MANAGE",
+                fromDate: ec.user.nowTimestamp})
+            for (const userGroupId of ["SPEC_ACCOWN", operator])
+                call("create#moqui.security.UserGroupMember", {userGroupId, userId: operator, fromDate: ec.user.nowTimestamp})
+        })
+        const emails = () => sys(() => ec.entity.find("mantle.party.contact.PartyContactMech").condition("partyId", contact).count())
+        login("spec.accown.oper")
+        const both = ["mantle.party.PartyServices.update#Account", "mantle.party.PartyServices.update#PartyUserAccount"]
+        const refused = both.flatMap(service => [
+            update({partyId: contact, middleName: "Taken"}, service),
+            update({partyId: contact, emailAddress: "taken@example.com"}, service)
+        ])
+        const kept = [person(contact).middleName, emails()]
+        login("john.doe")
+        const changed = update({partyId: contact, middleName: "ByAdmin", emailAddress: "spec.accown.contact@example.com"})
+        const byParty = update({partyId: contact, emailAddress: "spec.accown.contact2@example.com"}, both[1])
+        return {refused, kept, changed, byParty, after: [person(contact).middleName, emails()]}
+    },
+    then({refused, kept, changed, byParty, after}) {
+        refused.length === 4 && byParty === ""
+        refused.every(error => error.includes("PERMISSION_DENIED") || error.includes("PARTY_UNAVAILABLE"))
+        kept[0] == null && kept[1] == 0
+        changed == ""
+        after[0] == "ByAdmin" && after[1] >= 1
     }
 })
 

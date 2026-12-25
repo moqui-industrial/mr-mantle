@@ -232,6 +232,66 @@ feature(
     }
 )
 
+feature("the calendars a leaver alone manages: an organization's, or its department's, is handed over by its own operator", {
+    when() {
+        const [departmentId, otherDepartmentId] = [orgId, otherOrgId].map(toPartyId => {
+            const {partyId} = call("mantle.party.PartyServices.create#Organization", {
+                organizationName: "Department of " + toPartyId,
+                roleTypeId: "OrgDepartment"
+            })
+            call("create#mantle.party.PartyRelationship", {
+                relationshipTypeEnumId: "PrtOrgRollup",
+                fromPartyId: partyId,
+                toPartyId,
+                fromDate: effectiveTime - dayMillis
+            })
+            return partyId
+        })
+        call("create#mantle.party.PartyRelationship", {
+            relationshipTypeEnumId: "PrtMember",
+            fromPartyId: parties.Heir,
+            toPartyId: departmentId,
+            fromDate: effectiveTime - dayMillis
+        })
+        const managed = [orgId, departmentId, otherOrgId, otherDepartmentId].map(ownerPartyId => {
+            const {calendarId} = call("create#mantle.work.calendar.Calendar", {
+                calendarName: "Managed for " + ownerPartyId,
+                ownerPartyId,
+                calendarKindEnumId: "CalkShared",
+                isDefault: "N"
+            })
+            call("create#mantle.work.calendar.CalendarShare", {
+                calendarId,
+                userId: users.Shared,
+                permissionEnumId: "CalpManage",
+                fromDate: effectiveTime - dayMillis
+            })
+            return calendarId
+        })
+        const CALENDARS = "mantle.work.CalendarServices."
+        return as(operator(), () => ({
+            managed,
+            listed: result(CALENDARS + "find#OwnedCalendars", {userId: users.Shared}).resourceList.map(row => [
+                row.resourceId,
+                row.transferable
+            ]),
+            handed: managed.map(calendarId =>
+                result(CALENDARS + "transfer#CalendarOwner", {calendarId, fromUserId: users.Shared, toUserId: users.Heir})
+            )
+        }))
+    },
+    then({managed, listed, handed}) {
+        listed.sort() == [
+            [managed[0], true],
+            [managed[1], true],
+            [managed[2], false],
+            [managed[3], false]
+        ].sort()
+        handed[0].transferred == true && handed[1].transferred == true
+        handed[2].error.includes("ORGANIZATION_DENIED") && handed[3].error.includes("ORGANIZATION_DENIED")
+    }
+})
+
 feature("a future end date is the account's terminateDate, so sign-in stops at that date with no job", {
     when() {
         const jobsBefore = rows("moqui.service.job.ServiceJob", {}).length

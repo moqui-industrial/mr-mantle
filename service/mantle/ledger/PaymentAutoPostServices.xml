@@ -16,15 +16,19 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- hemp: mr-mantle:process/PostFromWork -->
     <service verb="post" noun="Payment">
-        <description>Post a payment's cash in each of its organizations' books that has none yet. A person's own call needs
-            PAYMENT_EDIT, ACCOUNTING_GL_POST or ACCOUNTING_ADMIN in an organization of the payment (PaymentRuns.js
-            personPost).</description>
+        <description>Post a payment's cash in each of its organizations' books that has none yet; a rule posts none for a payment
+            that stands in one of them already (BookSides.js). A person's own call needs
+            PAYMENT_EDIT, ACCOUNTING_GL_POST or ACCOUNTING_ADMIN in an organization of the payment, and a delivered or
+            confirmed payment (PaymentRuns.js personPost). The book of another company of ours is posted in that company's name (OtherCompany.js).</description>
         <in-parameters>
             <parameter name="paymentId" required="true"/>
             <parameter name="captureResponseId"/>
+            <parameter name="bookSide"><description>from or to: post only that side's book, as this service calls itself for
+                a payment between two companies of ours of which one is not the user's; both without it</description></parameter>
         </in-parameters>
         <out-parameters><parameter name="acctgTransId"/></out-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/BookSides.js').requireWhole(bookSide)</script>
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment" for-update="true"/>
             <if condition="payment == null"><return error="true" message="Payment is unavailable"/></if>
             <script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentRuns.js').personPost(payment)</script>
@@ -39,7 +43,7 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <set field="cashAmount" from="capture.amount"/>
             <!-- Resolve the already posted legs under the payment lock. -->
-            <entity-find entity-name="mantle.ledger.transaction.AcctgTrans" list="existingTransList">
+            <entity-find entity-name="mantle.ledger.transaction.AcctgTrans" list="existingTransList" disable-authz="true">
                 <econdition field-name="paymentId"/>
                 <econdition field-name="acctgTransTypeEnumId" operator="in"
                         from="['AttPayment', 'AttDisbursement', 'AttReceipt', 'AttIncomingPayment', 'AttOutgoingPayment']"/>
@@ -53,8 +57,9 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="mantle.ledger.PaymentAutoPostServices.get#PaymentPartyAcctgPreferences"
                     in-map="{payment:payment}" out-map="context"/>
 
-            <if condition="existing.from"><set field="fromPartyAcctgPreference" from="null"/></if>
-            <if condition="existing.to"><set field="toPartyAcctgPreference" from="null"/></if>
+            <set field="completes" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/BookSides.js').completes(existingTransList, bookSide)"/>
+            <if condition="existing.from || !completes"><set field="fromPartyAcctgPreference" from="null"/></if>
+            <if condition="existing.to || !completes"><set field="toPartyAcctgPreference" from="null"/></if>
             <if condition="!fromPartyAcctgPreference &amp;&amp; !toPartyAcctgPreference">
                 <script>posting.result(paymentId, existing, null, null, captureResponseId)</script>
                 <return/>
@@ -65,6 +70,22 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="paymentId"/>
                 <econdition field-name="amountApplied" operator="not-equals" from="0.0"/>
             </entity-find>
+
+            <if condition="!bookSide">
+                <set field="sides" from="ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js')
+                        .postSides('mantle.ledger.PaymentAutoPostServices.post#Payment', {paymentId, captureResponseId},
+                            {from:fromBookId, to:toBookId}, {from:!!fromPartyAcctgPreference, to:!!toPartyAcctgPreference})"/>
+                <if condition="sides">
+                    <!-- as below, the applications post after the cash is in both -->
+                    <iterate list="paymentApplicationList" entry="paymentApplication">
+                        <service-call name="mantle.ledger.PaymentAutoPostServices.post#PaymentApplication"
+                                in-map="{paymentApplicationId:paymentApplication.paymentApplicationId}"/>
+                    </iterate>
+                    <return/>
+                </if>
+            </if>
+            <if condition="bookSide == 'to'"><set field="fromPartyAcctgPreference" from="null"/></if>
+            <if condition="bookSide == 'from'"><set field="toPartyAcctgPreference" from="null"/></if>
 
             <!-- full/single definition to skip unapplied acct: single application, fully applied (unapplied 0), and payment AFTER invoice -->
             <!-- NOTE payment must be after invoice otherwise direct post to AR/AP throws off Invoice Aging vs AR/AP GL reconcile -->
@@ -240,7 +261,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script><![CDATA[
                 if (useErrorJournal && !ec.resource.script('component://mr-mantle/service/mantle/ledger/PostingGuard.js').takenPayment(fromAcctgTrans || toAcctgTrans) &&
                         ((fromPartyAcctgPreference && fromPostingGuard) || (toPartyAcctgPreference && toPostingGuard)))
-                    throw new Error('MAPPING_MISSING: Financial posting requires complete organization mappings')
+                    ec.resource.script('component://mr-mantle/service/mantle/ledger/PostingGuard.js').refuseUnmapped(fromAcctgTrans || toAcctgTrans)
             ]]></script>
             <if condition="useErrorJournal"><then>
                 <!-- put in the error journal for the org -->
@@ -264,7 +285,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- each application moves its amount out of the unapplied accounts of every book, so it posts after the cash is in
                 both -->
-            <if condition="!isFullSinglePa"><iterate list="paymentApplicationList" entry="paymentApplication">
+            <if condition="!isFullSinglePa &amp;&amp; !bookSide"><iterate list="paymentApplicationList" entry="paymentApplication">
                 <service-call name="mantle.ledger.PaymentAutoPostServices.post#PaymentApplication"
                         in-map="{paymentApplicationId:paymentApplication.paymentApplicationId}"/>
             </iterate></if>
@@ -272,6 +293,9 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="revert" noun="PaymentPost">
+        <description>Reverse the cash postings of a payment whose change its caller has allowed: in the books of both organizations
+            when it is between two of our own, also for a user who works for one of them. A person's own call needs
+            ACCOUNTING_POSTED_EDIT and what post#Payment asks.</description>
         <in-parameters>
             <parameter name="paymentId" required="true"/>
             <parameter name="reversalDate" type="Timestamp"><description>The reversal's transaction date; defaults to each
@@ -279,12 +303,17 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <actions>
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment" for-update="true"/>
+            <if condition="payment == null">
+                <return error="true" message="Payment ${paymentId} is not available, its posting is not reversed"/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentRuns.js').personPost(payment,
+                "Reversing a payment's posting")</script>
             <!-- a settlement is in the books of two organizations, so whoever voids it, by any service, has authority in both -->
-            <if condition="payment?.paymentTypeEnumId == 'PtOrgSettlement' &amp;&amp; ec.user.userId">
+            <if condition="payment.paymentTypeEnumId == 'PtOrgSettlement' &amp;&amp; ec.user.userId">
                 <script>ec.resource.script('component://mr-mantle/service/mantle/account/OrganizationSettlements.js')
                     .authority(payment.fromPartyId, payment.toPartyId)</script></if>
             <set field="posting" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/PaymentPosting.js')"/>
-            <entity-find entity-name="mantle.ledger.transaction.AcctgTrans" list="acctgTransList">
+            <set field="otherCompany" from="ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js')"/>
+            <entity-find entity-name="mantle.ledger.transaction.AcctgTrans" list="acctgTransList" disable-authz="true">
                 <econdition field-name="paymentId"/>
                 <econdition field-name="acctgTransTypeEnumId" operator="in" value="AttPayment,AttReceipt,AttDisbursement,AttOutgoingPayment,AttIncomingPayment"/>
                 <econdition field-name="reversedByAcctgTransId" from="null"/>
@@ -292,13 +321,12 @@ along with this software (see the LICENSE.md file). If not, see
             </entity-find>
             <if condition="(acctgTransList?.length > 0)"><then>
                 <script>posting.checkCashReversal(paymentId, acctgTransList)</script>
-                <iterate list="acctgTransList" entry="acctgTrans">
+                <iterate list="otherCompany.inOrder(acctgTransList)" entry="acctgTrans">
                     <if condition="acctgTrans.isPosted != 'Y'">
-                        <script>posting.unlink(paymentId, acctgTrans.acctgTransId)</script>
+                        <script>otherCompany.inBooks(acctgTrans.organizationPartyId,
+                            () => posting.unlink(paymentId, acctgTrans.acctgTransId))</script>
                     </if>
-                    <service-call name="mantle.ledger.LedgerServices.post#ReverseAcctgTrans" out-map="revOut" out-map-add-to-existing="false"
-                            in-map="{acctgTransId:acctgTrans.acctgTransId, deleteIfNotPosted:true, reviewed:true,
-                                reversalDate:reversalDate}"/>
+                    <set field="revOut" from="otherCompany.reversePosting(acctgTrans, reversalDate)"/>
                     <if condition="revOut.acctgTransId">
                         <message>Created reverse transaction ${revOut.acctgTransId} from tx ${acctgTrans.acctgTransId} for payment ${paymentId}</message></if>
                 </iterate>
@@ -477,11 +505,28 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- hemp: mr-mantle:process/PostFromWork -->
     <service verb="post" noun="PaymentApplication">
-        <description>If payment was posted as unapplied then post to consider it applied in the GL.</description>
-        <in-parameters><parameter name="paymentApplicationId" required="true"/></in-parameters>
+        <description>If payment was posted as unapplied then post to consider it applied in the GL, in each of its organizations'
+            books that the payment's cash is in; post#Payment completes a book without it, with its applications. A person's own call needs
+            what post#Payment asks of its payment, or post#Invoice of its invoice when no payment is applied.</description>
+        <in-parameters>
+            <parameter name="paymentApplicationId" required="true"/>
+            <parameter name="bookSide"><description>from or to: post only that side's book, as this service calls itself for
+                an application between two companies of ours of which one is not the user's; both without it</description></parameter>
+        </in-parameters>
         <out-parameters><parameter name="acctgTransId"/></out-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/BookSides.js').requireWhole(bookSide)</script>
             <entity-find-one entity-name="mantle.account.payment.PaymentApplication" value-field="paymentApplication" for-update="true"/>
+            <if condition="paymentApplication == null"><return error="true" message="Payment application ${paymentApplicationId} is not available"/></if>
+            <if condition="paymentApplication.paymentId"><then>
+                <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment">
+                    <field-map field-name="paymentId" from="paymentApplication.paymentId"/></entity-find-one>
+                <if condition="payment == null"><return error="true" message="Could not find from Payment with ID ${paymentApplication.paymentId}"/></if>
+                <script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentRuns.js').personPost(payment)</script>
+            </then><else-if condition="paymentApplication.invoiceId">
+                <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('posting',
+                    {invoiceId:paymentApplication.invoiceId})</script>
+            </else-if></if>
             <if condition="paymentApplication.amountApplied != null &amp;&amp; toDecimal(paymentApplication.amountApplied).isZero()"><return/></if>
 
             <set field="paymentId" from="paymentApplication.paymentId"/>
@@ -502,7 +547,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <return error="true" message="PaymentApplication ${paymentApplicationId} not valid, has no paymentId and no invoiceId"/></if>
 
             <!-- make sure there is no AcctgTrans for this paymentApplicationId -->
-            <entity-find entity-name="mantle.ledger.transaction.AcctgTrans" list="existingTransList" for-update="true">
+            <entity-find entity-name="mantle.ledger.transaction.AcctgTrans" list="existingTransList" for-update="true"
+                    disable-authz="true">
                 <econdition field-name="paymentApplicationId"/>
                 <econdition field-name="reversedByAcctgTransId" from="null"/>
                 <econdition field-name="reverseOfAcctgTransId" from="null"/>
@@ -512,10 +558,6 @@ along with this software (see the LICENSE.md file). If not, see
             </entity-find>
             <set field="posting" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/PaymentPosting.js')"/>
 
-            <if condition="paymentId">
-                <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
-                <if condition="payment == null"><return error="true" message="Could not find from Payment with ID ${paymentId}"/></if>
-            </if>
             <if condition="toPaymentId">
                 <entity-find-one entity-name="mantle.account.payment.Payment" value-field="toPayment">
                     <field-map field-name="paymentId" from="toPaymentId"/></entity-find-one>
@@ -534,7 +576,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- get fromPartyId, toPartyId, amountUomId, fromPartyAcctgPreference, toPartyAcctgPreference based on paymentId or if none then invoiceId -->
             <if condition="paymentId"><then>
                 <!-- only post if Payment already posted as unapplied AND has an entry for account type GatAccPayableUnapplied or GatAccReceivableUnapplied -->
-                <entity-find entity-name="mantle.ledger.transaction.AcctgTrans" list="paymentTransList">
+                <entity-find entity-name="mantle.ledger.transaction.AcctgTrans" list="paymentTransList" disable-authz="true">
                     <econdition field-name="paymentId" from="payment.paymentId"/>
                     <econdition field-name="reversedByAcctgTransId" from="null"/>
                     <econdition field-name="reverseOfAcctgTransId" from="null"/>
@@ -550,7 +592,8 @@ along with this software (see the LICENSE.md file). If not, see
                 </if>
                 <set field="unapplied" from="[]"/>
                 <iterate list="paymentTransList" entry="paymentTrans">
-                    <entity-find-count entity-name="mantle.ledger.transaction.AcctgTransEntryGlAccount" count-field="entryCount">
+                    <entity-find-count entity-name="mantle.ledger.transaction.AcctgTransEntryGlAccount" count-field="entryCount"
+                            disable-authz="true">
                         <econdition field-name="acctgTransId" from="paymentTrans.acctgTransId"/>
                         <econdition field-name="glAccountClassEnumId" operator="in" value="UNEARNED_REVENUE,PREPAID_EXPENSE"/>
                         <!-- <econdition field-name="glAccountTypeEnumId" operator="in" value="GatAccPayableUnapplied,GatAccReceivableUnapplied"/> -->
@@ -582,7 +625,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="amountUomId" from="invoice.currencyUomId"/>
                 <!-- get from/toPartyAcctgPreference from invoice if invoice to invoice appl -->
                 <service-call name="mantle.ledger.InvoiceAutoPostServices.get#InvoicePartyAcctgPreferences"
-                        in-map="{invoice:invoice}" out-map="context"/>
+                        in-map="{invoice:invoice}" out-map="context" disable-authz="true"/>
                 <if condition="fromBookId"><set field="fromPartyId" from="fromBookId"/></if>
                 <if condition="toBookId"><set field="toPartyId" from="toBookId"/></if>
             </else></if>
@@ -602,6 +645,11 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="covered.from"><set field="fromPartyAcctgPreference" from="null"/></if>
             <if condition="covered.to"><set field="toPartyAcctgPreference" from="null"/></if>
             <if condition="!fromPartyAcctgPreference &amp;&amp; !toPartyAcctgPreference"><return/></if>
+            <if condition="!bookSide &amp;&amp; ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js')
+                    .postSides('mantle.ledger.PaymentAutoPostServices.post#PaymentApplication', {paymentApplicationId},
+                        {from:fromPartyId, to:toPartyId}, {from:!!fromPartyAcctgPreference, to:!!toPartyAcctgPreference})"><return/></if>
+            <if condition="bookSide == 'to'"><set field="fromPartyAcctgPreference" from="null"/></if>
+            <if condition="bookSide == 'from'"><set field="toPartyAcctgPreference" from="null"/></if>
             <set field="transactionDate" from="paymentApplication.appliedDate || payment.effectiveDate"/>
             <if condition="fromPartyAcctgPreference != null">
                 <service-call name="mantle.ledger.LedgerServices.create#AcctgTrans" out-map="context"
@@ -761,7 +809,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script><![CDATA[
                 if (useErrorJournal && !ec.resource.script('component://mr-mantle/service/mantle/ledger/PostingGuard.js').takenPayment(fromAcctgTrans || toAcctgTrans) &&
                         ((fromPartyAcctgPreference && fromPostingGuard) || (toPartyAcctgPreference && toPostingGuard)))
-                    throw new Error('MAPPING_MISSING: Financial posting requires complete organization mappings')
+                    ec.resource.script('component://mr-mantle/service/mantle/ledger/PostingGuard.js').refuseUnmapped(fromAcctgTrans || toAcctgTrans)
             ]]></script>
             <if condition="useErrorJournal"><then>
                 <!-- put in the error journal for the org -->
@@ -797,7 +845,10 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.account.payment.PaymentApplication" value-field="paymentApplication" for-update="true"/>
 
             <set field="posting" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/PaymentPosting.js')"/>
-            <entity-find entity-name="mantle.ledger.transaction.AcctgTrans" list="acctgTransList" for-update="true">
+            <!-- an application between two companies of ours is in the books of both, whoever of them unapplies it -->
+            <set field="otherCompany" from="ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js')"/>
+            <entity-find entity-name="mantle.ledger.transaction.AcctgTrans" list="acctgTransList" for-update="true"
+                    disable-authz="true">
                 <econdition field-name="paymentApplicationId"/>
                 <econdition field-name="reversedByAcctgTransId" from="null"/><econdition field-name="reverseOfAcctgTransId" from="null"/>
                 <econdition field-name="acctgTransTypeEnumId" operator="in"
@@ -807,17 +858,16 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- A two-book application has two originals. Reverse every live original in this transaction. -->
             <if condition="acctgTransList.length">
                 <script>posting.checkReversal(paymentApplication, acctgTransList)</script>
-                <iterate list="acctgTransList" entry="original">
-                    <service-call name="mantle.ledger.LedgerServices.post#ReverseAcctgTrans"
-                            in-map="{acctgTransId:original.acctgTransId, deleteIfNotPosted:true, reviewed:true,
-                                reversalDate:reversalDate}"/>
+                <iterate list="otherCompany.inOrder(acctgTransList)" entry="original">
+                    <script>otherCompany.reversePosting(original, reversalDate)</script>
                 </iterate>
             </if>
 
             <!-- Direct AR/AP may cover one or both books. A legacy direct payment can retain the id of
                 its first (now zero) application. Restrict those to the same invoice and live cash. -->
             <if condition="paymentApplication.paymentId &amp;&amp; paymentApplication.invoiceId">
-                <entity-find entity-name="mantle.ledger.transaction.AcctgTrans" list="directCash" for-update="true">
+                <entity-find entity-name="mantle.ledger.transaction.AcctgTrans" list="directCash" for-update="true"
+                        disable-authz="true">
                     <econdition field-name="paymentId" from="paymentApplication.paymentId"/>
                     <econdition field-name="invoiceId" from="paymentApplication.invoiceId"/>
                     <econdition field-name="reversedByAcctgTransId" from="null"/><econdition field-name="reverseOfAcctgTransId" from="null"/>
@@ -825,13 +875,38 @@ along with this software (see the LICENSE.md file). If not, see
                     <order-by field-name="organizationPartyId,acctgTransId"/>
                 </entity-find>
                 <if condition="directCash.length">
-                    <script>posting.checkCashReversal(paymentApplication.paymentId, directCash)</script>
-                    <iterate list="directCash" entry="original">
-                        <script>posting.unlink(paymentApplication.paymentId, original.acctgTransId)</script>
-                        <service-call name="mantle.ledger.LedgerServices.unpost#AcctgTrans" in-map="{acctgTransId:original.acctgTransId}"/>
-                        <service-call name="mantle.ledger.LedgerServices.delete#AcctgTrans" in-map="{acctgTransId:original.acctgTransId}"/>
-                    </iterate>
-                    <service-call name="mantle.ledger.PaymentAutoPostServices.post#Payment" in-map="{paymentId:paymentApplication.paymentId}"/>
+                    <!-- unapplied cash again in each book that had it, and in no other -->
+                    <script><![CDATA[
+                        const {paymentId} = paymentApplication
+                        const standing = posting.cash(paymentId, directCash)
+                        const postings = otherCompany.inOrder(directCash)
+                        for (const cash of postings) {
+                            otherCompany.inBooks(cash.organizationPartyId,
+                                () => posting.unlink(paymentId, cash.acctgTransId))
+                            otherCompany.removePosting(cash)
+                        }
+                        const {requirePosted} = ec.resource.script('component://mr-mantle/service/mantle/ledger/BookSides.js')
+                        for (const cash of postings) {
+                            const made = otherCompany.inBooks(cash.organizationPartyId, () =>
+                                ec.service.sync().name('mantle.ledger.PaymentAutoPostServices.post#Payment')
+                                    .parameters({paymentId, bookSide: standing.from === cash.acctgTransId ? 'from' : 'to'}).call())
+                            if (!ec.message.hasError() && posting.staysPosted(paymentId, cash.organizationPartyId))
+                                requirePosted(made?.acctgTransId, cash.organizationPartyId)
+                        }
+                    ]]></script>
+                    <!-- what the payment still pays, which the cash covered, posts once the cash is in each book, as in post#Payment; not
+                        of a payment that is no longer delivered, whose other applications and cash are taken out next -->
+                    <if condition="posting.isDelivered(paymentApplication.paymentId)">
+                        <entity-find entity-name="mantle.account.payment.PaymentApplication" list="stillApplied" disable-authz="true">
+                            <econdition field-name="paymentId" from="paymentApplication.paymentId"/>
+                            <econdition field-name="amountApplied" operator="not-equals" from="0.0"/>
+                            <order-by field-name="paymentApplicationId"/>
+                        </entity-find>
+                        <iterate list="stillApplied" entry="other">
+                            <service-call name="mantle.ledger.PaymentAutoPostServices.post#PaymentApplication"
+                                    in-map="{paymentApplicationId:other.paymentApplicationId}"/>
+                        </iterate>
+                    </if>
                 </if>
             </if>
         </actions>
@@ -839,12 +914,14 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="repost" noun="PaymentAndApplications">
         <description>For use when Payment and PaymentApplications and their Accounting Transactions get out of whack.
-            Deletes existing and posts new.</description>
+            Deletes existing and posts new, in the books the user works in when it is between two of our own: the other's stands, or is
+            completed where it has none (OtherCompany.js ownPostings), with a message where it no longer agrees with the payment. A person's own call needs ACCOUNTING_POSTED_EDIT and what post#Payment asks.</description>
         <in-parameters><parameter name="paymentId" required="true"/></in-parameters>
         <actions>
             <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/PostingGuard.js').requirePostedEdit('Re-posting a payment')</script>
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment" for-update="true"/>
             <if condition="payment == null"><return error="true" message="Could not find Payment with ID ${paymentId}"/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentRuns.js').personPost(payment)</script>
             <if condition="!(['PmntDelivered', 'PmntConfirmed'].includes(payment.statusId))">
                 <return error="true" message="Payment ${paymentId} cannot be posted in status ${payment.statusId}"/></if>
 
@@ -855,7 +932,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="allPaymentTxTypes" from="['AttPayment', 'AttDisbursement', 'AttReceipt', 'AttPaymentAdjust',
                     'AttIncomingPayment', 'AttOutgoingPayment', 'AttOutgoingPaymentAp', 'AttIncomingPaymentAp', 'AttPaymentApplied']"/>
             <!-- NOTE: including 'AttInvoiceAdjust' to remove and repost those as well -->
-            <entity-find entity-name="mantle.ledger.transaction.AcctgTrans" list="existingTransList">
+            <entity-find entity-name="mantle.ledger.transaction.AcctgTrans" list="existingTransList" disable-authz="true">
                 <econdition field-name="paymentId"/>
                 <econdition field-name="acctgTransTypeEnumId" operator="in" from="allPaymentTxTypes"/>
                 <!-- best to leave reversed/reverse tx in place; on a side note to delete them must to reverse before reversed -->
@@ -864,15 +941,18 @@ along with this software (see the LICENSE.md file). If not, see
             </entity-find>
             <if condition="!existingTransList?.length"><log level="warn" message="In repost#PaymentAndApplications ${paymentId} no existing AcctgTrans records found"/></if>
             <!-- unpost and delete existing -->
-            <iterate list="existingTransList" entry="acctgTrans">
-                <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/PaymentPosting.js')
-                    .unlink(paymentId, acctgTrans.acctgTransId)</script>
-                <service-call name="mantle.ledger.LedgerServices.unpost#AcctgTrans" in-map="{acctgTransId:acctgTrans.acctgTransId}"/>
-                <service-call name="mantle.ledger.LedgerServices.delete#AcctgTrans" in-map="{acctgTransId:acctgTrans.acctgTransId}"/>
+            <set field="posting" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/PaymentPosting.js')"/>
+            <set field="otherCompany" from="ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js')"/>
+            <set field="ownPostings" from="otherCompany.inOrder(otherCompany.ownPostings(existingTransList))"/>
+            <iterate list="ownPostings" entry="acctgTrans">
+                <script>otherCompany.inBooks(acctgTrans.organizationPartyId,
+                        () => posting.unlink(paymentId, acctgTrans.acctgTransId))
+                    otherCompany.removePosting(acctgTrans)</script>
             </iterate>
 
             <!-- now post the Payment again -->
             <service-call name="mantle.ledger.PaymentAutoPostServices.post#Payment" in-map="{paymentId:paymentId}"/>
+            <script>posting.reposted(payment, ownPostings, existingTransList)</script>
             <!-- post each PaymentApplication -->
             <iterate list="paymentApplicationList" entry="paymentApplication">
                 <service-call name="mantle.ledger.PaymentAutoPostServices.post#PaymentApplication"

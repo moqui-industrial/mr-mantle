@@ -772,6 +772,49 @@ feature("a project's sprints and release are its team's to change, its settings 
     }
 })
 
+feature("a project's client budget and costs are for those who manage money; another manager keeps its hours and dates", {
+    when() {
+        const WORK = "mantle.work.effort.WorkEffort"
+        const PROJECT = "mantle.work.ProjectServices."
+        const role = {workEffortId: "WTAWG", partyId: parties.Mia, roleTypeId: "Manager", fromDate: new Date(1000)}
+        call("create#mantle.work.effort.WorkEffortParty", role)
+        // the client's cost over its budget, the hours within the estimate
+        const figures = {estimatedWorkTime: 40, remainingWorkTime: 10, actualWorkTime: 20, actualCost: 3000, actualClientCost: 6000}
+        call("update#" + WORK, Object.assign({workEffortId: "WTAWG", totalClientCostAllowed: 5000}, figures))
+        const budget = () => Number(String(we("WTAWG").totalClientCostAllowed))
+        const change = (username, name, fields) => errorOfAs(username, name, Object.assign({workEffortId: "WTAWG"}, fields))
+        const refused = []
+        for (const name of [PROJECT + "update#Project", "mantle.work.WorkEffortServices.update#WorkEffort"])
+            for (const totalClientCostAllowed of ["9000", ""]) refused.push(change("wta.mia", name, {totalClientCostAllowed}))
+        const kept = budget()
+        const others = change("wta.mia", PROJECT + "update#Project", {totalTimeAllowed: "50", workEffortName: "Renamed by Mia"})
+        const same = change("wta.mia", PROJECT + "update#Project", {totalClientCostAllowed: "5000"})
+        const read = username => as(username, () => ({
+            stats: call(PROJECT + "get#ProjectStats", {workEffortId: "WTAWG"}),
+            project: call(PROJECT + "get#ProjectAccess", {workEffortId: "WTAWG"}).project
+        }))
+        const [mia, nate] = [read("wta.mia"), read("wta.nate")]
+        const listed = ec.entity.find("mantle.work.effort.WorkEffortOutsideGoals").condition("workEffortId", "WTAWG").one().getMap()
+        const row = we("WTAWG")
+        const byMoney = change("wta.nate", PROJECT + "update#Project", {totalClientCostAllowed: "8000"})
+        const after = budget()
+        ec.entity.find("mantle.work.effort.WorkEffortParty").condition(role).deleteAll()
+        return {refused, kept, others, same, mia, nate, listed, row, byMoney, after}
+    },
+    then({refused, kept, others, same, mia, nate, listed, row, byMoney, after}) {
+        refused.length == 4 && refused.every(error => String(error).includes("Only those who manage money"))
+        kept == 5000
+        others == null && same == null && row.workEffortName == "Renamed by Mia" && Number(String(row.totalTimeAllowed)) == 50
+        byMoney == null && after == 8000
+        mia.stats.clientBudgetRemaining == null && mia.stats.actualCost == null && mia.stats.actualProfit == null
+        mia.stats.projectDanger == false && mia.stats.projectWarning == false
+        nate.stats.projectDanger == true && Number(String(nate.stats.clientBudgetRemaining)) == -1000
+        const money = ["actualCost", "actualClientCost", "totalClientCostAllowed"]
+        money.every(field => !(field in mia.project) && !(field in listed) && nate.project[field] != null)
+        mia.project.totalTimeAllowed != null && listed.totalTimeAllowed != null
+    }
+})
+
 feature(
     "with writes held to a grant's filters, a project made from a template has its items, and a personal task goes by its assignee or its owner's organization",
     {

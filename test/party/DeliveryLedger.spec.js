@@ -93,6 +93,52 @@ feature("one delivery per event and recipient, sent once; a transactional notice
     }
 })
 
+feature("a message of no organization is sent at once when a user held to their organizations queues it", {
+    when() {
+        const grants = ec.resource.script("component://mr-mantle/test/ServiceGrants.js")
+        const scope = ec.resource.script("component://mr-mantle/test/party/RecordScopeFixtures.js")("MDLQ", "Ledger queue")
+        const organizationPartyId = "MDLQ_ORG"
+        scope.organization(organizationPartyId, "Ledger queue")
+        scope.grants()
+        const username = scope.user("STAFF", [organizationPartyId], ["MESSAGE_DELIVERY_REVIEW"], "MDLQ_USER_GRANT")
+        grants.services(username, ["queue#Delivery", "resolve#Delivery", "requeue#Delivery", "requeue#DeliveryStep"].map(name => M + name))
+        const queued = grants.granted(username, () =>
+            queue({eventKey: "spec:notice-1", recipientPartyId: ids.buyer, toAddress: "notice@ledger.example.test", sendNow: true})
+        )
+        login("john.doe")
+        const messageDeliveryId = queued.deliveryId
+        const delivery = one("mantle.party.MessageDelivery", {messageDeliveryId})
+        const attempts = list("mantle.party.MessageDeliveryAttempt", {messageDeliveryId}).map(row => row.outcome)
+        // one of their organization's store whose outcome is not known: they record it, and try it again
+        scope.system(() => {
+            scope.make("mantle.product.store.ProductStore", {productStoreId: "MDLQ_STORE", storeName: "Ledger queue", organizationPartyId})
+            call("update#mantle.party.MessageDelivery", {messageDeliveryId, productStoreId: "MDLQ_STORE", statusId: "MdsUncertain"})
+        })
+        const later = grants.granted(username, () => [
+            call(M + "resolve#Delivery", {deliveryId: messageDeliveryId, outcome: "failed", note: "Not at the provider"}).statusId,
+            call(M + "requeue#Delivery", {deliveryId: messageDeliveryId}).statusId
+        ])
+        login("john.doe")
+        // one of another organization is a missing one to them; the last update is for the runs of the features below too
+        scope.system(() => {
+            scope.organization("MDLQ_OTHER", "Ledger queue other")
+            call("update#mantle.party.MessageDelivery", {messageDeliveryId, statusId: "MdsFailed", organizationPartyId: "MDLQ_OTHER"})
+        })
+        const others = grants.granted(username, () =>
+            ["requeue#Delivery", "requeue#DeliveryStep"].map(name => call(M + name, {deliveryId: messageDeliveryId}).statusId ?? null))
+        login("john.doe")
+        const kept = one("mantle.party.MessageDelivery", {messageDeliveryId}).statusId
+        return {queued, delivery, attempts, later, others, kept}
+    },
+    then({queued, delivery, attempts, later, others, kept}) {
+        others == [null, null] && kept == "MdsFailed"
+        later == ["MdsFailed", "MdsQueued"]
+        queued.statusId == "MdsSent"
+        delivery.organizationPartyId == null && delivery.statusId == "MdsSent"
+        attempts == ["sent"]
+    }
+})
+
 feature("a marketing message is sent only with its consent, which its snapshot keeps", {
     when() {
         const marketing = {transactional: false, marketingPurposeEnumId: "PcpMarketingEmail", sendNow: true}
@@ -450,7 +496,7 @@ feature(
                 call("org.moqui.mail.EmailServices.send#EmailTemplate", {
                     emailTemplateId: ids.sent,
                     toAddresses: claimed.toAddress,
-                    bodyParameters: {title: "Spec notice"},
+                    bodyParameters: {title: "Your code is 48213377"},
                     extraHeaders: {"X-Mantle-Delivery": claimed.attemptKey}
                 })
             capture.clear()
@@ -458,6 +504,12 @@ feature(
             const accepted = claimOf("spec:lost-1")
             const sending = one(D, {messageDeliveryId: accepted.deliveryId})
             const pending = one("mantle.party.MessageDeliveryAttempt", {messageDeliveryId: accepted.deliveryId, attemptSeqId: "001"})
+            // the claim of a message with a code keeps the code's digest
+            call("update#mantle.party.MessageDeliveryAttempt", {
+                messageDeliveryId: accepted.deliveryId,
+                attemptSeqId: "001",
+                secretDigests: ec.user.singleUseCodeHash(accepted.attemptKey + ":48213377")
+            })
             const handed = handOff(accepted)
             // the hand-off began, its acceptance unknown (the stored message ready, no outcome)
             const unknown = claimOf("spec:lost-2")
@@ -477,7 +529,10 @@ feature(
             for (const row of [accepted, unknown, never]) expire(row.deliveryId)
             const sendsBefore = ledgerSends()
             const run = call(M + "run#Deliveries", {limit: 50})
+            const settled = one("mantle.party.MessageDeliveryAttempt", {messageDeliveryId: accepted.deliveryId, attemptSeqId: "001"})
             return {
+                settled,
+                kept: one("moqui.basic.email.EmailMessage", {emailMessageId: settled.emailMessageId}),
                 accepted,
                 sending,
                 pending,
@@ -503,6 +558,9 @@ feature(
             r.sentRow.statusId == "MdsSent"
             r.sentRow.providerMessageId == r.handed.messageId
             r.sentRow.leaseOwner == null
+            // the code it held is struck out, as the worker would have done
+            r.kept.body.includes("Your code is ********") && !String(r.kept.bodyText).includes("48213377")
+            r.settled.secretDigests == null
             // no evidence of the outcome: an authorized review decides
             r.unknownRow.statusId == "MdsUncertain"
             // never reached the transport: tried again by the same run, sent once
@@ -613,7 +671,7 @@ feature("an uncertain attempt keeps its stored message, which the mail queue kno
         delivery.statusId == "MdsUncertain"
         attempt.outcome == "uncertain" && attempt.emailMessageId == "MDL_OWNED_1"
         settled.ownerKind === "registered" && settled.ownerKey === "mantleDeliveryLedger"
-        settled.retryEligible === false
+        settled.retryEligible === false && settled.abandonEligible === false
     }
 })
 
@@ -651,5 +709,97 @@ feature("a stalled first attempt that resumes after reconciliation does not send
         first.outcome == "abandoned"
         delivery.statusId == "MdsSent" && delivery.attemptCount == 2
         sent == 1
+    }
+})
+
+feature("a returned message of no delivery whose link is not made again is closed from the mail queue; sign-in mail keeps its own way", {
+    when() {
+        const O = "org.moqui.admin.OperationServices."
+        const token = ec.user.randomString(48)
+        const row = emailMessageId => call(O + "find#MailOutcomes", {emailMessageId, state: "all"}).outcomeList[0]
+        const attention = emailMessageId => Number(call(O + "find#MailOutcomes", {emailMessageId}).outcomeCount)
+        const returned = (emailMessageId, emailTemplateId, link) => {
+            const message = {emailMessageId, emailServerId: one("moqui.basic.email.EmailTemplate", {emailTemplateId: ids.sent}).emailServerId}
+            call("create#moqui.basic.email.EmailMessage", {...message, statusId: "ES_READY", emailTemplateId, subject: "Returned",
+                fromAddress: "notices@ledger.example.test", toAddresses: "returned@ledger.example.test", body: "<p>" + link + "</p>"})
+            call("org.moqui.mail.EmailServices.send#EmailMessage", {emailMessageId})
+            call("update#moqui.basic.email.EmailMessage", {emailMessageId, statusId: "ES_BOUNCED"})
+            const [stored, before] = [one("moqui.basic.email.EmailMessage", {emailMessageId}).body, row(emailMessageId)]
+            const retry = call(O + "retry#MailOutcome", {emailMessageId, expectedRevision: before.revision})
+            const close = call(O + "reconcile#MailOutcome", {emailMessageId, resolution: "abandon", reason: "Wrong address",
+                expectedRevision: before.revision})
+            return {stored, before, retry, close, state: row(emailMessageId).state, open: attention(emailMessageId)}
+        }
+        // a message closed before it went keeps no link's token either
+        call("create#moqui.basic.email.EmailMessage", {emailMessageId: "MDL_UNSENT", statusId: "ES_READY", emailTemplateId: ids.sent,
+            toAddresses: "returned@ledger.example.test", sendOutcome: "retryable", sendError: "Not taken",
+            body: "https://ledger.example.test/u/" + token})
+        const unsentClose = call(O + "reconcile#MailOutcome", {emailMessageId: "MDL_UNSENT", resolution: "abandon", reason: "Not needed",
+            expectedRevision: row("MDL_UNSENT").revision})
+        return {
+            token,
+            unsubscribe: returned("MDL_RETURNED", ids.sent, "https://ledger.example.test/u/" + token),
+            signIn: returned("MDL_SIGN_IN", "PASSWORD_RESET", "https://ledger.example.test/reset?token=" + token),
+            unsentClose,
+            unsent: one("moqui.basic.email.EmailMessage", {emailMessageId: "MDL_UNSENT"})
+        }
+    },
+    then({token, unsubscribe, signIn, unsentClose, unsent}) {
+        [unsubscribe, signIn].every(row => row.stored.includes("LINK-NOT-KEPT") && !row.stored.includes(token))
+        unsubscribe.before.ownerKind === "registered"
+        unsubscribe.before.nextStep.includes("from its own record, or close it")
+        signIn.before.ownerKind === "mailService" && signIn.before.signIn === true
+        signIn.before.nextStep.includes("the person asks for a new one") && signIn.retry.reasonCode == "SIGN_IN_MAIL"
+        for (const row of [unsubscribe, signIn]) {
+            assert(row.before.retryEligible === false && row.before.abandonEligible === true)
+            assert(row.retry.applied !== true && row.close.applied === true && row.state === "cancelled" && row.open === 0)
+        }
+        unsentClose.applied === true && unsent.statusId == "ES_CANCELLED" && unsent.body == "https://ledger.example.test/u/LINK-NOT-KEPT"
+    }
+})
+
+feature("the stored copy of a sent or refused message keeps no link's token; the attempt's evidence stays", {
+    when() {
+        const token = ec.user.randomString(48)
+        const typed = "a typed LINK-NOT-KEPT.4821"
+        const title = "Open https://ledger.example.test/u/" + token + "?verifyCode=" + token.slice(0, 22) + " to confirm, or https://ledger.example.test/held-mail/" +
+            token + ", " + typed
+        const stored = (eventKey, templateKey, bodyParameters = {title}) => {
+            const queued = queue({eventKey, templateKey, recipientPartyId: ids.buyer, toAddress: "links@ledger.example.test",
+                bodyParameters, sendNow: true})
+            const attempt = one("mantle.party.MessageDeliveryAttempt", {messageDeliveryId: queued.deliveryId, attemptSeqId: "001"})
+            return {statusId: queued.statusId, attempt, message: one("moqui.basic.email.EmailMessage", {emailMessageId: attempt.emailMessageId})}
+        }
+        const sent = stored("spec:links-1", ids.sent)
+        const captured = Array.from(capture.getMessages()).find(m => Array.from(m.toList || []).includes("links@ledger.example.test"))
+        capture.disable()
+        const refused = stored("spec:links-2", ids.down)
+        capture.enable()
+        const sendAgain = service => {
+            try {
+                call(service, {emailMessageId: sent.message.emailMessageId})
+                return ""
+            } catch (error) {
+                ec.message.clearErrors()
+                return String(error.message)
+            }
+        }
+        const again = sendAgain(M + "resend#EmailMessage")
+        const asItIs = sendAgain("org.moqui.mail.EmailServices.send#EmailMessage")
+        // a message that only has the words typed goes out again as it is
+        const plain = stored("spec:links-3", ids.sent, {title: typed})
+        const plainAgain = call(M + "resend#EmailMessage", {emailMessageId: plain.message.emailMessageId})
+        return {token, typed, sent, refused, captured, again, asItIs, plain, plainAgain}
+    },
+    then({token, typed, sent, refused, captured, again, asItIs, plain, plainAgain}) {
+        captured.body.includes("/u/" + token + "?verifyCode=" + token.slice(0, 22))
+        sent.statusId == "MdsSent" && refused.statusId == "MdsRetry"
+        [sent, refused].every(row => row.message.body.includes("/u/LINK-NOT-KEPT?verifyCode=LINK-NOT-KEPT"))
+        [sent, refused].every(row => row.message.body.includes("/held-mail/LINK-NOT-KEPT") && row.message.body.includes(typed))
+        [sent, refused].every(row => !row.message.body.includes(token.slice(0, 22)) && !String(row.message.bodyText).includes(token.slice(0, 22)))
+        [sent, refused].every(row => row.message.headersString.includes("X-Mantle-Delivery: " + row.attempt.attemptKey))
+        // a link made for that sending only is not made again here
+        again.includes("LINK_NOT_KEPT") && asItIs.includes("LINK_NOT_KEPT")
+        plain.message.body.includes(typed) && !!plainAgain.messageId
     }
 })

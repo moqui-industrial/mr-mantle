@@ -1174,6 +1174,7 @@ function consumeChannelOrder(p) {
             quantity: item.quantity,
             unitAmount: item.unitAmount,
             isModifiedPrice: "N",
+            priceSource: "external",
             externalItemSeqId: item.lineId,
             requireInventory: false
         })

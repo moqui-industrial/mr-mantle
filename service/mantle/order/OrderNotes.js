@@ -62,6 +62,14 @@ function requirePersonStock(orderId, orderPartSeqId = null) {
     const parts = inScope(orderId, text(orderPartSeqId))
     if (!WAREHOUSE.some(lib.access.has)) orderBatch().requireEdit(orderId, parts)
 }
+// The same for reservations and issuances of stock, by the orders they are for; for one of no order, who works the warehouse's stock.
+function requirePersonMovement(orderIds) {
+    if (!lib.personCall()) return
+    for (const orderId of new Set(orderIds))
+        if (!blank(orderId)) requirePersonStock(orderId)
+        else if (![...WAREHOUSE, "STOCK_ISSUE"].some(lib.access.has))
+            denied("PERMISSION_DENIED", "STOCK_MOVE or STOCK_ISSUE is required")
+}
 // A part packed and shipped at once (ship#OrderPart, REST): both steps' permissions
 function requirePersonShipPart(orderId, orderPartSeqId) {
     if (!lib.personCall()) return
@@ -133,10 +141,22 @@ function deleteNote(p) {
     return {}
 }
 
-// A part's parties (who is billed among them) are terms of an approved order; who looks after it is not
+// A part's parties (who is billed among them) are terms of an approved order; who looks after it is not. Who looks after a sale sees
+// and changes it in Sales (SalesAccess.js orderOf, quoteOf), so who sees the organization's every sale says who does.
 function requireRoleChange({orderId, orderPartSeqId, roleTypeId}) {
     const approved = approvedOrders()
-    if (!approved.ASSIGNMENT_ROLES.includes(roleTypeId)) approved.requireChange(orderId, orderPartSeqId)
+    if (!approved.ASSIGNMENT_ROLES.includes(roleTypeId)) return approved.requireChange(orderId, orderPartSeqId)
+    const part = one(PART, {orderId, orderPartSeqId})
+    if (!purchaseOrders().isPurchasePart(part)) requireAssigner()
+}
+function requireAssigner() {
+    if (!lib.access.has("SALES_TEAM_VIEW")) denied("PERMISSION_DENIED", "SALES_TEAM_VIEW is required")
+}
+// The parties a person's whole order (store#Order) gives an order there is: who looks after a sale, as above
+function requirePersonParties(orderId, orderPartSeqId, parties) {
+    for (const {partyId, roleTypeId} of parties)
+        if (approvedOrders().ASSIGNMENT_ROLES.includes(roleTypeId) && !one(PART_PARTY, {orderId, orderPartSeqId, partyId, roleTypeId}))
+            requireRoleChange({orderId, orderPartSeqId, roleTypeId})
 }
 // Another party of an order part in a role (a contact, a ship-to, an agent): an existing party and role type, once.
 function addPartParty(p) {
@@ -383,13 +403,18 @@ const CART_FIELDS = [
     "finAccountId"
 ]
 const isInternal = partyId => !!partyId && !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
+// the item types of product lines
+const productTypes = () => rows("moqui.basic.EnumGroupMember", {enumGroupEnumId: "EngItemsProduct"}).map(row => row.enumId)
 // What the sales approval rules read of a line a person prices (SalesApprovals.js), for create# and update#OrderItem and
 // add#OrderProductQuantity: the calculated price it replaces, that it was entered, by whom and when; never the caller's word
-// for them. A price the resolver gave (priceResolved) and one that stays keep their own. item: the stored line of an update.
+// for them. A price the resolver gave (priceResolved, no parameter of these services) and one that stays keep their own. item: the
+// stored line of an update. A product at zero on a sale is judged as on the order's page (SalesApprovals.js requireFreeLine).
 function personPrice(p, item, isProductItem) {
     if (p.priceResolved) return {}
     const kept = {calculatedUnitAmount: item?.calculatedUnitAmount ?? null, priceSource: item?.priceSource ?? null}
-    const same = item && (p.unitAmount == null || (item.unitAmount != null && toDecimal(p.unitAmount).eq(toDecimal(item.unitAmount))))
+    // a charge that becomes a product line has a price of its own
+    const becomesProduct = item && isProductItem && !productTypes().includes(item.itemTypeEnumId)
+    const same = item && !becomesProduct && (p.unitAmount == null || (item.unitAmount != null && toDecimal(p.unitAmount).eq(toDecimal(item.unitAmount))))
     if (p.unitAmount == null || (same && (blank(p.productId) || p.productId === item.productId))) return kept
     const entered = {
         priceSource: toDecimal(p.unitAmount).isZero() && isProductItem ? "free" : "manual",
@@ -409,16 +434,48 @@ function personPrice(p, item, isProductItem) {
     const calculatedUnitAmount = found?.priceAvailable ? found.price : null
     if (!item && calculatedUnitAmount != null && toDecimal(calculatedUnitAmount).eq(toDecimal(p.unitAmount)))
         return {calculatedUnitAmount, priceSource: found.priceSource || "product-price"}
+    if (entered.priceSource === "free") requireFreeLine(orderId, orderPartSeqId || item?.orderPartSeqId, {productId, calculatedUnitAmount})
     return Object.assign({calculatedUnitAmount}, entered)
+}
+function requireFreeLine(orderId, orderPartSeqId, candidate) {
+    const part = one(PART, {orderId, orderPartSeqId})
+    // of our own, to a customer or to none named yet
+    if (!isInternal(part?.vendorPartyId)) return
+    if (part.customerPartyId && !ec.resource.script("component://mr-mantle/service/mantle/order/SalesOrders.js").isSalesPart(part)) return
+    ec.resource
+        .script("component://mr-mantle/service/mantle/order/SalesApprovals.js")
+        .requireFreeLine({order: one(ORDER, {orderId}), organizationPartyId: part.vendorPartyId}, candidate)
+}
+// For a person's place or approval of an order or a part of it: a product line of a sale that nobody priced (no price or zero, and
+// no source: the resolver found none for it) is a free line, judged as one entered is (requireFreeLine), as it is stored: a discount
+// rule finds nothing on a line with no price source and no calculated price, so it covers none. It is asked here and not
+// when the line is added, as its price may be entered after it.
+function requirePricedLines(orderId, orderPartSeqId = null) {
+    const types = productTypes()
+    const lines = rows("mantle.order.OrderItem", blank(orderPartSeqId) ? {orderId} : {orderId, orderPartSeqId})
+        .filter(line => line.productId && types.includes(line.itemTypeEnumId) && blank(line.priceSource))
+        .filter(line => !toDecimal(line.quantity ?? 1).isZero() && toDecimal(line.unitAmount ?? 0).isZero())
+    for (const {orderItemSeqId, orderPartSeqId: partSeqId, productId} of lines)
+        requireFreeLine(orderId, partSeqId, {orderItemSeqId, productId, calculatedUnitAmount: null, priceSource: null, unpriced: true})
 }
 // Whether the prices a call of store#Order gives (REST, PUT orders) are a person's entered ones: any signed-in user's own call, but
 // for a partner's integration account, the receiveUserId of a message connection, whose prices are the external order's.
 function entersPrices() {
     return lib.personCall() && !rows("moqui.service.message.SystemMessageRemote", {receiveUserId: ec.user.userId}).length
 }
+// Who may pay for a part: its customer and its bill-to parties (CustomerBillTo).
+const payersOf = part =>
+    new Set(
+        [
+            part.customerPartyId,
+            ...rows(PART_PARTY, {orderId: part.orderId, orderPartSeqId: part.orderPartSeqId, roleTypeId: "CustomerBillTo"}).map(
+                row => row.partyId
+            )
+        ].filter(Boolean)
+    )
 // What pays for a part (set#OrderBillingShippingInfo): the payment it changes (the one named of the part, else its first)
-// and the methods given, through PaymentRuns.requireMethods: a paying method or financial account of the part's customer or
-// a bill-to party (CustomerBillTo), a receiving method of its seller (for a purchase, the supplier's current bank account),
+// and the methods given, through PaymentRuns.requireMethods: a paying method or financial account of who may pay for the part
+// (payersOf), a receiving method of its seller (for a purchase, the supplier's current bank account),
 // and only while the payment is proposed, promised or authorized.
 function requirePayer(part, changes) {
     if (!["paymentMethodId", "toPaymentMethodId", "finAccountId"].some(name => changes[name] != null)) return
@@ -429,18 +486,10 @@ function requirePayer(part, changes) {
         : rows("mantle.account.payment.Payment", {orderId: part.orderId, orderPartSeqId: part.orderPartSeqId}).sort((a, b) =>
               String(a.paymentId).localeCompare(String(b.paymentId))
           )[0] || null
-    const payers = new Set(
-        [
-            part.customerPartyId,
-            ...rows(PART_PARTY, {orderId: part.orderId, orderPartSeqId: part.orderPartSeqId, roleTypeId: "CustomerBillTo"}).map(
-                row => row.partyId
-            )
-        ].filter(Boolean)
-    )
     ec.resource.script("component://mr-mantle/service/mantle/account/PaymentRuns.js").requireMethods(
         {
             payment,
-            payers,
+            payers: payersOf(part),
             payee: part.vendorPartyId,
             outgoing: isInternal(part.customerPartyId) && !isInternal(part.vendorPartyId)
         },
@@ -554,10 +603,14 @@ const entry = {createNote, updateNote, deleteNote, addPartParty, removePartParty
     requirePersonEdit,
     requirePersonCopy,
     personPrice,
+    requirePricedLines,
     entersPrices,
+    payersOf,
     requirePersonPurchase,
     requirePersonPart,
+    requirePersonParties,
     requirePersonStock,
+    requirePersonMovement,
     requirePersonShipPart,
     requirePersonFile,
     coversParty,

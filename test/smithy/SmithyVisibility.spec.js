@@ -2,7 +2,7 @@
 // of a repository is the narrowest of its own and its groups'; anyone views a public one, an active site member a
 // members-only one (a suspended member does not), and a private one needs a role; a child wider than its parent is
 // refused, and one stored wider is still read as the narrowest; a hidden repository, one in a group that is not active
-// and anything on a site that is not published are Not Found, exactly as a repository that is not there. Spec-local
+// and, to who does not work on it, anything on a site that is not published are Not Found, as a repository that is not there. Spec-local
 // site, accounts, group and db repositories. Regression suite: these are rules. Run: ./moq test mr-mantle --spec SmithyVisibility
 const lib = ec.resource.script("component://mr-mantle/test/smithy/SmithySpecLib.js")
 const SITE = "SMV_SITE"
@@ -19,6 +19,14 @@ spec({
         lib.account(SITE, "SMV_SUSPENDED", {member: true})
         lib.account(SITE, "SMV_GUEST")
         lib.account(SITE, "SMV_OWNER")
+        lib.account(SITE, "SMV_MODERATOR", {member: true, siteRole: "moderator"})
+        // staff of the site's organization, and of another
+        for (const [id, toPartyId] of [["SMV_STAFF", "ORG_ZIZI_SERVICES"], ["SMV_OTHER", "ORG_ZIZI_RETAIL"]]) {
+            lib.account(SITE, id, {internal: true})
+            lib.make("mantle.party.PartyRelationship", {fromPartyId: id, fromRoleTypeId: "Employee", toPartyId, toRoleTypeId: "OrgInternal",
+                relationshipTypeEnumId: "PrtEmployee", fromDate: ec.user.timestampMillis(ec.user.nowTimestamp) - 1000})
+        }
+        lib.account(SITE, "SMV_INSIDER", {internal: true})
         lib.make("mantle.forum.ForumSanction", {
             forumSanctionId: "SMV_SANCTION",
             siteId: SITE,
@@ -42,6 +50,7 @@ spec({
             }).repositoryId
         lib.role(SITE, {repositoryId: ids.private}, "SMV_GUEST", "SmrGuest")
         lib.role(SITE, {repositoryId: ids.public}, "SMV_OWNER", "SmrOwner")
+        lib.role(SITE, {repositoryId: ids.private}, "SMV_INSIDER", "SmrDeveloper")
     }
 })
 
@@ -203,7 +212,7 @@ feature("a group that is not active is Not Found to all but its requester and th
     }
 })
 
-feature("everything is Not Found on a site that is not published", {
+feature("a site that is not published is Not Found but to its moderators, its organization's staff and, for what they have a role in, internal people", {
     when() {
         const before = view(null, ids.public)
         lib.set("mantle.public.PublicSite", {siteId: SITE}, {statusId: "PsiDisabled"})
@@ -211,10 +220,27 @@ feature("everything is Not Found on a site that is not published", {
             before,
             anonymous: view(null, ids.public),
             member: view("SMV_MEMBER", ids.members),
-            git: lib.authz("", ids.public, "VIEW")
+            git: lib.authz("", ids.public, "VIEW"),
+            moderator: view("SMV_MODERATOR", ids.public),
+            staff: view("SMV_STAFF", ids.public),
+            other: view("SMV_OTHER", ids.public),
+            role: [view("SMV_INSIDER", ids.private), view("SMV_INSIDER", ids.public)],
+            roleGit: [["private", "VIEW"], ["private", "CREATE"], ["public", "VIEW"]].map(([name, action]) => lib.authz("SMV_INSIDER", ids[name], action)),
+            // a role from outside, on the pages, reading and pushing
+            outside: [view("SMV_GUEST", ids.private), view("SMV_OWNER", ids.public)].map(out => out.kind),
+            outsideGit: [["SMV_GUEST", "private", "VIEW"], ["SMV_OWNER", "public", "VIEW"], ["SMV_OWNER", "public", "CREATE"]].map(
+                ([username, name, action]) => lib.authz(username, ids[name], action)),
+            siteInfo: ["SMV_INSIDER", "SMV_GUEST", "SMV_OTHER"].map(username => lib.op(username, SITE, "getSiteInfo").kind || "open")
         }
     },
-    then({before, anonymous, member, git}) {
+    then({before, anonymous, member, git, moderator, staff, other, role, roleGit, outside, outsideGit, siteInfo}) {
+        moderator.repository.repositoryId == ids.public
+        staff.repository.repositoryId == ids.public
+        other.kind == "NotFound"
+        role[0].repository.repositoryId == ids.private && role[1].kind == "NotFound"
+        roleGit == ["AUTHZT_ALLOW", "AUTHZT_ALLOW", "AUTHZT_NONE"]
+        outside == ["NotFound", "NotFound"] && outsideGit.every(answer => answer == "AUTHZT_NONE")
+        siteInfo == ["open", "NotFound", "NotFound"]
         before.repository.repositoryId == ids.public
         anonymous.kind == "NotFound"
         member.kind == "NotFound"

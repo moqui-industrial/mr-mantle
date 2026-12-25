@@ -73,6 +73,24 @@ function requireNoHold(orderId, orderPartSeqId) {
     if (openHolds(orderId, orderPartSeqId, true).length)
         denied("ORDER_HOLD_OPEN", "Order " + orderId + " is on hold; release its hold instead")
 }
+// The statuses an order gets by a service of its own, with what that asks and does (stock, shipments, payments, holds, notices);
+// approve#Order's is passed on to it. update#OrderStatus and change#OrderPartsStatus ask it on a person's call: a person gives
+// an order the others by them (Requested, Being Changed and from it Open again, Processing), none of them past an open hold.
+const STATUS_SERVICES = {
+    OrderProposed: "propose#Order",
+    OrderPlaced: "place#Order",
+    OrderHold: "hold#Order",
+    OrderSent: "send#PurchaseOrder",
+    OrderCompleted: "complete#Order or complete#OrderPart",
+    OrderCancelled: "cancel#Order or cancel#OrderPart",
+    OrderRejected: "reject#Order or reject#OrderPart"
+}
+function requirePersonStatus(orderId, orderPartSeqId, statusId) {
+    const owner = STATUS_SERVICES[statusId]
+    if (owner) denied("STATUS_BY_SERVICE", "An order gets this status by " + owner)
+    requireNoHold(orderId, orderPartSeqId)
+}
+const orderNotes = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderNotes.js")
 const approvedOrders = () => ec.resource.script("component://mr-mantle/service/mantle/order/ApprovedOrders.js")
 // The hold types a user places (hold#Order checks each one's permission): a Credit hold is the credit policy's and a Payment
 // hold the payment reconciliation's (CreditServices, ShopCheckoutServices), never a person's through the batch, whose
@@ -110,6 +128,7 @@ const operations = {
                     ? {outcome: "held", message: plainText(out.creditWarning) || "held for credit"}
                     : {outcome: "approved", message: plainText(out.creditWarning) || ""}
             }
+            orderNotes().requirePricedLines(orderId, orderPartSeqId)
             const out = call(SERVICES + "approve#Order", {orderId, orderPartSeqId})
             return out.creditHeld
                 ? {outcome: "held", message: plainText(out.creditWarning) || "held for credit"}
@@ -120,6 +139,7 @@ const operations = {
     uncomplete: {
         from: ["OrderCompleted"],
         run: ({orderId, orderPartSeqId}) => {
+            orderNotes().requirePricedLines(orderId, orderPartSeqId)
             call(SERVICES + "approve#Order", {orderId, orderPartSeqId})
             return {outcome: "approved"}
         }
@@ -143,6 +163,7 @@ const operations = {
                 return {outcome: "placed", message: out.supplierResult === "Warn" ? plainText(out.supplierMessage) : ""}
             }
             ec.resource.script("component://mr-mantle/service/mantle/order/Awards.js").requirePlaceable(orderId)
+            orderNotes().requirePricedLines(orderId, orderPartSeqId)
             call(SERVICES + "place#Order", {orderId, orderPartSeqId, requireInventory: false})
             return {outcome: "placed"}
         }
@@ -357,6 +378,7 @@ const entry = {apply, item}
     // the edit permission of an order's direction, for the order's other writes (OrderNotes.js)
     requireEdit,
     requireNoHold,
+    requirePersonStatus,
     execute: (op, parameters) => {
         if (!entry[op]) throw new Error("Unknown order batch operation " + op)
         return entry[op](parameters)

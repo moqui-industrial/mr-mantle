@@ -493,6 +493,21 @@ function nodeOf(tree, productCategoryId) {
     return null
 }
 
+// Whether a category of the store's tree has a published product in it or below it. One with none (new, private or emptied) is
+// answered as a missing one, as the browse tree leaves it out; a landing category outside the menu with products is found.
+function hasPublished(shop, productCategoryId) {
+    const seen = new Set([productCategoryId])
+    let level = [productCategoryId]
+    for (let depth = 0; level.length && depth < limits.treeDepth && seen.size < limits.treeNodes; depth++) {
+        level = rowsIn(ROLLUP, "parentProductCategoryId", level)
+            .filter(row => activeAt(row, shop.at) && !seen.has(row.productCategoryId))
+            .map(row => row.productCategoryId)
+        level.forEach(id => seen.add(id))
+    }
+    const members = new Set(memberIds(Array.from(seen), shop.at))
+    return publishedIds(shop).some(id => members.has(id))
+}
+
 // ===== operations =====
 // get#Home: the store's featured products (its featured category's members, else the featured rank of its publication
 // rows), its top categories and the store's name.
@@ -518,8 +533,8 @@ function getCategories(p) {
     const shop = shopOf(p)
     return answer(shop, {categories: browseTree(shop)})
 }
-// get#Category: a category of the store's tree (NOT_AVAILABLE otherwise), its subcategories with products, and a page of
-// its public products in a registered sort.
+// get#Category: a category of the store's tree with a published product in it or below it (NOT_AVAILABLE otherwise), its
+// subcategories with products, and a page of its public products in a registered sort.
 function getCategory(p) {
     const shop = shopOf(p)
     const productCategoryId = idOf(p.productCategoryId, "productCategoryId")
@@ -535,6 +550,7 @@ function getCategory(p) {
         sort
     )
     const page = publicPage(shop, candidates, offset, size)
+    if (!page.answers.length && !hasPublished(shop, productCategoryId)) notAvailable("This category")
     const node = nodeOf(browseTree(shop), productCategoryId)
     return answer(shop, {
         category: Object.assign(categoryCard(shop, row), {children: node ? node.children : []}),
@@ -554,14 +570,15 @@ function findProducts(p) {
     const size = pageSizeOf(p.limit)
     const offset = cursorOf(p.cursor)
     let candidates = publishedIds(shop)
-    if (text(p.productCategoryId)) {
-        const productCategoryId = idOf(p.productCategoryId, "productCategoryId")
+    const productCategoryId = text(p.productCategoryId) ? idOf(p.productCategoryId, "productCategoryId") : null
+    if (productCategoryId) {
         if (!merchandising().storeTree(shop.productStoreId, shop.at).has(productCategoryId)) notAvailable("This category")
         const members = new Set(memberIds([productCategoryId], shop.at))
         candidates = candidates.filter(id => members.has(id))
     }
     if (query) candidates = nameMatches(candidates, query)
     const page = publicPage(shop, sorted(candidates, sort), offset, size)
+    if (productCategoryId && !page.answers.length && !hasPublished(shop, productCategoryId)) notAvailable("This category")
     return answer(shop, {products: cards(shop, page.answers), nextCursor: page.nextCursor, sort})
 }
 // Counts a search by text against the requester, as cart and review writes are (SEC-PSS-08): a registered frontend's

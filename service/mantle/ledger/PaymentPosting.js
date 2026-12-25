@@ -1,8 +1,10 @@
 // The recovery key is the source, book and posting purpose. A transfer may post twice to the same
 // organization, so organization alone cannot identify a posting or its bank leg.
 const books = ec.resource.script("component://mr-mantle/service/mantle/account/PaymentOrganizations.js")
-const {denied, call, one} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const bookSides = ec.resource.script("component://mr-mantle/service/mantle/ledger/BookSides.js")
+const {denied, call, one, rows} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const cashTypes = ["AttPayment", "AttDisbursement", "AttReceipt", "AttIncomingPayment", "AttOutgoingPayment"]
+const {unmapped} = ec.resource.script("component://mr-mantle/service/mantle/ledger/PostingGuard.js")
 const conflict = () => denied("POSTING_MISMATCH", "Payment posting evidence is ambiguous or belongs to a different book")
 const byRole = role => role === "outgoing" ? "AttOutgoingPayment" : "AttIncomingPayment"
 const out = leg => leg.legRole === "outgoing"
@@ -13,15 +15,9 @@ function movement(paymentId, role) {
     const {organizationPartyId, direction, overrideGlAccountId, overrideTypeGlAccountId} = book
     return {organizationPartyId, paymentMethodId: book.legPaymentMethodId, direction, overrideGlAccountId, overrideTypeGlAccountId}
 }
-// The settings a side of a payment posts by: a company's of the user's also where it posts by those of a parent the user has no
-// part in (OrganizationPolicies.js postingPreference); another company's as the user finds them.
-function preference(organizationPartyId) {
-    if (!organizationPartyId) return null
-    const scope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
-    if (!ec.user.userId || scope.owns(scope.scope(), organizationPartyId))
-        return ec.resource.script("component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js").postingPreference(organizationPartyId)
-    return call("mantle.ledger.LedgerServices.find#PartyAcctgPreference", {organizationPartyId}).partyAcctgPreference
-}
+// The settings a side of a payment posts by, whoever's: its own company's or those of a parent, which the user may have no part in
+const preference = organizationPartyId =>
+    ec.resource.script("component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js").postingPreference(organizationPartyId)
 function cash(paymentId, existing) {
     const legs = books.legs(paymentId)
     const found = {}
@@ -54,7 +50,8 @@ function unlink(paymentId, transactionId) {
 }
 
 // A direct cash posting already applied to the invoice counts for that book. All other application
-// postings need unapplied cash in the same book, never just a posting of the opposite party.
+// postings need unapplied cash in the same book, never just a posting of the opposite party: a book
+// without the cash counts as done, and gets both when the payment is posted there (BookSides.js).
 function applications(app, existing, from, to, paymentTrans, unapplied) {
     const found = {}
     const expected = app.paymentId && app.invoiceId ? ["AttOutgoingPaymentAp", "AttIncomingPaymentAp"]
@@ -72,12 +69,13 @@ function applications(app, existing, from, to, paymentTrans, unapplied) {
     if (app.paymentId && unapplied) {
         const active = cash(app.paymentId, paymentTrans)
         for (const [key, org] of sides)
-            if (org && !found[key] && !unapplied.includes(active[key])) conflict()
+            if (org && !found[key] && active[key] && !unapplied.includes(active[key])) conflict()
+        return bookSides.follows(found, active)
     }
     return found
 }
-// Partial forward posting can be completed. A partial reversal must first be repaired, so
-// the one surviving book cannot silently become the whole application.
+// An application's partial forward posting can be completed. Its partial reversal must first be repaired, so
+// the one surviving book cannot silently become the whole application (whole: in each book that has the cash).
 function requirePair(found, from, to) {
     for (const [key, organizationPartyId] of [["from", from], ["to", to]]) {
         if (!organizationPartyId || found[key]) continue
@@ -85,20 +83,24 @@ function requirePair(found, from, to) {
             denied("POSTING_INCOMPLETE", "Restore the missing book before reversing the shared posting")
     }
 }
+// Cash that stands in one of its two books only (BookSides.js) is reversed there. Each posting is to be of one of the payment's sides,
+// and one alone of it (cash).
 function checkCashReversal(paymentId, originals) {
-    for (const id of new Set(Array.from(originals, tx => tx.paymentGatewayResponseId))) {
-        const captures = Array.from(originals).filter(tx => tx.paymentGatewayResponseId === id)
-        requirePair(cash(paymentId, captures), movement(paymentId, "outgoing")?.organizationPartyId,
-            movement(paymentId, "incoming")?.organizationPartyId)
-    }
+    for (const id of new Set(Array.from(originals, tx => tx.paymentGatewayResponseId)))
+        cash(paymentId, Array.from(originals).filter(tx => tx.paymentGatewayResponseId === id))
 }
 function checkReversal(app, originals) {
     if (app.sellerOrderId)
         return ec.resource.script("component://mr-mantle/service/mantle/ledger/GroupPosting.js").checkReversal(app, originals)
     let from, to
     if (app.paymentId) {
+        const inBook = cash(app.paymentId, rows("mantle.ledger.transaction.AcctgTrans", {paymentId: app.paymentId})
+            .filter(tx => cashTypes.includes(tx.acctgTransTypeEnumId) && !tx.reversedByAcctgTransId && !tx.reverseOfAcctgTransId))
         from = movement(app.paymentId, "outgoing")?.organizationPartyId
         to = movement(app.paymentId, "incoming")?.organizationPartyId
+        // both sides say whose a posting is, also of a payment whose cash is reversed first, as a void does; only a book that has the
+        // cash is to have the application's posting
+        return requirePair(applications(app, originals, from, to), inBook.from && from, inBook.to && to)
     } else {
         const invoice = one("mantle.account.invoice.Invoice", {invoiceId: app.invoiceId})
         const scope = ec.resource.script("component://mr-mantle/service/mantle/ledger/InvoicePosting.js").books(invoice)
@@ -107,4 +109,42 @@ function checkReversal(app, originals) {
     }
     requirePair(applications(app, originals, from, to), from, to)
 }
-;({movement, preference, cash, result, unlink, applications, checkReversal, checkCashReversal})
+// After a payment's repost, of the cash postings it found (postings), of which it took out some (removed)
+function reposted(payment, removed, postings) {
+    const isCash = tx => cashTypes.includes(tx.acctgTransTypeEnumId)
+    const taken = new Set(Array.from(removed, tx => tx.acctgTransId))
+    bookSides.requireAgain(Array.from(removed).filter(isCash), rows("mantle.ledger.transaction.AcctgTrans", {paymentId: payment.paymentId})
+        .filter(tx => isCash(tx) && !tx.reversedByAcctgTransId && !tx.reverseOfAcctgTransId),
+        ["outgoing", "incoming"].map(role => movement(payment.paymentId, role)?.organizationPartyId))
+    // a capture of a shared payment is posted at its own amount and day
+    const kept = Array.from(postings).filter(tx => isCash(tx) && !taken.has(tx.acctgTransId) && !tx.paymentGatewayResponseId)
+    bookSides.tellKept(kept, "Payment " + payment.paymentId,
+        {date: payment.effectiveDate, amount: payment.amount, currencyUomId: payment.amountUomId},
+        tx => rows("mantle.ledger.transaction.AcctgTransEntry", {acctgTransId: tx.acctgTransId, debitCreditFlag: "D"})
+            .reduce((sum, row) => sum.add((tx.originalCurrencyUomId ? row.originalCurrencyAmount : row.amount) ?? 0), toDecimal(0)))
+}
+const isDelivered = paymentId => ["PmntDelivered", "PmntConfirmed"].includes(one("mantle.account.payment.Payment", {paymentId}).statusId)
+// Whether a book that had a payment's cash is to have it again once it is unapplied: not of a payment that is no longer delivered, nor
+// where the organization has no accounting settings any more
+const staysPosted = (paymentId, organizationPartyId) => isDelivered(paymentId) && !!preference(organizationPartyId)
+// The books whose accounts a payment's own cash posting would not find, before it is delivered: what PostingGuard.js refuseUnmapped
+// refuses then
+function unmappedFindings(paymentId) {
+    const payment = one("mantle.account.payment.Payment", {paymentId})
+    const {accounting} = ec.resource.script("component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js")
+    const {inBooks} = ec.resource.script("component://mr-mantle/service/mantle/party/OtherCompany.js")
+    const account = (name, p) => call("mantle.ledger.PaymentAutoPostServices.get#" + name, p).glAccountId
+    return [["outgoing", "Y", payment.toPartyId], ["incoming", "N", payment.fromPartyId]].flatMap(([role, isPayable, otherPartyId]) => {
+        const book = movement(paymentId, role), organizationPartyId = book?.organizationPartyId
+        if (!preference(organizationPartyId) || accounting(organizationPartyId).postingGuardEnabled !== "Y") return []
+        const p = {organizationPartyId, otherPartyId, isPayable, asOfDate: payment.effectiveDate}
+        const {paymentTypeEnumId} = payment, glAccountId = book.overrideTypeGlAccountId
+        const isMapped = inBooks(organizationPartyId, () => [
+            account("PaymentTypeGlAccount", {...p, paymentTypeEnumId, glAccountId, isApplied: "N"}),
+            account("PaymentMethodGlAccount", {...p, paymentId})
+        ].every(Boolean))
+        return isMapped ? [] : [{...unmapped, organizationPartyId}]
+    })
+}
+;({reposted, isDelivered, staysPosted, unmappedFindings, movement, preference, cash, result, unlink, applications,
+    checkReversal, checkCashReversal})

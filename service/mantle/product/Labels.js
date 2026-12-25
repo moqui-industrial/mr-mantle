@@ -8,7 +8,8 @@ const find = (n, p = {}) => policy().find(n, p),
     call = (n, p = {}) => policy().call(n, p),
     map = r => policy().map(r),
     hash = v => policy().fingerprint(v),
-    lib = () => ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+    lib = () => ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js"),
+    printing = () => ec.resource.script("component://mr-mantle/service/mantle/facility/Printing.js")
 const templates = [
     {value: "product-50x30", label: "Product · 50 × 30 mm", width: 50, height: 30, moduleWidth: 0.33, barcodeHeight: 19},
     {value: "shipping-100x60", label: "Shipping · 100 × 60 mm", width: 100, height: 60, moduleWidth: 0.5, barcodeHeight: 40}
@@ -329,8 +330,8 @@ function print(p) {
     const g = job(p)
     g.row = map(find(J, {operationKey: p.operationKey}).forUpdate(true).one())
     if (!g.row.outputContentLocation) throw new Error("Render the label PDF first")
-    if (!p.networkPrinterId || !one("moqui.basic.print.NetworkPrinter", {networkPrinterId: p.networkPrinterId}))
-        throw new Error("Choose a configured printer")
+    if (!p.networkPrinterId || !printing().usable(one("moqui.basic.print.NetworkPrinter", {networkPrinterId: p.networkPrinterId})))
+        throw new Error("Choose a configured printer of your organization, or a shared one")
     if (g.row.printJobId) {
         const existing = one("moqui.basic.print.PrintJob", {printJobId: g.row.printJobId})
         if (existing?.statusId !== "PtjSendFailed" || !p.retry)

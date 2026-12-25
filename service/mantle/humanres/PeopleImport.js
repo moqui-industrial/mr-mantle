@@ -7,7 +7,8 @@
 // key, so an import is the single hire made many times: the same permission, scope and rules. The target names PEOPLE_IMPORT and
 // PEOPLE_HR_EDIT to import and PEOPLE_HR_VIEW to view, and no ADMIN_* permission (a target's permissions are all required, so
 // Admin's transfer permission beside them would shut HR out, §4); these services check PEOPLE_IMPORT again with the hire's own
-// permissions. It never imports a password, a group, a wage or tax history: the registration refuses those columns.
+// permissions. It never imports a password, a group, a wage or tax history: the registration refuses those columns. The end of an
+// imported employment is no fixed term's (fixedTerm false), so it closes no account by itself.
 // The first salary (the user's call of Nov 12, 2026: the import's exception to a first salary's approval): a row may give the
 // amount, currency, pay frequency (a Payroll TimePeriodType) and from date (the start when empty). An importer who also holds
 // PAYROLL_EDIT and PAYROLL_VIEW (at the batch's employer, which their scope holds already) has it written at once through
@@ -209,7 +210,13 @@ function applyRow(p) {
             .name("mantle.humanres.PeopleServices.hire#Employee")
             .parameters(
                 Object.assign(
-                    {organizationPartyId, reason: "Imported", operationKey: text(p.operationKey), requestAccount: false},
+                    {
+                        organizationPartyId,
+                        reason: "Imported",
+                        operationKey: text(p.operationKey),
+                        requestAccount: false,
+                        fixedTerm: false
+                    },
                     hire
                 )
             )

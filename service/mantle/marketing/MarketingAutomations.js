@@ -469,14 +469,9 @@ const automationKind = {
 }
 const setStatus = (row, statusId, reason) =>
     call("update#" + AUTOMATION, {marketingAutomationId: row.marketingAutomationId, statusId, statusId_changeReason: reason})
-// The authors of the current revision (creator, the maker of its change, the requester) and its approver: activation is apart from
-// them (design §5's separation, as a send's release).
-function activationParties(row, approval) {
-    const ids = new Set(automationKind.authors(row))
-    if (approval?.requestedByUserId) ids.add(approval.requestedByUserId)
-    for (const userId of approval?.decidedByUserIds || []) ids.add(userId)
-    return ids
-}
+// The authors of what was approved, the requester and the approvers: activation is apart from them (design §5's separation, as a
+// send's release).
+const activationParties = (row, approval) => approvals.releaseParties("automation", row, approval)
 
 // ===== create#Automation, store#EnrollmentRule =====
 // The trigger's fields checked: {triggerEnumId, triggerSegmentId, productStoreId, formPublicationId, eventRegistrationOfferId}.
@@ -1241,10 +1236,10 @@ function enrollParty(p) {
     const operationKey = text(p.operationKey)
     if (!operationKey) denied("OPERATION_KEY_REQUIRED", "An enrollment needs its operation key")
     const partyId = text(p.partyId)
-    const party = partyId ? one("mantle.party.Party", {partyId}) : null
-    // a person the caller may not see answers as missing (another user's personal contact, disabled, merged)
-    if (!party || !segments.inScopeParties([partyId]).has(partyId))
-        denied("RECORD_UNAVAILABLE", "Person " + partyId + " is not available")
+    // one who is not of the organization's audience, or may not be evaluated (another user's personal contact, disabled, merged),
+    // answers as missing
+    if (!segments.audienceParty(partyId, automation.organizationPartyId))
+        denied("RECORD_UNAVAILABLE", "Person " + partyId + " is not available: choose a contact or customer of the organization")
     const filed = fileEvent(automation, {
         sourceKey: "staff:" + lib.hash([automation.marketingAutomationId, operationKey]).slice(0, 40),
         recordEntityName: "mantle.party.Party",
@@ -1829,8 +1824,8 @@ function previewAutomation(p) {
     if (partyId) {
         if (!userScope.capabilities.audienceRead)
             denied("PERMISSION_DENIED", "Simulating a person's run needs the audience permission")
-        if (!segments.inScopeParties([partyId]).has(partyId))
-            denied("RECORD_UNAVAILABLE", "Person " + partyId + " is not available")
+        if (!segments.audienceParty(partyId, row.organizationPartyId))
+            denied("RECORD_UNAVAILABLE", "Person " + partyId + " is not available: choose a contact or customer of the organization")
     }
     const findings = []
     const startMs = blank(p.startDate) ? nowMs() : ms(p.startDate)

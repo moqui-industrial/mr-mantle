@@ -243,6 +243,16 @@ function joinedMember(siteId, partyId = me()) {
 const isSiteOwner = (siteId, partyId = me()) =>
     joinedMember(siteId, partyId)?.roleEnumId === 'PsroOwner'
 const Access = () => ec.resource.script('component://mr-mantle/service/mantle/Access.js')
+/* The internal organizations a party works in. */
+const organizationsOf = (partyId) =>
+    Array.from(
+        ec.service
+            .sync()
+            .name('mantle.party.PartyServices.get#PartyInternalOrgIds')
+            .parameters({ partyId })
+            .disableAuthz()
+            .call()?.userOrgIds || [],
+    )
 /* The organizations whose sites the user may operate: every one (all) for an administrator not limited to organizations,
    else those they work in, whichever is selected. */
 function administration() {
@@ -250,20 +260,7 @@ function administration() {
     if (accessMemo?.has(key)) return accessMemo.get(key)
     const partyId = me(),
         all = Access().areaAdmin('ADMIN')
-    const out = {
-        all,
-        organizationIds:
-            all || !partyId
-                ? []
-                : Array.from(
-                      ec.service
-                          .sync()
-                          .name('mantle.party.PartyServices.get#PartyInternalOrgIds')
-                          .parameters({ partyId })
-                          .disableAuthz()
-                          .call()?.userOrgIds || [],
-                  ),
-    }
+    const out = { all, organizationIds: all || !partyId ? [] : organizationsOf(partyId) }
     accessMemo?.set(key, out)
     return out
 }
@@ -289,20 +286,46 @@ function operatedSites(limit = 200) {
     if (!by.all) sites = sites.condition('ownerPartyId', 'in', by.organizationIds)
     return Array.from(sites.selectField('siteId').orderBy('siteId').limit(limit).list()).map((s) => s.siteId)
 }
+/* Whether an unpublished site (its row) is open to a party beside its owner and operators: to a moderator an Owner of it made, to
+   internal staff of the organization it is of, to the administrators of every one, and to an internal member of a mailbox of the
+   site, who uses it through Comms before the site is published. */
+function staffOfSite(v, partyId = me()) {
+    if (partyId && joinedMember(v.siteId, partyId)?.roleEnumId === 'PsroModerator') return true
+    if (!internalParty(partyId)) return false
+    if (v.ownerPartyId && organizationsOf(partyId).includes(v.ownerPartyId)) return true
+    if (partyId === me() && administration().all) return true
+    const lists = Array.from(
+        find('mantle.marketing.contact.ContactListParty', { partyId, statusId: 'CLPT_ACCEPTED' })
+            .conditionDate('fromDate', 'thruDate', now())
+            .selectField('contactListId')
+            .distinct(true)
+            .disableAuthz()
+            .list(),
+    ).map((row) => row.contactListId)
+    return (
+        lists.length > 0 &&
+        find(F + 'ForumCategory', { siteId: v.siteId }).condition('contactListId', 'in', lists).count() > 0
+    )
+}
+/* Whether an internal party (internalParty) holds a role in a Smithy group or repository of a site it is not held out of. While the
+   site is not published, before it is or taken offline, it opens the site for them, and in Smithy those groups and repositories
+   alone (SmithyCore.js viewable); a role of anyone else opens nothing then. */
+function holdsSmithyRole(siteId, partyId = me()) {
+    if (!internalParty(partyId) || heldOut(member(siteId, partyId)) || sanctioned(siteId, partyId, null, 'suspend')) return false
+    return ['SmithyGroupParty', 'SmithyRepositoryParty'].some(
+        (name) =>
+            find('mantle.smithy.' + name, { siteId, partyId }).conditionDate('fromDate', 'thruDate', now()).count() > 0,
+    )
+}
 function site(id, staff = false) {
     // read without a lock first: a staff call locks the row only once the caller is found to be its owner or an operator,
     // so a refused call holds no lock on the site (SEC-PFS-105)
     let v = one(S + 'PublicSite', { siteId: id })
     if (!v) missing()
     const administrator = isSiteOwner(id) || isOperator(v)
-    // An unpublished site is Not Found, as an id of none is, before anything else is said of it. Internal staff keep using
-    // bound mailboxes through Comms before publication; category access still decides what they can read there.
-    if (
-        v.statusId !== 'PsiPublished' &&
-        !administrator &&
-        !internalParty(me())
-    )
-        missing()
+    // An unpublished site is Not Found, as an id of none is, before anything else is said of it, but for the staff of its
+    // organization and an internal person with a role there; category access still decides what they can read there.
+    if (v.statusId !== 'PsiPublished' && !administrator && !staffOfSite(v) && !holdsSmithyRole(id)) missing()
     if (staff && !administrator)
         fail('Unauthorized', 'Site owner access required')
     if (staff) {
@@ -991,10 +1014,37 @@ function allocateInternal(postId, contactListId, author) {
         })
     }
 }
+/* The users among these who hold EXTERNAL_USER through a group they are in now: a client's or another outside person's
+   account, which its user group makes no staff. */
+function outsideUsers(userIds) {
+    const ids = [...new Set(userIds)]
+    const groupIds = ids.length
+        ? Array.from(
+              find('moqui.security.UserGroupPermission', { userPermissionId: 'EXTERNAL_USER' })
+                  .useCache(true)
+                  .disableAuthz()
+                  .list(),
+          )
+              .filter(active)
+              .map((v) => v.userGroupId)
+        : []
+    if (!groupIds.length) return new Set()
+    return new Set(
+        Array.from(
+            find('moqui.security.UserGroupMember')
+                .condition('userGroupId', 'in', groupIds)
+                .condition('userId', 'in', ids)
+                .conditionDate('fromDate', 'thruDate', now())
+                .disableAuthz()
+                .list(),
+        ).map((v) => v.userId),
+    )
+}
+/* Whether a party has an internal account: one in effect, in a user group besides ALL_USERS, that holds no EXTERNAL_USER. */
 function internalParty(partyId) {
     if (!partyId) return false
     const cf = ec.entity.conditionFactory
-    return (
+    const userIds = Array.from(
         find(F + 'ForumInternalAccount', { partyId })
             .conditionDate('fromDate', 'thruDate', now())
             .condition(
@@ -1015,42 +1065,45 @@ function internalParty(partyId) {
                     'or',
                 ),
             )
-            .limit(1)
-            .list().length > 0
-    )
+            .selectField('userId')
+            .distinct(true)
+            .list(),
+    ).map((v) => v.userId)
+    if (!userIds.length) return false
+    const outside = outsideUsers(userIds)
+    return userIds.some((userId) => !outside.has(userId))
 }
 function internalMemberIds(contactListId) {
     // A view joins only internal accounts/groups; no public membership scan at posting time.
-    return new Set(
-        Array.from(
-            find(F + 'InternalMailboxMember', {
-                contactListId,
-                statusId: 'CLPT_ACCEPTED',
-            })
-                .conditionDate('fromDate', 'thruDate', now())
-                .conditionDate('groupFromDate', 'groupThruDate', now())
-                .condition(
-                    ec.entity.conditionFactory.makeCondition(
-                        'disabled',
-                        'not-equals',
-                        'Y',
-                        true,
-                    ),
-                )
-                .list(),
-        )
-            .filter(
-                (v) =>
-                    v.disabled !== 'Y' &&
-                    (!v.terminateDate ||
-                        millis(v.terminateDate) > millis(now())) &&
-                    (!v.groupFromDate ||
-                        millis(v.groupFromDate) <= millis(now())) &&
-                    (!v.groupThruDate ||
-                        millis(v.groupThruDate) > millis(now())),
+    const members = Array.from(
+        find(F + 'InternalMailboxMember', {
+            contactListId,
+            statusId: 'CLPT_ACCEPTED',
+        })
+            .conditionDate('fromDate', 'thruDate', now())
+            .conditionDate('groupFromDate', 'groupThruDate', now())
+            .condition(
+                ec.entity.conditionFactory.makeCondition(
+                    'disabled',
+                    'not-equals',
+                    'Y',
+                    true,
+                ),
             )
-            .map((v) => v.partyId),
+            .list(),
     )
+        .filter(
+            (v) =>
+                v.disabled !== 'Y' &&
+                (!v.terminateDate ||
+                    millis(v.terminateDate) > millis(now())) &&
+                (!v.groupFromDate ||
+                    millis(v.groupFromDate) <= millis(now())) &&
+                (!v.groupThruDate ||
+                    millis(v.groupThruDate) > millis(now())),
+        )
+    const outside = outsideUsers(members.map((v) => v.userId))
+    return new Set(members.filter((v) => !outside.has(v.userId)).map((v) => v.partyId))
 }
 /* A member's HTML (a post, a bio) cleaned, with an image kept only when it is one of the site's own attachment downloads:
    a relative path under one of the site's forum mounts (its pathPrefix), of plain segments (no empty, '.' or '..' one, so
@@ -1317,6 +1370,13 @@ function clearAnswer(t, a, postId, reason) {
         Number(t.revision),
     )
 }
+/* Who removes a post (ForumPostState.removedByCode), from the remover's access: what staff removed stays staff's. */
+const removedBy = (st, a) =>
+    st.removedByCode === 'staff' || (a?.canModerate && !a.scopeOwnerOnly)
+        ? 'staff'
+        : a?.canModerate
+          ? 'scope'
+          : 'author'
 /* Soft delete keeps the post row and its ordinal; replies that depend on it keep the author from removing it. */
 function softDelete(st, event, t, a, reason) {
     if (st.communicationEventId === t.rootCommEventId)
@@ -1327,6 +1387,7 @@ function softDelete(st, event, t, a, reason) {
         deletedDate: now(),
         deletedByPartyId: me(),
         deleteReason: reason || '',
+        removedByCode: removedBy(st, a),
         revision: Number(st.revision) + 1,
         approvedRevision: null,
     })
@@ -1822,6 +1883,44 @@ function reviewStaff(siteId, r) {
     if (!reviewReadable(r, t))
         fail('Unauthorized', 'Scoped moderator access required')
     return null
+}
+const confidentialRecord = (r) => {
+    const t = reviewRecord(r)
+    return !!t && scopes().some((scope) => scope.confidential(t.rootCommEventId))
+}
+/* Whether someone beside the caller decides the review items of a post, the site's operator aside: an Owner of what its
+   record or its category is of, a moderator of the category, or the site's staff. */
+function othersModerate(r) {
+    const t = reviewRecord(r)
+    const may = (partyId) =>
+        partyId !== me() &&
+        (t
+            ? !!recordAccess(t.rootCommEventId, partyId)?.canModerate &&
+              postAccess(r.targetRecordId, partyId)
+            : !r.contactListId || !!categoryAccess(r.contactListId, partyId)?.canModerate)
+    const siteStaff = Array.from(
+        find(S + 'PublicSiteParty', { siteId: r.siteId, statusId: 'PspActive' })
+            .condition('roleEnumId', 'in', ['PsroOwner', 'PsroModerator'])
+            .limit(200)
+            .list(),
+    ).filter((row) => active(row) && !sanctioned(r.siteId, row.partyId, null, 'suspend'))
+    const listStaff = r.contactListId
+        ? Array.from(
+              find('mantle.marketing.contact.ContactListParty', {
+                  contactListId: r.contactListId,
+              })
+                  .condition('roleTypeId', 'in', ['ListOwner', 'ListModerator'])
+                  .limit(200)
+                  .list(),
+          ).filter(active)
+        : []
+    return [
+        ...siteStaff.map((row) => row.partyId),
+        ...listStaff.map((row) => row.partyId),
+        ...scopes().flatMap((scope) =>
+            scope.scopeOwners(t?.rootCommEventId || null, r.contactListId || null),
+        ),
+    ].some(may)
 }
 /* A review item on a post of a record is its moderators' who may also read that post: a staff post's item, with its
    text and its reports' evidence, is its Owners' alone. */
@@ -2366,6 +2465,7 @@ function privateTopic(t) {
     heldOut,
     isSiteOwner,
     administers,
+    administration,
     operatesSites,
     isOperator,
     operatedSites,
@@ -2421,6 +2521,8 @@ function privateTopic(t) {
     staff,
     allocateInternal,
     internalParty,
+    staffOfSite,
+    holdsSmithyRole,
     internalMemberIds,
     plainText,
     clearAnswer,
@@ -2453,6 +2555,9 @@ function privateTopic(t) {
     notForRecord,
     reviewRecord,
     reviewStaff,
+    confidentialRecord,
+    othersModerate,
+    removedBy,
     reviewReadable,
     recordScopes,
     TRUST_EFFECTS,

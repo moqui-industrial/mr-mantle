@@ -448,3 +448,21 @@ feature("a label and a milestone are their repository's: a sibling of the same p
         own().map(row => [row.name, row.description, row.editable]) == [["docs", "About the docs", true]]
     }
 })
+
+feature("an organization's label is shown to a visitor once an issue of the repository has it, and to a Reporter always", {
+    when() {
+        lib.make("mantle.party.Party", {partyId: "SMI_ORG", partyTypeEnumId: "PtyOrganization"})
+        lib.set("mantle.work.effort.WorkEffort", {workEffortId: ids.projectId}, {ownerPartyId: "SMI_ORG"})
+        for (const name of ["ours", "customer"])
+            lib.make("mantle.work.effort.WorkEffortCategory", {workEffortCategoryId: "SMI_" + name.toUpperCase(),
+                categoryTypeEnumId: "WcatLabel", description: name, ownerPartyId: "SMI_ORG"})
+        const task = lib.row("mantle.smithy.SmithyIssue", {repositoryId: ids.repositoryId, issueNumber: 2})
+        lib.make("mantle.work.effort.WorkEffortCategoryAppl", {workEffortId: task.workEffortId, workEffortCategoryId: "SMI_OURS"})
+        const names = username => lib.op(username, SITE, "findLabels", {repositoryId: ids.repositoryId}).labelList.map(label => label.name)
+        return {visitor: names(null), reporter: names("SMI_REPORTER")}
+    },
+    then({visitor, reporter}) {
+        visitor == ["bug", "ours"]
+        reporter == ["bug", "customer", "ours"]
+    }
+})

@@ -156,7 +156,10 @@ function capacity(p) {
         productTypeEnumId: blank(p.productTypeEnumId) ? null : p.productTypeEnumId
     }
     if (data.productId && data.productTypeEnumId) throw new Error("Choose a product or a product type, not both")
-    if (data.productId && !one("mantle.product.Product", {productId: data.productId}))
+    if (
+        data.productId &&
+        !ec.resource.script("component://mr-mantle/service/mantle/product/ProductReads.js").named(data.productId)
+    )
         denied("RECORD_UNAVAILABLE", "Product " + data.productId + " is not available")
     if (basis === "WccbSlots") {
         const slots = Number(p.parallelSlots)
@@ -214,7 +217,7 @@ function alternate(p) {
         denied("RECORD_UNAVAILABLE", "Alternate work center " + (p.alternateFacilityId || "") + " is not available")
     if (other.facilityId === facility.facilityId) throw new Error("A work center is not its own alternate")
     const productId = blank(p.productId) ? null : p.productId
-    if (productId && !one("mantle.product.Product", {productId}))
+    if (productId && !ec.resource.script("component://mr-mantle/service/mantle/product/ProductReads.js").named(productId))
         denied("RECORD_UNAVAILABLE", "Product " + productId + " is not available")
     const fromDate = startOf(p.fromDate)
     const thruDate = dateValue(p.thruDate)

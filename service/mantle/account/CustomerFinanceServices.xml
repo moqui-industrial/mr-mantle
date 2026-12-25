@@ -381,7 +381,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Add or change a customer's dated tax registration with a tax authority. A change names its
             taxAuthorityPartyId and lastUpdatedStamp. An exact start also selects a single legacy registration.
             An end follows the start. Only the fields given are written; partyTaxId given as it is shown, masked, keeps the
-            stored number, and a new one has the authority's format (TAX_ID_FORMAT). Needs
+            stored number, also one that could not be decrypted, and a new one has the authority's format (TAX_ID_FORMAT). Needs
             TAX_STATEMENT_EDIT in the organization.</description>
         <implements service="mantle.account.CustomerFinanceServices.define#CustomerScope"/>
         <in-parameters>
@@ -425,14 +425,15 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="effectiveEnd" from="'thruDate' in context ? thruDate : existing?.thruDate"/>
             <if condition="effectiveEnd != null &amp;&amp; Number(effectiveEnd) &lt;= Number(fromDate)">
                 <return error="true" message="DATE_RANGE_INVALID: The end date must follow the start"/></if>
+            <set field="taxIds" from="ec.resource.script('component://mr-mantle/service/mantle/other/TaxIds.js')"/>
             <if condition="'partyTaxId' in context">
-                <set field="partyTaxId" from="ec.resource.script('component://mr-mantle/service/mantle/other/TaxIds.js')
-                    .given(partyTaxId, existing?.partyTaxId, taxAuthority)"/>
+                <set field="partyTaxId" from="taxIds.given(partyTaxId, existing?.partyTaxId, taxAuthority)"/>
             </if>
             <set field="registrationFields" from="Object.assign({taxAuthorityPartyId:existing?.taxAuthorityPartyId || null,
                 partyId:customerPartyId, taxAuthorityId:taxAuthorityId,
                 fromDate:fromDate}, Object.fromEntries(['partyTaxId', 'isExempt', 'isNexus', 'thruDate']
-                    .filter((field) => field in context).map((field) => [field, context[field] || null])))"/>
+                    .filter((field) => field in context &amp;&amp; !(field == 'partyTaxId' &amp;&amp; taxIds.isPlaceholder(partyTaxId)))
+                    .map((field) => [field, context[field] || null])))"/>
             <service-call name="${existing != null ? 'update' : 'create'}#mantle.other.tax.TaxAuthorityParty"
                     in-map="registrationFields" disable-authz="true" out-map="stored"/>
             <set field="taxAuthorityPartyId" from="existing?.taxAuthorityPartyId || stored.taxAuthorityPartyId"/>

@@ -591,14 +591,8 @@ function projectsOf(sources) {
         const group = groups.get(key)
         group.total = group.total.add(row.amount)
     }
-    const names = byId(
-        rowsIn(
-            WORK,
-            "workEffortId",
-            Array.from(groups.values()).map(row => row.projectWorkEffortId)
-        ),
-        "workEffortId"
-    )
+    const seen = maintenanceAccess.seenProjects(Array.from(groups.values()).map(row => row.projectWorkEffortId))
+    const names = byId(rowsIn(WORK, "workEffortId", Array.from(seen)), "workEffortId")
     return Array.from(groups.values()).map(row =>
         Object.assign(row, {
             projectName: names[row.projectWorkEffortId]?.workEffortName || row.projectWorkEffortId,

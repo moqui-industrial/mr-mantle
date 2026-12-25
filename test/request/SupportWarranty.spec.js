@@ -12,6 +12,7 @@
 const prefix = "SWY"
 const org = prefix + "_ORG",
     otherOrg = prefix + "_OTHER_ORG",
+    otherFacility = prefix + "_OTHER_FAC",
     customer = prefix + "_CUST",
     otherCustomer = prefix + "_CUST2",
     facility = prefix + "_WH",
@@ -159,6 +160,11 @@ spec({
         party(customer, "Warranty Spec Customer", "Customer", org)
         party(otherCustomer, "Warranty Spec Other Customer", "Customer", org)
         call("create#mantle.facility.Facility", {facilityId: facility, facilityTypeEnumId: "FcTpWarehouse", ownerPartyId: org})
+        call("create#mantle.facility.Facility", {
+            facilityId: otherFacility,
+            facilityTypeEnumId: "FcTpWarehouse",
+            ownerPartyId: otherOrg
+        })
         call("create#mantle.work.calendar.Calendar", {
             calendarId: prefix + "_HOURS",
             ownerPartyId: org,
@@ -309,6 +315,13 @@ feature(
             })
             const resold = coverage(state.agent, resoldClaim.requestId)
             const delivered = run(state.agent, W + "find#DeliveredItems", {customerPartyId: customer}).deliveredList || []
+            // the claim's queue for a team the agent is not in: that a claim is open, and no more
+            const queue = one("mantle.request.support.ServiceQueue", {requestCategoryId: request.requestCategoryId})
+            const shown = {visibilityEnumId: queue.visibilityEnumId, responsibleTeamPartyId: queue.responsibleTeamPartyId}
+            const restrict = fields => call("update#mantle.request.support.ServiceQueue", {serviceQueueId: queue.serviceQueueId, ...fields})
+            restrict({visibilityEnumId: "SqvRestricted", responsibleTeamPartyId: otherOrg})
+            const closed = run(state.agent, W + "find#DeliveredItems", {customerPartyId: customer}).deliveredList || []
+            restrict(shown)
             const listed = run(state.agent, W + "find#WarrantyClaims", {customerPartyId: customer}).claimList || []
             return {
                 made,
@@ -324,6 +337,7 @@ feature(
                 after,
                 thermostatAfter,
                 delivered,
+                closed,
                 listed,
                 resold
             }
@@ -342,6 +356,7 @@ feature(
             after,
             thermostatAfter,
             delivered,
+            closed,
             listed,
             resold
         }) {
@@ -383,6 +398,7 @@ feature(
             after.coverageEndText == dayText(nowMs() + 365 * dayMs)
             thermostatAfter.basisEnumId == "WcbProductWarranty"
             delivered.some(row => row.assetId === state.recent.assetId && row.covered && row.claimRequestId === made.requestId)
+            closed.some(row => row.assetId === state.recent.assetId && row.claimOpen && !row.claimRequestId)
             delivered.some(row => row.assetId === state.old.assetId && !row.covered)
             !delivered.some(row => row.assetId === state.theirs.assetId)
             !delivered.some(row => row.assetId === state.resold.assetId || row.assetId === state.otherSale.assetId)
@@ -620,6 +636,28 @@ feature("a repair is an AssetMaintenance with its task; finishing it tells the a
                 statusId: "AsMntCancelled"
             })
         )
+        // a second repair, in a facility of the claim's organization: the claim's date changed with its reason takes a new decision
+        // before the repair starts, and it is cancelled without one
+        const fan = {requestId, comments: "Replace the fan"}
+        const elsewhere = code(run(state.agent, W + "link#WarrantyWork", Object.assign({facilityId: otherFacility}, fan)))
+        const {assetId} = maintenance
+        const kept = facilityId => call("update#mantle.product.asset.Asset", {assetId, facilityId})
+        kept(otherFacility)
+        const [second, unplaced] = [Object.assign({facilityId: facility}, fan), fan].map(repair => run(state.agent, W + "link#WarrantyWork", repair))
+        kept(facility)
+        const places = [linked, second, unplaced].map(
+            ({taskWorkEffortId}) => one("mantle.work.effort.WorkEffort", {workEffortId: taskWorkEffortId}).facilityId || null
+        )
+        const move = (statusId, {assetMaintenanceId} = second) =>
+            run(state.agent, W + "update#WarrantyWork", {requestId, assetMaintenanceId, statusId})
+        move("AsMntCancelled", unplaced)
+        const claimDate = new Date(Date.now() - 86400000)
+        const redated = {
+            noReason: code(claim(state.agent, {requestId, claimDate})),
+            changed: claim(state.agent, {requestId, claimDate, claimDateReason: "They called the day before"}).changed,
+            start: code(move("AsMntInProcess")),
+            cancel: move("AsMntCancelled").error
+        }
         // the default: a maintenance no claim links tells no one
         const plain = run("john.doe", "mantle.product.EquipmentServices.create#AssetMaintenance", {
             assetId: state.plain.assetId,
@@ -653,6 +691,9 @@ feature("a repair is an AssetMaintenance with its task; finishing it tells the a
             noticeUsers,
             request,
             again,
+            elsewhere,
+            places,
+            redated,
             plainDone,
             plainNotices
         }
@@ -673,6 +714,9 @@ feature("a repair is an AssetMaintenance with its task; finishing it tells the a
         noticeUsers,
         request,
         again,
+        elsewhere,
+        places,
+        redated,
         plainDone,
         plainNotices
     }) {
@@ -693,6 +737,9 @@ feature("a repair is an AssetMaintenance with its task; finishing it tells the a
         noticeUsers.includes(state.agent)
         request.statusId == statusBefore
         again == "STATUS_INVALID"
+        elsewhere == "FACILITY_UNAVAILABLE"
+        places == [facility, facility, null]
+        redated == {noReason: "REASON_REQUIRED", changed: true, start: "NOT_DECIDED", cancel: ""}
         plainDone.error == ""
         plainNotices == 0
     }

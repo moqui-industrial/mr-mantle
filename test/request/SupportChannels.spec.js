@@ -1150,6 +1150,27 @@ feature("a forum topic escalated through a route: in the queue on ScForum, held 
         }).rootCommEventId
         login("john.doe")
         ec.artifactExecution.disableAuthz()
+        // with no route a moderator of the organization names the queue: one of the site's organization, no other's
+        call("create#mantle.public.PublicSiteParty", {
+            siteId,
+            partyId: state.agent,
+            statusId: "PspActive",
+            roleEnumId: "PsroModerator",
+            joinedDate: at,
+            revision: 1
+        })
+        const named = requestCategoryId =>
+            run(state.agent, F + "create#CaseFromTopic", {
+                input: {
+                    operationId: ec.user.randomString(32),
+                    siteId,
+                    rootCommEventId: rootId,
+                    postIds: [rootId],
+                    reason: "Heater fault",
+                    requestCategoryId
+                }
+            })
+        const chosen = {own: named(state.queue), other: named(state.otherQueue)}
         const route = run(state.admin, S + "save#ServiceRoute", {
             requestCategoryId: state.queue,
             channelEnumId: "SrcForum",
@@ -1185,6 +1206,7 @@ feature("a forum topic escalated through a route: in the queue on ScForum, held 
         )
         const accepted = run(state.agent, S + "review#HeldRequest", {requestId, decision: "accept"})
         return {
+            chosen,
             route,
             clash,
             other,
@@ -1197,7 +1219,9 @@ feature("a forum topic escalated through a route: in the queue on ScForum, held 
             poster
         }
     },
-    then({route, clash, other, request, heldRole, note, accepted, profile, customerRows, poster}) {
+    then({chosen, route, clash, other, request, heldRole, note, accepted, profile, customerRows, poster}) {
+        chosen.own.error == "" && chosen.own.result.requestId != null
+        chosen.other.error.includes("Choose a support queue of this site's organization")
         route.error == ""
         code(clash) == "ROUTE_EXISTS"
         // the site is the queue's organization's to take in

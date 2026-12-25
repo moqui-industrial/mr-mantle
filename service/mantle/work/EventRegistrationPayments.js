@@ -192,6 +192,7 @@ function orderOf(reservation, offer, held) {
             productId: ticket.productId,
             quantity: 1,
             unitAmount: price.price,
+            priceSource: "product-price",
             itemDescription: ((ticket.ticketName || "Ticket") + ": " + (offer.publicTitle || "")).slice(0, 255),
             requireInventory: false
         }).orderItemSeqId
@@ -367,6 +368,7 @@ function startPayment(eventReservationId, expectedPriceKey = null, visitorKey = 
     reservation = one(RESERVATION, {eventReservationId})
     const paymentId = frozen.result.paymentId
     const authorized = step("Registration payment authorization " + paymentId, () => {
+        gatewaySends().organizationsFirst(paymentId, "authorize")
         find(P, {paymentId}).forUpdate(true).one()
         const auth = attempts().asAttempt(paymentId, () =>
             call("mantle.account.PaymentServices.authorize#SinglePayment", {
@@ -677,10 +679,9 @@ function invoiceOrder(p) {
     for (const listed of rows("mantle.order.OrderPart", {orderId})) {
         ec.message.pushErrors()
         try {
-            ec.transaction.runRequireNew(null, "Invoicing registration order " + orderId + " failed", () => {
-                const part = find("mantle.order.OrderPart", {orderId, orderPartSeqId: listed.orderPartSeqId})
-                    .forUpdate(true)
-                    .one()
+            const locks = ec.resource.script("component://mr-mantle/service/mantle/order/OrderLocks.js")
+            const invoicing = () => {
+                const part = one("mantle.order.OrderPart", {orderId, orderPartSeqId: listed.orderPartSeqId})
                 if (!part || part.statusId !== "OrderApproved") return
                 if (find("mantle.order.OrderItemBilling", {orderId}).count() > 0) return
                 const lines = rows(REGISTRATION, {orderId}).filter(row => row.orderItemSeqId)
@@ -697,7 +698,10 @@ function invoiceOrder(p) {
                 invoiceIds.push(made.invoiceId)
                 partOfInvoice.set(made.invoiceId, part.orderPartSeqId)
                 billed.set(made.invoiceId, kept)
-            })
+            }
+            ec.transaction.runRequireNew(null, "Invoicing registration order " + orderId + " failed", () =>
+                locks.withOrder(orderId, invoicing)
+            )
         } catch (error) {
             ec.logger.error(
                 "Registration order " +
@@ -718,7 +722,7 @@ function invoiceOrder(p) {
     // sold, so the payment is captured all the same, and the invoice is left for Accounting, logged
     for (const invoiceId of invoiceIds) {
         const out = step("Registration invoice " + invoiceId, () => {
-            const invoice = find("mantle.account.invoice.Invoice", {invoiceId}).forUpdate(true).one()
+            const invoice = find("mantle.account.invoice.Invoice", {invoiceId}).forNoKeyUpdate(true).one()
             if (invoice?.statusId === "InvoiceInProcess")
                 call("update#mantle.account.invoice.Invoice", {invoiceId, statusId: "InvoiceFinalized"})
             call("mantle.account.PaymentServices.apply#OrderPaymentsToInvoice", {

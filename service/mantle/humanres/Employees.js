@@ -29,7 +29,7 @@ const EMPLOYMENT = "mantle.humanres.employment.Employment"
 // the contact purposes of the public work identity, and of the private contacts
 // (the work email is EmailWork, the user's call of Nov 11, 2026: EmailPrimary may be a personal address)
 const workPurposes = {workEmail: "EmailWork", workPhone: "PhoneWork", workAddress: "PostalWork"}
-const {privatePurposes} = ec.resource.script("component://mr-mantle/service/mantle/party/PersonPrivacy.js")
+const {privatePurposes, contactPrivacy} = ec.resource.script("component://mr-mantle/service/mantle/party/PersonPrivacy.js")
 // identifications that are tax fields: payroll's reviewed setup, never shown or written here
 const taxIdTypes = ["PtidSsn", "PtidFein", "PtidFuid"]
 // what a person may correct themselves; an HR editor of their employer may change these and the rest
@@ -99,6 +99,17 @@ function contactsOf(partyIds, purposes, withValues = false) {
         } else contacts[key] = mech.infoString || ""
     }
     return found
+}
+// The work contacts of the people of a list of employments ({partyId, thruDate}): {partyId: {key: text}}. They are the person's
+// now, so of somebody whose listed employments have all ended they are for the reader who keeps the person's record alone
+// (party/PersonPrivacy.js): a former employer reads none of another's.
+function workContactsOf(employments, purposes = workPurposes) {
+    const now = lib.ms(ec.user.nowTimestamp)
+    const working = new Set(employments.filter(row => (lib.ms(row.thruDate) ?? Infinity) > now).map(row => row.partyId))
+    const partyIds = people.unique(employments.map(row => row.partyId))
+    const left = partyIds.filter(partyId => !working.has(partyId))
+    const privacy = left.length ? contactPrivacy(left) : null
+    return contactsOf(partyIds.filter(partyId => working.has(partyId) || !privacy.limits(partyId)), purposes)
 }
 // The managers of the people's employments are their reporting lines at each employer (People.js managersByEmployment, P3):
 // {"organizationPartyId/partyId": [managerPartyId]}, so a manager at another employer of a person employed by two is that
@@ -339,7 +350,7 @@ function findEmployees(p) {
         preferredName: row.nickname || ""
     }))
     const partyIds = people.unique(found.map(row => row.partyId))
-    const contacts = contactsOf(partyIds, workPurposes)
+    const contacts = workContactsOf(found)
     const managers = people.managersByEmployment(partyIds, asOf)
     const managerNames = people.personNames(people.unique([].concat(...Object.values(managers))))
     const shown = employmentRows(found, asOf, hrRow)
@@ -456,7 +467,7 @@ function employee360(p) {
     }
     const selectedId = p.partyRelationshipId || employments[0]?.partyRelationshipId || null
     const person = one("mantle.party.Person", {partyId: p.partyId}) || {}
-    const contacts = contactsOf([p.partyId], workPurposes)[p.partyId] || {}
+    const contacts = workContactsOf(employments.map(row => ({...row, partyId: p.partyId})))[p.partyId] || {}
     // the managers of the employments shown (their reporting lines at those employers): none of another employer's line
     const managed = people.managersByEmployment([p.partyId], asOf)
     const managerIds = people.unique(
@@ -913,7 +924,7 @@ function workLocationsOf(employments, asOf) {
               ])
           )
         : new Map()
-    const cities = contactsOf(people.unique(employments.map(row => row.partyId)), {workAddress: workPurposes.workAddress})
+    const cities = workContactsOf(employments, {workAddress: workPurposes.workAddress})
     for (const row of employments) {
         const assignment = assigned[row.organizationPartyId + "/" + row.partyId]
         const facilityId = assignment && assignment.partyRelationshipId === row.partyRelationshipId ? assignment.facilityId : null
@@ -995,7 +1006,6 @@ function run(op, p) {
 ;({
     execute: run,
     // for Organization.js's reporting tree: the public work identity of a list of people and employments
-    contactsOf,
-    titlesOf,
-    workPurposes
+    workContactsOf,
+    titlesOf
 })

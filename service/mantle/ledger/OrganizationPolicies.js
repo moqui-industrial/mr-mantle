@@ -142,6 +142,33 @@ const refuseRaise = () =>
         "APPROVAL_AMOUNT_PERMISSION",
         "ACCOUNTING_SELF_APPROVAL is required to raise or remove the amount above which a payment needs approval"
     )
+// Of an organization that is about to get a preference of its own, and be governed by its own rows from then: when those would raise
+// the amount it would have inherited that day, each {row, fromDate, amount} with the inherited one: a row starting later whose amount
+// is higher or none, and the time from the end of one to the next, or for good, that no row covers (row null, with its thruDate).
+// None for who may raise it. keepLaterAmounts keeps that amount, on the row or on one made for the time between.
+function laterRaises(organizationPartyId) {
+    if (mayRaise()) return []
+    const now = ms(ec.user.nowTimestamp)
+    const start = row => ms(row.fromDate),
+        end = row => ms(row.thruDate) ?? Infinity
+    const own = ownRows("accounting", organizationPartyId).filter(row => end(row) > now && end(row) > start(row))
+    const later = own.filter(row => start(row) > now).map(row => ({row, fromDate: row.fromDate}))
+    const uncovered = [...new Set(own.map(end))]
+        .filter(at => at < Infinity && !own.some(row => start(row) <= at && end(row) > at))
+        .map(at => ({row: null, fromDate: new Date(at), thruDate: own.find(row => start(row) > at)?.fromDate ?? null}))
+    return [...later, ...uncovered]
+        .map(period => ({...period, amount: accounting(organizationPartyId, period.fromDate).paymentApprovalAmount}))
+        .filter(({row, amount}) => raises(amount, row?.paymentApprovalAmount ?? null))
+}
+function keepLaterAmounts(organizationPartyId, later, changeReason) {
+    const {entity, id} = kinds.accounting
+    for (const {row, fromDate, thruDate, amount} of later) {
+        ec.context.putAll({paymentApprovalAmount_changeReason: changeReason, changeReason_changeReason: changeReason})
+        const values = {paymentApprovalAmount: amount, changeReason}
+        if (row) lib.call("update#" + entity, {[id]: row[id], ...values})
+        else lib.call("create#" + entity, {organizationPartyId, fromDate, thruDate, ...values})
+    }
+}
 // The amount given for an organization against the one in effect, its own or inherited.
 function requireApprovalAmount(organizationPartyId, amount) {
     if (amount === undefined || mayRaise()) return
@@ -278,6 +305,8 @@ function storeSwitches(organizationPartyId, settings, changeReason) {
     requireApprovalAmount,
     guardPolicy,
     raises,
+    laterRaises,
+    keepLaterAmounts,
     mayRaise,
     store,
     storeSwitches

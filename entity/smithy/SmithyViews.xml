@@ -25,7 +25,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="rootCommEventId"/></member-entity>
         <member-entity entity-alias="P" entity-name="mantle.forum.ForumPostState" join-from-alias="I">
             <key-map field-name="rootCommEventId" related="communicationEventId"/></member-entity>
-        <alias entity-alias="W" name="wWorkEffortId" field="workEffortId" default-select="false"/>
+        <alias entity-alias="W" name="wWorkEffortId" field="workEffortId" default-select="false" is-pk="false"/>
         <alias entity-alias="W" name="wOrganizationPartyId" field="organizationPartyId" default-select="false"/>
         <alias-all entity-alias="I"/>
         <alias entity-alias="W" name="workEffortName"/>
@@ -46,7 +46,7 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="R" entity-name="mantle.work.effort.WorkEffortGitRef"/>
         <member-entity entity-alias="W" entity-name="mantle.work.effort.WorkEffort" join-from-alias="R">
             <key-map field-name="workEffortId"/></member-entity>
-        <alias entity-alias="W" name="wWorkEffortId" field="workEffortId" default-select="false"/>
+        <alias entity-alias="W" name="wWorkEffortId" field="workEffortId" default-select="false" is-pk="false"/>
         <alias entity-alias="W" name="wRootWorkEffortId" field="rootWorkEffortId" default-select="false"/>
         <alias entity-alias="W" name="wOrganizationPartyId" field="organizationPartyId" default-select="false"/>
         <alias entity-alias="W" name="wVisibilityEnumId" field="visibilityEnumId" default-select="false"/>

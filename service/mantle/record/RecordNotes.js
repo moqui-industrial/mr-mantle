@@ -25,12 +25,22 @@ function link(recordEntityName, recordId) {
     return {entity: EVENT + "Record", key: {recordEntityName, recordId}}
 }
 const visible = (entity, fields) => ec.entity.find(entity).condition(fields)
+// The notes the user reads on the record: not those of a case they do not read there (a note may be filed on both).
 function visibleList(recordEntityName, recordId, options = {}) {
-    return list(recordEntityName, recordId, options, visible)
+    return list(recordEntityName, recordId, options, visible, caseHidden)
 }
-function list(recordEntityName, recordId, options = {}, read = find) {
+const caseHidden = ids =>
+    ["PeopleCases.js", "CaseNotes.js"].flatMap(name =>
+        Array.from(ec.resource.script("component://mr-mantle/service/mantle/request/" + name).hiddenEventIds(ids))
+    )
+function list(recordEntityName, recordId, options = {}, read = find, hiddenOf = () => []) {
     const {entity, key} = link(recordEntityName, recordId)
-    const ids = Array.from(read(entity, key).selectField("communicationEventId").list(), row => row.communicationEventId)
+    let ids = Array.from(read(entity, key).selectField("communicationEventId").list(), row => row.communicationEventId)
+    // a party's list leaves out every note that is on another record (partyOnly)
+    if (ids.length && recordEntityName !== PARTY) {
+        const hidden = new Set(hiddenOf(ids))
+        ids = ids.filter(id => !hidden.has(id))
+    }
     if (!ids.length) return []
     const query = read(EVENT, {isRecordNote: "Y", communicationEventTypeId: "Comment"})
         .condition("communicationEventId", "in", ids)

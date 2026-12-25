@@ -116,6 +116,10 @@ function fixture() {
     <mantle.party.communication.CommunicationEventParty communicationEventId="SF_STAFF_NOTE" partyId="SF_SCOPE_OWN" roleTypeId="_NA_"/>
     <mantle.party.communication.CommunicationEventParty communicationEventId="SF_OTHER_NOTE" partyId="SF_SCOPE_OTHER" roleTypeId="_NA_"/>
     <mantle.party.communication.CommunicationEventParty communicationEventId="SF_NOT_NOTE" partyId="SF_SCOPE_OWN" roleTypeId="_NA_"/>
+    <mantle.product.Product productId="SF_PROD_OWN" productName="Sfproduct own" productTypeEnumId="PtAsset" ownerPartyId="ORG_ZIZI_RETAIL"/>
+    <mantle.product.Product productId="SF_PROD_SHARED" productName="Sfproduct shared" productTypeEnumId="PtAsset" ownerPartyId="_NA_"/>
+    <mantle.product.Product productId="SF_PROD_NONE" productName="Sfproduct unowned" productTypeEnumId="PtAsset"/>
+    <mantle.product.Product productId="SF_PROD_OTHER" productName="Sfproduct other" productTypeEnumId="PtAsset" ownerPartyId="SF_OTHER_ORG"/>
     <moqui.security.EntityFilterSet entityFilterSetId="SF_APP_ORG" description="An app's own organization filter set" allowMissingAlias="Y">
         <filters entityFilterId="SF_APP_ORG_PTY" entityName="mantle.party.Party" filterMap="({ownerPartyId: ['_NA_'].concat(filterOrgIds || [])})"/>
     </moqui.security.EntityFilterSet>
@@ -143,6 +147,7 @@ function settle() {
         call("org.moqui.EntityServices.process#DataFeedPending", {})
         if (documentCount("mantle_sales", "MantleSalesOrderItem", "orderId:SF_ORD_1") > 0 &&
                 documentCount("mantle_sales", "MantleSalesInvoice", "invoiceId:SF_INV_2") > 0 &&
+                documentCount("mantle", "MantleProduct", "Sfproduct") === 4 &&
                 documentCount("mantle", "MantleParty", "partyId:SF_CUST_B") > 0) return true
     }
     return false
@@ -445,7 +450,9 @@ feature("the general search takes only its index's types, each under the user's 
         try {
             call("mantle.party.PartyServices.setup#UserOrganizationInfo", {})
             const orders = typed("MantleOrder")
-            return { admin, orders, ordersOwned: (orders.documentList || []).every((document) =>
+            const products = { general: ids(typed("MantleProduct", "Sfproduct")).sort(), universal: call("mantle.search.UniversalSearchServices.search#Universal",
+                { q: "Sfproduct", entityType: "MantleProduct" }).results.map((result) => result.id).sort() }
+            return { admin, orders, products, ordersOwned: (orders.documentList || []).every((document) =>
                 (document.parts || []).some((part) => ["ORG_ZIZI_RETAIL"].includes(part.vendorPartyId) || ["ORG_ZIZI_RETAIL"].includes(part.customerPartyId))),
                 ownList: ids(typed("MantleParty,MantleProduct", "Sfixture")) }
         } finally {
@@ -455,7 +462,10 @@ feature("the general search takes only its index's types, each under the user's 
             login("john.doe")
         }
     },
-    then({ admin, orders, ordersOwned, ownList }) {
+    then({ admin, orders, products, ordersOwned, ownList }) {
+        // the organization's products, and those all share: of _NA_ or of no owner
+        products.general == ["SF_PROD_NONE", "SF_PROD_OWN", "SF_PROD_SHARED"]
+        products.universal == products.general
         admin.orders > 0
         num(admin.otherIndex.documentListCount) == 0
         admin.otherIndex.messages.includes("MantleSalesOrderItem is not available")
@@ -647,6 +657,8 @@ feature("an HR case is no hit of the universal or the general search, counted or
             requestDate="${day(2)}"/>
     <mantle.request.RequestParty requestPartyId="SF_HR_CASE_ORG" requestId="SF_HR_CASE" partyId="ORG_ZIZI_RETAIL" roleTypeId="OrgInternal" fromDate="${day(2)}"/>
 </entity-facade-xml>`).load()
+        // the feed's worker takes a case out of the index: delivered first, or it may remove the document put there below
+        call("org.moqui.EntityServices.process#DataFeedPending", {})
         // its text is kept out of the index (PeopleCases.js documentData): an older index's document of it, as one stood
         const raw = () => num(call("org.moqui.search.SearchServices.search#DataDocuments",
             { indexName: "mantle", documentType: "MantleRequest", queryString: "requestId:SF_HR_CASE", pageSize: 5 }).documentListCount)

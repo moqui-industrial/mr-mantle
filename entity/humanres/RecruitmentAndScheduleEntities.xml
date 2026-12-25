@@ -363,7 +363,8 @@ along with this software (see the LICENSE.md file). If not, see
             worker's, notified to them, read by capacity in place of their schedule's hours that day
             (mantle.work.ResourceServices.get#PartyCapacity through Schedules.js scheduledDays) and by the My shifts projected calendar;
             a removed one is cancelled, never deleted. Written only by ScheduleServices (Shifts.js): one person's shifts never
-            overlap, a shift lies within its employment, and none is set over approved leave.</description>
+            overlap, a shift lies within its employment, and none is set over approved leave from that
+            employment.</description>
         <field name="shiftAssignmentId" type="id" is-pk="true"/>
         <field name="partyRelationshipId" type="id"><description>The employment</description></field>
         <field name="partyId" type="id"/>

@@ -770,9 +770,19 @@ feature("a time entry's rates are found from the rates unless one who manages mo
         )
         const running = stored(clocked).getMap()
         as("tem.tess", () => call(`${TIME}.store#TimeEntry`, {timeEntryId: clocked, thruDate: at(10, 9)}), PASSWORD)
-        return {own, byPerson: stored(byPerson), byMoney: stored(byMoney), running, ended: stored(clocked)}
+        // another change of an entry leaves its rates as found, or as given by hand
+        call(`${TIME}.get#TimeEntryRate`, {timeEntryId: clocked})
+        const found = stored(clocked).getMap()
+        const comment = timeEntryId =>
+            as("tem.rates", () => call(`${TIME}.store#TimeEntry`, {timeEntryId, comments: "Reviewed"}), PASSWORD)
+        const given = stored(byPerson).getMap()
+        comment(clocked)
+        comment(byMoney)
+        return {own, found, byPerson: given, byMoney: stored(byMoney), running, ended: stored(clocked)}
     },
-    then({own, byPerson, byMoney, running, ended}) {
+    then({own, found, byPerson, byMoney, running, ended}) {
+        Number(String(found.clientHourRate)) == 120 && ended.comments == "Reviewed" && byMoney.comments == "Reviewed"
+        Number(String(ended.clientHourRate)) == 120
         byPerson.rateAmountId == own && byPerson.hasModifiedRates == "N"
         Number(String(byMoney.clientHourRate)) == 90 && byMoney.hasModifiedRates == "Y"
         running.rateTypeEnumId == "RatpStandard" && running.clientHourRate == null && running.invoiceId == null

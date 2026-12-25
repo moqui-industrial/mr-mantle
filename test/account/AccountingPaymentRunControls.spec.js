@@ -164,6 +164,49 @@ feature("an ACH run whose bank file fails stays approved, holds its bills from o
     }
 })
 
+feature("a sister company whose books would refuse the payment is not paid by a run, which pays the others and says whose books refused", {
+    when() {
+        const {fixtures, invoice, call} = helper()
+        const sister = fixtures(prefix + "_SISTER")
+        call("mantle.account.PaymentMethodServices.create#BankAccount", {
+            ownerPartyId: sister.org,
+            bankName: "Sister Bank",
+            routingNumber: "011000015",
+            accountNumber: "4441003",
+            typeEnumId: "BatChecking",
+            companyNameOnAccount: sister.org
+        })
+        const refusedBill = invoice(sister, "60", "receivable", {toPartyId: f.org})
+        const books = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js")
+        books.set({invoiceId: refusedBill, organizationPartyId: f.org, direction: "payable", statusId: "InvoiceApproved"})
+        const setClosed = isClosed => {
+            for (const {timePeriodId} of rows("mantle.party.time.TimePeriod", {partyId: sister.org}))
+                call("update#mantle.party.time.TimePeriod", {timePeriodId, isClosed})
+        }
+        setClosed("Y")
+        const run = (instrument, supplierPartyId, amount) => {
+            const bills = [refusedBill, bill(supplierPartyId, amount)]
+            const paymentRunId = approvedRun(instrument, bills)
+            login(users.treasury)
+            const {complete} = runs("execute#Run", {paymentRunId, operationKey: prefix + "-SIS-" + instrument + amount})
+            login("john.doe")
+            return {complete, items: bills.map(invoiceId => runItem(paymentRunId, invoiceId))}
+        }
+        const results = [run("PiAch", supplierB, "70"), run("PiCompanyCheck", supplierA, "80")]
+        // its periods open, and no account for what it is paid
+        setClosed("N")
+        for (const {paymentTypeGlAccountId} of rows("mantle.ledger.config.PaymentTypeGlAccount",
+            {organizationPartyId: sister.org, paymentTypeEnumId: "PtInvoicePayment"}))
+            call("update#mantle.ledger.config.PaymentTypeGlAccount", {paymentTypeGlAccountId, glAccountId: null})
+        results.push(run("PiAch", supplierB, "71"))
+        return {results}
+    },
+    then({results}) {
+        results.every(({complete, items: [refusal, paid]}, index) => complete && refusal.resultEnumId === "PrrFailed" &&
+            refusal.resultMessage.includes(["PERIOD_CLOSED", "PERIOD_CLOSED", "MAPPING_MISSING"][index]) && refusal.resultMessage.includes("in the books of ") && paid.resultEnumId === "PrrPaid")
+    }
+})
+
 // SEC-BOS-81: a return file names its payments by id; the run's import returns only the payments of the organization's executed
 // runs on the bank account, at the entry's amount, so an entry naming another organization's payment or a payment of the bank
 // account no run made is skipped while the run's proper entry is returned, and a file naming the run's payment at another
@@ -295,7 +338,7 @@ feature("a pay date in the past and a bank account without NACHA settings are re
     }
 })
 
-feature("a supplier's bank account added or ended voids an approved run that pays it", {
+feature("a supplier's bank account added, ended or given an end date voids an approved run that pays it; the run says whose account changed since they were last paid", {
     when() {
         const billD = bill(supplierA, "40")
         const paymentRunId = approvedRun("PiAch", [billD])
@@ -310,19 +353,71 @@ feature("a supplier's bank account added or ended voids an approved run that pay
         }).paymentMethodId
         const afterAdd = one("mantle.account.payment.PaymentRun", {paymentRunId})
         const takesNew = runItem(paymentRunId, billD).toPaymentMethodId
-        login(users.runApprover)
-        runs("approve#Run", {paymentRunId, lastUpdatedStamp: stamp(paymentRunId)})
-        login("john.doe")
+        const approveAgain = () => {
+            login(users.runApprover)
+            runs("approve#Run", {paymentRunId, lastUpdatedStamp: stamp(paymentRunId)})
+            const {run, runItems} = runs("get#Run", {paymentRunId})
+            login("john.doe")
+            return [run.changedBankCount, runItems.find(row => row.invoiceId === billD).bankChanged]
+        }
+        const state = () => one("mantle.account.payment.PaymentRun", {paymentRunId}).statusId
+        const warnedNew = approveAgain()
+        const mutable = parameters =>
+            helper().call("mantle.account.PaymentMethodServices.update#PaymentMethodMutable", {paymentMethodId: newBank, ...parameters})
+        mutable({description: "New account"})
+        const described = state()
+        mutable({thruDate: ec.user.nowTimestamp})
+        const endDated = state()
+        const takesOld = runItem(paymentRunId, billD).toPaymentMethodId
+        // paid into the account since
+        ec.entity
+            .makeValue("mantle.account.payment.Payment")
+            .setAll({paymentTypeEnumId: "PtInvoicePayment", paymentInstrumentEnumId: "PiAch", statusId: "PmntDelivered", fromPartyId: f.org,
+                toPartyId: supplierA, toPaymentMethodId: takesOld, amount: 1, amountUomId: "USD", effectiveDate: ec.user.nowTimestamp})
+            .setSequencedIdPrimary()
+            .create()
+        // a later payment that named no account leaves the last one that did
+        ec.entity
+            .makeValue("mantle.account.payment.Payment")
+            .setAll({paymentTypeEnumId: "PtInvoicePayment", paymentInstrumentEnumId: "PiCompanyCheck", statusId: "PmntDelivered",
+                fromPartyId: f.org, toPartyId: supplierA, amount: 1, amountUomId: "USD", effectiveDate: ec.user.nowTimestamp})
+            .setSequencedIdPrimary()
+            .create()
+        const warnedOld = approveAgain()
+        // another account's end, already past, and its corrected date change nothing; an end of the account the run pays into does
+        // once it falls on the pay date or before, though it is still to come
         helper().call("mantle.account.PaymentMethodServices.delete#PaymentMethod", {paymentMethodId: newBank})
-        const afterEnd = one("mantle.account.payment.PaymentRun", {paymentRunId})
+        const card = helper().call("create#mantle.account.method.PaymentMethod", {ownerPartyId: supplierA, paymentMethodTypeEnumId: "PmtCreditCard",
+            fromDate: 0}).paymentMethodId
+        helper().call("mantle.account.PaymentMethodServices.update#PaymentMethodMutable", {paymentMethodId: card, thruDate: ec.user.nowTimestamp})
+        const afterOther = state()
+        const endAt = days => {
+            helper().call("mantle.account.PaymentMethodServices.update#PaymentMethodMutable", {paymentMethodId: takesOld,
+                thruDate: new Date(Number(ec.user.nowTimestamp) + days * 86400000)})
+            return state()
+        }
+        const endLater = endAt(5)
+        const endToday = (() => {
+            const endOfDay = ec.l10n.parseTimestamp(today + " 23:59:59", "yyyy-MM-dd HH:mm:ss")
+            helper().call("mantle.account.PaymentMethodServices.update#PaymentMethodMutable", {paymentMethodId: takesOld, thruDate: endOfDay})
+            return state()
+        })()
+        const noBank = runItem(paymentRunId, billD).toPaymentMethodId
+        helper().call("update#mantle.account.method.PaymentMethod", {paymentMethodId: takesOld, thruDate: null})
         login(users.ap)
         runs("cancel#Run", {paymentRunId})
-        return {newBank, afterAdd, takesNew, afterEnd}
+        return {newBank, afterAdd, takesNew, warnedNew, described, endDated, takesOld, warnedOld, afterOther, endLater, endToday, noBank}
     },
-    then({newBank, afterAdd, takesNew, afterEnd}) {
+    then({newBank, afterAdd, takesNew, warnedNew, described, endDated, takesOld, warnedOld, afterOther, endLater, endToday, noBank}) {
+        warnedNew == [1, true]
+        described == "PrunApproved"
+        endDated == "PrunDraft"
+        takesOld != null && takesOld != newBank
+        warnedOld == [0, false]
         afterAdd.statusId == "PrunDraft"
         takesNew == newBank
-        afterEnd.statusId == "PrunDraft"
+        afterOther == "PrunApproved" && endLater == "PrunApproved"
+        endToday == "PrunDraft" && noBank == null
     }
 })
 
@@ -496,27 +591,22 @@ feature("a run payment declined by a NACHA return imported outside the run shows
             row => row.paymentId && row.resultEnumId === "PrrPaid"
         )
         const payment = one("mantle.account.payment.Payment", {paymentId: item.paymentId})
-        const pad = (text, n) => String(text).padEnd(n, " ").slice(0, n)
-        const cents = String(Math.round(num(payment.amount) * 100)).padStart(10, "0")
-        const text = [
-            "6" +
-                "22" +
-                "01100001" +
-                "5" +
-                pad("4441001", 17) +
-                cents +
-                pad(item.paymentId, 15) +
-                pad("A", 22) +
-                "  1011000010000001",
-            "7" + "99" + "R02" + "011000010000001" + "      " + "01100001" + pad("Account closed", 44) + "011000010000009",
-            "9" + " ".repeat(93)
-        ].join("\n")
-        helper().call("mantle.ext.account.NachaServices.import#NachaReturn", {paymentMethodId: bankId, nachaString: text})
-        return {item: runItem(run.paymentRunId, item.invoiceId)}
+        const nachaString = helper().returnText(item.paymentId, payment.amount)
+        helper().call("mantle.ext.account.NachaServices.import#NachaReturn", {paymentMethodId: bankId, nachaString})
+        // the bank has that file
+        const fileId = rows("mantle.account.payment.PaymentLeg", {paymentId: item.paymentId})[0].paymentMethodFileId
+        const cancelled = refused("mantle.account.PaymentMethodServices.cancel#PaymentMethodFile", {paymentMethodFileId: fileId})
+        const listed = helper().call("mantle.account.PaymentMethodServices.find#PaymentMethodFiles", {paymentMethodId: bankId, pageSize: 100})
+        return {
+            item: runItem(run.paymentRunId, item.invoiceId),
+            cancelled,
+            canCancel: listed.fileRows.find(row => row.paymentMethodFileId === fileId).canCancel
+        }
     },
-    then({item}) {
+    then({item, cancelled, canCancel}) {
         item.resultEnumId == "PrrReturned"
         item.resultMessage.startsWith("R02")
+        cancelled.includes("BANK_HAS_FILE") && canCancel == false
     }
 })
 
@@ -631,9 +721,29 @@ feature("above the amount a run's payment goes by the run's approval; one change
         login(users.treasury)
         h.call("update#mantle.account.payment.Payment", {paymentId, statusId: "PmntDelivered"})
         login("john.doe")
-        return {executed, delivered, open, approved, after: payment().statusId}
+        const after = payment().statusId
+        // one raised above what the run was approved for waits for its own approval, and its bill says so
+        const supplierD = prefix + "_SUP_RAISED"
+        supplier(supplierD, "4441005")
+        const billD = bill(supplierD, "90")
+        const raisedRun = approvedRun("PiAch", [billD])
+        const operationKey = prefix + "-RAISED-" + raisedRun
+        login(users.treasury)
+        runs("claim#RunExecution", {paymentRunId: raisedRun, operationKey})
+        runs("pay#RunSupplier", {paymentRunId: raisedRun, supplierPartyId: supplierD})
+        login("john.doe")
+        h.call("update#mantle.account.payment.Payment", {paymentId: runItem(raisedRun, billD).paymentId, amount: "95"})
+        login(users.treasury)
+        const raised = runs("execute#Run", {paymentRunId: raisedRun, operationKey})
+        const waits = runItem(raisedRun, billD).resultMessage
+        const released = runs("release#LeftOutPayments", {paymentRunId: raisedRun}).releasedPaymentIds.length
+        const done = runs("execute#Run", {paymentRunId: raisedRun, operationKey})
+        login("john.doe")
+        return {executed, delivered, open, approved, after, raised, waits, released, done}
     },
-    then({executed, delivered, open, approved, after}) {
+    then({executed, delivered, open, approved, after, raised, waits, released, done}) {
+        raised.complete == false && raised.leftOutCount == 1 && waits.includes("waits for another person's approval")
+        released == 1 && done.complete == true
         executed.complete == true && delivered == "PmntDelivered"
         open.statusId == "PmntAuthorized" && open.approval == null
         approved.complete == true && approved.isSelfApproved == "N"

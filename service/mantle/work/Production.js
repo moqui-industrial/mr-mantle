@@ -389,6 +389,8 @@ function create(userScope, p) {
     if (!blank(p.originFacilityId)) posting.facility(userScope, p.originFacilityId)
     const product = blank(p.productId) ? null : one(PRODUCT, {productId: p.productId})
     if (!product) denied("PRODUCT_REQUIRED", "Choose the product to make")
+    if (!facilityScope.ownsProduct(userScope, product))
+        denied("RECORD_UNAVAILABLE", "Product " + product.productId + " is not available")
     const quantity = blank(p.quantity) ? zero() : dec(p.quantity)
     if (quantity.compare(0) <= 0) denied("QUANTITY_INVALID", "Give a quantity above zero")
     const demandOrderId = str(p.sourceOrderId),

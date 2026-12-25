@@ -27,6 +27,10 @@ function requestScope() {
 function owns(userScope, partyId) {
     return !!partyId && (!userScope.organizationPartyIds || userScope.organizationPartyIds.includes(partyId))
 }
+// Whether a product row may be named on the scope's records: its organization's, or one with no owner
+function ownsProduct(userScope, product) {
+    return !!product && (!product.ownerPartyId || product.ownerPartyId === "_NA_" || owns(userScope, product.ownerPartyId))
+}
 // a facility tree deeper than this is taken to be a cycle
 const facilityDepth = 12
 // Only an ownerless root is known to be unowned. Missing parents, cycles and overly deep paths cannot grant access.
@@ -165,6 +169,7 @@ function defaultOrganization(userScope) {
     scope,
     requestScope,
     owns,
+    ownsProduct,
     facilityOrganization,
     setupFacilityFilters,
     follow,

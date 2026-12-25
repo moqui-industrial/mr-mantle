@@ -550,7 +550,30 @@ function lossReason(run, type, p) {
         }
     }
     if (!reasonText) denied("REASON_REQUIRED", "Give the reason for the " + enumText(type).toLowerCase())
-    return {reasonCode: null, reasonName: reasonText, category: lossTypes[type].category, threshold: null}
+    // a written reason alone is held to the strictest of the category's reasons
+    const category = lossTypes[type].category
+    const threshold = productionPolicy().strictestThreshold(run.ownerPartyId, category)
+    return {reasonCode: null, reasonName: reasonText, category, threshold}
+}
+// What the line lost already in the category with no approval asked, but for a reason the organization sets no threshold on, now or
+// when the reason ended: a loss is compared with its reason's threshold together with it. One a supervisor decided, or that waits
+// for it, is its own.
+function unapprovedLoss(run, line, category, losses) {
+    const limited = ({reasonCode}) => {
+        const reason = productionPolicy().lastReason(run.ownerPartyId, reasonCode)
+        return !reason || reason.approvalThreshold != null
+    }
+    return sum(
+        losses.filter(
+            loss =>
+                loss.productionRunLineId === line.productionRunLineId &&
+                loss.reasonCategoryEnumId === category &&
+                approved(loss) &&
+                limited(loss) &&
+                !rows("mantle.approval.Approval", {approvalKindEnumId: LOSS_KIND, recordId: loss.productionLossId}).length
+        ),
+        loss => loss.quantity
+    )
 }
 // What a loss is of, by its path, checked before anything is written: the line, the asset (an output asset of this run, in
 // the user's facilities and on hand; for a component, an asset issued to the line) and the quantity it may be.
@@ -605,11 +628,12 @@ function lossPlan(userScope, run, p) {
             denied("LINE_INVALID", "A " + enumText(type).toLowerCase() + " is recorded on an output line")
     }
     const reason = lossReason(run, type, p)
-    // above the reason's threshold (a percent of the line's quantity) a loss is asked for approval (WakProductionLoss); a
-    // supervisor who records it decides it at once where the policy lets a supervisor approve their own (allowSelfApproval;
-    // plans/archive/Data-Model-Review.md, fault S3), as a self-approval
+    // above the reason's threshold (a percent of the line's quantity), with what the line lost before it (unapprovedLoss), a loss is
+    // asked for approval (WakProductionLoss); a supervisor who records it decides it at once where the policy lets a supervisor
+    // approve their own (allowSelfApproval; plans/archive/Data-Model-Review.md, fault S3), as a self-approval
     const base = dec(line.stockQuantity)
-    const percent = base.compare(0) > 0 ? quantity.multiply(toDecimal(100)).divide(base, 6, "HALF_UP") : zero()
+    const lost = reason.threshold == null ? quantity : quantity.add(unapprovedLoss(run, line, reason.category, losses))
+    const percent = base.compare(0) > 0 ? lost.multiply(toDecimal(100)).divide(base, 6, "HALF_UP") : zero()
     const exceptional = reason.threshold != null && percent.compare(dec(reason.threshold)) > 0
     return {
         type,
@@ -1238,6 +1262,8 @@ function storeOutput(p) {
         const productId = str(p.productId) || existing?.productId
         const product = productId ? one(PRODUCT, {productId}) : null
         if (!product) denied("PRODUCT_REQUIRED", "Choose the product of the output")
+        if (!facilityScope.ownsProduct(userScope, product))
+            denied("RECORD_UNAVAILABLE", "Product " + productId + " is not available")
         const quantity = blank(p.quantity) ? zero() : dec(p.quantity)
         if (quantity.compare(0) <= 0) denied("QUANTITY_INVALID", "Give a quantity above zero")
         const quantityUomId = str(p.quantityUomId) || product.amountUomId || existing?.quantityUomId || null

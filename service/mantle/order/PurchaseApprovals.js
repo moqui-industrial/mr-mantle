@@ -218,6 +218,19 @@ function stepsFor(source, at = now()) {
     return {noPolicy: false, missing: false, steps}
 }
 
+// The amount a source of no limit is approved at: the lowest amount of the highest band among the rules in effect that fit it, so
+// it takes the steps the largest amounts take (zero with no band).
+function topBand(source, at = now()) {
+    let all = rulesInEffect(source.organizationPartyId, source.sourceTypeEnumId, at)
+    if (!all.length && ruleKinds[source.sourceTypeEnumId])
+        all = rulesInEffect(source.organizationPartyId, ruleKinds[source.sourceTypeEnumId], at)
+    return all
+        .filter(row => (!row.currencyUomId || row.currencyUomId === source.currencyUomId) && factsFit(row, source))
+        .reduce((top, row) => (dec(row.fromAmount).compare(top) > 0 ? dec(row.fromAmount) : top), toDecimal(0))
+}
+// A source's amount as its approvers read it: its own wording (an agreement of no limit), else the amount.
+const amountTextOf = source => source.amountText || money(source.amount, source.currencyUomId)
+
 // ===== a source on the engine =====
 // A source's kind, the id of its record (a supplier's SupplierProfile row in effect) and its revision as the request binds it.
 const kindOf = source => source.sourceTypeEnumId
@@ -458,9 +471,29 @@ function orderSource(po) {
             (!!partyId && order.enteredByPartyId === partyId) || orderAuthors(order).includes(userId)
     }
 }
+// What an organization buys from a supplier on: the profile fields an approval covers.
+const supplierTerms = ["settlementTermId", "isSelfBilling", "currencyUomId", "incotermEnumId"]
+// Who wrote a supplier's profile since its last approval: who started each profile row after it, up to the row given. A row that
+// only records a decision or a suspension (another status, the terms as they were) is no writing: who refused a supplier or
+// suspended it may approve it once it is submitted again.
+function supplierAuthors(profileRows, current) {
+    if (!current) return []
+    let authors = []
+    let previous = null
+    for (const row of profileRows.slice().sort((a, b) => (ms(a.fromDate) ?? 0) - (ms(b.fromDate) ?? 0))) {
+        const changedStatus = !!previous && (row.approvalStatusId || null) !== (previous.approvalStatusId || null)
+        const sameTerms = !!previous && supplierTerms.every(field => (row[field] ?? null) === (previous[field] ?? null))
+        const decision = changedStatus && sameTerms && ["SupaApproved", "SupaRejected", "SupaSuspended"].includes(row.approvalStatusId)
+        if (decision && row.approvalStatusId === "SupaApproved") authors = []
+        else if (!decision) authors.push(row.createdByUserId)
+        if (row.supplierProfileId === current.supplierProfileId) break
+        previous = row
+    }
+    return unique(authors)
+}
 // A supplier as a source of an organization: its record is its profile row in effect, its revision the count of its profile
-// rows (each change starts one), and the user who submitted it is the one who started the profile row in effect (or the
-// profile row given: the hook's).
+// rows (each change starts one), and its authors those of the profile since its last approval (supplierAuthors; of the profile
+// row given, the hook's).
 function supplierSource(organizationPartyId, supplierPartyId, profileRow = null) {
     const profileRows = rows(PROFILE, {organizationPartyId, supplierPartyId})
     const current = profileRow || lib.rowInEffect(profileRows)
@@ -479,8 +512,8 @@ function supplierSource(organizationPartyId, supplierPartyId, profileRow = null)
         statusId: current?.approvalStatusId || null,
         label: "supplier " + partyName(supplierPartyId),
         sourceText: "supplier " + partyName(supplierPartyId),
-        authors: () => (current?.createdByUserId ? [current.createdByUserId] : []),
-        submittedBy: userId => !!current && current.createdByUserId === userId
+        authors: () => supplierAuthors(profileRows, current),
+        submittedBy: userId => supplierAuthors(profileRows, current).includes(userId)
     }
 }
 // A source rebuilt from the record of its kind (the hook's: it runs with no caller scope), or null.
@@ -535,7 +568,7 @@ function messageOf(source) {
         organizationName: partyName(source.organizationPartyId),
         supplierPartyId: source.supplierPartyId,
         supplierName: partyName(source.supplierPartyId),
-        amountText: money(source.amount, source.currencyUomId),
+        amountText: amountTextOf(source),
         currencyUomId: source.currencyUomId
     }
     if (source.sourceEntityName === ORDER) message.orderId = source.sourceId
@@ -1013,7 +1046,7 @@ function preview(p) {
             sourceRevision: source.revision,
             organizationPartyId: source.organizationPartyId,
             organizationName: partyName(source.organizationPartyId),
-            amountText: money(source.amount, source.currencyUomId),
+            amountText: amountTextOf(source),
             currencyUomId: source.currencyUomId,
             noPolicy: state.noPolicy,
             missing: state.missing,
@@ -1021,7 +1054,7 @@ function preview(p) {
                 ? "No approval policy of " +
                   partyName(source.organizationPartyId) +
                   " covers " +
-                  money(source.amount, source.currencyUomId)
+                  amountTextOf(source)
                 : "",
             complete: state.complete,
             refused: state.refused,
@@ -1289,6 +1322,7 @@ const operations = {
     historyRows,
     refusedAtRevision,
     rulesInEffect,
+    topBand,
     notifyNewSupplier,
     reserveBudget,
     execute: (op, parameters) => {

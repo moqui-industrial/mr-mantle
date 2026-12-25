@@ -84,11 +84,14 @@ function requireOrganization(organizationPartyId) {
         denied("RECORD_UNAVAILABLE", "Organization " + (organizationPartyId || "") + " is not available")
 }
 // The purchase order of a verb: one purchase part (F7), its buyer one of the user's organizations. A missing order and one
-// outside the user's organizations are refused alike (RECORD_UNAVAILABLE).
+// outside the user's organizations are refused alike (RECORD_UNAVAILABLE). lock: with its receipts, part and lines (OrderLocks.js), so
+// a receive in progress finishes first.
 function purchaseOrder(orderId, lock = false) {
     const unavailable = () => denied("RECORD_UNAVAILABLE", "Purchase order " + (orderId || "") + " is not available")
     if (blank(orderId)) unavailable()
-    const order = lock ? find(ORDER, {orderId}).forUpdate(true).one() : one(ORDER, {orderId})
+    const order = lock
+        ? ec.resource.script("component://mr-mantle/service/mantle/order/OrderLocks.js").order(orderId)
+        : one(ORDER, {orderId})
     if (!order) unavailable()
     const parts = rows(PART, {orderId})
     if (!parts.length || !parts.every(isPurchasePart)) denied("NOT_PURCHASE", "Order " + orderId + " is not a purchase order")

@@ -29,6 +29,8 @@ along with this software (see the LICENSE.md file). If not, see
                 (FORMAT_INVALID for any other)</description></parameter>
             <parameter name="paymentIdList" type="List"><description>Only these payments (a payment run's), when
                 given</description></parameter>
+            <parameter name="paymentRunId"><description>The payment run whose file this is, as PaymentRuns.js calls this service;
+                ignored in a person's own call</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="paymentMethodFileId"/>
@@ -82,6 +84,10 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="originalPaymentList" from="ec.resource.script('component://mr-mantle/service/mantle/account/PayrollOrigin.js')
                         .visibleRows(originalPaymentList, {payment:['paymentId']})"/>
             </if>
+            <!-- a run whose file was cancelled sends its payments in a new file of its own; a job sends none of them -->
+            <set field="originalPaymentList" from="ec.resource.script('component://mr-mantle/service/mantle/account/PaymentRuns.js')
+                .withoutCancelledFiles(originalPaymentList, ec.artifactExecution.authzDisabled() ? paymentRunId : null,
+                    ec.artifactExecution.authzDisabled())"/>
 
             <if condition="!formatServiceName">
                 <set field="supportedFormats" from="['PmftBankOfAmericaAr', 'PmftCityBankCnb', 'PmftSunTrustCpr',

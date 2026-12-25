@@ -125,8 +125,8 @@ feature("a transfer's ShipmentItemDetail multiplies receipts by issuances and is
             call("mantle.shipment.ShipmentServices.create#ShipmentItem", {shipmentId: transferId, productId: "WHC_MOVED", quantity: 6})
         )
         // two issuances of 3, from two assets
-        call("mantle.product.AssetServices.issue#Asset", {shipmentId: transferId, assetId: first, quantity: 3})
-        call("mantle.product.AssetServices.issue#Asset", {shipmentId: transferId, assetId: second, quantity: 3})
+        for (const assetId of [first, second])
+            asAdmin(() => call("mantle.product.AssetServices.issue#Asset", {shipmentId: transferId, assetId, quantity: 3}))
         // two receipts at the destination, 2 then 1: 3 of the 6 sent
         for (const quantityAccepted of [2, 1])
             asAdmin(() =>

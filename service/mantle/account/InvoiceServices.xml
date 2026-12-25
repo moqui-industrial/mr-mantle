@@ -1317,7 +1317,8 @@ along with this software (see the LICENSE.md file). If not, see
                 </if>
             </iterate>
 
-            <!-- set Payment.forInvoiceId on order part payments, if not already set -->
+            <!-- set Payment.forInvoiceId on order part payments, if not already set; the organization before them (OrderLocks.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').organizations([orderPart.vendorPartyId, orderPart.customerPartyId, toPartyId])</script>
             <set field="partPayments" from="orderPart.payments"/>
             <iterate list="partPayments" entry="partPayment">
                 <if condition="!partPayment.forInvoiceId">
@@ -1340,7 +1341,8 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- Invoices based on Shipment -->
     <!-- hemp: mr-mantle:process/InvoiceShipment -->
     <service verb="create" noun="SalesShipmentInvoices">
-        <description>The invoices of a shipment, one for each order part and bill-to. Called by a person, the side's edit
+        <description>The invoices of a shipment, one for each order part and bill-to: the goods on it that are left to bill, and
+            the charges of a sale's part that no invoice has. Called by a person, the side's edit
             permission in each invoice's organization, and the status as create#EntireOrderPartInvoice takes it.</description>
         <!-- transaction=cache note: called by SECA and combined with other service that don't support tx cache so can't -->
         <in-parameters>
@@ -1362,9 +1364,11 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <entity-find-one entity-name="mantle.shipment.Shipment" value-field="shipment"/>
             <if condition="shipment == null"><return error="true" message="Shipment not found with ID ${shipmentId}"/></if>
-            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('lockBilled', {shipmentId})</script>
+            <!-- the shipment and the orders on it (OrderLocks.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').shipment(shipmentId)</script>
 
             <set field="invoiceIdByOrderPartIdMap" from="{}"/>
+            <set field="invoicedPartList" from="[]"/>
             <set field="invoiceDate" from="invoiceDate || shipment.packedDate || ec.user.nowTimestamp"/>
             <!-- The source seller determines the book day for each invoice and issuance. -->
             <set field="entityLib" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')"/>
@@ -1404,6 +1408,7 @@ along with this software (see the LICENSE.md file). If not, see
             </entity-find>
             <order-map-list list="shipmentItemSourceList"><order-by field-name="orderId"/><order-by field-name="orderItemSeqId"/></order-map-list>
 
+            <set field="shipmentCharges" from="ec.resource.script('component://mr-mantle/service/mantle/account/ShipmentCharges.js')"/>
             <set field="orderHeaderMap" from="{}"/>
             <iterate list="shipmentItemSourceList" entry="shipmentItemSource">
                 <set field="orderItem" from="shipmentItemSource['mantle.order.OrderItem']"/>
@@ -1434,7 +1439,28 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="allShippedQuantity" from="Array.from(allItemSources).reduce((total, it) => total.add(it.quantity ?? 0), toDecimal(0))"/>
                 <!-- this OrderItem's quantity on all shipments, including this one, minus what stands billed, -->
                 <!-- and only up to the quantity on this shipment -->
-                <set field="billing" from="units.due(allShippedQuantity, standing, shipmentItemSource.quantity)"/>
+                <set field="sourceQuantity" from="shipmentItemSource.quantity"/>
+                <!-- a receipt that stands billed, as one matched to the supplier's bill, is not billed again, whatever else has moved of
+                    the line: no more than what came with this shipment less what its receipts have billed, and less what of it has
+                    no accepted receipt and is billed by the shipment -->
+                <if condition="handleReceipts">
+                    <entity-find entity-name="mantle.product.receipt.AssetReceipt" list="shipmentReceiptList" disable-authz="true">
+                        <econdition-object field="{orderId:orderItem.orderId, orderItemSeqId:orderItem.orderItemSeqId, shipmentId:shipmentId}"/>
+                        <select-field field-name="assetReceiptId,quantityAccepted"/></entity-find>
+                    <script><![CDATA[
+                        const sumOf = (list, field) => Array.from(list).reduce((total, row) => total.add(row[field] ?? 0), toDecimal(0))
+                        const billedOf = (check) => units.stock(sumOf(Array.from(billingList).filter(check), 'quantity'))
+                        const receiptIds = Array.from(shipmentReceiptList).map((row) => row.assetReceiptId)
+                        const came = sumOf(Array.from(allItemSources).filter((row) => row.shipmentId === shipmentId), 'quantity')
+                        const unreceived = came.subtract(sumOf(shipmentReceiptList, 'quantityAccepted'))
+                        const billedUnreceived = billedOf((row) => !row.assetReceiptId && row.shipmentId === shipmentId)
+                        let openHere = came.subtract(billedOf((row) => receiptIds.includes(row.assetReceiptId)))
+                        if (unreceived.compare(0) > 0)
+                            openHere = openHere.subtract(billedUnreceived.compare(unreceived) < 0 ? billedUnreceived : unreceived)
+                        if (openHere.compare(sourceQuantity ?? 0) < 0) sourceQuantity = openHere
+                    ]]></script>
+                </if>
+                <set field="billing" from="units.due(allShippedQuantity, standing, sourceQuantity)"/>
                 <set field="quantityToBill" from="billing.stock"/>
                 <if condition="toDecimal(quantityToBill).isZero()"><continue/></if>
 
@@ -1446,32 +1472,10 @@ along with this software (see the LICENSE.md file). If not, see
                     <!-- find the OrderPart for the from/toPartyId, etc -->
                     <set field="orderPart" from="orderItem['mantle.order.OrderPart']"/>
                     <if condition="orderPart">
-                        <set field="toPartyId" from="orderPart.customerPartyId"/>
-                        <entity-find entity-name="mantle.order.OrderPartParty" list="billToList">
-                            <econdition field-name="orderId" from="orderPart.orderId"/>
-                            <econdition field-name="orderPartSeqId" from="orderPart.orderPartSeqId"/>
-                            <econdition field-name="roleTypeId" value="CustomerBillTo"/>
-                        </entity-find>
-                        <if condition="(billToList?.length > 0)"><set field="toPartyId" from="billToList[0].partyId"/></if>
-
-                        <set field="description" value="For Order ${orderItem.orderId} part ${orderItem.orderPartSeqId} and Shipment ${shipmentId}"/>
-                        <service-call name="mantle.account.InvoiceServices.create#Invoice" out-map="invOut"
-                                in-map="{invoiceTypeEnumId:'InvoiceSales', fromPartyId:orderPart.vendorPartyId, toPartyId:toPartyId,
-                                    invoiceDate:invoiceDate, currencyUomId:orderHeader.currencyUomId, description:description,
-                                    otherPartyOrderId:orderPart.otherPartyOrderId, settlementTermId:orderPart.settlementTermId,
-                                    productStoreId:orderHeader.productStoreId, systemMessageRemoteId:orderHeader.systemMessageRemoteId}"/>
-                        <set field="invoiceId" from="invOut.invoiceId"/>
+                        <set field="made" from="shipmentCharges.open(orderPart, shipmentId, invoiceDate)"/>
+                        <set field="invoiceId" from="made.invoiceId"/>
                         <script>invoiceIdByOrderPartIdMap[orderItem.orderId + ':' + orderItem.orderPartSeqId] = invoiceId</script>
-
-                        <!-- set Payment.forInvoiceId on order part payments, if not already set -->
-                        <set field="partPayments" from="orderPart.payments"/>
-                        <iterate list="partPayments" entry="partPayment">
-                            <!-- only set forInvoiceId if not set, payment not Cancelled/etc, and parties match -->
-                            <if condition="partPayment.forInvoiceId || ['PmntCancelled', 'PmntVoid', 'PmntDeclined'].includes(partPayment.statusId) ||
-                                    partPayment.fromPartyId != toPartyId || partPayment.toPartyId != orderPart.vendorPartyId"><continue/></if>
-                            <set field="partPayment.forInvoiceId" from="invoiceId"/>
-                            <entity-update value-field="partPayment"/>
-                        </iterate>
+                        <script>invoicedPartList.push(made)</script>
                     </if>
                 </if>
 
@@ -1733,6 +1737,17 @@ along with this software (see the LICENSE.md file). If not, see
                 </if>
             </iterate>
 
+            <!-- what was added to a part after its goods were billed goes on its invoice here, or on one made for it. Not of a purchase:
+                that comes with the supplier's bill, or on one made from the order (create#InvoiceFromSource) -->
+            <set field="lateItemsByPart" from="{}"/>
+            <iterate list="handleReceipts ? [] : shipmentCharges.late(shipmentId, invoiceIdByOrderPartIdMap)" entry="latePart">
+                <if condition="!invoiceIdByOrderPartIdMap[latePart.key]">
+                    <set field="made" from="shipmentCharges.open(latePart.orderPart, shipmentId, invoiceDate)"/>
+                    <script>invoiceIdByOrderPartIdMap[latePart.key] = made.invoiceId; invoicedPartList.push(made)</script>
+                </if>
+                <script>lateItemsByPart[latePart.key] = latePart.items</script>
+            </iterate>
+
             <!-- for each order invoice uninvoiced, non-Product OrderItems such as shipping charges, etc... -->
             <!-- do all on first invoice (all unbilled on each shipment for each order)... in the future consider prorating by total on this shipment versus order total -->
             <!-- not with acceptedOnly: charges and service items come with the supplier's bill -->
@@ -1752,7 +1767,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <!-- don't include items with a parent, should be handled along with the parent item -->
                     <econdition field-name="parentItemSeqId" from="null"/>
                 </entity-find>
-                <iterate list="otherOrderItemList" entry="otherOrderItem">
+                <iterate list="Array.from(otherOrderItemList).concat(lateItemsByPart[orderAndPartId] ?? [])" entry="otherOrderItem">
                     <set field="parentInvoiceItemSeqId" from="null"/>
                     <set field="otherItemQty" from="toDecimal(otherOrderItem.quantity != null ? otherOrderItem.quantity : 1).multiply(toDecimal(otherOrderItem.selectedAmount ?? 0).isZero() ? 1 : otherOrderItem.selectedAmount)"/>
                     <set field="otherItemTotal" from="ec.l10n.roundCurrency(otherItemQty.multiply(otherOrderItem.unitAmount ?? 0), orderHeader?.currencyUomId || null)"/>
@@ -1836,6 +1851,20 @@ along with this software (see the LICENSE.md file). If not, see
                 </iterate>
             </iterate>
 
+            <!-- set Payment.forInvoiceId on order part payments, if not already set; the organizations before them (OrderLocks.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').organizations(
+                invoicedPartList.flatMap((row) =&gt; [row.orderPart.vendorPartyId, row.orderPart.customerPartyId, row.toPartyId]))</script>
+            <iterate list="invoicedPartList" entry="invoicedPart">
+                <set field="partPayments" from="invoicedPart.orderPart.payments"/>
+                <iterate list="partPayments" entry="partPayment">
+                    <!-- only set forInvoiceId if not set, payment not Cancelled/etc, and parties match -->
+                    <if condition="partPayment.forInvoiceId || ['PmntCancelled', 'PmntVoid', 'PmntDeclined'].includes(partPayment.statusId) ||
+                            partPayment.fromPartyId != invoicedPart.toPartyId || partPayment.toPartyId != invoicedPart.orderPart.vendorPartyId"><continue/></if>
+                    <set field="partPayment.forInvoiceId" from="invoicedPart.invoiceId"/>
+                    <entity-update value-field="partPayment"/>
+                </iterate>
+            </iterate>
+
             <!-- set invoice status -->
             <iterate list="Object.values(invoiceIdByOrderPartIdMap)" entry="invoiceId">
                 <script>ec.resource.script('component://mr-mantle/service/mantle/account/GroupPayment.js').issue(invoiceId, () =&gt;
@@ -1878,7 +1907,8 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <entity-find-one entity-name="mantle.shipment.Shipment" value-field="shipment"/>
             <if condition="shipment == null"><return error="true" message="Shipment not found with ID ${shipmentId}"/></if>
-            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('lockBilled', {shipmentId})</script>
+            <!-- the shipment and the orders on it (OrderLocks.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').shipment(shipmentId)</script>
             <set field="shipmentTypeEnum" from="shipment['ShipmentType#moqui.basic.Enumeration']"/>
             <if condition="shipmentTypeEnum?.enumId == 'ShpTpIncoming' || shipmentTypeEnum?.parentEnumId == 'ShpTpIncoming'">
                 <set field="handleIssuances" from="false"/>
@@ -2154,9 +2184,9 @@ along with this software (see the LICENSE.md file). If not, see
             const L = (text) => ec.l10n.localize(text)
             const asked = (share) => !orderId || (share.orderId === orderId && (!orderItemSeqId || share.orderItemSeqId === orderItemSeqId))
             // of two invoices of a share at the same moment the second waits here, and then finds it billed (LineUnits.js)
-            if (invoiceId) ec.entity.find('mantle.account.invoice.Invoice').condition('invoiceId', invoiceId).forUpdate(true).disableAuthz().one()
             ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js').lock(Array.from(ec.entity.find('mantle.order.OrderItemWorkEffort')
                 .condition('workEffortId', workEffortId).disableAuthz().list()).filter(asked))
+            if (invoiceId) ec.entity.find('mantle.account.invoice.Invoice').condition('invoiceId', invoiceId).forUpdate(true).disableAuthz().one()
             const billing = ec.service.sync().name('mantle.work.ProjectServices.get#MilestoneBilling').parameters({workEffortId: workEffortId}).call() || {}
             if (ec.message.hasError()) return
             const shares = Array.from(billing.shareList || []).filter(asked)
@@ -2523,9 +2553,18 @@ along with this software (see the LICENSE.md file). If not, see
             vendorInvoiceId (a worker's), each with its item, person, work item and project, day, hours, the hour rate it was
             billed at (the entry's own rate, else its RateAmount's, as get#TimeEntryAmount reads it) and the amount (hours times
             the rate, to the cent), and its comment; the items' totals (hours, amount, entryCount by invoiceItemSeqId); the work
-            items and the projects the time is on. No access check: the caller decides who sees an invoice's time.
+            items and the projects the time is on. A person who calls it with authorization on has to find the invoice; with it
+            off the caller decides who sees an invoice's time. All of its time is in the list and the totals, whatever the
+            user's filters find; the entry of a work item the user does not see is other work, without its item, project, type
+            of work and comment, unless the whole is asked for.
         </description>
-        <in-parameters><parameter name="invoiceId" required="true"/></in-parameters>
+        <in-parameters>
+            <parameter name="invoiceId" required="true"/>
+            <parameter name="wholeWork" type="Boolean" default="false"><description>Every entry with its work, for the invoice as
+                it is printed or sent: for who issues it (InvoiceWorkflowLib.js projectIssuer: the project billing editor of a client's
+                invoice as its seller, of a worker's as its payer), or a caller with authorization off that
+                has decided who sees it (PERMISSION_DENIED otherwise).</description></parameter>
+        </in-parameters>
         <out-parameters>
             <parameter name="entryList" type="List"/>
             <parameter name="itemTotals" type="Map"/>
@@ -2540,11 +2579,22 @@ along with this software (see the LICENSE.md file). If not, see
             hours = toDecimal(0)
             amount = toDecimal(0)
             projectIdList = []
-            const clientRows = Array.from(ec.entity.find('mantle.work.time.TimeEntryAndWorkEffort').condition('invoiceId', invoiceId).orderBy('fromDate').orderBy('timeEntryId').list())
+            const entityLib = ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
+            const person = entityLib.personCall()
+            if (person && !ec.artifactExecution.authzDisabled()) {
+                if (!ec.entity.find('mantle.account.invoice.Invoice').condition('invoiceId', invoiceId).one())
+                    entityLib.denied('RECORD_UNAVAILABLE', 'Invoice ' + invoiceId + ' is not available')
+                if (wholeWork && !ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js').projectIssuer(invoiceId))
+                    entityLib.denied('PERMISSION_DENIED', 'The whole time of an invoice is for who issues it')
+            }
+            const clientRows = Array.from(ec.entity.find('mantle.work.time.TimeEntryAndWorkEffort').condition('invoiceId', invoiceId).orderBy('fromDate').orderBy('timeEntryId').disableAuthz().list())
             workerInvoice = !clientRows.length
             const rows = workerInvoice ? Array.from(ec.entity.find('mantle.work.time.TimeEntryAndWorkEffort').condition('vendorInvoiceId', invoiceId)
-                    .orderBy('fromDate').orderBy('timeEntryId').list()) : clientRows
+                    .orderBy('fromDate').orderBy('timeEntryId').disableAuthz().list()) : clientRows
             if (!rows.length) { workerInvoice = false; return }
+            const workIds = rows.map((row) => row.workEffortId).filter((id) => id)
+            const seen = person && !wholeWork
+                    ? ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').seenByUser(workIds) : new Set(workIds)
             const names = {}
             const nameOf = (id) => {
                 if (!id) return ''
@@ -2564,11 +2614,12 @@ along with this software (see the LICENSE.md file). If not, see
                 const entryAmount = rate == null ? null : entryHours.multiply(rate).setScale(2, 'HALF_UP')
                 const seqId = (workerInvoice ? row.vendorInvoiceItemSeqId : row.invoiceItemSeqId) || ''
                 const project = row.workEffortTypeEnumId === 'WetProject' ? row.workEffortId : (row.rootWorkEffortId || null)
-                if (project) projects.add(project)
+                const shown = !row.workEffortId || seen.has(row.workEffortId)
+                if (project && shown) projects.add(project)
                 entryList.push({timeEntryId: row.timeEntryId, invoiceItemSeqId: seqId || null, partyId: row.partyId, personName: nameOf(row.partyId),
-                    workEffortId: row.workEffortId || null, workEffortName: row.workEffortName || '', rootWorkEffortId: project,
+                    workEffortId: shown ? row.workEffortId || null : null, workEffortName: shown ? row.workEffortName || '' : ec.l10n.localize('Other work'), rootWorkEffortId: shown ? project : null,
                     fromDate: row.fromDate == null ? null : Number(String(row.fromDate)), thruDate: row.thruDate == null ? null : Number(String(row.thruDate)),
-                    hours: entryHours, rate: rate, amount: entryAmount, workTypeEnumId: row.workTypeEnumId || null, comments: row.comments || ''})
+                    hours: entryHours, rate: rate, amount: entryAmount, workTypeEnumId: shown ? row.workTypeEnumId || null : null, comments: shown ? row.comments || '' : ''})
                 const total = itemTotals[seqId] || (itemTotals[seqId] = {hours: toDecimal(0), amount: toDecimal(0), entryCount: 0})
                 total.hours = total.hours.add(entryHours)
                 if (entryAmount != null) total.amount = total.amount.add(entryAmount)
@@ -2805,9 +2856,21 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="cancel" noun="Invoice">
         <description>Set to Cancelled status if not already in Cancelled. Un-apply payment invoice if any applied. May
-            be called directly or through SECA rule on Cancelled status.</description>
+            be called directly or through SECA rule on Cancelled status. A person's own call needs the edit permission of the
+            invoice's side, and ACCOUNTING_POSTED_EDIT when it is posted (InvoiceWorkflow.js cancellation). Refused while a
+            credit of the invoice stands, which is cancelled first (INVOICE_CREDITED).</description>
         <in-parameters><parameter name="invoiceId" required="true"/></in-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/PayrollOrigin.js').requireUnpay(invoiceId)</script>
+            <!-- the order lines it billed and the returns it credited, then its organizations and the invoice (OrderLocks.js), which
+                the check of the caller's right locks -->
+            <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="lockingInvoice" disable-authz="true"/>
+            <script>
+                ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').invoice(invoiceId)
+                ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').organizations([lockingInvoice?.fromPartyId, lockingInvoice?.toPartyId])
+                ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('cancellation', {invoiceId})
+                ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js').requireNoCredit(invoiceId)
+            </script>
             <service-call name="mantle.account.InvoiceServices.unpay#Invoice"
                     in-map="{invoiceId:invoiceId, statusId:'InvoiceCancelled'}"/>
 
@@ -2851,24 +2914,24 @@ along with this software (see the LICENSE.md file). If not, see
                 <entity-update value-field="web" disable-authz="true"/>
             </iterate>
 
-            <!-- clear ShipmentItemSource, AssetIssuance, AssetReceipt -->
-            <entity-find entity-name="mantle.shipment.ShipmentItemSource" list="sisList">
+            <!-- clear ShipmentItemSource, AssetIssuance, AssetReceipt: past the filters too, a receipt or a shipment of another company's stock among them -->
+            <entity-find entity-name="mantle.shipment.ShipmentItemSource" list="sisList" disable-authz="true">
                 <econdition field-name="invoiceId"/></entity-find>
             <iterate list="sisList" entry="sis">
                 <set field="sis.invoiceId" from="null"/><set field="sis.invoiceItemSeqId" from="null"/>
-                <entity-update value-field="sis"/>
+                <entity-update value-field="sis" disable-authz="true"/>
             </iterate>
-            <entity-find entity-name="mantle.product.issuance.AssetIssuance" list="aisList">
+            <entity-find entity-name="mantle.product.issuance.AssetIssuance" list="aisList" disable-authz="true">
                 <econdition field-name="invoiceId"/></entity-find>
             <iterate list="aisList" entry="ais">
                 <set field="ais.invoiceId" from="null"/><set field="ais.invoiceItemSeqId" from="null"/>
-                <entity-update value-field="ais"/>
+                <entity-update value-field="ais" disable-authz="true"/>
             </iterate>
-            <entity-find entity-name="mantle.product.receipt.AssetReceipt" list="arcList">
+            <entity-find entity-name="mantle.product.receipt.AssetReceipt" list="arcList" disable-authz="true">
                 <econdition field-name="invoiceId"/></entity-find>
             <iterate list="arcList" entry="arc">
                 <set field="arc.invoiceId" from="null"/><set field="arc.invoiceItemSeqId" from="null"/>
-                <entity-update value-field="arc"/>
+                <entity-update value-field="arc" disable-authz="true"/>
             </iterate>
 
             <!-- clear TimeEntry (by invoiceId, vendorInvoiceId) -->
@@ -2887,7 +2950,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="cancel" noun="InvoiceAndPayments">
-        <description>Cancel the Invoice and any Payment(s) applied to the Invoice and any Payments with matching forInvoiceId even if not applied. A seller group's shared payment (isGroupPayment) is only unapplied from this invoice.</description>
+        <description>Cancel the Invoice and any Payment(s) applied to the Invoice and any Payments with matching forInvoiceId even if not applied. A seller group's shared payment (isGroupPayment) is only unapplied from this invoice. A person's own call needs what cancel#Invoice asks and, of each payment, what void#Payment asks.</description>
         <in-parameters><parameter name="invoiceId" required="true"/></in-parameters>
         <actions>
             <!-- get related invoices -->
@@ -2902,9 +2965,12 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="paymentApplication.paymentId &amp;&amp; !paymentIdSet.includes(paymentApplication.paymentId)"><script>paymentIdSet.push(paymentApplication.paymentId)</script></if></iterate>
             <set field="gatewaySends" from="ec.resource.script('component://mr-mantle/service/mantle/account/GatewaySends.js')"/>
             <script>paymentIdSet.sort()
+            ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('cancellation', {invoiceId})
+            const paymentRuns = ec.resource.script('component://mr-mantle/service/mantle/account/PaymentRuns.js')
+            for (const paymentId of Array.from(paymentIdSet)) paymentRuns.personVoid(paymentId)
             // money a gateway took is refunded, and what it holds is released first
             ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js')
-                .execute('clearPayments', {invoiceId})</script>
+                .execute('clearInvoice', {invoiceId})</script>
 
             <!-- most of the work is done through SECA rules, so here we just have to set statuses -->
             <service-call name="update#mantle.account.invoice.Invoice" in-map="{invoiceId:invoiceId, statusId:'InvoiceCancelled'}"/>
@@ -2921,13 +2987,14 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="unpay" noun="Invoice">
         <description>Take back what each payment applied to the invoice and set it back to unpaid, or cancel it with statusId
             InvoiceCancelled (cancel#Invoice). Refused before anything changes for a user who is not shown one of the
-            payments (payroll's, PAYMENT_UNAVAILABLE).</description>
+            payments (payroll's, PAYMENT_UNAVAILABLE). A person's own call needs the edit permission of the invoice's side.</description>
         <in-parameters>
             <parameter name="invoiceId" required="true"/>
             <parameter name="statusId"/>
         </in-parameters>
         <actions>
-            <script>ec.resource.script('component://mr-mantle/service/mantle/account/PayrollOrigin.js').requireUnpay(invoiceId)</script>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/PayrollOrigin.js').requireUnpay(invoiceId)
+                ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('cancellation', {invoiceId, isKept:statusId != 'InvoiceCancelled'})</script>
             <!-- check/update the status -->
             <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice" for-update="true"/>
             <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceOrganizations.js').unpay(invoiceId, statusId)</script>
@@ -3099,15 +3166,14 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <actions>
             <!-- a person's call: the edit permission of the invoice's side (InvoiceWorkflow.js) -->
-            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('linkEdit', {invoiceId, organizationPartyId})</script>
-            <!-- the invoice, then every line its items may bill, before the first of them is applied (LineUnits.js) -->
-            <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="lockedInvoice" for-update="true"/>
+            <!-- every line its items may bill, before the invoice and before the first of them is applied (OrderLocks.js) -->
             <entity-find entity-name="mantle.order.OrderItem" list="orderItemList">
                 <econdition field-name="orderId"/>
                 <econdition field-name="orderPartSeqId" ignore-if-empty="true"/>
                 <select-field field-name="orderId,orderItemSeqId"/>
             </entity-find>
-            <script>ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js').lock(orderItemList)</script>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('linkEdit', {invoiceId, organizationPartyId, lines:orderItemList})</script>
+            <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="lockedInvoice" for-update="true"/>
             <entity-find entity-name="mantle.account.invoice.InvoiceItem" list="invoiceItemList">
                 <econdition field-name="invoiceId"/></entity-find>
             <iterate list="invoiceItemList" entry="invoiceItem">
@@ -3127,9 +3193,17 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <actions>
             <!-- a person's call: the edit permission of the invoice's side (InvoiceWorkflow.js) -->
-            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('linkEdit', {invoiceId, organizationPartyId})</script>
-            <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice" for-update="true"/>
+            <!-- the lines it may bill before the invoice (OrderLocks.js) -->
             <entity-find-one entity-name="mantle.account.invoice.InvoiceItem" value-field="invoiceItem"/>
+            <entity-find entity-name="mantle.order.OrderItem" list="orderItemList">
+                <econdition field-name="orderId"/>
+                <econdition field-name="orderPartSeqId" ignore-if-empty="true"/>
+                <econdition field-name="itemTypeEnumId" from="invoiceItem.itemTypeEnumId"/>
+                <econdition field-name="productId" from="invoiceItem.productId" ignore-if-empty="true"/>
+                <!-- TODO: other matching constraints? just warn about price diff (done below in loop) -->
+            </entity-find>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('linkEdit', {invoiceId, organizationPartyId, lines:orderItemList})</script>
+            <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice" for-update="true"/>
 
             <!-- make sure parties match on Invoice and OrderPart -->
             <entity-find entity-name="mantle.order.OrderPart" list="orderPartList">
@@ -3145,14 +3219,6 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find entity-name="moqui.basic.EnumGroupMember" list="productItemTypeEgms" cache="true">
                 <econdition field-name="enumGroupEnumId" value="EngItemsProduct"/></entity-find>
             <set field="productItemTypes" from="Array.from(productItemTypeEgms).map((it) => it.enumId)"/>
-
-            <entity-find entity-name="mantle.order.OrderItem" list="orderItemList">
-                <econdition field-name="orderId"/>
-                <econdition field-name="orderPartSeqId" ignore-if-empty="true"/>
-                <econdition field-name="itemTypeEnumId" from="invoiceItem.itemTypeEnumId"/>
-                <econdition field-name="productId" from="invoiceItem.productId" ignore-if-empty="true"/>
-                <!-- TODO: other matching constraints? just warn about price diff (done below in loop) -->
-            </entity-find>
 
             <!-- the lines are locked before what is billed of them and of the invoice's line is counted (LineUnits.js) -->
             <set field="lineUnits" from="ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js')"/>
@@ -3302,11 +3368,10 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <actions>
             <!-- a person's call: the edit permission of the invoice's side (InvoiceWorkflow.js) -->
-            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('linkEdit', {invoiceId, organizationPartyId})</script>
             <!-- the link's order line first, as whatever bills the line locks it (LineUnits.js) -->
             <entity-find-one entity-name="mantle.order.OrderItemBilling" value-field="appliedBilling"/>
-            <if condition="appliedBilling?.invoiceId == invoiceId">
-                <script>ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js').lock([appliedBilling])</script></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('linkEdit', {invoiceId, organizationPartyId,
+                lines:appliedBilling?.invoiceId == invoiceId ? [appliedBilling] : []})</script>
             <entity-find-one entity-name="mantle.order.OrderItemBilling" value-field="orderItemBilling" for-update="true"/>
             <if condition="orderItemBilling?.invoiceId != invoiceId"><return error="true" message="Invoice ID did not match, not unapplying"/></if>
 
@@ -5283,8 +5348,8 @@ along with this software (see the LICENSE.md file). If not, see
             quantity of its delivered receipts or of the receipt given (create#PurchaseShipmentInvoices, acceptedOnly). The
             order's payments are marked for the invoice and apply when it is approved or finalized. A bill takes the
             supplier's payment term (checkSet#InvoiceDueDate). Refuses a purchase whose order, or a sale whose
-            part, is not approved (ORDER_STATE_INVALID), a source already invoiced
-            (SOURCE_ALREADY_INVOICED, naming the invoice) and nothing left to bill. Needs PAYABLE_EDIT for a purchase,
+            part, is not approved (ORDER_STATE_INVALID), and a source with nothing left to bill: SOURCE_ALREADY_INVOICED,
+            naming its last invoice from here, or NOTHING_TO_BILL. Needs PAYABLE_EDIT for a purchase,
             RECEIVABLE_EDIT for a sale, in the organization. The same operationKey and request answers the first
             result.</description>
         <in-parameters>
@@ -5313,7 +5378,7 @@ along with this software (see the LICENSE.md file). If not, see
             (mantle.product.ShopFulfillmentServices) checks what it fulfills, so no user permission is asked here, and only a
             sale is invoiced. orderItemSeqIds limits it to those lines and their adjustments (a digital part of a mixed
             order), each set of lines once. The order's payments are applied as create#EntireOrderPartInvoice applies them.
-            Refuses an order not approved, lines already invoiced (SOURCE_ALREADY_INVOICED) and nothing left to bill; the
+            Refuses an order not approved, lines with nothing left to bill (SOURCE_ALREADY_INVOICED, NOTHING_TO_BILL); the
             same operationKey answers the first result.</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>
@@ -5680,8 +5745,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="releasedItemCount" type="Integer"/>
         </out-parameters>
         <actions>
-            <entity-find-one entity-name="mantle.shipment.Shipment" value-field="shipment" for-update="true"
-                    disable-authz="true"/>
+            <set field="shipment" from="ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').shipment(shipmentId)"/>
             <if condition="['ShipShipped', 'ShipDelivered'].includes(shipment.statusId)">
                 <return error="true"
                         message="SHIPMENT_SHIPPED: Shipment ${shipmentId} has shipped; change it with a return or a credit memo"/>

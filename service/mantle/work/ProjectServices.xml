@@ -192,7 +192,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="update" noun="Project">
         <description>Changes a project. Called by a person (not through another Mantle service), by one who manages it; it stays a
-            project, goes only under a project they manage too, and a party new in its role is one they may put on a project
+            project, goes only under a project they manage too, and a party new in its role is one they may put on a project. Its
+            client budget is set, changed or cleared by one who manages money too (check#Money); not given it is kept
             (WorkAccess.js requireProjectUpdate).</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
@@ -219,7 +220,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
                 <if condition="ec.message.hasError()"><return/></if>
             </if>
-            <entity-find entity-name="mantle.work.effort.WorkEffort" list="tasksList">
+            <!-- its work and time past the user's filters: the dates hold for all of it, and the refusals name none -->
+            <entity-find entity-name="mantle.work.effort.WorkEffort" list="tasksList" disable-authz="true">
                 <econdition field-name="rootWorkEffortId" from="workEffortId"/>
             </entity-find>
             <if condition="estimatedStartDate != null &amp;&amp; estimatedCompletionDate != null &amp;&amp;
@@ -235,7 +237,7 @@ along with this software (see the LICENSE.md file). If not, see
                 </if>
             </iterate>
             <if condition="!tasksList?.length">
-                <entity-find entity-name="mantle.work.time.TimeEntry" list="timeEntryList">
+                <entity-find entity-name="mantle.work.time.TimeEntry" list="timeEntryList" disable-authz="true">
                     <econdition field-name="workEffortId"/>
                 </entity-find>
                 <iterate list="timeEntryList" entry="timeEntry">
@@ -675,8 +677,9 @@ along with this software (see the LICENSE.md file). If not, see
                     inPlanning = row.statusId === 'WeInPlanning'
                     statusText = ec.entity.find('moqui.basic.StatusItem').condition('statusId', row.statusId).useCache(true).one()?.description || row.statusId
                 }
-                // and no cost of it (design-projects.md §1.1: clients never see costs)
-                if (project && vis.isClient) for (const field of ['actualCost', 'actualClientCost', 'totalClientCostAllowed', 'costUomId']) delete project[field]
+                // its client budget and costs are for those who manage money (design-projects.md §1.1: clients never see costs)
+                ec.resource.script('component://mr-mantle/service/mantle/Access.js').workFields(project)
+                if (project && vis.isClient) delete project.costUomId
             }
             if (need === 'none') return
             if (!canView) { ec.message.addError(ec.resource.expand('Project ${workEffortId} is not available', '', {workEffortId})); return }
@@ -880,7 +883,9 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="get" noun="ProjectStats">
         <description>A project's numbers against its caps. projectDanger: the actual client cost past the client budget, or the
             actual and remaining hours past the estimate (only when the project has an estimate: a project with time and no estimate
-            is not in danger, impl-projects.md F70); projectWarning: less of the estimate done than of the client budget used. With
+            is not in danger, impl-projects.md F70); projectWarning: less of the estimate done than of the client budget used. The
+            costs, the client budget and what is worked out of them are for those who manage money (check#Money); anyone else gets
+            the hours alone, projectDanger from them and no projectWarning. With
             withTaskCounts false the tasks are not counted (a list that counts its page's tasks itself, mr-marble's Find Project), and
             with workEffort given the project is not read again: then it reads nothing.</description>
         <in-parameters>
@@ -889,6 +894,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="withTaskCounts" type="Boolean" default="true"/>
         </in-parameters>
         <out-parameters>
+            <parameter name="actualCost" type="BigDecimal"/>
+            <parameter name="actualClientCost" type="BigDecimal"/>
+            <parameter name="totalClientCostAllowed" type="BigDecimal"/>
             <parameter name="actualProfit" type="BigDecimal"/>
             <parameter name="clientBudgetRemaining" type="BigDecimal"/>
             <parameter name="clientBudgetUsedPercent" type="BigDecimal"/>
@@ -928,14 +936,15 @@ along with this software (see the LICENSE.md file). If not, see
                 const hundred = toDecimal(100)
                 const zero = toDecimal(0)
                 const we = workEffort
-                const actualClientCost = D(we.actualClientCost)
-                const totalClientCostAllowed = D(we.totalClientCostAllowed)
+                actualCost = D(we.actualCost)
+                actualClientCost = D(we.actualClientCost)
+                totalClientCostAllowed = D(we.totalClientCostAllowed)
                 const remainingWorkTime = D(we.remainingWorkTime)
                 const actualWorkTime = D(we.actualWorkTime)
                 const totalTimeAllowed = D(we.totalTimeAllowed)
                 const hasEstimate = we.estimatedWorkTime != null && !D(we.estimatedWorkTime).isZero()
 
-                actualProfit = actualClientCost.subtract(D(we.actualCost))
+                actualProfit = actualClientCost.subtract(actualCost)
                 clientBudgetRemaining = totalClientCostAllowed.subtract(actualClientCost)
                 clientBudgetUsedPercent = totalClientCostAllowed.isZero() ? zero : actualClientCost.divide(totalClientCostAllowed).multiply(hundred)
                 clientActualOverBudget = actualClientCost.compare(totalClientCostAllowed) > 0 && !totalClientCostAllowed.isZero()
@@ -962,6 +971,13 @@ along with this software (see the LICENSE.md file). If not, see
 
                 projectDanger = clientActualOverBudget || actualPlusRemainingOverEstimated
                 projectWarning = estimatedCompleteOverBudget
+                if (!ec.resource.script('component://mr-mantle/service/mantle/Access.js').managesMoney()) {
+                    actualCost = null; actualClientCost = null; totalClientCostAllowed = null; actualProfit = null
+                    clientBudgetRemaining = null; clientBudgetUsedPercent = null; clientActualOverBudget = null
+                    clientAverageHourCost = null; clientEstimatedCost = null; clientBudgetEstimateDiff = null
+                    estimatedCompleteBudgetPercentGap = null; estimatedCompleteOverBudget = null
+                    projectDanger = actualPlusRemainingOverEstimated; projectWarning = false
+                }
             ]]></script>
 
             <set field="taskCountByStatusMap" from="{}"/>
@@ -2696,7 +2712,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- hemp: mr-mantle:process/RunSprint -->
     <service verb="start" noun="Sprint">
         <description>Begins a planned sprint (In Planning, or Approved): In Progress from now (actualStartDate), with new dates or
-            goal when given. Refused while another sprint of the project is in progress, naming it, unless the project allows
+            goal when given. Refused while another sprint of the project is in progress, naming one the user sees, unless the project allows
             several (WstSeveralSprints Y, for teams sharing a project). The items in the sprint now are its commitment.</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
@@ -2720,8 +2736,12 @@ along with this software (see the LICENSE.md file). If not, see
                 const active = Array.from(ec.entity.find('mantle.work.effort.WorkEffort').condition('rootWorkEffortId', sprint.rootWorkEffortId)
                         .condition('workEffortTypeEnumId', 'WetSprint').condition('statusId', 'WeInProgress').condition('workEffortId', 'not-equals', workEffortId).disableAuthz().list())
                 if (active.length) {
+                    // by name those the user sees
+                    const seen = ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').seenWork(active.map((row) => row.workEffortId))
+                    const named = active.filter((row) => seen.has(row.workEffortId)).map((row) => row.workEffortName || row.workEffortId)
+                    if (named.length < active.length) named.push(ec.l10n.localize('Another sprint'))
                     ec.message.addError(ec.resource.expand('${names} is in progress: complete it first, or let the project run several sprints at once', '',
-                        {names: active.map((row) => row.workEffortName || row.workEffortId).join(', ')}))
+                        {names: named.join(', ')}))
                     return
                 }
             }
@@ -3260,7 +3280,8 @@ along with this software (see the LICENSE.md file). If not, see
             projectList, by client then project, each: workEffortId, workEffortName, clientPartyId and clientName (the current
             Customer or CustomerBillTo), vendorPartyId (Vendor or VendorBillFrom), currencyUomId (the entries' rates', else the
             organization's base, else USD), entryCount, hours, amount, readyCount, readyHours, readyAmount, waitingHours (on a
-            submitted timesheet), openHours (on an open one), missingRateCount, readyMissingRateCount, firstDate and lastDate
+            submitted timesheet), openHours (on an open one), otherVendorHours (time that names another vendor, which this
+            project's does not invoice, whatever its timesheet), missingRateCount, readyMissingRateCount, firstDate and lastDate
             (millis of the entries' fromDate), expenseCount and expenseAmount (the project's expense invoices paid and not
             billed through, which a client invoice adds), lastInvoiceId and lastInvoiceDate (the project's latest client invoice
             not cancelled), draftInvoiceList (its In-Process invoices to the client: invoiceId, invoiceDate, invoiceTotal), and
@@ -3375,7 +3396,7 @@ along with this software (see the LICENSE.md file). If not, see
                     if (clientPartyId && parties.client !== clientPartyId) continue
                     const row = {workEffortId: projectId, workEffortName: project.workEffortName || projectId, clientPartyId: parties.client || null,
                         clientName: nameOf(parties.client), vendorPartyId: parties.vendor || null, currencyUomId: null, entryCount: 0, hours: zero, amount: zero,
-                        readyCount: 0, readyHours: zero, readyAmount: zero, waitingHours: zero, openHours: zero, missingRateCount: 0, readyMissingRateCount: 0,
+                        readyCount: 0, readyHours: zero, readyAmount: zero, waitingHours: zero, openHours: zero, otherVendorHours: zero, missingRateCount: 0, readyMissingRateCount: 0,
                         firstDate: null, lastDate: null, expenseCount: 0, expenseAmount: zero, lastInvoiceId: null, lastInvoiceDate: null, draftInvoiceList: [],
                         milestoneDueList: [], milestoneDueCount: 0, milestoneDueAmount: zero, timeReady: false, canInvoice: false, cannotReason: null}
                     if (withEntries) row.entryList = []
@@ -3395,7 +3416,8 @@ along with this software (see the LICENSE.md file). If not, see
                         const amount = rate == null ? null : hours.multiply(rate).setScale(2, 'HALF_UP')
                         const status = entry.timesheetId ? (sheetStatus[entry.timesheetId] || 'TmshInProcess') : 'TmshInProcess'
                         // time that names another vendor is not the project's to invoice (create#TimeEntryInvoiceItems)
-                        const ready = status === 'TmshApproved' && (!entry.vendorPartyId || !parties.vendor || entry.vendorPartyId === parties.vendor)
+                        const otherVendor = !!entry.vendorPartyId && !!parties.vendor && entry.vendorPartyId !== parties.vendor
+                        const ready = status === 'TmshApproved' && !otherVendor
                         row.entryCount++
                         row.hours = row.hours.add(hours)
                         if (amount != null) row.amount = row.amount.add(amount); else row.missingRateCount++
@@ -3403,7 +3425,8 @@ along with this software (see the LICENSE.md file). If not, see
                             row.readyCount++
                             row.readyHours = row.readyHours.add(hours)
                             if (amount != null) row.readyAmount = row.readyAmount.add(amount); else row.readyMissingRateCount++
-                        } else if (status === 'TmshCompleted' || status === 'TmshApproved') row.waitingHours = row.waitingHours.add(hours)
+                        } else if (otherVendor) row.otherVendorHours = row.otherVendorHours.add(hours)
+                        else if (status === 'TmshCompleted') row.waitingHours = row.waitingHours.add(hours)
                         else row.openHours = row.openHours.add(hours)
                         const from = entry.fromDate == null ? null : Number(String(entry.fromDate))
                         if (from != null && (row.firstDate == null || from < row.firstDate)) row.firstDate = from
@@ -3426,7 +3449,8 @@ along with this software (see the LICENSE.md file). If not, see
                             row.expenseAmount = row.expenseAmount.add(toDecimal(inv.invoiceTotal ?? 0))
                         }
                     }
-                    const timeReason = !row.readyCount ? ec.l10n.localize('No approved time yet')
+                    const onlyOther = !row.otherVendorHours.isZero() && row.waitingHours.isZero() && row.openHours.isZero()
+                    const timeReason = !row.readyCount ? ec.l10n.localize(onlyOther ? 'The time is for another vendor to invoice' : 'No approved time yet')
                         : row.readyMissingRateCount ? ec.resource.expand('${count} approved entries have no client rate', '', {count: row.readyMissingRateCount}) : null
                     row.timeReady = timeReason == null
                     row.cannotReason = !row.clientPartyId ? ec.l10n.localize('The project has no client')

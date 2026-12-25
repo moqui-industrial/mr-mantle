@@ -543,6 +543,22 @@ feature("the person reads their own issued slips alone, told with no amount; the
             .one()
             .setAll({statusId: "PssFinal", isPreview: "N"})
             .update()
+        // payroll's adjustments of the run: one to a component on the payslip, one to the component its term keeps off it
+        for (const [payrollComponentId, reason] of [
+            [state.bonus, "Shown reason"],
+            [prefix + "_C_FUND", "Payroll's note"]
+        ])
+            call("create#" + INPUT, {
+                payrollRunId: one(SLIP, {payslipId: state.slipA}).payrollRunId,
+                partyRelationshipId: state.SALEmp,
+                inputTypeEnumId: "PitAdjustment",
+                payrollComponentId,
+                inputDay: "2026-01-31",
+                amount: "1",
+                currencyUomId: "USD",
+                reason
+            })
+        const reasons = view => Array.from(view.inputs || []).map(input => input.reason)
         const beforeIssue = run(state.employee, P + "find#Payslips", {})
         const myBefore = run(state.employee, P + "get#MyPayslip", {})
         const byHr = run(state.hr, P + "issue#Payslip", {payslipId: state.slipA})
@@ -573,7 +589,9 @@ feature("the person reads their own issued slips alone, told with no amount; the
         const legacyAsSelf = run(state.employee, P + "get#MyPayslip", {legacyKey})
         const legacyByOther = run(state.other, P + "get#MyPayslip", {legacyKey})
         const otherList = run(state.other, P + "find#Payslips", {})
+        const inputReasons = {own: reasons(own), latest: reasons(latest), payroll: reasons(run(state.payroll, P + "get#Payslip", {payslipId: state.slipA}))}
         return {
+            inputReasons,
             toolPreview,
             statement,
             statementByOther,
@@ -618,7 +636,8 @@ feature("the person reads their own issued slips alone, told with no amount; the
         statement,
         statementByOther,
         legacyByOther,
-        otherList
+        otherList,
+        inputReasons
     }) {
         beforeIssue.payslips.filter(row => !row.historical).length == 0
         code(myBefore) == "RECORD_UNAVAILABLE"
@@ -637,6 +656,10 @@ feature("the person reads their own issued slips alone, told with no amount; the
         own.payslip.payrollRunId == null
         own.items.some(item => item.componentCode == "SALARY")
         !own.items.some(item => item.componentCode == "FUND")
+        // nor the adjustment of a line the payslip leaves out; payroll reads every one
+        inputReasons.own.includes("Shown reason") && !inputReasons.own.includes("Payroll's note")
+        inputReasons.latest.includes("Shown reason") && !inputReasons.latest.includes("Payroll's note")
+        inputReasons.payroll.includes("Shown reason") && inputReasons.payroll.includes("Payroll's note")
         own.totalsText.employerCost.includes("5,100.00")
         own.yearToDate.basisText.includes("this slip included")
         own.corrections.chain.length == 1

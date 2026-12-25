@@ -66,9 +66,12 @@ const mayGive = relationshipTypeEnumId =>
     !Object.hasOwn(keptKinds, relationshipTypeEnumId) || keptKinds[relationshipTypeEnumId].some(permission => access.has(permission))
 // The kinds the user may not give, for a form that offers the others.
 const withheldKinds = () => Object.keys(keptKinds).filter(kind => !mayGive(kind))
-function requireKind(relationshipTypeEnumId) {
+function requireKind(relationshipTypeEnumId, toPartyId) {
     if (!mayGive(relationshipTypeEnumId))
         denied("PERMISSION_DENIED", "This kind of relationship needs " + keptKinds[relationshipTypeEnumId].join(" or "))
+    // one's own reporting line is another HR editor's, as in People
+    if (relationshipTypeEnumId === "PrtManager")
+        ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js").refuseOwnManager(toPartyId)
 }
 // A service of IdentityServices as the caller, whose authorization says which organizations are theirs; its refusal is an error.
 function identity(name, parameters, otherwise) {
@@ -128,7 +131,7 @@ function create(p) {
             "The relationship with the organization was not made"
         )
     }
-    requireKind(kind)
+    requireKind(kind, toPartyId)
     return plain()
 }
 
@@ -158,7 +161,7 @@ function update(p) {
                 "The relationship with the organization was not ended"
             )
         }
-        requireKind(row.relationshipTypeEnumId)
+        requireKind(row.relationshipTypeEnumId, row.toPartyId)
     }
     call("update#" + RELATIONSHIP, {...written, partyRelationshipId})
     return {partyRelationshipId}

@@ -19,7 +19,7 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="CWE" entity-name="mantle.work.calendar.CalendarWorkEffort"/>
         <member-entity entity-alias="WEFF" entity-name="mantle.work.effort.WorkEffort" join-from-alias="CWE">
             <key-map field-name="workEffortId"/></member-entity>
-        <alias entity-alias="WEFF" name="weffWorkEffortId" field="workEffortId" default-select="false"/>
+        <alias entity-alias="WEFF" name="weffWorkEffortId" field="workEffortId" default-select="false" is-pk="false"/>
         <alias entity-alias="WEFF" name="weffRootWorkEffortId" field="rootWorkEffortId" default-select="false"/>
         <alias entity-alias="WEFF" name="weffOrganizationPartyId" field="organizationPartyId" default-select="false"/>
         <alias entity-alias="WEFF" name="weffVisibilityEnumId" field="visibilityEnumId" default-select="false"/>
@@ -46,9 +46,11 @@ along with this software (see the LICENSE.md file). If not, see
     <view-entity entity-name="WorkEffortOutsideGoals" package="mantle.work.effort">
         <description>Every work effort but a goal (People's WetGoal type, read and changed through
             mantle.humanres.ReviewServices alone; impl-people follow-up 2): Mantle's REST resource /workEfforts lists and
-            reads through it.</description>
+            reads through it. Without the cost and value of the work's time and its client budget, which are for those who manage
+            money (/workEfforts/{workEffortId}/project/stats, Access.js workMoney).</description>
         <member-entity entity-alias="WEFF" entity-name="mantle.work.effort.WorkEffort"/>
-        <alias-all entity-alias="WEFF"/>
+        <alias-all entity-alias="WEFF"><exclude field="actualCost"/><exclude field="actualClientCost"/>
+            <exclude field="totalClientCostAllowed"/></alias-all>
         <entity-condition>
             <econdition entity-alias="WEFF" field-name="workEffortTypeEnumId" operator="not-equals" value="WetGoal" or-null="true"/>
         </entity-condition>
@@ -76,8 +78,8 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="workEffortId"/></member-entity>
         <member-entity entity-alias="WEFF" entity-name="mantle.work.effort.WorkEffort" join-from-alias="WEFF_ROOT">
             <key-map field-name="workEffortId" related="rootWorkEffortId"/></member-entity>
-        <alias entity-alias="WEFF_ROOT" name="weff_rootWorkEffortId" field="workEffortId" default-select="false"/>
-        <alias entity-alias="WEFF" name="weffWorkEffortId" field="workEffortId" default-select="false"/>
+        <alias entity-alias="WEFF_ROOT" name="weff_rootWorkEffortId" field="workEffortId" default-select="false" is-pk="false"/>
+        <alias entity-alias="WEFF" name="weffWorkEffortId" field="workEffortId" default-select="false" is-pk="false"/>
         <alias entity-alias="WEFF" name="weffRootWorkEffortId" field="rootWorkEffortId" default-select="false"/>
         <alias entity-alias="WEFF" name="weffOrganizationPartyId" field="organizationPartyId" default-select="false"/>
         <alias entity-alias="WEFF" name="weffVisibilityEnumId" field="visibilityEnumId" default-select="false"/>
@@ -91,7 +93,7 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="WEFF" entity-name="mantle.work.effort.WorkEffort"/>
         <member-entity entity-alias="WECA" entity-name="mantle.work.effort.WorkEffortCategoryAppl" join-from-alias="WEFF" join-optional="true">
             <key-map field-name="workEffortId"/></member-entity>
-        <alias entity-alias="WEFF" name="weffWorkEffortId" field="workEffortId" default-select="false"/>
+        <alias entity-alias="WEFF" name="weffWorkEffortId" field="workEffortId" default-select="false" is-pk="false"/>
         <alias entity-alias="WEFF" name="weffRootWorkEffortId" field="rootWorkEffortId" default-select="false"/>
         <alias entity-alias="WEFF" name="weffOrganizationPartyId" field="organizationPartyId" default-select="false"/>
         <alias entity-alias="WEFF" name="weffVisibilityEnumId" field="visibilityEnumId" default-select="false"/>
@@ -107,7 +109,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="assetStatusId" entity-alias="AST" field="statusId"/>
         <relationship type="one-nofk" title="WorkEffortAssetAssign" related="moqui.basic.StatusItem"/>
         <!-- for the organization filter, only compared -->
-        <alias entity-alias="AST" name="astAssetId" field="assetId" default-select="false"/>
+        <alias entity-alias="AST" name="astAssetId" field="assetId" default-select="false" is-pk="false"/>
     </view-entity>
 
     <view-entity entity-name="WorkEffortAssocAndTo" package="mantle.work.effort">
@@ -116,7 +118,7 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="WEFF_ASSOC" entity-name="mantle.work.effort.WorkEffortAssoc"/>
         <member-entity entity-alias="WEFF" entity-name="mantle.work.effort.WorkEffort" join-from-alias="WEFF_ASSOC">
             <key-map field-name="toWorkEffortId" related="workEffortId"/></member-entity>
-        <alias entity-alias="WEFF" name="weffWorkEffortId" field="workEffortId" default-select="false"/>
+        <alias entity-alias="WEFF" name="weffWorkEffortId" field="workEffortId" default-select="false" is-pk="false"/>
         <alias entity-alias="WEFF" name="weffRootWorkEffortId" field="rootWorkEffortId" default-select="false"/>
         <alias entity-alias="WEFF" name="weffOrganizationPartyId" field="organizationPartyId" default-select="false"/>
         <alias entity-alias="WEFF" name="weffVisibilityEnumId" field="visibilityEnumId" default-select="false"/>
@@ -131,7 +133,7 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="WEFF_ASSOC" entity-name="mantle.work.effort.WorkEffortAssoc"/>
         <member-entity entity-alias="WEFF" entity-name="mantle.work.effort.WorkEffort" join-from-alias="WEFF_ASSOC">
             <key-map field-name="workEffortId"/></member-entity>
-        <alias entity-alias="WEFF" name="weffWorkEffortId" field="workEffortId" default-select="false"/>
+        <alias entity-alias="WEFF" name="weffWorkEffortId" field="workEffortId" default-select="false" is-pk="false"/>
         <alias entity-alias="WEFF" name="weffRootWorkEffortId" field="rootWorkEffortId" default-select="false"/>
         <alias entity-alias="WEFF" name="weffOrganizationPartyId" field="organizationPartyId" default-select="false"/>
         <alias entity-alias="WEFF" name="weffVisibilityEnumId" field="visibilityEnumId" default-select="false"/>
@@ -164,7 +166,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="FAC"/>
         <!-- statusId stays the facility's status; the booking's is bookingStatusId -->
         <alias name="bookingStatusId" entity-alias="WEF" field="statusId"/>
-        <alias entity-alias="FAC" name="facFacilityId" field="facilityId" default-select="false"/>
+        <alias entity-alias="FAC" name="facFacilityId" field="facilityId" default-select="false" is-pk="false"/>
     </view-entity>
 
     <view-entity entity-name="WorkEffortAndFacilityAndOwnerDetail" package="mantle.work.effort">
@@ -172,7 +174,7 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="FAC" entity-name="mantle.facility.Facility" join-from-alias="WEFF">
             <key-map field-name="facilityId"/></member-entity>
         <member-entity entity-alias="PTY" entity-name="mantle.party.Party" join-from-alias="FAC">
-            <key-map field-name="ownerPartyId"/></member-entity>
+            <key-map field-name="ownerPartyId" related="partyId"/></member-entity>
         <member-entity entity-alias="ORG" entity-name="mantle.party.Organization" join-from-alias="PTY" join-optional="true">
             <key-map field-name="partyId"/></member-entity>
         <member-entity entity-alias="PER" entity-name="mantle.party.Person" join-from-alias="PTY" join-optional="true">
@@ -192,7 +194,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="facilityStatusId" field="statusId" entity-alias="FAC"/>
         <!-- for the organization filter, only compared -->
         <alias entity-alias="FAC" name="facOwnerPartyId" field="ownerPartyId" default-select="false"/>
-        <alias entity-alias="FAC" name="facFacilityId" field="facilityId" default-select="false"/>
+        <alias entity-alias="FAC" name="facFacilityId" field="facilityId" default-select="false" is-pk="false"/>
     </view-entity>
 
     <view-entity entity-name="WorkEffortFacilityAndOwnerDetail" package="mantle.work.effort">
@@ -200,7 +202,7 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="FAC" entity-name="mantle.facility.Facility" join-from-alias="WEF">
             <key-map field-name="facilityId"/></member-entity>
         <member-entity entity-alias="PTY" entity-name="mantle.party.Party" join-from-alias="FAC">
-            <key-map field-name="ownerPartyId"/></member-entity>
+            <key-map field-name="ownerPartyId" related="partyId"/></member-entity>
         <member-entity entity-alias="ORG" entity-name="mantle.party.Organization" join-from-alias="PTY" join-optional="true">
             <key-map field-name="partyId"/></member-entity>
         <member-entity entity-alias="PER" entity-name="mantle.party.Person" join-from-alias="PTY" join-optional="true">
@@ -214,7 +216,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="ORG" prefix="owner"/>
         <!-- the key of PER's encrypted mothersMaidenName, which an alias-all above takes the name of -->
         <alias name="ownerPersonPartyId" entity-alias="PER" field="partyId"/>
-        <alias entity-alias="FAC" name="facFacilityId" field="facilityId" default-select="false"/>
+        <alias entity-alias="FAC" name="facFacilityId" field="facilityId" default-select="false" is-pk="false"/>
     </view-entity>
 
     <view-entity entity-name="WorkEffortAndParty" package="mantle.work.effort">
@@ -469,7 +471,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="workEffortId"/></member-entity>
         <member-entity entity-alias="WER" entity-name="mantle.work.effort.WorkEffortRecurrence" join-from-alias="WERM" join-optional="true">
             <key-map field-name="workEffortId"/></member-entity>
-        <alias entity-alias="WEFF" name="weffWorkEffortId" field="workEffortId" default-select="false"/>
+        <alias entity-alias="WEFF" name="weffWorkEffortId" field="workEffortId" default-select="false" is-pk="false"/>
         <alias entity-alias="WEFF" name="weffRootWorkEffortId" field="rootWorkEffortId" default-select="false"/>
         <alias entity-alias="WEFF" name="weffOrganizationPartyId" field="organizationPartyId" default-select="false"/>
         <alias entity-alias="WEFF" name="weffVisibilityEnumId" field="visibilityEnumId" default-select="false"/>
@@ -515,7 +517,7 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="WEP" entity-name="mantle.work.effort.WorkEffortProduct"/>
         <member-entity entity-alias="WEFF" entity-name="mantle.work.effort.WorkEffort" join-from-alias="WEP">
             <key-map field-name="workEffortId"/></member-entity>
-        <alias entity-alias="WEFF" name="weffWorkEffortId" field="workEffortId" default-select="false"/>
+        <alias entity-alias="WEFF" name="weffWorkEffortId" field="workEffortId" default-select="false" is-pk="false"/>
         <alias entity-alias="WEFF" name="weffRootWorkEffortId" field="rootWorkEffortId" default-select="false"/>
         <alias entity-alias="WEFF" name="weffOrganizationPartyId" field="organizationPartyId" default-select="false"/>
         <alias entity-alias="WEFF" name="weffVisibilityEnumId" field="visibilityEnumId" default-select="false"/>
@@ -547,7 +549,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="facilityName" entity-alias="FAC"/>
         <!-- included to for user org and active org filter on Facility owner where ShipmentLoad (picklist) takes place, make sure at least one field on FAC selected -->
         <alias name="facilityOwnerPartyId" entity-alias="FAC" field="ownerPartyId"/>
-        <alias entity-alias="FAC" name="facFacilityId" field="facilityId" default-select="false"/>
+        <alias entity-alias="FAC" name="facFacilityId" field="facilityId" default-select="false" is-pk="false"/>
     </view-entity>
 
     <view-entity entity-name="WorkEffortProductionRunFind" package="mantle.work.effort">
@@ -587,7 +589,7 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="WEFFFAC" entity-name="mantle.facility.Facility" join-from-alias="WEFF">
             <key-map field-name="facilityId"/></member-entity>
         <member-entity entity-alias="WEFFPTY" entity-name="mantle.party.Party" join-from-alias="WEFFFAC">
-            <key-map field-name="ownerPartyId"/></member-entity>
+            <key-map field-name="ownerPartyId" related="partyId"/></member-entity>
         <member-entity entity-alias="WEFFORG" entity-name="mantle.party.Organization" join-from-alias="WEFFPTY" join-optional="true">
             <key-map field-name="partyId"/></member-entity>
         <member-entity entity-alias="WEFFPER" entity-name="mantle.party.Person" join-from-alias="WEFFPTY" join-optional="true">
@@ -597,7 +599,7 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="WEFAFAC" entity-name="mantle.facility.Facility" join-from-alias="WEFA">
             <key-map field-name="facilityId"/></member-entity>
         <member-entity entity-alias="WEFAPTY" entity-name="mantle.party.Party" join-from-alias="WEFAFAC">
-            <key-map field-name="ownerPartyId"/></member-entity>
+            <key-map field-name="ownerPartyId" related="partyId"/></member-entity>
         <member-entity entity-alias="WEFAORG" entity-name="mantle.party.Organization" join-from-alias="WEFAPTY" join-optional="true">
             <key-map field-name="partyId"/></member-entity>
         <member-entity entity-alias="WEFAPER" entity-name="mantle.party.Person" join-from-alias="WEFAPTY" join-optional="true">
@@ -633,19 +635,19 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="otherFacilityOwnerOrganizationName" entity-alias="WEFAORG" field="organizationName"/>
         <alias name="otherFacilityOwnerFirstName" entity-alias="WEFAPER" field="firstName"/>
         <alias name="otherFacilityOwnerLastName" entity-alias="WEFAPER" field="lastName"/>
-        <alias entity-alias="WEFFFAC" name="wefffacFacilityId" field="facilityId" default-select="false"/>
-        <alias entity-alias="WEFAFAC" name="wefafacFacilityId" field="facilityId" default-select="false"/>
+        <alias entity-alias="WEFFFAC" name="wefffacFacilityId" field="facilityId" default-select="false" is-pk="false"/>
+        <alias entity-alias="WEFAFAC" name="wefafacFacilityId" field="facilityId" default-select="false" is-pk="false"/>
         <alias entity-alias="WEFFPTY" name="weffptyOwnerPartyId" field="ownerPartyId" default-select="false"/>
         <alias entity-alias="WEFFPTY" name="weffptyPartyId" field="partyId" default-select="false" is-pk="false"/>
         <alias entity-alias="WEFAPTY" name="wefaptyOwnerPartyId" field="ownerPartyId" default-select="false"/>
         <alias entity-alias="WEFAPTY" name="wefaptyPartyId" field="partyId" default-select="false" is-pk="false"/>
         <alias entity-alias="PRODC" name="prodcOwnerPartyId" field="ownerPartyId" default-select="false"/>
         <alias entity-alias="PRODP" name="prodpOwnerPartyId" field="ownerPartyId" default-select="false"/>
-        <alias entity-alias="WEFAORG" name="wefaorgPartyId" field="partyId" default-select="false"/>
-        <alias entity-alias="WEFAPER" name="wefaperPartyId" field="partyId" default-select="false"/>
-        <alias entity-alias="WEFA" name="wefaWorkEffortId" field="workEffortId" default-select="false"/>
-        <alias entity-alias="WEFFORG" name="wefforgPartyId" field="partyId" default-select="false"/>
-        <alias entity-alias="WEFFPER" name="weffperPartyId" field="partyId" default-select="false"/>
+        <alias entity-alias="WEFAORG" name="wefaorgPartyId" field="partyId" default-select="false" is-pk="false"/>
+        <alias entity-alias="WEFAPER" name="wefaperPartyId" field="partyId" default-select="false" is-pk="false"/>
+        <alias entity-alias="WEFA" name="wefaWorkEffortId" field="workEffortId" default-select="false" is-pk="false"/>
+        <alias entity-alias="WEFFORG" name="wefforgPartyId" field="partyId" default-select="false" is-pk="false"/>
+        <alias entity-alias="WEFFPER" name="weffperPartyId" field="partyId" default-select="false" is-pk="false"/>
         <alias entity-alias="WEPC" name="wepcWorkEffortProductId" field="workEffortProductId" default-select="false"/>
         <alias entity-alias="WEPP" name="weppWorkEffortProductId" field="workEffortProductId" default-select="false"/>
     </view-entity>
@@ -672,7 +674,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="wikiPageId"/></member-entity>
         <member-entity entity-alias="WEF" entity-name="mantle.work.effort.WorkEffort" join-from-alias="WPWE">
             <key-map field-name="workEffortId"/></member-entity>
-        <alias entity-alias="WEF" name="wefWorkEffortId" field="workEffortId" default-select="false"/>
+        <alias entity-alias="WEF" name="wefWorkEffortId" field="workEffortId" default-select="false" is-pk="false"/>
         <alias entity-alias="WEF" name="wefRootWorkEffortId" field="rootWorkEffortId" default-select="false"/>
         <alias entity-alias="WEF" name="wefOrganizationPartyId" field="organizationPartyId" default-select="false"/>
         <alias entity-alias="WEF" name="wefVisibilityEnumId" field="visibilityEnumId" default-select="false"/>
@@ -753,7 +755,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="WEF" name="itemWorkEffortTypeEnumId" field="workEffortTypeEnumId"/>
         <alias entity-alias="WEF" name="wefOrganizationPartyId" field="organizationPartyId" default-select="false"/>
         <alias entity-alias="WEF" name="wefOwnerPartyId" field="ownerPartyId" default-select="false"/>
-        <alias entity-alias="WEP" name="wepWorkEffortPartyId" field="workEffortPartyId" default-select="false"/>
+        <alias entity-alias="WEP" name="wepWorkEffortPartyId" field="workEffortPartyId" default-select="false" is-pk="false"/>
     </view-entity>
     <view-entity entity-name="WorkEffortAssocChange" package="mantle.work.effort">
         <member-entity entity-alias="AUD" entity-name="moqui.entity.EntityAuditLog"/>
@@ -774,7 +776,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="TWEF" name="toItemWorkEffortTypeEnumId" field="workEffortTypeEnumId"/>
         <alias entity-alias="TWEF" name="twefOrganizationPartyId" field="organizationPartyId" default-select="false"/>
         <alias entity-alias="TWEF" name="twefOwnerPartyId" field="ownerPartyId" default-select="false"/>
-        <alias entity-alias="WEA" name="weaWorkEffortAssocId" field="workEffortAssocId" default-select="false"/>
+        <alias entity-alias="WEA" name="weaWorkEffortAssocId" field="workEffortAssocId" default-select="false" is-pk="false"/>
         <alias entity-alias="WEF" name="wefOrganizationPartyId" field="organizationPartyId" default-select="false"/>
         <alias entity-alias="WEF" name="wefOwnerPartyId" field="ownerPartyId" default-select="false"/>
     </view-entity>
@@ -790,8 +792,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="WEF" name="itemRootWorkEffortId" field="rootWorkEffortId"/>
         <alias entity-alias="WEF" name="itemVisibilityEnumId" field="visibilityEnumId"/>
         <alias entity-alias="WEF" name="itemWorkEffortTypeEnumId" field="workEffortTypeEnumId"/>
-        <alias entity-alias="WECE" name="weceCommunicationEventId" field="communicationEventId" default-select="false"/>
-        <alias entity-alias="WECE" name="weceWorkEffortId" field="workEffortId" default-select="false"/>
+        <alias entity-alias="WECE" name="weceCommunicationEventId" field="communicationEventId" default-select="false" is-pk="false"/>
+        <alias entity-alias="WECE" name="weceWorkEffortId" field="workEffortId" default-select="false" is-pk="false"/>
         <alias entity-alias="WEF" name="wefOrganizationPartyId" field="organizationPartyId" default-select="false"/>
         <alias entity-alias="WEF" name="wefOwnerPartyId" field="ownerPartyId" default-select="false"/>
     </view-entity>

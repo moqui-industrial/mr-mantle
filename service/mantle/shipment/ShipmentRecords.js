@@ -47,7 +47,8 @@ function storeParty(p) {
         call("delete#mantle.shipment.ShipmentParty", key)
         return {removed: true}
     }
-    if (!key.partyId || !one("mantle.party.Party", {partyId: key.partyId}))
+    const {reads} = ec.resource.script("component://mr-mantle/service/mantle/party/PartyNotes.js")
+    if (!existing && !reads(key.partyId))
         denied("PARTY_UNAVAILABLE", "Choose an existing party")
     if (!key.roleTypeId || !one("mantle.party.RoleType", {roleTypeId: key.roleTypeId})) denied("ROLE_INVALID", "Choose a role")
     if (!existing) call("create#mantle.shipment.ShipmentParty", key)
@@ -179,7 +180,8 @@ function coversParty(shipmentId, partyId) {
 // permissions and a shipment of the user's organizations; a facility given of them too; a change of its route segment's
 // addresses or facilities (a blank given clears one: a change) only while it is unshipped, and an address of its parties or
 // facilities; no status, which its own services change (schedule, pick, pack, ship, cancel); another from or to party only
-// while unshipped (SHIPMENT_PARTY_FIXED), and no internal organization but the user's (PARTY_UNAVAILABLE). Mantle's own
+// while unshipped (SHIPMENT_PARTY_FIXED), and no internal organization but the user's (PARTY_UNAVAILABLE); another type only
+// before stock is received or issued on it (SHIPMENT_TYPE_FIXED), as the type says what its delivery records. Mantle's own
 // callers beneath pass.
 const SEGMENT_ADDRESSES = [
     "originPostalContactMechId",
@@ -210,6 +212,13 @@ function requirePersonUpdate(p) {
     const shipment = shipmentOf(p.shipmentId, false)
     if (p.statusId != null && String(p.statusId) !== shipment.statusId)
         denied("STATUS_FLOW", "Shipment " + shipment.shipmentId + "'s status changes through its own actions, not an update")
+    const {shipmentId, shipmentTypeEnumId} = shipment
+    if (
+        p.shipmentTypeEnumId != null &&
+        String(p.shipmentTypeEnumId) !== String(shipmentTypeEnumId ?? "") &&
+        ["receipt.AssetReceipt", "issuance.AssetIssuance"].some(name => rows("mantle.product." + name, {shipmentId}).length)
+    )
+        denied("SHIPMENT_TYPE_FIXED", "Shipment " + shipmentId + " has stock received or issued on it; its type stays")
     const segments = segmentsOf(shipment.shipmentId).sort((a, b) =>
         String(a.shipmentRouteSegmentSeqId).localeCompare(String(b.shipmentRouteSegmentSeqId))
     )
@@ -352,6 +361,41 @@ function requirePersonPackAsset(named) {
     if (lib.personCall())
         ec.resource.script("component://mr-mantle/service/mantle/product/StockScope.js").requirePackTakes(named)
 }
+// The statuses of a shipment a pack puts stock in (pack#ShipmentItemSource)
+const PACKABLE = ["ShipInput", "ShipScheduled", "ShipPicked"]
+// issue#Asset's check for a person's call: requirePersonPack, of a shipment that is still packed; the line named is that
+// shipment's; an order named is on it, or a sale of the user's organizations; the invoice named is the seller's or one of the
+// user's organizations; the asset named is of the user's organizations and stock its seller may take (StockScope.js requireTakes).
+function requirePersonIssue({shipmentId, shipmentItemSourceId, orderId, orderItemSeqId, invoiceId, assetId, quantity}) {
+    if (!lib.personCall()) return
+    lib.requirePersonQuantity({quantity})
+    requirePersonPack(shipmentId)
+    const {statusId} = one("mantle.shipment.Shipment", {shipmentId})
+    if (!PACKABLE.includes(statusId))
+        denied("STATUS_FLOW", "Shipment " + shipmentId + " is " + statusId + "; stock is issued to one that is still packed")
+    if (
+        !blank(shipmentItemSourceId) &&
+        one("mantle.shipment.ShipmentItemSource", {shipmentItemSourceId})?.shipmentId !== shipmentId
+    )
+        denied("RECORD_UNAVAILABLE", "Shipment line " + shipmentItemSourceId + " is not available")
+    const stockScope = ec.resource.script("component://mr-mantle/service/mantle/product/StockScope.js")
+    const userScope = stockScope.scope()
+    if (
+        !blank(orderId) &&
+        !lib.rows("mantle.shipment.ShipmentItemSource", {shipmentId, orderId}).length &&
+        !stockScope.ownerAllowed(userScope, stockScope.sellerOf({orderId, orderItemSeqId}))
+    )
+        denied("RECORD_UNAVAILABLE", "Order " + orderId + " is not available")
+    const invoice = blank(invoiceId) ? null : one("mantle.account.invoice.Invoice", {invoiceId})
+    const seller = stockScope.sellerOf({orderId, orderItemSeqId, shipmentId})
+    const billing = [invoice?.fromPartyId, invoice?.toPartyId, invoice?.overrideOrgPartyId].filter(Boolean)
+    if (!blank(invoiceId) && !billing.some(partyId => partyId === seller || stockScope.ownerAllowed(userScope, partyId)))
+        denied("RECORD_UNAVAILABLE", "Invoice " + invoiceId + " is not available")
+    if (blank(assetId)) return
+    if (!stockScope.assetAllowed(userScope, one("mantle.product.asset.Asset", {assetId})))
+        denied("RECORD_UNAVAILABLE", "Asset " + assetId + " is not available")
+    stockScope.requireTakes(assetId, [{orderId, orderItemSeqId, shipmentId}])
+}
 // unpack#ShipmentItemIssuance's check for a person's call: requirePersonPack for the shipment the issuance was packed on (an
 // issuance not found, or of no shipment, is refused as not available)
 function requirePersonPackIssuance(assetIssuanceId) {
@@ -413,6 +457,35 @@ function requirePersonReceive(shipmentId, facilityId, ownerPartyId, acquireCost)
     // offers), as receive#Asset takes it
     stockScope.requireReceiptOwner(userScope.organizationPartyIds, ownerPartyId)
 }
+// The bills and credits that hold what a shipment received: a receipt's own mark, the quantity of it on a bill or on the credit of a
+// return, and the credit of its return item that names no receipt, as Mantle's own responses leave it. A credit given before the goods
+// came back, or without them (responseImmediate, receiptless), is not of the receipt. cancel#Invoice frees them all.
+function receiptBills(shipmentId) {
+    const receipts = rows("mantle.product.receipt.AssetReceipt", {shipmentId})
+    if (!receipts.length) return []
+    const among = (entity, field, ids) => find(entity).condition(field, "in", Array.from(new Set(ids)))
+    const billed = (entity, field, ids) => {
+        const query = among(entity, field, ids).condition("quantity", "greater", 0)
+        return Array.from(query.list())
+    }
+    const RETURN_BILLING = "mantle.order.return.ReturnItemBilling"
+    const receiptIds = receipts.map(row => row.assetReceiptId)
+    const links = ["mantle.order.OrderItemBilling", RETURN_BILLING].flatMap(entity =>
+        billed(entity, "assetReceiptId", receiptIds)
+    )
+    const accepted = receipts.filter(row => row.returnId && toDecimal(row.quantityAccepted ?? 0).compare(0) > 0)
+    if (accepted.length) {
+        const returnIds = accepted.map(row => row.returnId)
+        const item = row => row.returnId + " " + row.returnItemSeqId
+        const items = new Set(accepted.map(item))
+        for (const row of among("mantle.order.return.ReturnItem", "returnId", returnIds).list())
+            if (row.responseImmediate === "Y") items.delete(item(row))
+        const unnamed = row => !row.assetReceiptId && row.receiptless !== "Y" && items.has(item(row))
+        links.push(...billed(RETURN_BILLING, "returnId", returnIds).filter(unnamed))
+    }
+    const invoiceIds = receipts.concat(links).map(row => row.invoiceId)
+    return Array.from(new Set(invoiceIds.filter(Boolean))).sort()
+}
 // cancel#Shipment's check for a person's call: one of the warehouse permissions of a shipment's work and a shipment of a
 // facility of the user's organizations (its first origin, else its last destination; a drop shipment, which passes through
 // no facility of ours, is refused to a person and cancelled by Mantle's own order and return services). A packed shipment,
@@ -469,8 +542,10 @@ function wasUndelivered(shipmentId) {
     requirePersonPack,
     requirePersonPackSource,
     requirePersonPackAsset,
+    requirePersonIssue,
     requirePersonPackIssuance,
     requirePersonProduce,
     requirePersonReceive,
+    receiptBills,
     requirePersonCancel
 })

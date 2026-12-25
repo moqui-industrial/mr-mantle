@@ -352,6 +352,45 @@ feature("an approver of the buyer alone approves a bill its gateway was paid for
     }
 })
 
+// the organization is locked before the payment (OrderLocks.js), so the check of the approval has to do without waiting for that lock
+feature("whatever way a gateway is asked for an unapproved bill's money, the bill is not told to be busy", {
+    when() {
+        const promised = {statusId: "PmntPromised", paymentRefNum: null}
+        const approval = paymentId => call("create#" + RESPONSE, {paymentId, paymentGatewayConfigId: "BILL_OK", paymentOperationEnumId: "PgoAuthorize",
+            amount: "40", amountUomId: "USD", resultSuccess: "Y", referenceNum: "REF", transactionDate: buyer.timestamp})
+        const paid = (invoiceId, paymentId, refused) => [refused, one(P, {paymentId}).statusId, book(invoiceId).statusId]
+        const first = bill(), whole = payment(first, "OK", promised)
+        const captured = paid(first, whole, charge(whole))
+        const sold = rejected(service + "authorize#SinglePayment", {paymentId: payment(bill(), "SALE", promised)})
+        // beside an approval that stands its gateway is asked about that first, and says that it holds the money still
+        const second = bill(), again = payment(second, "OK")
+        approval(again)
+        helper().lib.find(P, {paymentId: again}).updateAll({statusId: "PmntPromised"})
+        const authorized = paid(second, again, rejected(service + "authorize#SinglePayment", {paymentId: again}))
+        // the payments of an order, over an invoice between two organizations
+        const order = call("mantle.order.OrderServices.create#Order", {vendorPartyId: seller.org, customerPartyId: buyer.org, currencyUomId: "USD"})
+        const third = sale(), ordered = payment(third, "OK", order)
+        const settled = paid(third, ordered, rejected(service + "apply#OrderPaymentsToInvoice", {...order, invoiceId: third, organizationPartyId: buyer.org}))
+        // a refund that pays out a return's credit
+        const original = helper().payment(seller, "40", "receivable", {paymentGatewayConfigId: "BILL_OK", paymentInstrumentEnumId: "PiAch"})
+        const {invoiceId: credit} = call("mantle.account.InvoiceServices.create#Invoice", {invoiceTypeEnumId: "InvoiceReturn",
+            fromPartyId: seller.customer, toPartyId: seller.org, invoiceDate: seller.timestamp, currencyUomId: "USD"})
+        call("mantle.account.InvoiceServices.create#InvoiceItem", {invoiceId: credit, quantity: "1", amount: "40",
+            itemTypeEnumId: "ItemTimeEntry", overrideGlAccountId: "412000000", description: "Returned"})
+        const refundPaymentId = payment(credit, null, {...promised, paymentTypeEnumId: "PtRefund"})
+        const refunded = [rejected(service + "refund#SinglePayment", {paymentId: original, refundPaymentId}), one(P, {paymentId: refundPaymentId}).statusId]
+        return {captured, sold, authorized, settled, refunded, warnings: ec.message.getMessagesString()}
+    },
+    then({captured, sold, authorized, settled, refunded, warnings}) {
+        captured == ["", "PmntDelivered", "InvoicePmtSent"]
+        sold.includes("names no service")
+        authorized == ["", "PmntAuthorized", "InvoiceReceived"]
+        settled == ["", "PmntDelivered", "InvoicePmtSent"]
+        refunded == ["", "PmntDelivered"]
+        !warnings.includes("BILL_BUSY")
+    }
+})
+
 feature("a second bill captured in the transaction of the first is not sent, without waiting for it, and the first charge is kept", {
     when() {
         const first = payment(bill(), "OK"), second = payment(bill(), "NONE"), started = Date.now()
@@ -385,6 +424,60 @@ feature("a second bill captured in the transaction of the first is not sent, wit
         // the transaction goes on with the record of the first charge; the second is left authorized, its gateway not asked
         first == "PmntDelivered"
         second == "PmntAuthorized" && captures == 0
+    }
+})
+
+feature("a bill captured while somebody else has its organization for some seconds waits, and is paid", {
+    when() {
+        const paymentId = payment(bill(), "OK")
+        const [, captured] = parallel(2, (threadNum, args) => {
+            login("john.doe")
+            try {
+                return ec.transaction.runRequireNew(30, "Not done", () => {
+                    ec.artifactExecution.disableAuthz()
+                    if (!threadNum) {
+                        ec.entity.find("mantle.party.Party").condition("partyId", args.org).forNoKeyUpdate(true).one()
+                        sleep(3500)
+                        return ""
+                    }
+                    sleep(200)
+                    const {reasonCode} = ec.service.sync().name(args.capture).parameters({paymentId: args.paymentId}).call() || {}
+                    return (reasonCode || "") + ec.message.getErrorsString()
+                })
+            } catch (e) { ec.message.clearErrors(); return String(e.message) }
+        }, {org: buyer.org, paymentId, capture: service + "capture#SinglePayment"}, {timeout: 40, transaction: false})
+        return {captured, statusId: one(P, {paymentId}).statusId, applied: applied(paymentId)}
+    },
+    then({captured, statusId, applied}) {
+        captured == ""
+        statusId == "PmntDelivered" && applied == 1
+    }
+})
+
+feature("a bill captured while somebody else has the bill itself for some seconds is not sent, without an error that undoes an earlier charge", {
+    when() {
+        const invoiceId = bill(), paymentId = payment(invoiceId, "NONE")
+        const [, captured] = parallel(2, (threadNum, args) => {
+            login("john.doe")
+            try {
+                return ec.transaction.runRequireNew(30, "Not done", () => {
+                    ec.artifactExecution.disableAuthz()
+                    if (!threadNum) {
+                        ec.entity.find("mantle.account.invoice.Invoice").condition("invoiceId", args.invoiceId).forNoKeyUpdate(true).one()
+                        sleep(5000)
+                        return ""
+                    }
+                    sleep(200)
+                    const {reasonCode} = ec.service.sync().name(args.capture).parameters({paymentId: args.paymentId}).call() || {}
+                    return (reasonCode || "") + ec.message.getErrorsString()
+                })
+            } catch (e) { ec.message.clearErrors(); return String(e.message) }
+        }, {invoiceId, paymentId, capture: service + "capture#SinglePayment"}, {timeout: 40, transaction: false})
+        return {captured, statusId: one(P, {paymentId}).statusId}
+    },
+    then({captured, statusId}) {
+        captured == "BILL_BUSY"
+        statusId != "PmntDelivered"
     }
 })
 

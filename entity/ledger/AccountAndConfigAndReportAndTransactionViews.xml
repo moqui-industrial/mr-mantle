@@ -311,7 +311,7 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="assetId"/></member-entity>
         <member-entity entity-alias="ALOT" entity-name="mantle.product.asset.Lot" join-from-alias="AST" join-optional="true">
             <key-map field-name="lotId"/></member-entity>
-        <alias entity-alias="ARCT" name="joinedAssetReceiptId" field="assetReceiptId" default-select="false"/>
+        <alias entity-alias="ARCT" name="joinedAssetReceiptId" field="assetReceiptId" default-select="false" is-pk="false"/>
         <alias entity-alias="ARCT" name="receiptOrganizationPartyId" field="organizationPartyId" default-select="false"/>
         <alias-all entity-alias="ATX"><exclude field="description"/><exclude field="voucherRef"/>
             <exclude field="assetId"/><exclude field="invoiceId"/><exclude field="shipmentId"/></alias-all>
@@ -329,7 +329,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="ALOT" name="lotNumber"/>
         <!-- for the organization filter, only compared -->
         <alias entity-alias="AST" name="astOwnerPartyId" field="ownerPartyId" default-select="false"/>
-        <alias entity-alias="AST" name="astAssetId" field="assetId" default-select="false"/>
+        <alias entity-alias="AST" name="astAssetId" field="assetId" default-select="false" is-pk="false"/>
     </view-entity>
 
     <!-- hemp: mr-mantle:data-statement/AccountingSettings#dxuiq -->

@@ -84,7 +84,8 @@ along with this software (see the LICENSE.md file). If not, see
     AgmStCancelled; review X13, which Sales adopts), an item's value cap and release tolerance, effective-dated items and
     terms, and the release allocation, a record of its own. Versions are the audit log: a purchase agreement's revision is
     agreementRevision and its time, counted once by each change of its key fields (header dates, supplier and currency;
-    the items' product, quantity, unit, cap, tolerance, dates and price; the terms), each logged "true" so its first value
+    the items' product, quantity, unit, cap, tolerance, dates and price; the terms; and, once it was sent for approval or
+    approved, its text, the items' text and its signers), each logged "true" so its first value
     is in the log too (F57) and a print as of a time reads it back. The approval of a revision
     (mantle.order.PurchaseServices.decide#PurchaseApproval with the agreement as source, on PurchaseOrderApproval) sets
     approvedRevision and stores the agreement's PDF as AgreementContent (AcntApprovedVersion); a release needs the agreement
@@ -95,6 +96,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="fromDate" type="date-time" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
         <field name="currencyUomId" type="id" enable-audit-log="true"/>
+        <field name="textData" type="text-very-long" enable-audit-log="true"/>
         <field name="agreementRevision" type="number-integer" enable-audit-log="true">
             <description>A purchase agreement's revision: 1 when created, counted once by each change of its key fields
                 (mantle.party.AgreementServices store#PurchaseAgreement and store#AgreementItem). An approval decision is bound
@@ -111,6 +113,7 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="quantityUomId" type="id" enable-audit-log="true"/>
         <field name="fromDate" type="date-time" enable-audit-log="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"/>
+        <field name="itemText" type="text-very-long" enable-audit-log="true"/>
         <field name="amountCap" type="currency-amount" enable-audit-log="true">
             <description>The value the item's releases may reach, in the agreement's currency (F10); empty is no value
                 cap.</description></field>

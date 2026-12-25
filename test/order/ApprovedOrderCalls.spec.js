@@ -247,16 +247,17 @@ feature(
                 currencyUomId: "EUR",
                 productStoreId: "POPC_DEFAULT",
                 orderPurposeEnumId: "OrpRecurringTemplate",
-                organizationPartyId: "SAC_CUST",
-                enteredByPartyId: "SAC_CUST"
+                organizationPartyId: "SAC_CUST"
             }
             const tried = orderId => {
                 const change = values => code(run(state.desk, O + "update#OrderHeader", {orderId, ...values}))
                 const {currencyUomId, enteredByPartyId} = orderOf(orderId)
+                // who entered the order stays, whoever changes its name
                 return {
                     terms: Object.keys(terms).map(name => change({[name]: terms[name]})),
-                    free: change({orderName: "Spring", externalId: "X-" + orderId, currencyUomId, enteredByPartyId}),
+                    free: change({orderName: "Spring", externalId: "X-" + orderId, currencyUomId, enteredByPartyId: "SAC_CUST"}),
                     name: orderOf(orderId).orderName,
+                    entered: orderOf(orderId).enteredByPartyId === enteredByPartyId,
                     currency: orderOf(orderId).currencyUomId
                 }
             }
@@ -273,7 +274,7 @@ feature(
             return {off, on: tried(partApproved()), placed}
         },
         then(r) {
-            const told = {terms: Array(5).fill("ORDER_APPROVED"), free: "", name: "Spring", currency: "USD"}
+            const told = {terms: Array(4).fill("ORDER_APPROVED"), free: "", name: "Spring", entered: true, currency: "USD"}
             r.off == told
             r.on == told
             r.placed === ""

@@ -50,7 +50,7 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="MWO" entity-name="mantle.work.maintenance.MaintenanceWorkOrder"/>
         <member-entity entity-alias="WEFF" entity-name="mantle.work.effort.WorkEffort" join-from-alias="MWO">
             <key-map field-name="workEffortId"/></member-entity>
-        <alias entity-alias="WEFF" name="weffWorkEffortId" field="workEffortId" default-select="false"/>
+        <alias entity-alias="WEFF" name="weffWorkEffortId" field="workEffortId" default-select="false" is-pk="false"/>
         <alias entity-alias="WEFF" name="weffRootWorkEffortId" field="rootWorkEffortId" default-select="false"/>
         <alias entity-alias="WEFF" name="weffVisibilityEnumId" field="visibilityEnumId" default-select="false"/>
         <alias-all entity-alias="MWO"/>
@@ -110,6 +110,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="VRA" name="vendorRateWorkEffortId" field="workEffortId" default-select="false"/>
         <alias entity-alias="VRA" name="vendorRatePartyId" field="partyId" default-select="false" is-pk="false"/>
         <alias entity-alias="VRA" name="vendorRatePurposeEnumId" field="ratePurposeEnumId" default-select="false"/>
+        <!-- for the organization filter, only compared -->
+        <alias entity-alias="TENT" name="partyId" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="TimeEntryAndEmployment" package="mantle.work.time">
@@ -142,6 +144,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="PER"><exclude field="birthDate"/><exclude field="gender"/></alias-all>
         <alias-all entity-alias="ORG"/>
         <alias name="teamName" field="organizationName" entity-alias="TORG"/>
+        <!-- for the organization filter, only compared -->
+        <alias entity-alias="TENT" name="entryPartyId" field="partyId" default-select="false" is-pk="false"/>
     </view-entity>
 
     <view-entity entity-name="TimeEntrySummary" package="mantle.work.time">
@@ -151,6 +155,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="TENT" name="rateTypeEnumId"/>
         <alias entity-alias="TENT" name="hours" function="sum"/>
         <alias entity-alias="TENT" name="breakHours" function="sum"/>
+        <!-- for the organization filter, only compared -->
+        <alias entity-alias="TENT" name="partyId" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="TaskTimeSummary" package="mantle.work.time">
@@ -185,13 +191,15 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="TENT" entity-name="mantle.work.time.TimeEntry"/>
         <member-entity entity-alias="WEFF" entity-name="mantle.work.effort.WorkEffort" join-from-alias="TENT" join-optional="true">
             <key-map field-name="workEffortId"/></member-entity>
-        <alias entity-alias="WEFF" name="weffWorkEffortId" field="workEffortId" default-select="false"/>
+        <alias entity-alias="WEFF" name="weffWorkEffortId" field="workEffortId" default-select="false" is-pk="false"/>
         <alias entity-alias="WEFF" name="weffRootWorkEffortId" field="rootWorkEffortId" default-select="false"/>
         <alias entity-alias="WEFF" name="weffOrganizationPartyId" field="organizationPartyId" default-select="false"/>
         <alias entity-alias="WEFF" name="weffVisibilityEnumId" field="visibilityEnumId" default-select="false"/>
         <alias-all entity-alias="TENT"/>
         <alias-all entity-alias="WEFF"><exclude field="workTypeEnumId"/><exclude field="facilityId"/></alias-all>
         <alias name="workEffortFacilityId" entity-alias="WEFF" field="facilityId"/>
+        <!-- for the organization filter, only compared -->
+        <alias entity-alias="TENT" name="entryWorkEffortId" field="workEffortId" default-select="false" is-pk="false"/>
     </view-entity>
 
     <view-entity entity-name="TimeEntryAndWorkEffortPartyDetail" package="mantle.work.time">
@@ -208,7 +216,7 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="PER" entity-name="mantle.party.Person" join-from-alias="WEP" join-optional="true"
                 filter-through="PTY">
             <key-map field-name="partyId"/></member-entity>
-        <alias entity-alias="WEFF" name="weffWorkEffortId" field="workEffortId" default-select="false"/>
+        <alias entity-alias="WEFF" name="weffWorkEffortId" field="workEffortId" default-select="false" is-pk="false"/>
         <alias entity-alias="WEFF" name="weffRootWorkEffortId" field="rootWorkEffortId" default-select="false"/>
         <alias entity-alias="WEFF" name="weffOrganizationPartyId" field="organizationPartyId" default-select="false"/>
         <alias entity-alias="WEFF" name="weffVisibilityEnumId" field="visibilityEnumId" default-select="false"/>
@@ -231,6 +239,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="personPartyId" entity-alias="PER" field="partyId"/>
         <!-- for the organization filter, only compared -->
         <alias entity-alias="PTY" name="ptyOwnerPartyId" field="ownerPartyId" default-select="false"/>
+        <alias entity-alias="TENT" name="entryWorkEffortId" field="workEffortId" default-select="false" is-pk="false"/>
+        <alias entity-alias="TENT" name="entryPartyId" field="partyId" default-select="false" is-pk="false"/>
     </view-entity>
 
     <view-entity entity-name="WorkEffortPartyAndTimeEntry" package="mantle.work.time">

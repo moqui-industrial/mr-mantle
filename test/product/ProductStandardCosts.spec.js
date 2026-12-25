@@ -1064,6 +1064,9 @@ feature("later issues use the forward acquisition cost and cancellation does not
                 entries = find("mantle.ledger.transaction.AcctgTransEntry", {acctgTransId: transaction.acctgTransId})
                     .list()
                     .map(r => r.getMap())
+            // taking issued stock back is the warehouse's, not the cost approver's
+            login("john.doe")
+            ec.artifactExecution.disableAuthz()
             call("mantle.product.AssetServices.cancel#AssetIssuance", {assetIssuanceId: out.assetIssuanceId, quantityToCancel: 1})
             return {
                 transaction: transaction.getMap(),

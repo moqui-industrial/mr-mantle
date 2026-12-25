@@ -156,6 +156,7 @@ spec({
         state.hr = user("HR", ["PEOPLE_HR_VIEW", "PEOPLE_HR_EDIT", "PEOPLE_REQUEST_APPROVE"], [orgA])
         state.reader = user("READER", ["PEOPLE_DIRECTORY_VIEW"], [orgA])
         state.owner = user("OWNER", ["PEOPLE_APPROVAL_OWNER_CHANGE"], [orgA])
+        state.ownerB = user("OWNERB", ["PEOPLE_APPROVAL_OWNER_CHANGE"], [orgB])
         const approve = ["PEOPLE_TEAM_VIEW", "PEOPLE_REQUEST_APPROVE"]
         for (const kind of ["HEAD", "MGR", "APPROVER", "ALT", "LEFT"]) state["u" + kind] = user(kind, approve, [], state[kind])
         state.uFALLBACK = user("FALLBACK", ["PEOPLE_HR_VIEW", "PEOPLE_HR_EDIT", "PEOPLE_REQUEST_APPROVE"], [], state.FALLBACK)
@@ -597,13 +598,15 @@ feature(
     "People's vocabularies are a whitelist; a value is added, renamed and ended, never deleted, and an ended one is listed only when asked",
     {
         when() {
-            const store = (parameters, username = state.admin) => run(username, P + "store#Lookup", parameters)
+            // all organizations share the values, so an administrator of every one of them changes them
+            const store = (parameters, username = "john.doe") => run(username, P + "store#Lookup", parameters)
             const families = run(state.hr, P + "find#Lookups", {}).families.map(row => row.enumTypeId)
             const added = store({enumTypeId: "TerminationReason", description: "Apr spec relocation", sequenceNum: "5"})
             const refusals = {
                 family: code(store({enumTypeId: "PeopleApproverRole", description: "Anyone"})),
                 duplicate: code(store({enumTypeId: "TerminationReason", description: "APR SPEC RELOCATION"})),
                 hr: code(store({enumTypeId: "TerminationReason", description: "Apr spec other"}, state.hr)),
+                oneOrganization: code(store({enumTypeId: "TerminationReason", description: "Apr spec other"}, state.admin)),
                 reader: code(run(state.reader, P + "find#Lookups", {enumTypeId: "TerminationReason"})),
                 sequence: code(store({enumTypeId: "TerminationReason", description: "Apr spec x", sequenceNum: "x"}))
             }
@@ -630,7 +633,25 @@ feature(
             const endedSkill = code(
                 run(state.hr, S + "store#JobRequirement", {emplPositionClassId: state.classId, skillTypeEnumId: skill.enumId})
             )
+            // the organizations that are disabled do not count: alone at work, the one's administrator changes the values
+            const parties = ids => ec.entity.find("mantle.party.Party").condition("partyId", "in", ids).disableAuthz()
+            const others = Array.from(
+                ec.entity.find("mantle.party.PartyRole").condition("roleTypeId", "OrgInternal").disableAuthz().list()
+            )
+                .map(row => row.partyId)
+                .filter(partyId => partyId !== orgA)
+            const open = Array.from(parties(others).list())
+                .filter(row => row.disabled !== "Y")
+                .map(row => row.partyId)
+            parties(open).updateAll({disabled: "Y"})
+            let alone
+            try {
+                alone = store({enumTypeId: "TerminationReason", description: "Apr spec alone"}, state.admin).error
+            } finally {
+                parties(open).updateAll({disabled: "N"})
+            }
             return {
+                alone,
                 endedSkill,
                 families,
                 refusals,
@@ -650,7 +671,8 @@ feature(
                 levels
             }
         },
-        then({families, refusals, renamed, ended, afterEnd, current, withEnded, kept, levels, endedSkill}) {
+        then({alone, families, refusals, renamed, ended, afterEnd, current, withEnded, kept, levels, endedSkill}) {
+            alone == ""
             families ==
                 ["TerminationReason", "TerminationType", "SkillType", "SkillLevel", "PeopleLeaveType", "QualificationType"]
             refusals ==
@@ -658,6 +680,7 @@ feature(
                     family: "FAMILY_INVALID",
                     duplicate: "DUPLICATE_VALUE",
                     hr: "PERMISSION_DENIED",
+                    oneOrganization: "PERMISSION_DENIED",
                     reader: "PERMISSION_DENIED",
                     sequence: "SEQUENCE_INVALID"
                 }
@@ -681,7 +704,14 @@ feature("offboarding lists the rules and waiting requests that name a person and
             expectedRevision: position.revision,
             justification: "Samples"
         })
-        const owned = username => run(state.owner, A + "find#OwnedApprovals", {userId: username}).resourceList || []
+        const {jobOpeningId} = call("create#mantle.humanres.recruitment.JobOpening", {
+            organizationPartyId: orgA,
+            ownerPartyId: state.APPROVER,
+            statusId: "JoOpen",
+            title: "Lab lead"
+        })
+        const owned = (username, operator = state.owner) =>
+            run(operator, A + "find#OwnedApprovals", {userId: username}).resourceList || []
         const before = owned(state.uAPPROVER)
         const rule = before.find(row => row.resourceId.startsWith("policy:") && row.note === "Alternate")
         const request = before.find(row => row.resourceId.startsWith("approval:"))
@@ -698,12 +728,26 @@ feature("offboarding lists the rules and waiting requests that name a person and
             other: code(run(state.hr, A + "find#OwnedApprovals", {userId: state.uAPPROVER})),
             request: transfer(request.resourceId),
             notOwner: transfer(rule.resourceId, state.hr),
+            // the operator of another employer
+            elsewhere: transfer(rule.resourceId, state.ownerB),
+            opening: transfer("opening:" + jobOpeningId, state.ownerB),
+            step: code(
+                run(state.ownerB, A + "assign#ApprovalStep", {
+                    approvalStepId: ec.entity.find("mantle.approval.ApprovalStep")
+                        .condition("approvalId", request.resourceId.substring("approval:".length)).disableAuthz().list()[0].approvalStepId,
+                    assignedUserId: state.uALT,
+                    reason: "Leaving"
+                })
+            ),
             // the approver alone does not choose who decides in their place
             self: transfer(rule.resourceId, state.uAPPROVER)
         }
-        const moved = transfer(rule.resourceId)
+        // to whom it is listed as handed over by its employer's operator
+        const listed = owned(state.uAPPROVER, state.ownerB).map(row => [row.resourceKind, row.transferable, /operator of its employer/.test(row.note)]).sort()
+        const moved = transfer(rule.resourceId) + transfer("opening:" + jobOpeningId)
         return {
             before: before.map(row => [row.resourceKind, row.transferable]).sort(),
+            listed,
             requestName: request.resourceName,
             refusals,
             moved,
@@ -712,16 +756,32 @@ feature("offboarding lists the rules and waiting requests that name a person and
             sent: Object.keys(notices(position.emplPositionId))
         }
     },
-    then({before, requestName, refusals, moved, after, alternate, sent}) {
+    then({before, listed, requestName, refusals, moved, after, alternate, sent}) {
         before ==
             [
                 ["approval", false],
                 ["approvalRule", true],
-                ["approvalRule", true]
+                ["approvalRule", true],
+                ["jobOpening", true]
+            ]
+        listed ==
+            [
+                ["approval", false, false],
+                ["approvalRule", false, true],
+                ["approvalRule", false, true],
+                ["jobOpening", false, true]
             ]
         requestName == "Position activation: position Lab assistant"
         refusals ==
-            {other: "PERMISSION_DENIED", request: "NOT_TRANSFERABLE", notOwner: "PERMISSION_DENIED", self: "PERMISSION_DENIED"}
+            {
+                other: "PERMISSION_DENIED",
+                request: "NOT_TRANSFERABLE",
+                notOwner: "PERMISSION_DENIED",
+                elsewhere: "PERMISSION_DENIED",
+                opening: "PERMISSION_DENIED",
+                step: "PERMISSION_DENIED",
+                self: "PERMISSION_DENIED"
+            }
         moved == ""
         after == 0
         alternate == 1

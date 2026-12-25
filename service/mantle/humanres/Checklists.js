@@ -634,8 +634,8 @@ function completeReturnTasks(p) {
 // ===== get#ChecklistTask: People's context of a task (WorkItemDetail's People mount) =====
 // A checklist task (or an equipment return) the caller may open under People: one of its parties, an HR reader of the
 // employment's employer, or the employee when the step is visible to them. Its employment, person and checklist by name, what it
-// links to (the equipment, the Admin outcome of the IT access request) and the next steps; none for anyone else, alike when
-// missing (RECORD_UNAVAILABLE). Never pay or a case's text.
+// links to (the equipment, the Admin outcome of the IT access request) and the next steps the caller reads; none for anyone else,
+// alike when missing (RECORD_UNAVAILABLE). Never pay or a case's text.
 function getChecklistTask(p) {
     const userScope = people.scopeOf()
     const workEffortId = text(p.workEffortId)
@@ -647,8 +647,10 @@ function getChecklistTask(p) {
     const partyId = ec.user.userAccount?.partyId || null
     const isParty = isTaskParty(fact, workEffortId, partyId)
     const hr = !!userScope.capabilities.hrView && userScope.organizationPartyIds.includes(run.organizationPartyId)
-    const employee = partyId === run.partyId && fact.visibilityEnumId === "ChvEmployee"
-    if (!isParty && !hr && !employee) unavailable()
+    // the task's own people, HR, and the employee for a step they see: the same for the task opened and those listed with it
+    const reads = (stepFact, taskId) =>
+        hr || isTaskParty(stepFact, taskId, partyId) || (partyId === run.partyId && stepFact.visibilityEnumId === "ChvEmployee")
+    if (!reads(fact, workEffortId)) unavailable()
     const checklistRoot = one(WORK, {workEffortId: run.workEffortId})
     const status = task.statusId ? one("moqui.basic.StatusItem", {statusId: task.statusId}) : null
     const out = {
@@ -706,7 +708,8 @@ function getChecklistTask(p) {
                               ": " +
                               (step.statusId === "UlstWaiting" && step.reasonCode === "OPERATOR_REQUIRED"
                                   ? "waiting for an identity operator"
-                                  : step.statusId === "UlstFailed" && step.reasonCode === "IDENTITY_PRIVILEGED"
+                                  : step.statusId === "UlstFailed" &&
+                                      ["IDENTITY_PRIVILEGED", "IDENTITY_GLOBAL"].includes(step.reasonCode)
                                     ? "waiting for an operator who may act on the account"
                                     : (stepNames[step.statusId] || step.statusId).toLowerCase())
                       )
@@ -724,11 +727,19 @@ function getChecklistTask(p) {
     }
     // P16 review: the exit interview, a form of that purpose answered once on the task (exitInterviewOf)
     if (fact.sourceLinkEnumId === "ClsExitInterview") out.exitInterview = exitInterviewOf(run, workEffortId, isParty, hr)
-    // the checklist's other tasks, for the next step
-    out.siblings = Array.from(
-        find(WORK).condition("rootWorkEffortId", run.workEffortId).orderBy(["sequenceNum", "workEffortId"]).limit(30).list()
+    // the checklist's other tasks the caller reads, for the next step
+    const others = Array.from(
+        find(WORK).condition("rootWorkEffortId", run.workEffortId).orderBy(["sequenceNum", "workEffortId"]).list()
+    ).filter(row => row.workEffortId !== workEffortId)
+    const facts = new Map(
+        (others.length
+            ? Array.from(find(STEP).condition("workEffortId", "in", others.map(row => row.workEffortId)).list())
+            : []
+        ).map(row => [row.workEffortId, row])
     )
-        .filter(row => row.workEffortId !== workEffortId)
+    out.siblings = others
+        .filter(row => reads(facts.get(row.workEffortId) || {}, row.workEffortId))
+        .slice(0, 30)
         .map(row => ({
             workEffortId: row.workEffortId,
             workEffortName: row.workEffortName || row.workEffortId,

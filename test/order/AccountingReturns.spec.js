@@ -697,9 +697,11 @@ feature("a replacement is capped and recorded: one received is replaced, then th
                 .filter(row => row.productId === productB)
                 .reduce((total, row) => total.add(row.quantity), toDecimal(0))
         )
-        return {first, afterFirst, creditToo, second, item, further, orderQuantities, billingCount: billings(returnId).length}
+        const [replacementId] = [...first.replacementOrderIds]
+        const replaced = Array.from(rows("mantle.order.OrderItem", {orderId: replacementId})).find(row => row.productId === productB)
+        return {first, afterFirst, creditToo, second, item, further, orderQuantities, replaced, billingCount: billings(returnId).length}
     },
-    then({first, afterFirst, creditToo, second, item, further, orderQuantities, billingCount}) {
+    then({first, afterFirst, creditToo, second, item, further, orderQuantities, replaced, billingCount}) {
         first.replacementOrderIds.length == 1
         afterFirst.replacedQuantity == 1
         creditToo.includes("CREDIT_CAP_EXCEEDED")
@@ -709,6 +711,8 @@ feature("a replacement is capped and recorded: one received is replaced, then th
         further.reasonCode == "NOTHING_TO_SETTLE"
         orderQuantities[0] == 1
         orderQuantities[1] == 2
+        // free for its return, not a line nobody priced
+        replaced.unitAmount == 0 && replaced.priceSource == "replacement"
         billingCount == 0
     }
 })

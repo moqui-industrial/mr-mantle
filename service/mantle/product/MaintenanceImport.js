@@ -17,6 +17,7 @@
 // a target's permissions are all required, F51) and the organization is in their maintenance scope; equipment, a location or
 // a source key of another organization is refused by row, and the other rows go on.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
 const maintenanceAccess = ec.resource.script("component://mr-mantle/service/mantle/work/MaintenanceAccess.js")
 const {find, one, oneWith, denied} = lib
 
@@ -161,7 +162,7 @@ const decimalOf = value => {
 // What a row would do, changing nothing; errors named. Shared by the validation and the apply (which rechecks the current
 // state before it writes).
 function plan(p) {
-    const {organizationPartyId} = importer(p.scopeKey)
+    const {userScope, organizationPartyId} = importer(p.scopeKey)
     const values = rowValues(p, organizationPartyId)
     const errors = []
     if (!values.externalKey) errors.push("Give the equipment's source key")
@@ -174,7 +175,12 @@ function plan(p) {
     if (!existing && !values.assetName && !values.assetId) errors.push("Give the new equipment's name")
     if (values.classEnumId && !oneWith("moqui.basic.Enumeration", {enumId: values.classEnumId}, {enumTypeId: "AssetClass"}))
         errors.push("Asset class " + values.classEnumId + " is not known")
-    if (values.productId && !one("mantle.product.Product", {productId: values.productId}))
+    // as MaintenanceResources.js finds it: a product of the user's organizations, or with no owner; the equipment's own model stays
+    if (
+        values.productId &&
+        values.productId !== existing?.productId &&
+        !facilityScope.ownsProduct(userScope, one("mantle.product.Product", {productId: values.productId}))
+    )
         errors.push("Model " + values.productId + " is not known")
     if (values.facilityId) {
         if (maintenanceAccess.facilityOrganization(values.facilityId) !== organizationPartyId)
@@ -184,9 +190,12 @@ function plan(p) {
                 "Equipment " + existing.assetId + " is at " + existing.facilityId + ": move it in Maintenance, not by import"
             )
     }
-    for (const field of ["custodianPartyId", "warrantyPartyId"])
-        if (values[field] && !one("mantle.party.Party", {partyId: values[field]}))
-            errors.push((field === "custodianPartyId" ? "Custodian " : "Warrantor ") + values[field] + " is not known")
+    // the custodian by the rule of a change of custody when the row is applied; the warrantor one the user reads, or the one it has
+    if (values.custodianPartyId && !one("mantle.party.Party", {partyId: values.custodianPartyId}))
+        errors.push("Custodian " + values.custodianPartyId + " is not known")
+    const partyNotes = ec.resource.script("component://mr-mantle/service/mantle/party/PartyNotes.js")
+    if (values.warrantyPartyId && values.warrantyPartyId !== existing?.warrantyPartyId && !partyNotes.reads(values.warrantyPartyId))
+        errors.push("Warrantor " + values.warrantyPartyId + " is not known")
     if (values.warrantyThruDate && !/^\d{4}-\d{2}-\d{2}$/.test(values.warrantyThruDate))
         errors.push("Give the warranty's end as a date (yyyy-MM-dd)")
     if (values.readingDate && !/^\d{4}-\d{2}-\d{2}( \d{2}:\d{2})?$/.test(values.readingDate))

@@ -152,7 +152,7 @@ function cashFindings(paymentId, {at = null, invoiceId = null} = {}) {
         return [
             ...(switchesOf(organizationPartyId).postingGuardEnabled === "Y" ? fiscal(organizationPartyId, transactionDate, false, [], day).findings : []),
             ...postingLocks(tx, scopes(tx, []), false, day).findings
-        ]
+        ].map(finding => ({...finding, organizationPartyId}))
     })
 }
 // Whether an organization's books take nothing more of an invoice on a time's day: its fiscal period is closed, or a posting lock of
@@ -204,7 +204,8 @@ function postingLocks(tx, applicable, lock = false, sourceDay = null) {
                 : rows("mantle.ledger.config.AccountingLockException", {
                       accountingLockId: row.accountingLockId
                   })
-        const allowed = exceptions.some(
+        // an exception is a person's: a call with no user is in the groups of all users too
+        const allowed = !!ec.user.userId && exceptions.some(
             e =>
                 active(e) &&
                 e.organizationPartyId === tx.organizationPartyId &&
@@ -327,6 +328,8 @@ function validate(p, lock = false, known = null) {
         const domain = ec.resource.script("component://mr-mantle/service/mantle/product/ProductAccess.js")
         const orgs =
             portalPayment(tx) || takenPayment(tx) ||
+            // the system's work for a user of another company of ours, whose service checked what they work on
+            ec.resource.script("component://mr-mantle/service/mantle/party/OtherCompany.js").worker() ||
             ec.resource.script("component://mr-mantle/service/mantle/account/GroupPayment.js").shipmentPosting(tx)
                 ? null
                 : domain.scope("ACCOUNTING").ids
@@ -478,7 +481,7 @@ function assertMutable(p) {
     if (p.operation === "unpost" || initial.isPosted !== "Y") return
     if (!initial.invoiceId && !initial.paymentId && !initial.paymentApplicationId) return
     // The organization first, as the application writers lock it, then the transaction.
-    find("mantle.party.Party", {partyId: initial.organizationPartyId}).forNoKeyUpdate(true).one()
+    lib.lib.lockOrganization(initial.organizationPartyId)
     const tx = find(T, {acctgTransId: initial.acctgTransId}).forUpdate(true).one()
     const ownApplication = applicationTypes.includes(tx.acctgTransTypeEnumId) && !tx.reverseOfAcctgTransId
     const linked = ownApplication && tx.paymentApplicationId ? one(A, {paymentApplicationId: tx.paymentApplicationId}) : null
@@ -515,13 +518,13 @@ function check(p) {
         // the guard off checks nothing else, but a posting lock still holds (SEC-BOS-122)
         const locked = lockFindings(p)
         if (locked.length) {
-            if (!takenPayment(initial)) refuse(locked)
+            if (!takenPayment(initial)) refuse(locked, initial.organizationPartyId)
             holdPosting(initial, pref, locked)
             return {handled: true, valid: false, findings: locked}
         }
         return {handled: false, valid: true, findings: []}
     }
-    if (!p.verifyOnly) find("mantle.party.Party", {partyId: initial.organizationPartyId}).forNoKeyUpdate(true).one()
+    if (!p.verifyOnly) lib.lib.lockOrganization(initial.organizationPartyId)
     const out = validate(p, !p.verifyOnly, switches)
     if (out.findings.some(r => r.code === "ORGANIZATION")) throw new Error("Posting organization is not available")
     if (!p.verifyOnly && out.enabled && out.valid) {
@@ -537,7 +540,7 @@ function check(p) {
     }
     if (!p.verifyOnly && out.enabled && !out.valid) {
         if ((out.automatic && out.preference.errorGlJournalId) || takenPayment(out.tx)) holdPosting(out.tx, out.preference, out.findings)
-        else refuse(out.findings)
+        else refuse(out.findings, out.tx.organizationPartyId)
     }
     return {
         handled: p.verifyOnly || (out.enabled && !out.valid),
@@ -554,16 +557,24 @@ function check(p) {
 // a period's closing entries, which a reopen of the period (FISCAL_REOPEN) unposts.
 function refuseLocked(p) {
     const locked = lockFindings(p)
-    if (locked.length) refuse(locked)
+    if (locked.length) refuse(locked, one(T, {acctgTransId: p.acctgTransId}).organizationPartyId)
 }
 function lockFindings(p) {
     const tx = one(T, {acctgTransId: p.acctgTransId})
     if (!tx) return []
     return postingLocks(tx, scopes(tx, rows(E, {acctgTransId: tx.acctgTransId})), true, calendarDay(tx, {}, true)).findings
 }
-function refuse(findings) {
-    throw new Error(findings[0].code + ": " + findings.map(r => r.message).join("; "))
+// A posting in the name of another company than the user's says whose books refuse it (OtherCompany.js inBooks).
+function whose(organizationPartyId) {
+    const others = ec.resource.script("component://mr-mantle/service/mantle/party/OtherCompany.js").worker()
+    return others ? " (in the books of " + lib.lib.partyName(organizationPartyId) + ")" : ""
 }
+function refuse(findings, organizationPartyId) {
+    throw new Error(findings[0].code + ": " + findings.map(r => r.message).join("; ") + whose(organizationPartyId))
+}
+// A document's posting for which the organization's accounts are not mapped, where its guard is on
+const unmapped = {code: "MAPPING_MISSING", message: "Financial posting requires complete organization mappings"}
+const refuseUnmapped = ({organizationPartyId}) => refuse([unmapped], organizationPartyId)
 // A refused posting held unposted in its organization's error journal, with the reasons, for finance to post.
 function holdPosting(tx, pref, findings) {
     lib.call("update#" + T, {
@@ -579,9 +590,11 @@ function holdPosting(tx, pref, findings) {
 // Mantle's own work, which needs nothing more: an invoice adjustment's re-post, an asset re-post, a maintenance issue's return
 // un-post and delete as their rules say (EntityLib.mantleBeneath, which trusts the name's prefix, so the guard is only as strong
 // as what is installed). A call with no user and no Mantle service beneath is refused: it holds no ACCOUNTING_POSTED_EDIT.
-// Deleting a transaction is not a tool: delete#AcctgTrans refuses a posted one itself.
+// Deleting a transaction is not a tool: delete#AcctgTrans refuses a posted one itself. What the system does in another company's
+// books for a user (OtherCompany.js) is the work of the Mantle service that asked it there.
 function requirePostedEdit(operation) {
-    if (lib.lib.mantleBeneath() || ec.user.hasPermission("ACCOUNTING_POSTED_EDIT")) return
+    const inOthersBooks = ec.resource.script("component://mr-mantle/service/mantle/party/OtherCompany.js").worker()
+    if (inOthersBooks || lib.lib.mantleBeneath() || ec.user.hasPermission("ACCOUNTING_POSTED_EDIT")) return
     lib.lib.denied("PERMISSION_DENIED", operation + " needs posted ledger edit authority (ACCOUNTING_POSTED_EDIT)")
 }
 // A person's post#AcctgTrans (Edit Transaction's force post, Find Transaction's selected Post, REST), whatever the state of
@@ -626,7 +639,8 @@ function completed(acctgTransId) {
             operationKey,
             operationType: "LedgerPost",
             organizationPartyId: tx.organizationPartyId,
-            userId: ec.user.userId,
+            // of a posting in another company's books, the user it is for
+            userId: ec.resource.script("component://mr-mantle/service/mantle/party/OtherCompany.js").userId(),
             submittedDate: ec.user.nowTimestamp,
             requestHash: hash({
                 acctgTransId,
@@ -641,6 +655,9 @@ function completed(acctgTransId) {
 ;({
     validate,
     refuseLocked,
+    unmapped,
+    refuseUnmapped,
+    whose,
     check,
     requirePostedEdit,
     requirePersonPost,

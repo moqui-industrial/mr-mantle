@@ -202,6 +202,14 @@ spec({
                 fromDate: since
             })
         state.planner = user("PLANNER", ["MAINTENANCE_VIEW", "MAINTENANCE_PLAN"], orgA)
+        // a work order is charged to a project by a planner who sees it
+        call("create#mantle.work.effort.WorkEffortParty", {
+            workEffortId: prefix + "_PROJECT",
+            partyId: state.PLANNER_PARTY,
+            roleTypeId: "ProjectManager",
+            statusId: "WeptAssigned",
+            fromDate: since
+        })
         state.tech = user("TECH", ["MAINTENANCE_ASSIGNED_VIEW", "MAINTENANCE_EXECUTE", "STOCK_ISSUE"], orgA)
         state.plannerC = user("PLANNER_C", ["MAINTENANCE_VIEW", "MAINTENANCE_PLAN"], orgC)
         state.techC = user("TECH_C", ["MAINTENANCE_ASSIGNED_VIEW", "MAINTENANCE_EXECUTE", "STOCK_ISSUE"], orgC)

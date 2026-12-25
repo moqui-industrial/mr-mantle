@@ -175,19 +175,39 @@ function recordOwners(rootCommEventId) {
     return privileged(() => {
         const issue = one(M + "SmithyIssue", {rootCommEventId})
         const repo = issue?.confidential === "Y" ? one(M + "SmithyRepository", {repositoryId: issue.repositoryId}) : null
-        if (!repo) return []
-        const owners = new Set(repo.ownerPartyId ? [repo.ownerPartyId] : [])
-        const current = (entity, fields) =>
-            Array.from(
-                find(entity, {...fields, roleEnumId: "SmrOwner"})
-                    .conditionDate("fromDate", "thruDate", null)
-                    .limit(200)
-                    .list()
-            )
-        for (const row of current(M + "SmithyRepositoryParty", {repositoryId: repo.repositoryId})) owners.add(row.partyId)
-        for (const group of (repo.smithyGroupId && core.groupChain(repo.smithyGroupId)) || [])
-            for (const row of current(M + "SmithyGroupParty", {smithyGroupId: group.smithyGroupId})) owners.add(row.partyId)
-        return Array.from(owners).sort()
+        return repo ? ownersOf(repo, repo.smithyGroupId) : []
+    })
+}
+/* Who has the Owner role on a repository (null for a group's own) or on a group and the groups above it. */
+function ownersOf(repo, smithyGroupId) {
+    const owners = new Set(repo?.ownerPartyId ? [repo.ownerPartyId] : [])
+    const current = (entity, fields) =>
+        Array.from(
+            find(entity, {...fields, roleEnumId: "SmrOwner"})
+                .conditionDate("fromDate", "thruDate", null)
+                .limit(200)
+                .list()
+        )
+    if (repo) for (const row of current(M + "SmithyRepositoryParty", {repositoryId: repo.repositoryId})) owners.add(row.partyId)
+    for (const group of (smithyGroupId && core.groupChain(smithyGroupId)) || [])
+        for (const row of current(M + "SmithyGroupParty", {smithyGroupId: group.smithyGroupId})) owners.add(row.partyId)
+    return Array.from(owners).sort()
+}
+/* scopeOwners: the Owners of the repository of an issue or a merge request (rootCommEventId), or of the repository or the
+   group that a category is bound to; what each may still do is asked of them (recordAccess, categoryOwner). */
+function scopeOwners(rootCommEventId, contactListId) {
+    return privileged(() => {
+        const record = rootCommEventId
+            ? one(M + "SmithyIssue", {rootCommEventId}) || one(M + "SmithyMergeRequest", {rootCommEventId})
+            : null
+        const repo = record
+            ? one(M + "SmithyRepository", {repositoryId: record.repositoryId})
+            : contactListId
+              ? find(M + "SmithyRepository", {contactListId}).list()[0]
+              : null
+        if (repo) return ownersOf(repo, repo.smithyGroupId)
+        const group = !record && contactListId ? find(M + "SmithyGroup", {contactListId}).list()[0] : null
+        return group ? ownersOf(null, group.smithyGroupId) : []
     })
 }
 const base = siteId => publicApps().mount(siteId, "smithy")?.base
@@ -495,6 +515,7 @@ function linkCard(link) {
     categoryOwner,
     confidential,
     recordOwners,
+    scopeOwners,
     recordPage,
     linkText,
     postChanged,

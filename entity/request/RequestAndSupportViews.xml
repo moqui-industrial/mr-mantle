@@ -32,7 +32,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="STTS" name="statusDescription" field="description"/>
         <!-- for the organization filter, only compared -->
         <alias entity-alias="FAC" name="facOwnerPartyId" field="ownerPartyId" default-select="false"/>
-        <alias entity-alias="FAC" name="facFacilityId" field="facilityId" default-select="false"/>
+        <alias entity-alias="FAC" name="facFacilityId" field="facilityId" default-select="false" is-pk="false"/>
     </view-entity>
 
     <view-entity entity-name="RequestItemAndProduct" package="mantle.request">
@@ -83,7 +83,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="ORG"><exclude field="partyId"/></alias-all>
         <alias name="username" entity-alias="USRACT"/>
         <!-- Request visibility fields, excluded from default selects. -->
-        <alias entity-alias="REQ" name="reqRequestId" field="requestId" default-select="false"/>
+        <alias entity-alias="REQ" name="reqRequestId" field="requestId" default-select="false" is-pk="false"/>
     </view-entity>
 
     <view-entity entity-name="RequestCommEventDetail" package="mantle.request">
@@ -98,7 +98,7 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="RWE" entity-name="mantle.request.RequestWorkEffort"/>
         <member-entity entity-alias="WEF" entity-name="mantle.work.effort.WorkEffort" join-from-alias="RWE">
             <key-map field-name="workEffortId"/></member-entity>
-        <alias entity-alias="WEF" name="wefWorkEffortId" field="workEffortId" default-select="false"/>
+        <alias entity-alias="WEF" name="wefWorkEffortId" field="workEffortId" default-select="false" is-pk="false"/>
         <alias entity-alias="WEF" name="wefRootWorkEffortId" field="rootWorkEffortId" default-select="false"/>
         <alias entity-alias="WEF" name="wefOrganizationPartyId" field="organizationPartyId" default-select="false"/>
         <alias entity-alias="WEF" name="wefVisibilityEnumId" field="visibilityEnumId" default-select="false"/>
@@ -113,7 +113,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="RWE"/>
         <alias-all entity-alias="REQ"><exclude field="requestId"/></alias-all>
         <!-- Request visibility fields, excluded from default selects. -->
-        <alias entity-alias="REQ" name="reqRequestId" field="requestId" default-select="false"/>
+        <alias entity-alias="REQ" name="reqRequestId" field="requestId" default-select="false" is-pk="false"/>
     </view-entity>
 
     <view-entity entity-name="WikiPageAndRequest" package="mantle.request">
@@ -126,7 +126,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="WKP"/>
         <alias-all entity-alias="REQ"/>
         <!-- Request visibility fields, excluded from default selects. -->
-        <alias entity-alias="REQ" name="reqRequestId" field="requestId" default-select="false"/>
+        <alias entity-alias="REQ" name="reqRequestId" field="requestId" default-select="false" is-pk="false"/>
     </view-entity>
 
     <!-- ========================================================= -->
@@ -197,7 +197,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="RQP" name="thruDate"/>
         <!-- Request visibility fields, excluded from default selects. -->
         <alias entity-alias="REQ" name="reqOrganizationPartyId" field="organizationPartyId" default-select="false"/>
-        <alias entity-alias="REQ" name="reqRequestId" field="requestId" default-select="false"/>
+        <alias entity-alias="REQ" name="reqRequestId" field="requestId" default-select="false" is-pk="false"/>
         <alias entity-alias="REQ" name="reqFiledByPartyId" field="filedByPartyId" default-select="false"/>
         <alias entity-alias="REQ" name="reqRootWorkEffortId" field="rootWorkEffortId" default-select="false"/>
         <alias entity-alias="REQ" name="reqRequestTypeEnumId" field="requestTypeEnumId" default-select="false"/>
@@ -214,7 +214,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="REQ" name="lastUpdatedStamp"/>
         <alias entity-alias="REQ" name="organizationPartyId"/>
         <!-- Request visibility fields, excluded from default selects. -->
-        <alias entity-alias="REQ" name="reqRequestId" field="requestId" default-select="false"/>
+        <alias entity-alias="REQ" name="reqRequestId" field="requestId" default-select="false" is-pk="false"/>
         <alias entity-alias="REQ" name="reqFiledByPartyId" field="filedByPartyId" default-select="false"/>
         <alias entity-alias="REQ" name="reqRootWorkEffortId" field="rootWorkEffortId" default-select="false"/>
         <alias entity-alias="REQ" name="reqRequestTypeEnumId" field="requestTypeEnumId" default-select="false"/>
@@ -240,7 +240,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="REQ" name="requestDate"/>
         <!-- Request visibility fields, excluded from default selects. -->
         <alias entity-alias="REQ" name="reqOrganizationPartyId" field="organizationPartyId" default-select="false"/>
-        <alias entity-alias="REQ" name="reqRequestId" field="requestId" default-select="false"/>
+        <alias entity-alias="REQ" name="reqRequestId" field="requestId" default-select="false" is-pk="false"/>
         <alias entity-alias="REQ" name="reqFiledByPartyId" field="filedByPartyId" default-select="false"/>
         <alias entity-alias="REQ" name="reqRootWorkEffortId" field="rootWorkEffortId" default-select="false"/>
     </view-entity>

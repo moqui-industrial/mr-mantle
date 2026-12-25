@@ -270,7 +270,7 @@ feature("how an approved sales part is handled, and who looks after it, change b
             Object.assign({priority: 2, shippingInstructions: "Leave it at the dock", shipAfterDate: ec.user.nowTimestamp}, key)
         )
         const assignment = native(
-            users.seller,
+            system(() => user("assigner", [f.orgA], ["SALES_TEAM_VIEW", "SALES_ORDER_EDIT"])),
             "mantle.order.OrderServices.add#OrderPartParty",
             Object.assign({partyId, roleTypeId: "SalesRepresentative"}, key)
         )

@@ -251,13 +251,15 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="find" noun="OwnedContactBooks" allow-remote="false">
         <description>The shared contact books userId alone manages (a direct CbpManage share and no other current manage share),
             each {resourceId (the contactBookId), resourceName, resourceKind contactBook, transferable, note (its member count)};
-            names only, never contacts. The caller's own, or another user's with CONTACT_BOOK_OWNER_CHANGE.</description>
+            names only, never contacts. The caller's own, or another user's with CONTACT_BOOK_OWNER_CHANGE; a book of an
+            organization such an operator does not work for is listed without its name, not transferable.</description>
         <implements service="org.moqui.admin.IdentityServices.define#OwnedResourceLookup"/>
         <actions><script><![CDATA[
             resourceList = []
             if (!ec.user.userId) { ec.message.addError('Sign in to see owned contact books'); return }
             if (userId !== ec.user.userId && !ec.user.hasPermission('CONTACT_BOOK_OWNER_CHANGE')) {
                 ec.message.addError('CONTACT_BOOK_OWNER_CHANGE is required for another user\'s contact books'); return }
+            const {handsOver} = ec.resource.script('component://mr-mantle/service/mantle/Access.js')
             const cf = ec.entity.conditionFactory
             for (const share of ec.entity.find('mantle.party.contact.ContactBookShare').condition('userId', userId)
                     .condition('permissionEnumId', 'CbpManage').condition(cf.makeConditionDate('fromDate', 'thruDate', null)).disableAuthz().list()) {
@@ -267,6 +269,11 @@ along with this software (see the LICENSE.md file). If not, see
                         .condition('permissionEnumId', 'CbpManage').condition(cf.makeConditionDate('fromDate', 'thruDate', null)).disableAuthz().list())
                         .filter((other) => other.userId !== userId)
                 if (others.length) continue
+                if (userId !== ec.user.userId && book.organizationPartyId && !handsOver('CONTACT_BOOK_OWNER_CHANGE', book.organizationPartyId)) {
+                    resourceList.push({resourceId: book.contactBookId, resourceName: 'Contact book of another organization',
+                        resourceKind: 'contactBook', transferable: false, note: 'Handed over by an operator of its organization'})
+                    continue
+                }
                 const members = ec.entity.find('mantle.party.contact.ContactBookParty').condition('contactBookId', book.contactBookId).disableAuthz().count()
                 resourceList.push({resourceId: book.contactBookId, resourceName: book.contactBookName || book.contactBookId,
                     resourceKind: 'contactBook', transferable: true, note: members + ' contact(s)'})
@@ -275,7 +282,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="transfer" noun="ContactBookOwner" allow-remote="false">
         <description>A shared contact book's management handed from fromUserId to toUserId: toUserId gets a CbpManage
-            share and fromUserId's direct shares end. By fromUserId, or with CONTACT_BOOK_OWNER_CHANGE. The new manager must
+            share and fromUserId's direct shares end. By fromUserId, or with CONTACT_BOOK_OWNER_CHANGE by who works for the
+            organization that owns the book (another's is refused: ORGANIZATION_DENIED). The new manager must
             be an enabled account, not ended, not an external user (EXTERNAL_USER), and for a book an organization owns work
             for that organization (a current agent, employee or member relationship). A personal book is refused: it and its
             personal contacts stay with their user. Logged with the reason.</description>
@@ -290,6 +298,11 @@ along with this software (see the LICENSE.md file). If not, see
             const cf = ec.entity.conditionFactory
             const book = ec.entity.find('mantle.party.contact.ContactBook').condition('contactBookId', contactBookId).disableAuthz().one()
             if (book == null) { ec.message.addError(`Contact book ${contactBookId} not found`); return }
+            if (fromUserId !== me && book.organizationPartyId && !ec.resource.script('component://mr-mantle/service/mantle/Access.js')
+                    .handsOver('CONTACT_BOOK_OWNER_CHANGE', book.organizationPartyId)) {
+                ec.message.addError('ORGANIZATION_DENIED: The contact book is another organization\'s: ask an operator of that organization to hand it over')
+                return
+            }
             const label = book.contactBookName || contactBookId
             if (book.visibilityEnumId !== 'CbvShared') { ec.message.addError(`Contact book ${label} is personal: it and its contacts stay with their user`); return }
             if (toUserId === fromUserId) { ec.message.addError('The new manager is the current one'); return }
@@ -1138,8 +1151,9 @@ along with this software (see the LICENSE.md file). If not, see
             not-duplicate decisions and record followers. A party that other rows refer to (orders, invoices, payments,
             shipments, accounts, assets, agreements, work efforts, requests, messages and records filed on it, consents, lists,
             time, employment, relationships of other parties to it, parties merged into it: every foreign key to Party in the
-            data model) is disabled instead (Party.disabled Y, as a merge leaves a party), its current book memberships end and
-            it leaves its book groups, so its history stays whole. referencedByList names what kept it.
+            data model, and the messages sent to it) is disabled instead (Party.disabled Y, as a merge leaves a party), its
+            current book memberships end and it leaves its book groups, so its history stays whole. referencedByList names
+            what kept it.
         </description>
         <in-parameters><parameter name="partyId" required="true"/></in-parameters>
         <out-parameters>
@@ -1211,6 +1225,7 @@ along with this software (see the LICENSE.md file). If not, see
                 'mantle.order.OrderItemFormResponse': ['partyId'], 'mantle.order.OrderItemParty': ['partyId'],
                 'mantle.order.OrderPart': ['vendorPartyId', 'customerPartyId', 'carrierPartyId'], 'mantle.order.OrderPartParty': ['partyId'],
                 'mantle.order.return.ReturnHeader': ['customerPartyId', 'vendorPartyId', 'carrierPartyId'],
+                'mantle.party.MessageDelivery': ['recipientPartyId'],
                 'mantle.party.Party': ['ownerPartyId', 'mergedToPartyId'], 'mantle.party.PartyBadge': ['partyId', 'organizationPartyId'],
                 'mantle.party.PartyConsent': ['partyId'], 'mantle.party.PartyIdentification': ['issuedByPartyId'],
                 'mantle.party.PartyRelationship': ['toPartyId'],

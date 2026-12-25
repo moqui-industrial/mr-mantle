@@ -462,7 +462,7 @@ const liveDelegations = () =>
 function ownSignIn() {
     const delegationId = ec.user.context.passDelegationId || null
     const visitId = delegationId ? one(DELEGATED, {delegatedSessionId: delegationId})?.visitId : null
-    return {delegationId, visitIds: [ec.user.visitId, visitId].filter(Boolean).map(String)}
+    return {delegationId, visitIds: [ec.user.sessionKey, visitId].filter(Boolean).map(String)}
 }
 // The account's live sign-ins, the caller's own first, then the latest: {sessionKey, client, place, startedDate, lastSeenDate,
 // current}. Never a token, a cookie or an address of a frontend's server.

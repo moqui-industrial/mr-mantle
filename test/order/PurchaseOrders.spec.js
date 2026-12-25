@@ -123,6 +123,15 @@ function policy(values) {
     )
 }
 
+// an order, or its part, sent as the system does (send#PurchaseOrder's own work)
+function sent(key) {
+    logout()
+    ec.artifactExecution.disableAuthz()
+    call("mantle.order.OrderServices.update#OrderStatus", {...key, statusId: "OrderSent"})
+    login("john.doe")
+    ec.artifactExecution.disableAuthz()
+}
+
 spec({
     setupSpec() {
         login("john.doe")
@@ -379,7 +388,7 @@ feature(
     {
         when() {
             const orderId = state.approvedId
-            call(O + "update#OrderStatus", {orderId, statusId: "OrderSent"})
+            sent({orderId})
             // a part received in full, which the hold leaves as it is (made as it stands: no person adds a part to an approved order)
             const {orderPartSeqId} = call("create#mantle.order.OrderPart", {orderId, vendorPartyId: supplier, customerPartyId: org, statusId: "OrderCompleted"})
             const partStatuses = () =>
@@ -557,7 +566,7 @@ feature(
             const partSeqId = rows("mantle.order.OrderPart", {orderId})[0].orderPartSeqId
             call("mantle.order.OrderServices.update#OrderStatus", {orderId, orderPartSeqId: partSeqId, statusId: "OrderApproved"})
             const unsent = revisionOf(orderId)
-            call("mantle.order.OrderServices.update#OrderStatus", {orderId, orderPartSeqId: partSeqId, statusId: "OrderSent"})
+            sent({orderId, orderPartSeqId: partSeqId})
             const resent = revisionOf(orderId)
             // a retry of the first send answers its result, though the revision it named has moved on since
             capture.clear()

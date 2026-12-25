@@ -290,6 +290,12 @@ const workStatusText = statusId =>
         : workStatusTexts[statusId]
           ? ec.l10n.localize(workStatusTexts[statusId])
           : one("moqui.basic.StatusItem", {statusId})?.description || statusId
+// Of the projects given (ids), those the user sees, as Projects has it (WorkAccess.js). Maintenance is charged to a project by who
+// sees it, and names it to them alone; to another it is its id.
+const seenProjects = projectIds =>
+    ec.resource.script("component://mr-mantle/service/mantle/work/WorkAccess.js").seenByUser(projectIds.filter(id => id))
+const projectName = projectId =>
+    (seenProjects([projectId]).size && one("mantle.work.effort.WorkEffort", {workEffortId: projectId})?.workEffortName) || projectId || ""
 const workStatusLabels = () =>
     Object.fromEntries(Object.entries(workStatusTexts).map(([statusId, text]) => [statusId, ec.l10n.localize(text)]))
 
@@ -315,6 +321,8 @@ const workStatusLabels = () =>
     workHidden,
     hiddenWork,
     requestHidden,
+    seenProjects,
+    projectName,
     denied,
     workStatusText,
     workStatusTexts,

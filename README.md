@@ -36,7 +36,11 @@ It has no screens of its own. To see it at work, run one of those applications.
   JavaScript, by package: `account`, `ledger`, `order`, `party`, `product`, `facility`, `shipment`, `work`,
   `humanres`, `approval` (the one approval model the domains' approvals use), `request`, `sales`, `marketing`,
   `forum`, `smithy`, `public`, `pass`, `search` and `other`. The ECA rules that tie them together (an invoice
-  posting to the ledger, for one) are in `service/`, with the REST API in `mantle.rest.xml`.
+  posting to the ledger, for one) are in `service/`, with the REST API in `mantle.rest.xml`. Only `ADMIN` is granted
+  that API (`MANTLE_API`), but for `/mantle/my` and `/mantle/gitRepositories`. A grant of it to another group needs an
+  organization filter set (`MANTLE_USER_ORG` or `MANTLE_ACTIVE_ORG`, an `ArtifactAuthzFilter` of the grant), as an app's
+  groups have: without one the services know no organizations to keep the caller to, and the rules on people who also
+  work for an organization the caller does not administer are not asked.
 - **Integrations**, apart from the packages whose interfaces they implement:
   - bank files (NACHA, Positive Pay, BAI, OFX) in `service/mantle/ext/account/`;
   - payment processors in `ext/account/gateway/`: [Authorize.Net](docs/AuthorizeNet.md), [PayTrace](docs/PayTrace.md);

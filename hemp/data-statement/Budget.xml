@@ -37,6 +37,12 @@ along with this software (see the LICENSE.md file). If not, see
         <link type="implements" artifact="entity:mantle.other.budget.BudgetRevisionImpact"/>
         <link type="implements" artifact="field:mantle.other.budget.BudgetRevisionImpact.revisedAmount"/>
     </statement>
+    <statement id="drq8w">
+        <text>A revision that raises the approved total waits, with its amounts and reason, until someone else approves
+            it.</text>
+        <link type="designs" ref="story/PlanBudgets#aofxe"/>
+        <link type="implements" artifact="entity:mantle.other.budget.BudgetRevisionRequest"/>
+    </statement>
     <statement id="dfop3">
         <text>A policy says what happens when spending passes a percentage of the budget: nothing, a warning or a
             stop.</text>

@@ -12,7 +12,7 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <#-- An approved budget as of one revision, printed to PDF and stored as its content by mantle.other.BudgetServices
      (change#BudgetState approve, revise#Budget): budgetId, description, organizationName, periodName, revisionText,
-     revisionReason, revisedText, revisedBy, totalText and lines (account, period, amount). -->
+     revisionReason, revisedText, revisedBy, approvedBy (when another person), totalText and lines (account, period, amount). -->
 <!doctype html>
 <html><head><meta charset="utf-8"><title>${ec.l10n.localize('Budget')} ${budgetId}</title>
 <style>
@@ -37,6 +37,7 @@ tbody tr { break-inside: avoid; }
     <tr><th>${ec.l10n.localize('Organization')}</th><td>${organizationName}</td></tr>
     <tr><th>${ec.l10n.localize('Period')}</th><td>${periodName}</td></tr>
     <tr><th>${ec.l10n.localize('Revision')}</th><td>${revisionText}, ${revisedText} ${ec.l10n.localize('by')} ${revisedBy}</td></tr>
+    <#if approvedBy><tr><th>${ec.l10n.localize('Approved by')}</th><td>${approvedBy}</td></tr></#if>
     <#if revisionReason><tr><th>${ec.l10n.localize('Reason')}</th><td>${revisionReason}</td></tr></#if>
 </tbody></table>
 <table class="lines">

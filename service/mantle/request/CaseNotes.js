@@ -1,7 +1,8 @@
 // The internal notes and messages of a support case (a Request with a CaseProfile): outside the case's own page they are read only by
 // the people who may open the case and by those who handle it, whatever else shows the request (its card in Commons, Marble's request
 // page, a project, the search, a notice). Internal is what is not for the customer (RecordNotes.js external), as Commerce leaves them
-// out (StoreOperations.js). The others read the rest and are not told that something is left out.
+// out (StoreOperations.js); mail received from an address of no known party is the customer's side (withCustomer), whatever audience
+// it was filed with. The others read the rest and are not told that something is left out.
 //
 // Who may open a case is the rule of the app that has its page: each registers its own (ServiceRegister, type SupportCaseAccess, a
 // service of the interface SupportCaseServices.check#CaseAccess), as MR BOSS does for Customer Service. With none registered it is who
@@ -45,7 +46,7 @@ function mayWork(requestId) {
     const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
     if (!request || !facilityScope.owns(facilityScope.requestScope(), request.organizationPartyId)) return false
     const assignee = assignees(requestId).limit(1).list()[0]
-    return queueAccess().canWork(queueOf(request), request.organizationPartyId, assignee?.partyId || null)
+    return queueAccess().canWork(queueOf(request), request.organizationPartyId, assignee?.partyId || null, request.requestCategoryId)
 }
 // Whether the user handles the support case now: a member of its queue's service team, or its assignee (QueueAccess.js handles).
 function handles(requestId) {
@@ -77,17 +78,38 @@ function mayOpen(requestId) {
         }
     })
 }
+// The events (rows) that are with the customer: those for them, and the mail received from an address of no known party.
+function withCustomer(events) {
+    const {external} = recordNotes()
+    const unknown = events.filter(event => !external(event) && event.emailMessageId && !event.fromPartyId && event.audienceEnumId !== "RecPrivate")
+    const received = new Set(
+        unknown.length
+            ? Array.from(
+                  find("moqui.basic.email.EmailMessage")
+                      .condition("emailMessageId", "in", unknown.map(event => event.emailMessageId))
+                      .condition("statusId", "in", ["ES_RECEIVED", "ES_VIEWED"])
+                      .selectField("emailMessageId")
+                      .list(),
+                  row => row.emailMessageId
+              )
+            : []
+    )
+    return events.filter(event => external(event) || (!event.fromPartyId && received.has(event.emailMessageId)))
+}
 // The internal events among the ids that are filed on a support case.
 function internalEvents(communicationEventIds, filedOn = supportCases(communicationEventIds)) {
     const ids = Object.keys(filedOn)
     if (!ids.length) return []
-    const {external} = recordNotes()
-    return Array.from(
+    const events = Array.from(
         find(EVENT)
             .condition("communicationEventId", "in", ids)
-            .selectField(["communicationEventId", "audienceEnumId", "noteUserId", "fromPartyId", "toPartyId", "contactListId"])
+            .selectField([
+                "communicationEventId", "audienceEnumId", "noteUserId", "fromPartyId", "toPartyId", "contactListId", "emailMessageId"
+            ])
             .list()
-    ).filter(event => !external(event))
+    )
+    const shared = new Set(withCustomer(events))
+    return events.filter(event => !shared.has(event))
 }
 const onCase = communicationEventIds => internalEvents(communicationEventIds).length > 0
 const anyOnCase = communicationEventIds => Object.keys(supportCases(communicationEventIds)).length > 0
@@ -125,13 +147,44 @@ function hiddenEventIds(communicationEventIds) {
         .filter(event => !received.has(event.communicationEventId) && !readable.includes(event.contactListId))
         .map(event => event.communicationEventId)
 }
-// A support case's search document without its internal notes and messages: who finds the request by its text may not be who reads
-// them. Null when the document stays as it is.
+// The search document of a request or a task without the internal notes and messages of support cases, nor what is filed on a
+// confidential case (PeopleCases.js): who finds the record by its text may not be who reads them. Null when the document stays as it is.
 function documentData(document) {
     const events = Array.from(document?.communicationEvents || [])
-    if (!document?.requestId || !events.length || !find(PROFILE, {requestId: document.requestId}).count()) return null
-    const internal = new Set(internalEvents(events.map(event => event.communicationEventId)).map(event => event.communicationEventId))
-    if (!internal.size) return null
-    return {...document, communicationEvents: events.filter(event => !internal.has(event.communicationEventId))}
+    if (!events.length) return null
+    const ids = events.map(event => event.communicationEventId)
+    const confidential = ec.resource.script("component://mr-mantle/service/mantle/request/PeopleCases.js").caseEvents(ids)
+    const left = new Set(internalEvents(ids).map(event => event.communicationEventId))
+    const kept = events.filter(event => !left.has(event.communicationEventId) && !confidential[event.communicationEventId])
+    return kept.length < events.length ? {...document, communicationEvents: kept} : null
 }
-;({anyOnCase, onCase, hiddenEventIds, documentData})
+// Indexes the request again, and the tasks that its notes and messages are also on, as it has become a case: their documents may have
+// been made before. A failure is logged and undoes nothing.
+function indexAgain(requestId) {
+    try {
+        if (!ec.search.isAvailable()) return
+        const eventIds = Array.from(
+            find("mantle.request.RequestCommEvent", {requestId}).selectField("communicationEventId").list(),
+            row => row.communicationEventId
+        )
+        // the document as it was indexed had no note to leave out
+        if (!eventIds.length) return
+        const tasks = Array.from(
+            find("mantle.work.effort.WorkEffortCommEvent")
+                .condition("communicationEventId", "in", eventIds)
+                .selectField("workEffortId")
+                .distinct(true)
+                .list(),
+            row => row.workEffortId
+        )
+        const documents = [
+            ...ec.entity.getDataDocuments("MantleRequest", {requestId}),
+            ...tasks.flatMap(workEffortId => Array.from(ec.entity.getDataDocuments("MantleTask", {workEffortId})))
+        ]
+        if (documents.length) ec.search.indexDocuments(documents)
+    } catch (error) {
+        ec.message.clearErrors()
+        ec.logger.error("Case " + requestId + ": its search document was not made again: " + (error?.message || error))
+    }
+}
+;({anyOnCase, onCase, withCustomer, hiddenEventIds, documentData, indexAgain})

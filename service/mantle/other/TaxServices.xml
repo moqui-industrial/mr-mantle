@@ -368,7 +368,8 @@ along with this software (see the LICENSE.md file). If not, see
             partyTaxId clears the number, and one given as it is shown, masked, keeps it). A new number has the authority's
             format (taxIdFormatPattern, a regular expression the whole number matches: TAX_ID_FORMAT). Refuses a user without finance administration in the organization, a missing
             name, a format that is no regular expression, an unknown geo or authority party, an account not assigned to the organization, a shared change
-            without system administration (AUTHORITY_SHARED) and a missing change reason.</description>
+            without system administration (AUTHORITY_SHARED) and a missing change reason; and a registration change that keeps a number
+            that could not be decrypted, since the new row needs it (TAX_ID_UNREADABLE): every other change goes on.</description>
         <in-parameters>
             <parameter name="organizationPartyId"/>
             <parameter name="taxAuthorityId"/>
@@ -481,6 +482,7 @@ along with this software (see the LICENSE.md file). If not, see
                         (registration.partyTaxId || null) !== registrationFields.partyTaxId"/>
                 <if condition="registrationChanged">
                     <!-- changes by effective date: the row in effect ends now and the new one starts -->
+                    <script>taxIds.carried(registrationFields.partyTaxId)</script>
                     <set field="changedAt" from="ec.user.nowTimestamp"/>
                     <script>policy.audit(['thruDate'], changeReason)</script>
                     <if condition="registration">
@@ -790,7 +792,8 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters><parameter name="taxStatementId" required="true"/></in-parameters>
         <actions>
             <entity-find-one entity-name="mantle.other.tax.TaxStatement" value-field="taxStatement"/>
-            <if condition="taxStatement == null"><return message="Tax Statement ${taxStatementId} not found"/></if>
+            <!-- an employee's wage statement is for who reads pay: a missing one to anybody else -->
+            <if condition="taxStatement == null || ec.resource.script('component://mr-mantle/service/mantle/other/TaxStatements.js').keptWage(taxStatement)"><return message="Tax Statement ${taxStatementId} not found"/></if>
             <if condition="taxStatement.exportedDate">
                 <return error="true"
                         message="STATEMENT_EXPORTED: An exported statement is kept; create a new one to correct it"/></if>

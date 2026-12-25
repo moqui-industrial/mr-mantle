@@ -394,9 +394,11 @@ function envelope(error, p) {
    operation sent the file as the response itself) or {error}. */
 function handle(p) {
     // what the framework's Account.js reads of this call, set only here and only for its length: the requester's rate
-    // limit key, and the client the transport authenticated (never a flag in a service's input); and when a delegated
-    // visitor signed in (passSignedInAt, RecentSignIn.js) and by which delegation (passDelegationId, AccountHub.js)
+    // limit key and whether its visitors share it, and the client the transport authenticated (never a flag in a
+    // service's input); and when a delegated visitor signed in (passSignedInAt, RecentSignIn.js) and by which
+    // delegation (passDelegationId, AccountHub.js)
     ec.user.context.remove('passRequester')
+    ec.user.context.remove('passRequesterShared')
     ec.user.context.remove('passVerifiedClient')
     ec.user.context.remove('passSignedInAt')
     ec.user.context.remove('passDelegationId')
@@ -406,6 +408,7 @@ function handle(p) {
         return { error: envelope(error, p) }
     } finally {
         ec.user.context.remove('passRequester')
+        ec.user.context.remove('passRequesterShared')
         ec.user.context.remove('passVerifiedClient')
         ec.user.context.remove('passSignedInAt')
         ec.user.context.remove('passDelegationId')
@@ -451,6 +454,8 @@ function run(p) {
             clientId +
             ':' +
             account().clientNetwork(String(p.visitorAddress || '').slice(0, 64))
+    // one that names none has one requester for all of its visitors
+    ec.user.context.passRequesterShared = registered && !p.visitorAddress
     let delegation = null
     if (p.delegation) {
         // A credential is only good from the deployment it was issued to.

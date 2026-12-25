@@ -220,9 +220,13 @@ feature("two transactions that each issued stock of a line and then bill it do n
             .map(({orderId, orderItemSeqId, assetId}) => ({orderId, orderItemSeqId, assetId, productId, organizationPartyId: seller, quantity: 1}))
         const done = parallel(2, (threadNum, args) => ec.transaction.runRequireNew(30, "The locks failed", () => {
             ec.artifactExecution.disableAuthz()
+            const {lock} = ec.resource.script("component://mr-mantle/service/mantle/order/LineUnits.js")
+            // but for Postgres an issuance keeps the other from locking its line, so there the line is locked before the stock is
+            // issued, as the services lock it (OrderLocks.js sources)
+            if (ec.entity.getDatabaseConfName("mantle.order.OrderItem") !== "postgres") lock(args.issued)
             ec.entity.makeValue("mantle.product.issuance.AssetIssuance").setAll(args.issued[threadNum]).setSequencedIdPrimary().create()
             sleep(300)
-            ec.resource.script("component://mr-mantle/service/mantle/order/LineUnits.js").lock(args.issued)
+            lock(args.issued)
             return 1
         }), {issued}, {timeout: 30, transaction: false})
         return {issued, done}
@@ -232,8 +236,8 @@ feature("two transactions that each issued stock of a line and then bill it do n
         done == [1, 1]
     }
 })
-// a finance operation (a match of a bill, a settlement) locks the organization and then the line
-feature("a person bills a shipment, sold or bought, while a finance operation has its organization and wants its line", {
+// a finance operation (a match of a bill) locks the line and then the organization, as a billing comes to it (OrderLocks.js)
+feature("a person bills a shipment, sold or bought, while a finance operation has its line and wants its organization", {
     when() {
         const sale = sold(),
             purchase = call(order + "create#Order", {vendorPartyId: "ZiddlemanInc", customerPartyId: seller, facilityId})
@@ -251,9 +255,9 @@ feature("a person bills a shipment, sold or bought, while a finance operation ha
                         call(args.name, {shipmentId: args.shipmentId})
                         return 1
                     }
-                    ec.entity.find("mantle.party.Party").condition("partyId", args.seller).forNoKeyUpdate(true).one()
-                    sleep(700)
                     ec.resource.script("component://mr-mantle/service/mantle/order/LineUnits.js").lock([{orderId: args.orderId, orderItemSeqId: "01"}])
+                    sleep(700)
+                    ec.entity.find("mantle.party.Party").condition("partyId", args.seller).forNoKeyUpdate(true).one()
                     return 1
                 })
             } catch (e) { ec.message.clearErrors(); return String(e.message) }

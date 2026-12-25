@@ -600,7 +600,8 @@ feature("a payroll payment is applied by a payments clerk who sees payroll, and 
 
 feature("a payment and an invoice left without their posting are posted by who edits them, or by who posts to the ledger", {
     when() {
-        const post = {payment: "mantle.ledger.PaymentAutoPostServices.post#Payment", invoice: "mantle.ledger.InvoiceAutoPostServices.post#Invoice"}
+        const post = {payment: "mantle.ledger.PaymentAutoPostServices.post#Payment", invoice: "mantle.ledger.InvoiceAutoPostServices.post#Invoice",
+            application: "mantle.ledger.PaymentAutoPostServices.post#PaymentApplication"}
         const poster = settle().user(f, "POSTER", ["ACCOUNTING_GL_POST", "ACCOUNTING_VIEW"])
         const posted = key =>
             settle().lib.rows("mantle.ledger.transaction.AcctgTrans", {...key, isPosted: "Y"})
@@ -617,21 +618,34 @@ feature("a payment and an invoice left without their posting are posted by who e
             return invoiceId
         }
         const ids = {clerk: [payment(), invoice()], poster: [payment(), invoice()]}
+        const {paymentApplicationId} = settle().call("mantle.account.PaymentServices.apply#InvoicePayment", {paymentId: settle().payment(f, "20"), invoiceId: settle().invoice(f, "20")})
         const before = posted({paymentId: ids.clerk[0]}) + posted({invoiceId: ids.clerk[1]})
         login(reader)
         const byReader = settle().rejected(post.payment, {paymentId: ids.clerk[0]})
+        const applicationByReader = settle().rejected(post.application, {paymentApplicationId})
+        login(clerk)
+        const oneSide = [settle().rejected(post.payment, {paymentId: ids.clerk[0], bookSide: "to"}),
+            settle().rejected(post.invoice, {invoiceId: ids.clerk[1], bookSide: "from"})]
+        settle().call(post.application, {paymentApplicationId})
         for (const [username, [paymentId, invoiceId]] of [[clerk, ids.clerk], [poster, ids.poster]]) {
             login(username)
             settle().call(post.payment, {paymentId})
             settle().call(post.invoice, {invoiceId})
         }
+        // one that is not delivered posts by its delivery
         login("john.doe")
-        return {before, byReader, counts: Object.values(ids).flatMap(([paymentId, invoiceId]) => [posted({paymentId}), posted({invoiceId})])}
+        const promisedId = settle().payment(f, "20", "receivable", {statusId: "PmntPromised"})
+        login(clerk)
+        const promised = [settle().rejected(post.payment, {paymentId: promisedId}), posted({paymentId: promisedId})]
+        login("john.doe")
+        return {before, byReader, applicationByReader, oneSide, promised, counts: Object.values(ids).flatMap(([paymentId, invoiceId]) => [posted({paymentId}), posted({invoiceId})])}
     },
-    then({before, byReader, counts}) {
+    then({before, byReader, applicationByReader, oneSide, promised, counts}) {
         before == 0
-        byReader.includes("PERMISSION_DENIED")
+        byReader.includes("PERMISSION_DENIED") && applicationByReader.includes("PERMISSION_DENIED")
+        oneSide.every(refusal => refusal.includes("BOOK_SIDE_DENIED"))
         counts == [1, 1, 1, 1]
+        promised[0].includes("PAYMENT_STATE_INVALID") && promised[1] == 0
     }
 })
 

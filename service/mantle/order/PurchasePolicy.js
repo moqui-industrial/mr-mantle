@@ -319,7 +319,8 @@ function supplierUsable(organizationPartyId, supplierPartyId, at) {
 function checkSupplier(p) {
     requireRead()
     const scope = scopeOf(p)
-    if (blank(p.supplierPartyId) || !one("mantle.party.Party", {partyId: p.supplierPartyId}))
+    // one the user reads, as the answer names them
+    if (!ec.resource.script("component://mr-mantle/service/mantle/party/PartyNotes.js").reads(p.supplierPartyId))
         denied("SUPPLIER_UNAVAILABLE", "Choose an available supplier")
     return supplierUsable(scope.organizationPartyId, p.supplierPartyId, blank(p.asOfDate) ? null : dateOf(p.asOfDate, "date"))
 }

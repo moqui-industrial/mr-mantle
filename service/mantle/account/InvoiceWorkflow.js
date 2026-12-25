@@ -65,18 +65,34 @@ function splitEdit(p) {
 }
 // A person's link of an invoice's lines to an order or a shipment, or its end (apply# and unapply#InvoiceItem...; Marble): the edit
 // permission of the invoice's side in an organization the user works in, whatever its status, since a bill is linked once entered.
+// lines: the order lines whose links change, locked before the organization and the invoice (OrderLocks.js).
 function linkEdit(p) {
-    if (lib.entityLib.personCall()) lib.writeInvoice({invoiceId: p.invoiceId, organizationPartyId: p.organizationPartyId || null})
+    const request = {invoiceId: p.invoiceId, organizationPartyId: p.organizationPartyId || null}
+    const person = lib.entityLib.personCall()
+    if (person) lib.writeInvoice(request, false)
+    ec.resource.script("component://mr-mantle/service/mantle/order/LineUnits.js").lock(p.lines || [])
+    if (person) lib.writeInvoice(request)
     return {}
 }
 // post#Invoice as a person calls it (Edit Invoice's Post, REST), for an issued invoice or approved bill whose posting did not
 // happen: the side's edit permission, which issues it, or the ledger's authority over a document's posting (PostingGuard.js
-// mayPostDocument), in an organization the user works in. The rules that post it (AccountingLedger.secas.xml) go on.
+// mayPostDocument), in an organization the user works in; with postedEdit, what takes a posting out or reverses it, the posted
+// ledger's edit too. The rules that post it (AccountingLedger.secas.xml) go on.
 function posting(p) {
     if (!lib.entityLib.personCall() || lib.entityLib.ruleBeneath()) return {}
     const {permission} = lib.invoice({invoiceId: p.invoiceId})
     if (!has(permission) && !guard.mayPostDocument())
         denied("PERMISSION_DENIED", permission + " or ACCOUNTING_GL_POST is required to post an invoice")
+    if (p.postedEdit) guard.requirePostedEdit(p.postedEdit)
+    return {}
+}
+// A cancel of an invoice as a person calls it (cancel#Invoice, cancel#InvoiceAndPayments, cancel#PaymentAndInvoices; REST): the
+// side's edit permission in an organization the user works in, and the posted ledger's edit where its posting is reversed, which
+// one only set back to unpaid (isKept, unpay#Invoice) keeps.
+function cancellation({invoiceId, isKept}) {
+    if (!lib.entityLib.personCall() || lib.entityLib.ruleBeneath()) return {}
+    lib.writeInvoice({invoiceId})
+    if (!isKept && livePosting(invoiceId)) guard.requirePostedEdit("Cancelling a posted invoice")
     return {}
 }
 // send#CustomerPastDueEmail as a person calls it (Edit Invoice): RECEIVABLE_EDIT in the organization owed, and the addresses given
@@ -133,22 +149,6 @@ function requestedState(p) {
     changeState({invoiceId, organizationPartyId: scope.organizationPartyId, action: "finalize", sourceVersion: lib.fingerprint(scope.record)})
     return {}
 }
-// Before a person's call bills a shipment: locks the organizations of its orders, as each finance operation does before it
-// locks an invoice or an order line. requestedState locks them too, but once the lines are locked and billed, when a match of
-// one of them (apply#InvoiceMatch) may have the organization and wait for the line.
-function lockBilled({shipmentId}) {
-    if (!lib.entityLib.personCall()) return {}
-    const partyIds = new Set()
-    for (const orderId of new Set(rows("mantle.shipment.ShipmentItemSource", {shipmentId}).map(row => row.orderId))) {
-        if (!orderId) continue
-        for (const {vendorPartyId, customerPartyId} of rows("mantle.order.OrderPart", {orderId})) partyIds.add(vendorPartyId).add(customerPartyId)
-        for (const {partyId} of rows("mantle.order.OrderPartParty", {orderId, roleTypeId: "CustomerBillTo"})) partyIds.add(partyId)
-    }
-    for (const partyId of [...partyIds].filter(id => id && one("mantle.party.PartyRole", {partyId: id, roleTypeId: "OrgInternal"})).sort())
-        find("mantle.party.Party", {partyId}).forNoKeyUpdate(true).one()
-    return {}
-}
-
 // adjust#Invoice as a person calls it (Edit Invoice's Adjust, REST): amount and quantity of an adjustment line of an issued
 // invoice or approved bill. The side's edit permission in an organization the user works in; a type of the adjustment group;
 // a named account active in the organization. A reduction clears a balance as a write-off does (SEC-BOS-127): INVOICE_APPROVE,
@@ -206,14 +206,14 @@ function requireDraft(scope) {
 }
 // The book day of the invoice must be in an open fiscal period and not behind an accounting lock the user has no exception
 // for (PostingGuard's checks, which the posting itself runs again). A missing period is created by Mantle when it posts.
-function period(scope, record = scope.record) {
+function period(scope, record = scope.record, lock = true) {
     if (record.invoiceDate == null) denied("INVOICE_DATE_REQUIRED", "Choose an invoice date")
     const day = lib.policy.bookDay(record.accountingDate, record.invoiceDate, scope.organizationPartyId)
-    const fiscal = guard.fiscal(scope.organizationPartyId, record.invoiceDate, true, [], day)
+    const fiscal = guard.fiscal(scope.organizationPartyId, record.invoiceDate, lock, [], day)
     const closed = fiscal.findings.filter(row => row.code !== "PERIOD_MISSING")
     if (closed.length) denied(closed[0].code, closed.map(row => row.message).join("; "))
     const transaction = {organizationPartyId: scope.organizationPartyId, transactionDate: record.invoiceDate, acctgTransId: null}
-    const locks = guard.postingLocks(transaction, ["all", scope.receivable ? "sales" : "purchases"], true, day)
+    const locks = guard.postingLocks(transaction, ["all", scope.receivable ? "sales" : "purchases"], lock, day)
     if (locks.findings.length) denied(locks.findings[0].code, "Invoice date is protected by an accounting lock")
 }
 // The credits of an invoice, cancelled ones aside, cannot exceed its total: of the one a credit is linked to, or of each that
@@ -539,14 +539,17 @@ function invoicePaymentIds(invoiceId) {
 // Cancel an issued or applied invoice and its payments (the legacy cancel#InvoiceAndPayments, guarded): the Invoice and
 // Payment SECAs reverse their postings and applications, so an invoice or payment with a posting needs posted ledger edit
 // authority (ACCOUNTING_POSTED_EDIT); a reason is required, and the period of the invoice date is checked as for any change.
-function cancelWithPayments(scope, p) {
+function requireCancellable(scope, p) {
     const record = scope.record
     if (record.statusId === "InvoiceCancelled") denied("STATE_TRANSITION_INVALID", "This invoice is already cancelled")
     if (!String(p.changeReason || "").trim()) denied("REASON_REQUIRED", "Give a reason for this invoice change")
     const paymentIds = invoicePaymentIds(record.invoiceId)
     const paymentPosted = paymentIds.some(paymentId => find(T, {paymentId, isPosted: "Y"}).count() > 0)
     if (isPosted(record.invoiceId) || paymentPosted) guard.requirePostedEdit("Cancelling a posted invoice with its payments")
-    clearPayments(record)
+}
+function cancelWithPayments(scope, p) {
+    requireCancellable(scope, p)
+    clearPayments(scope.record)
     return "InvoiceCancelled"
 }
 // The payments of an invoice that a cancel with its payments concerns. A payment shared by a seller group (isGroupPayment)
@@ -562,9 +565,35 @@ const ownPayments = invoiceId =>
                 payment.isGroupPayment !== "Y" &&
                 !gatewaySends().givenBack(payment)
         )
+const orderLocks = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderLocks.js")
 // Before anything is cancelled: a payment its gateway has not answered, or whose money it took, stops it, and what the gateways
-// hold for the others is released there.
-const clearPayments = ({invoiceId}) => gatewaySends().releaseToEnd(ownPayments(invoiceId))
+// hold for the others is released there (releaseFirst). Then the invoice and its payments are locked, and what changed meanwhile
+// stops it.
+function clearPayments({invoiceId}) {
+    find(I, {invoiceId}).useCache(false).forNoKeyUpdate(true).one()
+    gatewaySends().lockToEnd(ownPayments(invoiceId).map(row => row.paymentId))
+}
+const repeated = p => !!p.operationKey && !!one("mantle.ledger.transaction.PostingOperation", {operationKey: p.operationKey})
+// For the plain cancel, which has nothing locked yet: the organizations come before the invoice (OrderLocks.js).
+function clearInvoice({invoiceId}) {
+    gatewaySends().releaseToEnd(ownPayments(invoiceId))
+    const {fromPartyId, toPartyId} = one(I, {invoiceId}) || {}
+    orderLocks().finance([fromPartyId, toPartyId])
+    clearPayments({invoiceId})
+}
+// The same releases before this transaction has anything locked, once the cancel passes its checks: they are in transactions of their
+// own, and neither they nor a capture under way then wait for it. changeState checks again with its locks, and refuses what
+// changed; what it refuses here it would refuse there.
+function releaseFirst(scope, p) {
+    // a repeated request is answered by changeState
+    if (repeated(p)) return
+    const {record} = scope
+    lib.requireNoCredit(record.invoiceId)
+    requireRevision(record, p)
+    period(scope, record, false)
+    requireCancellable(scope, p)
+    gatewaySends().releaseToEnd(ownPayments(record.invoiceId))
+}
 // After the invoice is cancelled: each of its payments is cancelled, or voided once authorized or delivered; a declined one
 // stays.
 function endPayments(invoiceId, reason) {
@@ -668,9 +697,21 @@ function requirePosting(scope) {
     if (!transactions.length && lib.totals(record).invoiceTotal.compare(0) > 0)
         denied("INVOICE_POST_FAILED", "Invoice finalization did not produce a posted ledger transaction")
 }
+function requireRevision(record, p) {
+    if (p.lastUpdatedStamp != null) lib.revision(record, p.lastUpdatedStamp)
+    else if (!p.sourceVersion || p.sourceVersion !== lib.fingerprint(record))
+        denied("STALE_REVISION", "Review the current invoice before changing its state")
+}
 function changeState(p) {
     const action = p.action || stateActions[p.statusId]
     if (!transitions[action]) denied("STATE_ACTION_INVALID", "Choose an invoice action")
+    // what it billed and credited is free again (cancel#Invoice)
+    if (["cancel", "cancelWithPayments"].includes(action)) {
+        const found = lib.writeInvoice(p, false)
+        if (action === "cancelWithPayments") releaseFirst(found, p)
+        orderLocks().invoice(p.invoiceId)
+        lib.requireNoCredit(p.invoiceId)
+    }
     const scope = action === "approve" ? lib.invoice(p, "INVOICE_APPROVE", true) : lib.writeInvoice(p)
     const record = scope.record
     const request = {
@@ -682,9 +723,7 @@ function changeState(p) {
     }
     const operation = p.operationKey && lib.operation(p, "InvoiceState", scope.organizationPartyId, request)
     if (operation?.old) return lib.previous(operation)
-    if (p.lastUpdatedStamp != null) lib.revision(record, p.lastUpdatedStamp)
-    else if (!p.sourceVersion || p.sourceVersion !== lib.fingerprint(record))
-        denied("STALE_REVISION", "Review the current invoice before changing its state")
+    requireRevision(record, p)
     const preference = lib.policy.preference(scope.organizationPartyId)
     if (action !== "sent") period(scope)
     const target = transitions[action](scope, p, preference, action)
@@ -740,24 +779,16 @@ function changeState(p) {
 // side's edit permission, the period of its date, and ACCOUNTING_POSTED_EDIT where a posting is reversed. A payment that
 // pays no invoice still open is cancelled, or voided once authorized or delivered (ACCOUNTING_POSTED_EDIT when posted).
 const cancellablePayments = ["PmntProposed", "PmntPromised", "PmntAuthorized", "PmntDelivered"]
-function cancelPaymentWithInvoices(p) {
-    const P = "mantle.account.payment.Payment"
-    const paymentWorkflow = ec.resource.script("component://mr-mantle/service/mantle/account/PaymentWorkflow.js")
-    const payment = paymentWorkflow.paymentScope(p, true, true)
-    const record = payment.record
-    const reason = String(p.changeReason || "").trim()
-    const request = {paymentId: record.paymentId, organizationPartyId: payment.organizationPartyId, changeReason: reason}
-    const operation = p.operationKey && lib.operation(p, "PaymentCancel", payment.organizationPartyId, request)
-    if (operation?.old) return lib.previous(operation)
+function requirePaymentCancellable({record, tradeExcluded}, p) {
     if (p.lastUpdatedStamp == null || lib.ms(record.lastUpdatedStamp) !== lib.ms(p.lastUpdatedStamp))
         denied("STALE_REVISION", "The payment changed; reload before cancelling it")
-    if (!reason) denied("REASON_REQUIRED", "Give a reason for cancelling the payment")
+    if (!String(p.changeReason || "").trim()) denied("REASON_REQUIRED", "Give a reason for cancelling the payment")
     if (!cancellablePayments.includes(record.statusId))
         denied("PAYMENT_STATE_INVALID", "Only a proposed, promised, authorized or delivered payment is cancelled or voided")
     // the payment lifecycle's own refusals of a cancel or void (PaymentLifecycle stateNormalized, unapplyNormalized and
     // PaymentWorkflow paymentCapabilities' canVoid): a refund, a transfer or another workflow's payment, a payment with a
     // gateway's instruction, a reconciled one
-    if (record.refundForPaymentId || record.paymentTypeEnumId !== "PtInvoicePayment" || payment.tradeExcluded)
+    if (record.refundForPaymentId || record.paymentTypeEnumId !== "PtInvoicePayment" || tradeExcluded)
         denied("PAYMENT_SLICE_UNAVAILABLE", "This payment uses a later lifecycle workflow")
     gatewaySends().requireMoneyBack(record)
     if (gatewaySends().everSent(record.paymentId))
@@ -766,13 +797,36 @@ function cancelPaymentWithInvoices(p) {
         denied("PAYMENT_RECONCILED", "A reconciled payment needs a reconciliation correction first")
     // a shared payment applied to another seller's invoice is undone there first, as for a refund
     ec.resource.script("component://mr-mantle/service/mantle/account/GroupPayment.js").checkRefund(record)
+}
+// The open invoices the payment is applied to or made for.
+function invoicesToCancel(record) {
     const invoiceIds = new Set(record.forInvoiceId ? [record.forInvoiceId] : [])
     for (const row of rows("mantle.account.payment.PaymentApplication", {paymentId: record.paymentId}))
         if (row.invoiceId) invoiceIds.add(row.invoiceId)
+    return [...invoiceIds].sort().map(invoiceId => one(I, {invoiceId})).filter(invoice => invoice && invoice.statusId !== "InvoiceCancelled")
+}
+function cancelPaymentWithInvoices(p) {
+    const P = "mantle.account.payment.Payment"
+    const paymentWorkflow = ec.resource.script("component://mr-mantle/service/mantle/account/PaymentWorkflow.js")
+    const reason = String(p.changeReason || "").trim()
+    if (!repeated(p)) {
+        const found = paymentWorkflow.paymentScope(p, true)
+        const {record, organizationPartyId} = found
+        requirePaymentCancellable(found, p)
+        for (const {invoiceId, lastUpdatedStamp} of invoicesToCancel(record))
+            releaseFirst(lib.writeInvoice({invoiceId, organizationPartyId}, false), {lastUpdatedStamp, changeReason: reason})
+    }
+    const payment = paymentWorkflow.paymentScope(p, true, true)
+    const record = payment.record
+    const request = {paymentId: record.paymentId, organizationPartyId: payment.organizationPartyId, changeReason: reason}
+    const operation = p.operationKey && lib.operation(p, "PaymentCancel", payment.organizationPartyId, request)
+    if (operation?.old) return lib.previous(operation)
+    requirePaymentCancellable(payment, p)
     const cancelled = []
-    for (const invoiceId of [...invoiceIds].sort()) {
+    for (const {invoiceId} of invoicesToCancel(record)) {
+        // as the cancel of the one before left it
         const invoice = one(I, {invoiceId})
-        if (!invoice || invoice.statusId === "InvoiceCancelled") continue
+        if (invoice.statusId === "InvoiceCancelled") continue
         changeState({
             invoiceId,
             organizationPartyId: payment.organizationPartyId,
@@ -1223,12 +1277,12 @@ const operations = {
     splitEdit,
     linkEdit,
     posting,
+    cancellation,
     pastDueSend,
     creation,
     serviceKept,
     application,
     requestedState,
-    lockBilled,
     adjustment,
     adjustmentChange,
     // whether an invoice is a draft with no posting that stands (get#InvoiceBasicInfo's invoiceEditable)
@@ -1241,7 +1295,7 @@ const operations = {
     approveBill,
     approveByPayer,
     cancelPaymentWithInvoices,
-    clearPayments,
+    clearInvoice,
     creditLines,
     applyCredit,
     receivables,

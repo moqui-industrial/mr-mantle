@@ -33,6 +33,8 @@ const engine = () => ec.resource.script("component://mr-mantle/service/mantle/ap
 const APPROVAL = "mantle.approval.Approval"
 const DECISION = "mantle.approval.ApprovalDecision"
 const CONTRIBUTOR = "mantle.approval.ApprovalContributor"
+const STEP = "mantle.approval.ApprovalStep"
+const STEP_CONTRIBUTOR = "mantle.approval.ApprovalStepContributor"
 const CAMPAIGN = "mantle.marketing.campaign.MarketingCampaign"
 const POLICY = "mantle.marketing.campaign.MarketingPolicy"
 // the user's call (§4 Nov 11): under the one-person-team flag an author approves their own send to fewer than this many recipients
@@ -267,7 +269,7 @@ function pendingRequest(kind, targetId, revision) {
     )
 }
 // The approval of a target that still holds at the action (R14: approved at its revision now, every requirement in force met by
-// unexpired decisions), with its requester and deciders, or null: what a campaign's start, a send's release and resume and an
+// unexpired decisions), with its requester, its authors (who wrote what was asked) and its deciders, or null: what a campaign's start, a send's release and resume and an
 // automation's activation need. revision: the target's revision the caller read, which it must be at.
 function currentApproval(kindKey, targetId, revision = null) {
     const kind = kindOf(kindKey)
@@ -286,10 +288,25 @@ function currentApproval(kindKey, targetId, revision = null) {
         approvalDecisionId: last?.approvalDecisionId || null,
         recordRevision: Number(approval.recordRevision),
         requestedByUserId: approval.requestedByUserId || null,
+        authorUserIds: Array.from(
+            new Set(
+                rows(STEP, {approvalId: approval.approvalId}).flatMap(step =>
+                    rows(STEP_CONTRIBUTOR, {approvalStepId: step.approvalStepId}).map(row => row.userId)
+                )
+            )
+        ),
         decidedByUserId: last?.decidedByUserId || null,
         decidedByUserIds: Array.from(new Set(approvedRows.map(row => row.decidedByUserId).filter(Boolean))),
         isSelfApproved: approvedRows.some(row => row.isSelfApproved === "Y")
     }
+}
+
+// Who a target's release or activation is apart from: everyone who wrote what its approval covers (its creator and every one who
+// changed it since the approval before), who asked for the approval and who gave it.
+function releaseParties(kindKey, row, approval) {
+    const ids = new Set(kindOf(kindKey).authors(row).concat(approval?.authorUserIds || [], approval?.decidedByUserIds || []))
+    if (approval?.requestedByUserId) ids.add(approval.requestedByUserId)
+    return ids
 }
 
 // ===== the kinds' hook (CampaignServices answer#ApprovalKind, mantle.approval.ApprovalServices define#Kind) =====
@@ -636,6 +653,7 @@ const operations = {request, decide, approveNotice, refuseNotice, decisions, ans
     },
     answerKind,
     contribute,
+    releaseParties,
     authorsOf,
     selfApprovalLimit,
     selfApprovalAdmits,
