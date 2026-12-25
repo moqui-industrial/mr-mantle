@@ -187,7 +187,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="budgetRevisionRequestId" type="id" is-pk="true"/>
         <field name="budgetId" type="id" create-only="true" not-null="true"/>
         <field name="organizationPartyId" type="id" create-only="true" audit-identity="true"/>
-        <field name="changeReason" type="text-medium" enable-audit-log="true"/>
+        <field name="changeReason" type="text-medium" enable-audit-log="true"><description>The reason last given.</description></field>
+        <field name="reasonsJson" type="text-very-long"><description>Everyone who asked for a part of it, for its approver: a list of
+            {userId, date, reason}, the first one first.</description></field>
         <field name="linesJson" type="text-very-long" enable-audit-log="true"><description>The changes: a list of
             {budgetItemSeqId, glAccountId, subTimePeriodId, amount}.</description></field>
         <field name="requestedByUserId" type="id"><description>Who last changed it; each who did is an ApprovalContributor

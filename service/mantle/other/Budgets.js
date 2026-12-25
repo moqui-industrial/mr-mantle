@@ -274,7 +274,7 @@ function revisionOf(budgetId) {
 function requestRevisionOf(row) {
     if (!row) return "0"
     const last = revisions(row.budgetId).pop()
-    const asked = [row.budgetId, last?.revisionSeqId ?? null, row.changeReason, row.linesJson]
+    const asked = [row.budgetId, last?.revisionSeqId ?? null, row.reasonsJson, row.linesJson]
     return "v1:" + ec.resource.digestText(JSON.stringify(asked), "sha256")
 }
 // answer#ApprovalKind, the hook of AakBudget and AakBudgetRevision (mantle.approval.ApprovalServices.define#Kind): the
@@ -534,9 +534,10 @@ function applyChanges(scope, changes, reason, approvalId = null, revisedByUserId
     return {revisionSeqId, changedCount: changes.length, budgetContentId: storeDocument(scope, revisionSeqId)}
 }
 
-// The budget's revision that waits for approval, or null: one at most, which further changes join.
+// The budget's revision that waits for approval, or null: one at most, which further raises join.
 const waitingRequest = budgetId => rows(REVISION_REQUEST, {budgetId}).find(row => !row.closedDate) || null
 const requestLines = row => json(row.linesJson, [])
+const requestReasons = row => json(row.reasonsJson, [])
 // A waiting revision ends without a decision of an approver (withdrawn, or the budget closed or changed within its total).
 function endRequest(waiting, reason) {
     if (!waiting) return
@@ -547,11 +548,40 @@ function endRequest(waiting, reason) {
     })
 }
 
+// A waiting raise was made on the amounts the budget had: a revision that takes effect meanwhile ends it. Who asked for it is told,
+// and asks again on the new amounts when it is still needed.
+function endAsOvertaken(scope, waiting, reason) {
+    if (!waiting) return
+    endRequest(waiting, reason)
+    const userIds = approvals()
+        .contributorsOf(REVISION_REQUEST, waiting.budgetRevisionRequestId)
+        .filter(userId => userId !== ec.user.userId)
+    if (!userIds.length) return
+    try {
+        ec.makeNotificationMessage()
+            .topic("BudgetRevisionEnded")
+            .message({
+                budgetId: scope.budget.budgetId,
+                organizationPartyId: scope.organizationPartyId,
+                budgetText: scope.budget.description || scope.budget.budgetId,
+                changeReason: waiting.changeReason
+            })
+            .record(BUDGET, scope.budget.budgetId)
+            .actorUserId(ec.user.userId)
+            .userIds(userIds)
+            .directOnly()
+            .send()
+    } catch (error) {
+        ec.logger.error("Notice of the ended revision of budget " + scope.budget.budgetId + " was not sent: " + error.message)
+    }
+}
+
 // revise: BUDGET_EDIT in the budget's organization, an approved budget and a reason. Amounts moved within the approved total
-// (approvedRevision) are the next revision at once. A revision that raises it, in all or of what may be spent, waits as a
-// BudgetRevisionRequest for a holder of BUDGET_APPROVE who wrote none of it (kind AakBudgetRevision, by the budget's rules and
-// the organization's self-approval setting: where that allows it, one who may approve budgets revises at once). The budget
-// keeps its amounts until then, and a further change joins the one that waits, which is then asked again.
+// (approvedRevision) are the next revision at once, also while a raise waits, which then ends (endAsOvertaken). A revision that
+// raises the total, in all or of what may be spent, waits as a BudgetRevisionRequest for a holder of BUDGET_APPROVE who wrote none
+// of it (kind AakBudgetRevision, by the budget's rules and the organization's self-approval setting: where that allows it, one who
+// may approve budgets revises at once). The budget keeps its amounts until then, and a further raise joins the one that waits,
+// which is then asked again with everyone's reasons.
 function revise(p) {
     const scope = budgetScope(p.budgetId, "BUDGET_EDIT", true)
     if (scope.statusId !== "BudgetApproved") denied("STATE_TRANSITION_INVALID", "Only an approved budget is revised")
@@ -566,17 +596,22 @@ function revise(p) {
     const given = linesOf(p, periodIds)
     if (!given.length) denied("REVISION_EMPTY", "A revision changes at least one amount")
     const waiting = waitingRequest(p.budgetId)
-    const changes = changesOf(scope, (waiting ? requestLines(waiting) : []).concat(given), periodIds)
+    // the revision by itself; one that only takes back a part of the waiting raise changes that
+    let changes = changesOf(scope, given, periodIds)
+    let after = itemsAfter(p.budgetId, last, changes)
+    if (waiting && (!changes.length || raisesApproved(p.budgetId, all, after))) {
+        changes = changesOf(scope, requestLines(waiting).concat(given), periodIds)
+        after = itemsAfter(p.budgetId, last, changes)
+    }
     if (!changes.length)
         denied(
             "REVISION_EMPTY",
             waiting ? "Nothing is left of the revision that waits; withdraw it instead" : "The revision changes no amount"
         )
-    const after = itemsAfter(p.budgetId, last, changes)
     requireDistribution(after, scope.budget.currencyUomId)
     if (raisesApproved(p.budgetId, all, after)) return askRevision(scope, waiting, changes, reason)
-    endRequest(waiting, "Revised within the approved total")
-    return applyChanges(scope, changes, reason)
+    endAsOvertaken(scope, waiting, "Another revision, within the approved total, took effect")
+    return Object.assign(applyChanges(scope, changes, reason), {endedWaiting: !!waiting})
 }
 // Ask the approval of a revision, the waiting one with its further changes or a new one; decided at once by a caller who may.
 function askRevision(scope, waiting, changes, reason) {
@@ -589,7 +624,14 @@ function askRevision(scope, waiting, changes, reason) {
             amount: String(amount)
         }))
     )
-    const values = {changeReason: reason, linesJson, requestedByUserId: ec.user.userId, requestedDate: ec.user.nowTimestamp}
+    const reasons = (waiting ? requestReasons(waiting) : []).concat({userId: ec.user.userId, date: ms(ec.user.nowTimestamp), reason})
+    const values = {
+        changeReason: reason,
+        reasonsJson: JSON.stringify(reasons),
+        linesJson,
+        requestedByUserId: ec.user.userId,
+        requestedDate: ec.user.nowTimestamp
+    }
     let budgetRevisionRequestId = waiting?.budgetRevisionRequestId
     if (waiting) call("update#" + REVISION_REQUEST, Object.assign({budgetRevisionRequestId}, values))
     else
@@ -637,7 +679,10 @@ function decideRevision(p) {
         return {waiting: false, statusId: decided.statusId, approvalId: p.approvalId}
     }
     const changes = changesOf(scope, requestLines(waiting), subPeriods(scope.budget).map(row => row.timePeriodId))
-    const applied = applyChanges(scope, changes, waiting.changeReason, p.approvalId, waiting.requestedByUserId)
+    // the revision's reason is that of everyone who asked for a part of it
+    const reasons = [...new Set(requestReasons(waiting).map(row => row.reason))].join("; ")
+    const reason = reasons.length > 255 ? reasons.slice(0, 254) + "…" : reasons
+    const applied = applyChanges(scope, changes, reason, p.approvalId, waiting.requestedByUserId)
     call("update#" + REVISION_REQUEST, Object.assign({revisionSeqId: applied.revisionSeqId}, closed))
     return Object.assign({waiting: false, statusId: decided.statusId, approvalId: p.approvalId}, applied)
 }
@@ -674,6 +719,11 @@ function revisionRequestOf(scope) {
         requestedByName: userName(latest.requestedByUserId),
         requestedDateText: policy.dateText(latest.requestedDate),
         changeReason: latest.changeReason,
+        reasons: requestReasons(latest).map(row => ({
+            requestedByName: userName(row.userId),
+            requestedDateText: policy.dateText(row.date),
+            changeReason: row.reason
+        })),
         currencyUomId: scope.budget.currencyUomId,
         currentTotal: totalsOf(now).all,
         requestedTotal: totalsOf(itemsAfter(budgetId, last, lines)).all,

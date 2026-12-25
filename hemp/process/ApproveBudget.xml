@@ -32,6 +32,7 @@ along with this software (see the LICENSE.md file). If not, see
     <step id="t7c7s"><text>From then on its amounts change only by a revision with a reason; the numbers of earlier
         revisions stay.</text></step>
     <step id="tr4vq"><text>Amounts move within the approved total at once; a revision that raises it waits until someone
-        else who may approve budgets approves it.</text></step>
+        else who may approve budgets approves it. A further raise joins the one that waits, and its approver sees everyone's
+        reason; a move within the total ends it, and who asked is told and may ask again.</text></step>
     <step id="tht29"><text>A closed budget is not changed any more.</text></step>
 </process-outline>

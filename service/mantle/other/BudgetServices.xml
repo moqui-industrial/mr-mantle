@@ -466,7 +466,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="itemList" type="List"/>
             <parameter name="subTimePeriodList" type="List"/>
             <parameter name="revisionRequest" type="Map"><description>Its approvalId, waiting, statusText, refusedReason,
-                requestedByName, requestedDateText, changeReason, currentTotal, requestedTotal, lines, and what the user may do
+                requestedByName, requestedDateText, changeReason (the last), reasons (of everyone who asked for a part of it:
+                requestedByName, requestedDateText, changeReason), currentTotal, requestedTotal, lines, and what the user may do
                 (canDecide, canWithdraw); null for none.</description></parameter>
         </out-parameters>
         <actions>
@@ -530,7 +531,9 @@ along with this software (see the LICENSE.md file). If not, see
             total, no change and no reason. Needs BUDGET_EDIT in the budget's organization. Amounts move freely within the
             total last approved. A revision that raises it, or what the accounts other than income have of it, waits
             (waiting, approvalId) until another person holding BUDGET_APPROVE approves it (decide#BudgetRevision), and the
-            budget keeps its amounts until then; a further change joins the revision that waits, which is then asked again.
+            budget keeps its amounts until then; a further raise joins the revision that waits, which is then asked again with
+            everyone's reasons. One within the total takes effect at once meanwhile and ends the waiting one (endedWaiting), which
+            was made on other amounts: who asked for it is told (topic BudgetRevisionEnded) and may ask again.
             Where the organization allows self-approval, a user who may approve budgets revises at once.</description>
         <in-parameters>
             <parameter name="budgetId" required="true"/>
@@ -554,6 +557,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="changedCount" type="Integer"/>
             <parameter name="budgetContentId"/>
             <parameter name="waiting" type="Boolean"/>
+            <parameter name="endedWaiting" type="Boolean"><description>It ended a raise that waited.</description></parameter>
             <parameter name="waitingText"/>
             <parameter name="approvalId"/>
         </out-parameters>
@@ -564,6 +568,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="changedCount" from="revised.changedCount"/>
             <set field="budgetContentId" from="revised.budgetContentId"/>
             <set field="waiting" from="!!revised.waiting"/>
+            <set field="endedWaiting" from="!!revised.endedWaiting"/>
             <set field="waitingText" from="revised.waitingText"/>
             <set field="approvalId" from="revised.approvalId"/>
         </actions>

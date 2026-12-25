@@ -88,6 +88,11 @@
             description="Budget revision awaiting approval" typeString="info" showAlert="Y" persistOnSend="Y"
             receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
             titleTemplate="Approve a revision of budget ${budgetText}"/>
+    <!-- Sent to those who asked for a raise that waited, when a revision within the approved total took effect and ended it -->
+    <moqui.security.user.NotificationTopic topic="BudgetRevisionEnded" inboxEnumId="NinNotifications"
+            description="Waiting budget revision ended by another" typeString="info" showAlert="Y" persistOnSend="Y"
+            receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
+            titleTemplate="Another revision of budget ${budgetText} took effect and ended yours (${changeReason}): ask again if it is still needed"/>
 
     <!-- The bill match re-evaluation job: the matches a receipt or bill line change made stale, every five minutes; it
         names each bill's result and holds a bill whose match no longer holds up, and never releases a hold. -->

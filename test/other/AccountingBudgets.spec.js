@@ -995,6 +995,19 @@ feature("an editor moves amounts within the approved total; a raise waits for a 
         const refusedRaise = decide({approvalId: joined.approvalId, decision: "refuse", changeReason: "Too much"})
         const afterRefusal = budgets("get#BudgetAmounts", {budgetId: id}).revisionRequest
         login(users.gl)
+        const overtaken = revise([{glAccountId: controlAccount, amount: 180}], "Overtaken")
+        // a move within the total takes effect at once meanwhile and ends the raise, and who asked for that is told
+        login(users.reviser)
+        const within = revise([{glAccountId: controlAccount, amount: 120}, {glAccountId: spreadAccount, amount: 30}], "Moved meanwhile")
+        const afterWithin = {
+            amounts: amounts(),
+            request: budgets("get#BudgetAmounts", {budgetId: id}).revisionRequest,
+            told: rows("moqui.security.user.NotificationMessageUser", {userId: users.gl}).filter(
+                row => one("moqui.security.user.NotificationMessage", {notificationMessageId: row.notificationMessageId}).topic === "BudgetRevisionEnded"
+            ).length
+        }
+        login(users.gl)
+        revise([{glAccountId: controlAccount, amount: 130}, {glAccountId: spreadAccount, amount: 20}], "Moved back")
         const again = revise([{glAccountId: controlAccount, amount: 150}], "A smaller project")
         login(users.raiseApprover)
         const approved = decide({approvalId: again.approvalId, decision: "approve"})
@@ -1008,9 +1021,9 @@ feature("an editor moves amounts within the approved total; a raise waits for a 
         login("john.doe")
         selfApproval("N")
         const decision = rows("mantle.approval.ApprovalDecision", {approvalId: alone.approvalId})[0]
-        return {alone, decision, lowered, moved, afterMove, income, joined, own, older, shown, refusedRaise, afterRefusal, approved, afterApproval, revenue}
+        return {overtaken, within, afterWithin, alone, decision, lowered, moved, afterMove, income, joined, own, older, shown, refusedRaise, afterRefusal, approved, afterApproval, revenue}
     },
-    then({alone, decision, lowered, moved, afterMove, income, joined, own, older, shown, refusedRaise, afterRefusal, approved, afterApproval, revenue}) {
+    then({overtaken, within, afterWithin, alone, decision, lowered, moved, afterMove, income, joined, own, older, shown, refusedRaise, afterRefusal, approved, afterApproval, revenue}) {
         lowered.revisionSeqId == "001" && moved.revisionSeqId == "002" && moved.waiting == false
         afterMove[controlAccount] == 130 && afterMove[spreadAccount] == 20
         income.waiting == true
@@ -1018,12 +1031,16 @@ feature("an editor moves amounts within the approved total; a raise waits for a 
         own.includes("SELF_APPROVAL")
         older.includes("NOT_PENDING")
         shown.canDecide == true && shown.lines.length == 2
+        shown.reasons.map(row => row.changeReason).join() == "A larger project,With travel"
+        overtaken.waiting == true && within.waiting == false && within.endedWaiting == true
+        afterWithin.amounts[controlAccount] == 120 && afterWithin.amounts[spreadAccount] == 30
+        afterWithin.request == null && afterWithin.told == 1
         n(shown.requestedTotal) == 760
         refusedRaise.waiting == false
         afterRefusal.waiting == false && afterRefusal.refusedReason == "Too much"
-        approved.revisionSeqId == "003"
+        approved.revisionSeqId == "005"
         afterApproval[controlAccount] == 150 && afterApproval[spreadAccount] == 20 && afterApproval[revenue] == 500
-        alone.waiting == false && alone.revisionSeqId == "004"
+        alone.waiting == false && alone.revisionSeqId == "006"
         decision.isSelfApproved == "Y"
     }
 })
