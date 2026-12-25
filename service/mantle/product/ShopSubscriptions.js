@@ -908,6 +908,7 @@ function authorizeStep(p) {
     const occurrence = one(OCC, {storeRenewalOccurrenceId: p.occurrenceId})
     if (!occurrence?.paymentId || occurrence.statusId !== "SrsCharging") return {}
     const paymentId = occurrence.paymentId
+    gatewaySends().organizationsFirst(paymentId, "authorize")
     find(P, {paymentId}).forUpdate(true).one()
     if (attempts().latestAuthorization(paymentId)) return {}
     const contract = one(CONTRACT, {storeRecurringContractId: occurrence.storeRecurringContractId})

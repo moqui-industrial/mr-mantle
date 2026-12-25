@@ -7,7 +7,7 @@
 // restore and resolve ask it themselves). nameable says which are the party's. An employee's private contacts are left out of the same
 // answers and kept from the same changes, by PersonPrivacy.js. A Mantle service beneath reads and writes its own record's
 // address, which it has checked: a shipment's labels, an invoice, a payslip.
-const {denied, find, one, ms, active, personCall, regionOfCountry} = ec.resource.script(
+const {denied, find, one, ms, active, personCall, regionOfCountry, isPlaceholder} = ec.resource.script(
     "component://mr-mantle/service/mantle/ledger/EntityLib.js"
 )
 const {blank, unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
@@ -481,6 +481,12 @@ function doorCode(changed, original, p) {
     const clear = [true, "true", "Y"].includes(p.clearAccessCode)
     return clear || !samePlace(changed, original) ? null : original.accessCode
 }
+// The code of the new address row of an edit: none for one that could not be decrypted, which is said.
+function writtenCode(accessCode) {
+    if (!isPlaceholder(accessCode)) return accessCode
+    ec.message.addMessage(ec.l10n.localize("The door or gate code of the address could not be read: enter it again"), "warning")
+    return null
+}
 // Whether an edit leaves an address as it is, so that no new one is made. Never with a code given: that the address stayed would
 // tell a caller who tries codes that this one is right.
 const unchanged = (changed, original, p) => !givenCode(p) && changed.equals(original)
@@ -500,6 +506,7 @@ function checkRegion({stateProvinceGeoId, countryGeoId}) {
     withoutAccessCode,
     withAccessCode,
     doorCode,
+    writtenCode,
     unchanged,
     checkRegion,
     guard,

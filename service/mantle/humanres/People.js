@@ -204,6 +204,15 @@ function assignmentsAt(partyIds, asOf) {
     }
     return found
 }
+// Whether the person is the caller, whose own manager another HR editor changes: a manager decides their reports' leave, time,
+// training and claims. No user (a job) is no one.
+function ownManager(partyId) {
+    const mine = ec.user.userAccount?.partyId || null
+    return !!mine && mine === partyId
+}
+function refuseOwnManager(partyId) {
+    if (ownManager(partyId)) lib.denied("SELF_APPROVAL", "Your own manager is changed by another HR editor")
+}
 // An employment's revision: the later change of its relationship, its Employment row and its assignments, what an employment
 // change names (a change of any of them since supersedes it).
 function employmentRevision(partyRelationshipId) {
@@ -970,6 +979,8 @@ function run(op, p) {
     // P6: the assignments in effect and an employment's revision (Employment.js, Approvals.js, Organization.js, Employees.js)
     assignmentsAt,
     employmentRevision,
+    ownManager,
+    refuseOwnManager,
     // P8: the caller's own open People tasks (get#SelfService)
     myTaskCount
 })

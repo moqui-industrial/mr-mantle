@@ -25,7 +25,6 @@ const salesAccess = () => ec.resource.script("component://mr-mantle/service/mant
 const orderFacts = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderFacts.js")
 const pageEdits = () => ec.resource.script("component://mr-mantle/service/mantle/order/SalesOrderEdits.js")
 const pageRefusals = () => pageEdits().refusals
-const changes = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderChanges.js")
 const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/approval/Approvals.js")
 // the statuses that shipping, receiving and billing take as approved
 const approvedStatuses = ["OrderApproved", "OrderSent", "OrderProcessing", "OrderCompleted"]
@@ -183,13 +182,9 @@ function statusRefusal(orderId, orderPartSeqId, statusId, holdReturnStatusId = n
     )
     return part ? pageRefusals().part(read, part) : null
 }
-// The order's shipments, parts and header locked in the order page's order (SalesOrderEdits.js open), so that an approval at the
-// same moment is either seen by what is read after this or waits. A deadlock is told as a change saved at the same moment.
+// The order locked as every change of it locks it (OrderLocks.js), so that an approval at the same moment is either seen by what is read after this or waits. A deadlock is told as a change saved at the same moment.
 function lockOrder(orderId) {
-    lib.refuseConflict(() => {
-        changes().lockShipmentsOf(orderId)
-        find(ORDER, {orderId}).forUpdate(true).one()
-    })
+    lib.refuseConflict(() => ec.resource.script("component://mr-mantle/service/mantle/order/OrderLocks.js").order(orderId))
 }
 // Refused, or else the user is one of those who wrote an order that waits for its approval (recordAuthor)
 function allow(orderId, refused) {

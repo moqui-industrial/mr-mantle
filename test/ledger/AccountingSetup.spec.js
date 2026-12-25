@@ -625,19 +625,39 @@ feature("an organization's own configuration made by finance administration keep
             settings: {paymentApprovalAmount: "100"},
             changeReason: "Spec payment amount"
         })
+        // rows of their own before that: one with a higher amount that starts later, ends, and has none after it
+        const day = count => new Date(Number(ec.user.nowTimestamp) + count * 86400000)
+        const saved = prefix + "_AMTSAVE"
+        party(saved, "OrgInternal")
+        svc("create#mantle.party.PartyRelationship", {relationshipTypeEnumId: "PrtOrgRollup", fromPartyId: saved, fromRoleTypeId: "OrgInternal",
+            toPartyId: parent, toRoleTypeId: "OrgInternal", fromDate: 0})
+        for (const organizationPartyId of [made, saved])
+            svc("create#mantle.ledger.config.AccountingPolicy", {organizationPartyId, fromDate: day(10), thruDate: day(20), paymentApprovalAmount: "700"})
         login(users.admin)
         svc("mantle.ledger.LedgerServices.init#PartyAccountingConfiguration", {
             organizationPartyId: made,
             sourcePartyId: "DefaultSettings",
             baseCurrencyUomId: "USD"
         })
+        svc("mantle.ledger.SetupServices.store#Preferences", {
+            organizationPartyId: saved,
+            settings: {writeOffToleranceAmount: "2"},
+            changeReason: "Spec first preference",
+            lastUpdatedStamp: new Date(policies.revision(saved))
+        })
         login("john.doe")
-        const {paymentApprovalAmount, policyOrganizationPartyId} = policies.accounting(made)
-        return {amount: toDecimal(paymentApprovalAmount).toNumber(), own: policyOrganizationPartyId === made}
+        const read = organizationPartyId =>
+            [0, 15, 25].map(count => {
+                const {paymentApprovalAmount, policyOrganizationPartyId} = policies.accounting(organizationPartyId, day(count))
+                return paymentApprovalAmount == null
+                    ? "none"
+                    : toDecimal(paymentApprovalAmount).toNumber() + (policyOrganizationPartyId === organizationPartyId ? " own" : "")
+            })
+        return {made: read(made), saved: read(saved)}
     },
-    then({amount, own}) {
-        amount == 100
-        own == true
+    then({made, saved}) {
+        made == ["100 own", "100 own", "100 own"]
+        saved == made
     }
 })
 
@@ -690,9 +710,13 @@ feature("a copy of another organization's preferences by finance administration 
         preference(bare, "Y")
         amount(parent, "100")
         amount(higher, "900")
-        const copied = (username, key, source) => {
+        const later = Number(ec.user.nowTimestamp) + 20 * 86400000
+        const laterAmount = key =>
+            toDecimal(policies.accounting(prefix + key, new Date(later + 1000)).paymentApprovalAmount).toNumber()
+        const copied = (username, key, source, ownPolicy) => {
             login("john.doe")
             const target = internal(key, parent)
+            if (ownPolicy) svc("create#mantle.ledger.config.AccountingPolicy", {organizationPartyId: target, ...ownPolicy})
             login(username)
             const p = {organizationPartyId: target, sourceOrganizationPartyId: source, mappingKinds: []}
             const view = setup("clone#Preferences", p)
@@ -708,10 +732,15 @@ feature("a copy of another organization's preferences by finance administration 
         return {
             fromHigher: copied(users.admin, "_CPYA", higher),
             fromBare: copied(users.admin, "_CPYB", bare),
+            later: copied(users.admin, "_CPYD", bare, {fromDate: new Date(later), paymentApprovalAmount: "700"}),
+            laterAmount: laterAmount("_CPYD"),
             byPermitted: copied(permitted, "_CPYC", higher)
         }
     },
-    then({fromHigher, fromBare, byPermitted}) {
+    then({fromHigher, fromBare, byPermitted, later, laterAmount}) {
+        // the destination's own row that starts later keeps the amount too
+        later == "100,N,allowAccountingSelfApproval+paymentApprovalAmount+paymentApprovalAmount"
+        laterAmount == 100
         fromHigher == "100,N,allowAccountingSelfApproval+paymentApprovalAmount"
         fromBare == "100,N,allowAccountingSelfApproval+paymentApprovalAmount"
         byPermitted == "900,Y,"
@@ -720,7 +749,7 @@ feature("a copy of another organization's preferences by finance administration 
 
 // SEC-BOS-06 follow-up: an organization's accounting configuration made from a source with self approval on starts with it
 // off unless its maker holds ACCOUNTING_SELF_APPROVAL
-feature("cloning configuration keeps the target's accounts and starts with self approval off for a finance administrator", {
+feature("configuration is made by the organization's finance administration; cloning it keeps the target's accounts and starts with self approval off", {
     when() {
         login("john.doe")
         const source = prefix + "_SELFSRC",
@@ -743,11 +772,20 @@ feature("cloning configuration keeps the target's accounts and starts with self 
             {assetTypeEnumId, classEnumId, assetId} = sourceAssets[0]
         svc("create#" + typeDefault, {organizationPartyId: made, glAccountTypeEnumId: keptType, glAccountId: "111100000"})
         svc("create#" + assetMapping, {organizationPartyId: made, assetTypeEnumId, classEnumId, assetId, assetGlAccountId: "111100000"})
+        // of another organization alone, from an organization that is not theirs, and with no finance administration
+        const local = helper().user({org}, "LOCAL", ["ACCOUNTING_ADMIN"])
+        const attempt = (username, organizationPartyId, sourcePartyId) => {
+            login(username)
+            return refused("mantle.ledger.LedgerServices.init#PartyAccountingConfiguration", {organizationPartyId, sourcePartyId,
+                baseCurrencyUomId: "USD"})
+        }
+        const refusals = [attempt(local, made, "DefaultSettings"), attempt(local, org, source), attempt(users.ar, org, "DefaultSettings")]
         login(users.admin)
         ec.service.sync().name("mantle.ledger.LedgerServices.init#PartyAccountingConfiguration")
             .parameters({organizationPartyId: made, sourcePartyId: source, baseCurrencyUomId: "USD", allowAccountingSelfApproval: "Y"}).call()
         login("john.doe")
         return {
+            refusals: refusals.map(text => /[A-Z]+_[A-Z]+/.exec(text)?.[0]),
             source: one("mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: source}).allowAccountingSelfApproval,
             made: one("mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: made})?.allowAccountingSelfApproval,
             existing: one(assignment, {organizationPartyId: made, glAccountId: "111100000"}),
@@ -758,7 +796,8 @@ feature("cloning configuration keeps the target's accounts and starts with self 
             sourceCounts: [sourceDefaults.length, sourceAssets.length]
         }
     },
-    then({source, made, existing, added, keptDefault, keptAssets, counts, sourceCounts}) {
+    then({refusals, source, made, existing, added, keptDefault, keptAssets, counts, sourceCounts}) {
+        refusals == ["ORGANIZATION_DENIED", "TEMPLATE_INVALID", "PERMISSION_DENIED"]
         source == "Y"
         made == "N"
         existing?.facilityRequired == "Y" && existing?.postedBalance?.eq(37)

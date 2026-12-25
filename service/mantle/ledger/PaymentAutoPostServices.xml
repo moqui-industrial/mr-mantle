@@ -18,8 +18,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="post" noun="Payment">
         <description>Post a payment's cash in each of its organizations' books that has none yet; a rule posts none for a payment
             that stands in one of them already (BookSides.js). A person's own call needs
-            PAYMENT_EDIT, ACCOUNTING_GL_POST or ACCOUNTING_ADMIN in an organization of the payment (PaymentRuns.js
-            personPost). The book of another company of ours is posted in that company's name (OtherCompany.js).</description>
+            PAYMENT_EDIT, ACCOUNTING_GL_POST or ACCOUNTING_ADMIN in an organization of the payment, and a delivered or
+            confirmed payment (PaymentRuns.js personPost). The book of another company of ours is posted in that company's name (OtherCompany.js).</description>
         <in-parameters>
             <parameter name="paymentId" required="true"/>
             <parameter name="captureResponseId"/>
@@ -894,6 +894,16 @@ along with this software (see the LICENSE.md file). If not, see
                                 requirePosted(made?.acctgTransId, cash.organizationPartyId)
                         }
                     ]]></script>
+                    <!-- what the payment still pays, which the cash covered, posts once the cash is in each book, as in post#Payment -->
+                    <entity-find entity-name="mantle.account.payment.PaymentApplication" list="stillApplied" disable-authz="true">
+                        <econdition field-name="paymentId" from="paymentApplication.paymentId"/>
+                        <econdition field-name="amountApplied" operator="not-equals" from="0.0"/>
+                        <order-by field-name="paymentApplicationId"/>
+                    </entity-find>
+                    <iterate list="stillApplied" entry="other">
+                        <service-call name="mantle.ledger.PaymentAutoPostServices.post#PaymentApplication"
+                                in-map="{paymentApplicationId:other.paymentApplicationId}"/>
+                    </iterate>
                 </if>
             </if>
         </actions>

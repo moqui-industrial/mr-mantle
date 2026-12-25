@@ -136,7 +136,8 @@ feature("a credit is offered for the invoices it can be applied to, and a person
     when() {
         const [first, cancelled, foreign, other] = ["20", "20", "20", "60"].map(amount => settle().invoice(f, amount))
         const creditId = creditOver({[first]: "10", [cancelled]: "15", [foreign]: "5"})
-        helper().call("update#" + I, {invoiceId: cancelled, statusId: "InvoiceCancelled"})
+        // no longer cancelled while its credit stands (INVOICE_CREDITED), as one cancelled before is
+        ec.entity.find(I).condition({invoiceId: cancelled}).updateAll({statusId: "InvoiceCancelled"})
         ec.entity.find(I).condition({invoiceId: foreign}).updateAll({currencyUomId: "EUR"})
         const offered = Object.fromEntries(lib().creditTargets(invoiceOf(creditId)).map(row => [row.invoiceId, number(row.amount)]))
         ec.entity.find(I).condition({invoiceId: foreign}).updateAll({currencyUomId: "USD"})

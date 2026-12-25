@@ -376,6 +376,8 @@ function storeMapping(p) {
                         glAccountId: values[field]
                     })
                     if (!account || account.disallowPosting === "Y") throw new Error("Choose a posting account")
+                    // as store#Assignment: an account assigned already goes on, one of another organization alone is not taken
+                    lib.requireAssignableAccount(s, values[field])
                 } else lib.account(s.organizationPartyId, values[field])
             }
         }
@@ -481,6 +483,8 @@ function categoryConflict(organizationPartyId, values) {
                 )
         }
 }
+// The destination takes the source's posting mappings and, with them, the chart assignments of their accounts: the caller
+// administers the accounting of both organizations, so an account of the source alone is meant to become the destination's too.
 function clone(p) {
     const sourceAccess = lib.scope({}, "admin"),
         source = p.sourceOrganizationPartyId
@@ -550,6 +554,19 @@ function clone(p) {
             })
         }
     }
+    // and in the destination's own rows from now on, against what it would have inherited then
+    const keptLater = targetPref ? [] : organizationPolicies.laterRaises(target)
+    for (const {fromDate, amount} of keptLater)
+        kept.push({
+            kind: "paymentApprovalAmount",
+            key: String(amount),
+            reason:
+                "The amount above which a payment needs approval is " +
+                String(amount) +
+                " from " +
+                lib.calendarDateText(fromDate) +
+                " too: ACCOUNTING_SELF_APPROVAL is required to raise or remove it"
+        })
     conflicts.push(...kept)
     for (const kind of kinds) {
         const descriptor = mappings[kind]
@@ -659,6 +676,7 @@ function clone(p) {
         // with no copied row to carry it: on the destination's own row, or its first one
         if (keptAmount != null)
             organizationPolicies.store("accounting", target, {paymentApprovalAmount: keptAmount}, lib.reason(p))
+        organizationPolicies.keepLaterAmounts(target, keptLater, lib.reason(p))
         if (kept.length) ec.message.addMessage(kept.map(row => row.reason).join(". ") + ".", "warning")
     }
     return {

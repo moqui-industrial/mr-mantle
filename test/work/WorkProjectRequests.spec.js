@@ -319,6 +319,35 @@ feature("createWorkItem: an internal sender on the project makes a work item; an
     },
 })
 
+// the request names the message in a transaction of its own: on MySQL, with service-facade@tx-cache off, that waited for the
+// rules' own change of the message
+feature("a rule that marks and moves the message before createRequest makes the request, and an earlier rule's mark does not hold it", {
+    when() {
+        call("store#moqui.basic.email.EmailFolder", { emailFolderId: "RQP_FILED", emailAccountId: "RQP_ACCOUNT", folderName: "RQP filed",
+            folderKindEnumId: "EfkOther", sequenceNum: 9 })
+        const rule = (emailRuleId, sequenceNum, stopProcessing, actions) => {
+            call("store#moqui.basic.email.EmailRule", { emailRuleId, ownerUserId: "EX_JOHN_DOE", emailAccountId: "RQP_ACCOUNT", ruleName: emailRuleId,
+                sequenceNum, matchAllEnumId: "ErmAll", stopProcessing })
+            call("store#moqui.basic.email.EmailRuleCondition", { emailRuleId, conditionSeq: 1, fieldCode: "subject", operatorCode: "startsWith",
+                conditionValue: "RQP marked" })
+            actions.forEach(([actionCode, actionValue], index) => call("store#moqui.basic.email.EmailRuleAction", { emailRuleId, actionSeq: index + 1, actionCode, actionValue }))
+        }
+        rule("RQP_MARK", 1, "N", [["flag"]])
+        rule("RQP_MARKED", 2, "Y", [["markRead"], ["moveToFolder", "RQP_FILED"], ["createRequest", "RQP"]])
+        const ids = ["one", "two"].map((which) => receive({ fromAddress: `marked${which}.rqp@example.com`, toAddresses: "support@rqp.example",
+            subject: `RQP marked ${which}`, bodyText: "Hello" }))
+        const out = runRules(ids)
+        ec.entity.find("moqui.basic.email.EmailRule").condition("emailRuleId", "in", ["RQP_MARK", "RQP_MARKED"]).updateAll({ disabled: "Y" })
+        return { out, links: ids.map((id) => all("mantle.request.RequestEmailMessage", { emailMessageId: id }).length),
+            messages: ids.map((id) => one("moqui.basic.email.EmailMessage", { emailMessageId: id })) }
+    },
+    then({ out, links, messages }) {
+        Array.from(out.ruleErrorList || []).join() == ""
+        links.join() == "1,1"
+        messages.every((message) => message.isRead == "Y" && message.isFlagged == "Y" && message.emailFolderId == "RQP_FILED")
+    },
+})
+
 // SEC-BAP-84: a From the trusted gateway did not authenticate is no one's: a project member's makes no work item, a reply's
 // references join nothing, and a known sender is named no party
 feature("a From the gateway did not authenticate makes no work item, joins no request and names no party (SEC-BAP-84)", {

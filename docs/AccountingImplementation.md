@@ -154,8 +154,8 @@ books keeps "Changed by user ..." in its `changeReason`, and its `PostingOperati
 `template/account/PaymentDocument.html.fancy` under the `mantle@content-large-root` setting; a transfer gets its detail only.
 `get#PaymentDocumentInfo` gives the template's values and `get#PaymentOutput` reads an issued document; a check needs
 treasury authority. A check whose bank account number could not be decrypted is not made: the delivery goes on with the
-other documents and a message names the payment method, whose number is entered again; `issue#PaymentDocuments` run
-once more for the payment then issues it. The issued PDFs are retained as immutable RecordContent. Payment lifecycle events keep their
+other documents and a message names the payment method. Its number is entered again, the payment voided and paid again,
+which issues the check of the new payment. The issued PDFs are retained as immutable RecordContent. Payment lifecycle events keep their
 reviewed evidence separately, identified by the event and original attachment IDs. A check image may never become
 ordinary payment evidence. `save#PaymentContentFile` refuses to replace a file once the payment is posted.
 
@@ -402,9 +402,11 @@ term, else for a bill the supplier's term in effect on the invoice date, else fo
 - `create#InvoiceFromSource` (`PAYABLE_EDIT` for a purchase, `RECEIVABLE_EDIT` for a sale): the ordered basis
   (`create#EntireOrderPartInvoice`) or, for a purchase, the received basis (`create#PurchaseShipmentInvoices` with
   `acceptedOnly`), each delivered receipt once; the order's payments are marked for the invoice and apply when it is
-  approved; a source already invoiced is refused (`SOURCE_ALREADY_INVOICED`); a retried operation key answers first. An
-  order part shipped and billed in part is billed for the rest of its lines, discounts, tax and charges. With nothing left,
-  `create#EntireOrderPartInvoice` makes no invoice, nor does a shipment of lines that are all billed.
+  approved; a source with nothing left to bill is refused, naming its last invoice (`SOURCE_ALREADY_INVOICED`); a retried
+  operation key answers first. An order part billed in part, or added to since, is billed for the rest of its lines, discounts,
+  tax and charges. With nothing left, `create#EntireOrderPartInvoice` makes no invoice, nor does a shipment of lines that are all
+  billed, unless a sale's part has charges no invoice has: they are billed by the next shipment of it, where they come to more
+  than nothing (`ShipmentCharges.js`).
 - `request#PayableApproval` (`PAYABLE_EDIT`): an incoming bill is received and `BillApproval` sent to the
   organization's users who hold `INVOICE_APPROVE`.
 - `approve#Payable` (`INVOICE_APPROVE`): a bill's posting day when given, then `change#InvoiceState`'s approval; the
@@ -455,7 +457,8 @@ the invoice is applied after its delivery, as the caller's own posting, so with 
 `direction`); only a user of the seller, or no user, settles as the seller.
 
 **Receipt billing (D2).** `create#PurchaseShipmentInvoices` and `create#SalesShipmentInvoices` take `acceptedOnly`: a
-receipt's accepted quantity only, no leftover line and no charge or service line. With
+receipt's accepted quantity only, no leftover line and no charge or service line. A receipt that stands billed, as one matched
+to the supplier's bill, is not billed again by its shipment. With
 `AccountingPolicy.receiptInvoiceSelfBilledOnly` Y (off by default; a preference `store#Preferences` sets),
 `ShipmentIncomingDeliveredCreateInvoices`
 bills a delivered receipt only for a supplier whose profile in effect is self-billing, and then with `acceptedOnly`;
@@ -485,18 +488,42 @@ quantity and the `partAmount` it had before.
 
 A line in the product's own unit, or in a unit with no conversion to it, is billed as moved.
 
+A discount, charge or tax under a line that is cut (`cancel#OrderItem`, `reject#OrderItem`) keeps the share an invoice of what is
+left would have, or what was billed of it where just that much of the line is billed (`cutAmount`), so nothing
+is left to bill then, unless its amount was changed after it was billed.
+
 Whatever bills an order line, in any unit, locks the `OrderItem` of all the lines it bills before it reads what stands
 billed of them (`LineUnits.js` `lock`), so two invoices of a line made at the same moment are made one after the other, and
 the second bills only what the first left, of the line as it stands then (`lock` answers the locked lines): the invoices of
 a shipment (its lines and the charges of their order parts), of an order and of a project's milestones,
-`apply#InvoiceToOrder`, `apply#InvoiceItemToOrder` and a supplier bill's match. So does `unapply#InvoiceItemFromOrder`. The
-order of the locks is the organization, where a finance operation or a person's billing of a shipment locks it
-(`InvoiceWorkflow.js` `lockBilled`), the invoice or the shipment, when there is one already, then the lines by order and
-line, then their shipment sources, issuances and receipts. A service that bills lines in more than one call locks them all
+`apply#InvoiceToOrder`, `apply#InvoiceItemToOrder` and a supplier bill's match. So do `unapply#InvoiceItemFromOrder`,
+`unapply#InvoiceMatch` and `cancel#Invoice`, which free what was billed. A service that bills lines in more than one call locks them all
 before the first (`create#ProjectInvoice`, `create#InvoiceFromSource` for several deliveries), and one that packs a
 shipment's sources and then the shipment in one transaction locks the shipment and its lines before the first source
 (`finalize#DropShipPurchaseOrder`). The lock is `for-no-key-update`, so it does not wait for a transaction that issued stock
 of the line, which may be about to bill it too; a match, which issues nothing and must see every receipt, locks for update.
+
+**Locks.** The records of an order are locked in one order, written in `service/mantle/order/OrderLocks.js`: shipments, order
+parts, order headers, order lines, returns and their items, what moves for a line (sources, reservations, issuances, receipts,
+stock), then the organizations whose books the transaction comes to, invoices and payments; several of a kind by their ids. So
+of a pack, an invoice, a cancel, a hold and a settlement of one order at the same moment one waits for the other, and never each
+for the other. Its functions lock what a service needs before it starts: `order` (a change of an order or an invoice of all of
+it), `withOrder` (the same around a service that locks the order too), `totals` (its parts and header, before a line is added or a shipment of it is
+made), `shipment` (packed, shipped, received, cancelled or billed, with the orders and returns on it), `sources` (before stock is issued to them), `returnedLines` (a
+return's item added or changed), `wholeReturn` (one settled, cancelled or closed), `invoice` (before it is cancelled). A finance operation locks the organization, and so
+does a posting where its postings are guarded (`postingGuardEnabled`); all of its others wait for it, so it comes late: a pack holds it
+only while it issues its invoice, with the capture of the order's card. Without the guard a pack, an invoice, a capture and the application of a payment leave the
+organization free. A payment whose money may be recorded has its organizations locked before it, so that the transaction that had the
+gateway take the money is not the one a deadlock ends: a capture, a refund, a sale, a look-up that finds money, an answer left to
+record and an authorization that first asks about an earlier approval (`GatewaySends.js` `organizationsFirst`), the release of what an
+ended order left, which asks first too (`OrderReleases.js`), and any other change to Delivered (the `PaymentOrganizationsFirst`
+SECA). Another authorization or release, which may find a refusal left to record, and a look-up that finds nothing keep no one waiting.
+Work in a transaction of its own must not want what its caller has locked, as the caller waits for it. So the check of a bill's
+approval before its payment is sent (`InvoiceSettlement.js` `refusal`) does not lock the organizations the payment has
+(`EntityLib.js` `withCallersLocks`), and one that this transaction changed before, for an earlier bill, is refused as `BILL_BUSY`
+before the gateway is asked. And a person's change of an invoice locks it for no key update, as its cancel releases its payments,
+which name it. An invoice with a credit that stands is not
+cancelled (`INVOICE_CREDITED`, `cancel#Invoice`): its credit is cancelled first, and one paid out as a refund keeps its invoice.
 
 A discount, charge or tax under a line that does not have the line's quantity is billed with each part as a share of its
 total, in a quantity of 1: the share up to the end of the part, rounded, less the share up to its start. What is left of it is
@@ -670,11 +697,20 @@ change of a bank account and the operations of payroll do, mr-moqui
   (`store#RunItem`) and paying it are refused while another run holds it (`RUN_ITEM_IN_OTHER_RUN`); a supplier that
   failed in an unfinished run releases its bills. An ACH run's bank account needs its
   NACHA fields (`BANK_ACCOUNT_NACHA_MISSING`). A check is numbered (`assign#BankAccountCheckNumber`), delivered and applied; an ACH
-  payment is authorized. A supplier that fails has its reason on its bills, and the others keep their payments.
+  payment is authorized. An ACH payment that no longer pays into the account the run was approved with, or whose account the
+  supplier ended since, is left out of the file and its bills say so, as is one that waits for a second person's approval or that the
+  file cannot carry; `release#LeftOutPayments` (`PAYMENT_EDIT`) cancels them, the same key finishes the run and the bills go in another. A supplier that fails has its reason on its bills, and the others keep their payments.
   `generate#RunFile` then writes the bank file once in its own transaction (`write#RunFile`): `generate#NachaFile` for
   ACH, which delivers the payments, or `generate#PositivePayFile` for checks when the bank account has a format, each
   with `paymentIdList` so the file holds the run's payments only; the delivered ACH payments are applied, each on its own
-  (`apply#RunPayment`). Asking again (`generate#RunFile`, `get#RunFile`) gives the same file. A file with a payroll-origin
+  (`apply#RunPayment`). Asking again (`generate#RunFile`, `get#RunFile`) gives the same file. After
+  `cancel#PaymentMethodFile` the run has none: its payments are authorized again and keep their posting and applications.
+  Asking for the file then writes nothing and says who cancelled it and when (`cancelledText`), and the execution is not resumed
+  (`BANK_FILE_CANCELLED`) until `write#NewRunFile` wrote another (`PAYMENT_EDIT` and `PAYMENT_RUN_APPROVE`, a recent sign-in); delivering
+  the payments again posts nothing more. A bank's return of one meanwhile reverses and unapplies it as it does a delivered one. A
+  payment of such a file whose supplier changed the account goes, given the current account, in a file made from the bank account, also
+  while its run is open. `get#Run` and the execution name the payments that are in no bank file (`unsentText`). A file that the bank has as
+  far as the system knows (a payment confirmed, declined or answered by the bank) is not cancelled (`BANK_HAS_FILE`). A file with a payroll-origin
   payment is read and sent with `PAYROLL_VIEW` (`PayrollOrigin.js` `requireFile`), the run's or the bank account's
   (`get#PaymentMethodFileText`, `produce#PaymentMethodFileSystemMessage`); one a user makes from the bank account holds the
   payments they read. A run never locks its
@@ -682,10 +718,10 @@ change of a bank account and the operations of payroll do, mr-moqui
 - A run's discount is a prompt-payment credit (`create#InvoiceCreditMemo` `promptDiscount`, above), applied to the bill
   (`apply#InvoiceToInvoice`) before the payment.
 - `void#RunApproval`: SECAs on `update#BankAccount`, `create#BankAccount` and `delete#PaymentMethod`. Mantle copies a
-  changed outside party's bank account to a new payment method, so the change is found by the supplier: when an account
-  of the supplier was ended, or an open ACH run pays it into an account that is no longer its newest current one, every
-  open run paying the supplier takes its current bank account, and an approved one goes back to proposed with the reason
-  (D26).
+  changed outside party's bank account to a new payment method, so the change is found by the supplier: an open ACH run
+  that pays the supplier into an account ended by its pay date, or that is no longer the one the run would choose (a payroll
+  payee's payroll account first), takes the current one, and an approved run goes back to proposed with the reason (D26). A card's
+  change, an account no bill of the run pays into, and a check run void nothing.
 - `import#RunReturn` (`PAYMENT_EDIT`): the bank's NACHA return file through `import#NachaReturn`, which skips a payment
   already declined. Whatever imports a return, a delivered run payment that becomes Declined has its bills marked Returned
   with the bank's reason and the run's discount credits on them cancelled (the `RunPaymentReturned` SECA,
@@ -1068,6 +1104,18 @@ party (`TimePeriod.partyId`); its other parties are `BudgetParty` rows (`store#B
   amounts as of a revision (the latest impact of each item at or before it), or of the revision in effect at
   `asOfDate`. Each approval and revision stores its PDF (`template/other/Budget.print.html.fancy`) as immutable `RecordContent` with the revision number in `recordRevision`.
   A PDF that cannot be made is logged and the revision stands.
+  A budget has one line of an account and sub period (`BUDGET_LINE_EXISTS`); several from data count as their sum, and a revision by
+  account sets the whole amount on the first.
+  Amounts move freely within the total last approved (the last `BudgetRevision` with an `approvalId`; of a budget approved by data, the
+  last revision, or its amounts). A revision that raises
+  that total, or the part of it on accounts other than income, waits as a `BudgetRevisionRequest` (kind `AakBudgetRevision`, by
+  the organization's rules for `AakBudget`): a holder of `BUDGET_APPROVE` who wrote none of it approves or refuses it with
+  `decide#BudgetRevision`, a budget editor withdraws it there, and the budget keeps its amounts until then. A further raise
+  joins the revision that waits, which is asked again with everyone's reasons (`reasonsJson`). A revision that by itself stays within
+  the total takes effect at once and ends the waiting one, whose askers get `BudgetRevisionEnded` and may ask again. One
+  that takes back so much of the waiting raise that the rest is within the total takes effect with that rest and everyone's reasons
+  (`joinedWaiting`), and the notice says so. Where `allowAccountingSelfApproval` is on, a user holding both permissions
+  revises at once, marked self-approved. The approvers get the `BudgetRevisionApproval` notice.
 - **Control.** `BudgetControlPolicy` rows are effective-dated with audit-logged key fields (`store#Policy`,
   `ACCOUNTING_ADMIN`, the `store#Rate` pattern): the organization, optionally a budget, an account and a stage (request,
   purchase order, expense), the action (Ignore, Warn, Stop) and a threshold percent. Spending of an account on a day
@@ -1187,13 +1235,34 @@ when every item is handled, the shipment ShipDelivered when every source is. It 
   at the line's price, counted from the line's start over all of its returns (Units, above), a cancelled credit left out:
   `cancel#Invoice` takes its lines off the items' `responseAmount`. What a later return may still take of an adjustment is what
   was billed of it less its price on each return that is not cancelled, settled or not (`calculate#OrderItemReturnable`); a
-  line of its own that is no product, as freight, takes the amount given for it. A return item whose quantity changes, also
-  as its remainder is closed, takes the share of its adjustments that goes with the new one (`update#ReturnItem`).
+  line of its own that is no product, as freight, has the amount given for it as its price, and is credited, refunded and
+  settled for that. With settlement it has nothing to receive, so it is a credit without receipt.
+- What comes back with a line (`order/ReturnAdjustments.js`): the discounts, charges and tax under it, and its share of the
+  discounts of the order itself, spread over the product lines of the part by what each was billed. A share is counted from
+  the line's start, as its parts are billed: what goes with all that is back, rounded, less what the other returns took. So
+  a share too small for a cent comes with a later piece, and all that comes back has all that was billed. The shares are
+  return items under the line's; `proratedPrice` keeps a share as worked out, so another `returnPrice` is a person's: it is
+  credited as given and the next return does not make up for it. One a person takes off the return is cancelled and does not
+  come again. They are worked out again when the item's quantity changes, also as its remainder is closed
+  (`update#ReturnItem`), and at an item's first credit by `settle#Return`, by what is billed and credited then, as an invoice
+  or a supplier's bill may have come or gone since. After its first credit they stay: a credit made is never lowered.
+- An item that is replaced gives nothing back, so it has no share and does not count as back, but for what was credited of it.
+- A discount added after its goods were billed can be on a draft of its own, below nothing, that cannot be finalized. While
+  it stands a settlement that would take it back is refused (`CREDIT_EXCEEDS_INVOICE`), with the draft's number and what to do,
+  and a return that is raised has no share of it.
+- At a price finer than the currency the credits of a line are counted from its start, as those of a converted line (Units,
+  above): three at 10.005, billed 30.02, are credited 10.01, 10.01 and 10.00. Where several invoices billed the line, each rounded its
+  own part, and the credits follow them one after the other, also where the return needs no settlement.
 - A line billed on several invoices is credited over them in the order they billed it, each for no more than it billed of
   the line and at no more than its price; the memo has a line and a billing link for each. A credit that names no invoice
   (`respond#ReturnItems` without a settlement) counts with the first ones that have some left. A customer's credit memo is
   linked to its invoice (`creditForInvoiceId`) when it credits one; the cap on an invoice's credits
   (`CREDIT_EXCEEDS_INVOICE`, `InvoiceWorkflowLib.js` `creditedTotal`) counts its lines on a memo over several too.
+- An invoice may have billed more of a discount than goes with its goods: the order's own is billed whole on its first
+  invoice. Of 40.00 less 4.00 billed 6.00 and 30.00, one of four pieces is 9.00, more than the first invoice came to. What a
+  credit would take over such an invoice is moved to another invoice of the order that has as much left (`fit`): an amount off
+  the one and the same on the other, linked with a quantity of none. No more is moved than those discounts hold the invoice
+  down, so a credit made by hand still counts against it. Each invoice's credits come to its total once all of it is back.
 - The preview answers each item's quantities, the lines of the request with their amounts, the credit, refund and
   replacement totals, the original payment a refund goes to, its `previewVersion` and the first refusal it would meet
   (`reasonCode`). A reader (the side's view or edit permission, or `ACCOUNTING_VIEW`) previews.
@@ -1219,10 +1288,12 @@ when every item is handled, the shipment ShipDelivered when every source is. It 
 - Adjustments are credited by their total times the share of the item credited so far, less what they credited before, each
   on the invoice of its part of the line as far as that billed some of it, and the rest on the others that did. That share
   and the invoice's are rounded apart and may differ by a cent or two, so the credit of the last of an invoice's line takes
-  the last of the adjustment the invoice has, and the credits of the line come to what the invoice billed;
+  the last of the adjustment the invoice has, and the credits of the line come to what the invoice billed (not of an
+  adjustment that a person gave an amount for: that is credited as given);
   a credit's unit is at most the billed unit price; a line asked twice is refused (`DUPLICATE_LINE`).
-- A supplier return makes one credit per item and bill, its adjustments netted in by quantity (the credit of the last of a
-  bill's line takes the bill's own last cents of them, as above), through `create#InvoiceCreditMemo` linked to the bill (a payable draft),
+- A supplier return makes one credit per item and bill, its adjustments netted in and each linked by its own return item
+  (what a discount would take below nothing on a bill of other goods is moved to the bill with the most), through
+  `create#InvoiceCreditMemo` linked to the bill (a payable draft),
   (what a bill billed at no price is a line of no amount on the credit of another bill, and refused where there is none),
   links the billing to the bill line and the PO receipt, and queues the bill's match re-evaluation.
 - An item settled for all it authorizes is completed with its children (`complete#ReturnItem`); a receiptless one first
@@ -1313,7 +1384,8 @@ An organization's accounting is activated once, from a setup run (AC-01). `mantl
 - **Chart templates.** A template is an organization with the `OrgAccountingTemplate` role and an accounting preference,
   holding its account assignments, type defaults and mappings; Mantle's installed chart ships one, DefaultSettings.
   `init#PartyAccountingConfiguration` copies it (`sourcePartyId`), now also its variance reason and tax authority
-  accounts. The installed chart has a migration clearing account, 913000000, the `GatMigrationClearing` default.
+  accounts. A person's own call of it (Marble's Accounting Preferences, REST) needs finance administration of the
+  organization, from a template or another organization they administer. The installed chart has a migration clearing account, 913000000, the `GatMigrationClearing` default.
 - **Run.** `mantle.ledger.config.AccountingSetupRun` is the organization's one run (unique by organization): the template,
   the opening day, the migration clearing account, `runVersion`, the activation's transaction, user and date, and the
   last open item import (`lastImportJson`). `AccountingSetupBalance` holds its opening trial balance lines (an account's
@@ -1416,7 +1488,8 @@ single-currency refusal of P4 and P19 (D18) is gone. The logic is in `ledger/Cur
   payments, or of `uomIdList`, gets a `CurrencyRateProposal` to the base currency, a cross rate through the provider's
   currency (12 places), not active until `accept#RateProposals` stores it through `store#Rate`;
   `reject#RateProposals` rejects. Each decision runs in its own transaction under the organization's lock; a pair and
-  day already proposed or accepted answers that proposal. All need `ACCOUNTING_ADMIN`. `refresh#Rates` runs outside a
+  day already proposed or accepted answers that proposal. A rate of a pasted file is marked (`isPasted`), its source names
+  the user who pasted it ("Pasted by ..."), and the provider's own rate replaces it while it is proposed; an accepted one stays, and the fetch's message and the log name the two rates. All need `ACCOUNTING_ADMIN`. `refresh#Rates` runs outside a
   transaction: the provider is asked first and `propose#Rates` writes the proposals in their own (F425). Rates are
   global, so `store#Rate`, the CSV import and accepting a proposal check `Currencies.ratesAdmin`: finance administration
   of every internal organization (ACCOUNTING_ADMIN, which AccountingPolicy scopes to all of them) or a system
@@ -1466,7 +1539,7 @@ and took with the books (`test/account/GatewayLedgerFixtures.js`).
 ./moq test mr-mantle --spec AccountingPaymentLifecycle,AccountingPaymentCorrections,AccountingPaymentOutput,AccountingPaymentNotifications
 ./moq test mr-mantle --spec AccountingPaymentGateway,AccountingPaymentRefunds,AccountingInternalTransfers
 ./moq test mr-mantle --spec AccountingPayables,AccountingMatching
-./moq test mr-mantle --spec AccountingPaymentRuns,AccountingPaymentRunControls,BankOutputFiles
+./moq test mr-mantle --spec AccountingPaymentRuns,AccountingPaymentRunControls,AccountingPaymentRunFiles,BankOutputFiles
 ./moq test mr-mantle --spec AccountingBankReconciliation,BankFileServices
 ./moq test mr-mantle --spec AccountingPeriodClose,AccountingProjectCost
 ./moq test mr-mantle --spec AccountingTax,TaxStatementServices

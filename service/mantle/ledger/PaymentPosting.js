@@ -97,8 +97,11 @@ function checkReversal(app, originals) {
     if (app.paymentId) {
         const inBook = cash(app.paymentId, rows("mantle.ledger.transaction.AcctgTrans", {paymentId: app.paymentId})
             .filter(tx => cashTypes.includes(tx.acctgTransTypeEnumId) && !tx.reversedByAcctgTransId && !tx.reverseOfAcctgTransId))
-        from = inBook.from && movement(app.paymentId, "outgoing").organizationPartyId
-        to = inBook.to && movement(app.paymentId, "incoming").organizationPartyId
+        from = movement(app.paymentId, "outgoing")?.organizationPartyId
+        to = movement(app.paymentId, "incoming")?.organizationPartyId
+        // both sides say whose a posting is, also of a payment whose cash is reversed first, as a void does; only a book that has the
+        // cash is to have the application's posting
+        return requirePair(applications(app, originals, from, to), inBook.from && from, inBook.to && to)
     } else {
         const invoice = one("mantle.account.invoice.Invoice", {invoiceId: app.invoiceId})
         const scope = ec.resource.script("component://mr-mantle/service/mantle/ledger/InvoicePosting.js").books(invoice)

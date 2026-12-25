@@ -188,7 +188,7 @@ spec({
                 prefix,
                 "solo",
                 [orgA],
-                ["MARKETING_VIEW", "MARKETING_SEND_EDIT", "MARKETING_APPROVE", "MESSAGE_TEMPLATE_VIEW"]
+                ["MARKETING_VIEW", "MARKETING_SEND_EDIT", "MARKETING_APPROVE", "MARKETING_DISPATCH", "MESSAGE_TEMPLATE_VIEW"]
             )
             make("mantle.marketing.campaign.MarketingPolicy", {
                 organizationPartyId: orgA,
@@ -332,6 +332,18 @@ feature("an automation is approved and activated apart; a duplicate admission ev
             targetRevision: targetRevision(soloId),
             decision: "approve"
         })
+        // one who wrote an earlier version of what was approved does not activate it either
+        const sharedId = draft({automationName: "Shared"})
+        const versions = [users.solo, users.author].map(
+            username =>
+                as(username, A + "store#Steps", {
+                    marketingAutomationId: sharedId,
+                    expectedRevision: revisionOf(sharedId),
+                    steps: [{kind: "send", stepName: "By " + username, messageTemplateId: ids.template}]
+                }).refusal
+        )
+        approve(sharedId)
+        const byEarlierWriter = activate(users.solo, sharedId)
         as(users.approverDispatcher, C + "decide#MarketingApproval", {
             targetKind: "automation",
             targetId: id,
@@ -355,6 +367,8 @@ feature("an automation is approved and activated apart; a duplicate admission ev
             selfApproval,
             authorDecision,
             ownDecision,
+            versions,
+            byEarlierWriter,
             byApprover,
             byAuthor,
             byOtherOrganization,
@@ -376,6 +390,8 @@ feature("an automation is approved and activated apart; a duplicate admission ev
         r.selfApproval.refusal == ""
         r.authorDecision.refusal.includes("PERMISSION_DENIED")
         r.ownDecision.refusal.includes("SELF_APPROVAL")
+        r.versions == ["", ""]
+        r.byEarlierWriter.refusal.includes("SELF_DISPATCH")
         r.byApprover.refusal.includes("SELF_DISPATCH")
         r.byAuthor.refusal.includes("PERMISSION_DENIED")
         r.byOtherOrganization.refusal.includes("RECORD_UNAVAILABLE")

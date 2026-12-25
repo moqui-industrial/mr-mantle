@@ -525,3 +525,40 @@ feature("an agent who splits a case into a queue they work opens the new case", 
         relation.otherName == "A third question"
     }
 })
+
+// each find of a request asks this rule: with the ids of a person's requests in it, every one of them took longer for each
+// request they had ever had a part in, and a list of requests with their links as long again for each of its rows
+feature("the rule of the requests a person finds is no longer for the many they had a part in", {
+    when() {
+        const asked = () =>
+            under("RQF_ANN", null, () => ({
+                rule: JSON.stringify(
+                    ec.resource.script("component://mr-mantle/service/mantle/request/RequestScope.js").filterMap([orgA])
+                ).length,
+                found: ec.entity.find(REQUEST).condition("requestId", "like", "RQX\\_%").count()
+            }))
+        const before = asked()
+        ec.artifactExecution.disableAuthz()
+        try {
+            for (let i = 0; i < 20; i++) {
+                make(REQUEST, {requestId: "RQX_" + i, requestTypeEnumId: "RqtSupport", statusId: "ReqCompleted"})
+                make(PARTY, {requestId: "RQX_" + i, partyId: "RQF_ANN", roleTypeId: "Reporter", fromDate: since})
+            }
+            // a part that has ended, and one that has not begun
+            for (const [requestId, period] of [
+                ["RQX_1", {thruDate: "2002-01-01T00:00:00Z"}],
+                ["RQX_2", {fromDate: new Date(Date.now() + 86400000)}]
+            ])
+                ec.entity.find(PARTY).condition("requestId", requestId).updateAll(period)
+        } finally {
+            ec.artifactExecution.enableAuthz()
+        }
+        return {before, after: asked(), others: under("RQF_TEA", null, () => ec.entity.find(REQUEST).condition("requestId", "RQX_0").count())}
+    },
+    then({before, after, others}) {
+        before.found == 0
+        after.found == 18
+        after.rule == before.rule
+        others == 0
+    }
+})

@@ -895,6 +895,9 @@ feature("a person's payment update keeps its parties and status, its amount whil
             payee: pay({paymentId: prefix + "_POPAY", toPartyId: prefix + "_SUPP2", toPaymentMethodId: prefix + "_S2BANK"}),
             status: pay({paymentId: prefix + "_POPAY", statusId: "PmntDelivered"}),
             deliveredAmount: pay({paymentId: prefix + "_POPAY2", amount: 50}),
+            // emptying one is a change of it
+            emptied: ["amount", "toPartyId", "statusId"].map(name => pay({paymentId: prefix + "_POPAY2", [name]: ""}).error),
+            emptyAsStored: pay({paymentId: prefix + "_POPAY", paymentAuthCode: "", settlementDate: "", comments: ""}),
             promisedAmount: pay({paymentId: prefix + "_POPAY", amount: 12}),
             // a new party of a shipment, an order part or a part's role is one the user reads
             shipmentParty: as(stock, S + "update#ShipmentAndRouteSegment", {
@@ -926,6 +929,9 @@ feature("a person's payment update keeps its parties and status, its amount whil
         r.payee.error.includes("PAYMENT_PARTY_FIXED") && paymentOf(prefix + "_POPAY").toPartyId == prefix + "_SUPP"
         r.status.error.includes("STATUS_FLOW") && paymentOf(prefix + "_POPAY").statusId == "PmntPromised"
         r.deliveredAmount.error.includes("PAYMENT_NOT_EDITABLE")
+        r.emptied.map(error => /[A-Z]+_[A-Z_]+/.exec(error)?.[0]) ==
+            ["PAYMENT_NOT_EDITABLE", "PAYMENT_PARTY_FIXED", "STATUS_FLOW"]
+        r.emptyAsStored.error == ""
         r.promisedAmount.error == ""
         r.shipmentParty.error.includes("PARTY_UNAVAILABLE")
         r.partCustomer.error.includes("PARTY_UNAVAILABLE") && partOf(SALE, "02").customerPartyId == customer

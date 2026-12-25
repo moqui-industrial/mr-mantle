@@ -469,14 +469,9 @@ const automationKind = {
 }
 const setStatus = (row, statusId, reason) =>
     call("update#" + AUTOMATION, {marketingAutomationId: row.marketingAutomationId, statusId, statusId_changeReason: reason})
-// The authors of the current revision (creator, the maker of its change, the requester) and its approver: activation is apart from
-// them (design §5's separation, as a send's release).
-function activationParties(row, approval) {
-    const ids = new Set(automationKind.authors(row))
-    if (approval?.requestedByUserId) ids.add(approval.requestedByUserId)
-    for (const userId of approval?.decidedByUserIds || []) ids.add(userId)
-    return ids
-}
+// The authors of what was approved, the requester and the approvers: activation is apart from them (design §5's separation, as a
+// send's release).
+const activationParties = (row, approval) => approvals.releaseParties("automation", row, approval)
 
 // ===== create#Automation, store#EnrollmentRule =====
 // The trigger's fields checked: {triggerEnumId, triggerSegmentId, productStoreId, formPublicationId, eventRegistrationOfferId}.

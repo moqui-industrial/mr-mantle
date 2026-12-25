@@ -96,7 +96,8 @@ function requireRate(rate, {employeePay = false, changed = false} = {}) {
 }
 const isWorker = rate => rate.ratePurposeEnumId === WORKER && !!rate.partyId
 // Whose pay the rates (RateAmount rows, or what a new one holds) are, asked once for a list: of a rate of the list, whether it is an
-// employee's, and whether the user may not read (hidden) or set it (locked), by the time it is in effect (get#PayRateAccess).
+// employee's, whether the user may not read (hidden) or set it (locked), and whether it is their own pay, which another payroll
+// editor sets and ends (own), by the time it is in effect (get#PayRateAccess).
 function payRates(rates) {
     const keys = new Map(Array.from(rates).map((rate, index) => [rate, String(index)]))
     const entryList = Array.from(keys).filter(([rate]) => isWorker(rate))
@@ -110,7 +111,7 @@ function payRates(rates) {
             return found.has(keys.get(rate))
         }
     }
-    return {employee: among("employeeKeys"), hidden: among("hiddenKeys"), locked: among("lockedKeys")}
+    return {employee: among("employeeKeys"), hidden: among("hiddenKeys"), locked: among("lockedKeys"), own: among("ownKeys")}
 }
 // Whether a person's call is told what the worker of a time entry is paid (partyId, date: the entry's): an employee's pay by who
 // reads it on that date (get#PayRateAccess), anyone else's by who manages money. The rate itself is read past the user's filters.
@@ -171,10 +172,9 @@ function readable(rates, may) {
         for (const row of Array.from(find(EFFORT).condition("workEffortId", "in", effortIds).list()))
             efforts.set(row.workEffortId, row)
     const scope = scopeOf()
-    const me = ec.user.userAccount?.partyId
     const canChange = rate => {
         if (rate.ratePurposeEnumId === COST) return costing.get(rate.rateAmountId)
-        if (pay.employee(rate)) return !pay.locked(rate) && rate.partyId !== me
+        if (pay.employee(rate)) return !pay.locked(rate) && !pay.own(rate)
         return !!may.client && (!!rate.workEffortId || !!rate.organizationPartyId || scope.everywhere())
     }
     const shown = rate => {

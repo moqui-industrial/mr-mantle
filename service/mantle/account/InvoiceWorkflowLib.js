@@ -74,7 +74,7 @@ function organization(organizationPartyId, permission, lock = false) {
     const {ids} = access.scope("ACCOUNTING")
     if (ids && !ids.includes(organizationPartyId))
         denied("ORGANIZATION_DENIED", "The organization is not available")
-    if (lock) find("mantle.party.Party", {partyId: organizationPartyId}).forNoKeyUpdate(true).one()
+    if (lock) entityLib.lockOrganization(organizationPartyId)
     return organizationPartyId
 }
 function invoice(p, permission = null, lock = false) {
@@ -98,7 +98,8 @@ function invoice(p, permission = null, lock = false) {
     const organizationPartyId = selected.organizationPartyId
     organization(organizationPartyId, permission, lock)
     if (lock) {
-        record = find(invoiceEntity, {invoiceId: p.invoiceId}).useCache(false).forUpdate(true).one()
+        // a payment made for it may be changed in a transaction of its own meanwhile, as a cancel releases it: that one names the invoice
+        record = find(invoiceEntity, {invoiceId: p.invoiceId}).useCache(false).forNoKeyUpdate(true).one()
         if (!record) denied("INVOICE_UNAVAILABLE", "Invoice is not available")
         selected = books.requireSide(record.invoiceId,organizationPartyId,selected.direction)
         ec.resource.script("component://mr-mantle/service/mantle/account/PayrollOrigin.js").requireInvoice(record.invoiceId)
@@ -271,6 +272,25 @@ function creditsOf(invoiceId) {
     return [...credits.values()].filter(({record}) => record.statusId !== "InvoiceCancelled")
 }
 const creditedTotal = invoiceId => creditsOf(invoiceId).reduce((sum, {amount}) => sum.add(amount), toDecimal(0))
+// Before an invoice is cancelled: a credit of it that stands would be left as the customer's for nothing billed (a supplier's, ours for
+// no bill), so it is cancelled first. One paid out as a refund has given the money back, and the invoice stays with it.
+function requireNoCredit(invoiceId) {
+    const credits = creditsOf(invoiceId).map(({record}) => record.invoiceId).sort()
+    if (!credits.length) return
+    const paid = Array.from(
+        find("mantle.account.payment.Payment", {paymentTypeEnumId: "PtRefund"})
+            .condition("forInvoiceId", "in", credits)
+            .condition("statusId", "in", ["PmntDelivered", "PmntConfirmed"])
+            .orderBy("paymentId")
+            .list()
+    )[0]
+    denied(
+        "INVOICE_CREDITED",
+        paid
+            ? `Credit ${paid.forInvoiceId} of invoice ${invoiceId} was paid out as refund ${paid.paymentId}, so the invoice is not cancelled`
+            : `Invoice ${invoiceId} has a credit that stands; cancel credit ${credits.join(", ")} first`
+    )
+}
 // What the refunds that pay a credit out and are not done yet, except one of them, take of it: their gateway may have paid them.
 const refunding = (invoiceId, exceptPaymentId = null) =>
     Array.from(
@@ -508,6 +528,7 @@ function writeOffTolerated(organizationPartyId, amount, currencyUomId, originalI
     lineTotal,
     creditsOf,
     creditedTotal,
+    requireNoCredit,
     refunding,
     requireRefundLeft,
     creditUnapplied,

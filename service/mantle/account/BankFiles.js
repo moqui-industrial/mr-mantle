@@ -13,6 +13,24 @@ const ENDED = ["SmsgRejected", "SmsgCancelled", "SmsgError"]
 // a message in one of these is with the bank or on its way: the file may no longer be cancelled (cancel#PaymentMethodFile's)
 const SENT = ["SmsgSending", "SmsgSent", "SmsgConfirmed"]
 
+// What shows that the bank has a file that pays (NACHA; a Positive Pay file pays nothing): a payment in it that is confirmed or
+// declined, or that the bank answered (a return, a notification of change). Its text, or null. A file sent by hand and not answered yet
+// shows nothing here.
+function bankHas(file) {
+    if (one("moqui.basic.Enumeration", {enumId: file.fileTypeEnumId})?.optionIndicator !== "Y") return null
+    const ids = rows("mantle.account.payment.PaymentLeg", {paymentMethodFileId: file.paymentMethodFileId}).map(row => row.paymentId)
+    if (!ids.length) return null
+    const settled = rowsIn("mantle.account.payment.Payment", "paymentId", ids).find(row =>
+        ["PmntConfirmed", "PmntDeclined"].includes(row.statusId)
+    )
+    if (settled) return "payment " + settled.paymentId + " is " + statusText(settled.statusId)
+    const answered = rowsIn("mantle.account.method.PaymentGatewayResponse", "paymentId", ids).find(row => !row.paymentOperationEnumId)
+    return answered ? "the bank answered for payment " + answered.paymentId : null
+}
+function requireNotWithBank(file) {
+    const why = bankHas(file)
+    if (why) denied("BANK_HAS_FILE", "The bank has file " + file.paymentMethodFileId + ", so it is not cancelled: " + why)
+}
 const approver = paymentMethodId => reconciliation.execute("bank", {paymentMethodId, need: "runApprove"})
 
 // The bank account's files, newest first, one page, without their text: each with its type, day, entries and totals, the
@@ -65,7 +83,7 @@ function list(p) {
             stateColor: cancelled ? "grey" : sent ? "positive" : live.length ? "info" : "warning",
             canRead: !masked,
             canSend: !masked && !cancelled && !live.length && configured.has(file.fileTypeEnumId),
-            canCancel: !cancelled && !sent
+            canCancel: !cancelled && !sent && !bankHas(file)
         }
     })
     found.positivePay = !!bank?.posPayFormatEnumId
@@ -84,6 +102,7 @@ function text(p) {
 
 const operations = {list, text}
 ;({
+    requireNotWithBank,
     execute: (op, p) => {
         if (!operations[op]) throw new Error("Unknown bank file operation " + op)
         return operations[op](p)
