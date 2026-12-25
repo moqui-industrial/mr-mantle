@@ -40,6 +40,16 @@ function facilityOf(userScope, facilityId) {
 function requireAny(permissions) {
     if (!permissions.some(access.has)) denied("PERMISSION_DENIED", permissions.join(" or ") + " is required")
 }
+// Whose a printer is: an organization's own (NetworkPrinter.ownerPartyId, set in Admin) or shared by all of them. An own one is
+// bound and printed on at its organization's facilities alone, and serves the people who work for it (usable).
+const ownerOf = printer => (printer?.ownerPartyId && printer.ownerPartyId !== "_NA_" ? printer.ownerPartyId : null)
+const serves = (networkPrinterId, facility) => {
+    const owner = ownerOf(one(PRINTER, {networkPrinterId}))
+    return !owner || owner === facilityScope.facilityOrganization(facility)
+}
+const usable = printer => !!printer && (!ownerOf(printer) || facilityScope.owns(facilityScope.scope(), ownerOf(printer)))
+const otherPrinter = networkPrinterId =>
+    "Printer " + networkPrinterId + " is another organization's: bind one of this facility's organization, or a shared one"
 // The binding in effect for the facility's purpose, or null.
 function bindingOf(facilityId, printerPurposeEnumId) {
     const row = blank(printerPurposeEnumId) ? null : one(BINDING, {facilityId, printerPurposeEnumId})
@@ -121,6 +131,7 @@ function storeBinding(p) {
     }
     if (blank(p.networkPrinterId) || !one(PRINTER, {networkPrinterId: p.networkPrinterId}))
         denied("PRINTER_INVALID", "Choose a network printer")
+    if (!serves(p.networkPrinterId, facility)) denied("PRINTER_UNAVAILABLE", otherPrinter(p.networkPrinterId))
     // a printer serves one organization's facilities: one another organization's facility binds now or later is refused, so
     // its jobs and their documents never print, or reprint, where another organization collects them (SEC-BAP-103)
     // (another organization of the same rollup, PrtOrgRollup, or one the binder's own scope covers, may share it: review)
@@ -210,6 +221,7 @@ function dispatch(p) {
         if (!job || !bound || !labelHere)
             denied("RECORD_UNAVAILABLE", "Print job " + p.printJobId + " is not of this facility's printers")
         if (labelOf) requireAny(["SHIPMENT_SHIP", "SHIPMENT_PACK"])
+        if (!serves(job.networkPrinterId, facility)) return failure("PRINTER_UNAVAILABLE", otherPrinter(job.networkPrinterId))
         if (job.document == null) return failure("DOCUMENT_UNAVAILABLE", "The job kept no document to send again")
         try {
             probe("org.moqui.impl.PrintServices.send#PrintJob", {printJobId: job.printJobId})
@@ -250,6 +262,7 @@ function dispatch(p) {
         networkPrinterId = binding.networkPrinterId
         copies = number(binding.copies) || 1
     }
+    if (!serves(networkPrinterId, facility)) return failure("PRINTER_UNAVAILABLE", otherPrinter(networkPrinterId))
     if (!blank(p.copies)) copies = Math.max(1, Math.min(20, number(p.copies)))
     const token = ec.user.nowTimestamp ? String(lib.ms(ec.user.nowTimestamp)) : ""
     const documents = []
@@ -357,6 +370,7 @@ const operations = {dispatch, capabilities, storeBinding}
 ;({
     bindingOf,
     inEffect,
+    usable,
     execute(op, parameters) {
         if (!operations[op]) throw new Error("Unknown printing operation " + op)
         return operations[op](parameters)

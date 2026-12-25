@@ -925,7 +925,74 @@ function findPrinterConsumers(p) {
     return {consumerList: found}
 }
 
-const operations = {runGatewayConnectionAdapter, storePaymentGatewayOrganization, findRemoteConsumers, findPrinterConsumers, checkLabelUrl}
+// ===== the organization of a network printer =====
+// get#PrinterOrganization and store#PrinterOrganization (NetworkPrinter.ownerPartyId): the organization a printer is for, one the
+// caller administers, or none, shared by all of them. A printer of an organization the caller does not administer is theirs
+// neither to read nor to take, and one that facilities of another organization print on now stays shared until those
+// bindings end (IN_USE).
+const PRINTER = "moqui.basic.print.NetworkPrinter"
+const ownerOf = printer => (printer?.ownerPartyId && printer.ownerPartyId !== "_NA_" ? printer.ownerPartyId : null)
+function printerOf(p) {
+    const networkPrinterId = text(p.networkPrinterId)
+    const row = networkPrinterId ? one(PRINTER, {networkPrinterId}) : null
+    if (!row || (ownerOf(row) && !scopeIds().includes(ownerOf(row))))
+        throw new Error("Printer " + networkPrinterId + " is not available: another organization has it, or it is not configured")
+    return map(row)
+}
+const printerOut = row => ({
+    networkPrinterId: row.networkPrinterId,
+    organizationPartyId: ownerOf(row),
+    organizationName: ownerOf(row) ? organizationName(ownerOf(row)) : null,
+    revision: stamp(row)
+})
+function getPrinterOrganization(p) {
+    lib.requireView(VIEW, MANAGE)
+    return Object.assign(printerOut(printerOf(p)), {
+        organizationOptions: scopeIds()
+            .map(partyId => ({value: partyId, label: organizationName(partyId)}))
+            .sort((a, b) => a.label.localeCompare(b.label))
+    })
+}
+function storePrinterOrganization(p) {
+    lib.requireManage(MANAGE)
+    const reason = lib.reasonText(p)
+    const organizationPartyId = text(p.organizationPartyId) || null
+    if (organizationPartyId && !scopeIds().includes(organizationPartyId))
+        throw new Error("Organization " + organizationPartyId + " is not available")
+    find(PRINTER, {networkPrinterId: text(p.networkPrinterId)}).forUpdate(true).one()
+    const stored = printerOf(p)
+    if (text(p.expectedRevision) !== stamp(stored))
+        return refused(
+            "STALE_REVISION",
+            "The printer was changed since it was read; read it again and repeat the change",
+            printerOut(stored)
+        )
+    if (ownerOf(stored) === organizationPartyId) return Object.assign(printerOut(stored), {applied: true})
+    const {facilityOrganization} = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
+    const others = organizationPartyId
+        ? rows("mantle.facility.FacilityPrinter", {networkPrinterId: stored.networkPrinterId}).filter(
+              row =>
+                  (ms(row.thruDate) === null || ms(row.thruDate) > nowMs()) &&
+                  facilityOrganization(row.facilityId) !== organizationPartyId
+          ).length
+        : 0
+    if (others)
+        return refused(
+            "IN_USE",
+            others +
+                (others === 1 ? " binding" : " bindings") +
+                " of other organizations' facilities print on it: end them in Warehouse first, or leave the printer shared",
+            printerOut(stored)
+        )
+    lib.auditReason(reason, ["ownerPartyId"])
+    lib.write(PRINTER, {networkPrinterId: stored.networkPrinterId, ownerPartyId: organizationPartyId}, false)
+    // the entity audit-logs a change of a value, not a value where there was none
+    if (!stored.ownerPartyId)
+        lib.auditRow(PRINTER, "ownerPartyId", stored.networkPrinterId, null, null, organizationPartyId, reason)
+    return Object.assign(printerOut(map(one(PRINTER, {networkPrinterId: stored.networkPrinterId}))), {applied: true})
+}
+
+const operations = {getPrinterOrganization, storePrinterOrganization, runGatewayConnectionAdapter, storePaymentGatewayOrganization, findRemoteConsumers, findPrinterConsumers, checkLabelUrl}
 ;({
     // a payment's own gateway named by a person (PaymentRuns.js requirePersonUpdate)
     paymentGatewayHidden,

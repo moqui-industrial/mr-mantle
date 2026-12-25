@@ -399,6 +399,8 @@
             filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_WorkEffortCategory" entityName="mantle.work.effort.WorkEffortCategory"
             filterMap="({_join:'or', _list:[{ownerPartyId:['_NA_'].concat((filterOrgIds || []))}, {ownerPartyId:null}]})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_NetworkPrinter" entityName="moqui.basic.print.NetworkPrinter"
+            filterMap="({_join:'or', _list:[{ownerPartyId:['_NA_'].concat((filterOrgIds || []))}, {ownerPartyId:null}]})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_AssetPool" entityName="mantle.product.asset.AssetPool"
             filterMap="({_join:'or', _list:[{ownerPartyId:['_NA_'].concat((filterOrgIds || []))}, {ownerPartyId:null}]})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_ProductBom" entityName="mantle.product.bom.ProductBom"
@@ -934,6 +936,8 @@
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_ServiceLevelPolicy" entityName="mantle.request.support.ServiceLevelPolicy"
             filterMap="({organizationPartyId: activeOrgId})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_WorkEffortCategory" entityName="mantle.work.effort.WorkEffortCategory"
+            filterMap="({_join:'or', _list:[{ownerPartyId:['_NA_'].concat(activeOrgId)}, {ownerPartyId:null}]})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_NetworkPrinter" entityName="moqui.basic.print.NetworkPrinter"
             filterMap="({_join:'or', _list:[{ownerPartyId:['_NA_'].concat(activeOrgId)}, {ownerPartyId:null}]})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_AssetPool" entityName="mantle.product.asset.AssetPool"
             filterMap="({_join:'or', _list:[{ownerPartyId:['_NA_'].concat(activeOrgId)}, {ownerPartyId:null}]})"/>

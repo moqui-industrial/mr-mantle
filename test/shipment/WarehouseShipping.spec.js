@@ -1064,7 +1064,13 @@ feature("a printer serves one organization's facilities, and a reprint sends onl
                 toPartyId: "WSH_PARENT", toRoleTypeId: "OrgInternal", fromDate: since})
         call("create#mantle.facility.Facility", {facilityId: "WSH_SISTER_FAC", facilityTypeEnumId: "FcTpWarehouse", ownerPartyId: "WSH_SISTER"})
         user("WSH_SISTER_ADMIN", ["FACILITY_EDIT"], "WSH_SISTER")
+        // a printer given to one organization is bound at its own facilities only
+        call("create#moqui.basic.print.NetworkPrinter", {networkPrinterId: "WSH_OWNED_PRINTER", serverHost: "127.0.0.1", serverPort: 1,
+            ownerPartyId: "WSH_OTHER"})
+        const owned = facilityId => Object.assign(binding(facilityId), {networkPrinterId: "WSH_OWNED_PRINTER"})
         return {
+            notItsOwner: run("wsh_admin", P + "store#FacilityPrinter", owned("WSH_FAC2")),
+            itsOwner: run("wsh_outsider", P + "store#FacilityPrinter", owned("WSH_OTHER_FAC")),
             sister: run("wsh_sister_admin", P + "store#FacilityPrinter", binding("WSH_SISTER_FAC")),
             sameOrganization: run("wsh_admin", P + "store#FacilityPrinter", binding("WSH_FAC2")),
             otherOrganization: run("wsh_outsider", P + "store#FacilityPrinter", binding("WSH_OTHER_FAC")),
@@ -1073,10 +1079,12 @@ feature("a printer serves one organization's facilities, and a reprint sends onl
             here: run("wsh_shipper", P + "dispatch#Document", {facilityId: facility, printJobId: job.printJobId})
         }
     },
-    then({sister, sameOrganization, otherOrganization, elsewhere, here}) {
+    then({notItsOwner, itsOwner, sister, sameOrganization, otherOrganization, elsewhere, here}) {
         sister.error == ""
         sameOrganization.error == ""
         otherOrganization.error.includes("PRINTER_UNAVAILABLE")
+        notItsOwner.error.includes("PRINTER_UNAVAILABLE")
+        itsOwner.error == ""
         elsewhere.error.includes("RECORD_UNAVAILABLE")
         here.error == ""
     }
