@@ -197,7 +197,7 @@ kit => {
         const found = /^([A-Za-z][A-Za-z0-9+.-]*:\/\/[^/?#]*)(.*)$/s.exec(String(url || ""))
         return found ? found[1] + (found[2] ? "/…" : "") : "…"
     }
-    const USER_INFO = /^[A-Za-z][A-Za-z0-9+.-]*:\/\/[^/?#]*@/
+    const {hasUserInfo} = ec.resource.script("component://mr-mantle/service/mantle/other/WebAddress.js")
     methods.findWebhooks = p => {
         maintained(p)
         const {out, problem} = called(GIT + "find#GitWebhooks", {repositoryId: p.repositoryId})
@@ -251,7 +251,7 @@ kit => {
             return {webhookId: out.webhookId}
         }
         if (!url) invalid("url is required")
-        if (USER_INFO.test(url)) invalid("url: Put a credential in the secret, not in the address")
+        if (hasUserInfo(url)) invalid("url: Put a credential in the secret, not in the address")
         if (p.webhookId) {
             const hook = hookOf(p, p.webhookId)
             before = hook

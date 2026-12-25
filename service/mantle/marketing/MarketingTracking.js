@@ -24,6 +24,7 @@ const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/Enti
 const marketingAccess = ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingAccess.js")
 const publicApps = () => ec.resource.script("component://mr-mantle/service/mantle/public/PublicApps.js")
 const eligibility = () => ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingEligibility.js")
+const {addressOf} = ec.resource.script("component://mr-mantle/service/mantle/other/WebAddress.js")
 const {find, one, rows, denied, call, uncheckedCall, ms} = lib
 
 const TRACKING = "mantle.marketing.tracking.TrackingCode"
@@ -150,12 +151,8 @@ function checkedUrl(value, organizationPartyId, label = "The destination") {
     if (!url) return null
     if (url.length > limits.url || /[\s\\<>"'`]/.test(url) || /[\u0000-\u001f\u007f]/.test(url))
         denied("DESTINATION_INVALID", label + " is not a web address")
-    const match =
-        /^https:\/\/([A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*)(?::(\d{1,5}))?(?:[/?#].*)?$/.exec(
-            url
-        )
-    if (!match) denied("DESTINATION_INVALID", label + " must be an https address with no user name")
-    const host = match[1].toLowerCase()
+    const host = addressOf(url)?.host
+    if (!host) denied("DESTINATION_INVALID", label + " must be an https address with no user name")
     const allowed =
         siteHostsOf(organizationPartyId).includes(host) ||
         allowedDomainsOf(organizationPartyId).some(domain => host === domain || host.endsWith("." + domain))
@@ -731,7 +728,8 @@ function localVisitId() {
 }
 
 // ===== a send's message (MarketingDispatch.js build#CampaignDelivery) =====
-const linkPattern = /https:\/\/([A-Za-z0-9.-]+)(?::\d{1,5})?\/trk\/([A-Za-z0-9_-]{1,40})\/([A-Za-z0-9]{8,24})(?![A-Za-z0-9?])/g
+// finds the links in a text; whose host one has is addressOf's to say
+const linkPattern = /https:\/\/[A-Za-z0-9.-]+(?::\d{1,5})?\/trk\/([A-Za-z0-9_-]{1,40})\/([A-Za-z0-9]{8,24})(?![A-Za-z0-9?])/g
 const encodeHtml = value =>
     String(value).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
 // The body and text of one attempt's message with its tracking: a recipient who allows tracking, under a profile that tracks
@@ -743,7 +741,7 @@ function messageTracking(row, recipient, profile, body, bodyText) {
     for (const source of [body || "", bodyText || ""]) {
         linkPattern.lastIndex = 0
         let match
-        while ((match = linkPattern.exec(source)) !== null) codes.add(match[3])
+        while ((match = linkPattern.exec(source)) !== null) codes.add(match[2])
     }
     const links = new Map()
     if (codes.size)
@@ -790,9 +788,10 @@ function messageTracking(row, recipient, profile, body, bodyText) {
     const rewrite = (source, html) => {
         if (!source || !links.size) return source
         linkPattern.lastIndex = 0
-        return source.replace(linkPattern, (url, host, siteId, code) => {
+        return source.replace(linkPattern, (url, siteId, code) => {
             const link = links.get(code)
-            if (!link || link.siteId !== siteId || !siteHost(siteId, host)) return url
+            const host = addressOf(url)?.host
+            if (!host || !link || link.siteId !== siteId || !siteHost(siteId, host)) return url
             if (token) return url + (html ? "?token=" : "?token=") + token
             const direct = linkCurrent(link) ? withUtm(baseDestination(link), link) : null
             if (!direct) return url

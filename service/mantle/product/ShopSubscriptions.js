@@ -35,6 +35,7 @@ const settings = () => ec.resource.script("component://mr-mantle/service/mantle/
 const admin = () => ec.resource.script("component://mr-mantle/service/mantle/product/StoreAdmin.js")
 const publicApps = () => ec.resource.script("component://mr-mantle/service/mantle/public/PublicApps.js")
 const cardEntries = () => ec.resource.script("component://mr-mantle/service/mantle/account/CardEntries.js")
+const {addressOf} = ec.resource.script("component://mr-mantle/service/mantle/other/WebAddress.js")
 const {find, one, oneWith, rows, call, uncheckedCall, ms} = lib
 const SUB = "mantle.product.subscription."
 const OFFER = SUB + "StoreRecurringOffer"
@@ -251,8 +252,8 @@ function shopAddress(mount, address) {
     const base = mount.pathPrefix === "/" ? "" : mount.pathPrefix
     const path = base + "/Subscriptions"
     if (address === path) return true
-    const match = /^https:\/\/([^/]+)(\/.*)$/.exec(address)
-    return !!match && match[2] === path && !!oneWith("mantle.public.PublicSiteHost", {hostname: match[1]}, {siteId: mount.siteId})
+    const found = addressOf(address)
+    return found?.tail === path && !!oneWith("mantle.public.PublicSiteHost", {hostname: found.authority}, {siteId: mount.siteId})
 }
 // The readiness of a store that offers subscriptions (StoreAdmin.js's subscriptions check): an automatic offer needs a gateway
 // with off-session charges, and each Shop site's subscription address should be Shop's page (an outside one is named). No

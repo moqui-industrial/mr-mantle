@@ -31,6 +31,7 @@
 kit => {
     const {core, methods, flag, text, writer, lockNames, makeRepository} = kit
     const {M, GIT, forum, RANK, VISIBILITY_CODES} = core
+    const webAddress = ec.resource.script("component://mr-mantle/service/mantle/other/WebAddress.js")
     const {
         S,
         F,
@@ -211,8 +212,8 @@ kit => {
     /* A GitHub host as placeholders record it: lower case, without its api. (api.github.com is github.com). */
     const normalHost = host => lower(host).replace(/\.$/, "").replace(/^api\./, "")
     const hostOf = url => {
-        const found = /^https?:\/\/([^/:?#@]+)(?::\d+)?(?:[/?#]|$)/i.exec(text(url).trim())
-        return found ? normalHost(found[1]) : null
+        const host = webAddress.hostOf(text(url).trim())
+        return host ? normalHost(host) : null
     }
     /* The GitHub the API reads from: github.com for api.github.com and for recorded responses, else the Enterprise
        Server's host. */
@@ -1773,10 +1774,11 @@ kit => {
     function flowHost(oauth) {
         const urls = [oauth.authorizeUrl, oauth.tokenUrl, oauth.userInfoUrl].map(url => text(url).trim())
         if (urls.every((url, index) => !url || url === GITHUB_ENDPOINTS[index])) return "github.com"
-        const server = /^https:\/\/([a-z0-9.-]+)\/login\/oauth\/authorize$/.exec(urls[0])
-        const host = server ? server[1] : null
+        const host = webAddress.hostOf(urls[0])
         if (!host || host === "github.com" || host.endsWith(".github.com")) return null
-        return urls[1] === "https://" + host + "/login/oauth/access_token" && urls[2] === "https://" + host + "/api/v3/user"
+        return urls[0] === "https://" + host + "/login/oauth/authorize" &&
+            urls[1] === "https://" + host + "/login/oauth/access_token" &&
+            urls[2] === "https://" + host + "/api/v3/user"
             ? normalHost(host)
             : null
     }
@@ -1983,7 +1985,7 @@ kit => {
     }
     const mirrorsOf = repositoryId => Array.from(hostCall("find#GitRepositoryMirrors", {repositoryId}).mirrorList || [])
     /* An address with no user or password in it: the credential is apart. */
-    const MIRROR_URL = /^https:\/\/[A-Za-z0-9.-]+(:\d{1,5})?\/[^\s@]*$/
+    const mirrorUrl = url => !!webAddress.addressOf(url)?.tail.startsWith("/") && !url.includes("@")
     methods.findMirrors = p => {
         const r = mirrored(p, false)
         return {
@@ -2017,8 +2019,7 @@ kit => {
                 invalid(
                     "secretRequired[secret]: A new address, username or host key needs the token or password again, or remove the credential"
                 )
-            if ((url || !given(p.mirrorId)) && !MIRROR_URL.test(url))
-                invalid("url: An https address, with the credential given apart")
+            if ((url || !given(p.mirrorId)) && !mirrorUrl(url)) invalid("url: An https address, with the credential given apart")
             const refs = text(p.refs).trim()
             if (refs.length > 1000 || /[\s;]/.test(refs.replace(/,\s*/g, ","))) invalid("refs: Ref patterns, comma separated")
             const editing = given(p.mirrorId)

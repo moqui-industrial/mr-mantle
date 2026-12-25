@@ -991,7 +991,8 @@ kit => {
     }
     const PIPELINE_NAME = /^[A-Za-z0-9._-]{1,64}$/
     /* An https or http address with a user part (user:password@) carries a credential: refused, as the engine will. */
-    const withUserInfo = url => /^[A-Za-z][A-Za-z0-9+.-]*:\/\/[^/?#]*@/.test(text(url).trim()) && /^https?:/i.test(text(url).trim())
+    const {hasUserInfo} = ec.resource.script("component://mr-mantle/service/mantle/other/WebAddress.js")
+    const withUserInfo = url => /^https?:/i.test(text(url).trim()) && hasUserInfo(url)
     /* DG13: a group's environments, which the repositories under it use when they have none of that name. They are the
        top-level group's (the owner its runs count under, groupKey), kept by its Owner; null when p names a repository. */
     function groupScope(p, write) {

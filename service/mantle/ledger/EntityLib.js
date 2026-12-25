@@ -2,6 +2,7 @@
 // filters. Existing reads without authorization require an independent permission and organization check.
 const access = ec.resource.script("component://mr-mantle/service/mantle/product/ProductAccess.js")
 const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
+const webAddress = () => ec.resource.script("component://mr-mantle/service/mantle/other/WebAddress.js")
 const {
     checkedFind,
     checkedOne,
@@ -597,8 +598,8 @@ function claimBatch(operationType, callerKey, scopeKey, request) {
 // A batch's handle as a path segment (a stored file's location): the receipt key without its namespace.
 const batchPath = operationKey => String(operationKey).replace(/^@scoped:/, "")
 // A link a customer's page writes to an href (a tracking link, an event's join link): an https address with no quote, space
-// or angle bracket, else null (SEC-PSF-84).
-const httpsUrl = value => (/^https:\/\/[^\s"'<>]+$/i.test(String(value || "")) ? String(value) : null)
+// or angle bracket and no user name, else null (SEC-PSF-84).
+const httpsUrl = value => (!String(value || "").includes("'") && webAddress().addressOf(value) ? String(value) : null)
 // Whether a state or province a customer entered for an address goes with its country: one of the country's own (its GAT_REGIONS
 // rows). A country with none on file takes any that is not another country's; a US territory entered as the country (PRI) takes
 // its own US state (USA_PR, the same two-letter code). Leave it out for an address without a state.
