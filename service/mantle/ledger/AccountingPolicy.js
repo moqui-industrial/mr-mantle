@@ -123,6 +123,17 @@ function organization(p, need = "read") {
     if (!s.organizationPartyId) denied("ORGANIZATION_REQUIRED", "Choose an internal organization")
     return s
 }
+// A person's own setup of an organization's accounting (init#PartyAccountingConfiguration) is its finance administration's, from a
+// chart template or another organization whose accounting they administer; store#SetupRun checks its own.
+function requireSetup(organizationPartyId, sourcePartyId) {
+    if (!lib.personCall() || capabilities().systemAdmin) return
+    const s = organization({organizationPartyId}, "admin")
+    if (
+        !s.organizationPartyIds.includes(sourcePartyId) &&
+        !one("mantle.party.PartyRole", {partyId: sourcePartyId, roleTypeId: "OrgAccountingTemplate"})
+    )
+        denied("TEMPLATE_INVALID", "Choose one of the chart templates or one of your organizations")
+}
 // A person's own call on a fiscal period (a screen, REST) needs this authority in the period's organization, and is refused for a
 // period of none; a Mantle service's call and one with no user are their caller's to check (EntityLib.js personCall). Ask it
 // before the period is locked.
@@ -414,6 +425,7 @@ function record(p, need = "read", lock = false) {
     chartAccountRefusal,
     requireChartAccount,
     requireAssignableAccount,
+    requireSetup,
     organizationChain,
     currency,
     dimensions,

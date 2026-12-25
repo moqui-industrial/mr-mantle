@@ -720,7 +720,7 @@ feature("a copy of another organization's preferences by finance administration 
 
 // SEC-BOS-06 follow-up: an organization's accounting configuration made from a source with self approval on starts with it
 // off unless its maker holds ACCOUNTING_SELF_APPROVAL
-feature("cloning configuration keeps the target's accounts and starts with self approval off for a finance administrator", {
+feature("configuration is made by the organization's finance administration; cloning it keeps the target's accounts and starts with self approval off", {
     when() {
         login("john.doe")
         const source = prefix + "_SELFSRC",
@@ -743,11 +743,20 @@ feature("cloning configuration keeps the target's accounts and starts with self 
             {assetTypeEnumId, classEnumId, assetId} = sourceAssets[0]
         svc("create#" + typeDefault, {organizationPartyId: made, glAccountTypeEnumId: keptType, glAccountId: "111100000"})
         svc("create#" + assetMapping, {organizationPartyId: made, assetTypeEnumId, classEnumId, assetId, assetGlAccountId: "111100000"})
+        // of another organization alone, from an organization that is not theirs, and with no finance administration
+        const local = helper().user({org}, "LOCAL", ["ACCOUNTING_ADMIN"])
+        const attempt = (username, organizationPartyId, sourcePartyId) => {
+            login(username)
+            return refused("mantle.ledger.LedgerServices.init#PartyAccountingConfiguration", {organizationPartyId, sourcePartyId,
+                baseCurrencyUomId: "USD"})
+        }
+        const refusals = [attempt(local, made, "DefaultSettings"), attempt(local, org, source), attempt(users.ar, org, "DefaultSettings")]
         login(users.admin)
         ec.service.sync().name("mantle.ledger.LedgerServices.init#PartyAccountingConfiguration")
             .parameters({organizationPartyId: made, sourcePartyId: source, baseCurrencyUomId: "USD", allowAccountingSelfApproval: "Y"}).call()
         login("john.doe")
         return {
+            refusals: refusals.map(text => /[A-Z]+_[A-Z]+/.exec(text)?.[0]),
             source: one("mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: source}).allowAccountingSelfApproval,
             made: one("mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: made})?.allowAccountingSelfApproval,
             existing: one(assignment, {organizationPartyId: made, glAccountId: "111100000"}),
@@ -758,7 +767,8 @@ feature("cloning configuration keeps the target's accounts and starts with self 
             sourceCounts: [sourceDefaults.length, sourceAssets.length]
         }
     },
-    then({source, made, existing, added, keptDefault, keptAssets, counts, sourceCounts}) {
+    then({refusals, source, made, existing, added, keptDefault, keptAssets, counts, sourceCounts}) {
+        refusals == ["ORGANIZATION_DENIED", "TEMPLATE_INVALID", "PERMISSION_DENIED"]
         source == "Y"
         made == "N"
         existing?.facilityRequired == "Y" && existing?.postedBalance?.eq(37)

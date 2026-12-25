@@ -1318,7 +1318,8 @@ An organization's accounting is activated once, from a setup run (AC-01). `mantl
 - **Chart templates.** A template is an organization with the `OrgAccountingTemplate` role and an accounting preference,
   holding its account assignments, type defaults and mappings; Mantle's installed chart ships one, DefaultSettings.
   `init#PartyAccountingConfiguration` copies it (`sourcePartyId`), now also its variance reason and tax authority
-  accounts. The installed chart has a migration clearing account, 913000000, the `GatMigrationClearing` default.
+  accounts. A person's own call of it (Marble's Accounting Preferences, REST) needs finance administration of the
+  organization, from a template or another organization they administer. The installed chart has a migration clearing account, 913000000, the `GatMigrationClearing` default.
 - **Run.** `mantle.ledger.config.AccountingSetupRun` is the organization's one run (unique by organization): the template,
   the opening day, the migration clearing account, `runVersion`, the activation's transaction, user and date, and the
   last open item import (`lastImportJson`). `AccountingSetupBalance` holds its opening trial balance lines (an account's
