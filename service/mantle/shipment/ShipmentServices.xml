@@ -41,15 +41,16 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <!-- a person's new shipment: a warehouse permission, the user's organizations, addresses of its parties and facilities (ShipmentRecords.js) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonCreate(context)</script>
+            <!-- the facilities are checked above for a person, and may be another company of ours' beneath a Mantle service -->
             <if condition="!fromPartyId &amp;&amp; originFacilityId">
-                <entity-find-one entity-name="mantle.facility.Facility" value-field="originFacility">
+                <entity-find-one entity-name="mantle.facility.Facility" value-field="originFacility" disable-authz="true">
                     <field-map field-name="facilityId" from="originFacilityId"/></entity-find-one>
-                <set field="fromPartyId" from="originFacility.ownerPartyId"/>
+                <set field="fromPartyId" from="originFacility?.ownerPartyId"/>
             </if>
             <if condition="!toPartyId &amp;&amp; destinationFacilityId">
-                <entity-find-one entity-name="mantle.facility.Facility" value-field="destinationFacility">
+                <entity-find-one entity-name="mantle.facility.Facility" value-field="destinationFacility" disable-authz="true">
                     <field-map field-name="facilityId" from="destinationFacilityId"/></entity-find-one>
-                <set field="toPartyId" from="destinationFacility.ownerPartyId"/>
+                <set field="toPartyId" from="destinationFacility?.ownerPartyId"/>
             </if>
             <if condition="!destPostalContactMechId &amp;&amp; destinationFacilityId">
                 <!-- NOTE: used to always use address for destination facility, now allow override (generally from a toPartyId address) -->
@@ -84,14 +85,14 @@ along with this software (see the LICENSE.md file). If not, see
                     {shipmentId:shipmentId}, lastUpdatedStamp, 'Shipment ' + shipmentId)</script>
 
             <if condition="!shipment.fromPartyId &amp;&amp; !fromPartyId &amp;&amp; originFacilityId">
-                <entity-find-one entity-name="mantle.facility.Facility" value-field="originFacility">
+                <entity-find-one entity-name="mantle.facility.Facility" value-field="originFacility" disable-authz="true">
                     <field-map field-name="facilityId" from="originFacilityId"/></entity-find-one>
-                <set field="fromPartyId" from="originFacility.ownerPartyId"/>
+                <set field="fromPartyId" from="originFacility?.ownerPartyId"/>
             </if>
             <if condition="!shipment.toPartyId &amp;&amp; !toPartyId &amp;&amp; destinationFacilityId">
-                <entity-find-one entity-name="mantle.facility.Facility" value-field="destinationFacility">
+                <entity-find-one entity-name="mantle.facility.Facility" value-field="destinationFacility" disable-authz="true">
                     <field-map field-name="facilityId" from="destinationFacilityId"/></entity-find-one>
-                <set field="toPartyId" from="destinationFacility.ownerPartyId"/>
+                <set field="toPartyId" from="destinationFacility?.ownerPartyId"/>
             </if>
             <service-call name="update#mantle.shipment.Shipment" in-map="context" out-map="context"/>
 
@@ -1486,7 +1487,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <set field="curAsset" from="resAssetMap[assetReservation.assetId]"/>
                     <!-- reserved in another company's facility, not this shipment's -->
                     <if condition="curAsset == null"><continue/></if>
-                    <entity-find-one entity-name="mantle.facility.Facility" value-field="facility" cache="true">
+                    <entity-find-one entity-name="mantle.facility.Facility" value-field="facility" cache="true" disable-authz="true">
                         <field-map field-name="facilityId" from="curAsset?.facilityId"/></entity-find-one>
                     <if condition="facility?.assetAllowIssueOverQoh != 'Y'">
                         <if condition="toDecimal(assetReservation.quantity ?? 0).compare(curAsset.quantityOnHandTotal ?? 0) &gt; 0">

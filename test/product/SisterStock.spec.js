@@ -208,6 +208,7 @@ spec({
                 "create#mantle.product.asset.AssetDetail",
                 ORDERS + "get#OrderItemStockFactor",
                 STOCK + "get#AvailableForOrder",
+                STOCK + "get#AvailableInventory",
                 STOCK + "receive#Asset",
                 STOCK + "reduce#AssetReservation",
                 STOCK + "reserve#AssetForOrderItem",
@@ -498,6 +499,25 @@ feature("a person names no product, warehouse or stock of an unrelated organizat
         hidden == none
         passed != null
         free == [60, 9]
+    }
+})
+
+feature("a sister company's warehouse that shares the stock in it does so for whoever asks", {
+    when() {
+        product("SSK_SHARED")
+        stock(org, theirs, "SSK_SHARED", 4)
+        const asked = {productId: "SSK_SHARED", facilityId: theirs, vendorPartyId: sister}
+        const available = () => number(as(STOCK + "get#AvailableInventory", asked).availableToPromiseTotal)
+        const shared = available()
+        const share = assetAllowOtherOwner => call("update#mantle.facility.Facility", {facilityId: theirs, assetAllowOtherOwner})
+        share("N")
+        const kept = available()
+        share("Y")
+        return {shared, kept}
+    },
+    then({shared, kept}) {
+        shared == 4
+        kept == 0
     }
 })
 

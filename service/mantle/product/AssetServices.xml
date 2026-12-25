@@ -204,9 +204,9 @@ along with this software (see the LICENSE.md file). If not, see
                     in-map="{productStoreId:productStoreId, vendorPartyId:vendorPartyId, customerPartyId:customerPartyId, ownerPartyIdList:ownerPartyIdList}"/>
             <set field="assetPoolIdSet" from="poolsOut.assetPoolIdSet"/>
 
-            <!-- to support assetAllowOtherOwner may need to do query per Facility... -->
+            <!-- to support assetAllowOtherOwner may need to do query per Facility, whose settings hold whoever asks... -->
             <iterate list="facilityIdSet" entry="facilityId">
-                <entity-find-one entity-name="mantle.facility.Facility" value-field="facility" cache="true"/>
+                <entity-find-one entity-name="mantle.facility.Facility" value-field="facility" cache="true" disable-authz="true"/>
 
                 <entity-find entity-name="mantle.product.asset.AssetQuantitySummary" list="quantSumList">
                     <econdition field-name="productId"/>
@@ -419,9 +419,9 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- prep the output Map -->
             <set field="availableByProductId" from="{}"/>
-            <!-- to support assetAllowOtherOwner may need to do query per Facility... -->
+            <!-- to support assetAllowOtherOwner may need to do query per Facility, whose settings hold whoever asks... -->
             <iterate list="facilityIdSet" entry="facilityId">
-                <entity-find-one entity-name="mantle.facility.Facility" value-field="facility" cache="true"/>
+                <entity-find-one entity-name="mantle.facility.Facility" value-field="facility" cache="true" disable-authz="true"/>
 
                 <entity-find entity-name="mantle.product.asset.AssetSummaryView" list="assetSummaryList">
                     <econdition field-name="facilityId"/>
@@ -1546,7 +1546,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="toDecimal(asset.availableToPromiseTotal ?? 0).compare(0) &lt;= 0"><return/></if>
             <if condition="!asset.productId"><return/></if>
 
-            <entity-find-one entity-name="mantle.facility.Facility" value-field="inventoryFacility">
+            <entity-find-one entity-name="mantle.facility.Facility" value-field="inventoryFacility" disable-authz="true">
                 <field-map field-name="facilityId" from="asset.facilityId"/></entity-find-one>
             <set field="assetAllowOtherOwner" from="inventoryFacility?.assetAllowOtherOwner"/>
 
@@ -2206,7 +2206,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- the expiry gate (WarehousePolicy, off by default): an expired asset is not issued -->
             <service-call name="mantle.facility.WarehousePolicyServices.check#AssetExpiryGate" disable-authz="true"
                     in-map="{assetId:asset.assetId, asset:asset}"/>
-            <entity-find-one entity-name="mantle.facility.Facility" value-field="facility" cache="true">
+            <entity-find-one entity-name="mantle.facility.Facility" value-field="facility" cache="true" disable-authz="true">
                 <field-map field-name="facilityId" from="asset?.facilityId"/></entity-find-one>
             <if condition="facility?.assetAllowIssueOverQoh != 'Y'">
                 <if condition="toDecimal(quantity).compare(asset.quantityOnHandTotal) &gt; 0">
@@ -2332,7 +2332,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <if condition="!productId"><return error="true" message="Could not find product for shipment ${shipmentId} asset ${assetId} order item ${orderId}:${orderItemSeqId}"/></if>
 
-            <entity-find-one entity-name="mantle.facility.Facility" value-field="facility" cache="true"/>
+            <entity-find-one entity-name="mantle.facility.Facility" value-field="facility" cache="true" disable-authz="true"/>
             <if condition="facility == null"><return error="true" message="Could not find facility to issue asset from for shipment ${shipmentId}"/></if>
             <!-- the expiry gate (WarehousePolicy, off by default): an expired asset named is refused, others are skipped;
                 a return to a supplier ships expired stock too -->
@@ -2510,7 +2510,7 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
 
             <!-- if allow over QOH not allowed check now -->
-            <entity-find-one entity-name="mantle.facility.Facility" value-field="facility" cache="true">
+            <entity-find-one entity-name="mantle.facility.Facility" value-field="facility" cache="true" disable-authz="true">
                 <field-map field-name="facilityId" from="asset.facilityId"/></entity-find-one>
             <if condition="facility?.assetAllowIssueOverQoh != 'Y'">
                 <if condition="toDecimal(quantity).compare(asset.quantityOnHandTotal) &gt; 0">
@@ -2651,7 +2651,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="facilityId" from="shipmentRouteSegmentList.length ? shipmentRouteSegmentList[0].originFacilityId : null"/>
             <if condition="!facilityId">
                 <return type="warning" message="No origin Facility found for Shipment ${shipmentId}, ShipmentItemSource ${shipmentItemSourceId}, not trying to issue other inventory"/></if>
-            <entity-find-one entity-name="mantle.facility.Facility" value-field="facility" cache="true"/>
+            <entity-find-one entity-name="mantle.facility.Facility" value-field="facility" cache="true" disable-authz="true"/>
 
             <set field="productId" from="componentProductId || shipmentItemSource.productId"/>
             <set field="productStoreId" from="shipment.productStoreId"/>
@@ -3074,7 +3074,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- the order that bought it may be another company of ours', whose stock comes to this facility (StockOwnership.js) -->
             <script>ec.context.putAll(stockOwnership.orderOf({orderId, orderItemSeqId}))</script>
             <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="workEffort"><field-map field-name="workEffortId"/></entity-find-one>
-            <entity-find-one entity-name="mantle.facility.Facility" value-field="facility"><field-map field-name="facilityId"/></entity-find-one>
+            <entity-find-one entity-name="mantle.facility.Facility" value-field="facility" disable-authz="true"><field-map field-name="facilityId"/></entity-find-one>
 
             <!-- set type and class from product if not passed in -->
             <set field="assetTypeEnumId" from="assetTypeEnumId || (product.assetTypeEnumId || 'AstTpInventory')"/>
@@ -3960,6 +3960,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <if condition="!ownerPartyId">
                 <entity-find-one entity-name="mantle.facility.Facility" value-field="facility"/>
+                <if condition="facility == null"><return error="true" message="RECORD_UNAVAILABLE: Facility ${facilityId} is not available: choose one of your organizations"/></if>
                 <set field="ownerPartyId" from="facility.ownerPartyId"/>
             </if>
 
