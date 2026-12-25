@@ -1798,13 +1798,23 @@ function tellHrEditors(operation, partyRelationshipId, noticeText) {
 // operator. A person who works for an internal organization then keeps the account, and the end date the separation set is
 // taken back; the operators where they work are told which groups they lost, and of an account that is closed for another reason,
 // which stays as it is. When they worked for another one as the separation was recorded, the end date and the memberships are set
-// for the date too, and done here when they no longer do. The operators are told once of a step that waits for them or failed,
-// which one of them runs again: the next day takes up only an operation that broke as a whole, which is in the log and in
-// failedList. With employments (partyRelationshipIds) given, only the separations of those.
+// for the date too, and done here when they no longer do. The operators are told once of a step that waits for them or failed.
+// The next day tries a failed step again, as one of them may before, and takes up an operation that broke as a whole, which is
+// in the log and in failedList. With employments (partyRelationshipIds) given, only the separations of those.
+const retriedKinds = closingKinds.concat("endMemberships")
+// a step of the date that failed for itself or for the administration path, not one that is another operator's to run
+const failedOnDate = (operation, step) =>
+    step.statusId === "UlstFailed" &&
+    ["STEP_FAILED", "ADMINISTRATION_PATH"].includes(step.reasonCode) &&
+    retriedKinds.includes(step.stepKind) &&
+    (isTermEnd(operation) || (isSeparation(operation) && ms(operation.effectiveDate) > ms(operation.requestedDate)))
 function closeDueAccounts(partyRelationshipIds = []) {
     const only = new Set(partyRelationshipIds)
     const scheduled = [
         ...Array.from(find(STEP).condition("statusId", "UlstScheduled").list()),
+        ...Array.from(find(STEP).condition("statusId", "UlstFailed").condition("stepKind", "in", retriedKinds).list()).filter(step =>
+            failedOnDate(one(OPERATION, {userLifecycleOperationId: step.userLifecycleOperationId}), step)
+        ),
         // one with nothing left for the date, whose status is brought up to it
         ...rows(OPERATION, {kindEnumId: "UlkOrgRemoval", statusId: "UlopScheduled"})
     ]
@@ -1838,7 +1848,7 @@ function separatedEmployment(operation) {
 function closeDueAccount(operation) {
     const operationId = operation.userLifecycleOperationId
     const steps = rows(STEP, {userLifecycleOperationId: operationId}).sort((a, b) => a.stepSeqId.localeCompare(b.stepSeqId))
-    const due = steps.filter(step => step.statusId === "UlstScheduled")
+    const due = steps.filter(step => step.statusId === "UlstScheduled" || failedOnDate(operation, step))
     const endDate = steps.find(step => step.stepKind === "endDate")
     const dated = endDate?.statusId === "UlstDone"
     // recorded while the person worked elsewhere too: the memberships, and the end date of one that closes, are due as well
@@ -1901,11 +1911,12 @@ function closeDueAccount(operation) {
             identitySteps.endMemberships(operation, operation.reason || "Separated", [], JSON.parse(step.membershipEndsJson || "null"))
     }
     let closed = false
+    let changed = false
     for (const step of due) {
         let outcome = answer
         if (!outcome)
             try {
-                const path = deferred ? pathRefusal(operation, step.stepKind) : null
+                const path = deferred || step.statusId === "UlstFailed" ? pathRefusal(operation, step.stepKind) : null
                 outcome = path
                     ? {statusId: "UlstFailed", reasonCode: path.reasonCode, reason: path.reason}
                     : {statusId: "UlstDone", reason: runs[step.stepKind](step) || null}
@@ -1919,6 +1930,7 @@ function closeDueAccount(operation) {
                         ? waiting()
                         : {statusId: "UlstFailed", reasonCode: "STEP_FAILED", reason: String(error.message).slice(0, 1000)}
             }
+        changed = changed || outcome.statusId !== step.statusId
         settle(step, outcome, !answer)
     }
     // what still waited for an operator, or failed, waits no more for a person who works on
@@ -1927,7 +1939,7 @@ function closeDueAccount(operation) {
             if (["UlstWaiting", "UlstFailed"].includes(step.statusId) && closingKinds.concat("endMemberships").includes(step.stepKind))
                 settle(step, worksAgain, false)
     refreshStatus(operationId)
-    if (due.length) notifyOperators(operationId, "accessEnd", true)
+    if (changed) notifyOperators(operationId, "accessEnd", true)
     return closed
 }
 // The names of the groups the separation ended for the person and that they are in no more, "" for none.

@@ -573,6 +573,11 @@ feature("a separation set for a later date ends sign-in on it, and the daily job
 
         out.none = runDueJob([later, stays]).accountsClosed
         out.before = steps(request.operationId)
+        // a step that failed on the date is tried again by the job's next run
+        ec.entity
+            .find("mantle.party.UserLifecycleOperationStep")
+            .condition({userLifecycleOperationId: request.operationId, stepSeqId: "05"})
+            .updateAll({statusId: "UlstFailed", reasonCode: "STEP_FAILED"})
         out.closed = runDueJob([later, stays], date).accountsClosed
         out.after = [
             steps(request.operationId),
