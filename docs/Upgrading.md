@@ -1014,10 +1014,12 @@ send `N` to keep it open. Load the seed data for the step's new state, `UlstSche
 (`data/10-seed/PartyAndIdentity.xml`). For a later date the job `apply_EmploymentDueAssignments` finishes it: keep it
 running. Somebody who works for another internal organization on the date keeps the account. A group membership that ended with
 the separation goes on only when the hire there gives that group; the identity operators there are told of the others. Of two
-employers' separations the last to take effect closes the account; the end of a fixed term, with no separation, does not. An
-account closed already for another reason stays closed, and the operators where the person works are told. An account restored before the date is not closed on it by itself: an identity operator is told, and decides. So are they of a step
-that fails on the date. Separations made before the upgrade, those waiting for approval too, end the group memberships only, as
-they did; disable such an account in Admin. A person hired again after their account closed needs it restored by an identity operator:
+employers' separations the last to take effect closes the account. The end of a fixed term that HR gives with the hire, kept as
+`Employment.termEndDate`, closes it too, after a notice to HR and the identity operators; an end given before the upgrade is
+none, so such an employment needs a separation. An account closed already for another reason stays closed, and the operators
+where the person works are told. An account restored before the date is not closed on it by itself: an identity operator is
+told, and decides. So are they of a step that fails on the date. Separations made before the upgrade, those waiting for
+approval too, end the group memberships only, as they did; disable such an account in Admin. A person hired again after their account closed needs it restored by an identity operator:
 the hire's account request waits for that and says so.
 
 ## A draft of release notes leaves out Restricted items (December 2026)
@@ -1214,3 +1216,21 @@ The ledger account a user gives to a payment method of an internal organization 
 
 Load `data/15-seed-initial/Accounting.xml` with the server stopped for the notices `BudgetRevisionApproval` and
 `BudgetRevisionEnded`; it writes its jobs and topics as shipped.
+
+## A holder of EXTERNAL_USER is no internal reader of a forum (December 2026)
+
+An account that holds `EXTERNAL_USER`, a project client's for example, reads a forum as the public or its membership does, also when it
+is in other groups. Its read marks correct themselves: the forum's job of each minute turns the account's message receipts into a mark for
+each topic, 100 people at a time, and there is nothing to run.
+
+## The service clock datasets go by the case's queue (December 2026)
+
+BOSS's datasets of cases' clocks (`boss-service-clocks`, `boss-service-breaches`) take their rows from `get#ClockRowFilter`: the viewer's
+organizations without a restricted queue whose team the viewer is not on. A new database needs nothing. On a database made before, with
+the server stopped, load the initial file with their scope policy (`MantleCaseClocks`) again:
+
+```sh
+moqui load location=runtime/components/addon/mr-mantle/data/15-seed-initial/SalesDocumentsAndReports.xml
+```
+
+Until then both datasets, and the panels and alerts that read them, answer that the dataset is not admitted. The index stays as it is.

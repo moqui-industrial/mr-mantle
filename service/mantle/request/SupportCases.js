@@ -1013,8 +1013,19 @@ function syncFlow(workflowId) {
         })
     }
 }
-function saveMapping(p) {
+// All organizations share the case workflows and what a status means in them: they are changed by a holder of
+// SUPPORT_POLICY_EDIT who is limited to none of several (Access.js changesShared).
+const changesWorkflows = () => access.has("SUPPORT_POLICY_EDIT") && access.changesShared("CUSTOMER_SERVICE")
+function requireWorkflowEditor() {
     requirePermission("SUPPORT_POLICY_EDIT")
+    if (!changesWorkflows())
+        denied(
+            "PERMISSION_DENIED",
+            "All organizations share the case statuses and workflows: ask a Customer Service administrator of all of them, who changes them with all organizations chosen"
+        )
+}
+function saveMapping(p) {
+    requireWorkflowEditor()
     const caseWorkflowId = p.caseWorkflowId || defaultWorkflow
     requireWorkflow(caseWorkflowId)
     if (one("moqui.basic.StatusItem", {statusId: p.statusId})?.statusTypeId !== "Request")
@@ -1039,7 +1050,7 @@ function saveMapping(p) {
 }
 // save#CaseWorkflow: a workflow (a new one by its description) and one of its moves, started or ended by date.
 function saveWorkflow(p) {
-    requirePermission("SUPPORT_POLICY_EDIT")
+    requireWorkflowEditor()
     let caseWorkflowId = text(p.caseWorkflowId)
     if (!caseWorkflowId) {
         if (!text(p.description)) denied("NAME_REQUIRED", "A workflow needs a name")
@@ -1340,6 +1351,8 @@ const operations = {
     ensureCase: p => ensure(p),
     // M9: create#Request's statusFlowId
     caseFlowOf,
+    // for Customer Service's settings
+    changesWorkflows,
     caseOf,
     opens,
     policyOf,

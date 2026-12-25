@@ -18,7 +18,6 @@
 // user's own organizations), and this module keeps what is a case's: the queue and type that use a template, a case's values
 // and their reads.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
 const forms = ec.resource.script("component://mr-mantle/service/mantle/party/FormDefinitions.js")
 const {one, rows, call, uncheckedCall, denied, access, ms} = lib
 
@@ -118,19 +117,10 @@ function getTemplate(p) {
     if (drafts) Object.assign(template, forms.editRows(form, NOUN))
     return {template}
 }
-// The case a template value read is of: one of the user's organizations' (RECORD_UNAVAILABLE otherwise, a missing one alike).
-function caseOf(requestId) {
-    const unavailable = () => denied("RECORD_UNAVAILABLE", "Case " + (requestId || "") + " is not available")
-    const profile = blank(requestId) ? null : one(PROFILE, {requestId})
-    if (!profile) unavailable()
-    const organizationPartyId = one("mantle.request.Request", {requestId})?.organizationPartyId
-    if (!organizationPartyId || !facilityScope.owns(facilityScope.requestScope(), organizationPartyId)) unavailable()
-    return profile
-}
 // get#CaseTemplateValues: a case's values as submitted, with the form as it was at the response date (its labels and
-// option texts then); the customer's audience leaves out every internal field.
+// option texts then); the customer's audience leaves out every internal field. A case the user may open (SupportCases.js caseOf).
 function getValues(p) {
-    const profile = caseOf(p.requestId)
+    const {profile} = ec.resource.script("component://mr-mantle/service/mantle/request/SupportCases.js").caseOf(p.requestId)
     const customer = p.audience === "customer"
     if (!profile.formResponseId) return {templateFormId: profile.templateFormId || null, values: []}
     const response = call(S + "get#FormResponse", {formResponseId: profile.formResponseId})

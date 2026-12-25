@@ -888,7 +888,9 @@ along with this software (see the LICENSE.md file). If not, see
             name from PartyFullNameTemplate; other account changes preserve the user's existing display name. The account is
             the caller's own (its userId the caller's, and its party the caller's party), or the caller holds
             ADMIN_IDENTITY_MANAGE, the account administrator's permission (check#AccountAction's), and ADMIN_IDENTITY_GLOBAL
-            for a person of an organization they do not administer (Identity.js requireAccountChange), and update#UserAccount
+            for a person of an organization they do not administer (Identity.js requireAccountChange). The name and email
+            address of a partyId with no account ask the right to correct the party (PartyNotes.js requirePartyEdit). A userId
+            and a partyId given together are of one account and its party. update#UserAccount
             still refuses another account's sign-in fields when that account holds access the caller lacks. An employee's birth
             date and gender are changed only by one who is shown them (PersonPrivacy.js); work with
             authorization disabled answers for itself (plans/archive/Security-Review.md SEC-RTE-81).</description>
@@ -916,15 +918,27 @@ along with this software (see the LICENSE.md file). If not, see
                 <entity-find-one entity-name="moqui.security.UserAccount" value-field="userAccount"/>
                 <set field="partyId" from="userAccount.partyId"/>
             </else-if></if>
+            <!-- one account and its party, whoever calls, as update#PartyUserAccount -->
+            <if condition="userId &amp;&amp; partyId">
+                <entity-find-one entity-name="moqui.security.UserAccount" value-field="partyUserAccount" auto-field-map="false">
+                    <field-map field-name="userId"/></entity-find-one>
+                <if condition="partyUserAccount?.partyId != partyId">
+                    <return error="true" message="That account is not the party's"/></if>
+            </if>
             <!-- the caller's own account and party, or an account administrator: a screen or REST call that names another
                 account changes nothing of it -->
             <if condition="!ec.artifactExecution.authzDisabled() &amp;&amp; !ec.user.hasPermission('ADMIN_IDENTITY_MANAGE')">
                 <if condition="!ec.user.userId || userId != ec.user.userId || (partyId &amp;&amp; partyId != ec.user.userAccount?.partyId)">
                     <return error="true" message="That account is not yours"/></if>
             </if>
-            <!-- another's account, a person's call: not of an organization the caller does not administer (Identity.js requireAccountChange) -->
-            <script>if (userId &amp;&amp; ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())
-                ec.resource.script('component://mr-mantle/service/mantle/party/Identity.js').requireAccountChange(userId)</script>
+            <!-- another's account, a person's call: not of an organization the caller does not administer (Identity.js
+                requireAccountChange); a party with no account by the party's own edit rule, a correction (PartyNotes.js) -->
+            <script><![CDATA[
+                if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()) {
+                    if (userId) ec.resource.script('component://mr-mantle/service/mantle/party/Identity.js').requireAccountChange(userId)
+                    else ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js').requirePartyEdit(partyId, true)
+                }
+            ]]></script>
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/PartyDetails.js').execute('keepPrivate', context))</script>
             <set field="accountNameFields" from="['salutation', 'firstName', 'middleName', 'lastName', 'personalTitle', 'suffix', 'nickname']"/>
             <set field="accountPersonBefore" from="partyId ? ec.entity.find('mantle.party.Person').condition('partyId', partyId).one() : null"/>
@@ -1089,7 +1103,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Update only the UserAccount and EmailPrimary. The account is partyId's own (a userId given must be
             that party's account), and it is the caller's own or the caller holds ADMIN_IDENTITY_MANAGE, as update#Account
             asks; that of a person who works for an organization the caller does not administer needs
-            ADMIN_IDENTITY_GLOBAL (Identity.js requireAccountChange). Work with authorization disabled answers for itself
+            ADMIN_IDENTITY_GLOBAL (Identity.js requireAccountChange), and the address of a party with no account the right to
+            correct the party (PartyNotes.js requirePartyEdit). Work with authorization disabled answers for itself
             (SEC-ADM-89). On their own account a user changes their name, locale, time zone, currency, username and email
             address; the rest is an account administrator's (update#UserAccount, AccountFields.js).</description>
         <in-parameters>
@@ -1126,9 +1141,14 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="!ec.user.userId || partyId != ec.user.userAccount?.partyId || (userId &amp;&amp; userId != ec.user.userId)">
                     <return error="true" message="That account is not yours"/></if>
             </if>
-            <!-- another's account, a person's call: not of an organization the caller does not administer (Identity.js requireAccountChange) -->
-            <script>if (userId &amp;&amp; ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())
-                ec.resource.script('component://mr-mantle/service/mantle/party/Identity.js').requireAccountChange(userId)</script>
+            <!-- another's account, a person's call: not of an organization the caller does not administer (Identity.js
+                requireAccountChange); a party with no account by the party's own edit rule, as update#Account -->
+            <script><![CDATA[
+                if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()) {
+                    if (userId) ec.resource.script('component://mr-mantle/service/mantle/party/Identity.js').requireAccountChange(userId)
+                    else ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js').requirePartyEdit(partyId, true)
+                }
+            ]]></script>
 
             <if condition="userId"><service-call name="org.moqui.impl.UserServices.update#UserAccount" in-map="context"/></if>
 

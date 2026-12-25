@@ -124,8 +124,9 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="create" noun="Application" allow-remote="false">
         <description>A recruiter (PEOPLE_RECRUIT_EDIT) records an application to an open opening of an employer in scope
             (OPENING_CLOSED for one that takes none): the applicant a person chosen (one related to the employer: an employee, an
-            agent or an applicant to it; any other RECORD_UNAVAILABLE, as a missing one), else the person of the exact email given,
-            else a new person (NAME_REQUIRED) with the email, with the Applicant role; the source and the referring employee
+            agent or an applicant to it; any other RECORD_UNAVAILABLE, as a missing one), else the person of the exact email given
+            who is related to the employer or left it, else a new person (NAME_REQUIRED) with the email, with the Applicant role
+            (flagged as a possible duplicate, Party.hasDuplicates, when the address is another person's); the source and the referring employee
             (SOURCE_INVALID, REFERRER_INVALID), the contact permission and notes. Received; another open application of the person to
             the employer is flagged (duplicateOfApplicationId), never merged.</description>
         <in-parameters>
@@ -430,7 +431,8 @@ along with this software (see the LICENSE.md file). If not, see
             action's value names, else the open opening whose plus tag a To or Cc address carries) when the opening takes
             applications and the rule may file into it: the opening's intake account is the message's, or the rule's owner is its
             recruiting owner now, with an enabled account, PEOPLE_RECRUIT_EDIT and still working for the employer. The sender is the
-            applicant (the person of the address, else a new person with the Applicant role). When the trusted mail gateway did not
+            applicant (the person of the address the employer knows, as create#Application finds them, else a new person with the
+            Applicant role). When the trusted mail gateway did not
             authenticate the sender (smtp-server@authserv-id, mantle@mail-provider-authserv-ids) the notes say so, and an address on
             file makes a new person without it. The subject is the notes, the attachments the application's private files (the first its
             resume, shared with the interview panel, P17); a possible duplicate is flagged. Otherwise nothing is made and the reason is logged and answered.</description>

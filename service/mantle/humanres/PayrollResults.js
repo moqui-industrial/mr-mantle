@@ -500,8 +500,13 @@ function accumulatorsOf(slip, items, keep, self = false) {
     }
 }
 // The inputs a slip's run took for its employment, each with its sources (a time entry, a leave request, a claim, an advance).
-function inputsOf(slip) {
-    const taken = rows(INPUT, {payrollRunId: slip.payrollRunId, partyRelationshipId: slip.partyRelationshipId})
+// shownItems: the lines the reader is shown, when not every one; an adjustment to a component without a line among them is left
+// out, as its line is.
+function inputsOf(slip, shownItems = null) {
+    const shown = shownItems && new Set(shownItems.map(item => item.payrollComponentId).filter(Boolean))
+    const taken = rows(INPUT, {payrollRunId: slip.payrollRunId, partyRelationshipId: slip.partyRelationshipId}).filter(
+        input => !shown || !input.payrollComponentId || shown.has(input.payrollComponentId)
+    )
     const sources = {}
     for (const row of rowsIn(
         SOURCE,
@@ -685,7 +690,7 @@ function slipView(scope, slip, how) {
             netEffectText: moneyText(netEffect, currencyUomId),
             originalNetText: originalShown ? moneyText(original.netAmount, original.currencyUomId) : ""
         },
-        inputs: inputsOf(slip),
+        inputs: inputsOf(slip, self ? items : null),
         canIssue: !self && scope.edit && slip.statusId === "PssFinal",
         canCorrect: !self && scope.edit && liveStatuses.includes(original.statusId) && !openCorrection,
         openCorrectionRunId: openCorrection?.payrollRunId || null,

@@ -1,7 +1,8 @@
 // The confirmed address (mr-pass plan/design-smithy.md §5.5, D17; service/mantle/public/ConfirmedAddress.js, and its
 // users in Smithy: kit.writer and the push gate of mantle.smithy.SmithyGitServices): a public account's current address
 // is verified by its VerifiedAddress row with verifiedDate, a changed address needs a fresh one, and case does not matter;
-// an internal account is confirmed by having an address, and is not thereby verified; a Smithy write and a push are
+// an internal account is confirmed by having an address, and is not thereby verified, and one that holds EXTERNAL_USER (a
+// client's) is a public one; a Smithy write and a push are
 // refused without a confirmed address; and the push gate leaves a repository with no Smithy row alone. A spec has no
 // git client, so the gate is asked as the pre-receive rule asks it. Spec-local site, accounts and db repositories.
 // Regression suite: these are rules. Run: ./moq test mr-mantle --spec ConfirmedAddress
@@ -21,6 +22,9 @@ spec({
         lib.account(SITE, "CAD_CHANGED", {handle: "cadchanged"})
         lib.account(SITE, "CAD_INTERNAL", {unconfirmed: true, internal: true})
         lib.account(SITE, "CAD_NO_ADDRESS", {unconfirmed: true, internal: true})
+        lib.account(SITE, "CAD_CLIENT", {unconfirmed: true, internal: true})
+        lib.make("moqui.security.UserGroupPermission", {userGroupId: "CAD_CLIENT", userPermissionId: "EXTERNAL_USER",
+            fromDate: ec.user.timestampMillis(ec.user.nowTimestamp) - 1000})
         lib.account(SITE, "CAD_SUSPENDED", {handle: "cadsuspended"})
         ids.group = lib.createGroup(lib.OPERATOR, {siteId: SITE, pathSegment: "cadgroup", visibility: "public"}).groupId
         ids.code = lib.createRepository(lib.OPERATOR, {
@@ -49,6 +53,7 @@ feature("a public account's current address is verified by its row; an internal 
             unverified: state("CAD_UNVERIFIED"),
             changed: state("CAD_CHANGED"),
             internal: state("CAD_INTERNAL"),
+            client: state("CAD_CLIENT"),
             noAddress: state("CAD_NO_ADDRESS"),
             nobody: state("CAD_NOBODY"),
             // no id is nobody, never the signed-in account (here the operator, whose address is confirmed)
@@ -56,7 +61,7 @@ feature("a public account's current address is verified by its row; an internal 
             current: helper.currentConfirmed()
         }
     },
-    then({verified, unverified, changed, internal, noAddress, nobody, noId, current}) {
+    then({verified, unverified, changed, internal, client, noAddress, nobody, noId, current}) {
         noId == ["false false", "false false", "false false"]
         current == true
         verified == "true true"
@@ -64,6 +69,7 @@ feature("a public account's current address is verified by its row; an internal 
         changed == "false false"
         // its organization gave it its address: confirmed for a push, and not verified as a public account's is
         internal == "false true"
+        client == "false false"
         noAddress == "false false"
         nobody == "false false"
     }

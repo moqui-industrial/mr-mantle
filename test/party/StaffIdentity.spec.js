@@ -150,6 +150,15 @@ feature("two internal organizations, an operator of one, staff of each and an id
         person("One", "sid.one", [orgId])
         person("Two", "sid.two", [otherOrgId])
         person("Both", "sid.both", [orgId, otherOrgId])
+        // works for the one, and starts at the other in three days
+        person("Later", "sid.later", [orgId])
+        call("create#mantle.party.PartyRelationship", {
+            relationshipTypeEnumId: "PrtEmployee",
+            fromPartyId: parties.Later,
+            toPartyId: otherOrgId,
+            toRoleTypeId: "OrgInternal",
+            fromDate: effectiveTime + 3 * dayMillis
+        })
         for (const [groupId, keys] of [
             ["SID_OPERATORS", ["Operator", "Global", "Chief"]],
             ["SID_CHIEFS", ["Chief"]],
@@ -289,6 +298,8 @@ feature(
                     }),
                     recovery: result(S + "request#FactorRecovery", proof),
                     lock: result(S + "reset#Authentication", {userId: users.Both, resetKind: "lock"}),
+                    later: result(S + "reset#Authentication", {userId: users.Later, resetKind: "lock"}),
+                    laterFound: result(S + "get#Account", {userId: users.Later}),
                     password: result(S + "reset#Authentication", {userId: users.Both, resetKind: "password", reason: "Forgot it"}),
                     // addresses no sign-in reads: the framework's rule (admin/Identity.js ipAllowedRefusal), as a refusal
                     addresses: result(S + "store#Account", {
@@ -321,6 +332,9 @@ feature(
             operator.account.applied == false && operator.account.reasonCode == "IDENTITY_GLOBAL"
             operator.recovery.applied == false && operator.recovery.reasonCode == "IDENTITY_GLOBAL"
             operator.lock.reasonCode == "IDENTITY_GLOBAL"
+            operator.later.reasonCode == "IDENTITY_GLOBAL"
+            operator.laterFound.organizations.length == 1 && operator.laterFound.otherOrganizationCount == 0
+            operator.laterFound.canChangeAccount == false
             after.emailAddress == before.emailAddress
             // reset#Password: a reset password for the user to change, the current password kept
             operator.password.applied == true
@@ -354,13 +368,21 @@ feature("an administrator who does not reach an account, by its organizations, i
         const asked = operatorCall("org.moqui.impl.FactorRecoveryServices.start#ByOperator", {username: "sid.two", verifyMethodEnumId: "FvmInPerson", verifyNote: "Spec"})
         // signs in by password again below
         ec.entity.find("moqui.security.UserAuthcFactor").condition("factorId", "SID_FACTOR_TWO").deleteAll()
-        return {one: reach(users.One), two: reach(users.Two), both: reach(users.Both), none: reach("SID_NO_ORG"), asked}
+        return {
+            one: reach(users.One),
+            two: reach(users.Two),
+            both: reach(users.Both),
+            later: reach(users.Later),
+            none: reach("SID_NO_ORG"),
+            asked
+        }
     },
-    then({one, two, both, none, asked}) {
+    then({one, two, both, later, none, asked}) {
         one == ["operator", "global", "admin"]
         // of the other organization, of both, and of none
         two == ["admin"]
         both == ["global", "admin"]
+        later == both
         none == ["admin"]
         asked.reasonCode == "ADMINISTRATOR"
         asked.reason.includes("john.doe")

@@ -868,15 +868,20 @@ function endGrant(row, thruDate = ec.user.nowTimestamp) {
                     externalAccessCapabilityId: link.externalAccessCapabilityId,
                     ...(until > lib.ms(ec.user.nowTimestamp) ? {thruDate} : {revokedDate: ec.user.nowTimestamp, revokedByUserId: ec.user.userId})
                 })
-    for (const emailHash of new Set(accounts.map(account => addressText(account.emailAddress)).filter(Boolean).map(email => ec.user.singleUseCodeHash(email))))
-        for (const invitation of rows("mantle.public.PublicSiteInvitation", {emailHash}))
-            if (!invitation.redeemedDate && !invitation.revokedDate && invited(invitation, row))
-                uncheckedCall("update#mantle.public.PublicSiteInvitation", {
-                    publicSiteInvitationId: invitation.publicSiteInvitationId,
-                    revokedDate: ec.user.nowTimestamp
-                })
+    for (const email of new Set(accounts.map(account => addressText(account.emailAddress)).filter(Boolean)))
+        openInvitations(email, row).forEach(revokeInvitation)
 }
-// Whether an invitation gives a grant of the same party, organization and app.
+// The invitations to an address that are not used yet and give a grant as invited reads it
+const openInvitations = (email, row) =>
+    rows("mantle.public.PublicSiteInvitation", {emailHash: ec.user.singleUseCodeHash(email)}).filter(
+        invitation => !invitation.redeemedDate && !invitation.revokedDate && invited(invitation, row)
+    )
+const revokeInvitation = invitation =>
+    uncheckedCall("update#mantle.public.PublicSiteInvitation", {
+        publicSiteInvitationId: invitation.publicSiteInvitationId,
+        revokedDate: ec.user.nowTimestamp
+    })
+// Whether an invitation gives a grant of the same party, organization and app; of the party alone when row names no app.
 function invited(invitation, row) {
     let scopes = []
     try {
@@ -886,7 +891,11 @@ function invited(invitation, row) {
     }
     return (
         Array.isArray(scopes) &&
-        scopes.some(scope => scope?.app === row.app && scope.partyId === row.outsidePartyId && scope.organizationPartyId === row.organizationPartyId)
+        scopes.some(
+            scope =>
+                scope?.partyId === row.outsidePartyId &&
+                (!row.app || (scope.app === row.app && scope.organizationPartyId === row.organizationPartyId))
+        )
     )
 }
 // End a contact's access now, for who may invite to the app in the organization.
@@ -898,23 +907,46 @@ function endContact(p) {
     if (lib.entityLib.active(row)) endGrant(row)
     return {externalAccessContactId: row.externalAccessContactId}
 }
+// A person's membership of a public site ended (the site's staff, or the person leaving): the grants on the apps the site
+// mounts, in the organizations it mounts them for, end with it. A grant is the app's and the organization's, so one stays while
+// the person is an active member of another site that serves the same app for the same organization.
+function endMember(p) {
+    if (!p.siteId || !p.partyId || !p.thruDate) return
+    const held = rows(G, {partyId: p.partyId}).filter(row => !row.thruDate || lib.ms(row.thruDate) > lib.ms(p.thruDate))
+    if (!held.length) return
+    const apps = ec.resource.script("component://mr-mantle/service/mantle/public/PublicApps.js")
+    const mounts = rows("mantle.public.PublicSiteApp", {siteId: p.siteId})
+    const memberElsewhere = row =>
+        apps.sitesFor(row.app, row.organizationPartyId).some(siteId => {
+            const other = siteId === p.siteId ? null : one("mantle.public.PublicSiteParty", {siteId, partyId: p.partyId})
+            return other?.statusId === "PspActive" && lib.entityLib.active(other)
+        })
+    for (const row of held)
+        if (mounts.some(m => m.appCode === row.app && m.targetId === row.organizationPartyId) && !memberElsewhere(row))
+            endGrant(row, p.thruDate)
+}
 // The types of a person's relationship to a customer or supplier they are a contact of.
 const contactTypes = ["PrtContact", "PrtEmployee", "PrtRepresentative"]
 // A person's relationship to an outside party ended (or gets its end): the grants of that person there end with it, unless
 // another of these relationships to the party goes on. A person's own party, and one with no such relationship, are untouched, as
 // is a grant matched by an email address that another contact who stays has too (a shared mailbox): it is ended by who may invite.
+// An invitation to the person's address there, not used yet, goes with it, for one who has no grant as well.
 function endRelated(p) {
     if (!p.partyId || !p.outsidePartyId || !p.thruDate) return
     const until = lib.ms(p.thruDate)
     const ending = rows(G, {outsidePartyId: p.outsidePartyId})
         .filter(row => !row.thruDate || lib.ms(row.thruDate) > until)
         .filter(grantOf(p.partyId))
-    if (!ending.length) return
+    const waiting = [...emailsOf([p.partyId])]
+        .map(email => ({email, invitations: openInvitations(email, {outsidePartyId: p.outsidePartyId})}))
+        .filter(row => row.invitations.length)
+    if (!ending.length && !waiting.length) return
     const staying = rows("mantle.party.PartyRelationship", {toPartyId: p.outsidePartyId})
         .filter(row => contactTypes.includes(row.relationshipTypeEnumId) && (!row.thruDate || lib.ms(row.thruDate) > until))
         .map(row => row.fromPartyId)
     if (staying.includes(p.partyId)) return
     const shared = emailsOf([...new Set(staying)], true)
+    for (const {email, invitations} of waiting) if (!shared.has(email)) invitations.forEach(revokeInvitation)
     const others = row => staying.includes(row.partyId) || accountsOf(row.partyId).some(account => shared.has(addressText(account.emailAddress)))
     for (const row of ending) if (row.partyId === p.partyId || !others(row)) endGrant(row, p.thruDate)
 }
@@ -950,5 +982,6 @@ function endRelated(p) {
     bindContact,
     contacts,
     endContact,
+    endMember,
     endRelated
 })

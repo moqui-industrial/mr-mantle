@@ -21,7 +21,7 @@
 //   leftOutMechs(partyId)         the ids of the contact mechanisms the person has, or had, for purposes left out alone, for a
 //                                 record that names one without its purpose (a consent)
 // and shownContacts(rows) is that for the rows of a find, whosever they are. openContacts(partyId, rows) is the rows any reader is
-// shown, for a copy that all of them share (the search index). limitedPeople() is every person who is limited.
+// shown, for a copy that all of them share (the search index). withoutLimitedPeople() is the condition that leaves out every limited person.
 // forUserId is the user a trusted caller answers for (chat's directory): the person themselves is read from that user, and with
 // another user than the current one nobody is taken as an HR reader.
 // showAll() is for the script of an app whose own grant is HR work (Marble's Party area, template/party/PartyPrivacy.js in
@@ -180,14 +180,24 @@ function openContacts(partyId, rows) {
     return list.filter(row => !privacy.hides(partyId, row.contactMechPurposeId))
 }
 
-// The ids of all the people who are limited for the caller, for a list whose finds may be by any private field.
-function limitedPeople() {
+// The conditions that the field is none of the ids, at most chunkSize of them in each.
+function noneOf(field, ids) {
+    const conditions = []
+    for (let start = 0; start < ids.length; start += chunkSize)
+        conditions.push(ec.entity.conditionFactory.makeCondition(field, "not-in", ids.slice(start, start + chunkSize)))
+    return conditions
+}
+
+// The condition that leaves out all the people who are limited for the caller, null for none, for a list whose finds may be by any
+// private field.
+function withoutLimitedPeople(partyField = "partyId") {
     const employees = find("mantle.party.PartyRelationship")
         .condition("relationshipTypeEnumId", "PrtEmployee")
         .selectField("fromPartyId")
         .distinct(true)
         .list()
-    return Array.from(limitedPersons(Array.from(employees).map(row => row.fromPartyId)))
+    const conditions = noneOf(partyField, Array.from(limitedPersons(Array.from(employees).map(row => row.fromPartyId))))
+    return conditions.length ? ec.entity.conditionFactory.makeCondition(conditions, "and") : null
 }
 
 // The conditions a find over a view of parties and their contact rows adds beside its own contact criteria, so a person is not
@@ -214,7 +224,7 @@ function searchLimits(matching, purposeField, partyField = "partyId") {
             ? [
                   cf.makeCondition(
                       [
-                          cf.makeCondition(partyField, "not-in", unique(rows.map(row => row.partyId))),
+                          cf.makeCondition(noneOf(partyField, unique(rows.map(row => row.partyId))), "and"),
                           cf.makeCondition(purposeField, "not-in", purposes)
                       ],
                       "or"
@@ -235,7 +245,12 @@ function searchLimits(matching, purposeField, partyField = "partyId") {
 // Of the matches of a party with others (match#PartyDuplicates: {otherPartyId: [record]}), those the caller is shown: not one by a
 // private contact or the birth date of a person, either of the two, who is limited for the caller. A contact is shown when
 // one of the purposes the party has it for is; the party's own come with the record (ownPurposeIds, which the answer leaves out).
-function shownMatches(partyId, matches) {
+// Nor one with an applicant, either of the two, the caller does not find (PartyReach.js withoutApplicants).
+function shownMatches(partyId, allMatches) {
+    const {withoutApplicants} = ec.resource.script("component://mr-mantle/service/mantle/party/PartyReach.js")
+    const reached = new Set(withoutApplicants([partyId].concat(Object.keys(allMatches))))
+    if (!reached.has(partyId)) return {}
+    const matches = Object.fromEntries(Object.entries(allMatches).filter(([otherId]) => reached.has(otherId)))
     const privacy = contactPrivacy([partyId].concat(Object.keys(matches)))
     const shownFor = (id, purposeIds) => purposeIds.some(purposeId => !privacy.hides(id, purposeId))
     const purposesOf = (id, contactMechId) =>
@@ -269,7 +284,7 @@ function shownMatches(partyId, matches) {
     showAll,
     shownContacts,
     openContacts,
-    limitedPeople,
+    withoutLimitedPeople,
     searchLimits,
     shownMatches
 })

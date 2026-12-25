@@ -148,6 +148,7 @@ spec({
             }).partyId
         state.stores = unit("Stores")
         state.office = unit("Office")
+        state.team = unit("Team")
         const classId = run(state.hr, "mantle.humanres.PositionServices.store#JobClass", {
             title: "Sched clerk"
         }).emplPositionClassId
@@ -357,6 +358,99 @@ feature(
     }
 )
 
+feature("a separation on the date a fixed term ends is recorded, with the account kept open, and withdrawn the term goes on to its end", {
+    when() {
+        const out = {}
+        const hire = firstName => {
+            const hired = run(state.hr, P + "hire#Employee", {
+                organizationPartyId: orgA,
+                firstName,
+                lastName: "Sched",
+                workEmail: firstName.toLowerCase() + "@sched.example",
+                confirmNewPerson: true,
+                fromDate: dayText(-30),
+                thruDate: dayText(5),
+                departmentPartyId: state.office,
+                managerPartyId: state.mgr
+            })
+            if (hired.error) throw new Error(hired.error)
+            // a team's membership to the term's end, and an invitation sent before the account was made
+            call("create#mantle.party.PartyRelationship", {
+                relationshipTypeEnumId: "PrtMember",
+                fromPartyId: hired.partyId,
+                toPartyId: state.team,
+                fromDate: ec.user.timestampMillis(ec.user.nowTimestamp) - 30 * day,
+                thruDate: one("mantle.party.PartyRelationship", {partyRelationshipId: hired.partyRelationshipId}).thruDate
+            })
+            hired.userInvitationId = call("create#mantle.party.UserInvitation", {
+                emailAddress: firstName.toLowerCase() + "@sched.example",
+                partyId: hired.partyId,
+                organizationPartyId: orgA,
+                relationshipTypeEnumId: "PrtEmployee",
+                statusId: "UinvPending",
+                sentDate: ec.user.nowTimestamp,
+                expireDate: ec.user.timestampMillis(ec.user.nowTimestamp) + 20 * day
+            }).userInvitationId
+            const userId = prefix + "_U_" + firstName.toUpperCase()
+            call("create#moqui.security.UserAccount", {userId, username: userId, partyId: hired.partyId})
+            return Object.assign(hired, {userId})
+        }
+        const [kept, back] = ["Fay", "Gus"].map(hire)
+        const relationship = who => one("mantle.party.PartyRelationship", {partyRelationshipId: who.partyRelationshipId})
+        const end = ms(relationship(kept).thruDate)
+        const separate = who =>
+            applied(who.partyRelationshipId, {
+                changeKind: "separation",
+                effectiveDate: dayText(5),
+                closeAccount: "N",
+                reason: "The term ends"
+            })
+        out.later = code(change(kept.partyRelationshipId, {changeKind: "separation", effectiveDate: dayText(6), reason: "Late"}))
+        const separations = [kept, back].map(separate)
+        out.applied = separations.map(row => row.error + row.applied).join()
+        out.twice = change(kept.partyRelationshipId, {changeKind: "separation", effectiveDate: dayText(5), reason: "Again"}).error
+        const invitationOf = who => one("mantle.party.UserInvitation", {userInvitationId: who.userInvitationId}).statusId
+        out.invitations = [kept, back].map(invitationOf).join()
+        const lines = who =>
+            rows("mantle.party.PartyRelationship", {relationshipTypeEnumId: "PrtManager", toPartyId: who.partyId}).map(
+                row => row.thruDate == null
+            )
+        out.line = lines(kept).join()
+        const withdrawn = run(state.hr, P + "withdraw#EmploymentChange", {
+            employmentChangeId: separations[1].employmentChangeId,
+            reason: "The term closes the account after all"
+        })
+        out.withdrawn = [withdrawn.error, withdrawn.statusId, lines(back).join()]
+        out.stillEnded = invitationOf(back)
+        out.memberships = rows("mantle.party.PartyRelationship", {relationshipTypeEnumId: "PrtMember", fromPartyId: back.partyId})
+            .map(row => ms(row.thruDate) === end).join()
+        out.ends = [kept, back].map(who => ms(relationship(who).thruDate) === end).join()
+        ec.user.setEffectiveTime(end - day)
+        try {
+            const partyRelationshipIds = [kept, back].map(who => who.partyRelationshipId)
+            run("john.doe", P + "apply#DueAssignments", {partyRelationshipIds})
+            ec.user.setEffectiveTime(end + 3600000)
+            run("john.doe", P + "apply#DueAssignments", {partyRelationshipIds})
+        } finally {
+            ec.user.setEffectiveTime(null)
+        }
+        out.closed = [kept, back].map(who => one("moqui.security.UserAccount", {userId: who.userId}).disabled === "Y").join()
+        return out
+    },
+    then(out) {
+        out.later === "DATE_OUTSIDE"
+        out.applied === "true,true"
+        out.line === "false"
+        out.withdrawn.join("|") === "|EchWithdrawn|true"
+        out.twice.includes("SEPARATED_ALREADY") && out.twice.includes("withdraw that separation to record another")
+        out.invitations === "UinvRevoked,UinvRevoked"
+        out.stillEnded === "UinvRevoked"
+        out.memberships === "true,true"
+        out.ends === "true,true"
+        out.closed === "false,true"
+    }
+})
+
 feature(
     "a separation set for a later date is withdrawn by HR: the employment, its terms and a report's manager go on, its access end is withdrawn, and its offboarding and return tasks, the manager's, are cancelled",
     {
@@ -521,3 +615,49 @@ feature(
         }
     }
 )
+
+feature("a separation that waits as the person is merged into another is asked for again, for the person they are now", {
+    when() {
+        const hired = run(state.hr, P + "hire#Employee", {
+            organizationPartyId: orgA,
+            firstName: "Ida",
+            lastName: "Sched",
+            workEmail: "ida@sched.example",
+            confirmNewPerson: true,
+            fromDate: dayText(-30),
+            departmentPartyId: state.office,
+            managerPartyId: state.mgr
+        })
+        if (hired.error) throw new Error(hired.error)
+        const {userInvitationId} = call("create#mantle.party.UserInvitation", {
+            emailAddress: "ida@sched.example",
+            partyId: hired.partyId,
+            organizationPartyId: orgA,
+            relationshipTypeEnumId: "PrtEmployee",
+            statusId: "UinvPending",
+            sentDate: ec.user.nowTimestamp,
+            expireDate: ec.user.timestampMillis(ec.user.nowTimestamp) + 20 * day
+        })
+        const separation = {changeKind: "separation", effectiveDate: dayText(5), reason: "Leaves"}
+        const waiting = change(hired.partyRelationshipId, separation)
+        const kept = person("IDA_KEPT")
+        call("mantle.party.DuplicateServices.merge#Parties", {toPartyId: kept, fromPartyId: hired.partyId})
+        // the merge changed what the approval is of
+        const stale = run(state.uMgr, P + "decide#EmploymentChange", {employmentChangeId: waiting.employmentChangeId})
+        const asked = applied(hired.partyRelationshipId, separation)
+        return {
+            waited: !waiting.applied && !waiting.error,
+            stale: code(stale),
+            applied: asked.error + asked.applied,
+            ofKept: one("mantle.humanres.employment.EmploymentChange", {employmentChangeId: asked.employmentChangeId}).partyId === kept,
+            invitation: one("mantle.party.UserInvitation", {userInvitationId}).statusId
+        }
+    },
+    then(out) {
+        out.waited === true
+        out.stale === "SOURCE_CHANGED"
+        out.applied === "true"
+        out.ofKept === true
+        out.invitation === "UinvRevoked"
+    }
+})

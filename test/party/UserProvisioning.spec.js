@@ -7,147 +7,43 @@
 // an operator of one organization gives a hire's groups to an account of its own people, one of both to a person of both.
 // Standalone: spec-local organizations, people, groups, a registered bundle and accounts; the calls run with authorization on, as
 // the services' own checks and the identity scope read it. Run: ./moq test mr-mantle --spec UserProvisioning
-const S = "mantle.party.IdentityServices."
-const P = "mantle.humanres.PeopleServices."
 const prefix = "UPROV_SPEC"
-const since = "2001-01-01T00:00:00Z"
-const day = 86400000
-const state = {}
-
-// confirmed: the user has just said who they are (reauthenticate#User), as ending another account's sessions and keys needs
-function as(username, service, parameters = {}, confirmed = false) {
-    ec.user.internalLoginUser(username)
-    if (confirmed)
-        ec.service
-            .sync()
-            .name("org.moqui.sso.RecentAuthServices.reauthenticate#User")
-            .parameters({password: "Lantern-quartz-41!"})
-            .disableAuthz()
-            .call()
-    ec.artifactExecution.enableAuthz()
-    ec.message.pushErrors()
-    try {
-        const out = ec.service.sync().name(service).parameters(parameters).requireNewTransaction(true).call() || {}
-        return Object.assign({}, out, {error: ec.message.hasError() ? ec.message.getErrorsString() : ""})
-    } catch (error) {
-        return {error: String(error.message || error)}
-    } finally {
-        ec.message.clearErrors()
-        ec.message.popErrors()
-        ec.artifactExecution.disableAuthz()
-        login("john.doe")
-    }
-}
-const code = out => out.reasonCode || (out.error ? /[A-Z][A-Z0-9_]{3,}(?=:)/.exec(out.error)?.[0] || out.error : "")
-const rows = (entity, conditions) => Array.from(ec.entity.find(entity).condition(conditions).disableAuthz().list())
-const one = (entity, conditions) => ec.entity.find(entity).condition(conditions).disableAuthz().one()
-const steps = operationId =>
-    rows("mantle.party.UserLifecycleOperationStep", {userLifecycleOperationId: operationId})
-        .sort((a, b) => a.stepSeqId.localeCompare(b.stepSeqId))
-        .map(
-            step =>
-                step.stepKind +
-                ":" +
-                step.statusId.replace("Ulst", "") +
-                (step.reasonCode === "OPERATOR_REQUIRED" ? "(operator)" : "")
-        )
-        .join(",")
-function organization(key, name) {
-    const partyId = prefix + "_" + key
-    call("create#mantle.party.Party", {partyId, partyTypeEnumId: "PtyOrganization", ownerPartyId: partyId})
-    call("create#mantle.party.Organization", {partyId, organizationName: name})
-    call("create#mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
-    return partyId
-}
-function group(userGroupId, permissions) {
-    call("create#moqui.security.UserGroup", {userGroupId, description: "Spec " + userGroupId})
-    for (const permission of permissions)
-        call("create#moqui.security.UserGroupPermission", {userGroupId, userPermissionId: permission, fromDate: since})
-}
-// a person (with an account, when username is given) related to the organizations
-function person(key, organizations, username = null, relationshipTypeEnumId = "PrtEmployee") {
-    const partyId = call("mantle.party.PartyServices.create#Person", {firstName: key, lastName: "Provision"}).partyId
-    call("mantle.party.ContactServices.create#EmailAddress", {
-        emailAddress: key.toLowerCase() + ".uprov@example.com",
-        partyId,
-        contactMechPurposeId: "EmailWork"
-    })
-    for (const toPartyId of organizations)
-        if (relationshipTypeEnumId === "PrtEmployee")
-            call("mantle.humanres.EmploymentServices.create#Employment", {fromPartyId: partyId, toPartyId, fromDate: since})
-        else
-            call("create#mantle.party.PartyRelationship", {
-                relationshipTypeEnumId,
-                fromPartyId: partyId,
-                toPartyId,
-                toRoleTypeId: "OrgInternal",
-                fromDate: since
-            })
-    const userId = username
-        ? call("mantle.party.PartyServices.create#PartyUserAccount", {
-              partyId,
-              emailAddress: username + "@example.com",
-              username,
-              newPassword: "Lantern-quartz-41!",
-              newPasswordVerify: "Lantern-quartz-41!"
-          }).userId
-        : null
-    return {partyId, userId, username}
-}
-const member = (userGroupId, userId) => call("create#moqui.security.UserGroupMember", {userGroupId, userId, fromDate: since})
-// an applied People change of the person at the organization, asked for by the user (the People fact the requests are made from)
-function change(partyId, organizationPartyId, kind, requestedByUserId, extra = {}) {
-    const relationship = rows("mantle.party.PartyRelationship", {
-        relationshipTypeEnumId: "PrtEmployee",
-        fromPartyId: partyId,
-        toPartyId: organizationPartyId
-    })[0]
-    return call(
-        "create#mantle.humanres.employment.EmploymentChange",
-        Object.assign(
-            {
-                partyRelationshipId: relationship?.partyRelationshipId || null,
-                partyId,
-                organizationPartyId,
-                changeKindEnumId: kind,
-                statusId: "EchApplied",
-                effectiveDate: ec.user.nowTimestamp,
-                requestedByUserId,
-                requestedDate: ec.user.nowTimestamp,
-                appliedDate: ec.user.nowTimestamp
-            },
-            extra
-        )
-    ).employmentChangeId
-}
+const {
+    S,
+    P,
+    since,
+    setup,
+    day,
+    state,
+    as,
+    code,
+    rows,
+    one,
+    steps,
+    organization,
+    group,
+    person,
+    member,
+    change,
+    leaver,
+    employmentAt,
+    leaves,
+    endAccess,
+    hireAt,
+    endOf,
+    accountOf,
+    runDueJob,
+    openAccount,
+    toldOf
+} = ec.resource.script("component://mr-mantle/test/party/EmploymentAccessFixtures.js")({
+    prefix,
+    tag: "uprov",
+    title: "Provision Spec"
+})
 
 spec({
     setupSpec() {
-        login("john.doe")
-        ec.artifactExecution.disableAuthz()
-        state.orgA = organization("A", "Provision Spec A")
-        state.orgB = organization("B", "Provision Spec B")
-        group(prefix + "_OPERATORS", ["ADMIN_IDENTITY_VIEW", "ADMIN_IDENTITY_MANAGE"])
-        group(prefix + "_HR", ["PEOPLE_HR_VIEW", "PEOPLE_HR_EDIT"])
-        group(prefix + "_STAFF", [])
-        call("create#moqui.security.CapabilityBundle", {
-            userGroupId: prefix + "_STAFF",
-            appName: "Spec",
-            description: "Spec staff"
-        })
-        // a bundle only an identity operator may give (its delegable permission)
-        group(prefix + "_KEYS", [])
-        call("create#moqui.security.CapabilityBundle", {
-            userGroupId: prefix + "_KEYS",
-            appName: "Spec",
-            description: "Spec keys",
-            delegablePermissionId: "ADMIN_IDENTITY_MANAGE"
-        })
-        state.operator = person("Operator", [state.orgA, state.orgB], "uprov.operator", "PrtAgent")
-        member(prefix + "_OPERATORS", state.operator.userId)
-        state.hr = person("Hr", [state.orgA], "uprov.hr", "PrtAgent")
-        member(prefix + "_HR", state.hr.userId)
-        state.reader = person("Reader", [state.orgA], "uprov.reader", "PrtAgent")
+        setup()
     },
     cleanupSpec() {
         ec.message.clearErrors()
@@ -162,7 +58,21 @@ feature(
         when() {
             const out = {}
             const hired = person("Hired", [state.orgA])
-            const changeId = change(hired.partyId, state.orgA, "EckHire", state.hr.userId, {accessRequested: "Y"})
+            const changeId = change(hired.partyId, state.orgA, "EckHire", state.hr.userId, {
+                accessRequested: "Y",
+                accessEmailAddress: "hired.uprov@example.com"
+            })
+            // a work email added since, which HR did not confirm
+            call("mantle.party.ContactServices.create#EmailAddress", {
+                emailAddress: "another.uprov@example.com",
+                partyId: hired.partyId,
+                contactMechPurposeId: "EmailWork"
+            })
+            // one whose confirmed address is no longer theirs
+            const moved = change(person("Moved", [state.orgA]).partyId, state.orgA, "EckHire", state.hr.userId, {
+                accessRequested: "Y",
+                accessEmailAddress: "earlier.uprov@example.com"
+            })
             const plain = change(person("Plain", [state.orgA]).partyId, state.orgA, "EckHire", state.hr.userId, {
                 accessRequested: "N"
             })
@@ -170,6 +80,8 @@ feature(
             out.reader = code(
                 as(state.reader.username, S + "request#Provisioning", Object.assign({employmentChangeId: changeId}, proposal))
             )
+            const movedId = as(state.hr.username, S + "request#Provisioning", Object.assign({employmentChangeId: moved}, proposal)).operationId
+            out.moved = one("mantle.party.UserLifecycleOperationStep", {userLifecycleOperationId: movedId, stepKind: "invite"}).reason
             out.notAsked = code(
                 as(state.hr.username, S + "request#Provisioning", Object.assign({employmentChangeId: plain}, proposal))
             )
@@ -257,6 +169,7 @@ feature(
         then(out) {
             out.reader === "RECORD_UNAVAILABLE"
             out.notAsked === "NOT_REQUESTED"
+            out.moved.endsWith("is no longer the person's: invite them from Invitations, at their own address")
             out.unregistered === "GRANT_INVALID"
             out.notYours === "GRANT_NOT_YOURS"
             out.told.join("|") === "1|An account to set up: Hired Provision (Provision Spec A)|0"
@@ -421,81 +334,6 @@ feature("an operator's access end of a person whose access only a wider administ
 })
 
 // ===== the account closed with a separation (EmploymentChange closeAccount) =====
-// a person of A (and others) who left it at the date, with an account, a membership, an app password and an SSH key
-function leaver(key, effectiveDate, closeAccount, others = []) {
-    const who = person(key, [state.orgA, ...others], "uprov." + key.toLowerCase())
-    member(prefix + "_STAFF", who.userId)
-    call("create#moqui.security.UserAppPassword", {
-        appPasswordId: prefix + "_APP_" + key,
-        userId: who.userId,
-        name: "Phone mail",
-        passwordHash: "uprov-" + key,
-        createdDate: ec.user.nowTimestamp
-    })
-    call("create#moqui.security.UserSshKey", {
-        sshKeyId: prefix + "_SSH_" + key,
-        userId: who.userId,
-        fingerprint: "SHA256:uprov" + key,
-        publicKey: "ssh-ed25519 AAAA uprov",
-        fromDate: ec.user.nowTimestamp
-    })
-    who.employmentId = employmentAt(who, state.orgA)
-    who.changeId = leaves(who, state.orgA, effectiveDate, closeAccount)
-    return who
-}
-const employmentAt = (who, organizationPartyId) =>
-    rows("mantle.party.PartyRelationship", {
-        relationshipTypeEnumId: "PrtEmployee",
-        fromPartyId: who.partyId,
-        toPartyId: organizationPartyId
-    })[0].partyRelationshipId
-// the person's separation from the organization at the date
-function leaves(who, organizationPartyId, effectiveDate, closeAccount) {
-    call("update#mantle.party.PartyRelationship", {
-        partyRelationshipId: employmentAt(who, organizationPartyId),
-        thruDate: effectiveDate
-    })
-    return change(who.partyId, organizationPartyId, "EckSeparation", state.hr.userId, {effectiveDate, closeAccount})
-}
-const endAccess = (employmentChangeId, username = state.operator.username) =>
-    as(username, S + "request#AccessEnd", {employmentChangeId})
-const hireAt = (who, organizationPartyId, fromDate) =>
-    call("mantle.humanres.EmploymentServices.create#Employment", {
-        fromPartyId: who.partyId,
-        toPartyId: organizationPartyId,
-        fromDate
-    })
-// when sign-in on the account stops, null for never
-function endOf(who) {
-    const value = one("moqui.security.UserAccount", {userId: who.userId}).terminateDate
-    return value == null ? null : ec.user.timestampMillis(value)
-}
-// what is left of the account: open or closed, its keys and its open memberships
-function accountOf(who, key) {
-    const account = one("moqui.security.UserAccount", {userId: who.userId})
-    return [
-        account.disabled === "Y" ? "disabled" : "enabled",
-        one("moqui.security.UserAppPassword", {appPasswordId: prefix + "_APP_" + key}).revokedDate == null ? "app" : "",
-        one("moqui.security.UserSshKey", {sshKeyId: prefix + "_SSH_" + key}).thruDate == null ? "ssh" : "",
-        rows("moqui.security.UserGroupMember", {userId: who.userId}).filter(row => row.thruDate == null).length
-    ].join(" ")
-}
-// the daily job for the people's separations, an hour into the day when a date is given
-function runDueJob(people, date = null) {
-    if (date != null) ec.user.setEffectiveTime(date + 3600000)
-    try {
-        const partyRelationshipIds = people.flatMap(who =>
-            rows("mantle.party.PartyRelationship", {relationshipTypeEnumId: "PrtEmployee", fromPartyId: who.partyId}).map(
-                row => row.partyRelationshipId
-            )
-        )
-        return ec.service.sync().name(P + "apply#DueAssignments").parameters({partyRelationshipIds}).disableAuthz().call()
-    } finally {
-        ec.user.setEffectiveTime(null)
-    }
-}
-const openAccount = (who, key) => accountOf(who, key).split(" ").slice(0, 3).join(" ")
-
 feature("a separation closes the account when it says so: at once for an identity operator, by one for an HR officer; without it the account stays open with no access", {
     when() {
         const out = {}
@@ -556,6 +394,11 @@ feature("a separation set for a later date ends sign-in on it, and the daily job
 
         out.none = runDueJob([later, stays]).accountsClosed
         out.before = steps(request.operationId)
+        // a step that failed on the date is tried again by the job's next run
+        ec.entity
+            .find("mantle.party.UserLifecycleOperationStep")
+            .condition({userLifecycleOperationId: request.operationId, stepSeqId: "05"})
+            .updateAll({statusId: "UlstFailed", reasonCode: "STEP_FAILED"})
         out.closed = runDueJob([later, stays], date).accountsClosed
         out.after = [
             steps(request.operationId),
@@ -604,13 +447,28 @@ feature("a person who works for another organization on the separation's date ke
         hireAt(again, state.orgB, date)
         const second = endAccess(leaves(again, state.orgB, next, "Y"))
 
+        // one whom the employer has back as a contractor from the date, said before the separation's access end and after it
+        const contracts = who =>
+            call("create#mantle.party.PartyRelationship", {
+                relationshipTypeEnumId: "PrtAgent",
+                fromPartyId: who.partyId,
+                toPartyId: state.orgA,
+                toRoleTypeId: "OrgInternal",
+                fromDate: date
+            })
+        const [before, after] = ["AgentBefore", "AgentAfter"].map(key => leaver(key, date, "Y"))
+        contracts(before)
+        for (const who of [before, after]) endAccess(who.changeId)
+        contracts(after)
+
         const out = {set: [endOf(moves), endOf(dated), endOf(soon), endOf(again)].map(at => at - now).join()}
-        const everyone = [moves, dated, soon, again]
+        const everyone = [moves, dated, soon, again, before, after]
         out.closed = runDueJob(everyone, date).accountsClosed
         out.moves = [steps(moving.operationId), openAccount(moves, "Moves"), endOf(moves)]
         out.dated = [openAccount(dated, "Dated"), endOf(dated) === late]
         out.sooner = endOf(soon) === sooner
         out.again = [openAccount(again, "Twice"), endOf(again) === next]
+        out.agents = [openAccount(before, "AgentBefore"), openAccount(after, "AgentAfter"), endOf(before), endOf(after)]
         out.last = [runDueJob(everyone, next).accountsClosed, openAccount(again, "Twice"), steps(second.operationId)]
         return out
     },
@@ -622,6 +480,7 @@ feature("a person who works for another organization on the separation's date ke
         out.dated.join("|") === "enabled app ssh|true"
         out.sooner === true
         out.again.join("|") === "enabled app ssh|true"
+        out.agents.join("|") === "enabled app ssh|enabled app ssh||"
         out.last.join("|") ===
             "1|disabled  |endRelationships:Done,endDate:Done,endMemberships:Done,revokeAccess:Done,disableAccount:Done"
     }
@@ -676,14 +535,6 @@ feature("two employers' separations close the account when the last takes effect
     }
 })
 
-// the notices of an operation to an identity operator: what each is for
-const toldOf = (operationId, userId = state.operator.userId) =>
-    rows("moqui.security.user.NotificationMessageUser", {userId})
-        .map(row => one("moqui.security.user.NotificationMessage", {notificationMessageId: row.notificationMessageId}))
-        .filter(message => message?.topic === "IdentityOperatorRequest")
-        .map(message => JSON.parse(message.messageJson))
-        .filter(message => message.operationId === operationId)
-        .map(message => message.actionText + " " + message.organizationName)
 const withdraw = employmentChangeId =>
     ec.transaction.runUseOrBegin(null, "Error withdrawing the separation", () =>
         ec.resource.script("component://mr-mantle/service/mantle/party/Lifecycle.js").withdrawAccessEnd(employmentChangeId, "Staying")
@@ -695,7 +546,7 @@ const endsOf = (who, groupKey, now) =>
         .sort()
         .join()
 
-feature("a hire's groups are given to an account at once: to their own people by an operator of one organization, to a person of two by an operator of both", {
+feature("a hire's groups are given to an account at once: to their own people by an operator of one organization, to a person of two, now or later, by an operator of both, who is told", {
     when() {
         const operatorA = person("OperatorA", [state.orgA], "uprov.operatora", "PrtAgent")
         member(prefix + "_OPERATORS", operatorA.userId)
@@ -710,14 +561,56 @@ feature("a hire's groups are given to an account at once: to their own people by
                 rows("moqui.security.UserGroupMember", {userId: hired.userId, userGroupId: prefix + "_STAFF"}).length
             ].join("|")
         }
+        // starts at the other organization in three days
+        const starter = person("LaterHire", [state.orgA], "uprov.laterhire")
+        call("create#mantle.party.PartyRelationship", {
+            relationshipTypeEnumId: "PrtEmployee",
+            fromPartyId: starter.partyId,
+            toPartyId: state.orgB,
+            toRoleTypeId: "OrgInternal",
+            fromDate: new Date(ec.user.timestampMillis(ec.user.nowTimestamp) + 3 * day).toISOString()
+        })
+        const later = [given(operatorA, starter)]
+        const {userLifecycleOperationId: operationId} = one("mantle.party.UserLifecycleOperation", {userId: starter.userId})
+        const {stepSeqId, reasonCode} = one("mantle.party.UserLifecycleOperationStep", {userLifecycleOperationId: operationId, stepKind: "grants"})
+        later.push(reasonCode, toldOf(operationId).join())
+        later.push(as(state.operator.username, S + "retry#LifecycleStep", {operationId, stepSeqId}).applied, steps(operationId))
+        // an HR officer's hires wait for the operator: meanwhile one person left, and another's account was closed
+        const waited = (key, meanwhile) => {
+            const who = person(key, [state.orgA], "uprov." + key.toLowerCase())
+            const waiting = as(state.hr.username, S + "request#Provisioning", {
+                employmentChangeId: change(who.partyId, state.orgA, "EckHire", state.hr.userId, {accessRequested: "Y"}),
+                bundleGroupIdList: [prefix + "_STAFF"]
+            }).operationId
+            meanwhile(who)
+            const {stepSeqId} = one("mantle.party.UserLifecycleOperationStep", {userLifecycleOperationId: waiting, stepKind: "grants"})
+            const out = as(state.operator.username, S + "retry#LifecycleStep", {operationId: waiting, stepSeqId})
+            const groups = rows("moqui.security.UserGroupMember", {userId: who.userId, userGroupId: prefix + "_STAFF"})
+            return [out.applied, out.reason, groups.length].join("|")
+        }
+        const left = waited("HiredLeft", who =>
+            call("update#mantle.party.PartyRelationship", {
+                partyRelationshipId: employmentAt(who, state.orgA),
+                thruDate: ec.user.nowTimestamp
+            })
+        )
+        const closed = waited("HiredClosed", who => call("update#moqui.security.UserAccount", {userId: who.userId, disabled: "Y"}))
         return {
             own: given(operatorA, person("OwnHire", [state.orgA], "uprov.ownhire")),
-            both: given(state.operator, person("BothHire", [state.orgA, state.orgB], "uprov.bothhire"))
+            both: given(state.operator, person("BothHire", [state.orgA, state.orgB], "uprov.bothhire")),
+            later,
+            left,
+            closed
         }
     },
-    then({own, both}) {
+    then({own, both, later, left, closed}) {
+        left ===
+            "false|The person is not employed by Provision Spec A any more: nothing is given. Hire them again to give them access|0"
+        closed === "false|The account uprov.hiredclosed is closed: restore it, then run this step|0"
         own === "|membership:Done,invite:Skipped,grants:Done,notify:Skipped|1"
         both === own
+        later.slice(0, 2).join(" ") === "|membership:Done,invite:Skipped,grants:Failed,notify:Skipped|0 IDENTITY_GLOBAL"
+        later.slice(2).join(" ") === "An account to set up Provision Spec A true membership:Done,invite:Skipped,grants:Done,notify:Skipped"
     }
 })
 

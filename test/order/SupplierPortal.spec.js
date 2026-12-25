@@ -283,11 +283,36 @@ feature("A buyer issues a quote's and an order's link and invites a supplier con
             partyId: supplierA,
             emailAddress: "contact@supplier-a.portal-spec.example.test"
         })
+        // a contact invited, with no account yet, whose relationship to the supplier ends: the invitation ends with it
+        const leaving = call("mantle.party.PartyServices.create#Person", {firstName: "Leaving", lastName: "Contact"}).partyId
+        const emailAddress = "leaving@supplier-a.portal-spec.example.test"
+        call("mantle.party.ContactServices.create#EmailAddress", {partyId: leaving, emailAddress, contactMechPurposeId: "EmailPrimary"})
+        const {partyRelationshipId} = call("create#mantle.party.PartyRelationship", {
+            relationshipTypeEnumId: "PrtContact",
+            fromPartyId: leaving,
+            toPartyId: supplierA,
+            fromDate: new Date(Date.now() - 86400000)
+        })
+        run(state.buyer, "mantle.party.ExternalAccessServices.invite#Contact", {
+            organizationPartyId: org,
+            app: "supplier",
+            partyId: supplierA,
+            emailAddress
+        })
+        const open = () =>
+            ["contact", "leaving"].map(name => {
+                const emailHash = ec.user.singleUseCodeHash(name + "@supplier-a.portal-spec.example.test")
+                return rows("mantle.public.PublicSiteInvitation", {emailHash}).filter(row => row.revokedDate == null).length
+            }).join()
+        const before = open()
+        call("update#mantle.party.PartyRelationship", {partyRelationshipId, thruDate: ec.user.nowTimestamp})
+        const invitations = [before, open()]
         const latest = rows("mantle.party.ExternalAccessCapability", {recordType: "Order", recordId: prefix + "_PO_B"})
         const otherSite = page("getQuoteInvitation", {siteId: otherSiteId, token: token("QUOTE_A")})
-        return {quoteUrl, orderUrl, reader, invited, latest, otherSite}
+        return {quoteUrl, orderUrl, reader, invited, latest, otherSite, invitations}
     },
-    then({quoteUrl, orderUrl, reader, invited, latest, otherSite}) {
+    then({quoteUrl, orderUrl, reader, invited, latest, otherSite, invitations}) {
+        invitations.join(" ") === "1,1 1,0"
         quoteUrl.startsWith("https://suppliers.portal-spec.example.test/supplier/QuoteResponse?token=")
         orderUrl.startsWith("https://suppliers.portal-spec.example.test/supplier/OrderAcknowledgement?token=")
         latest.length === 1

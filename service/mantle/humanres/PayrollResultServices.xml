@@ -117,7 +117,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>The caller's own issued payslip (PEOPLE_SELF_SERVICE; no party is taken): payslipId's, else the latest issued;
             or, with legacyKey (employmentPayHistoryId), their own employment's legacy pay record as recorded, historical and
             never recalculated. Its header, the lines the payslip shows with their explanations, the totals, the year to date (issued
-            pay), its issued corrections (and its original once issued) with the net effect, and the inputs its run took. Never
+            pay), its issued corrections (and its original once issued) with the net effect, and the inputs its run took,
+            without an adjustment of a line the payslip leaves out. Never
             another person's slip or record, a preview, a withdrawn slip or one not issued, whatever the caller's payroll rights or
             parameters (RECORD_UNAVAILABLE). The person's own SelfService slip and the Assistant's tool (BOSS's AgentToolExposure
             people_my_payslip, never MCP): the amounts are the person's own, returned to their own session (the user's call of Nov

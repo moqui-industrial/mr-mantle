@@ -368,7 +368,7 @@ feature(
 )
 
 // a customer who ordered by phone or as a guest: a person with the Customer role and an address, no relationship and no account
-feature("a customer who applies for a job is still found by everyone who looks up people, and their contact details changed", {
+feature("an address of somebody the employer does not know makes a new applicant, flagged as a possible duplicate, found again when they apply again; a customer who applied is still found by everyone who looks up people", {
     when() {
         const partyId = prefix + "_CUSTOMER"
         const emailAddress = "faye.spec@example.test"
@@ -376,32 +376,56 @@ feature("a customer who applies for a job is still found by everyone who looks u
         call("create#mantle.party.Person", {partyId, firstName: "Faye", lastName: "Customerspec"})
         call("create#mantle.party.PartyRole", {partyId, roleTypeId: "Customer"})
         call("mantle.party.ContactServices.create#EmailAddress", {partyId, emailAddress, contactMechPurposeId: "EmailPrimary"})
-        const applied = run(state.recruiter.userId, R + "create#Application", {
+        const apply = () =>
+            run(state.recruiter.userId, R + "create#Application", {
+                jobOpeningId: state.openingId,
+                firstName: "Fay",
+                lastName: "Newspec",
+                emailAddress
+            })
+        const applied = apply()
+        const again = apply()
+        const flag = ec.entity.find("mantle.party.Party").condition("partyId", applied.applicantPartyId).disableAuthz().one().hasDuplicates
+        // the customer an applicant too, as after a merge of the two
+        call("create#mantle.humanres.employment.EmploymentApplication", {
             jobOpeningId: state.openingId,
-            firstName: "Faye",
-            lastName: "Customerspec",
-            emailAddress
+            organizationPartyId: application(applied.employmentApplicationId).organizationPartyId,
+            applyingPartyId: partyId,
+            statusId: "EaWithdrawn"
         })
         const script = path => ec.resource.script("component://mr-mantle/service/mantle/" + path)
+        const duplicatesOf = partyId =>
+            Object.keys(
+                ec.service.sync().name("mantle.party.DuplicateServices.find#PartyDuplicateMatches").parameters({partyId}).call()
+                    .matchingInfoByPartyId || {}
+            )
         return Object.assign(
-            {partyId, applied},
+            {partyId, applied, again, flag},
             as(state.ana.userId, () => {
                 const service = (name, parameters) =>
                     ec.service.sync().name("mantle.party.PartyServices." + name).parameters(parameters).call()
                 return {
                     found: Array.from(service("find#Party", {lastName: "Customerspec", pageNoLimit: true}).partyIdList || []),
                     looked: Array.from(service("search#Person", {term: "Customerspec"}).outList || []).map(row => row.value),
-                    directory: script("party/PartyReach.js").withoutApplicants([partyId])
+                    directory: script("party/PartyReach.js").withoutApplicants([partyId]),
+                    duplicates: duplicatesOf(partyId)
                 }
-            })
+            }),
+            {recruiterDuplicates: as(state.recruiter.userId, () => duplicatesOf(partyId))}
         )
     },
     then(r) {
         r.applied.error == ""
-        r.applied.applicantPartyId == r.partyId
+        r.applied.applicantPartyId != r.partyId
+        r.flag == "Y"
+        r.again.applicantPartyId == r.applied.applicantPartyId
+        r.again.duplicateOfApplicationId == r.applied.employmentApplicationId
         r.found == [r.partyId]
         r.looked == [r.partyId]
         r.directory == [r.partyId]
+        // the applicant who may be the same person, to who recruits them alone
+        r.duplicates.length == 0
+        r.recruiterDuplicates == [r.applied.applicantPartyId]
     }
 })
 

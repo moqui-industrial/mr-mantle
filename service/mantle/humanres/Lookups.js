@@ -2,7 +2,8 @@
 // PE-03; impl-people P5): the Enumeration families People maintains, a whitelist, never an arbitrary enumeration, status or
 // service. A value is added, renamed, reordered or ended (Enumeration.thruDate), never deleted: the records that hold it keep it,
 // and no new record takes it. Each family names where its values are used, so the list shows a value's use. Read by the People
-// administrator and an HR reader, changed by the People administrator (PEOPLE_CONFIGURE). Later phases add their families (leave
+// administrator and an HR reader, changed by the People administrator (PEOPLE_CONFIGURE), one not limited to an organization, as
+// all of them share the values (Access.js changesShared). Later phases add their families (leave
 // types, applicant stages, qualification types) to the table.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {find, one, denied, call, dateText} = lib
@@ -55,6 +56,7 @@ function reader() {
     if (!lib.access.has("PEOPLE_CONFIGURE") && !lib.access.has("PEOPLE_HR_VIEW"))
         denied("PERMISSION_DENIED", "HR vocabularies need PEOPLE_CONFIGURE or PEOPLE_HR_VIEW")
 }
+const mayChange = () => lib.access.has("PEOPLE_CONFIGURE") && lib.access.changesShared("PEOPLE")
 function family(enumTypeId) {
     const id = text(enumTypeId)
     if (!Object.hasOwn(families, id)) denied("FAMILY_INVALID", "Choose one of People's vocabularies")
@@ -78,7 +80,7 @@ function usesOf(enumTypeId, enumIds) {
 // are asked for, in their order, each with its use and whether the caller may change it.
 function findLookups(p) {
     reader()
-    const canEdit = lib.access.has("PEOPLE_CONFIGURE")
+    const canEdit = mayChange()
     const familyRows = Object.entries(families).map(([enumTypeId, definition]) => ({
         enumTypeId,
         title: definition.title,
@@ -122,12 +124,17 @@ function findLookups(p) {
 }
 
 // store#Lookup: a new value of a family (its description, code and order), a value's new description, code or order, or its end
-// (end: true, from now). Refused: a caller without PEOPLE_CONFIGURE (PERMISSION_DENIED); a family not People's (FAMILY_INVALID);
+// (end: true, from now). Refused: a caller without PEOPLE_CONFIGURE, or limited to one of several organizations (PERMISSION_DENIED); a family not People's (FAMILY_INVALID);
 // a value not of the family (RECORD_UNAVAILABLE); no description (DESCRIPTION_REQUIRED); a description another current value of
 // the family has (DUPLICATE_VALUE); an order that is not a whole number (SEQUENCE_INVALID); an ended value (VALUE_ENDED); a
 // revision other than the one read (REVISION_CHANGED). Nothing is deleted.
 function storeLookup(p) {
     if (!lib.access.has("PEOPLE_CONFIGURE")) denied("PERMISSION_DENIED", "Changing HR vocabularies needs PEOPLE_CONFIGURE")
+    if (!mayChange())
+        denied(
+            "PERMISSION_DENIED",
+            "All organizations share these values: ask a People administrator of all of them, who changes them with all organizations chosen"
+        )
     const enumTypeId = family(p.enumTypeId)
     const sequenceNum = p.sequenceNum == null || text(p.sequenceNum) === "" ? null : Number(text(p.sequenceNum))
     if (sequenceNum != null && (!Number.isInteger(sequenceNum) || sequenceNum < 0 || sequenceNum > 9999))

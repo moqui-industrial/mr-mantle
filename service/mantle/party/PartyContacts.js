@@ -106,6 +106,23 @@ function requireOwn(partyId, fields) {
     if (other) denied("PARTY_CONTACT_UNAVAILABLE", "Contact information " + other + " is not available for this party")
 }
 
+// Whether the user is shown the postal address: one of a party they read, that is not left out for them, or of a facility that
+// the filters of their grant show.
+function showsAddress(contactMechId) {
+    if (blank(contactMechId)) return false
+    const id = String(contactMechId)
+    const having = (name, field) =>
+        unique(
+            Array.from(find(name, {contactMechId: id}).selectField(field).list()).map(row => row[field])
+        )
+    return (
+        having(entity, "partyId").some(partyId => partyNotes().reads(partyId) && shownOf(partyId, [id]).has(id)) ||
+        having("mantle.facility.FacilityContactMech", "facilityId").some(
+            facilityId => !!ec.entity.find("mantle.facility.Facility").condition({facilityId}).one()
+        )
+    )
+}
+
 // Whether the postal address names the phone number (PostalAddress.telecomContactMechId), so that an order, a shipment or a
 // return that takes the address may take the phone too.
 const namesPhone = (postalContactMechId, contactMechId) =>
@@ -502,6 +519,7 @@ function checkRegion({stateProvinceGeoId, countryGeoId}) {
     current,
     replace,
     requireOwn,
+    showsAddress,
     shownInfo,
     shownLists,
     primaryEmail,

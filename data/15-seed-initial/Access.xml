@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- CC0 1.0 Universal plus Grant of Patent License. See LICENSE.md. -->
 <entity-facade-xml type="seed-initial">
-    <!-- Artifact group for all of the Mantle REST API via the mantle resource (the root resource) -->
+    <!-- Artifact group for all of the Mantle REST API via the mantle resource (the root resource). A grant of it to a group
+        other than ADMIN needs an organization filter set (MANTLE_USER_ORG or MANTLE_ACTIVE_ORG): see the README -->
     <artifactGroups artifactGroupId="MANTLE_API" description="Mantle REST API (via root resource)">
         <artifacts artifactTypeEnumId="AT_REST_PATH" artifactName="/mantle" inheritAuthz="Y"/>
         <authz artifactAuthzId="MANTLE_API_ADMIN" userGroupId="ADMIN" authzTypeEnumId="AUTHZT_ALWAYS" authzActionEnumId="AUTHZA_ALL"/>

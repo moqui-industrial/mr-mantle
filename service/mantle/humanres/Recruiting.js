@@ -547,37 +547,48 @@ function duplicateOf(partyId, organizationPartyId, exceptId = null) {
         ).find(row => row.employmentApplicationId !== exceptId)?.employmentApplicationId || null
     )
 }
-// The person of an exact email address in effect (not a disabled party nor anyone's private contact), or null.
-function personByEmail(address) {
+// The people of an exact email address in effect (no disabled party nor anyone's private contact).
+function peopleByEmail(address) {
     const email = text(address).toLowerCase()
-    if (!email.includes("@")) return null
-    for (const info of Array.from(
-        people.current(find("mantle.party.contact.PartyContactMechInfo").condition("infoString", email), null).list()
-    )) {
-        const party = one("mantle.party.PartyDetail", {partyId: info.partyId})
-        if (!party || party.disabled === "Y" || party.privateOwnerUserId || party.partyTypeEnumId !== "PtyPerson") continue
-        return info.partyId
-    }
-    return null
+    if (!email.includes("@")) return []
+    const infos = people.current(find("mantle.party.contact.PartyContactMechInfo").condition("infoString", email), null).list()
+    return unique(Array.from(infos).map(info => info.partyId)).filter(partyId => {
+        const party = one("mantle.party.PartyDetail", {partyId})
+        return !!party && party.disabled !== "Y" && !party.privateOwnerUserId && party.partyTypeEnumId === "PtyPerson"
+    })
 }
-// The applicant of a new application: a person chosen by id who is related to the employer (an employee, an agent, or an
-// applicant to one of its openings: RECORD_UNAVAILABLE otherwise, as a missing one), the person of the email given, or a new
-// person with the Applicant role and the email.
+// Whether a person is related to an employer: an employee, an agent or another relationship to it now, or an applicant to one of
+// its openings.
+const relatedTo = (partyId, organizationPartyId) =>
+    people
+        .current(find(RELATIONSHIP).condition("fromPartyId", partyId).condition("toPartyId", organizationPartyId), null)
+        .count() > 0 ||
+    find(APPLICATION)
+        .condition("applyingPartyId", partyId)
+        .condition("organizationPartyId", organizationPartyId)
+        .count() > 0
+// Whether the employer still keeps a person who left it (People.js keepsPerson: no other one employs them now).
+const formerOf = (partyId, organizationPartyId) =>
+    people.keepsPerson(
+        [organizationPartyId],
+        Array.from(
+            find(RELATIONSHIP).condition("fromPartyId", partyId).condition("relationshipTypeEnumId", "PrtEmployee").list()
+        )
+    )
+// The applicant of a new application: a person chosen by id who is related to the employer (RECORD_UNAVAILABLE otherwise, as a
+// missing one), the person of the email given who is related to it or left it, or a new person with the Applicant role and the
+// email. The address of a person the employer does not know makes a new person too, flagged as a possible duplicate
+// (Party.hasDuplicates, as the duplicate scan does) for who merges people; the recruiter is told nothing of the other one.
 function applicantOf(p, organizationPartyId) {
     if (!blank(p.applicantPartyId)) {
         const partyId = text(p.applicantPartyId)
-        const related =
-            people
-                .current(find(RELATIONSHIP).condition("fromPartyId", partyId).condition("toPartyId", organizationPartyId), null)
-                .count() > 0 ||
-            find(APPLICATION)
-                .condition("applyingPartyId", partyId)
-                .condition("organizationPartyId", organizationPartyId)
-                .count() > 0
-        if (!one("mantle.party.Person", {partyId}) || !related) unavailable("Person", partyId)
+        if (!one("mantle.party.Person", {partyId}) || !relatedTo(partyId, organizationPartyId)) unavailable("Person", partyId)
         return partyId
     }
-    const found = personByEmail(p.emailAddress)
+    const sameAddress = peopleByEmail(p.emailAddress)
+    const found = sameAddress.find(
+        partyId => relatedTo(partyId, organizationPartyId) || formerOf(partyId, organizationPartyId)
+    )
     if (found) return found
     const firstName = text(p.firstName)
     const lastName = text(p.lastName)
@@ -592,6 +603,7 @@ function applicantOf(p, organizationPartyId) {
             emailAddress: text(p.emailAddress).toLowerCase(),
             contactMechPurposeId: "EmailPrimary"
         })
+    if (sameAddress.length) call("update#mantle.party.Party", {partyId, hasDuplicates: "Y"})
     return partyId
 }
 // The referral of an application: a source of the referral vocabulary and, for a personal referral, the employee who referred
@@ -1599,7 +1611,7 @@ function intakeOpening(message, value) {
 // create#ApplicationFromEmail: the message, once (a message already an application answers it), becomes a Received application
 // to its opening when the opening takes applications and the rule may file into it (the opening's intake account is the
 // message's, or the rule's owner is its recruiting owner and holds PEOPLE_RECRUIT_EDIT): the sender is the applicant (the person
-// of the address, else a new person with the Applicant role; when the trusted mail gateway did not authenticate the sender,
+// of the address the employer knows, else a new person with the Applicant role; when the trusted mail gateway did not authenticate the sender,
 // Channels.js senderTrust, the notes say so, and an address on file makes a new person without it), the subject its notes, the attachments its private files (the
 // first its resume); a possible duplicate is flagged. Anything else is logged and nothing is made (reason).
 function createApplicationFromEmail(p) {
@@ -1633,23 +1645,19 @@ function createApplicationFromEmail(p) {
         .toLowerCase()
     if (!address.includes("@")) return log("NO_SENDER")
     const verified = ec.resource.script("component://mr-mantle/service/mantle/request/Channels.js").senderTrust(message).authenticated
-    const known = personByEmail(address)
-    let partyId = verified ? known : null
-    if (!partyId) {
-        const name =
-            String(message.fromName || "")
-                .replace(/["']/g, "")
-                .trim() || address.split("@")[0]
-        const parts = name.split(/\s+/)
-        partyId = applicantOf(
-            {
-                firstName: parts.length > 1 ? parts.slice(0, -1).join(" ") : parts[0],
-                lastName: parts.length > 1 ? parts[parts.length - 1] : "@" + address.split("@")[1],
-                emailAddress: known ? null : address
-            },
-            opening.organizationPartyId
-        )
-    }
+    const name =
+        String(message.fromName || "")
+            .replace(/["']/g, "")
+            .trim() || address.split("@")[0]
+    const parts = name.split(/\s+/)
+    const partyId = applicantOf(
+        {
+            firstName: parts.length > 1 ? parts.slice(0, -1).join(" ") : parts[0],
+            lastName: parts.length > 1 ? parts[parts.length - 1] : "@" + address.split("@")[1],
+            emailAddress: verified || !peopleByEmail(address).length ? address : null
+        },
+        opening.organizationPartyId
+    )
     const made = makeApplication(opening, partyId, {
         applicationDate: message.receivedDate || message.messageDate || ec.user.nowTimestamp,
         referredByEnumId: "EarbEmail",

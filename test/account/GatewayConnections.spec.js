@@ -95,6 +95,9 @@ const bind = (paymentGatewayConfigId, parameters = {}) =>
 // the spec's rows, removed after it and before it (a run stopped part way leaves them)
 function removeSpecRows() {
     const keys = Object.values(ids)
+    ec.entity.find("mantle.facility.FacilityPrinter").condition("facilityId", "SPEC_GWC_FAC").deleteAll()
+    ec.entity.find("mantle.facility.Facility").condition("facilityId", "SPEC_GWC_FAC").deleteAll()
+    ec.entity.find("moqui.basic.print.NetworkPrinter").condition("networkPrinterId", "SPEC_GWC_PRINTER").deleteAll()
     ec.entity.find(METHOD_ENTITY).condition("paymentMethodId", method).deleteAll()
     ec.entity.find(BINDING).condition("organizationPartyId", org).deleteAll()
     ec.entity.find("moqui.server.ConnectionCheck").condition("connectionKey", "in", keys).deleteAll()
@@ -429,6 +432,59 @@ feature("a payment gateway another organization uses is read, changed and tested
         out.description === "Spec local gateway"
         out.adminRead.connectionKey === ids.local
         out.adminListed.includes(ids.local)
+    }
+})
+
+feature("a network printer is one organization's or shared, as an administrator of the organization says", {
+    when() {
+        const out = {}
+        const printer = {networkPrinterId: "SPEC_GWC_PRINTER"}
+        const set = parameters => invoke(G + "store#PrinterOrganization", Object.assign(
+            {expectedRevision: String(Number(one("moqui.basic.print.NetworkPrinter", printer).lastUpdatedStamp))}, printer, parameters))
+        ec.artifactExecution.disableAuthz()
+        make("moqui.basic.print.NetworkPrinter", Object.assign({serverHost: "127.0.0.1", serverPort: 1}, printer))
+        make("mantle.facility.Facility", {facilityId: "SPEC_GWC_FAC", facilityTypeEnumId: "FcTpWarehouse", ownerPartyId: null})
+        make("mantle.facility.FacilityPrinter", Object.assign({facilityId: "SPEC_GWC_FAC", printerPurposeEnumId: "PtpPackageLabel"}, printer))
+        admin(() => { out.inUse = set({organizationPartyId: org}) })
+        find("mantle.facility.FacilityPrinter", {facilityId: "SPEC_GWC_FAC"}).deleteAll()
+        admin(() => {
+            out.given = set({organizationPartyId: org, reason: "Spec: the shipping desk's"})
+            out.stale = set({organizationPartyId: null, expectedRevision: "1"})
+        })
+        // the manager administers no organization
+        as(users.manage, () => {
+            out.taken = set({organizationPartyId: null})
+            out.read = invoke(G + "get#PrinterOrganization", printer)
+            out.stored = store("printer", printer.networkPrinterId, {description: "Spec moved"})
+            out.tested = invoke(C + "test#Connection", {adapterKey: "printer", connectionKey: printer.networkPrinterId})
+        })
+        admin(() => {
+            out.shared = set({organizationPartyId: null})
+            out.adminStored = store("printer", printer.networkPrinterId, {description: "Spec desk"})
+        })
+        as(users.manage, () => {
+            out.sharedRead = invoke(G + "get#PrinterOrganization", printer)
+            out.sharedStored = store("printer", printer.networkPrinterId, {description: "Spec moved"})
+            out.sharedTested = invoke(C + "test#Connection", {adapterKey: "printer", connectionKey: printer.networkPrinterId})
+        })
+        out.description = one("moqui.basic.print.NetworkPrinter", printer).description
+        return out
+    },
+    then(out) {
+        out.inUse.reasonCode === "IN_USE"
+        out.given.applied === true && out.given.organizationName === "Spec gateway organization"
+        out.stale.reasonCode === "STALE_REVISION"
+        out.taken.error.includes("is not available")
+        out.read.error.includes("is not available")
+        out.shared.applied === true && out.shared.organizationPartyId == null
+        out.sharedRead.networkPrinterId === "SPEC_GWC_PRINTER" && out.sharedRead.canChange === false
+        out.stored.reasonCode === "READ_ONLY" && out.stored.reason.includes("administrator of the organization")
+        out.tested.reasonCode === "READ_ONLY"
+        // a shared one is every organization's: changed and tested by an administrator of all of them
+        out.adminStored.applied === true
+        out.sharedStored.reasonCode === "READ_ONLY" && out.sharedStored.reason.includes("administrator of all organizations")
+        out.sharedTested.reasonCode === "READ_ONLY" && out.sharedTested.passed === false
+        out.description === "Spec desk"
     }
 })
 

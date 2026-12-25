@@ -1155,8 +1155,8 @@ function trackLabels(p) {
 
 // ---- Address validation ----
 
-// validate#ShippingPostalAddress: Shippo's validation of the address sets its trust level (valid, invalid, incomplete), the
-// validation messages and Shippo's address id; the address itself is not rewritten. A provider failure leaves the address
+// validate#ShippingPostalAddress: Shippo's validation of the address sets its trust level (valid, invalid, incomplete; one that
+// somebody set stays, PartyNotes.js checkedLevel), the validation messages and Shippo's address id; the address itself is not rewritten. A provider failure leaves the address
 // as it was and is reported, not thrown, so entering an order does not depend on Shippo being up.
 function validateAddress(p) {
     const gw = usable(p.shippingGatewayConfigId)
@@ -1176,9 +1176,10 @@ function validateAddress(p) {
         results.is_valid === true || (results.is_valid == null && complete && !Array.from(results.messages || []).length)
     const trustLevelEnumId = valid && complete ? "CmtlValid" : complete ? "CmtlInvalid" : "CmtlIncomplete"
     const message = messagesText(results.messages)
+    const party = ec.resource.script("component://mr-mantle/service/mantle/party/PartyNotes.js")
     call("update#mantle.party.contact.ContactMech", {
         contactMechId: p.contactMechId,
-        trustLevelEnumId,
+        trustLevelEnumId: party.checkedLevel(p.contactMechId, trustLevelEnumId),
         validateMessage: clip(message || (valid ? "Valid (Shippo)" : "Not valid (Shippo)"))
     })
     if (!blank(data.object_id)) call("update#" + POSTAL, {contactMechId: p.contactMechId, shipGatewayAddressId: data.object_id})

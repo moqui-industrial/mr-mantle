@@ -303,6 +303,9 @@ feature(
             const asEmployee = run(state.uEmployee, P + "get#ChecklistTask", {workEffortId: handbook?.workEffortId})
             out.employee = [asEmployee.error, asEmployee.kindText, asEmployee.partyId || ""]
             out.asHr = run(state.hr, P + "get#ChecklistTask", {workEffortId: account?.workEffortId})
+            // the other tasks a reader is shown with it: HR every one, the employee those of steps visible to them
+            const listed = task => (task.siblings || []).map(row => row.workEffortName).join(",")
+            out.listed = [listed(out.asHr), listed(asEmployee)]
             out.hr = [out.asHr.error, out.asHr.partyId === hired.partyId, out.asHr.sourceLinkEnumId, out.asHr.access?.statusText]
             out.reader = code(run(state.reader, P + "get#ChecklistTask", {workEffortId: handbook?.workEffortId}))
             // the separation, approved by the manager: its offboarding task is the employee's, protected
@@ -370,6 +373,7 @@ feature(
         },
         then(out) {
             out.hired === ""
+            out.listed == ["Sign the handbook", ""]
             out.assigned === state.employee + "," + state.it
             out.onPhone === true
             out.employee.join("|") === "|Onboarding|"

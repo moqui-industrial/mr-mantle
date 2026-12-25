@@ -198,6 +198,8 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- =========================================== -->
 
     <service verb="validate" noun="PostalAddress">
+        <description>The carrier's check of an address: its answer is the address's validateMessage and its trust level (valid,
+            invalid, incomplete), but a level that somebody set (Verified, Greylisted, Blacklisted) stays.</description>
         <in-parameters>
             <parameter name="contactMechId" required="true"/>
             <parameter name="partyId"/>

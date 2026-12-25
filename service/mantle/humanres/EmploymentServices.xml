@@ -102,7 +102,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>An employment: the PrtEmployee relationship from the employee to the employer and its Employment row. Refuses
             an overlapping employment of the two (a PrtEmployee relationship: another relationship between them, a contractor's or a
             contact's, does not count, impl-people F3) and a position not of the employer. IronStone People hires through
-            mantle.humanres.PeopleServices.hire#Employee, which checks the caller and calls this.</description>
+            mantle.humanres.PeopleServices.hire#Employee, which checks the caller and calls this. An end that HR sets as a fixed
+            term's, on which the person's account closes, is given as termEndDate beside thruDate.</description>
         <in-parameters>
             <auto-parameters entity-name="mantle.party.PartyRelationship" include="nonpk"/>
             <auto-parameters entity-name="mantle.humanres.employment.Employment" include="nonpk"/>
@@ -154,6 +155,8 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="update" noun="Employment">
+        <description>An employment's relationship and terms. Its end (thruDate), when given, is HR's: the end of a fixed term
+            (termEndDate), on which the person's account closes, or none for an open-ended employment.</description>
         <in-parameters>
             <parameter name="partyRelationshipId" required="true"/>
             <auto-parameters entity-name="mantle.party.PartyRelationship" include="nonpk"/>
@@ -224,6 +227,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <return error="true" message="Position ${emplPosition.description} is not valid for ${orgName}"/>
                 </if>
             </if>
+            <if condition="'thruDate' in context"><set field="termEndDate" from="thruDate"/></if>
             <service-call name="update#mantle.party.PartyRelationship" in-map="context"/>
             <service-call name="store#mantle.humanres.employment.Employment" in-map="context"/>
         </actions>

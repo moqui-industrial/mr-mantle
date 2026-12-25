@@ -109,17 +109,8 @@ function requireOrganization(organizationPartyId) {
         denied("RECORD_UNAVAILABLE", "Organization " + (organizationPartyId || "") + " is not available")
     return String(organizationPartyId)
 }
-// A case of one of the user's organizations; a missing request, one that is not a case and another organization's are
-// refused alike (RECORD_UNAVAILABLE).
-function caseOf(requestId) {
-    const unavailable = () => denied("RECORD_UNAVAILABLE", "Case " + (requestId || "") + " is not available")
-    const request = requestId ? one(REQUEST, {requestId}) : null
-    const profile = request ? one(PROFILE, {requestId}) : null
-    if (!profile) unavailable()
-    const organizationPartyId = request?.organizationPartyId
-    if (!organizationPartyId || !facilityScope.owns(facilityScope.requestScope(), organizationPartyId)) unavailable()
-    return {request, profile, requestId: String(requestId), organizationPartyId}
-}
+// A case the user may open, by its queue too (SupportCases.js caseOf; RECORD_UNAVAILABLE otherwise).
+const caseOf = requestId => ec.resource.script("component://mr-mantle/service/mantle/request/SupportCases.js").caseOf(requestId)
 
 // ===== policies =====
 const conditionFields = ["agreementId", "customerPartyId", "requestCategoryId", "requestTypeEnumId"]

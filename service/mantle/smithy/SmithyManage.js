@@ -559,16 +559,18 @@ kit => {
        may not be made, given the row and what it becomes. */
     function setMember(entity, key, fromPath, p, actorPartyId, keep) {
         const profile = one(S + "PublicSiteProfile", {siteId: p.siteId, handle: text(p.handle).toLowerCase()})
-        if (!profile) invalid("handle names no account of this site")
         const roleEnumId = p.role
             ? core.idOfCode(ROLE_CODES, p.role) || invalid("role must be guest, reporter, developer, maintainer or owner")
             : null
+        if (!profile && roleEnumId) invalid("handle names no account of this site")
         const thruDate = given(p.thruDate) ? timestamp(p.thruDate, "thruDate") : undefined
-        const row = one(entity, {...key, partyId: profile.partyId}, true)
+        const row = profile ? one(entity, {...key, partyId: profile.partyId}, true) : null
+        // nothing to remove: the same answer for a handle that is no member and for one that is no account
+        if (!row && !roleEnumId)
+            invalid("handle names nobody with a role of its own here: a role given above is changed on the group that gives it")
         const before = row ? revisionOf(row) : null
         if (row) fresh(before, p.expectedRevision)
         const gone = {partyId: profile.partyId, roleEnumId: null, fromDate: null, thruDate: null, revision: null}
-        if (!row && !roleEnumId) return {member: memberView(profile, gone, fromPath)}
         if (row) keep(row, roleEnumId, thruDate)
         const targetType = key.smithyGroupId ? "group" : "repository"
         audit(
@@ -1035,10 +1037,10 @@ kit => {
         }
         const partyId = requireUser()
         const profile = p.handle ? one(S + "PublicSiteProfile", {siteId: p.siteId, handle: text(p.handle).toLowerCase()}) : null
+        if (p.handle && profile?.partyId !== partyId && !access.owner)
+            denied("Only the site's owners read another account's quota")
         if (p.handle && !profile) invalid("handle names no account of this site")
         if (forWrite && !profile) invalid("groupId or handle is required")
-        if ((profile ? profile.partyId !== partyId : false) && !access.owner)
-            denied("Only the site's owners read another account's quota")
         return {
             partyId: profile ? profile.partyId : partyId,
             handle: profile ? profile.handle : handleOf(p.siteId, partyId),

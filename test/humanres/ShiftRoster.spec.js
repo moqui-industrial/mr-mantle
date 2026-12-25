@@ -386,6 +386,8 @@ feature(
             readerRoster.lanes.some(lane => lane.personName == "Shift ANA") && readerRoster.lanes.every(lane => !lane.canRoster)
             readerRoster.draftCount == 0
             hrBRoster.lanes.every(lane => lane.organizationPartyId == orgB)
+            // Ana's leave from A is A's: B's roster of her draws none
+            hrBRoster.lanes.find(lane => lane.partyRelationshipId == state.anaEmpB).leaveList.length == 0
         }
     }
 )

@@ -15,7 +15,9 @@ along with this software (see the LICENSE.md file). If not, see
 <!-- A contact's access to a customer's or supplier's records on the public pages (ExternalAccessContact) ends with the person's
     relationship to it, whoever ends that (Sales' and Contacts' screens, a card's change, an import): ExternalAccessServices
     end#RelatedContact. Narrow: only an update of a contact, employee or representative relationship that sets or changes its
-    thruDate. -->
+    thruDate.
+    It ends as well with the person's membership of the site that serves the app (PublicSiteParty), whether the site's staff end it,
+    the person leaves or their data is erased: end#SiteMember. A suspended membership ends none. -->
 <eecas xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-entity-eca.xsd">
     <eeca id="ContactEndsAccess" entity="mantle.party.PartyRelationship" on-update="true"
             get-entire-entity="true" get-original-value="true">
@@ -23,5 +25,13 @@ along with this software (see the LICENSE.md file). If not, see
             (originalValue == null || originalValue.thruDate == null || String(originalValue.thruDate) != String(thruDate))</expression></condition>
         <actions><script>ec.service.sync().name('mantle.party.ExternalAccessServices.end#RelatedContact')
             .parameters({partyId: fromPartyId, outsidePartyId: toPartyId, thruDate: thruDate}).disableAuthz().call()</script></actions>
+    </eeca>
+    <eeca id="MembershipEndsAccess" entity="mantle.public.PublicSiteParty" on-update="true"
+            get-entire-entity="true" get-original-value="true">
+        <condition><expression>(statusId == 'PspEnded' &amp;&amp; originalValue?.statusId != 'PspEnded') || (thruDate &amp;&amp;
+            (originalValue?.thruDate == null || String(originalValue.thruDate) != String(thruDate)))</expression></condition>
+        <actions><script>ec.service.sync().name('mantle.party.ExternalAccessServices.end#SiteMember')
+            .parameters({siteId: siteId, partyId: partyId, thruDate: statusId == 'PspEnded' ? ec.user.nowTimestamp : thruDate})
+            .disableAuthz().call()</script></actions>
     </eeca>
 </eecas>

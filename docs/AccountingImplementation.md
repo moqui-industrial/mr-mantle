@@ -1262,7 +1262,8 @@ Accounting's customer and supplier pages are the PASS Billing and Supplier apps 
   PASS invitation bound to an app and an outside organization; `redeem#Invitation` then gives the account's party an
   `ExternalAccessContact` grant for that organization, app and party, with no user group. `find#Contacts` lists a party's
   grants in effect and `end#Contact` ends one with the links its contact made, both with the invitation's permission; the end
-  of the person's contact relationship to the party ends it too (`ExternalAccess.eecas.xml`). Every token lookup counts
+  of the person's contact relationship to the party ends it too, and so does the end of their membership of the site that
+  serves the app, but not a suspension of it (`ExternalAccess.eecas.xml`). Every token lookup counts
   against the requester's limit (the framework's `requesterKey`) before it is made. A new pay link revokes the earlier
   ones its issuer kind made (`issuerKind`: the organization's, or a contact's).
 - **Site apps.** `public/PublicApps.js` lists the apps a site may mount; Billing and Supplier take an internal

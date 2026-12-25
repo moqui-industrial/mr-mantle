@@ -289,6 +289,22 @@ function requireMechEdit(contactMechId) {
     })
     if (!editable) denied("PERMISSION_DENIED", "Contact information " + contactMechId + " is not yours to change")
 }
+// Whether the user sets the trust level of contact information (verified, greylisted, blacklisted), which holds back or lets go
+// what is ordered and paid there: finance's, as a payment method's is (PaymentMethodAccess.js), and the contact admin's.
+const trustPermissions = ["PAYMENT_EDIT", "CONTACT_ADMIN"]
+const setsTrust = () => access.systemAdmin() || trustPermissions.some(permission => access.has(permission))
+function requireTrustEdit(contactMechId, trustLevelEnumId) {
+    if (setsTrust()) return
+    const stored = one("mantle.party.contact.ContactMech", {contactMechId})
+    if (text(trustLevelEnumId) !== text(stored?.trustLevelEnumId))
+        denied("TRUST_PROTECTED", "The trust level of contact information is set with " + trustPermissions.join(" or ") + ": ask finance or a contact administrator")
+}
+// The trust level an address check stores: what the carrier found, but for a level that somebody set, which stays
+const setLevels = ["CmtlVerified", "CmtlGreylisted", "CmtlBlacklisted"]
+function checkedLevel(contactMechId, foundEnumId) {
+    const stored = text(one("mantle.party.contact.ContactMech", {contactMechId})?.trustLevelEnumId)
+    return setLevels.includes(stored) ? stored : foundEnumId
+}
 // The customer panel of an order or shipment can be open without a right to the party itself.
 function visibleNotes(partyId) {
     if (!partyId || !ec.entity.find(PARTY).condition("partyId", partyId).one()) return []
@@ -460,6 +476,9 @@ const entry = {
     requirePartyEdit,
     requireContactEdit,
     requireMechEdit,
+    setsTrust,
+    requireTrustEdit,
+    checkedLevel,
     shipToContact,
     visibleNotes,
     execute: (op, parameters) => {

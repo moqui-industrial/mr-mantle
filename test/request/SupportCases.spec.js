@@ -777,13 +777,15 @@ feature("a case's status follows its workflow's StatusFlow: its own moves allowe
         const A = state.admin
         const defaultCase = one(REQUEST, {requestId: state.case})
         const plain = one(REQUEST, {requestId: request(state.agent, {requestTypeEnumId: "RqtSupport"})})
-        const made = run(A, S + "save#CaseWorkflow", {
+        const made = run("john.doe", S + "save#CaseWorkflow", {
             description: "Spec workflow",
             statusId: "ReqSubmitted",
             toStatusId: "ReqInProgress"
         })
         const flowId = made.caseWorkflowId
-        run(A, S + "save#CaseWorkflow", {caseWorkflowId: flowId, statusId: "ReqInProgress", toStatusId: "ReqOnHold"})
+        // all organizations share the workflows: an administrator of one of them does not change one
+        const byOne = run(A, S + "save#CaseWorkflow", {caseWorkflowId: flowId, statusId: "ReqInProgress", toStatusId: "ReqOnHold"})
+        run("john.doe", S + "save#CaseWorkflow", {caseWorkflowId: flowId, statusId: "ReqInProgress", toStatusId: "ReqOnHold"})
         const moves = () =>
             rows("moqui.basic.StatusFlowTransition", {statusFlowId: flowId})
                 .map(row => row.statusId + ">" + row.toStatusId)
@@ -812,14 +814,14 @@ feature("a case's status follows its workflow's StatusFlow: its own moves allowe
         })
         const started = run(A, S + "transition#Case", {requestId, toStatusId: "ReqInProgress"})
         const held = run(A, S + "transition#Case", {requestId, toStatusId: "ReqOnHold"})
-        run(A, S + "save#CaseWorkflow", {
+        run("john.doe", S + "save#CaseWorkflow", {
             caseWorkflowId: flowId,
             statusId: "ReqSubmitted",
             toStatusId: "ReqInProgress",
             end: true
         })
         // a workflow whose first move starts tomorrow strands no case: until then its flow is the Default flow's moves
-        const later = run(A, S + "save#CaseWorkflow", {
+        const later = run("john.doe", S + "save#CaseWorkflow", {
             description: "Spec workflow from tomorrow",
             statusId: "ReqSubmitted",
             toStatusId: "ReqReviewed",
@@ -833,6 +835,7 @@ feature("a case's status follows its workflow's StatusFlow: its own moves allowe
             defaultCase,
             plain,
             made,
+            byOne,
             flowMoves,
             engineRefused,
             caseRefused,
@@ -849,6 +852,7 @@ feature("a case's status follows its workflow's StatusFlow: its own moves allowe
         r.defaultCase.statusFlowId == "CwfDefault"
         r.plain.statusFlowId == null
         r.made.error == "" && r.flow.statusTypeId == "Request"
+        code(r.byOne) == "PERMISSION_DENIED"
         r.flowMoves.includes("ReqSubmitted>ReqInProgress") && r.flowMoves.includes("ReqInProgress>ReqOnHold")
         !r.flowMoves.includes("ReqSubmitted>ReqCompleted") && !r.flowMoves.includes("ReqInProgress>ReqCompleted")
         r.flowMoves.includes("ReqSubmitted>ReqCancelled") && r.flowMoves.includes("ReqCompleted>ReqInProgress")
@@ -1149,12 +1153,36 @@ feature("a privacy case lands in the restricted Privacy queue and only its team 
                 login("john.doe")
             }
         }
-        return {profile, team: seen(state.agent2), notTeam: seen(state.admin)}
+        // what is read of a case beside its page: its article suggestions, template values and clocks
+        const readsOf = username =>
+            [
+                "mantle.request.KnowledgeServices.find#ArticleSuggestions",
+                "mantle.request.SupportCaseServices.get#CaseTemplateValues",
+                "mantle.request.SlaServices.get#CaseSlaHistory"
+            ].map(name => code(run(username, name, {requestId})))
+        // the clock datasets' rows: without the Privacy queue's for who is not of its team
+        const clocksLeftOut = username => {
+            const {filter} = run(username, "mantle.request.SlaServices.get#ClockRowFilter", {rowFilterParameters: {organizationField: "organizationPartyId"}})
+            return Array.from(filter.bool?.none?.[0]?.field?.values || []).includes(state.privacy)
+        }
+        return {
+            teamClocks: !clocksLeftOut(state.agent2),
+            otherClocks: !clocksLeftOut(state.admin),
+            profile,
+            team: seen(state.agent2),
+            notTeam: seen(state.admin),
+            teamReads: readsOf(state.agent2),
+            otherReads: readsOf(state.admin)
+        }
     },
     then(r) {
         r.profile.intakeCategoryId == state.privacy
         r.team == true
         r.notTeam == false
+        r.teamClocks == true
+        r.otherClocks == false
+        r.teamReads.every(refusal => !refusal)
+        r.otherReads.every(refusal => refusal == "RECORD_UNAVAILABLE")
     }
 })
 

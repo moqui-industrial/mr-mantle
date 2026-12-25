@@ -572,6 +572,22 @@
         }
         return out
     }
+    /* The queue staff name for a topic's case: one of the site's organization, or of an organization they work for. */
+    function requireQueue(siteId, requestCategoryId) {
+        const category = one('mantle.request.RequestCategory', {
+            requestCategoryId,
+        })
+        const owner = category?.ownerPartyId
+        if (category && !owner) return
+        const scope = ec.resource.script(
+            'component://mr-mantle/service/mantle/facility/FacilityScope.js',
+        )
+        const siteOwner = one('mantle.public.PublicSite', { siteId })?.ownerPartyId
+        if (!owner || (owner !== siteOwner && !scope.owns(scope.requestScope(), owner)))
+            invalid(
+                "Choose a support queue of this site's organization, or of one you work for",
+            )
+    }
     methods.createCaseFromTopic = (p) =>
         receipt(p, 'createCaseFromTopic', () => {
             const { t, event, a } = topic(p.rootCommEventId, p.siteId)
@@ -594,6 +610,8 @@
                     forumContactListId: event.contactListId,
                     posterPartyId: event.fromPartyId,
                 })
+            if (!routed.routed && p.requestCategoryId)
+                requireQueue(p.siteId, p.requestCategoryId)
             const created = serviceCall(
                 'mantle.request.RequestServices.create#Request',
                 Object.assign(

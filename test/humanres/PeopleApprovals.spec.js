@@ -597,13 +597,15 @@ feature(
     "People's vocabularies are a whitelist; a value is added, renamed and ended, never deleted, and an ended one is listed only when asked",
     {
         when() {
-            const store = (parameters, username = state.admin) => run(username, P + "store#Lookup", parameters)
+            // all organizations share the values, so an administrator of every one of them changes them
+            const store = (parameters, username = "john.doe") => run(username, P + "store#Lookup", parameters)
             const families = run(state.hr, P + "find#Lookups", {}).families.map(row => row.enumTypeId)
             const added = store({enumTypeId: "TerminationReason", description: "Apr spec relocation", sequenceNum: "5"})
             const refusals = {
                 family: code(store({enumTypeId: "PeopleApproverRole", description: "Anyone"})),
                 duplicate: code(store({enumTypeId: "TerminationReason", description: "APR SPEC RELOCATION"})),
                 hr: code(store({enumTypeId: "TerminationReason", description: "Apr spec other"}, state.hr)),
+                oneOrganization: code(store({enumTypeId: "TerminationReason", description: "Apr spec other"}, state.admin)),
                 reader: code(run(state.reader, P + "find#Lookups", {enumTypeId: "TerminationReason"})),
                 sequence: code(store({enumTypeId: "TerminationReason", description: "Apr spec x", sequenceNum: "x"}))
             }
@@ -630,7 +632,25 @@ feature(
             const endedSkill = code(
                 run(state.hr, S + "store#JobRequirement", {emplPositionClassId: state.classId, skillTypeEnumId: skill.enumId})
             )
+            // the organizations that are disabled do not count: alone at work, the one's administrator changes the values
+            const parties = ids => ec.entity.find("mantle.party.Party").condition("partyId", "in", ids).disableAuthz()
+            const others = Array.from(
+                ec.entity.find("mantle.party.PartyRole").condition("roleTypeId", "OrgInternal").disableAuthz().list()
+            )
+                .map(row => row.partyId)
+                .filter(partyId => partyId !== orgA)
+            const open = Array.from(parties(others).list())
+                .filter(row => row.disabled !== "Y")
+                .map(row => row.partyId)
+            parties(open).updateAll({disabled: "Y"})
+            let alone
+            try {
+                alone = store({enumTypeId: "TerminationReason", description: "Apr spec alone"}, state.admin).error
+            } finally {
+                parties(open).updateAll({disabled: "N"})
+            }
             return {
+                alone,
                 endedSkill,
                 families,
                 refusals,
@@ -650,7 +670,8 @@ feature(
                 levels
             }
         },
-        then({families, refusals, renamed, ended, afterEnd, current, withEnded, kept, levels, endedSkill}) {
+        then({alone, families, refusals, renamed, ended, afterEnd, current, withEnded, kept, levels, endedSkill}) {
+            alone == ""
             families ==
                 ["TerminationReason", "TerminationType", "SkillType", "SkillLevel", "PeopleLeaveType", "QualificationType"]
             refusals ==
@@ -658,6 +679,7 @@ feature(
                     family: "FAMILY_INVALID",
                     duplicate: "DUPLICATE_VALUE",
                     hr: "PERMISSION_DENIED",
+                    oneOrganization: "PERMISSION_DENIED",
                     reader: "PERMISSION_DENIED",
                     sequence: "SEQUENCE_INVALID"
                 }

@@ -27,6 +27,7 @@ const connections = ec.resource.script("component://framework/service/org/moqui/
 const identityLib = () => ec.resource.script("component://mr-mantle/service/mantle/party/Identity.js")
 const {find, one, rows, map, ms, iso, stamp, text, refused, plainText} = lib
 const {oneWith} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {isEvery} = ec.resource.script("component://mr-mantle/service/mantle/Access.js")
 const {patternText, numberText, hostOf, VIEW, MANAGE, REMOTE} = connections
 
 const CONFIG = "mantle.account.method.PaymentGatewayConfig"
@@ -871,7 +872,6 @@ function findRemoteConsumers(p) {
         })
     return {consumerList: found}
 }
-// find#PrinterConsumers: the facilities that print a kind of document on a printer, those of the caller's organizations.
 // check#LabelUrl (SEC-BAP-06): why the server does not fetch the label or document file at `url` (a route segment's
 // labelUrl, returnLabelUrl or invoice URL, which a carrier's answer or a screen's user wrote), or null: an https URL only,
 // and on a production instance one of a registered carrier's label hosts only, so the URL never reaches another server.
@@ -892,6 +892,8 @@ function checkLabelUrl(p) {
     }
 }
 
+// find#PrinterConsumers: the facilities that print a kind of document on a printer, those of the caller's organizations; and, when
+// the printer is not the caller's to change or test, who does that (ownsConnection).
 function findPrinterConsumers(p) {
     lib.requireView(VIEW, MANAGE)
     const networkPrinterId = text(p.connectionKey)
@@ -913,6 +915,27 @@ function findPrinterConsumers(p) {
             state: row.thruDate && ms(row.thruDate) <= nowMs() ? "ended" : "ok"
         })
     }
+    // whose the printer's connection is, when it is not the caller's to change or test (the framework's printer connection reads it)
+    const printer = one(PRINTER, {networkPrinterId})
+    const keeper = !printer
+        ? null
+        : ownerOf(printer)
+          ? scope.has(ownerOf(printer)) || instanceAdmin()
+              ? null
+              : "An administrator of the organization that has it"
+          : administersAll()
+            ? null
+            : "An administrator of all organizations"
+    if (keeper)
+        found.push({
+            ownerName: "Admin",
+            recordType: "Organization",
+            recordId: null,
+            recordName: keeper,
+            use: ownerOf(printer) ? "Changes and tests this printer" : "Changes and tests this printer, which all organizations share",
+            state: "ok",
+            ownsConnection: true
+        })
     if (others)
         found.push({
             ownerName: "Warehouse",
@@ -925,10 +948,105 @@ function findPrinterConsumers(p) {
     return {consumerList: found}
 }
 
-const operations = {runGatewayConnectionAdapter, storePaymentGatewayOrganization, findRemoteConsumers, findPrinterConsumers, checkLabelUrl}
+// ===== the organization of a network printer =====
+// get#PrinterOrganization and store#PrinterOrganization (NetworkPrinter.ownerPartyId): the organization a printer is for, one the
+// caller administers, or none, shared by all of them. A printer of an organization the caller does not administer is theirs
+// neither to read nor to take, and one that facilities of another organization print on now stays shared until those
+// bindings end (IN_USE). A shared printer is given to an organization, changed and tested by an administrator who is limited to
+// none of several (administersAll); one that a limited administrator adds is their organization's from the start (newPrinterOwner).
+const PRINTER = "moqui.basic.print.NetworkPrinter"
+const ownerOf = printer => (printer?.ownerPartyId && printer.ownerPartyId !== "_NA_" ? printer.ownerPartyId : null)
+const administersAll = () => instanceAdmin() || isEvery(scopeIds())
+// The owner of a printer added now (PrinterOwner.eecas.xml): as given; none, shared, for an administrator of all organizations;
+// else the adding administrator's organization: the one chosen in the app, or the first they work for, or of those they administer.
+function newPrinterOwner(printer) {
+    if (printer.ownerPartyId || !ec.user.userId) return printer.ownerPartyId || null
+    const ids = scopeIds()
+    if (!ids.length || administersAll()) return null
+    const {activeOrgId, userOrgIds} = ec.user.context
+    return [activeOrgId, ...Array.from(userOrgIds || []), ...ids.slice().sort()].find(partyId => ids.includes(partyId))
+}
+function printerOf(p) {
+    const networkPrinterId = text(p.networkPrinterId)
+    const row = networkPrinterId ? one(PRINTER, {networkPrinterId}) : null
+    if (!row || (ownerOf(row) && !scopeIds().includes(ownerOf(row))))
+        throw new Error("Printer " + networkPrinterId + " is not available: another organization has it, or it is not configured")
+    return map(row)
+}
+const printerOut = row => ({
+    networkPrinterId: row.networkPrinterId,
+    organizationPartyId: ownerOf(row),
+    organizationName: ownerOf(row) ? organizationName(ownerOf(row)) : null,
+    revision: stamp(row)
+})
+function getPrinterOrganization(p) {
+    lib.requireView(VIEW, MANAGE)
+    const printer = printerOf(p)
+    return Object.assign(printerOut(printer), {
+        canChange: !!ownerOf(printer) || administersAll(),
+        organizationOptions: scopeIds()
+            .map(partyId => ({value: partyId, label: organizationName(partyId)}))
+            .sort((a, b) => a.label.localeCompare(b.label))
+    })
+}
+function storePrinterOrganization(p) {
+    lib.requireManage(MANAGE)
+    const reason = lib.reasonText(p)
+    const organizationPartyId = text(p.organizationPartyId) || null
+    if (organizationPartyId && !scopeIds().includes(organizationPartyId))
+        throw new Error("Organization " + organizationPartyId + " is not available")
+    find(PRINTER, {networkPrinterId: text(p.networkPrinterId)}).forUpdate(true).one()
+    const stored = printerOf(p)
+    if (text(p.expectedRevision) !== stamp(stored))
+        return refused(
+            "STALE_REVISION",
+            "The printer was changed since it was read; read it again and repeat the change",
+            printerOut(stored)
+        )
+    if (ownerOf(stored) === organizationPartyId) return Object.assign(printerOut(stored), {applied: true})
+    if (!ownerOf(stored) && !administersAll())
+        return refused(
+            "PRINTER_SHARED",
+            "All organizations share this printer: ask an administrator of all of them, who gives it to one with all organizations chosen",
+            printerOut(stored)
+        )
+    const {facilityOrganization} = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
+    const others = organizationPartyId
+        ? rows("mantle.facility.FacilityPrinter", {networkPrinterId: stored.networkPrinterId}).filter(
+              row =>
+                  (ms(row.thruDate) === null || ms(row.thruDate) > nowMs()) &&
+                  facilityOrganization(row.facilityId) !== organizationPartyId
+          ).length
+        : 0
+    if (others)
+        return refused(
+            "IN_USE",
+            others +
+                (others === 1 ? " binding" : " bindings") +
+                " of other organizations' facilities print on it: end them in Warehouse first, or leave the printer shared",
+            printerOut(stored)
+        )
+    lib.auditReason(reason, ["ownerPartyId"])
+    lib.write(PRINTER, {networkPrinterId: stored.networkPrinterId, ownerPartyId: organizationPartyId}, false)
+    // the entity audit-logs a change of a value, not a value where there was none
+    if (!stored.ownerPartyId)
+        lib.auditRow(PRINTER, "ownerPartyId", stored.networkPrinterId, null, null, organizationPartyId, reason)
+    return Object.assign(printerOut(map(one(PRINTER, {networkPrinterId: stored.networkPrinterId}))), {applied: true})
+}
+
+const operations = {
+    getPrinterOrganization,
+    storePrinterOrganization,
+    runGatewayConnectionAdapter,
+    storePaymentGatewayOrganization,
+    findRemoteConsumers,
+    findPrinterConsumers,
+    checkLabelUrl
+}
 ;({
     // a payment's own gateway named by a person (PaymentRuns.js requirePersonUpdate)
     paymentGatewayHidden,
+    newPrinterOwner,
     execute: (op, parameters) => {
         if (!Object.hasOwn(operations, op)) throw new Error("Unknown gateway connection operation " + op)
         return operations[op](parameters)

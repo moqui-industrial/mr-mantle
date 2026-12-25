@@ -37,6 +37,20 @@ const restrictedQueues = (current = currentQueues()) => [
     ...lastEnded(current).filter(isRestricted).map(({requestCategoryId}) => ({requestCategoryId, queue: null}))
 ]
 
+// The restricted queues whose cases are not the user's to open by the queue: another team's, and the ended ones (their
+// assignee opens a case of one; what lists or counts cases by queue leaves it out). All of them, whatever records the user finds.
+function closedToUser() {
+    const wasDisabled = ec.artifactExecution.disableAuthz()
+    try {
+        return restrictedQueues()
+            .filter(({requestCategoryId, queue}) =>
+                !queue || !inTeam(queue, lib.one("mantle.request.RequestCategory", {requestCategoryId})?.ownerPartyId))
+            .map(row => row.requestCategoryId)
+    } finally {
+        if (!wasDisabled) ec.artifactExecution.enableAuthz()
+    }
+}
+
 // The queues whose requests are Customer Service's and never Projects' to triage: every current one, and a restricted one that
 // has ended.
 function serviceQueueIds() {
@@ -79,4 +93,4 @@ function canWork(queue, organizationPartyId, assigneePartyId = null, requestCate
     if (!queue && requestCategoryId && manager && endedQueues().some(row => row.requestCategoryId === requestCategoryId)) return true
     return visible(queue, team, manager, !!partyId && partyId === assigneePartyId)
 }
-;({currentQueues, endedQueues, restrictedQueues, serviceQueueIds, ownsTeam, visible, handles, canWork})
+;({currentQueues, endedQueues, restrictedQueues, closedToUser, serviceQueueIds, ownsTeam, visible, handles, canWork})

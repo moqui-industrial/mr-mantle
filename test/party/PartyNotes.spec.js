@@ -198,6 +198,7 @@ feature("the name, details and contact information of a shared customer or suppl
                 webContactMechPurposeId: "WebUrlPrimary",
                 address1: "7 Shared Street",
                 city: "Springfield",
+                countryGeoId: "USA",
                 postalContactMechPurposeId: "PostalPrimary"
             })
             const changed = call(C + "store#PartyContactInfo", {
@@ -235,15 +236,28 @@ feature("the name, details and contact information of a shared customer or suppl
             partner: rename(partner, "Spec Pnt Partner"),
             kind: settle().rejected(P + "convert#PartyToPerson", {partyId: customer})
         }
+        // the trust level of an address is finance's or a contact administrator's, its other marks its editor's
+        const {contactMechId} = rows("mantle.party.contact.PartyContactMech", {partyId: customer, contactMechPurposeId: "PostalPrimary"})[0]
+        const mark = fields => settle().rejected(C + "update#ContactMechMutable", {contactMechId, ...fields})
+        out.trust = [mark({validateMessage: "Suite missing"}), mark({trustLevelEnumId: "CmtlVerified"}), mark({trustLevelEnumId: null})]
+        // the geos of an address the user reads, and none of another user's personal contact
+        const geosOf = id => Array.from(settle().call(C + "get#PostalAddressGeoIdSet", {contactMechId: id}).geoIdSet)
+        out.geos = [geosOf(contactMechId)]
+        settle().call("update#mantle.party.Party", {partyId: customer, privateOwnerUserId: "EX_JOHN_DOE"})
+        out.geos.push(geosOf(contactMechId))
+        settle().call("update#mantle.party.Party", {partyId: customer, privateOwnerUserId: null})
         login(clerk)
         out.clerk = rename(customer, "Spec Pnt Clerk")
         login(directory)
         out.directory = rename(partner, "Spec Pnt Partner")
+        out.trust.push(mark({trustLevelEnumId: "CmtlVerified"}))
         login("john.doe")
         const nameOf = partyId => rows("mantle.party.Organization", {partyId})[0].organizationName
         return Object.assign(out, {names: [customer, both, partner].map(nameOf)})
     },
-    then({customer, both, partner, kind, clerk, directory, names, contacts, idNumber}) {
+    then({customer, both, partner, kind, clerk, directory, names, contacts, idNumber, trust, geos}) {
+        geos[0].join() == "USA" && geos[1].length == 0
+        !trust[0] && trust[1].includes("TRUST_PROTECTED") && trust[2].includes("TRUST_PROTECTED") && !trust[3]
         contacts.every(row => row.before == "EmailPrimary,PhonePrimary,PostalPrimary,WebUrlPrimary")
         contacts.every(row => row.after == "PhonePrimary,PostalPrimary,WebUrlPrimary")
         idNumber.includes("PERMISSION_DENIED")

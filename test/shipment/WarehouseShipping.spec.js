@@ -496,19 +496,33 @@ feature("a refused label and an invalid address fail without shipping", {
             partyId: customer,
             shippingGatewayConfigId: gateway
         })
+        const checked = one("mantle.party.contact.ContactMech", {contactMechId: "WSH_INVALID"})
+        // a level that somebody set stays, with the carrier's message
+        const kept = ["CmtlVerified", "CmtlGreylisted", "CmtlBlacklisted"].map(trustLevelEnumId => {
+            call("update#mantle.party.contact.ContactMech", {contactMechId: "WSH_INVALID", trustLevelEnumId, validateMessage: null})
+            call("mantle.shipment.CarrierServices.validate#PostalAddress", {
+                contactMechId: "WSH_INVALID",
+                partyId: customer,
+                shippingGatewayConfigId: gateway
+            })
+            const mech = one("mantle.party.contact.ContactMech", {contactMechId: "WSH_INVALID"})
+            return mech.trustLevelEnumId === trustLevelEnumId && mech.validateMessage.includes("ADDRESS_INVALID")
+        })
         return {
+            kept,
             refused: run("wsh_shipper", T + "request#PackageLabels", labelRequest(refused.shipmentId)),
             refusedRequests: gatewayRequests(refused.shipmentId),
             invalid: run("wsh_shipper", T + "request#PackageLabels", labelRequest(invalid.shipmentId)),
             validation,
-            trust: one("mantle.party.contact.ContactMech", {contactMechId: "WSH_INVALID"}),
+            trust: checked,
             ship: run("wsh_shipper", T + "ship#OutgoingShipment", {operationKey: key(), shipmentId: refused.shipmentId}),
             readiness: run("wsh_shipper", T + "get#ShipReadiness", {shipmentId: refused.shipmentId}),
             nothing: run("wsh_shipper", T + "refund#PackageLabels", {operationKey: key(), shipmentId: refused.shipmentId}),
             status: shipmentOf(refused.shipmentId).statusId
         }
     },
-    then({refused, refusedRequests, invalid, trust, ship, readiness, nothing, status}) {
+    then({kept, refused, refusedRequests, invalid, trust, ship, readiness, nothing, status}) {
+        kept.join() == "true,true,true"
         nothing.result.resultCode == "NOTHING_TO_REFUND"
         refused.result.resultCode == "FAILED"
         refused.result.packages[0].reasonCode == "LABEL_REFUSED"
@@ -1064,7 +1078,16 @@ feature("a printer serves one organization's facilities, and a reprint sends onl
                 toPartyId: "WSH_PARENT", toRoleTypeId: "OrgInternal", fromDate: since})
         call("create#mantle.facility.Facility", {facilityId: "WSH_SISTER_FAC", facilityTypeEnumId: "FcTpWarehouse", ownerPartyId: "WSH_SISTER"})
         user("WSH_SISTER_ADMIN", ["FACILITY_EDIT"], "WSH_SISTER")
+        // a printer given to one organization is bound at its own facilities only
+        call("create#moqui.basic.print.NetworkPrinter", {networkPrinterId: "WSH_OWNED_PRINTER", serverHost: "127.0.0.1", serverPort: 1,
+            ownerPartyId: "WSH_OTHER"})
+        const owned = facilityId => Object.assign(binding(facilityId), {networkPrinterId: "WSH_OWNED_PRINTER"})
         return {
+            // the older pack and print services likewise
+            pack: run("wsh_shipper", "mantle.shipment.ShipmentServices.complete#ShipmentPack",
+                {shipmentId: "WSH_NO_SHIPMENT", networkPrinterId: "WSH_OWNED_PRINTER"}),
+            notItsOwner: run("wsh_admin", P + "store#FacilityPrinter", owned("WSH_FAC2")),
+            itsOwner: run("wsh_outsider", P + "store#FacilityPrinter", owned("WSH_OTHER_FAC")),
             sister: run("wsh_sister_admin", P + "store#FacilityPrinter", binding("WSH_SISTER_FAC")),
             sameOrganization: run("wsh_admin", P + "store#FacilityPrinter", binding("WSH_FAC2")),
             otherOrganization: run("wsh_outsider", P + "store#FacilityPrinter", binding("WSH_OTHER_FAC")),
@@ -1073,10 +1096,13 @@ feature("a printer serves one organization's facilities, and a reprint sends onl
             here: run("wsh_shipper", P + "dispatch#Document", {facilityId: facility, printJobId: job.printJobId})
         }
     },
-    then({sister, sameOrganization, otherOrganization, elsewhere, here}) {
+    then({pack, notItsOwner, itsOwner, sister, sameOrganization, otherOrganization, elsewhere, here}) {
         sister.error == ""
         sameOrganization.error == ""
         otherOrganization.error.includes("PRINTER_UNAVAILABLE")
+        notItsOwner.error.includes("PRINTER_UNAVAILABLE")
+        pack.error.includes("PRINTER_UNAVAILABLE")
+        itsOwner.error == ""
         elsewhere.error.includes("RECORD_UNAVAILABLE")
         here.error == ""
     }
