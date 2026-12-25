@@ -735,7 +735,8 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters><parameter name="taxStatementId" required="true"/></in-parameters>
         <actions>
             <entity-find-one entity-name="mantle.other.tax.TaxStatement" value-field="taxStatement"/>
-            <if condition="taxStatement == null"><return message="Tax Statement ${taxStatementId} not found"/></if>
+            <!-- an employee's wage statement is for who reads pay: a missing one to anybody else -->
+            <if condition="taxStatement == null || ec.resource.script('component://mr-mantle/service/mantle/other/TaxStatements.js').keptWage(taxStatement)"><return message="Tax Statement ${taxStatementId} not found"/></if>
             <if condition="taxStatement.exportedDate">
                 <return error="true"
                         message="STATEMENT_EXPORTED: An exported statement is kept; create a new one to correct it"/></if>

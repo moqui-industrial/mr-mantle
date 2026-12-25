@@ -117,7 +117,19 @@ feature("an employment and what is known of a person are found by their employer
             }
         })
         const people = (entity, organizations) => organizations.map(partyId => person(suffixes[partyId]))
+        // an employee's wage statement is deleted by who reads pay, and is a missing one to HR
+        const STATEMENT = "mantle.other.tax.TaxStatement"
+        system(() => {
+            put("mantle.party.time.TimePeriod", {timePeriodId: prefix, timePeriodTypeId: "FiscalYear", partyId: orgA, fromDate: "2025-01-01", thruDate: "2025-12-31"})
+            const {formResponseId} = call("org.moqui.impl.ScreenServices.create#FormResponse", {formId: "UsaIrsW2", responseMap: {}})
+            put(STATEMENT, {formResponseId, taxStatementId: prefix, timePeriodId: prefix, organizationPartyId: orgA, partyId: person("_A"), partyRelationshipId: prefix + "_A", formId: "UsaIrsW2"})
+        })
+        const wages = [users.hr, users.payroll].map(username => {
+            as(username, null, () => call("mantle.other.TaxServices.delete#TaxStatement", {taxStatementId: prefix}))
+            return ec.entity.find(STATEMENT).condition("taxStatementId", prefix).disableAuthz().count()
+        })
         return {
+            wages,
             employments: differences([H + "employment.Employment", H + "employment.EmploymentAndRelationship", H + "ability.PartyQualification"],
                 theirs, readers()),
             people: differences([H + "ability.PartySkill"], people, readers()),
@@ -141,7 +153,8 @@ feature("an employment and what is known of a person are found by their employer
                 as(username, chosen, () => idsOf(H + "employment.EmploymentLetter").join())).join("/")
         }
     },
-    then({employments, people, pay, tax, statement, offers, letters}) {
+    then({wages, employments, people, pay, tax, statement, offers, letters}) {
+        wages == [1, 0]
         employments.join("\n") == ""
         people.join("\n") == ""
         pay.join("\n") == ""
