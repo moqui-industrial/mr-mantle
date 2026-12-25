@@ -149,4 +149,12 @@ function changesShared(area) {
     const {ids} = scope(area)
     return ids == null || isEvery(ids)
 }
-;({scope, isEvery, changesShared, organizations, ownPartyApart, systemAdmin, has, managesMoney, workMoney, workFields, heldBy, reach, areaAdmin, areaAdminFor})
+// Whether the user hands over what another person manages for an organization, by the permission for it: of one they work for, or
+// of any for an administrator limited to none. Another organization's is its own operator's to hand over; what is no
+// organization's is not asked here.
+function handsOver(permission, organizationPartyId) {
+    if (!has(permission)) return false
+    const {ids} = scope("ADMIN")
+    return ids == null || ids.includes(organizationPartyId)
+}
+;({scope, isEvery, changesShared, handsOver, organizations, ownPartyApart, systemAdmin, has, managesMoney, workMoney, workFields, heldBy, reach, areaAdmin, areaAdminFor})

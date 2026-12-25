@@ -232,6 +232,45 @@ feature(
     }
 )
 
+feature("the calendars a leaver alone manages: an organization's is handed over by its own operator", {
+    when() {
+        const managed = [orgId, otherOrgId].map(ownerPartyId => {
+            const {calendarId} = call("create#mantle.work.calendar.Calendar", {
+                calendarName: "Managed for " + ownerPartyId,
+                ownerPartyId,
+                calendarKindEnumId: "CalkShared",
+                isDefault: "N"
+            })
+            call("create#mantle.work.calendar.CalendarShare", {
+                calendarId,
+                userId: users.Shared,
+                permissionEnumId: "CalpManage",
+                fromDate: effectiveTime - dayMillis
+            })
+            return calendarId
+        })
+        const CALENDARS = "mantle.work.CalendarServices."
+        return as(operator(), () => ({
+            managed,
+            listed: result(CALENDARS + "find#OwnedCalendars", {userId: users.Shared}).resourceList.map(row => [
+                row.resourceId,
+                row.transferable
+            ]),
+            handed: managed.map(calendarId =>
+                result(CALENDARS + "transfer#CalendarOwner", {calendarId, fromUserId: users.Shared, toUserId: users.Heir})
+            )
+        }))
+    },
+    then({managed, listed, handed}) {
+        listed.sort() == [
+            [managed[0], true],
+            [managed[1], false]
+        ].sort()
+        handed[0].transferred == true
+        handed[1].error.includes("ORGANIZATION_DENIED")
+    }
+})
+
 feature("a future end date is the account's terminateDate, so sign-in stops at that date with no job", {
     when() {
         const jobsBefore = rows("moqui.service.job.ServiceJob", {}).length

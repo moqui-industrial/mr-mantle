@@ -1114,6 +1114,22 @@ feature("the shared book its only manager owns is listed and handed to a colleag
         }))
         out.peek = as("cbk.blake", () => errorOf(C + "find#OwnedContactBooks", { userId: averyUserId }))
         out.take = as("cbk.blake", () => errorOf(C + "transfer#ContactBookOwner", { contactBookId: teamBookId, fromUserId: averyUserId, toUserId: blakeUserId }))
+        // two operators who hand over contact books, one of the book's organization and one of another
+        call("create#moqui.security.UserGroup", { userGroupId: "CBK_OPERATORS", description: "Contact books operators" })
+        call("create#moqui.security.UserGroupPermission", { userGroupId: "CBK_OPERATORS", userPermissionId: "CONTACT_BOOK_OWNER_CHANGE", fromDate: 0 })
+        const elsewhere = call("mantle.party.PartyServices.create#Organization", { organizationName: "Bookkeeper Sister", roleTypeId: "OrgInternal" }).partyId
+        const devon = call("mantle.party.PartyServices.create#Person", { firstName: "Devon", lastName: "Bookkeeper" }).partyId
+        const devonUserId = call("mantle.party.PartyServices.create#PartyUserAccount", { partyId: devon, emailAddress: "cbk.devon@example.com",
+                username: "cbk.devon", newPassword: "Lantern-quartz-41!", newPasswordVerify: "Lantern-quartz-41!" }).userId
+        call("create#mantle.party.PartyRelationship", { relationshipTypeEnumId: "PrtEmployee", fromPartyId: devon, fromRoleTypeId: "Employee",
+                toPartyId: elsewhere, toRoleTypeId: "OrgInternal", fromDate: effectiveTime - dayMillis })
+        for (const userId of [caseyUserId, devonUserId])
+            call("create#moqui.security.UserGroupMember", { userGroupId: "CBK_OPERATORS", userId, fromDate: effectiveTime - dayMillis })
+        const listed = () => call(C + "find#OwnedContactBooks", { userId: averyUserId }).resourceList
+                .map((row) => [row.resourceId, row.transferable, row.resourceName])
+        out.colleague = as("cbk.casey", listed)
+        out.outside = as("cbk.devon", () => ({ list: listed(), refused: errorOf(C + "transfer#ContactBookOwner",
+                { contactBookId: teamBookId, fromUserId: averyUserId, toUserId: blakeUserId }) }))
         out.handed = as("cbk.avery", () => call(C + "transfer#ContactBookOwner", { contactBookId: teamBookId, fromUserId: averyUserId,
                 toUserId: blakeUserId, reason: "Leaving" }))
         out.shares = Array.from(ec.entity.find("mantle.party.contact.ContactBookShare").condition("contactBookId", teamBookId)
@@ -1121,8 +1137,11 @@ feature("the shared book its only manager owns is listed and handed to a colleag
                 .map((share) => `${share.userId || share.userGroupId}:${share.permissionEnumId}`)
         return out
     },
-    then({ owned, personal, peek, take, handed, shares }) {
+    then({ owned, personal, peek, take, colleague, outside, handed, shares }) {
         owned == [teamBookId]
+        colleague == [[teamBookId, true, "Team Book"]]
+        outside.list == [[teamBookId, false, "Contact book of another organization"]]
+        outside.refused.includes("ORGANIZATION_DENIED")
         personal.includes("is personal")
         peek.includes("CONTACT_BOOK_OWNER_CHANGE") && take.includes("CONTACT_BOOK_OWNER_CHANGE")
         handed.transferred == true
