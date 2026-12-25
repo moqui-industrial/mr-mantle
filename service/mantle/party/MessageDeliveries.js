@@ -59,7 +59,7 @@
  */
 // hemp: mr-mantle:process/DeliverMessage
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {find, one, rows, call, ms} = lib
+const {find, one, rows, call, uncheckedCall, ms} = lib
 const suppressions = ec.resource.script("component://mr-mantle/service/mantle/party/MessageSuppressions.js")
 // loaded when a delivery names a sending profile, so the built sources do not depend on it
 const profiles = () => ec.resource.script("component://mr-mantle/service/mantle/party/MessageSendingProfiles.js")
@@ -931,7 +931,8 @@ function resolveDelivery(p) {
     const states = {sent: "MdsSent", failed: "MdsFailed", retry: "MdsRetry"}
     const statusId = states[p.outcome]
     if (!statusId) throw new Error("Choose sent, failed or retry")
-    call("update#" + D, {
+    // the reviewer is answered above, or by the site: the delivery may be a store's or a site's, of no organization of its own
+    uncheckedCall("update#" + D, {
         messageDeliveryId: delivery.messageDeliveryId,
         statusId,
         nextAttemptDate: statusId === "MdsRetry" ? ec.user.nowTimestamp : delivery.nextAttemptDate,
@@ -955,7 +956,8 @@ function requeueStep(p) {
     const delivery = find(D, {messageDeliveryId: p.deliveryId}).forUpdate(true).one()
     if (!delivery || !["MdsFailed", "MdsRetry"].includes(delivery.statusId))
         return {statusId: delivery?.statusId || null, requeued: false}
-    call("update#" + D, {
+    // who tries it again is the caller's to decide, for a site's delivery of no organization too
+    uncheckedCall("update#" + D, {
         messageDeliveryId: delivery.messageDeliveryId,
         statusId: "MdsQueued",
         nextAttemptDate: ec.user.nowTimestamp

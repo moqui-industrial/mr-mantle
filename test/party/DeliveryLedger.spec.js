@@ -100,20 +100,31 @@ feature("a message of no organization is sent at once when a user held to their 
         const organizationPartyId = "MDLQ_ORG"
         scope.organization(organizationPartyId, "Ledger queue")
         scope.grants()
-        const username = scope.user("STAFF", [organizationPartyId], [], "MDLQ_USER_GRANT")
-        grants.services(username, [M + "queue#Delivery"])
+        const username = scope.user("STAFF", [organizationPartyId], ["MESSAGE_DELIVERY_REVIEW"], "MDLQ_USER_GRANT")
+        grants.services(username, ["queue#Delivery", "resolve#Delivery", "requeue#Delivery"].map(name => M + name))
         const queued = grants.granted(username, () =>
             queue({eventKey: "spec:notice-1", recipientPartyId: ids.buyer, toAddress: "notice@ledger.example.test", sendNow: true})
         )
         login("john.doe")
         const messageDeliveryId = queued.deliveryId
-        return {
-            queued,
-            delivery: one("mantle.party.MessageDelivery", {messageDeliveryId}),
-            attempts: list("mantle.party.MessageDeliveryAttempt", {messageDeliveryId}).map(row => row.outcome)
-        }
+        const delivery = one("mantle.party.MessageDelivery", {messageDeliveryId})
+        const attempts = list("mantle.party.MessageDeliveryAttempt", {messageDeliveryId}).map(row => row.outcome)
+        // one of their organization's store whose outcome is not known: they record it, and try it again
+        scope.system(() => {
+            scope.make("mantle.product.store.ProductStore", {productStoreId: "MDLQ_STORE", storeName: "Ledger queue", organizationPartyId})
+            call("update#mantle.party.MessageDelivery", {messageDeliveryId, productStoreId: "MDLQ_STORE", statusId: "MdsUncertain"})
+        })
+        const later = grants.granted(username, () => [
+            call(M + "resolve#Delivery", {deliveryId: messageDeliveryId, outcome: "failed", note: "Not at the provider"}).statusId,
+            call(M + "requeue#Delivery", {deliveryId: messageDeliveryId}).statusId
+        ])
+        login("john.doe")
+        // not for the runs of the features below
+        scope.system(() => call("update#mantle.party.MessageDelivery", {messageDeliveryId, statusId: "MdsFailed"}))
+        return {queued, delivery, attempts, later}
     },
-    then({queued, delivery, attempts}) {
+    then({queued, delivery, attempts, later}) {
+        later == ["MdsFailed", "MdsQueued"]
         queued.statusId == "MdsSent"
         delivery.organizationPartyId == null && delivery.statusId == "MdsSent"
         attempts == ["sent"]
