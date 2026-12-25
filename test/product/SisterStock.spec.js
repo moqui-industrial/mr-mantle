@@ -203,6 +203,7 @@ spec({
                 STOCK + "remove#OrderItemReservations",
                 STOCK + "change#AssetQuantity",
                 STOCK + "displace#AssetReservations",
+                STOCK + "cancel#AssetIssuance",
                 STOCK + "create#ProductAssetAdHoc",
                 "update#mantle.product.asset.Asset",
                 "create#mantle.product.asset.AssetDetail",
@@ -385,6 +386,55 @@ feature(
             start == ["AstAvailable", 20, 2, 18]
             counted == [["AstAvailable", 15, 0, 15], 18]
             end == [["AstOnHold", 15, 15, 0], 18]
+        }
+    }
+)
+
+feature(
+    "a person moves what our orders hold of an asset and takes back what was issued of our stock, not of a sister company's",
+    {
+        when() {
+            const pin = product("SSK_PIN").productId
+            const [first, second] = [stock(org, ours, pin, 4), stock(org, ours, pin, 4)]
+            const {orderId} = approvedOrder(org, ours, pin, 4)
+            const held = () => rows(RESERVATION, {orderId}).map(row => [row.assetId, number(row.quantity)])
+            const before = held()
+            as(STOCK + "displace#AssetReservations", {assetId: before[0][0], quantity: 4})
+            const moved = held()
+            const issued = assetId => {
+                const issue = {assetId, productId: pin, quantity: 2, issuedDate: ec.user.nowTimestamp}
+                const {assetIssuanceId} = call("create#mantle.product.issuance.AssetIssuance", issue)
+                const {productId, issuedDate: effectiveDate} = issue
+                const taken = {quantityOnHandDiff: -2, availableToPromiseDiff: -2}
+                call("create#mantle.product.asset.AssetDetail", {assetId, productId, assetIssuanceId, effectiveDate, ...taken})
+                const left = () => [
+                    number(one("mantle.product.issuance.AssetIssuance", {assetIssuanceId}).quantity),
+                    number(one("mantle.product.asset.Asset", {assetId}).quantityOnHandTotal)
+                ]
+                return {assetIssuanceId, left}
+            }
+            const cancel = ({assetIssuanceId, left}) => {
+                const refused = refusal(() => as(STOCK + "cancel#AssetIssuance", {assetIssuanceId}))
+                return {refused, left: left()}
+            }
+            const own = cancel(issued(moved[0][0] === first ? second : first))
+            fixture()
+        const sisters = issued(stock(sister, ours, pin, 4))
+            return {
+                other: before[0][0] === first ? second : first,
+                before,
+                moved,
+                own,
+                sisterIssuanceId: sisters.assetIssuanceId,
+                theirs: cancel(sisters)
+            }
+        },
+        then({other, before, moved, own, sisterIssuanceId, theirs}) {
+            before.length == 1 && before[0][1] == 4
+            moved == [[other, 4]]
+            own == {refused: null, left: [0, 4]}
+            theirs == {refused: theirs.refused, left: [2, 2]}
+            theirs.refused.includes("Asset of issuance " + sisterIssuanceId + " not found")
         }
     }
 )
