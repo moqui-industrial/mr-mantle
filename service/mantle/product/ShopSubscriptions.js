@@ -1139,6 +1139,8 @@ function changeSubscriptionMethod(p) {
     )
     if (!method) invalid("paymentMethodId", "Choose one of your cards")
     if (!yes(p.consent)) invalid("consent", "Agree to renewal charges of this card")
+    // which card is charged from now on asks a sign-in in the last five minutes (ASVS 7.5.3)
+    ec.resource.script("component://mr-mantle/service/mantle/public/RecentSignIn.js").required()
     // committed in a transaction of its own (at the revision, under the contract's lock) before a waiting renewal's steps,
     // each in its own transaction, read it (review R1)
     const recorded = step("consent", {

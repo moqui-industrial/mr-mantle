@@ -43,8 +43,10 @@ function system(action) {
     }
 }
 // an operation as an account: {result} or {error}
-function op(username, service, input) {
+// signedIn: how many minutes ago the user signed in, for what asks a recent sign-in; an internal login is none
+function op(username, service, input, signedIn = null) {
     login(username)
+    if (signedIn != null) signedInAgo(signedIn)
     ec.message.pushErrors()
     try {
         const out =
@@ -845,7 +847,7 @@ feature("another recurring order keeps today's behaviour; a merge carries a cont
     }
 })
 
-feature("review: retries run out, then a changed card's consent charges the renewal once; another's contract is not reachable", {
+feature("v5.0.0-7.5.3: retries run out, then a card changed after a recent sign-in charges the renewal once; another's contract is not reachable", {
     when() {
         // a second subscription of the buyer, bought as the first
         op(ids.buyer, R + "begin#SubscriptionPurchase", {offerId: state.offerId})
@@ -893,12 +895,30 @@ feature("review: retries run out, then a changed card's consent charges the rene
             consent: true,
             expectedRevision: "0"
         })
-        const changed = op(ids.buyer, R + "change#SubscriptionMethod", {
-            contractId,
-            paymentMethodId: contract.paymentMethodId,
-            consent: true,
-            expectedRevision: current.revision
-        })
+        // which card is charged asks a sign-in in the last five minutes
+        const older = op(
+            ids.buyer,
+            R + "change#SubscriptionMethod",
+            {
+                contractId,
+                paymentMethodId: contract.paymentMethodId,
+                consent: true,
+                expectedRevision: current.revision
+            },
+            6
+        )
+        const kept = one(SUB + "StoreRecurringContract", {storeRecurringContractId: contractId}).revision
+        const changed = op(
+            ids.buyer,
+            R + "change#SubscriptionMethod",
+            {
+                contractId,
+                paymentMethodId: contract.paymentMethodId,
+                consent: true,
+                expectedRevision: current.revision
+            },
+            0
+        )
         assert(ec.factory.waitWorkerPoolEmpty(50), "Worker pool did not drain")
         // a resume now answers as it is: nothing is charged again
         const resumed = op(ids.buyer, R + "resume#Renewal", {contractId})
@@ -928,6 +948,8 @@ feature("review: retries run out, then a changed card's consent charges the rene
             listed,
             paymentsExhausted,
             stale,
+            older,
+            kept: kept === current.revision,
             changed,
             resumed,
             after: one(SUB + "StoreRecurringContract", {storeRecurringContractId: contractId}),
@@ -944,6 +966,8 @@ feature("review: retries run out, then a changed card's consent charges the rene
         r.offered == [true, false]
         r.paymentsExhausted.length == 2
         code(r.stale) == "STALE_REVISION"
+        r.older.error.includes("reauthRequired")
+        r.kept
         r.changed.error == null
         r.resumed.error == null
         r.after.consentDate != null && r.after.consentMethodId == r.contract.paymentMethodId
@@ -1006,12 +1030,17 @@ feature("SEC-PSS-86: a customer has a renewal charged again a bounded number of 
                 })
             )
             const current = one(SUB + "StoreRecurringContract", {storeRecurringContractId: contractId})
-            const changed = op(ids.buyer, R + "change#SubscriptionMethod", {
-                contractId,
-                paymentMethodId: current.paymentMethodId,
-                consent: true,
-                expectedRevision: current.revision
-            })
+            const changed = op(
+                ids.buyer,
+                R + "change#SubscriptionMethod",
+                {
+                    contractId,
+                    paymentMethodId: current.paymentMethodId,
+                    consent: true,
+                    expectedRevision: current.revision
+                },
+                0
+            )
             assert(ec.factory.waitWorkerPoolEmpty(50), "Worker pool did not drain")
             const afterChange = charges()
             const waiting = one(SUB + "StoreRenewalOccurrence", {storeRenewalOccurrenceId: failing.storeRenewalOccurrenceId})
