@@ -286,10 +286,11 @@ function operatedSites(limit = 200) {
     if (!by.all) sites = sites.condition('ownerPartyId', 'in', by.organizationIds)
     return Array.from(sites.selectField('siteId').orderBy('siteId').limit(limit).list()).map((s) => s.siteId)
 }
-/* Whether an unpublished site (its row) is open to a party beside its owner and operators: to internal staff of the organization
-   it is of, to the administrators of every one, and to an internal member of a mailbox of the site, who uses it through
-   Comms before the site is published. */
+/* Whether an unpublished site (its row) is open to a party beside its owner and operators: to a moderator an Owner of it made, to
+   internal staff of the organization it is of, to the administrators of every one, and to an internal member of a mailbox of the
+   site, who uses it through Comms before the site is published. */
 function staffOfSite(v, partyId = me()) {
+    if (partyId && joinedMember(v.siteId, partyId)?.roleEnumId === 'PsroModerator') return true
     if (!internalParty(partyId)) return false
     if (v.ownerPartyId && organizationsOf(partyId).includes(v.ownerPartyId)) return true
     if (partyId === me() && administration().all) return true
@@ -306,6 +307,15 @@ function staffOfSite(v, partyId = me()) {
         find(F + 'ForumCategory', { siteId: v.siteId }).condition('contactListId', 'in', lists).count() > 0
     )
 }
+/* Whether a party holds a role in a Smithy group or repository of a site it is not held out of. Before the site is published it
+   opens the site for them, and in Smithy those groups and repositories alone (SmithyCore.js viewable). */
+function holdsSmithyRole(siteId, partyId = me()) {
+    if (!partyId || heldOut(member(siteId, partyId)) || sanctioned(siteId, partyId, null, 'suspend')) return false
+    return ['SmithyGroupParty', 'SmithyRepositoryParty'].some(
+        (name) =>
+            find('mantle.smithy.' + name, { siteId, partyId }).conditionDate('fromDate', 'thruDate', now()).count() > 0,
+    )
+}
 function site(id, staff = false) {
     // read without a lock first: a staff call locks the row only once the caller is found to be its owner or an operator,
     // so a refused call holds no lock on the site (SEC-PFS-105)
@@ -313,8 +323,8 @@ function site(id, staff = false) {
     if (!v) missing()
     const administrator = isSiteOwner(id) || isOperator(v)
     // An unpublished site is Not Found, as an id of none is, before anything else is said of it, but for the staff of its
-    // organization; category access still decides what they can read there.
-    if (v.statusId !== 'PsiPublished' && !administrator && !staffOfSite(v)) missing()
+    // organization and who has a role there; category access still decides what they can read there.
+    if (v.statusId !== 'PsiPublished' && !administrator && !staffOfSite(v) && !holdsSmithyRole(id)) missing()
     if (staff && !administrator)
         fail('Unauthorized', 'Site owner access required')
     if (staff) {
@@ -2511,6 +2521,7 @@ function privateTopic(t) {
     allocateInternal,
     internalParty,
     staffOfSite,
+    holdsSmithyRole,
     internalMemberIds,
     plainText,
     clearAnswer,

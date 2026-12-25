@@ -165,8 +165,18 @@
                     .map((m) => m.siteId),
             ]),
         ]
+        const opens = (siteId) => {
+            try {
+                return !!site(siteId)
+            } catch (e) {
+                ec.message.clearErrors()
+                return false
+            }
+        }
         for (const siteId of siteIds) {
             try {
+                // one they can open, as every page of it asks
+                site(siteId)
                 staff(siteId, null)
                 out.push({
                     siteId,
@@ -191,7 +201,7 @@
                 contactListId: lp.contactListId,
             })
             if (!c || siteIds.includes(c.siteId)) continue
-            if (!categoryAccess(c.contactListId, partyId)?.canModerate) continue
+            if (!opens(c.siteId) || !categoryAccess(c.contactListId, partyId)?.canModerate) continue
             out.push({
                 siteId: c.siteId,
                 siteName: siteName(c.siteId),

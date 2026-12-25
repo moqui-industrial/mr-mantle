@@ -21,6 +21,7 @@ const {
     member,
     isOperator,
     staffOfSite,
+    holdsSmithyRole,
     sanctioned,
     heldOut,
     internalParty
@@ -296,8 +297,8 @@ function remember(key, work) {
    or ended by them). Who never joined, or left by themselves, is not: a role of theirs holds. */
 const suspendedOn = (siteId, partyId, membership = member(siteId, partyId)) =>
     !!partyId && (heldOut(membership) || sanctioned(siteId, partyId, null, "suspend"))
-/* The site as an actor reads it: open when it is published, or to its owner, an operator on a page and the staff of its
-   organization (ForumCore.site's rule, staffOfSite); joined for an active member who is not suspended; staff for its owner,
+/* The site as an actor reads it: open when it is published, or to its owner, an operator on a page, its moderators and the staff
+   of its organization (ForumCore.site's rule, staffOfSite); joined for an active member who is not suspended; staff for its owner,
    moderators and operators. A suspended party reads as a signed-out visitor does. */
 function siteAccess(siteId, a) {
     return remember("site|" + siteId + "|" + (a.partyId || "") + "|" + a.pages, () => {
@@ -321,11 +322,12 @@ function siteAccess(siteId, a) {
 }
 /* Whether a site has Smithy: an enabled mount of the app. Without one no operation answers, and git takes no write. */
 const mounted = siteId => remember("mount|" + siteId, () => !!publicApps().mount(siteId, "smithy"))
-/* The site of a page operation, or Not Found: a site that is not open to the caller, and one that does not mount
-   Smithy, whatever rows it has. */
+/* The site of a page operation, or Not Found: a site that is not open to the caller, who holds no role in it either, and one
+   that does not mount Smithy, whatever rows it has. */
 function site(siteId) {
-    const access = siteAccess(siteId, actor())
-    if (!access.open || !mounted(siteId)) missing()
+    const a = actor()
+    const access = siteAccess(siteId, a)
+    if (!access.site || !(access.open || holdsSmithyRole(siteId, a.partyId)) || !mounted(siteId)) missing()
     return access.site
 }
 
@@ -391,10 +393,11 @@ function projectRank(repositoryId, a) {
         .count()
     return shared > 0 ? RANK.SmrGuest : 0
 }
-/* Whether what a chain of groups and a record allow is viewable: the site open, every group active (else only its
+/* Whether what a chain of groups and a record allow is viewable: the site open, or a role given on the record or a group above
+   it, which opens these before the site is published; every group active (else only its
    requester and the operators), not hidden (else only an Owner and the site's staff), and the effective visibility. */
-function viewable(access, a, chain, rank, visibility, hidden) {
-    if (!access.open || !chain) return false
+function viewable(access, a, chain, rank, visibility, hidden, given) {
+    if (!(access.open || (access.site && given >= RANK.SmrGuest)) || !chain) return false
     const pending = chain.filter(group => group.statusId !== "SmgActive")
     if (pending.length && !access.operator && !pending.every(group => !!a.partyId && group.requestedByPartyId === a.partyId))
         return false
@@ -412,6 +415,7 @@ function groupRights(group, a) {
         const whole = chain && chain.every(g => g.siteId === group.siteId) ? chain : null
         let rank = 0
         if (whole && a.partyId && !access.suspended) rank = groupRank(whole, a.partyId)[0]
+        const given = rank
         if (access.operator) rank = RANK.SmrOwner
         const visibility = whole ? Math.max(...whole.map(g => visibilityRank(g.visibilityEnumId))) : 3
         const hidden = !!whole && whole.some(g => !!g.hiddenDate)
@@ -422,7 +426,7 @@ function groupRights(group, a) {
             rank,
             visibility,
             hidden,
-            canView: viewable(access, a, whole, rank, visibility, hidden)
+            canView: viewable(access, a, whole, rank, visibility, hidden, given)
         }
     })
 }
@@ -439,10 +443,14 @@ function repositoryRights(repo, a, depth = 0) {
     const chain = repo.smithyGroupId ? groupChain(repo.smithyGroupId) : repo.ownerPartyId ? [] : null
     const whole = chain && chain.every(g => g.siteId === repo.siteId) ? chain : null
     let rank = 0
+    let given = 0
     if (whole && a.partyId && !access.suspended) {
-        rank = Math.max(
+        given = Math.max(
             rowRank(one(M + "SmithyRepositoryParty", {repositoryId: repo.repositoryId, partyId: a.partyId})),
-            groupRank(whole, a.partyId)[0],
+            groupRank(whole, a.partyId)[0]
+        )
+        rank = Math.max(
+            given,
             repo.ownerPartyId === a.partyId ? RANK.SmrOwner : 0,
             projectRank(repo.repositoryId, a)
         )
@@ -464,7 +472,7 @@ function repositoryRights(repo, a, depth = 0) {
         rank,
         visibility,
         hidden,
-        canView: viewable(access, a, whole, rank, visibility, hidden) && parentViewable(repo.repositoryId, a, depth)
+        canView: viewable(access, a, whole, rank, visibility, hidden, given) && parentViewable(repo.repositoryId, a, depth)
     }
 }
 /* While a fork names a parent that is not public, viewing the fork also needs view of the parent (§9.2): the fork shares
