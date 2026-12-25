@@ -291,15 +291,24 @@ feature("a cancel reverses what the other company's book still has, and says who
         const reversals = other(closed).length - 1
         guard("Y")
         setClosed(a, "N")
+        // a lock's exception is for people: not for what is done in the other company's name
+        const lock = {accountingLockId: "DUE_LOCK", organizationPartyId: a.org, lockScope: "purchases", changeReason: "Spec lock"}
+        const exception = {...lock, accountingLockExceptionId: "DUE_LOCK_ALL", userGroupId: "ALL_USERS", fromDate: 0}
+        call("create#mantle.ledger.config.AccountingLock", {...lock, isHard: "N", lockThroughDate: ec.l10n.format(new Date(Number(b.timestamp) + DAY), "yyyy-MM-dd")})
+        call("create#mantle.ledger.config.AccountingLockException", exception)
+        const locked = change(closed, "cancelWithPayments")
+        call("delete#mantle.ledger.config.AccountingLockException", exception)
+        call("delete#mantle.ledger.config.AccountingLock", lock)
         const kept = live({invoiceId: closed})
         const [{acctgTransId}] = other(removed)
         call(ledger + "unpost#AcctgTrans", {acctgTransId})
         call(ledger + "delete#AcctgTrans", {acctgTransId})
         call(ledger + "post#ReverseAcctgTrans", {acctgTransId: other(reversed)[0].acctgTransId})
         const errors = [removed, reversed].map(invoiceId => change(invoiceId, "cancelWithPayments"))
-        return {refusal, unposted, reversals, kept, errors, left: [removed, reversed].map(invoiceId => [live({invoiceId}), other(invoiceId).length])}
+        return {refusal, locked, unposted, reversals, kept, errors, left: [removed, reversed].map(invoiceId => [live({invoiceId}), other(invoiceId).length])}
     },
-    then({refusal, unposted, reversals, kept, errors, left}) {
+    then({refusal, locked, unposted, reversals, kept, errors, left}) {
+        locked.includes("SOFT_LOCK") && locked.includes("in the books of ")
         unposted.includes("REVERSAL_NOT_POSTED") && unposted.includes("in the books of ") && reversals === 0
         refusal.includes("PERIOD_CLOSED") && refusal.includes("in the books of ") && kept === [a.org, b.org].sort().join()
         errors == ["", ""]

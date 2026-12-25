@@ -204,11 +204,12 @@ function postingLocks(tx, applicable, lock = false, sourceDay = null) {
                 : rows("mantle.ledger.config.AccountingLockException", {
                       accountingLockId: row.accountingLockId
                   })
-        const allowed = exceptions.some(
+        // an exception is a person's: a call with no user is in the groups of all users too
+        const allowed = !!ec.user.userId && exceptions.some(
             e =>
                 active(e) &&
                 e.organizationPartyId === tx.organizationPartyId &&
-                ((e.userId && e.userId === ec.user.userId) || (e.userGroupId && ec.user.isInGroup(e.userGroupId))) &&
+                (e.userId === ec.user.userId || (e.userGroupId && ec.user.isInGroup(e.userGroupId))) &&
                 (!e.acctgTransId || e.acctgTransId === tx.acctgTransId) &&
                 e.lockScope === row.lockScope
         )
