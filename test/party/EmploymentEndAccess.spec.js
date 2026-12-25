@@ -371,3 +371,20 @@ feature("an invitation to an account goes with the employment: after its end non
         out.moved === "ADDRESS_CHANGED"
     }
 })
+
+feature("a term's end that is set follows the person into a merge, and a person who works elsewhere keeps the account", {
+    when() {
+        const date = ec.user.timestampMillis(ec.user.nowTimestamp) + 5 * day
+        const merged = fixedTerm("TermMerged", date)
+        const kept = person("TermMergedInto", [state.orgB])
+        runDueJob([merged])
+        call("mantle.party.DuplicateServices.merge#Parties", {toPartyId: kept.partyId, fromPartyId: merged.partyId})
+        const moved = one("mantle.party.UserLifecycleOperation", {userId: merged.userId}).partyId === kept.partyId
+        return {moved, closed: runDueJob([{partyId: kept.partyId}], date).accountsClosed, open: isOpen(merged)}
+    },
+    then(out) {
+        out.moved === true
+        out.closed === 0
+        out.open === true
+    }
+})
