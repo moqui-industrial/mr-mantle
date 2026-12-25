@@ -7,22 +7,21 @@ const {denied, masked, isPlaceholder} = ec.resource.script("component://mr-mantl
 const listed = rows => Array.from(rows).map(row => Object.assign({}, row.getMap(), {partyTaxId: masked(row.partyTaxId)}))
 
 // The number to store for what a form sent: a form shows the stored one masked, so its masked form sent back is the stored one and
-// any other masked text is refused; empty clears it. A new number has the authority's format. A stored one that could not be
-// decrypted is not written again (kept).
+// any other masked text is refused; empty clears it. A new number has the authority's format. One that stays though it could not be
+// decrypted comes back as it was read (isPlaceholder): a change of the row leaves it out, and a new row is refused (carried).
 function given(value, stored, taxAuthority) {
     const number = String(value ?? "").trim()
     if (!number) return null
-    if (stored && (number === masked(stored) || number === stored)) return kept(stored)
+    if (stored && (number === masked(stored) || number === stored)) return stored
     if (number.includes("•")) denied("TAX_ID_MASKED", "Enter the whole tax ID, not its masked form")
     checkFormat(number, taxAuthority)
     return number
 }
 
-// The stored number, where a save writes it again
-function kept(stored) {
-    if (isPlaceholder(stored))
-        denied("TAX_ID_UNREADABLE", "The stored tax ID could not be decrypted: enter the whole tax ID again, or leave it empty")
-    return stored || null
+// The number a new row takes, given or from the row before it
+function carried(number) {
+    if (isPlaceholder(number)) denied("TAX_ID_UNREADABLE", "The stored tax ID could not be decrypted: enter the whole tax ID again")
+    return number || null
 }
 
 const wholePattern = pattern => "^(?:" + pattern + ")$"
@@ -58,4 +57,4 @@ function checkPattern(pattern) {
         denied("TAX_ID_PATTERN_INVALID", "The registration format is not a regular expression that can be read")
     }
 }
-;({masked, listed, given, kept, checkPattern})
+;({masked, listed, given, carried, isPlaceholder, checkPattern})
