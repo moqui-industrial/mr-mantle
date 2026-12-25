@@ -13,6 +13,8 @@
             writeMap="ec.resource.script('component://mr-mantle/service/mantle/work/WorkScope.js').writeMap()"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_Timesheet" entityName="mantle.work.time.Timesheet"
             filterMap="ec.resource.script('component://mr-mantle/service/mantle/work/WorkScope.js').timesheetMap(filterOrgIds || [])"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_TimeEntry" entityName="mantle.work.time.TimeEntry"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/work/WorkScope.js').timeEntryMap(filterOrgIds || [])"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_MaintenanceSchedule" entityName="mantle.work.maintenance.MaintenanceSchedule"
             filterMap="({organizationPartyId: filterOrgIds || []})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_RequestCategory" entityName="mantle.request.RequestCategory"
@@ -563,6 +565,8 @@
             writeMap="ec.resource.script('component://mr-mantle/service/mantle/work/WorkScope.js').writeMap()"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_Timesheet" entityName="mantle.work.time.Timesheet"
             filterMap="ec.resource.script('component://mr-mantle/service/mantle/work/WorkScope.js').timesheetMap([activeOrgId])"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_TimeEntry" entityName="mantle.work.time.TimeEntry"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/work/WorkScope.js').timeEntryMap([activeOrgId])"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_MaintenanceSchedule" entityName="mantle.work.maintenance.MaintenanceSchedule"
             filterMap="({organizationPartyId: [activeOrgId]})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_RequestCategory" entityName="mantle.request.RequestCategory"

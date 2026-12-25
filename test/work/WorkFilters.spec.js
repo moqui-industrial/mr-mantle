@@ -1,7 +1,7 @@
 // The organization filters' rule for work, its parts, time and weeks (service/mantle/work/WorkScope.js, in MANTLE_USER_ORG and
 // MANTLE_ACTIVE_ORG): what each of six people finds of two organizations' work. A project of another organization is found by who
 // is on it, its Restricted items by their own people; work of no project by its own people; work for all users by its
-// organization's people, or by everyone when it has none; time by its project or its week. Standalone: spec-local organizations,
+// organization's people, or by everyone when it has none; time by its project or its week, or, on neither, by its own person. Standalone: spec-local organizations,
 // people, grants and work. Run: ./moq test mr-mantle --spec WorkFilters
 const prefix = "WFS"
 const orgA = "WFS_ORG_A",
@@ -151,6 +151,8 @@ spec({
             entry("WFS_TBOB", "WFS_WBOB", "WFS_BOB", "WFS_PB1")
             entry("WFS_TCONA", "WFS_WCON", "WFS_CON", "WFS_PA1")
             entry("WFS_TCONB", "WFS_WCON", "WFS_CON", "WFS_PB1")
+            // on no week and no work: its person's alone
+            entry("WFS_TFREE", null, "WFS_ANN", null)
         } finally {
             ec.artifactExecution.enableAuthz()
         }
@@ -191,7 +193,7 @@ feature("people find the work of their organization, what they have a part in, a
         ann.work == "MEET OPEN PA PA1 PA2 PA3 TASK WO WO1"
         ann.people == "PA PA3 TASK WO"
         ann.weeks == "WANN"
-        ann.time == "TANN TCONA"
+        ann.time == "TANN TCONA TFREE"
         bob.work == "OPEN PB PB1 PB2 PB3 TASK"
         bob.people == "PB PB3 TASK"
         bob.weeks == "WBOB"

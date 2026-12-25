@@ -1137,7 +1137,8 @@ checks, methods, production, time entries and more) are found as the work is (`r
 - projects of other organizations that they or one of their organizations are on, and the items of them they see there;
 - work they own or have a current part in, and the steps of a work order or run they are on;
 - work of no project marked for all users: of their organizations, or of none;
-- weeks of their organizations' people, their own, and those of who reports to them; a time entry by its work or its week.
+- weeks of their organizations' people, their own, and those of who reports to them; a time entry by its work or its week, and one
+  with neither when it is their own (`MUO_TimeEntry`, `MAO_TimeEntry`).
 
 What an application shows of these is still its services' to narrow. A report, a data document or a screen of your own that reads work
 directly finds less for a user limited to an organization. Read past the filters only after a check of the record
