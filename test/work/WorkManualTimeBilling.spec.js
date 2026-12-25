@@ -187,6 +187,19 @@ feature("#grouping grouping links manual-rate sources exactly once and releases 
         }
         const again = refusal({})
         const named = refusal({timeEntryIdList: [unratedId]})
+        const emptyId = call("create#mantle.work.time.TimeEntry", {
+            partyId: "ORG_ZIZI_JD",
+            vendorPartyId: "ORG_ZIZI_SERVICES",
+            workEffortId: taskId,
+            timesheetId,
+            fromDate: stamp("2026-10-12 11:00:00"),
+            thruDate: stamp("2026-10-12 11:00:00"),
+            clientHourRate: 150,
+            rateTypeEnumId: "RatpStandard",
+            hasModifiedRates: "Y"
+        }).timeEntryId
+        const empty = refusal({timeEntryIdList: [emptyId]})
+        call("delete#mantle.work.time.TimeEntry", {timeEntryId: emptyId})
         const found = call(
             INVOICE + ".create#TimeEntryInvoiceItems",
             Object.assign({}, fields, {invoiceId: created.invoiceId, timeEntryIdList: null})
@@ -217,6 +230,7 @@ feature("#grouping grouping links manual-rate sources exactly once and releases 
             amount,
             again,
             named,
+            empty,
             found,
             itemsAfterRetry,
             unbilledAfterRetry,
@@ -236,6 +250,7 @@ feature("#grouping grouping links manual-rate sources exactly once and releases 
         amount,
         again,
         named,
+        empty,
         found,
         itemsAfterRetry,
         unbilledAfterRetry,
@@ -254,6 +269,7 @@ feature("#grouping grouping links manual-rate sources exactly once and releases 
         Number(String(detail.hours)) == 4
         again.includes("TIME_NOT_BILLED") && again.includes("is on an invoice already")
         named.includes("TIME_NOT_BILLED") && named.includes("has no rate")
+        empty.includes("TIME_NOT_BILLED") && empty.includes("has no hours or pieces")
         found.invoiceItemCreatedCount == 0
         itemsAfterRetry == 1
         unbilledAfterRetry == 1
