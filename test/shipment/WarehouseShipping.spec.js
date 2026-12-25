@@ -496,19 +496,33 @@ feature("a refused label and an invalid address fail without shipping", {
             partyId: customer,
             shippingGatewayConfigId: gateway
         })
+        const checked = one("mantle.party.contact.ContactMech", {contactMechId: "WSH_INVALID"})
+        // a level that somebody set stays, with the carrier's message
+        const kept = ["CmtlVerified", "CmtlGreylisted", "CmtlBlacklisted"].map(trustLevelEnumId => {
+            call("update#mantle.party.contact.ContactMech", {contactMechId: "WSH_INVALID", trustLevelEnumId, validateMessage: null})
+            call("mantle.shipment.CarrierServices.validate#PostalAddress", {
+                contactMechId: "WSH_INVALID",
+                partyId: customer,
+                shippingGatewayConfigId: gateway
+            })
+            const mech = one("mantle.party.contact.ContactMech", {contactMechId: "WSH_INVALID"})
+            return mech.trustLevelEnumId === trustLevelEnumId && mech.validateMessage.includes("ADDRESS_INVALID")
+        })
         return {
+            kept,
             refused: run("wsh_shipper", T + "request#PackageLabels", labelRequest(refused.shipmentId)),
             refusedRequests: gatewayRequests(refused.shipmentId),
             invalid: run("wsh_shipper", T + "request#PackageLabels", labelRequest(invalid.shipmentId)),
             validation,
-            trust: one("mantle.party.contact.ContactMech", {contactMechId: "WSH_INVALID"}),
+            trust: checked,
             ship: run("wsh_shipper", T + "ship#OutgoingShipment", {operationKey: key(), shipmentId: refused.shipmentId}),
             readiness: run("wsh_shipper", T + "get#ShipReadiness", {shipmentId: refused.shipmentId}),
             nothing: run("wsh_shipper", T + "refund#PackageLabels", {operationKey: key(), shipmentId: refused.shipmentId}),
             status: shipmentOf(refused.shipmentId).statusId
         }
     },
-    then({refused, refusedRequests, invalid, trust, ship, readiness, nothing, status}) {
+    then({kept, refused, refusedRequests, invalid, trust, ship, readiness, nothing, status}) {
+        kept.join() == "true,true,true"
         nothing.result.resultCode == "NOTHING_TO_REFUND"
         refused.result.resultCode == "FAILED"
         refused.result.packages[0].reasonCode == "LABEL_REFUSED"

@@ -373,13 +373,16 @@ function trackLabels(p) {
     }
     return {}
 }
-// validate#ShippingPostalAddress: the reserved invalid code is CmtlInvalid, any other address CmtlValid
+// validate#ShippingPostalAddress: the reserved invalid code is CmtlInvalid, any other address CmtlValid; a level that somebody
+// set stays (PartyNotes.js checkedLevel)
 function validateAddress(p) {
     const code = postalCodeOf(p.contactMechId)
     const invalid = code.startsWith(reserved.invalid)
     call("update#mantle.party.contact.ContactMech", {
         contactMechId: p.contactMechId,
-        trustLevelEnumId: invalid ? "CmtlInvalid" : "CmtlValid",
+        trustLevelEnumId: ec.resource
+            .script("component://mr-mantle/service/mantle/party/PartyNotes.js")
+            .checkedLevel(p.contactMechId, invalid ? "CmtlInvalid" : "CmtlValid"),
         validateMessage: invalid ? "ADDRESS_INVALID: the test carrier knows no address at " + code : "Valid (test carrier)"
     })
     return {contactMechId: p.contactMechId}
