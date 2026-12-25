@@ -233,8 +233,8 @@ function accountWideRefusal(found) {
 // Whether a person's change of another's account outside the identity services (its sign-in fields, its enabling and disabling, a
 // group given or ended: Marble's party pages, PartyServices update#PartyUserAccount and update#Account) is refused, for the reason
 // answered, or null: one of a person who works, or starts later, for an organization the caller does not administer needs ADMIN_IDENTITY_GLOBAL, as a
-// hire's groups do (Lifecycle.js grants). With accountWide false (a reset password mailed to the person) working for one the caller
-// administers is enough. An account whose person works for none, as a customer's, is not limited here. One's own account, a caller
+// hire's groups do (Lifecycle.js grants). With accountWide false (a reset password mailed to the person) working now for one the
+// caller administers is enough, and work that starts later counts only for a person who works for none yet. An account whose person works for none, as a customer's, is not limited here. One's own account, a caller
 // whose authorization limits them to no organization (administered: null) or who is an instance administrator, and work with
 // authorization disabled are not asked. The permission of the change, and an account holding access the caller lacks, are the
 // changing service's to check.
@@ -243,7 +243,8 @@ function accountChangeRefusal(userId, accountWide = true) {
     const mine = administered()
     if (!mine || ec.user.hasPermission(GLOBAL)) return null
     const account = text(userId) ? one(ACCOUNT, {userId: text(userId)}) : null
-    const owners = partyOrganizations(account?.partyId, true)
+    const present = accountWide ? [] : partyOrganizations(account?.partyId)
+    const owners = present.length ? present : partyOrganizations(account?.partyId, true)
     const outside = owners.filter(id => !mine.includes(id))
     if (!outside.length || (!accountWide && outside.length < owners.length)) return null
     return refused("IDENTITY_GLOBAL", "This person works, or starts later, for an organization you do not administer: changing their access needs " + GLOBAL)
