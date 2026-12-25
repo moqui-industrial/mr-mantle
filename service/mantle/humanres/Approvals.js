@@ -186,21 +186,29 @@ function recordDecision(p) {
     })
 }
 
+// Whether the user hands over what a person decides at an employer (PEOPLE_APPROVAL_OWNER_CHANGE): one they work for, or any for
+// an administrator limited to none. Another organization's is its own operator's to hand over.
+function handsOver(organizationPartyId) {
+    if (!lib.access.has("PEOPLE_APPROVAL_OWNER_CHANGE")) return false
+    const {ids} = lib.access.scope("ADMIN")
+    return ids == null || ids.includes(organizationPartyId)
+}
+
 // ===== assign#ApprovalStep =====
 // A waiting step no one may decide given to a user of the employer, with the reason: by the offboarding operator
-// (PEOPLE_APPROVAL_OWNER_CHANGE) or the employer's People administrator (PEOPLE_CONFIGURE in its scope); PERMISSION_DENIED
+// (PEOPLE_APPROVAL_OWNER_CHANGE; handsOver) or the employer's People administrator (PEOPLE_CONFIGURE in its scope); PERMISSION_DENIED
 // otherwise. The engine refuses the rest (assignStep).
 function assignApprovalStep(p) {
     const step = one("mantle.approval.ApprovalStep", {approvalStepId: text(p.approvalStepId)})
     const approval = step ? one(APPROVAL, {approvalId: step.approvalId}) : null
     if (!approval || !isPeopleKind(approval.approvalKindEnumId))
         denied("RECORD_UNAVAILABLE", "This approval step is not available")
-    if (!lib.access.has("PEOPLE_APPROVAL_OWNER_CHANGE")) {
+    if (!handsOver(approval.organizationPartyId)) {
         const userScope = people.scopeOf()
         if (!userScope.capabilities.configure || !userScope.organizationPartyIds.includes(approval.organizationPartyId))
             denied(
                 "PERMISSION_DENIED",
-                "Giving a step to another approver needs PEOPLE_APPROVAL_OWNER_CHANGE, or PEOPLE_CONFIGURE of its employer"
+                "Giving a step to another approver needs PEOPLE_APPROVAL_OWNER_CHANGE or PEOPLE_CONFIGURE, and to work for its employer"
             )
     }
     return engine.assignStep(p)
@@ -608,7 +616,9 @@ function findOwnedApprovals(p) {
     )
     const names = people.organizationNames(unique(named.map(row => row.organizationPartyId)))
     const texts = enumTexts(named.flatMap(row => [row.approvalKindEnumId, row.approverRoleEnumId]))
-    for (const row of named)
+    const operates = lib.access.has("PEOPLE_APPROVAL_OWNER_CHANGE")
+    for (const row of named) {
+        const elsewhere = operates && !handsOver(row.organizationPartyId)
         resourceList.push({
             resourceId: "policy:" + row.approvalPolicyId,
             resourceName:
@@ -617,9 +627,14 @@ function findOwnedApprovals(p) {
                 (names[row.organizationPartyId] || row.organizationPartyId) +
                 (row.approverRoleEnumId === "AprFallback" ? ", HR fallback" : ", step " + (row.sequenceNum ?? 1)),
             resourceKind: "approvalRule",
-            transferable: true,
-            note: row.alternatePartyId === partyId && row.approverPartyId !== partyId ? "Alternate" : "Approver"
+            transferable: !elsewhere,
+            note: elsewhere
+                ? "Handed over by an operator of its employer"
+                : row.alternatePartyId === partyId && row.approverPartyId !== partyId
+                  ? "Alternate"
+                  : "Approver"
         })
+    }
     // the draft and open openings they are the recruiting owner of, handed to a new owner
     try {
         for (const row of Array.from(recruiting().execute("ownedOpenings", {partyId}).resourceList || [])) resourceList.push(row)
@@ -652,7 +667,7 @@ function findOwnedApprovals(p) {
 }
 // A rule row naming fromUserId's person to decide handed to toUserId's: the row in effect ends now and its copy names the new
 // person, with the reason (a row not yet in effect is changed in place); the waiting requests of its employer and kind are
-// routed again. With PEOPLE_APPROVAL_OWNER_CHANGE, or by fromUserId when they also change the employer's rules (PEOPLE_CONFIGURE
+// routed again. With PEOPLE_APPROVAL_OWNER_CHANGE at an employer they work for, or by fromUserId when they also change the employer's rules (PEOPLE_CONFIGURE
 // in its scope): an approver alone does not choose who decides in their place (PERMISSION_DENIED). Refused: a resource that is
 // not a rule row naming the person (RECORD_UNAVAILABLE), a waiting request (NOT_TRANSFERABLE), a new owner with no enabled
 // account and person (OWNER_INVALID), one the employer does not employ (NOT_EMPLOYED) or the rule's own employee (SELF_APPROVAL).
@@ -686,12 +701,12 @@ function transferApprovalOwner(p) {
         (ms(row.thruDate) ?? Infinity) <= nowMs()
     )
         denied("RECORD_UNAVAILABLE", "This approval rule is not available")
-    if (!lib.access.has("PEOPLE_APPROVAL_OWNER_CHANGE")) {
+    if (!handsOver(row.organizationPartyId)) {
         const userScope = people.scopeOf()
         if (!userScope.capabilities.configure || !userScope.organizationPartyIds.includes(row.organizationPartyId))
             denied(
                 "PERMISSION_DENIED",
-                "Handing over an approval rule needs PEOPLE_APPROVAL_OWNER_CHANGE, or PEOPLE_CONFIGURE of its employer"
+                "Handing over an approval rule needs PEOPLE_APPROVAL_OWNER_CHANGE or PEOPLE_CONFIGURE, and to work for its employer"
             )
     }
     if (!to || !to.partyId || to.disabled === "Y" || (ms(to.terminateDate) ?? Infinity) <= nowMs())

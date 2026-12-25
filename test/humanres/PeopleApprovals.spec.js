@@ -156,6 +156,7 @@ spec({
         state.hr = user("HR", ["PEOPLE_HR_VIEW", "PEOPLE_HR_EDIT", "PEOPLE_REQUEST_APPROVE"], [orgA])
         state.reader = user("READER", ["PEOPLE_DIRECTORY_VIEW"], [orgA])
         state.owner = user("OWNER", ["PEOPLE_APPROVAL_OWNER_CHANGE"], [orgA])
+        state.ownerB = user("OWNERB", ["PEOPLE_APPROVAL_OWNER_CHANGE"], [orgB])
         const approve = ["PEOPLE_TEAM_VIEW", "PEOPLE_REQUEST_APPROVE"]
         for (const kind of ["HEAD", "MGR", "APPROVER", "ALT", "LEFT"]) state["u" + kind] = user(kind, approve, [], state[kind])
         state.uFALLBACK = user("FALLBACK", ["PEOPLE_HR_VIEW", "PEOPLE_HR_EDIT", "PEOPLE_REQUEST_APPROVE"], [], state.FALLBACK)
@@ -720,6 +721,8 @@ feature("offboarding lists the rules and waiting requests that name a person and
             other: code(run(state.hr, A + "find#OwnedApprovals", {userId: state.uAPPROVER})),
             request: transfer(request.resourceId),
             notOwner: transfer(rule.resourceId, state.hr),
+            // the operator of another employer
+            elsewhere: transfer(rule.resourceId, state.ownerB),
             // the approver alone does not choose who decides in their place
             self: transfer(rule.resourceId, state.uAPPROVER)
         }
@@ -743,7 +746,13 @@ feature("offboarding lists the rules and waiting requests that name a person and
             ]
         requestName == "Position activation: position Lab assistant"
         refusals ==
-            {other: "PERMISSION_DENIED", request: "NOT_TRANSFERABLE", notOwner: "PERMISSION_DENIED", self: "PERMISSION_DENIED"}
+            {
+                other: "PERMISSION_DENIED",
+                request: "NOT_TRANSFERABLE",
+                notOwner: "PERMISSION_DENIED",
+                elsewhere: "PERMISSION_DENIED",
+                self: "PERMISSION_DENIED"
+            }
         moved == ""
         after == 0
         alternate == 1
