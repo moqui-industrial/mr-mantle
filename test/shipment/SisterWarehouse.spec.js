@@ -265,6 +265,15 @@ feature("who received a sister company's stock corrects the quantity in its name
             number(one("mantle.product.receipt.AssetReceipt", {assetReceiptId}).quantityAccepted),
             number(one("mantle.product.asset.Asset", {assetId}).quantityOnHandTotal)
         ]
+        // what a page of the shipment offers each to correct
+        const stockRows = rows("mantle.product.asset.AssetAndReceipt", {assetReceiptId})
+        const offered = ["SWH_COUNTER", "SWH_COLLEAGUE"].map(username =>
+            grants.granted(username, () => {
+                const {heldAssets, correctableReceipts} = ec.resource.script("component://mr-mantle/service/mantle/product/StockScope.js")
+                const elsewhere = stockRows.map(({assetId}) => ({assetId, facilityId: theirs, ownerPartyId: sister}))
+                return [heldAssets(stockRows), heldAssets(elsewhere), correctableReceipts(stockRows)].map(ids => Object.keys(ids).length)
+            })
+        )
         const colleague = correct("SWH_COLLEAGUE", {quantityAccepted: 3})
         const cost = correct("SWH_COUNTER", {acquireCost: 7})
         const kept = now()
@@ -273,6 +282,7 @@ feature("who received a sister company's stock corrects the quantity in its name
         const details = rows("mantle.product.asset.AssetDetail", {assetId})
         as("SWH_COLLEAGUE", SHIPMENTS + "cancel#Shipment", {shipmentId})
         return {
+            offered,
             colleague,
             cost,
             kept,
@@ -284,7 +294,8 @@ feature("who received a sister company's stock corrects the quantity in its name
             statusId: one("mantle.shipment.Shipment", {shipmentId}).statusId
         }
     },
-    then({colleague, cost, kept, own, corrected, reasons, owners, cancelled, statusId}) {
+    then({offered, colleague, cost, kept, own, corrected, reasons, owners, cancelled, statusId}) {
+        offered == [[1, 0, 1], [1, 0, 0]]
         colleague.includes("is not available")
         cost.includes("The cost of another organization's stock is that organization's to change")
         kept == [4, 4]

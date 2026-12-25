@@ -234,6 +234,23 @@ function receivedAsset(userScope, assetId, receipt) {
         .requirePersonWork(receipt.shipmentId, "STOCK_RECEIVE")
     return asset
 }
+// For a page's rows of stock (assetId, ownerPartyId, facilityId), by the id of each: the assets in the user's scope, and of receipts
+// (with assetReceiptId, receivedByUserId) those they may correct, as personReceiptChange answers it.
+function heldAssets(stock) {
+    const ids = facilityIds(scope())
+    const held = row => ids == null || ids.includes(row.facilityId) || ownerAllowed(scope(), row.ownerPartyId)
+    return Object.fromEntries(Array.from(stock).filter(held).map(row => [row.assetId, true]))
+}
+function correctableReceipts(receipts) {
+    if (!access.has("STOCK_RECEIVE")) return {}
+    const ids = facilityIds(scope())
+    const correctable = row =>
+        ids == null ||
+        (blank(row.facilityId)
+            ? ownerAllowed(scope(), row.ownerPartyId)
+            : ids.includes(row.facilityId) && (!receivedForOther(row) || row.receivedByUserId === ec.user.userId))
+    return Object.fromEntries(Array.from(receipts).filter(correctable).map(row => [row.assetReceiptId, true]))
+}
 // update#AssetAndReceipt for a person's call: STOCK_RECEIVE, an asset whose owner and facility are the user's to correct, and
 // its own receipt. The owner, facility, status and expiry are not changed by it (CHANGE_PATH; Asset Detail's correction, the
 // stock status, move and lot services change them), but that incoming stock given its received date has arrived and is
@@ -339,6 +356,8 @@ function requirePersonCountDate(physicalInventoryId, date) {
     personReceiptChange,
     receiptFields,
     receivedForOther,
+    heldAssets,
+    correctableReceipts,
     countRedated,
     requirePersonCountDate
 })
