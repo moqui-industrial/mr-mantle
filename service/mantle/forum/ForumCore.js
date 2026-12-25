@@ -991,10 +991,37 @@ function allocateInternal(postId, contactListId, author) {
         })
     }
 }
+/* The users among these who hold EXTERNAL_USER through a group they are in now: a client's or another outside person's
+   account, which its user group makes no staff. */
+function outsideUsers(userIds) {
+    const ids = [...new Set(userIds)]
+    const groupIds = ids.length
+        ? Array.from(
+              find('moqui.security.UserGroupPermission', { userPermissionId: 'EXTERNAL_USER' })
+                  .useCache(true)
+                  .disableAuthz()
+                  .list(),
+          )
+              .filter(active)
+              .map((v) => v.userGroupId)
+        : []
+    if (!groupIds.length) return new Set()
+    return new Set(
+        Array.from(
+            find('moqui.security.UserGroupMember')
+                .condition('userGroupId', 'in', groupIds)
+                .condition('userId', 'in', ids)
+                .conditionDate('fromDate', 'thruDate', now())
+                .disableAuthz()
+                .list(),
+        ).map((v) => v.userId),
+    )
+}
+/* Whether a party has an internal account: one in effect, in a user group besides ALL_USERS, that holds no EXTERNAL_USER. */
 function internalParty(partyId) {
     if (!partyId) return false
     const cf = ec.entity.conditionFactory
-    return (
+    const userIds = Array.from(
         find(F + 'ForumInternalAccount', { partyId })
             .conditionDate('fromDate', 'thruDate', now())
             .condition(
@@ -1015,42 +1042,45 @@ function internalParty(partyId) {
                     'or',
                 ),
             )
-            .limit(1)
-            .list().length > 0
-    )
+            .selectField('userId')
+            .distinct(true)
+            .list(),
+    ).map((v) => v.userId)
+    if (!userIds.length) return false
+    const outside = outsideUsers(userIds)
+    return userIds.some((userId) => !outside.has(userId))
 }
 function internalMemberIds(contactListId) {
     // A view joins only internal accounts/groups; no public membership scan at posting time.
-    return new Set(
-        Array.from(
-            find(F + 'InternalMailboxMember', {
-                contactListId,
-                statusId: 'CLPT_ACCEPTED',
-            })
-                .conditionDate('fromDate', 'thruDate', now())
-                .conditionDate('groupFromDate', 'groupThruDate', now())
-                .condition(
-                    ec.entity.conditionFactory.makeCondition(
-                        'disabled',
-                        'not-equals',
-                        'Y',
-                        true,
-                    ),
-                )
-                .list(),
-        )
-            .filter(
-                (v) =>
-                    v.disabled !== 'Y' &&
-                    (!v.terminateDate ||
-                        millis(v.terminateDate) > millis(now())) &&
-                    (!v.groupFromDate ||
-                        millis(v.groupFromDate) <= millis(now())) &&
-                    (!v.groupThruDate ||
-                        millis(v.groupThruDate) > millis(now())),
+    const members = Array.from(
+        find(F + 'InternalMailboxMember', {
+            contactListId,
+            statusId: 'CLPT_ACCEPTED',
+        })
+            .conditionDate('fromDate', 'thruDate', now())
+            .conditionDate('groupFromDate', 'groupThruDate', now())
+            .condition(
+                ec.entity.conditionFactory.makeCondition(
+                    'disabled',
+                    'not-equals',
+                    'Y',
+                    true,
+                ),
             )
-            .map((v) => v.partyId),
+            .list(),
     )
+        .filter(
+            (v) =>
+                v.disabled !== 'Y' &&
+                (!v.terminateDate ||
+                    millis(v.terminateDate) > millis(now())) &&
+                (!v.groupFromDate ||
+                    millis(v.groupFromDate) <= millis(now())) &&
+                (!v.groupThruDate ||
+                    millis(v.groupThruDate) > millis(now())),
+        )
+    const outside = outsideUsers(members.map((v) => v.userId))
+    return new Set(members.filter((v) => !outside.has(v.userId)).map((v) => v.partyId))
 }
 /* A member's HTML (a post, a bio) cleaned, with an image kept only when it is one of the site's own attachment downloads:
    a relative path under one of the site's forum mounts (its pathPrefix), of plain segments (no empty, '.' or '..' one, so

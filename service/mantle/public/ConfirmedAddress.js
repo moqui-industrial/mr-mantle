@@ -4,8 +4,8 @@
  * - verified(userId): the account's current email address has a moqui.security.public.VerifiedAddress row with
  *   verifiedDate: it answered the mail sent to that address. A changed address needs a fresh one. What the forum, the
  *   Account hub, the store's topics and the outside-party self access ask.
- * - confirmed(userId): verified, or an internal account (one in a user group besides ALL_USERS, as
- *   ForumCore.internalParty tells them apart), whose address its organization gave it and which needs only to have
+ * - confirmed(userId): verified, or an internal account (one in a user group besides ALL_USERS that holds no
+ *   EXTERNAL_USER, as ForumCore.internalParty tells them apart), whose address its organization gave it and which needs only to have
  *   one. Every Smithy write and every push by a Smithy role needs it.
  * Addresses are compared without case or surrounding space. Entity access is privileged here: the caller has checked
  * who asks.

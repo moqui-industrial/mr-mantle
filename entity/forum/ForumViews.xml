@@ -50,6 +50,7 @@ along with this software (see the LICENSE.md file). If not, see
     <alias entity-alias="M" name="contactListPartyId"/>
     <alias entity-alias="M" name="contactListId"/>
     <alias entity-alias="M" name="partyId"/>
+    <alias entity-alias="U" name="userId"/>
     <alias entity-alias="M" name="statusId"/>
     <alias entity-alias="M" name="fromDate"/>
     <alias entity-alias="M" name="thruDate"/>
@@ -102,12 +103,14 @@ along with this software (see the LICENSE.md file). If not, see
     <alias entity-alias="P" name="ordinal"/>
   </view-entity>
 
+  <!-- the accounts in a user group besides ALL_USERS; ForumCore.js internalParty leaves out those who hold EXTERNAL_USER -->
   <view-entity entity-name="ForumInternalAccount" package="mantle.forum">
     <member-entity entity-alias="U" entity-name="moqui.security.UserAccount"/>
     <member-entity entity-alias="G" entity-name="moqui.security.UserGroupMember" join-from-alias="U">
       <key-map field-name="userId"/>
     </member-entity>
     <alias entity-alias="U" name="partyId"/>
+    <alias entity-alias="U" name="userId"/>
     <alias entity-alias="U" name="disabled"/>
     <alias entity-alias="U" name="terminateDate"/>
     <alias entity-alias="G" name="fromDate"/>
