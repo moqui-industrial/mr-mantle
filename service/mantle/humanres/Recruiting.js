@@ -123,12 +123,27 @@ const recruits = (userScope, organizationPartyId) =>
     !!userScope.capabilities.recruitView && Array.from(userScope.organizationPartyIds).includes(organizationPartyId)
 const recruitEdits = (userScope, organizationPartyId) =>
     recruits(userScope, organizationPartyId) && !!userScope.capabilities.recruitEdit
+// The application of the caller themself. Who applies to an employer they recruit for handles every application but their own:
+// another recruiter does, and the interviewers' answers about them stay with that one.
+const ownApplication = (userScope, application) =>
+    !!userScope.partyId && application?.applyingPartyId === userScope.partyId
+const recruitsFor = (userScope, application) =>
+    !!application && recruits(userScope, application.organizationPartyId) && !ownApplication(userScope, application)
+const editsFor = (userScope, application) => recruitsFor(userScope, application) && !!userScope.capabilities.recruitEdit
+function refuseOwn(userScope, application) {
+    if (application && recruits(userScope, application.organizationPartyId) && ownApplication(userScope, application))
+        denied("SELF_APPROVAL", "Your own application is handled by another recruiter of the employer")
+}
 // The scorecard assignments (FormInvitation) of a party, of the applications given or every one, at the employers they work for
-// now: one who left an employer reads its applications and interviews no more, and answers no scorecard of them.
+// now: one who left an employer reads its applications and interviews no more, and answers no scorecard of them. An assignment
+// withdrawn with its interview (cancel#Interview) counts no more, nor does one of their own application.
 function panelInvitations(partyId, applicationIds = null) {
     const employers = people.workEmployers(partyId)
     if (!employers.length) return []
-    let query = find(INVITATION).condition("partyId", partyId).condition("recordEntityName", APPLICATION)
+    let query = find(INVITATION)
+        .condition("partyId", partyId)
+        .condition("recordEntityName", APPLICATION)
+        .condition("statusId", "not-equal", "FinRevoked")
     if (applicationIds) {
         if (!applicationIds.length) return []
         query = query.condition("recordId", "in", applicationIds)
@@ -140,17 +155,19 @@ function panelInvitations(partyId, applicationIds = null) {
             find(APPLICATION)
                 .condition("employmentApplicationId", "in", unique(found.map(row => row.recordId)))
                 .condition("organizationPartyId", "in", employers)
-                .selectField("employmentApplicationId")
+                .selectField("employmentApplicationId,applyingPartyId")
                 .list()
-        ).map(row => row.employmentApplicationId)
+        )
+            .filter(row => row.applyingPartyId !== partyId)
+            .map(row => row.employmentApplicationId)
     )
     return found.filter(row => theirs.has(row.recordId))
 }
 // How the caller reads an application: recruiter (of its employer), panel (assigned a scorecard of it, while they work for the
-// employer), or null.
+// employer), or null, as for their own.
 function accessOf(userScope, application) {
     if (!application) return null
-    if (recruits(userScope, application.organizationPartyId)) return "recruiter"
+    if (recruitsFor(userScope, application)) return "recruiter"
     if (panelInvitations(userScope.partyId, [application.employmentApplicationId]).length) return "panel"
     return null
 }
@@ -158,6 +175,7 @@ function readableApplication(userScope, employmentApplicationId) {
     const application = blank(employmentApplicationId)
         ? null
         : one(APPLICATION, {employmentApplicationId: text(employmentApplicationId)})
+    refuseOwn(userScope, application)
     const access = accessOf(userScope, application)
     if (!access) unavailable("Application", employmentApplicationId)
     return {application, access}
@@ -166,7 +184,8 @@ function editableApplication(userScope, employmentApplicationId) {
     const application = blank(employmentApplicationId)
         ? null
         : one(APPLICATION, {employmentApplicationId: text(employmentApplicationId)})
-    if (!application || !recruits(userScope, application.organizationPartyId)) unavailable("Application", employmentApplicationId)
+    refuseOwn(userScope, application)
+    if (!recruitsFor(userScope, application)) unavailable("Application", employmentApplicationId)
     return application
 }
 function readableOpening(userScope, jobOpeningId) {
@@ -494,14 +513,15 @@ function applicationRows(userScope, applications) {
         revision: String(stampOf(row))
     }))
 }
-// find#Applications: a recruiter's applications of the employers in scope (of one opening, ORGANIZATION_DENIED or not available
-// outside), by stage (the closed stages only when asked), and a search of the applicant's name ignoring case. Paged; stages
-// gives each stage's count for the board.
+// find#Applications: a recruiter's applications of the employers in scope but their own (of one opening, ORGANIZATION_DENIED or
+// not available outside), by stage (the closed stages only when asked), and a search of the applicant's name ignoring case. Paged;
+// stages gives each stage's count for the board.
 function findApplications(p) {
     const userScope = recruiterScope()
     const organizationPartyIds = Array.from(userScope.organizationPartyIds)
     if (!organizationPartyIds.length) return Object.assign(lib.pageList([], p, "applications"), {stages: []})
     let query = find(APPLICATION).condition("organizationPartyId", "in", organizationPartyIds)
+    if (userScope.partyId) query = query.condition("applyingPartyId", "not-equal", userScope.partyId)
     if (!blank(p.jobOpeningId)) query = query.condition("jobOpeningId", readableOpening(userScope, p.jobOpeningId).jobOpeningId)
     const stageIds = listOf(p.statusId)
     if (stageIds.length) query = query.condition("statusId", "in", stageIds)
@@ -747,7 +767,7 @@ function changeApplicationStage(p) {
         try {
             ec.transaction.runRequireNew(null, "Moving application " + employmentApplicationId + " failed", () => {
                 const application = editableApplication(userScope, employmentApplicationId)
-                if (!recruitEdits(userScope, application.organizationPartyId)) unavailable("Application", employmentApplicationId)
+                if (!editsFor(userScope, application)) unavailable("Application", employmentApplicationId)
                 if (ids.length === 1) checkRevision(application, p.revision)
                 const problem = stageProblem(application, statusId)
                 if (problem) denied(problem[0], problem[1])
@@ -824,7 +844,11 @@ function scorecardRows(invitationRows, access, partyId) {
             reviewerName: names[row.partyId] || row.partyId || "",
             own: row.partyId === partyId,
             answered: !!row.formResponseId,
-            stateText: row.formResponseId ? "Submitted " + dateText(row.responseDate) : "Waiting",
+            stateText: row.formResponseId
+                ? "Submitted " + dateText(row.responseDate)
+                : row.statusId === "FinRevoked"
+                  ? "Cancelled"
+                  : "Waiting",
             answers,
             summaryText: answers.map(answer => answer.title + ": " + answer.displayText).join(" · ")
         }
@@ -883,9 +907,11 @@ const fileName = file =>
         .split("/")
         .pop() ||
     file.recordContentId
-// The interviews of an application a party is on the panel of (their scorecard assignments name them).
+// The interviews of an application a party is on the panel of (their scorecard assignments, not withdrawn, name them).
 const panelInterviews = (employmentApplicationId, partyId) =>
-    interviewsOf([employmentApplicationId]).filter(item => item.invitations.some(row => row.partyId === partyId))
+    interviewsOf([employmentApplicationId]).filter(item =>
+        item.invitations.some(row => row.partyId === partyId && row.statusId !== "FinRevoked")
+    )
 // What a panel member reads of an application they interview (the user's call of Nov 12, 2026): the applicant's name, the
 // opening and its employer, their own interviews with their own scorecard, and the files shared with the panel; nothing else.
 function panelView(application, partyId) {
@@ -1017,7 +1043,7 @@ function siteUrl() {
 function scheduleInterview(p) {
     const userScope = recruiterScope(true)
     const application = editableApplication(userScope, p.employmentApplicationId)
-    if (!recruitEdits(userScope, application.organizationPartyId)) unavailable("Application", p.employmentApplicationId)
+    if (!editsFor(userScope, application)) unavailable("Application", p.employmentApplicationId)
     if (!["EaReceived", "EaScreening", "EaInterview"].includes(application.statusId))
         denied("APPLICATION_CLOSED", "Only an application before its offer is interviewed")
     const opening = application.jobOpeningId ? one(OPENING, {jobOpeningId: application.jobOpeningId}) : null
@@ -1030,6 +1056,8 @@ function scheduleInterview(p) {
     const endMs = startMs + minutes * 60 * 1000
     const panel = unique(listOf(p.panelPartyIds))
     checkPanel(panel, application.organizationPartyId)
+    if (panel.includes(application.applyingPartyId))
+        denied("PANEL_INVALID", "The applicant does not interview for their own application")
     const formId = forms().publishedFormFor(
         SCORECARD,
         application.organizationPartyId,
@@ -1140,7 +1168,8 @@ function sendInterviewInvitations(p) {
     const workEffortId = text(p.workEffortId)
     const interview = workEffortId ? one(INTERVIEW, {workEffortId}) : null
     const application = interview ? one(APPLICATION, {employmentApplicationId: interview.employmentApplicationId}) : null
-    if (!interview || !application || !recruitEdits(userScope, application.organizationPartyId))
+    refuseOwn(userScope, application)
+    if (!interview || !editsFor(userScope, application))
         unavailable("Interview", workEffortId)
     let problem = null
     let skipped = []
@@ -1190,7 +1219,8 @@ function interviewToChange(p) {
     const interview = blank(p.workEffortId) ? null : one(INTERVIEW, {workEffortId: text(p.workEffortId)})
     const application = interview ? one(APPLICATION, {employmentApplicationId: interview.employmentApplicationId}) : null
     const event = interview ? one(WORK, {workEffortId: interview.workEffortId}) : null
-    if (!interview || !application || !event || !recruitEdits(userScope, application.organizationPartyId))
+    refuseOwn(userScope, application)
+    if (!interview || !event || !editsFor(userScope, application))
         unavailable("Interview", p.workEffortId)
     if (event.statusId === "WeCancelled") denied("INTERVIEW_CANCELLED", "This interview was cancelled; schedule another")
     return {interview, event}
@@ -1237,7 +1267,8 @@ function changeInterview(p) {
     }
     return {workEffortId}
 }
-// cancel#Interview: the interview's event cancelled (its scorecards stay as they are), its room booking cancelled, its video call's
+// cancel#Interview: the interview's event cancelled, its unanswered scorecards withdrawn (FinRevoked: who was only to interview
+// reads the application no more; an answered one stays, with its reviewer's access), its room booking cancelled, its video call's
 // link closed (closeCallLink) and the attendees told once it commits (send#InterviewInvitations).
 function cancelInterview(p) {
     const {interview} = interviewToChange(p)
@@ -1247,6 +1278,14 @@ function cancelInterview(p) {
         statusId: "WeCancelled",
         statusId_changeReason: text(p.reason) || "Interview cancelled"
     })
+    for (const row of rows(INVITATION, {
+        contextRecordEntityName: WORK,
+        contextRecordId: workEffortId,
+        recordEntityName: APPLICATION
+    }))
+        // a panel member may work for another organization than the opening's
+        if (!row.formResponseId && row.statusId !== "FinRevoked")
+            uncheckedCall("update#" + INVITATION, {formInvitationId: row.formInvitationId, statusId: "FinRevoked"})
     bookings().keptEventCancelled(workEffortId)
     closeCallLink(interview.callLinkId)
     return {workEffortId}
@@ -1302,7 +1341,8 @@ function submitScorecard(p) {
     return {invitationId: invitation.formInvitationId, formResponseId}
 }
 // The interviews a user sees between two instants: those they are on the panel of, and for a recruiter those of the employers
-// in scope; each with its application's opening and, for a recruiter or the panel, the applicant's name.
+// in scope but of their own application; each with its application's opening and, for a recruiter or the panel, the applicant's
+// name.
 function visibleInterviews(userScope, startMs, endMs) {
     const panelIds = unique(
         panelInvitations(userScope.partyId)
@@ -1338,7 +1378,10 @@ function visibleInterviews(userScope, startMs, endMs) {
     )
     const names = people.personNames(unique(Array.from(applications.values()).map(row => row.applyingPartyId)))
     const titles = openingTitles(interviews.map(row => row.jobOpeningId))
-    return events.map(event => {
+    const others = events.filter(
+        event => !ownApplication(userScope, applications.get(byId.get(event.workEffortId).employmentApplicationId))
+    )
+    return others.map(event => {
         const interview = byId.get(event.workEffortId)
         const application = applications.get(interview.employmentApplicationId)
         return {
@@ -1519,7 +1562,8 @@ function getMyInterview(p) {
 }
 
 // ===== files (the application's content host) =====
-// check#ApplicationAccess: whether the caller reads an application's record (its notes and files: a recruiter of its employer)
+// check#ApplicationAccess: whether the caller reads an application's record (its notes and files: a recruiter of its employer,
+// never the applicant's own)
 // and adds files (a recruiter with PEOPLE_RECRUIT_EDIT). A panel member reads the application only through get#Application,
 // get#MyInterview and the shared files (get#ApplicationFile), never its record host. Never refuses.
 function applicationAccess(p) {
@@ -1530,10 +1574,10 @@ function applicationAccess(p) {
         : one(APPLICATION, {employmentApplicationId: text(p.employmentApplicationId)})
     if (!application) return none
     const userScope = people.scopeOf()
-    const recruiter = recruits(userScope, application.organizationPartyId)
+    const recruiter = recruitsFor(userScope, application)
     return {
         recordVisible: recruiter,
-        canEdit: recruiter && recruitEdits(userScope, application.organizationPartyId),
+        canEdit: editsFor(userScope, application),
         organizationPartyId: recruiter ? application.organizationPartyId : null
     }
 }
@@ -1543,7 +1587,7 @@ function shareApplicationContent(p) {
     const userScope = recruiterScope(true)
     const file = blank(p.applicationContentId) ? null : attachments.lookup(APPLICATION, text(p.applicationContentId))
     const application = file ? one(APPLICATION, {employmentApplicationId: file.recordId}) : null
-    if (!application || !recruitEdits(userScope, application.organizationPartyId)) unavailable("File", p.applicationContentId)
+    if (!editsFor(userScope, application)) unavailable("File", p.applicationContentId)
     const shared = truthy(p.shared)
     const audienceEnumId = shared ? "RecExternal" : "RecInternal"
     if (file.audienceEnumId !== audienceEnumId)
