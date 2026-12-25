@@ -448,6 +448,7 @@
             }
         const staffView = caseStaff(a)
         const cards = []
+        let caseFound = false
         for (const link of activeLinks({
             siteId: p.siteId,
             rootCommEventId: p.rootCommEventId,
@@ -505,6 +506,7 @@
                     })
             } else if (link.sourceKindCode === 'case' && staffView) {
                 const request = seenCase(link.recordId)
+                caseFound ||= !!request
                 cards.push({
                     linkId: link.publicDiscussionLinkId,
                     sourceType: 'case',
@@ -523,7 +525,8 @@
             linkList: cards,
             capabilities: {
                 canCreateCase: staffView,
-                canReplyFromCase: staffView && a.canReply,
+                // a reply is taken from a linked case the caller finds (previewCaseReply)
+                canReplyFromCase: staffView && a.canReply && caseFound,
                 canLinkDiscussion: a.isOwner || isOperator(a.site),
                 canDraftArticle: staffView && !!s?.publishingWikiSpaceId,
             },
