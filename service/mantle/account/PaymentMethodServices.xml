@@ -867,7 +867,9 @@ along with this software (see the LICENSE.md file). If not, see
             status from Delivered to outgoingStatusId or incomingStatusId. Cancelling puts the file's payments back to be paid
             again, so a direct caller needs what making the file needs: payment run approval (PAYMENT_RUN_APPROVE) in the bank
             account's organization (check#BankAccess runApprove); a caller with authorization off (a job, a payment run's own
-            code) is not checked. Refuses a file that is not found.</description>
+            code) is not checked. The payments keep their posting and what they pay, and go in another file. Refuses a file that is
+            not found, and one that the bank has as far as the system knows (BANK_HAS_FILE: a payment in it is confirmed or declined,
+            or the bank answered for one).</description>
         <in-parameters>
             <parameter name="paymentMethodFileId" required="true"/>
             <parameter name="outgoingStatusId" default-value="PmntAuthorized"/>
@@ -884,6 +886,7 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <if condition="paymentMethodFile.isCancelled == 'Y'">
                 <return type="danger" message="File ${paymentMethodFileId} already cancelled"/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/BankFiles.js').requireNotWithBank(paymentMethodFile)</script>
 
             <set field="fileTypeEnum" from="paymentMethodFile.fileTypeEnum"/>
             <set field="paymentMethodFileType" from="paymentMethodFile.paymentMethodFileType"/>
