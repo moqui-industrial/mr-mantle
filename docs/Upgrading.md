@@ -1215,7 +1215,10 @@ The ledger account a user gives to a payment method of an internal organization 
   schedule keeps its side (`InvoiceSchedule.isPayable`) from when it is made; one made before has its template's.
 - A payment run's bank file leaves out a payment whose supplier's account is no more the one approved, and the run stays open.
   `release#LeftOutPayments` (BOSS: Release the payments left out) cancels such payments and frees their bills; resume the run then.
+  Where the run's bank file was cancelled, only `write#NewRunFile` (BOSS: Write a new bank file) writes another, by who may both execute
+  and approve runs.
   `generate#NachaFile` called for a bank account leaves out the payments of a run that is not finished.
+- `cancel#PaymentMethodFile` refuses a file that the bank has: one with a payment that is confirmed, declined or answered by the bank.
 - A changed text or signer of a purchase agreement in force is a revision that waits for approval, as a changed amount is: the
   agreement takes no release until it is approved.
 - An agreement with an item that has neither a quantity nor a value cap goes to the approvers of the highest band, and an item's

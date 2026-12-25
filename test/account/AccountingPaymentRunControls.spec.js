@@ -164,106 +164,6 @@ feature("an ACH run whose bank file fails stays approved, holds its bills from o
     }
 })
 
-feature("a run's bank file pays only into the accounts it was approved with; treasury releases what it left out and the run is executed (#kind)", {
-    where: [{kind: "suppliers"}, {kind: "payroll"}],
-    when({kind}) {
-        const payroll = kind === "payroll"
-        const h = helper()
-        const name = suffix => prefix + "_" + kind.toUpperCase() + "_" + suffix
-        const account = (suffix, permissions) => h.user(f, (payroll ? "PR" : "SU") + suffix, permissions)
-        const changedBank = supplier(name("CHANGED"), "444200" + Number(payroll))
-        supplier(name("KEPT"), "444210" + Number(payroll))
-        const misrouted = supplier(name("ROUTED"), "444230" + Number(payroll))
-        const extra = payroll ? {invoiceTypeEnumId: "InvoicePayroll", payrollOrigin: "Y"} : {}
-        const [changed, kept, routed] = ["CHANGED", "KEPT", "ROUTED"].map(suffix => bill(name(suffix), "60", extra))
-        const usual = {...users}
-        const treasury = payroll ? account("TREA", ["PAYABLE_VIEW", "PAYMENT_VIEW", "PAYMENT_EDIT", "PAYROLL_VIEW"]) : users.treasury
-        if (payroll) {
-            users.ap = account("AP", ["PAYABLE_VIEW", "PAYABLE_EDIT", "PAYROLL_VIEW"])
-            users.runApprover = account("APP", ["PAYABLE_VIEW", "PAYMENT_RUN_APPROVE", "PAYROLL_VIEW"])
-        }
-        try {
-            const paymentRunId = approvedRun("PiAch", [changed, kept, routed])
-            login(treasury)
-            const operationKey = prefix + "-LEFT-" + paymentRunId
-            runs("claim#RunExecution", {paymentRunId, operationKey})
-            for (const suffix of ["CHANGED", "KEPT", "ROUTED"]) runs("pay#RunSupplier", {paymentRunId, supplierPartyId: name(suffix)})
-            // the supplier's account changes between the payment and the file
-            login("john.doe")
-            const newBank = h.call("mantle.account.PaymentMethodServices.update#BankAccount", {
-                paymentMethodId: changedBank,
-                accountNumber: "444220" + Number(payroll)
-            }).paymentMethodId
-            h.call("update#mantle.account.method.BankAccount", {paymentMethodId: misrouted, routingNumber: "1100"})
-            const direct = () => {
-                h.call("mantle.ext.account.NachaServices.generate#NachaFile", {paymentMethodId: bankId})
-                return rows("mantle.account.payment.PaymentLeg", {paymentId: runItem(paymentRunId, changed).paymentId})
-                    .some(row => row.paymentMethodFileId)
-            }
-            const taken = [direct()]
-            login(treasury)
-            const execute = () => runs("execute#Run", {paymentRunId, operationKey})
-            const resumed = execute()
-            const before = runs("get#Run", {paymentRunId})
-            const messages = [changed, routed].map(invoiceId => runItem(paymentRunId, invoiceId).resultMessage)
-            const file = one("mantle.account.method.PaymentMethodFile", {paymentMethodFileId: resumed.paymentMethodFileId})
-            login("john.doe")
-            taken.push(direct())
-            login(users.runApprover)
-            const byApprover = refused("release#LeftOutPayments", {paymentRunId})
-            login(usual.treasury)
-            const byTreasury = payroll ? refused("release#LeftOutPayments", {paymentRunId}) : ""
-            login(treasury)
-            const released = runs("release#LeftOutPayments", {paymentRunId})
-            const twice = refused("release#LeftOutPayments", {paymentRunId})
-            // the file is cancelled before the bank had it: the run writes another, and what was posted is not posted again
-            const keptId = runItem(paymentRunId, kept).paymentId
-            const postings = () => rows("mantle.ledger.transaction.AcctgTrans", {paymentId: keptId}).map(row => row.acctgTransId).sort()
-            const posted = postings()
-            login(users.runApprover)
-            h.call("mantle.account.PaymentMethodServices.cancel#PaymentMethodFile", {paymentMethodFileId: resumed.paymentMethodFileId})
-            login(treasury)
-            const cancelled = [runs("get#RunFile", {paymentRunId}).paymentMethodFileId, refused("release#LeftOutPayments", {paymentRunId})]
-            const finished = execute()
-            const newFile = one("mantle.account.method.PaymentMethodFile", {paymentMethodFileId: finished.paymentMethodFileId})
-            const reposted = postings()
-            const keptPayment = one("mantle.account.payment.Payment", {paymentId: keptId})
-            const after = runs("get#Run", {paymentRunId})
-            login("john.doe")
-            const [ended, sent] = [changed, kept].map(invoiceId => runItem(paymentRunId, invoiceId))
-            const payment = one("mantle.account.payment.Payment", {paymentId: ended.paymentId})
-            const events = rows("mantle.account.payment.PaymentLifecycleEvent", {paymentId: ended.paymentId})
-            const again = approvedRun("PiAch", [changed])
-            login(users.ap)
-            runs("cancel#Run", {paymentRunId: again})
-            return {payroll, taken, resumed, before, messages, posted, cancelled, newFile, reposted, keptPayment, byApprover, byTreasury, released, twice, finished, after, ended, sent, payment, events,
-                file, again: runItem(again, changed), newBank}
-        } finally {
-            Object.assign(users, usual)
-        }
-    },
-    then({payroll, taken, resumed, before, messages, posted, cancelled, newFile, reposted, keptPayment, byApprover, byTreasury, released, twice, finished, after, ended, sent, payment, events, file, again, newBank}) {
-        taken == [false, false]
-        resumed.complete == false && resumed.leftOutCount == 2 && resumed.executionMessage.includes("release the payments left out")
-        !resumed.executionMessage.includes("not yet applied")
-        before.capabilities.canReleaseLeftOut == true && before.run.leftOutCount == 2
-        messages[0].includes("Not in the bank file: the supplier's bank account") && messages[1].includes("Not in the bank file: Routing Number")
-        messages.every(message => message.includes("Release the payments left out"))
-        cancelled[0] == null && cancelled[1].includes("NOTHING_LEFT_OUT")
-        newFile.paymentMethodFileId != file.paymentMethodFileId && Number(newFile.entryCount) == 1 && newFile.isCancelled != "Y"
-        posted.length > 0 && reposted == posted && keptPayment.statusId == "PmntDelivered"
-        Number(file.entryCount) == 1
-        byApprover.includes("PERMISSION_DENIED")
-        byTreasury.includes(payroll ? "PAYROLL_VIEW_REQUIRED" : "")
-        released.releasedPaymentIds.length == 2 && released.releasedPaymentIds.includes(ended.paymentId) && twice.includes("NOTHING_LEFT_OUT")
-        payment.statusId == "PmntCancelled" && payment.paymentTypeEnumId == (payroll ? "PtPayrollPayment" : payment.paymentTypeEnumId)
-        events.length == 1 && events[0].action == "cancel" && events[0].beforeStatusId == "PmntAuthorized"
-        finished.complete == true && finished.statusId == "PrunExecuted" && after.capabilities.canReleaseLeftOut == false
-        ended.resultEnumId == "PrrFailed" && sent.resultEnumId == "PrrPaid"
-        again.isSelected == "Y" && again.toPaymentMethodId == newBank
-    }
-})
-
 feature("a sister company whose books would refuse the payment is not paid by a run, which pays the others and says whose books refused", {
     when() {
         const {fixtures, invoice, call} = helper()
@@ -691,27 +591,22 @@ feature("a run payment declined by a NACHA return imported outside the run shows
             row => row.paymentId && row.resultEnumId === "PrrPaid"
         )
         const payment = one("mantle.account.payment.Payment", {paymentId: item.paymentId})
-        const pad = (text, n) => String(text).padEnd(n, " ").slice(0, n)
-        const cents = String(Math.round(num(payment.amount) * 100)).padStart(10, "0")
-        const text = [
-            "6" +
-                "22" +
-                "01100001" +
-                "5" +
-                pad("4441001", 17) +
-                cents +
-                pad(item.paymentId, 15) +
-                pad("A", 22) +
-                "  1011000010000001",
-            "7" + "99" + "R02" + "011000010000001" + "      " + "01100001" + pad("Account closed", 44) + "011000010000009",
-            "9" + " ".repeat(93)
-        ].join("\n")
-        helper().call("mantle.ext.account.NachaServices.import#NachaReturn", {paymentMethodId: bankId, nachaString: text})
-        return {item: runItem(run.paymentRunId, item.invoiceId)}
+        const nachaString = helper().returnText(item.paymentId, payment.amount)
+        helper().call("mantle.ext.account.NachaServices.import#NachaReturn", {paymentMethodId: bankId, nachaString})
+        // the bank has that file
+        const fileId = rows("mantle.account.payment.PaymentLeg", {paymentId: item.paymentId})[0].paymentMethodFileId
+        const cancelled = refused("mantle.account.PaymentMethodServices.cancel#PaymentMethodFile", {paymentMethodFileId: fileId})
+        const listed = helper().call("mantle.account.PaymentMethodServices.find#PaymentMethodFiles", {paymentMethodId: bankId, pageSize: 100})
+        return {
+            item: runItem(run.paymentRunId, item.invoiceId),
+            cancelled,
+            canCancel: listed.fileRows.find(row => row.paymentMethodFileId === fileId).canCancel
+        }
     },
-    then({item}) {
+    then({item, cancelled, canCancel}) {
         item.resultEnumId == "PrrReturned"
         item.resultMessage.startsWith("R02")
+        cancelled.includes("BANK_HAS_FILE") && canCancel == false
     }
 })
 

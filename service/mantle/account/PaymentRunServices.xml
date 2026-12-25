@@ -171,6 +171,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="waitingCount" type="Integer"/>
             <parameter name="leftOutCount" type="Integer"><description>Of those that wait, the bills of payments the bank
                 file left out (release#LeftOutPayments).</description></parameter>
+            <parameter name="unsentText"><description>How many payments of the run, and which, are authorized and in no bank file
+                besides those</description></parameter>
             <parameter name="paymentMethodFileId"/>
             <parameter name="executionMessage"/>
             <parameter name="alreadyExecuted" type="Boolean"/>
@@ -219,15 +221,16 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="generate" noun="RunFile" allow-remote="false">
         <description>The executed run's bank file: the one written before, else a new one of the run's payments only, NACHA
             (generate#NachaFile) for ACH, which delivers them, or Positive Pay (generate#PositivePayFile) for checks when the
-            bank account has a format; then the ACH payments delivered are applied. Asking again gives the same file; one
-            that was cancelled is written anew, with the payments that are open again, which keep their posting and what they
-            pay. Needs PAYMENT_EDIT.</description>
+            bank account has a format; then the ACH payments delivered are applied. Asking again gives the same file.
+            Where it was cancelled nothing is written: cancelledText says so, by whom and when, and there is no text
+            (write#NewRunFile writes another). Needs PAYMENT_EDIT.</description>
         <implements service="mantle.account.PaymentRunServices.define#RunParameters"/>
         <out-parameters>
             <parameter name="paymentMethodFileId"/>
             <parameter name="fileTypeEnumId"/>
             <parameter name="fileText"/>
             <parameter name="fileName"/>
+            <parameter name="cancelledText"><description>That the run's file was cancelled, by whom and when</description></parameter>
         </out-parameters>
         <actions>
             <set field="runs" value="component://mr-mantle/service/mantle/account/PaymentRuns.js"/>
@@ -241,6 +244,29 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <set field="runs" value="component://mr-mantle/service/mantle/account/PaymentRuns.js"/>
             <script>ec.resource.script(runs).execute('writeFile', context)</script>
+        </actions>
+    </service>
+    <!-- hemp: mr-mantle:process/RunPayments -->
+    <service verb="write" noun="NewRunFile" allow-remote="false">
+        <description>Write another bank file in place of a run's cancelled one (cancel#PaymentMethodFile), with the payments that
+            are open again, which keep their posting and what they pay; an execution that did not finish is resumed after it.
+            Needs PAYMENT_EDIT and, as an approver ended the first, PAYMENT_RUN_APPROVE in the run's organization, a recent
+            sign-in, and PAYROLL_VIEW for a run that pays payroll. Refuses a run whose file is not cancelled
+            (BANK_FILE_NOT_CANCELLED), one with no payment to write (NOTHING_TO_WRITE), and payments that are no more those
+            shown (RUN_CHANGED).</description>
+        <implements service="mantle.account.PaymentRunServices.define#RunParameters"/>
+        <in-parameters>
+            <parameter name="paymentCount" type="Integer"><description>How many payments the user was shown</description></parameter>
+            <parameter name="paymentTotal" type="BigDecimal"><description>Their total as the user was shown it</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="paymentMethodFileId"/>
+            <parameter name="paymentCount" type="Integer"/>
+            <parameter name="paymentTotal" type="BigDecimal"/>
+        </out-parameters>
+        <actions>
+            <set field="runs" value="component://mr-mantle/service/mantle/account/PaymentRuns.js"/>
+            <script>ec.resource.script(runs).execute('writeNewFile', context)</script>
         </actions>
     </service>
     <!-- hemp: mr-mantle:process/RunPayments -->
@@ -265,6 +291,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="fileTypeEnumId"/>
             <parameter name="fileText"/>
             <parameter name="fileName"/>
+            <parameter name="cancelledText"><description>That the run's file was cancelled, by whom and when</description></parameter>
         </out-parameters>
         <actions>
             <set field="runs" value="component://mr-mantle/service/mantle/account/PaymentRuns.js"/>

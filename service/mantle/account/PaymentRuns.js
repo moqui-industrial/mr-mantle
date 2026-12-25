@@ -459,6 +459,8 @@ function execute(p) {
     if (lib.previous(op)) return Object.assign(result(run), {alreadyExecuted: true, complete: true})
     if (run.executeOperationKey && run.executeOperationKey !== operationKey)
         denied("RUN_EXECUTED", "The payment run is being or was executed")
+    const stopped = needsNewFile(run)
+    if (stopped) denied("BANK_FILE_CANCELLED", stopped)
     const late = dayText(run.payDate) < today(run.organizationPartyId)
     if (late && !run.executeOperationKey)
         denied("PAY_DATE_PAST", "The pay date has passed; refresh the selection with a new pay date")
@@ -504,9 +506,11 @@ function executeConfirmed(approved, op, operationKey, late, p) {
         fileError = failMessage(error)
         ec.logger.error("Payment run " + run.paymentRunId + " bank file: " + fileError)
     }
+    fileError = fileError || needsNewFile(run)
     releaseEnded(run, probe)
     run = find(R, {paymentRunId: run.paymentRunId}).forUpdate(true).one()
     if (run.statusId === "PrunExecuted") return Object.assign(result(run), {alreadyExecuted: true, complete: true})
+    if (cancelledText(run)) leaveOutChanged(run)
     const waiting = selectedItems(run.paymentRunId).filter(row => row.paymentId && row.resultEnumId === "PrrSent")
     if (fileError || waiting.length) {
         const leftOut = leftOutPaymentIds(run)
@@ -517,7 +521,8 @@ function executeConfirmed(approved, op, operationKey, late, p) {
             !fileError &&
                 unsent.length &&
                 unsent.length +
-                    " bills are of payments left out of the bank file: release the payments left out, resume this run and propose another for the bills",
+                    " bills are of payments left out of the bank file: release the payments left out, resume this run and " +
+                    "propose another for the bills",
             !fileError &&
                 unapplied.length &&
                 unapplied.length +
@@ -557,10 +562,63 @@ function releaseEnded(run, write) {
 }
 // Whether a payment still pays into the account the run was approved with, which the supplier has not ended since.
 const paysApproved = (run, item, payment) => payment.toPaymentMethodId === item.toPaymentMethodId && currentBank(run, item)
-// The id of the bank file a run has: one that was cancelled is none, and the run writes another.
+const FILE = "mantle.account.method.PaymentMethodFile"
+const runFileOf = run => (run.paymentMethodFileId ? one(FILE, {paymentMethodFileId: run.paymentMethodFileId}) : null)
+// The id of the bank file a run has: one that was cancelled is none.
 function writtenFileId(run) {
-    const file = run.paymentMethodFileId && one("mantle.account.method.PaymentMethodFile", {paymentMethodFileId: run.paymentMethodFileId})
-    return file && file.isCancelled !== "Y" ? file.paymentMethodFileId : null
+    const found = runFileOf(run)
+    return found && found.isCancelled !== "Y" ? found.paymentMethodFileId : null
+}
+// That the run's bank file was cancelled, by whom and when, or null. It may have been to stop its payments, so only writeNewFile
+// writes another.
+function cancelledText(run) {
+    const found = runFileOf(run)
+    if (found?.isCancelled !== "Y") return null
+    const key = {changedEntityName: FILE, changedFieldName: "isCancelled", pkPrimaryValue: found.paymentMethodFileId}
+    const change = Array.from(find("moqui.entity.EntityAuditLog", key).orderBy("-changedDate").limit(1).list())[0]
+    const user = change?.changedByUserId && one("moqui.security.UserAccount", {userId: change.changedByUserId})
+    return (
+        "The bank file of this run was cancelled" +
+        (user ? " by " + (user.userFullName || user.username) : "") +
+        (change ? " on " + lib.policy.dateText(change.changedDate) : "")
+    )
+}
+const legsOf = paymentId =>
+    ec.resource.script("component://mr-mantle/service/mantle/account/PaymentOrganizations.js").legs(paymentId)
+const inFile = paymentId => legsOf(paymentId).some(row => row.paymentMethodFileId)
+const paidPayments = list =>
+    [...new Set(list.map(row => row.paymentId).filter(Boolean))].sort().map(paymentId => one(P, {paymentId})).filter(Boolean)
+// The payments that a new bank file would hold in place of the run's cancelled one: ACH open again and still to the approved account,
+// or checks for Positive Pay, each in no file.
+function newFilePayments(run) {
+    if (!cancelledText(run)) return []
+    const ach = run.paymentInstrumentEnumId === "PiAch"
+    const paid = selectedItems(run.paymentRunId).filter(row => row.paymentId)
+    const open = paidPayments(paid).filter(
+        payment =>
+            payment.statusId === (ach ? "PmntAuthorized" : "PmntDelivered") &&
+            !inFile(payment.paymentId) &&
+            (!ach || paid.filter(row => row.paymentId === payment.paymentId).every(item => paysApproved(run, item, payment)))
+    )
+    const waiting = ach ? waitingIds(open) : []
+    return open.filter(payment => !waiting.includes(payment.paymentId))
+}
+const paymentsTotal = payments => payments.reduce((sum, payment) => sum.add(payment.amount || 0), toDecimal(0))
+// Why the run has no bank file for payments it made, where its file was cancelled, with the way on; or null.
+const needsNewFile = run =>
+    newFilePayments(run).length
+        ? cancelledText(run) + ". Write a new bank file, by who may both execute and approve payment runs, then resume the run"
+        : null
+// Which of the payments of these bills, of a run executed or being executed, the bank was never told to pay: ACH authorized and in no
+// bank file. Those to release (releaseLeftOut) are named as such. Null for none.
+function unsentText(run, list) {
+    if (run.paymentInstrumentEnumId !== "PiAch" || !run.executeOperationKey) return null
+    const leftOut = leftOutPaymentIds(run)
+    const ids = paidPayments(list)
+        .filter(payment => payment.statusId === "PmntAuthorized" && !leftOut.includes(payment.paymentId) && !inFile(payment.paymentId))
+        .map(payment => payment.paymentId)
+    if (!ids.length) return null
+    return ids.length + " payments are in no bank file: " + ids.slice(0, 10).join(", ") + (ids.length > 10 ? " and others" : "")
 }
 const lifecycle = () => ec.resource.script("component://mr-mantle/service/mantle/account/PaymentLifecycle.js")
 // The payments of a run being executed that its bank file leaves out, or left out when it was written: authorized, in no bank file,
@@ -568,7 +626,6 @@ const lifecycle = () => ec.resource.script("component://mr-mantle/service/mantle
 // cancelled file keeps its posting and what it pays, and goes in the run's next file.
 function leftOutPaymentIds(run, lock = false) {
     if (run.paymentInstrumentEnumId !== "PiAch" || run.statusId !== "PrunApproved" || !run.executeOperationKey) return []
-    const {legs} = ec.resource.script("component://mr-mantle/service/mantle/account/PaymentOrganizations.js")
     const {notSentReason} = lifecycle()
     const isWritten = !!writtenFileId(run)
     const paid = selectedItems(run.paymentRunId).filter(row => row.paymentId)
@@ -576,7 +633,7 @@ function leftOutPaymentIds(run, lock = false) {
         const payment = find(P, {paymentId}).forUpdate(lock).one()
         const mine = paid.filter(row => row.paymentId === paymentId)
         if (payment?.statusId !== "PmntAuthorized" || mine.some(row => row.resultEnumId !== "PrrSent")) return false
-        if (legs(paymentId).some(row => row.paymentMethodFileId) || notSentReason(paymentId)) return false
+        if (inFile(paymentId) || notSentReason(paymentId)) return false
         return isWritten || mine.some(item => !paysApproved(run, item, payment)) || waitingIds([payment]).length > 0
     })
 }
@@ -601,13 +658,20 @@ function releaseLeftOut(p) {
     })
     return {releasedPaymentIds: paymentIds}
 }
-// Of the payments given, those of a run that is not finished, other than the one named: that run writes its own bank file.
+// Of the payments given, those of a run that is not finished, other than the one named: that run writes its own bank file. One of a
+// cancelled file that was given the supplier's current account since is not the run's to send any more.
 function unfinishedRunPaymentIds(payments, paymentRunId = null) {
     const paymentIds = Array.from(payments || [], row => row.paymentId)
     if (!paymentIds.length) return []
-    const held = Array.from(find(RI, {isSelected: "Y"}).condition("paymentId", "in", paymentIds).list()).filter(
-        row => row.paymentRunId !== paymentRunId && openRunStatuses.includes(one(R, {paymentRunId: row.paymentRunId})?.statusId)
-    )
+    const accounts = Object.fromEntries(Array.from(payments, row => [row.paymentId, row.toPaymentMethodId]))
+    const isGivenAnother = (run, item) =>
+        accounts[item.paymentId] !== item.toPaymentMethodId &&
+        currentBank(run, {supplierPartyId: item.supplierPartyId, toPaymentMethodId: accounts[item.paymentId]}) &&
+        !!lifecycle().notSentReason(item.paymentId)
+    const held = Array.from(find(RI, {isSelected: "Y"}).condition("paymentId", "in", paymentIds).list()).filter(row => {
+        const run = row.paymentRunId === paymentRunId ? null : one(R, {paymentRunId: row.paymentRunId})
+        return !!run && openRunStatuses.includes(run.statusId) && !isGivenAnother(run, row)
+    })
     return [...new Set(held.map(row => row.paymentId))].sort()
 }
 // Claim an approved run for execution, in its own transaction: the approved selection must be the run's now.
@@ -637,6 +701,7 @@ function result(run) {
         failedCount: count("PrrFailed"),
         waitingCount: count("PrrSent"),
         leftOutCount: leftOutCount(run, list),
+        unsentText: unsentText(run, readsFile(run) ? list : payrollOrigin().maskRows(list).rows),
         paymentMethodFileId: writtenFileId(run),
         executionMessage: run.executionMessage || null
     }
@@ -822,7 +887,8 @@ function generateFile(p) {
         )
     ]
     const ach = run.paymentInstrumentEnumId === "PiAch"
-    if (paymentIdList.length && !writtenFileId(run)) {
+    // one that was cancelled is written again only as its own action (writeNewFile)
+    if (paymentIdList.length && !run.paymentMethodFileId) {
         probe(services + "write#RunFile", {paymentRunId: run.paymentRunId})
         run = one(R, {paymentRunId: run.paymentRunId})
     }
@@ -845,82 +911,111 @@ function generateFile(p) {
         }
     return file(run)
 }
-// Write the bank file of an executed run's payments once, and again when it was cancelled: NACHA for ACH, which delivers them; Positive Pay for checks when
-// the bank account has a format. An ACH payment goes in it when it still pays into the account the run was approved with, and the
-// supplier has not ended that since; another is left out, its bills say so, and once it is released (releaseLeftOut) they go in
-// another run.
+// Say on the bills of a payment why it is left out of the bank file, and what to do.
+function leaveOut(run, paymentId, reason, next) {
+    // one of a cancelled file is posted: it is not released, and goes in a file with the account it is given
+    const then = lifecycle().notSentReason(paymentId)
+        ? "Give payment " + paymentId + " the supplier's current account and put it in a file from the bank account"
+        : next
+    for (const item of selectedItems(run.paymentRunId).filter(row => row.paymentId === paymentId))
+        call("update#" + RI, {
+            paymentRunId: item.paymentRunId,
+            paymentRunItemSeqId: item.paymentRunItemSeqId,
+            resultMessage: ("Not in the bank file: " + reason.slice(0, 120) + ". " + then).slice(0, 255)
+        })
+}
+const releaseThem = "Release the payments left out, resume this run and propose another for the bill"
+// Leave out the ACH payments that no longer pay into the account the run was approved with; answers their ids.
+function leaveOutChanged(run) {
+    if (run.paymentInstrumentEnumId !== "PiAch") return []
+    const ids = new Set()
+    for (const item of selectedItems(run.paymentRunId).filter(row => row.paymentId)) {
+        const payment = find(P, {paymentId: item.paymentId}).forUpdate(true).one()
+        if (payment.statusId === "PmntAuthorized" && !inFile(item.paymentId) && !paysApproved(run, item, payment)) ids.add(item.paymentId)
+    }
+    for (const paymentId of ids) leaveOut(run, paymentId, "the supplier's bank account is not the one approved", releaseThem)
+    return [...ids]
+}
+// Write the bank file of an executed run's payments once: NACHA for ACH, which delivers them; Positive Pay for checks when the bank
+// account has a format. An ACH payment goes in it when it still pays into the account the run was approved with, and the supplier has
+// not ended that since; another is left out, its bills say so, and once it is released (releaseLeftOut) they go in another run. Where
+// the run's file was cancelled nothing is written.
 function writeFile(p) {
+    const run = fileRun(p)
+    if (writtenFileId(run)) return {}
+    const stopped = cancelledText(run)
+    if (stopped) denied("BANK_FILE_CANCELLED", stopped)
+    writePayments(run)
+    return {}
+}
+function fileRun(p) {
     const run = runScope(p, "PAYMENT_EDIT", true)
     requireFileReader(run)
     if (!run.executeOperationKey || !["PrunApproved", "PrunExecuted"].includes(run.statusId))
         denied("RUN_NOT_EXECUTED", "Execute the run first")
-    if (writtenFileId(run)) return {}
+    return run
+}
+// Write another bank file in place of the run's cancelled one, with the payments that are open again: by who may execute the run and,
+// as an approver ended the first, approve one too. paymentCount and paymentTotal are what the user was shown.
+function writeNewFile(p) {
+    const run = fileRun(p)
+    lib.organization(run.organizationPartyId, "PAYMENT_RUN_APPROVE")
+    if (!cancelledText(run)) denied("BANK_FILE_NOT_CANCELLED", "The run has no cancelled bank file to write again")
+    const payments = newFilePayments(run)
+    if (!payments.length) denied("NOTHING_TO_WRITE", "No payment of this run waits for a bank file")
+    const isShown = (value, now) => value == null || value === "" || toDecimal(value).compare(now) === 0
+    if (!isShown(p.paymentCount, payments.length) || !isShown(p.paymentTotal, paymentsTotal(payments)))
+        denied("RUN_CHANGED", "The payments for the new bank file changed; look at them again")
+    UserSecurityChecks.assertRecentAuth()
+    const paymentMethodFileId = writePayments(run)
+    if (!paymentMethodFileId) denied("NOTHING_TO_WRITE", "No bank file was written")
+    const written = payments.filter(payment => legsOf(payment.paymentId).some(row => row.paymentMethodFileId === paymentMethodFileId))
+    return {paymentMethodFileId, paymentCount: written.length, paymentTotal: paymentsTotal(written)}
+}
+// The file's id, or null where there is none to write.
+function writePayments(run) {
     const paid = selectedItems(run.paymentRunId).filter(row => row.paymentId)
     const ach = run.paymentInstrumentEnumId === "PiAch"
-    const leftOut = new Set()
-    // why a payment is left out, on the bills it pays, with what to do
-    const leaveOut = (paymentId, reason, next) => {
-        leftOut.add(paymentId)
-        // one of a cancelled file is posted: it is not released, and goes in a file with the account it is given
-        const then = lifecycle().notSentReason(paymentId)
-            ? "Give payment " + paymentId + " the supplier's current account and put it in a file from the bank account"
-            : next
-        for (const item of paid.filter(row => row.paymentId === paymentId))
+    const leftOut = leaveOutChanged(run)
+    const paymentIdList = [...new Set(paid.map(row => row.paymentId))].filter(paymentId => !leftOut.includes(paymentId))
+    if (!paymentIdList.length) return null
+    // the file tells the bank to pay; one written before is only read
+    UserSecurityChecks.assertRecentAuth()
+    const bank = one("mantle.account.method.BankAccount", {paymentMethodId: run.paymentMethodId})
+    const thruDate = ec.l10n.parseTimestamp(
+        dayText(run.payDate) + " 23:59:59.999",
+        "yyyy-MM-dd HH:mm:ss.SSS",
+        null,
+        zones.organizationZone(run.organizationPartyId)
+    )
+    // The run already has an independent approval. Only this locked run supplies the bank,
+    // effective date and nonempty payment list. Direct file generation still requires run approval.
+    const generate = (name, fields) => ec.service.sync().name(name).parameters({
+        paymentMethodId: run.paymentMethodId, paymentIdList, thruDate, ...fields
+    }).disableAuthz().throwOnError(true).call()
+    let made = null
+    if (ach)
+        made = generate("mantle.ext.account.NachaServices.generate#NachaFile", {
+            paymentRunId: run.paymentRunId,
+            effectiveEntryDate: dayText(run.payDate) > today(run.organizationPartyId) ? dayText(run.payDate) : null
+        })
+    else if (bank?.posPayFormatEnumId)
+        made = generate("mantle.ext.account.PositivePayServices.generate#PositivePayFile", {})
+    const fileId = made?.paymentMethodFileId || null
+    if (fileId) call("update#" + R, {paymentRunId: run.paymentRunId, paymentMethodFileId: fileId})
+    if (!ach) return fileId
+    const waiting = fileId ? releaseThem : "Have it approved and resume this run, or release the payments left out"
+    for (const {paymentId, reason} of made?.leftOutPayments || [])
+        leaveOut(run, paymentId, reason, reason === WAITS_APPROVAL ? waiting : releaseThem)
+    // a payment left out of an earlier file that this one holds
+    for (const item of paid.filter(row => row.resultMessage))
+        if (fileId && legsOf(item.paymentId).some(row => row.paymentMethodFileId === fileId))
             call("update#" + RI, {
                 paymentRunId: item.paymentRunId,
                 paymentRunItemSeqId: item.paymentRunItemSeqId,
-                resultMessage: ("Not in the bank file: " + reason.slice(0, 120) + ". " + then).slice(0, 255)
+                resultMessage: null
             })
-    }
-    const release = "Release the payments left out, resume this run and propose another for the bill"
-    if (ach)
-        for (const item of paid) {
-            const payment = find(P, {paymentId: item.paymentId}).forUpdate(true).one()
-            if (payment.statusId !== "PmntAuthorized") continue
-            if (!paysApproved(run, item, payment))
-                leaveOut(item.paymentId, "the supplier's bank account is not the one approved", release)
-        }
-    const paymentIdList = [...new Set(paid.map(row => row.paymentId))].filter(paymentId => !leftOut.has(paymentId))
-    if (paymentIdList.length) {
-        // the file tells the bank to pay; one written before is only read
-        UserSecurityChecks.assertRecentAuth()
-        const bank = one("mantle.account.method.BankAccount", {paymentMethodId: run.paymentMethodId})
-        const thruDate = ec.l10n.parseTimestamp(
-            dayText(run.payDate) + " 23:59:59.999",
-            "yyyy-MM-dd HH:mm:ss.SSS",
-            null,
-            zones.organizationZone(run.organizationPartyId)
-        )
-        // The run already has an independent approval. Only this locked run supplies the bank,
-        // effective date and nonempty payment list. Direct file generation still requires run approval.
-        const generate = (name, fields) => ec.service.sync().name(name).parameters({
-            paymentMethodId: run.paymentMethodId, paymentIdList, thruDate, ...fields
-        }).disableAuthz().throwOnError(true).call()
-        let made = null
-        if (ach)
-            made = generate("mantle.ext.account.NachaServices.generate#NachaFile", {
-                paymentRunId: run.paymentRunId,
-                effectiveEntryDate: dayText(run.payDate) > today(run.organizationPartyId) ? dayText(run.payDate) : null
-            })
-        else if (bank?.posPayFormatEnumId)
-            made = generate("mantle.ext.account.PositivePayServices.generate#PositivePayFile", {})
-        const fileId = made?.paymentMethodFileId
-        if (fileId) call("update#" + R, {paymentRunId: run.paymentRunId, paymentMethodFileId: fileId})
-        if (ach) {
-            const waiting = fileId ? release : "Have it approved and resume this run, or release the payments left out"
-            for (const {paymentId, reason} of made?.leftOutPayments || [])
-                leaveOut(paymentId, reason, reason === WAITS_APPROVAL ? waiting : release)
-            // one left out of an earlier file that is in this one
-            for (const item of paid.filter(row => row.resultMessage && paymentIdList.includes(row.paymentId) && !leftOut.has(row.paymentId)))
-                if (fileId)
-                    call("update#" + RI, {
-                        paymentRunId: item.paymentRunId,
-                        paymentRunItemSeqId: item.paymentRunItemSeqId,
-                        resultMessage: null
-                    })
-        }
-    }
-    return {}
+    return fileId
 }
 function applyPayment(p) {
     const run = runScope(p, "PAYMENT_EDIT", true)
@@ -929,9 +1024,8 @@ function applyPayment(p) {
     return {}
 }
 function file(run) {
-    const fileId = writtenFileId(run)
-    const found = fileId && one("mantle.account.method.PaymentMethodFile", {paymentMethodFileId: fileId})
-    if (!found) return {paymentMethodFileId: null, fileText: null, fileName: null}
+    const found = writtenFileId(run) && runFileOf(run)
+    if (!found) return {paymentMethodFileId: null, fileText: null, fileName: null, cancelledText: cancelledText(run)}
     return {
         paymentMethodFileId: found.paymentMethodFileId,
         fileTypeEnumId: found.fileTypeEnumId,
@@ -1098,19 +1192,21 @@ function getRun(p) {
     const selected = all.filter(row => row.isSelected === "Y")
     const maskedSelected = folded.masked.filter(row => row.isSelected === "Y")
     const fileId = writtenFileId(run)
-    const fileRow = fileId && one("mantle.account.method.PaymentMethodFile", {paymentMethodFileId: fileId})
+    const fileRow = fileId && runFileOf(run)
+    const newFile = newFilePayments(run)
     const executing = !!run.executeOperationKey
     const capabilities = {
         canSelect: has("PAYABLE_EDIT") && openRunStatuses.includes(run.statusId) && !executing,
         canRequestApproval: has("PAYABLE_EDIT") && run.statusId === "PrunDraft" && selected.length > 0,
         canApprove: has("PAYMENT_RUN_APPROVE") && run.statusId === "PrunDraft" && selected.length > 0,
         canExecute: has("PAYMENT_EDIT") && run.statusId === "PrunApproved" && !executing,
-        canResume: has("PAYMENT_EDIT") && run.statusId === "PrunApproved" && executing,
+        canResume: has("PAYMENT_EDIT") && run.statusId === "PrunApproved" && executing && !newFile.length,
         canReadFile: has("PAYMENT_EDIT") && executing,
         canImportReturn: has("PAYMENT_EDIT") && returnImporter() && executing && run.paymentInstrumentEnumId === "PiAch",
         canCancel: has("PAYABLE_EDIT") && openRunStatuses.includes(run.statusId) && !executing
     }
     const leftOutBills = leftOutCount(run, selected)
+    capabilities.canWriteNewFile = newFile.length > 0 && has("PAYMENT_EDIT") && has("PAYMENT_RUN_APPROVE") && readsFile(run)
     capabilities.canReleaseLeftOut = has("PAYMENT_EDIT") && leftOutBills > 0 && readsFile(run)
     const approval = approvals().runApproval(run)
     const newBanks = changedBanks(
@@ -1120,6 +1216,11 @@ function getRun(p) {
     return {
         run: Object.assign(lib.display(Object.assign(lib.map(run), approval)), {
             paymentMethodFileId: fileId,
+            fileCancelledText: cancelledText(run),
+            unsentText: unsentText(run, list.filter(row => row.isSelected === "Y")),
+            // what a new bank file would pay, for who may write it
+            newFileCount: capabilities.canWriteNewFile ? newFile.length : null,
+            newFileTotal: capabilities.canWriteNewFile ? paymentsTotal(newFile) : null,
             statusText: statusText(run.statusId),
             instrumentText: enumText[run.paymentInstrumentEnumId] || run.paymentInstrumentEnumId,
             bankText: methods[run.paymentMethodId] || run.paymentMethodId,
@@ -1196,6 +1297,7 @@ const operations = {
     applyPayment,
     generateFile,
     writeFile,
+    writeNewFile,
     releaseLeftOut,
     runFile,
     importReturn,
@@ -1524,5 +1626,5 @@ function personRefund(payment) {
     payrollOrigin().requirePayment(payment)
     requireOrganization(payment)
 }
-;({execute: run, version, supplierBank, unfinishedRunPaymentIds, requireMethods, refundTotal, requirePersonUpdate, requirePersonPayment, personAuthorize,
-    personGateway, personRefund, personal, personPayments, personApply, personPost, personVoid, personSend})
+;({execute: run, version, supplierBank, unfinishedRunPaymentIds, requireMethods, refundTotal, requirePersonUpdate, requirePersonPayment,
+    personAuthorize, personGateway, personRefund, personal, personPayments, personApply, personPost, personVoid, personSend})

@@ -677,8 +677,13 @@ change of a bank account and the operations of payroll do, mr-moqui
   ACH, which delivers the payments, or `generate#PositivePayFile` for checks when the bank account has a format, each
   with `paymentIdList` so the file holds the run's payments only; the delivered ACH payments are applied, each on its own
   (`apply#RunPayment`). Asking again (`generate#RunFile`, `get#RunFile`) gives the same file. After
-  `cancel#PaymentMethodFile` the run has none: its payments are authorized again and keep their posting and applications, `generate#RunFile`
-  or the resumed execution writes another file with them, and delivering them again posts nothing more. A file with a payroll-origin
+  `cancel#PaymentMethodFile` the run has none: its payments are authorized again and keep their posting and applications.
+  Asking for the file then writes nothing and says who cancelled it and when (`cancelledText`), and the execution is not resumed
+  (`BANK_FILE_CANCELLED`) until `write#NewRunFile` wrote another (`PAYMENT_EDIT` and `PAYMENT_RUN_APPROVE`, a recent sign-in); delivering
+  the payments again posts nothing more. A bank's return of one meanwhile reverses and unapplies it as it does a delivered one. A
+  payment of such a file whose supplier changed the account goes, given the current account, in a file made from the bank account, also
+  while its run is open. `get#Run` and the execution name the payments that are in no bank file (`unsentText`). A file that the bank has as
+  far as the system knows (a payment confirmed, declined or answered by the bank) is not cancelled (`BANK_HAS_FILE`). A file with a payroll-origin
   payment is read and sent with `PAYROLL_VIEW` (`PayrollOrigin.js` `requireFile`), the run's or the bank account's
   (`get#PaymentMethodFileText`, `produce#PaymentMethodFileSystemMessage`); one a user makes from the bank account holds the
   payments they read. A run never locks its
@@ -1484,7 +1489,7 @@ and took with the books (`test/account/GatewayLedgerFixtures.js`).
 ./moq test mr-mantle --spec AccountingPaymentLifecycle,AccountingPaymentCorrections,AccountingPaymentOutput,AccountingPaymentNotifications
 ./moq test mr-mantle --spec AccountingPaymentGateway,AccountingPaymentRefunds,AccountingInternalTransfers
 ./moq test mr-mantle --spec AccountingPayables,AccountingMatching
-./moq test mr-mantle --spec AccountingPaymentRuns,AccountingPaymentRunControls,BankOutputFiles
+./moq test mr-mantle --spec AccountingPaymentRuns,AccountingPaymentRunControls,AccountingPaymentRunFiles,BankOutputFiles
 ./moq test mr-mantle --spec AccountingBankReconciliation,BankFileServices
 ./moq test mr-mantle --spec AccountingPeriodClose,AccountingProjectCost
 ./moq test mr-mantle --spec AccountingTax,TaxStatementServices
