@@ -158,6 +158,9 @@ along with this software (see the LICENSE.md file). If not, see
 
                 <resource name="info"><method type="get">
                     <service name="mantle.account.PaymentMethodServices.get#PartyPaymentMethodInfo"/></method></resource>
+                <!-- the whole number of one, asked for by itself after a recent sign-in -->
+                <resource name="number"><method type="get">
+                    <service name="mantle.account.PaymentMethodServices.get#PaymentMethodNumber"/></method></resource>
                 <resource name="infoList"><method type="get">
                     <service name="mantle.account.PaymentMethodServices.get#PartyPaymentMethodInfoList"/></method></resource>
             </resource>

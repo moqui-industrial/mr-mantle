@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<!-- What a dialog that shows one whole number shares: an account, card or identity number, which every page shows masked (ASVS
+    14.2.6). The number is shown only after a sign-in of the last five minutes (mr-moqui docs/security/Recent-Auth.md), so the
+    dialog's actions ask check#RecentAuth (into signIn) and call the number's own service only when that is recent. Else the
+    section WholeNumberAsk has a button: the browser asks for the password as it is sent, and the dialog (dialogId, a parameter
+    of its screen) loads again with the number. A terminal has the form of ConfirmSignIn.xml in its place. -->
+<screen xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-xml-screen.xsd">
+    <transition name="confirmNumber" method="post">
+        <actions><service-call name="org.moqui.sso.RecentAuthServices.require#RecentAuth"/></actions>
+        <!-- a page without the client's scripts goes to the dialog's own screen -->
+        <conditional-response url="." condition="String(ec.web?.request?.getHeader('Accept') || '').includes('text/html')"/>
+        <default-response type="none"/>
+    </transition>
+    <widgets>
+        <section name="WholeNumberAsk" condition="!signIn?.recent &amp;&amp; sri.getRenderMode() !== 'tui'"><widgets>
+            <label type="p" text="A whole number is shown after a sign-in of the last five minutes, and who saw it is recorded."/>
+            <form-single name="ConfirmNumber" transition="confirmNumber" pass-through-parameters="true" recent-auth="true"
+                    background-reload-id="${dialogId}">
+                <field name="submitButton"><default-field title="Show the number"><submit/></default-field></field>
+            </form-single>
+        </widgets></section>
+    </widgets>
+</screen>

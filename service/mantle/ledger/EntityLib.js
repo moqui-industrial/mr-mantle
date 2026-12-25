@@ -309,26 +309,26 @@ function maskedCard(value) {
     const text = String(value ?? "")
     return isShort(text) ? "*".repeat(text.length) : "*".repeat(text.length - 4) + text.slice(-4)
 }
-// Whether the user reads the owner's card, bank account and financial account numbers whole: the owner's own user, or a
-// holder of PAYMENT_NUMBER_VIEW. With no user, as in a job, nobody does.
+// Whether the user may ask for an owner's whole card, bank account and financial account number: the owner's own user, or a
+// holder of PAYMENT_NUMBER_VIEW. With no user, as in a job, nobody does. Every read answers the number masked, to them too:
+// the whole one comes only from a service of its own, which asks for a recent sign-in and by whose name the framework's
+// SecretAccessLog says who saw which record's number (ASVS 14.2.6): PaymentMethodServices.get#PaymentMethodNumber and
+// FinancialAccountServices.get#FinancialAccountNumber.
 function readsNumbers(ownerPartyId) {
     const partyId = ec.user.userAccount?.partyId
     return (!!partyId && partyId === ownerPartyId) || ec.user.hasPermission("PAYMENT_NUMBER_VIEW")
 }
-// What a page or a print shows as a financial account's number: its code, whole to a holder of PAYMENT_NUMBER_VIEW and to the
-// own user of the owner it was made for, masked to anyone else, an owner it was given to later (ownerChangedDate) among them;
-// null when the account has none. The account is its whole record, or its id where only an answer without the code is at hand
-// (withoutAccountCode).
+// The same of a financial account: its owner's own user is the one it was made for, not one it was given to later
+// (ownerChangedDate).
+const readsAccountCode = account => readsNumbers(account.ownerChangedDate ? null : account.ownerPartyId)
+// What a page or a print shows as a financial account's number: its code, masked, whoever asks; null when the account has none.
+// The account is its whole record, or its id where only an answer without the code is at hand (withoutAccountCode).
 const accountOf = account =>
     typeof account === "string" ? one("mantle.account.financial.FinancialAccount", {finAccountId: account}) : account
 function accountCodeText(account) {
     const row = accountOf(account)
-    if (!row?.finAccountCode) return null
-    const whole = !isPlaceholder(row.finAccountCode) && readsNumbers(row.ownerChangedDate ? null : row.ownerPartyId)
-    return whole ? row.finAccountCode : masked(row.finAccountCode)
+    return row?.finAccountCode ? masked(row.finAccountCode) : null
 }
-// The same for what leaves with others, as a check's stub does: masked, whoever prints it.
-const accountCodeMasked = account => (accountOf(account)?.finAccountCode ? masked(accountOf(account).finAccountCode) : null)
 // A financial account's record as a service answers it: without its code and PIN.
 const withoutAccountCode = account =>
     account
@@ -677,8 +677,8 @@ function previous(op) {
     masked,
     maskedCard,
     readsNumbers,
+    readsAccountCode,
     accountCodeText,
-    accountCodeMasked,
     withoutAccountCode,
     lastFour,
     display,

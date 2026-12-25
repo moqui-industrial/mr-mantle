@@ -14,12 +14,37 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
 
+    <service verb="get" noun="FinancialAccountNumber">
+        <description>The whole number (finAccountCode) of a financial account, which pages and prints show masked: a step of its
+            own (ASVS 14.2.6). For the own user of the owner the account was made for, and a holder of PAYMENT_NUMBER_VIEW
+            (PERMISSION_DENIED), who may see the account (check#FinancialAccountAccess), with a sign-in of the last five minutes
+            (mr-moqui docs/security/Recent-Auth.md). A number that could not be decrypted is refused (NUMBER_UNREADABLE). The
+            framework's SecretAccessLog has who read which account's number by this service. The PIN is answered to nobody.</description>
+        <in-parameters><parameter name="finAccountId" required="true"/></in-parameters>
+        <out-parameters>
+            <parameter name="finAccountName"/>
+            <parameter name="finAccountCode"/>
+        </out-parameters>
+        <actions>
+            <service-call name="mantle.account.FinancialAccountServices.check#FinancialAccountAccess"
+                    in-map="{finAccountId:finAccountId}"/>
+            <if condition="ec.message.hasError()"><return/></if>
+            <entity-find-one entity-name="mantle.account.financial.FinancialAccount" value-field="financialAccount"/>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').readsAccountCode(financialAccount)">
+                <return error="true" message="PERMISSION_DENIED: The whole number of a financial account is its first owner's to read, or needs PAYMENT_NUMBER_VIEW"/></if>
+            <script>UserSecurityChecks.assertRecentAuth()</script>
+            <if condition="financialAccount.isUnreadable('finAccountCode')">
+                <return error="true" message="NUMBER_UNREADABLE: The number of financial account ${finAccountId} could not be decrypted: enter it again"/></if>
+            <set field="finAccountName" from="financialAccount.finAccountName"/>
+            <set field="finAccountCode" from="financialAccount.finAccountCode"/>
+        </actions>
+    </service>
     <service verb="get" noun="StatementPrintInfo">
         <description>A financial account's statement for a month (year and month, in the zone of the account's organization) or
             from and thru: the account, its owner and organization, its transactions and the balances before and after. Called
             by a person (a screen, REST), it needs payment view, accounting view or administration in the account's organization
             (check#FinancialAccountAccess); a Mantle service calling it and a call with no user check their own. The account is
-            without its code and PIN; a print shows the code by EntityLib.js accountCodeText.</description>
+            without its code and PIN; a print shows the code masked, by EntityLib.js accountCodeText.</description>
         <in-parameters>
             <parameter name="finAccountId" required="true"/>
             <parameter name="year"/>
@@ -247,7 +272,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- if needed adjust availableBalance -->
             <if condition="negativeBalanceLimit != null &amp;&amp; !toDecimal(negativeBalanceLimit).eq(financialAccount.negativeBalanceLimit ?? 0)">
                 <set field="availableBalance" from="toDecimal(financialAccount.availableBalance ?? 0).add(toDecimal(negativeBalanceLimit).subtract(financialAccount.negativeBalanceLimit ?? 0))"/></if>
-            <!-- an owner the account is given to sees its code whole only with the permission (EntityLib.js accountCodeText) -->
+            <!-- an owner the account is given to asks for its whole code only with the permission (EntityLib.js readsAccountCode) -->
             <set field="ownerChangedDate" from="ownerPartyId &amp;&amp; ownerPartyId != financialAccount.ownerPartyId ? ec.user.nowTimestamp : financialAccount.ownerChangedDate"/>
             <service-call name="update#mantle.account.financial.FinancialAccount" in-map="context" out-map="context"/>
         </actions>

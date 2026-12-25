@@ -333,8 +333,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <parameter name="paymentApplicationList" type="List">
                     <parameter name="paymentApplication" type="Map"/></parameter>
                 <parameter name="invoiceList" type="List"><parameter name="invoice" type="Map"/></parameter>
-                <parameter name="financialAccount" type="Map"><description>Without its code and PIN; a print shows the code by
-                    EntityLib.js accountCodeText</description></parameter>
+                <parameter name="financialAccount" type="Map"><description>Without its code and PIN; a print shows the code masked,
+                    by EntityLib.js accountCodeText</description></parameter>
                 <parameter name="orderItemBillingList" type="List">
                     <parameter name="orderItemBilling" type="Map"/></parameter>
                 <parameter name="amountWords"/>
