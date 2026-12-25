@@ -777,6 +777,24 @@ feature("only a term HR set closes an account by itself, and only one the job ma
                 .filter(message => message?.topic === "PeopleTermEnding" && JSON.parse(message.messageJson).partyId === ofBranch.partyId).length,
             toldOf(operationOf(ofAlone), administrator.userId).length
         ]
+        // a step that goes on failing, here as the account has no end date, waits for the operator after two weeks, told once
+        const failing = fixedTerm("TermFails", date)
+        runDueJob([failing])
+        const step = kind => ({userLifecycleOperationId: operationOf(failing), stepKind: kind})
+        const STEP = "mantle.party.UserLifecycleOperationStep"
+        ec.entity.find(STEP).condition(step("endDate")).disableAuthz().deleteAll()
+        ec.entity.find(STEP).condition(step("revokeAccess")).updateAll({attemptCount: 12})
+        out.failing = [1, 2, 3].map(run => {
+            runDueJob([failing], date)
+            const {statusId, attemptCount} = one(STEP, step("revokeAccess"))
+            // open again for the next day's try, with the memberships still to end
+            if (run === 1) {
+                call("update#moqui.security.UserAccount", {userId: failing.userId, disabled: "N"})
+                ec.entity.find(STEP).condition(step("endMemberships")).updateAll({statusId: "UlstScheduled"})
+            }
+            return statusId + " " + attemptCount
+        })
+        out.failingTold = toldOf(operationOf(failing)).filter(notice => notice.startsWith("Access to end")).length
         // refused: the term closes the account after all
         call("update#mantle.humanres.employment.EmploymentChange", {employmentChangeId: separation, statusId: "EchRefused"})
         out.refused = [runDueJob([asked], date).accountsClosed, openAccount(asked, "TermAsked")]
@@ -792,6 +810,8 @@ feature("only a term HR set closes an account by itself, and only one the job ma
         out.none === 0
         out.waits === "Scheduled " + termSteps("Scheduled")
         out.above.join() === "1,1"
+        out.failing.join() === "UlstFailed 13,UlstWaiting 14,UlstWaiting 14"
+        out.failingTold === 2
         out.refused.join("|") === "1|disabled  "
     }
 })
@@ -821,13 +841,28 @@ feature("a person who works for another organization on the separation's date ke
         hireAt(again, state.orgB, date)
         const second = endAccess(leaves(again, state.orgB, next, "Y"))
 
+        // one whom the employer has back as a contractor from the date, said before the separation's access end and after it
+        const contracts = who =>
+            call("create#mantle.party.PartyRelationship", {
+                relationshipTypeEnumId: "PrtAgent",
+                fromPartyId: who.partyId,
+                toPartyId: state.orgA,
+                toRoleTypeId: "OrgInternal",
+                fromDate: date
+            })
+        const [before, after] = ["AgentBefore", "AgentAfter"].map(key => leaver(key, date, "Y"))
+        contracts(before)
+        for (const who of [before, after]) endAccess(who.changeId)
+        contracts(after)
+
         const out = {set: [endOf(moves), endOf(dated), endOf(soon), endOf(again)].map(at => at - now).join()}
-        const everyone = [moves, dated, soon, again]
+        const everyone = [moves, dated, soon, again, before, after]
         out.closed = runDueJob(everyone, date).accountsClosed
         out.moves = [steps(moving.operationId), openAccount(moves, "Moves"), endOf(moves)]
         out.dated = [openAccount(dated, "Dated"), endOf(dated) === late]
         out.sooner = endOf(soon) === sooner
         out.again = [openAccount(again, "Twice"), endOf(again) === next]
+        out.agents = [openAccount(before, "AgentBefore"), openAccount(after, "AgentAfter"), endOf(before), endOf(after)]
         out.last = [runDueJob(everyone, next).accountsClosed, openAccount(again, "Twice"), steps(second.operationId)]
         return out
     },
@@ -839,6 +874,7 @@ feature("a person who works for another organization on the separation's date ke
         out.dated.join("|") === "enabled app ssh|true"
         out.sooner === true
         out.again.join("|") === "enabled app ssh|true"
+        out.agents.join("|") === "enabled app ssh|enabled app ssh||"
         out.last.join("|") ===
             "1|disabled  |endRelationships:Done,endDate:Done,endMemberships:Done,revokeAccess:Done,disableAccount:Done"
     }

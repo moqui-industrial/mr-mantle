@@ -175,6 +175,8 @@ function relationshipsTo(partyId, organizationPartyId, at) {
         row => membershipRelationships.includes(row.relationshipTypeEnumId) && (ms(row.thruDate) ?? Infinity) > at
     )
 }
+// one that begins at the date or later: a separation of that date is not of it
+const beginsFrom = (row, at) => (ms(row.fromDate) ?? -Infinity) >= at
 function currentMemberships(userId, at) {
     return rows(MEMBER, {userId}).filter(row => (ms(row.thruDate) ?? Infinity) > Math.max(at, ms(row.fromDate) ?? at))
 }
@@ -448,7 +450,9 @@ const identitySteps = {
     },
     endRelationships(operation, reasonText) {
         const at = ms(operation.effectiveDate) ?? nowMs()
-        const ended = relationshipsTo(operation.partyId, operation.organizationPartyId, at)
+        const ended = relationshipsTo(operation.partyId, operation.organizationPartyId, at).filter(
+            row => !isSeparation(operation) || !beginsFrom(row, at)
+        )
         if (reasonText) ec.context.putAll({thruDate_changeReason: reasonText})
         for (const row of ended) {
             const value = ec.entity.makeValue(RELATIONSHIP)
@@ -1514,14 +1518,14 @@ function otherOrganizations(partyId, organizationPartyId, at) {
         .map(row => row.toPartyId)
     return Array.from(new Set(ids)).filter(id => !!one("mantle.party.PartyRole", {partyId: id, roleTypeId: "OrgInternal"}))
 }
-// The internal organizations a separated person works for from the separation's date on: another one, or the employer that hired
-// them again. A separation ends their other relationships with the employer; the end of a term does not, so one that goes on (a
-// contractor's) counts too.
+// The internal organizations a separated person works for from the separation's date on: another one, or the employer that has
+// them back, as an employee or in any relationship that begins on the date or later (a contractor's). A separation ends their
+// other relationships with the employer; the end of a term does not, so one that goes on counts too.
 function worksFor(operation) {
-    const at = Math.max(ms(operation.effectiveDate) ?? 0, nowMs())
-    const kinds = isTermEnd(operation) ? membershipRelationships : ["PrtEmployee"]
-    const hiredAgain = relationshipsTo(operation.partyId, operation.organizationPartyId, at).some(row =>
-        kinds.includes(row.relationshipTypeEnumId)
+    const date = ms(operation.effectiveDate) ?? 0
+    const at = Math.max(date, nowMs())
+    const hiredAgain = relationshipsTo(operation.partyId, operation.organizationPartyId, at).some(
+        row => isTermEnd(operation) || row.relationshipTypeEnumId === "PrtEmployee" || beginsFrom(row, date)
     )
     return otherOrganizations(operation.partyId, operation.organizationPartyId, at).concat(
         hiredAgain ? [operation.organizationPartyId] : []
@@ -1578,15 +1582,15 @@ function requestAccessEnd(p) {
                 )
             )
         )
-    // the employer's other relationships of the person (the employment itself ended with the separation)
-    const others = relationshipsTo(change.partyId, org, at)
+    // the employer's other relationships of the person (the employment itself ended with the separation), not one that has them back
+    const others = relationshipsTo(change.partyId, org, at).filter(row => !beginsFrom(row, at))
     record(
         "endRelationships",
         others.length
             ? stepOutcome(operation, "endRelationships", runNow, reasonText)
             : {statusId: "UlstDone", reason: "The employment ended with the separation"}
     )
-    const elsewhere = otherOrganizations(change.partyId, org, Math.max(at, nowMs()))
+    const elsewhere = worksFor(operation)
     if (elsewhere.length && !future)
         record("endMemberships", {
             statusId: "UlstSkipped",
@@ -1896,9 +1900,11 @@ function tellHrEditors(operation, partyRelationshipId, noticeText) {
 // taken back; the operators where they work are told which groups they lost, and of an account that is closed for another reason,
 // which stays as it is. When they worked for another one as the separation was recorded, the end date and the memberships are set
 // for the date too, and done here when they no longer do. The operators are told once of a step that waits for them or failed.
-// The next day tries a failed step again, as one of them may before, and takes up an operation that broke as a whole, which is
+// The next day tries a failed step again, as one of them may before, MOST_TRIES times in all, and takes up an operation that broke as a whole, which is
 // in the log and in failedList. With employments (partyRelationshipIds) given, only the separations of those.
 const retriedKinds = closingKinds.concat("endMemberships")
+// how often the daily job tries a step before it waits for an identity operator, who is told once
+const MOST_TRIES = 14
 // a step of the date that failed for itself or for the administration path, not one that is another operator's to run
 const failedOnDate = (operation, step) =>
     step.statusId === "UlstFailed" &&
@@ -2038,6 +2044,9 @@ function closeDueAccount(operation) {
                         ? waiting()
                         : {statusId: "UlstFailed", reasonCode: "STEP_FAILED", reason: String(error.message).slice(0, 1000)}
             }
+        const tries = Number(step.attemptCount || 0) + 1
+        if (!answer && outcome.statusId === "UlstFailed" && tries >= MOST_TRIES)
+            outcome = waiting(("Failed " + tries + " times, and is not tried again by itself: " + outcome.reason).slice(0, 1000))
         changed = changed || outcome.statusId !== step.statusId
         settle(step, outcome, !answer)
     }
