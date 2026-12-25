@@ -241,7 +241,7 @@ function openShipmentsOf(orderId, orderPartSeqId) {
         .filter(row => row && !shippedStatuses.includes(row.statusId) && !deadShipmentStatuses.includes(row.statusId))
 }
 // The seller's price of a product for the order's customer (get#SellerProductPrice, the seller's authority after the change checks,
-// as a quote line's; impl-sales P7), or null when none.
+// as a quote line's; impl-sales P7) and its source, or null when none.
 function sellerPrice(productId, quantity, so) {
     ec.message.pushErrors()
     try {
@@ -260,7 +260,7 @@ function sellerPrice(productId, quantity, so) {
                 })
                 .disableAuthz()
                 .call() || {}
-        return ec.message.hasError() || out.price == null ? null : out.price
+        return ec.message.hasError() || out.price == null ? null : {price: out.price, priceSource: out.priceSource || "product-price"}
     } finally {
         ec.message.clearErrors()
         ec.message.popErrors()
@@ -451,10 +451,10 @@ function checkLines(ch, lineRows, strict, tools) {
             const usable = usableForSale(item.productId, quantity, so)
             if (!usable.usable)
                 conflict("PRODUCT_NOT_USABLE", productText(item.productId) + " cannot be sold now: " + (usable.reason || ""))
-            const price = sellerPrice(item.productId, quantity, so)
+            const {price, priceSource} = sellerPrice(item.productId, quantity, so) || {}
             if (price == null) conflict("PRICE_UNAVAILABLE", productText(item.productId) + " has no price for this order")
             entry.facts = emptyFacts({unitAmount: price, orderPartSeqId}, item.productId)
-            entry.newLine = {productId: item.productId, quantity, orderPartSeqId, price}
+            entry.newLine = {productId: item.productId, quantity, orderPartSeqId, price, priceSource}
             entry.plainText = "New line: " + quantityText(quantity) + " × " + productText(item.productId)
             entry.afterText = entry.plainText + (price == null ? "" : " at " + money(price, currency))
             entry.beforePrint = "—"
@@ -470,6 +470,7 @@ function checkLines(ch, lineRows, strict, tools) {
                 quantity: 1,
                 orderPartSeqId,
                 price,
+                priceSource: "manual",
                 itemTypeEnumId: item.itemTypeEnumId,
                 itemDescription: item.description
             }
@@ -697,8 +698,9 @@ function apply(ch, p, revision, tools) {
                 quantity: line.newLine.quantity,
                 // the seller's price the preview showed and the approver saw (get#SellerProductPrice for the order's customer)
                 unitAmount: line.newLine.price,
+                priceSource: line.newLine.priceSource,
                 itemTypeEnumId: line.newLine.itemTypeEnumId || "ItemProduct",
-                ...(line.newLine.itemTypeEnumId ? {itemDescription: line.newLine.itemDescription, priceSource: "manual"} : {}),
+                ...(line.newLine.itemTypeEnumId ? {itemDescription: line.newLine.itemDescription} : {}),
                 requireInventory: false
             })
             added.push({

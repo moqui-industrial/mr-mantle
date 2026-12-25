@@ -390,7 +390,7 @@ feature("a price change and a quantity increase with a new line are applied by t
         n(r.first.quantityCancelled) === 0
         n(r.first.unitAmount) === 5
         n(r.added.quantity) === 1
-        n(r.added.unitAmount) === 7
+        n(r.added.unitAmount) === 7 && r.added.priceSource === "product-price"
         r.credits.length === 1
         r.changes.length === 0
         r.orderTwo.statusId === "OrderHold"

@@ -479,7 +479,8 @@ function addCartItem(p) {
         orderPartSeqId: cart.part.orderPartSeqId,
         productId: selection.productId,
         quantity,
-        unitAmount: offer.unit
+        unitAmount: offer.unit,
+        priceSource: "store-price"
     })
     touch(cart)
     const result = remember(replay, cart, answer(shop, cart))
@@ -620,7 +621,8 @@ function merge(shop, from, into) {
             orderPartSeqId: into.part.orderPartSeqId,
             productId: line.productId,
             quantity,
-            unitAmount: offer.unit
+            unitAmount: offer.unit,
+            priceSource: "store-price"
         })
     }
     for (const code of rows("mantle.order.OrderPromoCode", {orderId: from.row.orderId})) {
