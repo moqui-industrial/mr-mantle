@@ -46,6 +46,63 @@ feature("lookup by an id finds the record of each kind", {
     },
 })
 
+feature('v5.0.0-15.3.1: the REST lookup answers the fields that name a record, never its whole row', {
+    when() {
+        const badge = { partyId: 'ORG_ZIZI_RETAIL', serialNumber: 'LOOKUP-BADGE-98', storedValue: 'LOOKUP-STORED-98' }
+        const { partyBadgeId } = call('create#mantle.party.PartyBadge', badge)
+        const kinds = [
+            'asset',
+            'communicationEvent',
+            'container',
+            'facility',
+            'invoice',
+            'orderHeader',
+            'returnHeader',
+            'party',
+            'partyBadge',
+            'payment',
+            'product',
+            'request',
+            'shipment',
+            'workEffort',
+            'acctgTrans',
+        ]
+        const read = (service, lookupId) => {
+            const out = call('mantle.GeneralServices.' + service, { lookupId })
+            const rows = kinds.filter((kind) => out[kind] != null)
+            return {
+                ids: Object.keys(out)
+                    .filter((name) => /Id$/.test(name) && out[name])
+                    .sort()
+                    .join(','),
+                rows: rows.join(','),
+                fields: rows.map((kind) => Object.keys(out[kind].getMap?.() ?? out[kind]).length),
+                out,
+            }
+        }
+        try {
+            return {
+                names: ['ORG_ZIZI_RETAIL', 'DEMO_1_1', 'ZIRET_WH', partyBadgeId].map((id) => ({
+                    named: read('lookup#RecordNames', id),
+                    whole: read('lookup#ById', id),
+                })),
+            }
+        } finally {
+            ec.entity.find('mantle.party.PartyBadge').condition({ partyBadgeId }).deleteAll()
+        }
+    },
+    then({ names }) {
+        const [party, product, facility, badge] = names.map((one) => one.named.out)
+        party.party.organizationName == 'Biziwork Retail & Wholesale'
+        product.product.productName != null && product.productList[0].productId == 'DEMO_1_1'
+        facility.facility.facilityName != null
+        badge.partyBadge == { partyBadgeId: badge.partyBadgeId, partyId: 'ORG_ZIZI_RETAIL' }
+        // the control: the screens' lookup finds the same records, and answers more of each
+        names.every(({ named, whole }) => named.ids == whole.ids && named.rows == whole.rows && named.rows != '')
+        names.every(({ named, whole }) => named.fields.every((count, index) => count < whole.fields[index]))
+    },
+})
+
 feature("filtered search over the mantle index", {
     when() {
         const out = call("mantle.GeneralServices.search#MantleFiltered", { indexName: "mantle", queryString: "Biziwork", documentType: "MantleParty" })
