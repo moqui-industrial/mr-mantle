@@ -571,7 +571,8 @@ function currenciesInUse(org, base) {
 }
 // refresh#Rates: the organization's provider (rateProviderServiceName) gives one currency's rates in the others; each
 // currency the organization deals in (or each of uomIdList) gets a proposed rate to the base currency, a cross rate
-// through the provider's currency. A rate already proposed or accepted for the pair and day answers that proposal.
+// through the provider's currency. A rate already proposed or accepted for the pair and day answers that proposal, but one
+// proposed from a pasted file gives way to the provider's own.
 function refreshRates(p) {
     const scope = lib.organization(p, "admin")
     const org = scope.organizationPartyId
@@ -594,7 +595,8 @@ function refreshRates(p) {
             rateDay: fetched.rateDay,
             rates: fetched.rates || [],
             rateSource: fetched.rateSource,
-            providerServiceName: providerService
+            providerServiceName: providerService,
+            isPasted: p.sourceText ? "Y" : "N"
         })
         .disableAuthz()
         .requireNewTransaction(true)
@@ -603,15 +605,21 @@ function refreshRates(p) {
 // propose#Rates: a provider's rates as proposals to the base currency, cross rates through the provider's currency.
 function proposeRates(p) {
     const scope = lib.organization(p, "admin")
-    return proposalsFor(scope.organizationPartyId, p)
+    // rates a person gives this service itself did not come from the provider either
+    return proposalsFor(scope.organizationPartyId, {...p, isPasted: p.isPasted === "Y" || lib.lib.personCall() ? "Y" : "N"})
 }
 // The proposals of one organization from a provider's answer (fromUomId, rateDay, rates, rateSource, providerServiceName,
-// uomIdList), for propose#Rates after its check and for the daily fetch job (rateFetch).
+// uomIdList), for propose#Rates after its check and for the daily fetch job (rateFetch). Those of a file a user pasted (isPasted)
+// name the user in their source, which an accepted rate and what is posted at it keep.
 function proposalsFor(org, p) {
     const base = lib.preference(org).baseCurrencyUomId
     if (!base) denied("BASE_CURRENCY_REQUIRED", "Choose the organization's base currency")
     const fetched = p,
-        providerService = p.providerServiceName
+        providerService = p.providerServiceName,
+        isPasted = p.isPasted === "Y" ? "Y" : "N",
+        user = ec.user.userAccount,
+        rateSource =
+            isPasted === "Y" ? "Pasted by " + (user?.userFullName || user?.username || ec.user.userId) + ": " + fetched.rateSource : fetched.rateSource
     const quotes = {[fetched.fromUomId]: toDecimal(1)}
     for (const row of fetched.rates || []) {
         const value = toDecimal(String(row.rate))
@@ -636,22 +644,23 @@ function proposalsFor(org, p) {
                 .orderBy("currencyRateProposalId")
                 .list()
         )[0]
-        if (earlier) {
+        const replaced = isPasted === "N" && earlier?.isPasted === "Y" && earlier.statusId === "RateProposed"
+        if (earlier && !replaced) {
             proposals.push(proposalRow(earlier))
             continue
         }
-        const {currencyRateProposalId} = call("create#" + PROPOSAL, {
-            organizationPartyId: org,
-            uomId,
-            toUomId: base,
+        const values = {
             conversionFactor,
-            rateDate,
-            rateSource: fetched.rateSource,
+            rateSource,
             providerServiceName: providerService,
-            statusId: "RateProposed",
+            isPasted,
             fetchedDate: ec.user.nowTimestamp,
             fetchedByUserId: ec.user.userId
-        })
+        }
+        if (replaced) call("update#" + PROPOSAL, {currencyRateProposalId: earlier.currencyRateProposalId, ...values})
+        const {currencyRateProposalId} = replaced
+            ? earlier
+            : call("create#" + PROPOSAL, {organizationPartyId: org, uomId, toUomId: base, rateDate, statusId: "RateProposed", ...values})
         proposals.push(proposalRow(one(PROPOSAL, {currencyRateProposalId})))
     }
     return {proposals, skippedUomIds: skipped, rateDay: fetched.rateDay}
@@ -805,7 +814,8 @@ function rateFetch(p) {
         rateDay: fetched.rateDay,
         rates: fetched.rates || [],
         rateSource: fetched.rateSource,
-        providerServiceName: providerService
+        providerServiceName: providerService,
+        isPasted: p.sourceText && ec.user.userId ? "Y" : "N"
     }
     let proposedCount = 0,
         failedCount = 0

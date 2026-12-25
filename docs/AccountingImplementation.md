@@ -1421,7 +1421,8 @@ single-currency refusal of P4 and P19 (D18) is gone. The logic is in `ledger/Cur
   payments, or of `uomIdList`, gets a `CurrencyRateProposal` to the base currency, a cross rate through the provider's
   currency (12 places), not active until `accept#RateProposals` stores it through `store#Rate`;
   `reject#RateProposals` rejects. Each decision runs in its own transaction under the organization's lock; a pair and
-  day already proposed or accepted answers that proposal. All need `ACCOUNTING_ADMIN`. `refresh#Rates` runs outside a
+  day already proposed or accepted answers that proposal. A rate of a pasted file is marked (`isPasted`), its source names
+  the user who pasted it ("Pasted by ..."), and the provider's own rate replaces it while it is proposed. All need `ACCOUNTING_ADMIN`. `refresh#Rates` runs outside a
   transaction: the provider is asked first and `propose#Rates` writes the proposals in their own (F425). Rates are
   global, so `store#Rate`, the CSV import and accepting a proposal check `Currencies.ratesAdmin`: finance administration
   of every internal organization (ACCOUNTING_ADMIN, which AccountingPolicy scopes to all of them) or a system

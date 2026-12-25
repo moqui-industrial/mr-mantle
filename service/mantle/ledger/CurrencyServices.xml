@@ -262,7 +262,9 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Ask the organization's rate provider (rateProviderServiceName) for the day's rates and propose a rate
             to the base currency for each currency the organization deals in (its invoices and payments), or each of
             uomIdList: a cross rate through the provider's currency. A proposal is not active until accept#RateProposals;
-            the same pair and day proposed or accepted before answers that proposal. Refuses a user without finance
+            the same pair and day proposed or accepted before answers that proposal, but one proposed from a pasted file
+            (sourceText) takes the provider's own rate once it is fetched. The source of a pasted rate names the user who
+            pasted it. Refuses a user without finance
             administration, no base currency, no provider or one that is not an ExchangeRateProvider, and a provider without
             the base currency. It runs outside a transaction: the provider is asked first, then propose#Rates writes the
             proposals in their own.</description>
@@ -270,7 +272,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="organizationPartyId"/>
             <parameter name="uomIdList" type="List"/>
             <parameter name="sourceText" allow-html="any"><description>The provider's file, uploaded instead of
-                fetched; read, never shown</description></parameter>
+                fetched (a server that cannot reach it); read, never shown</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="proposals" type="List"/>
@@ -322,6 +324,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="rates" type="List"/>
             <parameter name="rateSource"/>
             <parameter name="providerServiceName" required="true"/>
+            <parameter name="isPasted"><description>Y when a user gave the rates; so are those of a person's own call of this
+                service</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="proposals" type="List"/>

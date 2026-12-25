@@ -364,7 +364,7 @@ feature("a provider's file proposes cross rates to the base currency, active onl
         r.pending.length == 0
         r.finalized.statusId == "InvoiceFinalized"
         r.tx.exchangeRate.eq("1.294117647059")
-        r.tx.exchangeRateSource == "ECB reference rate " + day(-5)
+        r.tx.exchangeRateSource.startsWith("Pasted by ") && r.tx.exchangeRateSource.endsWith(": ECB reference rate " + day(-5))
         r.row.status == "ok"
     }
 })
@@ -397,6 +397,14 @@ feature("the daily rate fetch proposes the conf's provider's rates to the organi
             refused(FETCH, {sourceText: file})
         )
         login("john.doe")
+        // a rate a user pasted for the day gives way to the provider's
+        login(f.users.financeadmin)
+        const pasted = call("mantle.ledger.CurrencyServices.refresh#Rates", {
+            organizationPartyId: f.org,
+            uomIdList: ["GBP"],
+            sourceText: file.replace(/(currency='GBP' rate=')[0-9.]+/, "$10.5")
+        }).proposals[0]
+        login("john.doe")
         const ran = withConf("mantle@rate-provider", "mantle.ledger.CurrencyServices.get#EcbRates", () =>
             asJob(() => call(FETCH, {sourceText: file}))
         )
@@ -406,6 +414,7 @@ feature("the daily rate fetch proposes the conf's provider's rates to the organi
             notProvider,
             reader,
             ran,
+            pasted,
             job,
             mine: proposals(f.org),
             offOrg: proposals(off.org),
@@ -414,7 +423,10 @@ feature("the daily rate fetch proposes the conf's provider's rates to the organi
             )
         }
     },
-    then({idle, notProvider, reader, ran, job, mine, offOrg, rate}) {
+    then({idle, notProvider, reader, ran, pasted, job, mine, offOrg, rate}) {
+        pasted.isPasted == "Y" && pasted.rateSource.startsWith("Pasted by ") && !pasted.conversionFactor.eq(rate.conversionFactor)
+        rate.currencyRateProposalId == pasted.rateProposalId && rate.isPasted == "N"
+        rate.rateSource == "ECB reference rate " + day(-4)
         idle.proposedCount == 0 && idle.message.includes("off")
         notProvider.includes("RATE_PROVIDER_MISSING")
         reader.includes("PERMISSION_DENIED")
