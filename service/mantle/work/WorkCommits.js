@@ -371,7 +371,9 @@ function logTimes({repositoryId, commit, userId, source, refName, refUpdates, re
                 text: L("@${time} on ${workEffortId} not logged: it is no time (as @2h, @1h30, @90m or @1:30)", {time, workEffortId})
             })
         if (hours == null) continue
+        let day // in the person's own time zone, as the entry's
         const log = () => {
+            day = ec.l10n.format(commit.authorDate, "yyyy-MM-dd")
             const call = ec.service
                 .sync()
                 .name("mantle.work.GitServices.log#CommitTime")
@@ -385,7 +387,7 @@ function logTimes({repositoryId, commit, userId, source, refName, refUpdates, re
             () => (stranger ? {refusal: stranger} : asPerson(userId, log))
         )
         if (fields && !refusal)
-            keep(LOGGED + repositoryId, {workEffortId, commitId, hours, day: ec.l10n.format(commit.authorDate, "yyyy-MM-dd")})
+            keep(LOGGED + repositoryId, {workEffortId, commitId, hours, day})
         if (refusal) {
             const text = L("${hours} h on ${workEffortId} not logged: ${reason}", {
                 hours: ec.l10n.format(hours, "#,##0.##"),
