@@ -1001,8 +1001,8 @@ along with this software (see the LICENSE.md file). If not, see
                     context)
             // one its gateway has not answered keeps its amount and method, and is not cancelled
             if (payment) ec.resource.script('component://mr-mantle/service/mantle/account/GatewaySends.js')
-                .requireChangeable(payment, {amount, paymentMethodId, finAccountId, statusId, paymentGatewayConfigId, paymentRefNum,
-                    paymentAuthCode})</script>
+                .requireChangeable(payment, Object.fromEntries(['amount', 'paymentMethodId', 'finAccountId', 'statusId',
+                    'paymentGatewayConfigId', 'paymentRefNum', 'paymentAuthCode'].filter(name => name in context).map(name => [name, context[name]])))</script>
             <script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentOrganizations.js')
                 .overrides(paymentId,organizationPartyId,direction,overrideGlAccountId,overrideTypeGlAccountId)</script>
             <!-- an authorization's code is of the method it was given for: a payment not authorized now loses it with the method -->

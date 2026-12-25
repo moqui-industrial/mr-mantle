@@ -1067,21 +1067,23 @@ function run(op, parameters) {
     ec.context.putAll(out)
     return out
 }
+// Whether a value is among those given, an empty one (null, as a form's empty field arrives) included.
+const givenIn = (values, name) => values[name] != null || (values[name] === null && name in values)
 // A person's change of a payment's methods (set#OrderBillingShippingInfo, update#Payment; mr-moqui plans/Big-Reviews1.md
 // 2.1): only while the payment is proposed, promised or authorized (PAYMENT_NOT_EDITABLE); the paying method and the
 // financial account of a payer (payers), the receiving method the payee's, and an outgoing payment's the payee's current
 // bank account (supplierBank), since a bank file credits it (NachaServices); else PAYMENT_METHOD_UNAVAILABLE. payment is the
-// payment changed (null for one to be made); changes holds the methods given.
+// payment changed (null for one to be made); changes holds the methods given, one given empty taking the stored one off.
 const methodStatuses = ["PmntProposed", "PmntPromised", "PmntAuthorized"]
 function requireMethods({payment, payers, payee, outgoing}, changes) {
-    const changed = name => changes[name] != null && String(changes[name]) !== String(payment?.[name] ?? "")
+    const changed = name => givenIn(changes, name) && String(changes[name] ?? "") !== String(payment?.[name] ?? "")
     const names = ["paymentMethodId", "toPaymentMethodId", "finAccountId"].filter(changed)
     if (!names.length) return
     if (payment && !methodStatuses.includes(payment.statusId))
         denied("PAYMENT_NOT_EDITABLE", "Payment " + payment.paymentId + " is " + payment.statusId + "; its methods stay")
     const unavailable = (what, id) => denied("PAYMENT_METHOD_UNAVAILABLE", what + " " + id + " is not available for this payment")
     const owner = (entity, key) => one(entity, key)?.ownerPartyId
-    const given = name => (changes[name] === "" ? null : String(changes[name]))
+    const given = name => (changes[name] === "" || changes[name] == null ? null : String(changes[name]))
     if (
         changed("paymentMethodId") &&
         given("paymentMethodId") &&
@@ -1183,7 +1185,8 @@ function requireAmount(amount) {
 function requireRefundAmount(refund, amount) {
     const original = one(P, {paymentId: refund.refundForPaymentId})
     const left = toDecimal(original?.amount ?? 0).subtract(refundTotal(refund.refundForPaymentId, refund.paymentId))
-    if (toDecimal(amount).compare(0) <= 0 || toDecimal(amount).compare(left) > 0)
+    const asked = toDecimal(amount == null || String(amount) === "" ? 0 : amount)
+    if (asked.compare(0) <= 0 || asked.compare(left) > 0)
         denied(
             "REFUND_AMOUNT_INVALID",
             "Refund more than zero and at most what payment " + refund.refundForPaymentId + " has left to refund"
@@ -1192,11 +1195,12 @@ function requireRefundAmount(refund, amount) {
 const requireFinance = () => denied("PERMISSION_DENIED", "PAYMENT_EDIT is required to change an authorized payment")
 function requirePersonUpdate(payment, p) {
     if (!payment) return
+    // a value given empty takes the stored one away, which is a change as another value is
     const changed = name => {
+        if (!givenIn(p, name)) return false
         const given = p[name],
             stored = payment[name]
-        // a null given takes the payment off its invoice, as an empty one does
-        if (given == null && !(name === "forInvoiceId" && given === null && name in p)) return false
+        if (given === null) return String(stored ?? "") !== ""
         if (numberFields.includes(name) && stored != null && String(given) !== "") return !toDecimal(given).eq(toDecimal(stored))
         return String(given ?? "") !== String(stored ?? "")
     }
@@ -1225,9 +1229,10 @@ function requirePersonUpdate(payment, p) {
         denied("STATUS_FLOW", "Payment " + payment.paymentId + "'s status changes through change#PaymentState, not an update")
     if (
         !admin &&
-        p.amount != null &&
-        String(p.amount) !== "" &&
-        (payment.amount == null || !toDecimal(p.amount).eq(toDecimal(payment.amount))) &&
+        givenIn(p, "amount") &&
+        (p.amount == null || String(p.amount) === "" || payment.amount == null
+            ? String(p.amount ?? "") !== String(payment.amount ?? "")
+            : !toDecimal(p.amount).eq(toDecimal(payment.amount))) &&
         !unsent(payment)
     )
         denied("PAYMENT_NOT_EDITABLE", "Payment " + payment.paymentId + " is " + payment.statusId + "; its amount stays")
@@ -1343,8 +1348,10 @@ function personPost(payment, postedEdit = null) {
 function personSend(payment, p) {
     if (!personal()) return
     if (!payment) denied("PAYMENT_UNAVAILABLE", "The payment is not available")
-    const {amount, effectiveDate, paymentRefNum, comments} = p
-    requirePersonUpdate(payment, {amount, effectiveDate, paymentRefNum, comments})
+    // an empty amount and date are the payment's own
+    const asked = ["amount", "effectiveDate"].filter(name => p[name] != null && p[name] !== "")
+    for (const name of ["paymentRefNum", "comments"]) if (givenIn(p, name)) asked.push(name)
+    requirePersonUpdate(payment, Object.fromEntries(asked.map(name => [name, p[name]])))
     requirePersonPayment({fromPartyId: payment.fromPartyId, toPartyId: payment.toPartyId, statusId: p.statusId})
 }
 // authorize#SinglePayment's check for a person's call (Order Detail, Edit Payment, REST), of the payment it found as the user:
