@@ -214,7 +214,7 @@ function alternate(p) {
         denied("RECORD_UNAVAILABLE", "Alternate work center " + (p.alternateFacilityId || "") + " is not available")
     if (other.facilityId === facility.facilityId) throw new Error("A work center is not its own alternate")
     const productId = blank(p.productId) ? null : p.productId
-    if (productId && !one("mantle.product.Product", {productId}))
+    if (productId && !ec.resource.script("component://mr-mantle/service/mantle/product/ProductReads.js").named(productId))
         denied("RECORD_UNAVAILABLE", "Product " + productId + " is not available")
     const fromDate = startOf(p.fromDate)
     const thruDate = dateValue(p.thruDate)
