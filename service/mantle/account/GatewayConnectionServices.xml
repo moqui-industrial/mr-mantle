@@ -81,7 +81,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="get" noun="PrinterOrganization" allow-remote="false">
         <description>The organization a network printer is for (NetworkPrinter.ownerPartyId), empty for one shared by all of them,
-            with the organizations the caller may give it to. Refused for a printer of an organization the caller does not
+            with the organizations the caller may give it to and whether they may (canChange: a shared printer is given by an
+            administrator of all organizations). Refused for a printer of an organization the caller does not
             administer. Needs ADMIN_CONNECTION_VIEW.</description>
         <in-parameters><parameter name="networkPrinterId" required="true"/></in-parameters>
         <out-parameters>
@@ -89,6 +90,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="organizationPartyId"/>
             <parameter name="organizationName"/>
             <parameter name="revision"/>
+            <parameter name="canChange" type="Boolean"/>
             <parameter name="organizationOptions" type="List"><description>value, label</description></parameter>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/account/GatewayConnections.js').execute('getPrinterOrganization', context))</script></actions>
@@ -97,8 +99,9 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Give a network printer to an organization, or share it (organizationPartyId empty). A printer of an
             organization is bound and printed on at that organization's facilities only, and offered to its people only, in the
             warehouse (PrintServices) and for product labels (LabelServices); a shared one is as before. At the revision read
-            (STALE_REVISION). Refused while facilities of another organization print on it (IN_USE), and for an organization, or a
-            printer of one, that the caller does not administer. The audit log keeps the change with its reason. Needs
+            (STALE_REVISION). Refused while facilities of another organization print on it (IN_USE), for an organization, or a
+            printer of one, that the caller does not administer, and for a shared printer to a caller who is limited to some of
+            several organizations (PRINTER_SHARED). The audit log keeps the change with its reason. Needs
             ADMIN_CONNECTION_MANAGE.</description>
         <in-parameters>
             <parameter name="networkPrinterId" required="true"/>
@@ -127,7 +130,9 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="find" noun="PrinterConsumers" allow-remote="false">
         <description>The facilities that print a kind of document on a network printer (FacilityPrinter), named for the
-            organizations the caller administers and counted for the others. Needs ADMIN_CONNECTION_VIEW.</description>
+            organizations the caller administers and counted for the others. For another organization's printer, and for a shared
+            one when the caller is limited to some of several organizations, a row with ownsConnection says who changes and tests
+            it. Needs ADMIN_CONNECTION_VIEW.</description>
         <implements service="org.moqui.admin.ConfigurationServices.find#AdapterConsumers"/>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/account/GatewayConnections.js').execute('findPrinterConsumers', context))</script></actions>
     </service>

@@ -455,9 +455,19 @@ feature("a network printer is one organization's or shared, as an administrator 
         as(users.manage, () => {
             out.taken = set({organizationPartyId: null})
             out.read = invoke(G + "get#PrinterOrganization", printer)
+            out.stored = store("printer", printer.networkPrinterId, {description: "Spec moved"})
+            out.tested = invoke(C + "test#Connection", {adapterKey: "printer", connectionKey: printer.networkPrinterId})
         })
-        admin(() => { out.shared = set({organizationPartyId: null}) })
-        as(users.manage, () => { out.sharedRead = invoke(G + "get#PrinterOrganization", printer) })
+        admin(() => {
+            out.shared = set({organizationPartyId: null})
+            out.adminStored = store("printer", printer.networkPrinterId, {description: "Spec desk"})
+        })
+        as(users.manage, () => {
+            out.sharedRead = invoke(G + "get#PrinterOrganization", printer)
+            out.sharedStored = store("printer", printer.networkPrinterId, {description: "Spec moved"})
+            out.sharedTested = invoke(C + "test#Connection", {adapterKey: "printer", connectionKey: printer.networkPrinterId})
+        })
+        out.description = one("moqui.basic.print.NetworkPrinter", printer).description
         return out
     },
     then(out) {
@@ -467,7 +477,14 @@ feature("a network printer is one organization's or shared, as an administrator 
         out.taken.error.includes("is not available")
         out.read.error.includes("is not available")
         out.shared.applied === true && out.shared.organizationPartyId == null
-        out.sharedRead.networkPrinterId === "SPEC_GWC_PRINTER"
+        out.sharedRead.networkPrinterId === "SPEC_GWC_PRINTER" && out.sharedRead.canChange === false
+        out.stored.reasonCode === "READ_ONLY" && out.stored.reason.includes("administrator of the organization")
+        out.tested.reasonCode === "READ_ONLY"
+        // a shared one is every organization's: changed and tested by an administrator of all of them
+        out.adminStored.applied === true
+        out.sharedStored.reasonCode === "READ_ONLY" && out.sharedStored.reason.includes("administrator of all organizations")
+        out.sharedTested.reasonCode === "READ_ONLY" && out.sharedTested.passed === false
+        out.description === "Spec desk"
     }
 })
 
