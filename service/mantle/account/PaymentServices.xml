@@ -1466,7 +1466,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="paymentApplication.invoiceId &amp;&amp; !invoiceIdSet.includes(paymentApplication.invoiceId)"><script>invoiceIdSet.push(paymentApplication.invoiceId)</script></if></iterate>
             <!-- all are locked, and the payment is read again (OrderLocks.js) -->
             <script>invoiceIdSet.sort()
-            ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').payment(paymentId)
+            ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').finance([payment.fromPartyId, payment.toPartyId])
             for (const invoiceId of invoiceIdSet)
                 ec.entity.find('mantle.account.invoice.Invoice').condition({invoiceId}).useCache(false).disableAuthz().forNoKeyUpdate(true).one()
             ec.resource.script('component://mr-mantle/service/mantle/account/GatewaySends.js').lockToEnd([paymentId])</script>

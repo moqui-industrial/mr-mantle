@@ -2894,7 +2894,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>paymentIdSet.sort()
             // money a gateway took is refunded, and what it holds is released first
             ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js')
-                .execute('clearPayments', {invoiceId})</script>
+                .execute('clearInvoice', {invoiceId})</script>
 
             <!-- most of the work is done through SECA rules, so here we just have to set statuses -->
             <service-call name="update#mantle.account.invoice.Invoice" in-map="{invoiceId:invoiceId, statusId:'InvoiceCancelled'}"/>

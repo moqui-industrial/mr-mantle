@@ -556,15 +556,20 @@ const ownPayments = invoiceId =>
         )
 const orderLocks = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderLocks.js")
 // Before anything is cancelled: a payment its gateway has not answered, or whose money it took, stops it, and what the gateways
-// hold for the others is released there. Then the invoice and its payments are locked, and what changed meanwhile stops it.
+// hold for the others is released there (releaseFirst). Then the invoice and its payments are locked, and what changed meanwhile
+// stops it.
 function clearPayments({invoiceId}) {
-    gatewaySends().releaseToEnd(ownPayments(invoiceId))
-    const {fromPartyId, toPartyId} = one(I, {invoiceId}) || {}
-    orderLocks().organizations([fromPartyId, toPartyId])
     find(I, {invoiceId}).useCache(false).forNoKeyUpdate(true).one()
     gatewaySends().lockToEnd(ownPayments(invoiceId).map(row => row.paymentId))
 }
 const repeated = p => !!p.operationKey && !!one("mantle.ledger.transaction.PostingOperation", {operationKey: p.operationKey})
+// For the plain cancel, which has nothing locked yet: the organizations come before the invoice (OrderLocks.js).
+function clearInvoice({invoiceId}) {
+    gatewaySends().releaseToEnd(ownPayments(invoiceId))
+    const {fromPartyId, toPartyId} = one(I, {invoiceId}) || {}
+    orderLocks().finance([fromPartyId, toPartyId])
+    clearPayments({invoiceId})
+}
 // The same releases before this transaction has anything locked, once the cancel passes its checks: they are in transactions of their
 // own, and neither they nor a capture under way then wait for it. changeState checks again with its locks, and refuses what
 // changed; what it refuses here it would refuse there.
@@ -1278,7 +1283,7 @@ const operations = {
     approveBill,
     approveByPayer,
     cancelPaymentWithInvoices,
-    clearPayments,
+    clearInvoice,
     creditLines,
     applyCredit,
     receivables,

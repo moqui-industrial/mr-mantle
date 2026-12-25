@@ -219,8 +219,7 @@ const besideCapture = (paymentId, second, wait = 3000) =>
                     // as a cancel has its invoice already when its payment is taken
                     ec.artifactExecution.disableAuthz()
                     ec.entity.find("mantle.account.invoice.Invoice").condition("invoiceId", args.held).forNoKeyUpdate(true).one()
-                    return ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceWorkflow.js")
-                        .execute("clearPayments", {invoiceId: args.held})
+                    return ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js").lockToEnd([args.paymentId])
                 }
                 if (args.unchecked) ec.artifactExecution.disableAuthz()
                 return call(args.service, args.parameters)
@@ -256,7 +255,25 @@ feature("a cancel pressed while its invoice's card is being captured is refused 
         [taken.captured, taken.refused] == ["", TAKEN]
     }
 })
-feature("so are the plain cancels of an invoice with its payments and of a payment with its invoices", {
+// each locks the organization before the invoice (OrderLocks.js finance)
+feature("a plain cancel waits for a finance operation that has the organization and then wants the payment, not each for the other", {
+    when() {
+        const met = second => {
+            const {invoiceId, paymentId} = paidInvoice({capture: "error"})
+            const refused = lib.meets(paymentId, second(invoiceId, paymentId), f.org)
+            return [...refused, statusOf(invoiceId), books(paymentId), atGateway(paymentId).join()]
+        }
+        return {
+            invoice: met(invoiceId => [I + "cancel#InvoiceAndPayments", {invoiceId}]),
+            payment: met((_, paymentId) => [P + "cancel#PaymentAndInvoices", {paymentId}])
+        }
+    },
+    then({invoice, payment}) {
+        invoice == ["", "", "Cancelled", "Cancelled 60", "voided 60"]
+        payment == invoice
+    }
+})
+feature("the plain cancels of an invoice with its payments and of a payment with its invoices are refused beside a capture too", {
     when() {
         const plain = (service, parameters) => ({user: "john.doe", unchecked: true, service, parameters})
         return {

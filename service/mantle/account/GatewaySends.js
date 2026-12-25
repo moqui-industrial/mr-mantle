@@ -558,8 +558,13 @@ function releaseToEnd(payments) {
     const stop = (reasonCode, message) =>
         denied(reasonCode, message + (done.length ? ". The gateway did release payment " + done.join(", ") + " before that" : ""))
     payments.forEach(requireEndable)
-    for (const payment of payments.filter(row => standing(row) || approval(row))) {
-        const {paymentId} = payment
+    // as it is for another transaction: this one keeps a payment as it first read it
+    const look = (paymentId, check = () => null) =>
+        apart("reading", () => {
+            const now = one(P, {paymentId})
+            return {why: check(now), held: !!(standing(now) || approval(now))}
+        })
+    for (const {paymentId} of payments.filter(row => (standing(row) || approval(row)) && look(row.paymentId).held)) {
         let answer = null
         let failure = null
         let inUse = false
@@ -573,12 +578,10 @@ function releaseToEnd(payments) {
             ec.message.clearErrors()
             failure = String(error.message).split("\n")[0]
         }
-        // read in another transaction: this one keeps the payment as it was before
-        const {why, held} = apart("reading", () => {
-            const now = one(P, {paymentId})
+        const {why, held} = look(paymentId, now => {
             const open = unknown(paymentId) && unanswered(now)
             if (!open && !inUse) requireMoneyBack(now)
-            return {why: open, held: !!(standing(now) || approval(now))}
+            return open
         })
         if (why) stop(why.reasonCode, why.message)
         if (inUse) stop(PAYMENT_BUSY, inUseText(paymentId))

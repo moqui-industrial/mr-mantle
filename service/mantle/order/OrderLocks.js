@@ -141,9 +141,14 @@ function guarded(partyIds) {
 function organizations(partyIds) {
     for (const partyId of guarded(partyIds)) locked(find("mantle.party.Party", {partyId}))
 }
+// All the organizations among the parties, before their invoices and payments: a finance operation has them whether their postings are
+// guarded or not.
+function finance(partyIds) {
+    for (const partyId of unique(partyIds).sort()) if (lib.isInternalParty(partyId)) lib.lockOrganization(partyId)
+}
 // The organizations of a payment that is about to be taken, sent or given back, unless it has the status already.
 function payment(paymentId, statusId) {
     const found = ec.entity.find("mantle.account.payment.Payment").condition({paymentId}).useCache(false).disableAuthz().one()
     if (found && found.statusId !== statusId) organizations([found.fromPartyId, found.toPartyId])
 }
-;({order, withOrder, totals, shipment, sources, returns, returnedLines, wholeReturn, invoice, guarded, organizations, payment})
+;({order, withOrder, totals, shipment, sources, returns, returnedLines, wholeReturn, invoice, guarded, organizations, finance, payment})
