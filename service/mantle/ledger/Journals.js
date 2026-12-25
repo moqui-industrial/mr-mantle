@@ -73,7 +73,7 @@ function line(p) {
         const product = one("mantle.product.Product", {
             productId: p.productId
         })
-        if (!product || !["_NA_", ...lib.organizationChain(tx.organizationPartyId)].includes(product.ownerPartyId))
+        if (!product || !["_NA_", ...lib.organizationChain(tx.organizationPartyId)].includes(product.ownerPartyId || "_NA_"))
             throw new Error("Line product is outside the posting organization")
     }
     if (!["D", "C"].includes(p.debitCreditFlag) || p.amount == null || toDecimal(p.amount).compare(0) < 0)
@@ -564,7 +564,10 @@ function templateLines(p) {
             const product = one("mantle.product.Product", {
                 productId: line.productId
             })
-            if (!product || !["_NA_", ...lib.organizationChain(header.organizationPartyId)].includes(product.ownerPartyId))
+            if (
+                !product ||
+                !["_NA_", ...lib.organizationChain(header.organizationPartyId)].includes(product.ownerPartyId || "_NA_")
+            )
                 throw new Error("Template product is outside the posting organization")
         }
         if (!["D", "C"].includes(line.debitCreditFlag)) throw new Error("Choose debit or credit")

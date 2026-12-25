@@ -27,6 +27,7 @@ const ORDERS = "mantle.order.OrderServices.",
     STOCK = "mantle.product.AssetServices.",
     SHIPMENTS = "mantle.shipment.ShipmentServices.",
     PICK = "mantle.shipment.ShipmentInfoServices.get#ShipmentPickPackInfo",
+    ORDER_PAGE = "mantle.order.OrderInfoServices.get#OrderDisplayInfo",
     PAYMENT = "mantle.account.payment.Payment",
     RESERVATION = "mantle.product.issuance.AssetReservation"
 const grants = ec.resource.script("component://mr-mantle/test/ServiceGrants.js")
@@ -194,17 +195,21 @@ spec({
                 QUOTES + "create#Quote",
                 QUOTES + "store#QuoteLine",
                 "mantle.order.PurchaseServices.store#PurchaseOrderItem",
+                ORDER_PAGE,
+                SHIPMENTS + "create#OrderPartShipment",
                 SHIPMENTS + "create#ShipmentItem",
                 SHIPMENTS + "pack#ShipmentProduct",
                 SHIPMENTS + "convert#ProductBoxQuantity",
                 STOCK + "remove#OrderItemReservations",
                 STOCK + "change#AssetQuantity",
                 STOCK + "displace#AssetReservations",
+                STOCK + "cancel#AssetIssuance",
                 STOCK + "create#ProductAssetAdHoc",
                 "update#mantle.product.asset.Asset",
                 "create#mantle.product.asset.AssetDetail",
                 ORDERS + "get#OrderItemStockFactor",
                 STOCK + "get#AvailableForOrder",
+                STOCK + "get#AvailableInventory",
                 STOCK + "receive#Asset",
                 STOCK + "reduce#AssetReservation",
                 STOCK + "reserve#AssetForOrderItem",
@@ -278,7 +283,7 @@ feature(
     }
 )
 
-feature("our order of a sister company's kit is packed from its parts, the kit and its boxes counted in stock units", {
+feature("our order of a sister company's kit ships as ours do: packed from its parts, the kit and its boxes in stock units", {
     when() {
         stock(org, ours, theirPart, 4)
         const {orderId, orderPartSeqId} = approvedOrder(org, ours, theirKit, 2)
@@ -290,7 +295,9 @@ feature("our order of a sister company's kit is packed from its parts, the kit a
             quantity: 0,
             itemTypeEnumId: "ItemProduct"
         }).orderItemSeqId
-        const {shipmentId} = call(SHIPMENTS + "create#OrderPartShipment", {
+        const toShip = () => number(as(ORDER_PAGE, {orderId}).quantityNotShippedByPart[orderPartSeqId])
+        const before = toShip()
+        const {shipmentId} = as(SHIPMENTS + "create#OrderPartShipment", {
             orderId,
             orderPartSeqId,
             originFacilityId: ours,
@@ -300,13 +307,15 @@ feature("our order of a sister company's kit is packed from its parts, the kit a
         as(SHIPMENTS + "pack#ShipmentProductScan", {shipmentId, scanInput: theirPart, quantity: 4})
         return {
             page,
+            left: [before, toShip()],
             sources: rows("mantle.shipment.ShipmentItemSource", {shipmentId}),
             issued: rows("mantle.product.issuance.AssetIssuance", {shipmentId}),
             boxed: number(as(ORDERS + "get#OrderItemStockFactor", {orderId, orderItemSeqId: boxLine}).stockFactor)
         }
     },
-    then({page, sources, issued, boxed}) {
+    then({page, left, sources, issued, boxed}) {
         page == [theirPart]
+        left == [2, 0]
         sources.length == 1 && number(sources[0].quantityNotHandled) == 0 && sources[0].statusId == "SisPacked"
         total(issued, "quantity") == 2 && issued.every(row => row.productId == theirKit)
         boxed == 3
@@ -377,6 +386,55 @@ feature(
             start == ["AstAvailable", 20, 2, 18]
             counted == [["AstAvailable", 15, 0, 15], 18]
             end == [["AstOnHold", 15, 15, 0], 18]
+        }
+    }
+)
+
+feature(
+    "a person moves what our orders hold of an asset and takes back what was issued of our stock, not of a sister company's",
+    {
+        when() {
+            const pin = product("SSK_PIN").productId
+            const [first, second] = [stock(org, ours, pin, 4), stock(org, ours, pin, 4)]
+            const {orderId} = approvedOrder(org, ours, pin, 4)
+            const held = () => rows(RESERVATION, {orderId}).map(row => [row.assetId, number(row.quantity)])
+            const before = held()
+            as(STOCK + "displace#AssetReservations", {assetId: before[0][0], quantity: 4})
+            const moved = held()
+            const issued = assetId => {
+                const issue = {assetId, productId: pin, quantity: 2, issuedDate: ec.user.nowTimestamp}
+                const {assetIssuanceId} = call("create#mantle.product.issuance.AssetIssuance", issue)
+                const {productId, issuedDate: effectiveDate} = issue
+                const taken = {quantityOnHandDiff: -2, availableToPromiseDiff: -2}
+                call("create#mantle.product.asset.AssetDetail", {assetId, productId, assetIssuanceId, effectiveDate, ...taken})
+                const left = () => [
+                    number(one("mantle.product.issuance.AssetIssuance", {assetIssuanceId}).quantity),
+                    number(one("mantle.product.asset.Asset", {assetId}).quantityOnHandTotal)
+                ]
+                return {assetIssuanceId, left}
+            }
+            const cancel = ({assetIssuanceId, left}) => {
+                const refused = refusal(() => as(STOCK + "cancel#AssetIssuance", {assetIssuanceId}))
+                return {refused, left: left()}
+            }
+            const own = cancel(issued(moved[0][0] === first ? second : first))
+            fixture()
+        const sisters = issued(stock(sister, ours, pin, 4))
+            return {
+                other: before[0][0] === first ? second : first,
+                before,
+                moved,
+                own,
+                sisterIssuanceId: sisters.assetIssuanceId,
+                theirs: cancel(sisters)
+            }
+        },
+        then({other, before, moved, own, sisterIssuanceId, theirs}) {
+            before.length == 1 && before[0][1] == 4
+            moved == [[other, 4]]
+            own == {refused: null, left: [0, 4]}
+            theirs == {refused: theirs.refused, left: [2, 2]}
+            theirs.refused.includes("Asset of issuance " + sisterIssuanceId + " not found")
         }
     }
 )
@@ -493,3 +551,58 @@ feature("a person names no product, warehouse or stock of an unrelated organizat
         free == [60, 9]
     }
 })
+
+feature("a sister company's warehouse that shares the stock in it does so for whoever asks", {
+    when() {
+        product("SSK_SHARED")
+        stock(org, theirs, "SSK_SHARED", 4)
+        const asked = {productId: "SSK_SHARED", facilityId: theirs, vendorPartyId: sister}
+        const available = () => number(as(STOCK + "get#AvailableInventory", asked).availableToPromiseTotal)
+        const shared = available()
+        const share = assetAllowOtherOwner => call("update#mantle.facility.Facility", {facilityId: theirs, assetAllowOtherOwner})
+        share("N")
+        const kept = available()
+        share("Y")
+        return {shared, kept}
+    },
+    then({shared, kept}) {
+        shared == 4
+        kept == 0
+    }
+})
+
+feature(
+    "a returned product of a sister company is replaced by itself or another variant of its base, not by any other of theirs",
+    {
+        when() {
+            fixture()
+            const [base, small, large] = ["_BASE", "_SMALL", "_LARGE"].map(name => "SSK" + name)
+            product(base, {ownerPartyId: sister, productTypeEnumId: "PtVirtual"})
+            for (const productId of [small, large]) {
+                product(productId, {ownerPartyId: sister})
+                const variant = {productId: base, toProductId: productId, productAssocTypeEnumId: "PatVariant", fromDate: since}
+                call("create#mantle.product.ProductAssoc", variant)
+            }
+            const {orderId, orderItemSeqId} = approvedOrder(org, ours, small, 1)
+            const {replacing, brought, variantsOf} = ec.resource.script(
+                "component://mr-mantle/service/mantle/product/ProductReads.js"
+            )
+            const found = replacementProductId =>
+                replacing({orderId, orderItemSeqId, productId: small, replacementProductId}, () =>
+                    brought(replacementProductId || small)
+                )
+            return {
+                found: [null, large, theirPart].map(found),
+                offered: variantsOf(small).sort(),
+                none: variantsOf(bolt),
+                small,
+                large
+            }
+        },
+        then({found, offered, none, small, large}) {
+            found == [true, true, false]
+            offered == [large, small]
+            none == []
+        }
+    }
+)

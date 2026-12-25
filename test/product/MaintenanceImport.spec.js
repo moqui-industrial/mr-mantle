@@ -129,6 +129,13 @@ spec({
                 productTypeEnumId: "PtAsset",
                 assetTypeEnumId: "AstTpEquipment"
             })
+            call("create#mantle.product.Product", {
+                productId: prefix + "_MODEL_B",
+                productName: "Import B's own model",
+                productTypeEnumId: "PtAsset",
+                assetTypeEnumId: "AstTpEquipment",
+                ownerPartyId: orgB
+            })
             call("create#mantle.product.maintenance.ProductMeter", {
                 productMeterId: prefix + "_HOURS",
                 productId: prefix + "_MODEL",
@@ -211,7 +218,8 @@ feature("a row for another organization's equipment or location is refused and t
             "CMMS,B-OTHER-" + run + "," + prefix + "_B_PUMP,B's pump,,,,",
             "CMMS,B-PUMP,,A's pump keyed as B's,,,,",
             "CMMS,LOC-" + run + ",,Drill at B," + prefix + "_SITE_B,,,",
-            "CMMS,C2-" + run + ",,Compressor C2," + prefix + "_SITE_A,,,"
+            "CMMS,C2-" + run + ",,Compressor C2," + prefix + "_SITE_A,,,",
+            "CMMS,MODEL-" + run + ",,Pump of B's model," + prefix + "_SITE_A," + prefix + "_MODEL_B,,"
         ].join("\n")
         return importFile(state.importer, orgA, content)
     },
@@ -219,6 +227,7 @@ feature("a row for another organization's equipment or location is refused and t
         r.validated.validCount == 3
         rowOf(r.validated, 2).errorMessage.includes("not available in this organization")
         rowOf(r.validated, 4).errorMessage.includes("not one of Maintenance Import Spec A")
+        rowOf(r.validated, 6).errorMessage.includes("Model " + prefix + "_MODEL_B is not known")
         r.applied.appliedCount == 3
         r.applied.state == "partial"
         // B's source key names A's own new pump, and B's pump is untouched (R1)

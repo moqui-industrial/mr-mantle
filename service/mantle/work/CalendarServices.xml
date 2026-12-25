@@ -284,13 +284,15 @@ along with this software (see the LICENSE.md file). If not, see
         <description>What userId owns of calendars: the shared and resource calendars their party owns, and the calendars an
             organization owns that they alone manage (a direct CalpManage share and no other current manage share), each
             {resourceId (the calendarId), resourceName, resourceKind calendar, transferable, note}; names only, never events.
-            The caller's own, or another user's with CALENDAR_OWNER_CHANGE.</description>
+            The caller's own, or another user's with CALENDAR_OWNER_CHANGE; a calendar of an organization such an operator
+            does not work for is listed without its name, not transferable.</description>
         <implements service="org.moqui.admin.IdentityServices.define#OwnedResourceLookup"/>
         <actions><script><![CDATA[
             resourceList = []
             if (!ec.user.userId) { ec.message.addError('Sign in to see owned calendars'); return }
             if (userId !== ec.user.userId && !ec.user.hasPermission('CALENDAR_OWNER_CHANGE')) {
                 ec.message.addError('CALENDAR_OWNER_CHANGE is required for another user\'s calendars'); return }
+            const {handsOver} = ec.resource.script('component://mr-mantle/service/mantle/Access.js')
             const cf = ec.entity.conditionFactory
             const partyId = ec.entity.find('moqui.security.UserAccount').condition('userId', userId).disableAuthz().one()?.partyId
             if (partyId) for (const row of ec.entity.find('mantle.work.calendar.Calendar').condition('ownerPartyId', partyId)
@@ -306,6 +308,13 @@ along with this software (see the LICENSE.md file). If not, see
                         .condition('permissionEnumId', 'CalpManage').condition(cf.makeConditionDate('fromDate', 'thruDate', null)).disableAuthz().list())
                         .filter((other) => other.userId !== userId)
                 if (others.length) continue
+                const owned = userId !== ec.user.userId &&
+                        ec.entity.find('mantle.party.Organization').condition('partyId', row.ownerPartyId).disableAuthz().one() != null
+                if (owned && !handsOver('CALENDAR_OWNER_CHANGE', row.ownerPartyId)) {
+                    resourceList.push({resourceId: row.calendarId, resourceName: 'Calendar of another organization',
+                        resourceKind: 'calendar', transferable: false, note: 'Handed over by an operator of its organization'})
+                    continue
+                }
                 resourceList.push({resourceId: row.calendarId, resourceName: row.calendarName || row.calendarId, resourceKind: 'calendar',
                     transferable: true, note: 'Only manager'})
             }
@@ -315,7 +324,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>A calendar handed from fromUserId to toUserId: a shared or resource calendar fromUserId's party
             owns gets toUserId's party as its owner; a calendar an organization owns that fromUserId manages (a direct
             CalpManage share) gets toUserId as its manager in fromUserId's place (fromUserId's direct shares end). By
-            fromUserId, or with CALENDAR_OWNER_CHANGE. The new owner must be an enabled account with a party, not ended, not
+            fromUserId, or with CALENDAR_OWNER_CHANGE, an organization's calendar by who works for that organization
+            (another's is refused: ORGANIZATION_DENIED). The new owner must be an enabled account with a party, not ended, not
             an external user (EXTERNAL_USER), and for an organization's calendar work for that organization (a current
             agent, employee or member relationship). A personal calendar stays with its user. Logged with the
             reason.</description>
@@ -353,6 +363,11 @@ along with this software (see the LICENSE.md file). If not, see
                 if (!shares.some((share) => share.userId === fromUserId && share.permissionEnumId === 'CalpManage')) {
                     ec.message.addError(`Calendar ${label} is not owned or managed by ${fromUserId}`); return }
                 const organization = ec.entity.find('mantle.party.Organization').condition('partyId', row.ownerPartyId).disableAuthz().one()
+                if (fromUserId !== me && organization != null && !ec.resource.script('component://mr-mantle/service/mantle/Access.js')
+                        .handsOver('CALENDAR_OWNER_CHANGE', row.ownerPartyId)) {
+                    ec.message.addError('ORGANIZATION_DENIED: The calendar is another organization\'s: ask an operator of that organization to hand it over')
+                    return
+                }
                 if (organization != null && ec.entity.find('mantle.party.PartyRelationship').condition('fromPartyId', to.partyId)
                         .condition('toPartyId', row.ownerPartyId).condition(cf.makeCondition('relationshipTypeEnumId', 'in', ['PrtAgent', 'PrtEmployee', 'PrtMember']))
                         .condition(cf.makeConditionDate('fromDate', 'thruDate', null)).disableAuthz().count() === 0) {

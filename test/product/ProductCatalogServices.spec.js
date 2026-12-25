@@ -36,8 +36,11 @@ feature("create a product, features and a category", {
 
 feature("find a product by an id value", {
     when() { return { byId: call("mantle.product.ProductServices.find#ProductByIdValue", { idValue: baseId }), byPseudo: call("mantle.product.ProductServices.find#ProductByIdValue", { idValue: "TSHIRT" }),
+            // a product with no owner is every organization's
+            ofOwner: call("mantle.product.ProductServices.find#ProductByIdValue", { idValue: "TSHIRT", ownerPartyId: "ORG_ZIZI_RETAIL" }),
             none: call("mantle.product.ProductServices.find#ProductByIdValue", { idValue: "NO-SUCH-PRODUCT-ID" }) } },
-    then({ byId, byPseudo, none }) {
+    then({ byId, byPseudo, ofOwner, none }) {
+        ofOwner.productId == baseId
         byId.productId == baseId
         byPseudo.productId == baseId
         none.productId == null

@@ -548,10 +548,11 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!paymentInstrumentEnumId &amp;&amp; finAccountId">
                 <set field="paymentInstrumentEnumId" value="PiFinancialAccount"/></if>
 
+            <!-- the payment's own methods, checked against its parties by who names them: a sister company's bank account too -->
             <if condition="paymentMethodId">
-                <entity-find-one entity-name="mantle.account.method.PaymentMethod" value-field="paymentMethod"/></if>
+                <entity-find-one entity-name="mantle.account.method.PaymentMethod" value-field="paymentMethod" disable-authz="true"/></if>
             <if condition="toPaymentMethodId">
-                <entity-find-one entity-name="mantle.account.method.PaymentMethod" value-field="toPaymentMethod">
+                <entity-find-one entity-name="mantle.account.method.PaymentMethod" value-field="toPaymentMethod" disable-authz="true">
                     <field-map field-name="paymentMethodId" from="toPaymentMethodId"/></entity-find-one>
             </if>
 
@@ -567,8 +568,10 @@ along with this software (see the LICENSE.md file). If not, see
                     <set field="paymentInstrumentEnumId" from="instrEnumList.length ? instrEnumList[0].enumId : null"/>
                 </if>
 
-                <!-- see if associated PaymentMethod has a paymentGatewayConfigId first, override Payment or other settings, override parameter too -->
-                <if condition="toPaymentMethod?.paymentGatewayConfigId">
+                <!-- see if associated PaymentMethod has a paymentGatewayConfigId first, override Payment or other settings, override parameter too;
+                    only one the paying organization uses (PaymentScope.js usesGateway), whoever is paid -->
+                <if condition="toPaymentMethod?.paymentGatewayConfigId &amp;&amp; ec.resource.script('component://mr-mantle/service/mantle/account/PaymentScope.js')
+                        .usesGateway(fromPartyId, toPaymentMethod.paymentGatewayConfigId)">
                     <set field="paymentGatewayConfigId" from="toPaymentMethod.paymentGatewayConfigId"/></if>
             </then><else>
                 <!-- incoming payment, get paymentInstrumentEnumId and paymentGatewayConfigId from paymentMethod -->

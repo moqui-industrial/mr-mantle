@@ -1052,7 +1052,8 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="totalWeight" from="toDecimal(0)"/>
             <set field="totalAmount" from="toDecimal(0)"/>
             <iterate list="orderItemList" entry="orderItem">
-                <set field="product" from="orderItem['mantle.product.Product']"/>
+                <!-- the line's own product, whichever organization has it -->
+                <set field="product" from="ec.resource.script('component://mr-mantle/service/mantle/product/ProductReads.js').held(orderItem.productId, true)"/>
                 <set field="typeEnum" from="product?.['ProductType#moqui.basic.Enumeration']"/>
                 <if condition="(!product?.chargeShipping || product?.chargeShipping == 'Y') &amp;&amp;
                         ['PtAsset', 'PtDigitalAsset', 'PtAssetUse', 'PtPickAssembly'].includes(product?.productTypeEnumId)">

@@ -124,11 +124,7 @@ function guard(p, write = false) {
     if (store && store.organizationPartyId !== organizationPartyId)
         throw new Error("Store is not in the available warehouse organization")
     const product = p.productId && p.productId !== "_NA_" ? one(P + "Product", {productId: p.productId}) : null
-    if (
-        p.productId &&
-        p.productId !== "_NA_" &&
-        (!product || (product.ownerPartyId !== "_NA_" && !facilityScope.owns(s, product.ownerPartyId)))
-    )
+    if (p.productId && p.productId !== "_NA_" && !facilityScope.ownsProduct(s, product))
         throw new Error("Product is not available")
     if (write && product && !["PtAsset", "PtDigitalAsset", "PtAssetUse", "PtPickAssembly"].includes(product.productTypeEnumId))
         throw new Error("This product does not carry stock")

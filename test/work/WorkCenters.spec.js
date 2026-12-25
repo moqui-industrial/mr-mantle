@@ -231,10 +231,24 @@ feature(
                 parallelSlots: 1,
                 changeReason: "Not a center"
             })
+            // a product of another organization is not one they find
+            call("create#mantle.product.Product", {
+                productId: "WCS_THEIRS",
+                productTypeEnumId: "PtAsset",
+                ownerPartyId: "WCS_OTHER"
+            })
+            const held = ec.resource.script("component://mr-mantle/test/ServiceGrants.js").held
+            const theirs = held("wcs_resource", W + "store#WorkCenterCapacity", {
+                facilityId: line,
+                changeReason: "Spec capacity",
+                productId: "WCS_THEIRS",
+                parallelSlots: 1
+            })
             state.rateCapacityId = rate.workCenterCapacity?.workCenterCapacityId
-            return {single, two, rate, zero, noTime, past, reader, notCenter}
+            return {single, two, rate, zero, noTime, past, reader, notCenter, theirs}
         },
-        then({single, two, rate, zero, noTime, past, reader, notCenter}) {
+        then({single, two, rate, zero, noTime, past, reader, notCenter, theirs}) {
+            theirs.error.includes("Product WCS_THEIRS is not available")
             single.error == ""
             two.error == ""
             rate.error == ""
