@@ -1207,3 +1207,17 @@ moqui load location=runtime/components/addon/mr-mantle/data/15-seed-initial/Sale
 ```
 
 Until then both datasets, and the panels and alerts that read them, answer that the dataset is not admitted. The index stays as it is.
+
+## Pay records ask for the payroll right by entity too (December 2026)
+
+A user held to their organizations finds, in lists, reports, searches and by REST, these only with `PAYROLL_VIEW`, as the People pages
+show them: payroll's own records (`mantle.humanres.payroll.*`), payroll adjustments and their calculations, salaries, pay history, the
+salary of a pay change, the bands of a pay grade, and an employee's tax settings (`Employee`), which the person still finds of their
+own. `PEOPLE_HR_VIEW`, `PEOPLE_RECRUIT_VIEW`, `PEOPLE_DEVELOP_VIEW` and the edit rights find the other people's records as before. A job
+offer with pay terms is found by who reads payroll, one without by who reads people's records. An administrator with an organization
+chosen needs `PAYROLL_VIEW` too, and `PAYROLL_EDIT` alone finds none. A tax statement (`PayrollDocumentServices`) is refused without
+`PAYROLL_VIEW`.
+
+The People and Payroll pages, an own payslip and a payroll run are as before. A report, a data document or an integration of your own
+that reads pay needs a user with `PAYROLL_VIEW`. On a database made before, with the server stopped, load
+`data/15-seed-initial/OrganizationFilters.xml` (Organization filters, above); until then these are found as before.

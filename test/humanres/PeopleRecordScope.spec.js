@@ -1,6 +1,7 @@
 // People's records (employment, pay, leave, time clock, reviews, learning, recruiting, expenses) and rates found under a grant with
-// the organization filters: by who reads people's records, of the employers they work for or the one chosen; an advance by the
-// person it is of; a confidential case by who handles them. Run: ./moq test mr-mantle --spec PeopleRecordScope
+// the organization filters: by who reads people's records, of the employers they work for or the one chosen; what a person is paid
+// by who reads payroll; an advance by the person it is of; a confidential case by who handles them.
+// Run: ./moq test mr-mantle --spec PeopleRecordScope
 const prefix = "HRS"
 const orgA = prefix + "_ORG_A",
     orgB = prefix + "_ORG_B"
@@ -15,20 +16,24 @@ const own = [
     ...names("checklist", "ChecklistTemplate EmploymentChecklist"),
     ...names("employment", "EmploymentAssignment EmploymentChange EmploymentDraft EmploymentLetter"),
     ...names("leave", "LeaveAllocation LeaveBlockedInterval LeaveLedgerEntry LeavePolicy LeavePolicyAssignment LeaveRequest"),
-    ...names("payroll", "PayrollAssignment PayrollComponent PayrollExchangeBatch PayrollGroup PayrollInput PayrollObligation PayrollRecovery PayrollRun PayrollStructure PayrollTaxProfile"),
     ...names("position", "EmplPosition"),
     ...names("recruitment", "ApplicationInterview EmploymentOffer JobOpening"),
     ...names("schedule", "WorkingSchedule")
 ]
+// the same of pay
+const paid = names("payroll", "PayrollAssignment PayrollComponent PayrollExchangeBatch PayrollGroup PayrollInput PayrollObligation PayrollRecovery PayrollRun PayrollStructure PayrollTaxProfile")
 // a part and the record it is found with
 const parts = [
     ["ability.PerformanceReviewStep", "ability.PerformanceReview"],
     ["attendance.AttendanceCorrectionInterval", "attendance.AttendanceCorrection", {intervalSeqId: "01"}],
     ["leave.LeaveRequestSegment", "leave.LeaveRequest", {segmentSeqId: "01"}],
     ["leave.LeaveAccrualRule", "leave.LeavePolicy"],
+    ["schedule.WorkingScheduleLine", "schedule.WorkingSchedule"]
+]
+const paidParts = [
     ["payroll.PayrollComponentTerm", "payroll.PayrollComponent"],
     ["payroll.PayrollRunEmployment", "payroll.PayrollRun"],
-    ["schedule.WorkingScheduleLine", "schedule.WorkingSchedule"]
+    ["rate.PayGradeSalary", "rate.PayGrade"]
 ]
 const users = {}
 const suffixes = {[orgA]: "_A", [orgB]: "_B"}
@@ -36,6 +41,8 @@ const person = suffix => prefix + suffix + "_EMPLOYEE"
 // Each reader with the organization chosen and the employers whose records they find.
 const readers = () => [[users.hr, null, [orgA]], [users.other, null, [orgB]], [users.payroll, null, [orgA, orgB]], [users.colleague, null, []],
     [users.admin, orgB, [orgB]]]
+// and of pay: HR finds none
+const payReaders = () => readers().map(reader => (reader[0] === users.hr || reader[0] === users.other ? [reader[0], null, []] : reader))
 const theirs = (entity, organizations) => organizations.map(partyId => prefix + suffixes[partyId])
 
 spec({
@@ -48,7 +55,7 @@ spec({
                 ["payroll", [orgA, orgB], ["PAYROLL_VIEW"]], ["money", [orgA, orgB], ["TIME_ENTRY_RATE"]], ["billing", [orgB], ["TIME_ENTRY_RATE"]], ["both", [orgA], ["TIME_ENTRY_RATE", "PAYROLL_VIEW"]],
                 ["colleague", [orgA], []], ["handler", [orgA], ["PEOPLE_CASE_HANDLE"]]])
                 users[kind] = user(kind, orgs, permissions, prefix + "_USER_GRANT")
-            users.admin = user("admin", [orgA, orgB], ["PEOPLE_HR_VIEW"], prefix + "_ADMIN_GRANT")
+            users.admin = user("admin", [orgA, orgB], ["PEOPLE_HR_VIEW", "PAYROLL_VIEW"], prefix + "_ADMIN_GRANT")
             // of each, the work an interview, a session, a goal or a rate names, and an employee, A's of an employment that has ended
             for (const [partyId, suffix] of Object.entries(suffixes)) {
                 put("mantle.work.effort.WorkEffort", {workEffortId: prefix + suffix, workEffortTypeEnumId: "WetProject",
@@ -63,7 +70,7 @@ spec({
     }
 })
 
-feature("a people's record is found by who reads them, of the employers they work for, and its parts with it", {
+feature("a people's record is found by who reads them, of the employers they work for, and its parts with it; one of pay by who reads payroll", {
     when() {
         system(() => {
             for (const [organizationPartyId, suffix] of Object.entries(suffixes)) {
@@ -73,22 +80,24 @@ feature("a people's record is found by who reads them, of the employers they wor
                     const fields = Array.from(ec.entity.getEntityDefinition(entity).allFieldNames)
                     put(entity, {...Object.fromEntries(Object.entries(values).filter(([field]) => fields.includes(field))), ...more, [keyOf(entity)]: id})
                 }
-                for (const entity of own) fill(entity)
-                for (const [part, whole, more] of parts) fill(H + part, {[keyOf(H + whole)]: id, ...more})
+                for (const entity of [...own, ...paid, H + "rate.PayGrade"]) fill(entity)
+                for (const [part, whole, more] of [...parts, ...paidParts]) fill(H + part, {[keyOf(H + whole)]: id, ...more})
             }
         })
         return {
             own: differences(own, theirs, readers()),
-            parts: differences(parts.map(([part]) => H + part), theirs, readers())
+            parts: differences(parts.map(([part]) => H + part), theirs, readers()),
+            pay: differences([...paid, ...paidParts.map(([part]) => H + part)], theirs, payReaders())
         }
     },
-    then({own, parts}) {
+    then({own, parts, pay}) {
         own.join("\n") == ""
         parts.join("\n") == ""
+        pay.join("\n") == ""
     }
 })
 
-feature("an employment, its pay and what is known of a person are found by their employer, also after it has ended", {
+feature("an employment and what is known of a person are found by their employer, also after it has ended, and pay by its payroll", {
     when() {
         system(() => {
             make("moqui.basic.Enumeration", {enumId: prefix + "_SKILL", enumTypeId: "SkillType", description: "People record scope"})
@@ -98,18 +107,39 @@ feature("an employment, its pay and what is known of a person are found by their
                 put(H + "ability.PartyQualification", {partyQualificationId: prefix + suffix, partyId})
                 put(H + "ability.PartySkill", {partyId, skillTypeEnumId: prefix + "_SKILL"})
                 put(H + "employment.Employee", {partyId})
+                put(H + "employment.EmploymentSalary", {employmentSalaryId: prefix + suffix, partyRelationshipId: prefix + suffix, fromDate: 0, amount: 5000})
+                put(H + "employment.EmploymentChangePay", {employmentChangeId: prefix + suffix, salaryAmount: 5000})
+                // a second offer of each employer, with its pay terms
+                put(H + "recruitment.EmploymentOffer", {employmentOfferId: prefix + suffix + "_PAY", organizationPartyId: suffix === "_A" ? orgA : orgB, payAmount: 5000})
             }
         })
         const people = (entity, organizations) => organizations.map(partyId => person(suffixes[partyId]))
         return {
-            employments: differences([H + "employment.Employment", H + "employment.EmploymentAndRelationship", H + "employment.EmploymentPayHistory",
-                H + "ability.PartyQualification"], theirs, readers()),
-            people: differences([H + "ability.PartySkill", H + "employment.Employee"], people, readers())
+            employments: differences([H + "employment.Employment", H + "employment.EmploymentAndRelationship", H + "ability.PartyQualification"],
+                theirs, readers()),
+            people: differences([H + "ability.PartySkill"], people, readers()),
+            pay: differences([H + "employment.EmploymentPayHistory", H + "employment.EmploymentSalary", H + "employment.EmploymentChangePay"],
+                theirs, payReaders()),
+            tax: differences([H + "employment.Employee"], people, payReaders()),
+            // a tax statement is not one of zero for who does not find the pay
+            statement: as(users.hr, null, () => {
+                try {
+                    call(H + "PayrollDocumentServices.get#EmploymentInfo", {timePeriodId: prefix, partyRelationshipId: prefix + "_A"})
+                } catch (e) {
+                    ec.message.clearErrors()
+                    return /PERMISSION_DENIED/.test(e.message)
+                }
+            }),
+            offers: [users.hr, users.payroll].map(username => as(username, null, () => idsOf(H + "recruitment.EmploymentOffer").join())).join("/")
         }
     },
-    then({employments, people}) {
+    then({employments, people, pay, tax, statement, offers}) {
         employments.join("\n") == ""
         people.join("\n") == ""
+        pay.join("\n") == ""
+        tax.join("\n") == ""
+        statement
+        offers == "HRS_A/HRS_A,HRS_A_PAY,HRS_B,HRS_B_PAY"
     }
 })
 
@@ -131,7 +161,7 @@ feature("a payroll adjustment is found of the employer, by its organization or i
         })
         const adjustments = (entity, organizations) => theirs(entity, organizations).flatMap(id => [id, id + "_E"]).concat(prefix + "_N").sort()
         return {
-            found: differences([ADJUSTMENT, DETAIL], adjustments, readers()),
+            found: differences([ADJUSTMENT, DETAIL], adjustments, payReaders()),
             // what payroll of the employer calculates for a gross pay of 1000 by a tax of no organization
             tax: as(users.payroll, null, () => {
                 const amounts = Object.fromEntries(["payAmount", "taxablePayAmount", "socialTaxablePayAmount", "medicalTaxablePayAmount"]
