@@ -102,6 +102,25 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="noPolicy" from="!!out.noPolicy"/>
         </actions>
     </service>
+    <service verb="get" noun="ClockRowFilter" allow-remote="false">
+        <description>The report engine's row filter for a dataset of cases' clocks (a framework rowFilterService, the
+            ReportScopePolicy MantleCaseClocks): the rows of the viewer's organizations (get#OrganizationRowFilter, on the
+            organizationField of rowFilterParameters) without those of a restricted queue whose team the viewer is not in, on
+            requestCategoryId. The engine calls it with the signed-in viewer.</description>
+        <in-parameters>
+            <parameter name="userId"/>
+            <parameter name="datasetId"/>
+            <parameter name="rowFilterParameters" type="Map"/>
+        </in-parameters>
+        <out-parameters><parameter name="filter" type="Map"/></out-parameters>
+        <actions>
+            <service-call name="mantle.party.PartyServices.get#OrganizationRowFilter" out-map="organizations" disable-authz="true"
+                    in-map="{userId: userId, datasetId: datasetId, rowFilterParameters: rowFilterParameters}"/>
+            <set field="closed" from="!ec.user.userId ? [] : ec.resource.script('component://mr-mantle/service/mantle/request/QueueAccess.js').closedToUser()"/>
+            <set field="filter" from="!closed.length ? organizations.filter : {bool: {all: [organizations.filter],
+                none: [{field: {name: 'requestCategoryId', op: 'in', values: closed}}]}}"/>
+        </actions>
+    </service>
     <!-- hemp: mr-mantle:process/RunCaseClocks -->
     <service verb="correct" noun="CaseSla">
         <description>A manager's correction of a case clock's due date with a reason (REASON_REQUIRED, DUE_REQUIRED): an event

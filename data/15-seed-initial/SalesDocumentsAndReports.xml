@@ -356,6 +356,10 @@
     <moqui.basic.Enumeration enumId="MantleOrganization" enumTypeId="ReportScopePolicy"
             enumCode="mantle.party.PartyServices.get#OrganizationRowFilter" description="the viewer's organizations"
             optionValue="organizationField"/>
+    <!-- the same for cases' clocks, without those of a restricted queue the viewer is not of the team of -->
+    <moqui.basic.Enumeration enumId="MantleCaseClocks" enumTypeId="ReportScopePolicy"
+            enumCode="mantle.request.SlaServices.get#ClockRowFilter" description="the viewer's organizations and support queues"
+            optionValue="organizationField"/>
     <!-- Business events (mantle.party.BusinessEventServices; the report engine's ReportAnnotationSource): the dataset
         mantle-business-events over the engine's annotations, scoped to the viewer's organizations by the policy above, which a
         dashboard over business data reads for its markers; the system administrator reads it through the engine's dataset

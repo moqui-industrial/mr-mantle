@@ -1154,7 +1154,14 @@ feature("a privacy case lands in the restricted Privacy queue and only its team 
                 "mantle.request.SupportCaseServices.get#CaseTemplateValues",
                 "mantle.request.SlaServices.get#CaseSlaHistory"
             ].map(name => code(run(username, name, {requestId})))
+        // the clock datasets' rows: without the Privacy queue's for who is not of its team
+        const clocksLeftOut = username => {
+            const {filter} = run(username, "mantle.request.SlaServices.get#ClockRowFilter", {rowFilterParameters: {organizationField: "organizationPartyId"}})
+            return Array.from(filter.bool?.none?.[0]?.field?.values || []).includes(state.privacy)
+        }
         return {
+            teamClocks: !clocksLeftOut(state.agent2),
+            otherClocks: !clocksLeftOut(state.admin),
             profile,
             team: seen(state.agent2),
             notTeam: seen(state.admin),
@@ -1166,6 +1173,8 @@ feature("a privacy case lands in the restricted Privacy queue and only its team 
         r.profile.intakeCategoryId == state.privacy
         r.team == true
         r.notTeam == false
+        r.teamClocks == true
+        r.otherClocks == false
         r.teamReads.every(refusal => !refusal)
         r.otherReads.every(refusal => refusal == "RECORD_UNAVAILABLE")
     }
