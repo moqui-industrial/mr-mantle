@@ -1429,6 +1429,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <entity-find-one entity-name="mantle.product.asset.Asset" value-field="reservedAsset">
                     <field-map field-name="assetId" from="existingRes.assetId"/></entity-find-one>
                 <if condition="reservedAsset == null"><return error="true" message="Asset ${existingRes.assetId} of reservation ${assetReservationId} not found"/></if>
+                <!-- its order is one they reserve and let go stock for (OrderNotes.js) -->
+                <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonMovement([existingRes.orderId])</script>
             </if>
 
             <!-- <log level="warn" message="reduce by ${quantityToDeduct} AssetRes ${existingRes}\n${ec.artifactExecution.getStack().collect({it.toBasicString()}).join('\n')}"/> -->
@@ -1607,6 +1609,8 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.product.asset.Asset" value-field="reservedAsset">
                 <field-map field-name="assetId" from="assetReservation?.assetId"/></entity-find-one>
             <if condition="asset == null || reservedAsset == null"><return error="true" message="Asset ${asset == null ? assetId : assetReservation?.assetId} not found, not moving reservation ${assetReservationId}"/></if>
+            <!-- a person's call: the reservation's order is one they reserve and let go stock for (OrderNotes.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonMovement([assetReservation.orderId])</script>
             <!-- an asset a person names is stock the reservation's order may take (StockScope.js); Mantle's own callers name one of
                 the same owner or one they have chosen -->
             <script>if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())
@@ -1973,6 +1977,8 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- get quantity available for the asset, don't need to move reservations to cover this quantity -->
             <entity-find-one entity-name="mantle.product.asset.Asset" value-field="asset" for-update="true"/>
             <if condition="asset == null"><return error="true" message="Asset ${assetId} not found"/></if>
+            <!-- a person's call: the order it is for, and those whose reservations move, are ones they reserve and let go stock for -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonMovement([orderId])</script>
             <set field="availableToPromiseTotal" from="asset.availableToPromiseTotal"/>
 
             <!-- get quantity already reserved on this asset -->
@@ -2013,6 +2019,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <!-- a person moves what is reserved for orders they find; another company's stays -->
                 <if condition="ownCall &amp;&amp; resToMoveList.some(it =&gt; !entityLib.checkedOne('mantle.order.OrderHeader', {orderId:it.orderId}))">
                     <return error="true" message="Asset ${assetId} is reserved for an order that is not available to you"/></if>
+                <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonMovement(resToMoveList.map(it =&gt; it.orderId))</script>
 
                 <!-- now reverse resToMoveList and move 'em -->
                 <script>resToMoveList.reverse()</script>
@@ -2891,6 +2898,8 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.product.asset.Asset" value-field="asset" for-update="true">
                 <field-map field-name="assetId" from="assetIssuance?.assetId"/></entity-find-one>
             <if condition="asset == null"><return error="true" message="Asset of issuance ${assetIssuanceId} not found"/></if>
+            <!-- a person's call: the order it was for, and the one it is reserved for again, are ones they reserve and let go stock for -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonMovement([assetIssuance.orderId, orderId || assetIssuance.orderId])</script>
 
             <if condition="quantityToCancel == null"><set field="quantityToCancel" from="assetIssuance.quantity"/></if>
             <if condition="quantityToCancel == null || toDecimal(quantityToCancel).isZero()"><return message="No quantity to cancel for issuance ${assetIssuanceId} of asset ${assetIssuance.assetId}"/></if>
@@ -3268,8 +3277,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="update" noun="AssetAndReceipt">
         <description>Correct what a receipt recorded: the receipt, its asset, the quantity and the postings that follow. A person's
             call needs STOCK_RECEIVE and the asset's own receipt, in the user's organizations or, of another company's delivery to
-            the user's warehouse, one they received themselves (RECORD_UNAVAILABLE), which is corrected in that company's name and
-            without a cost. It changes the
+            the user's warehouse, one they received themselves (RECORD_UNAVAILABLE): that company's stock is corrected in its name, in what
+            was counted alone (quantities, rejection reason, lot, serial number, location, comments). It changes the
             quantities and rejection reason, the received date, the lot, serial number, pool, location, container and comments,
             and the cost; the owner, facility, status and expiry are changed on the asset (CHANGE_PATH), except that incoming
             stock given its received date becomes available. Once the asset is posted, a changed cost, received date or accepted
@@ -3302,13 +3311,6 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="quantityAccepted != null &amp;&amp; toDecimal(quantityAccepted).compare(0) &lt; 0"><return error="true" message="Quantity Accepted may not be negative"/></if>
             <if condition="quantityRejected != null &amp;&amp; toDecimal(quantityRejected).compare(0) &lt; 0"><return error="true" message="Quantity Rejected may not be negative"/></if>
 
-            <entity-find-one entity-name="mantle.product.asset.Asset" value-field="asset"/>
-            <set field="oldStatusId" from="asset.statusId"/>
-            <set field="oldAtp" from="asset.availableToPromiseTotal"/>
-            <set field="oldQoh" from="asset.quantityOnHandTotal"/>
-            <set field="oldAcquireCost" from="asset.acquireCost"/>
-            <set field="oldReceivedDate" from="asset.receivedDate"/>
-
             <!-- update the AssetReceipt -->
             <if condition="!assetReceiptId &amp;&amp; shipmentId"><then>
                 <!-- past the filters, for a person's call before StockScope.js checks it below -->
@@ -3322,6 +3324,20 @@ along with this software (see the LICENSE.md file). If not, see
                 <entity-find-one entity-name="mantle.product.receipt.AssetReceipt" value-field="originalAssetReceipt" disable-authz="true"/>
             </else></if>
             <if condition="!assetReceiptId"><return error="true" message="Cannot update Asset and Receipt, could not find AssetReceipt record for assetId [${assetId}], shipmentId [${shipmentId}]"/></if>
+            <!-- the shipment with the orders on it, then the receipt, and both as they are then (OrderLocks.js) -->
+            <if condition="originalAssetReceipt">
+                <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').sources([originalAssetReceipt])</script>
+                <entity-find-one entity-name="mantle.product.receipt.AssetReceipt" value-field="originalAssetReceipt" for-update="true"
+                        disable-authz="true"/>
+            </if>
+            <entity-find-one entity-name="mantle.product.asset.Asset" value-field="asset"/>
+            <if condition="asset == null"><return error="true" message="Asset ${assetId} not found"/></if>
+            <set field="oldStatusId" from="asset.statusId"/>
+            <set field="oldAtp" from="asset.availableToPromiseTotal"/>
+            <set field="oldQoh" from="asset.quantityOnHandTotal"/>
+            <set field="oldAcquireCost" from="asset.acquireCost"/>
+            <set field="oldReceivedDate" from="asset.receivedDate"/>
+
             <!-- a person's call: checked, and what it does not take kept as stored (StockScope.js); null for Mantle's own -->
             <set field="stockScope" from="ec.resource.script('component://mr-mantle/service/mantle/product/StockScope.js')"/>
             <set field="personChange" from="stockScope.personReceiptChange(context, originalAssetReceipt)"/>

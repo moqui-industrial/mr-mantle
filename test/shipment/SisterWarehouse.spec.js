@@ -21,6 +21,7 @@ const SHIPMENTS = "mantle.shipment.ShipmentServices.",
     ORDER_PAGE = "mantle.order.OrderInfoServices.get#OrderDisplayInfo",
     DISPLAY = "mantle.shipment.ShipmentInfoServices.get#ShipmentDisplayInfo",
     CORRECT = "mantle.product.AssetServices.update#AssetAndReceipt",
+    MOVE = "mantle.product.AssetServices.move#AssetReservation",
     RETURNS = "mantle.order.ReturnServices.",
     PICK = "mantle.shipment.ShipmentInfoServices.get#ShipmentPickPackInfo"
 const grants = ec.resource.script("component://mr-mantle/test/ServiceGrants.js")
@@ -146,18 +147,19 @@ spec({
             PICK
         ])
         // two who receive and correct what is posted
-        for (const id of ["SWH_COUNTER", "SWH_COLLEAGUE"])
+        for (const id of ["SWH_COUNTER", "SWH_COLLEAGUE", "SWH_WIDE"])
             user(id, ["STOCK_RECEIVE", "SHIPMENT_PACK", "SHIPMENT_SHIP", "SHIPMENT_VIEW", "ACCOUNTING_POSTED_EDIT"], [
                 TASKS + "receive#ShipmentStock",
                 CORRECT,
-                "mantle.product.AssetServices.move#AssetReservation",
+                MOVE,
                 SHIPMENTS + "cancel#Shipment",
                 SHIPMENTS + "deliver#Shipment"
             ])
-        // administers the warehouses of every company, and works in no other area of the sister's
+        // these administer the warehouses of every company, and work in no other area of the sister's
+        ec.resource.script("component://mr-mantle/test/AreaGrants.js").grantArea("SWH_WIDE", "WAREHOUSE")
         user("SWH_ADMIN", ["SHIPMENT_PACK", "SHIPMENT_VIEW"], [SHIPMENTS + "pack#ShipmentProduct"])
         ec.resource.script("component://mr-mantle/test/AreaGrants.js").grantArea("SWH_ADMIN", "WAREHOUSE")
-        user("SWH_BOTH", ["STOCK_RECEIVE", "SHIPMENT_VIEW"], [TASKS + "receive#ShipmentStock", SHIPMENTS + "deliver#Shipment"], [org, sister])
+        user("SWH_BOTH", ["STOCK_RECEIVE", "SHIPMENT_VIEW"], [TASKS + "receive#ShipmentStock", SHIPMENTS + "deliver#Shipment", MOVE], [org, sister])
         user("SWH_SELLER", ["SALES_ORDER_EDIT", "ORDER_APPROVE"], [ORDERS + "cancel#OrderItem", ORDER_PAGE])
         for (const [facilityId, ownerPartyId] of [
             [ours, org],
@@ -267,15 +269,27 @@ feature("who received a sister company's stock corrects the quantity in its name
         ]
         // what a page of the shipment offers each to correct
         const stockRows = rows("mantle.product.asset.AssetAndReceipt", {assetReceiptId})
-        const offered = ["SWH_COUNTER", "SWH_COLLEAGUE"].map(username =>
+        const offered = ["SWH_COUNTER", "SWH_COLLEAGUE", "SWH_WIDE"].map(username =>
             grants.granted(username, () => {
-                const {heldAssets, correctableReceipts} = ec.resource.script("component://mr-mantle/service/mantle/product/StockScope.js")
+                const {pageScope, heldAssets, correctableReceipts} = ec.resource.script(
+                    "component://mr-mantle/service/mantle/product/StockScope.js"
+                )
+                const page = pageScope()
                 const elsewhere = stockRows.map(({assetId}) => ({assetId, facilityId: theirs, ownerPartyId: sister}))
-                return [heldAssets(stockRows), heldAssets(elsewhere), correctableReceipts(stockRows)].map(ids => Object.keys(ids).length)
+                return [heldAssets(stockRows, page), heldAssets(elsewhere, page), correctableReceipts(stockRows, page)].map(
+                    ids => Object.keys(ids).length
+                )
             })
         )
-        const colleague = correct("SWH_COLLEAGUE", {quantityAccepted: 3})
-        const cost = correct("SWH_COUNTER", {acquireCost: 7})
+        const others = ["SWH_COLLEAGUE", "SWH_WIDE"].map(username => correct(username, {quantityAccepted: 3}))
+        // a lot of the sister's own warehouse, which who works in ours does not find
+        fixture()
+        const {lotId} = call("create#mantle.product.asset.Lot", {lotNumber: "SWH-LOT-1"})
+        call("update#mantle.product.asset.Asset", {assetId: stock(sister, theirs, 1, null, "SWH_BACK"), lotId})
+        const lots = [{lotId}, {lotNumber: "SWH-LOT-1"}].map(change => correct("SWH_COUNTER", change))
+        const theirsToChange = [{acquireCost: 7}, {receivedDate: since}, {assetPoolId: "SWH_ANY"}, {manufacturedDate: since}].map(change =>
+            correct("SWH_COUNTER", change)
+        )
         const kept = now()
         const own = correct("SWH_COUNTER", {quantityAccepted: 3})
         const corrected = now()
@@ -283,8 +297,9 @@ feature("who received a sister company's stock corrects the quantity in its name
         as("SWH_COLLEAGUE", SHIPMENTS + "cancel#Shipment", {shipmentId})
         return {
             offered,
-            colleague,
-            cost,
+            others,
+            lots,
+            theirsToChange,
             kept,
             own,
             corrected,
@@ -294,10 +309,11 @@ feature("who received a sister company's stock corrects the quantity in its name
             statusId: one("mantle.shipment.Shipment", {shipmentId}).statusId
         }
     },
-    then({offered, colleague, cost, kept, own, corrected, reasons, owners, cancelled, statusId}) {
-        offered == [[1, 0, 1], [1, 0, 0]]
-        colleague.includes("is not available")
-        cost.includes("The cost of another organization's stock is that organization's to change")
+    then({offered, others, lots, theirsToChange, kept, own, corrected, reasons, owners, cancelled, statusId}) {
+        offered == [[1, 0, 1], [1, 0, 0], [1, 1, 0]]
+        others.every(text => text.includes("is not available"))
+        lots.every(text => text.includes("Lot ") && text.includes("is not available"))
+        theirsToChange.every(text => text.includes("CHANGE_PATH"))
         kept == [4, 4]
         own == ""
         corrected == [3, 3]
@@ -307,7 +323,27 @@ feature("who received a sister company's stock corrects the quantity in its name
     }
 })
 
-feature("a sister company's reservation is moved to stock of a pool that its own order may take", {
+feature("who administers every company's warehouses, but no books of the sister's, corrects what they received in her name", {
+    when() {
+        const {orderId, orderPartSeqId} = approvedOrder(supplier, sister, ours, 2)
+        const {shipmentId} = call(SHIPMENTS + "create#OrderPartShipment", {orderId, orderPartSeqId, destinationFacilityId: ours})
+        as("SWH_WIDE", TASKS + "receive#ShipmentStock", {operationKey: "swh-wide", shipmentId, productId, quantityAccepted: 2})
+        const [{assetId, assetReceiptId}] = rows("mantle.product.receipt.AssetReceipt", {shipmentId})
+        as("SWH_WIDE", CORRECT, {assetId, assetReceiptId, shipmentId, quantityAccepted: 1, lotNumber: "SWH-LOT-NEW", comments: "One short"})
+        const asset = one("mantle.product.asset.Asset", {assetId})
+        const [less] = rows("mantle.product.asset.AssetDetail", {assetId}).filter(detail => number(detail.quantityOnHandDiff) < 0)
+        as("SWH_WIDE", SHIPMENTS + "cancel#Shipment", {shipmentId})
+        return {asset, less, lot: one("mantle.product.asset.Lot", {lotId: asset.lotId})}
+    },
+    then({asset, less, lot}) {
+        number(asset.quantityOnHandTotal) == 1 && asset.comments == "One short"
+        lot.lotNumber == "SWH-LOT-NEW"
+        less.organizationPartyId == sister && less.description == "Changed by user SWH_WIDE"
+    }
+})
+
+feature("a sister company's reservation is moved, by who works for both, to stock of a pool that its own order may take", {
+    allowMessageErrors: true,
     when() {
         const from = stock(sister, ours, 1, null, "SWH_POOLED")
         const {orderId} = approvedOrder(sister, customer, ours, 1, null, "SWH_POOLED")
@@ -319,10 +355,17 @@ feature("a sister company's reservation is moved to stock of a pool that its own
         const reserved = () => rows("mantle.product.issuance.AssetReservation", {orderId})
         const [{assetId, assetReservationId}] = reserved()
         const move = {assetReservationId, assetId: to, quantity: 1}
-        const {quantityMoved} = as("SWH_COUNTER", "mantle.product.AssetServices.move#AssetReservation", move)
-        return {from, to, before: assetId, moved: number(quantityMoved), after: reserved().map(row => row.assetId)}
+        let told = ""
+        try {
+            as("SWH_COUNTER", MOVE, move)
+        } catch (problem) {
+            told = String(problem.message)
+        }
+        const {quantityMoved} = as("SWH_BOTH", MOVE, move)
+        return {told, from, to, before: assetId, moved: number(quantityMoved), after: reserved().map(row => row.assetId)}
     },
-    then({from, to, before, moved, after}) {
+    then({told, from, to, before, moved, after}) {
+        told.includes("ORDER_UNAVAILABLE")
         before == from
         moved == 1
         after == [to]
@@ -371,6 +414,7 @@ feature("our warehouse takes back what a sister company sold: its return and cre
 })
 
 feature("who works for both companies, with one chosen, receives for the other: the bill and the order name them", {
+    allowMessageErrors: true,
     when() {
         const {orderId, orderPartSeqId} = approvedOrder(supplier, sister, ours, 2)
         const {shipmentId} = call(SHIPMENTS + "create#OrderPartShipment", {orderId, orderPartSeqId, destinationFacilityId: ours})
@@ -384,14 +428,25 @@ feature("who works for both companies, with one chosen, receives for the other: 
         })
         as("SWH_BOTH", SHIPMENTS + "deliver#Shipment", {shipmentId})
         const [{invoiceId}] = rows("mantle.order.OrderItemBilling", {orderId})
+        fixture()
+        let cancel = ""
+        try {
+            call(SHIPMENTS + "cancel#Shipment", {shipmentId})
+        } catch (problem) {
+            cancel = String(problem.message)
+        }
+        ec.message.clearErrors()
         return {
+            cancel,
             shipment: one("mantle.shipment.Shipment", {shipmentId}),
             bill: one("mantle.account.invoice.Invoice", {invoiceId}),
             drafters: drafters(invoiceId),
             reason: changeReason("mantle.order.OrderHeader", orderId, "OrderCompleted")
         }
     },
-    then({shipment, bill, drafters, reason}) {
+    then({cancel, shipment, bill, drafters, reason}) {
+        // what is billed is not taken back beneath its bill
+        cancel.includes("DELIVERY_FINAL")
         shipment.statusId == "ShipDelivered"
         bill.toPartyId == sister
         drafters == ["SWH_BOTH"]

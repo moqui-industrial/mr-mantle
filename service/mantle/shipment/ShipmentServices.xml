@@ -2525,6 +2525,21 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="isOutgoing" from="shipmentTypeEnum?.enumId == 'ShpTpOutgoing' || shipmentTypeEnum?.parentEnumId == 'ShpTpOutgoing'"/>
             <set field="isTransfer" from="shipmentTypeEnum?.enumId == 'ShpTpTransfer' || shipmentTypeEnum?.parentEnumId == 'ShpTpTransfer'"/>
 
+            <if condition="undoIssueReceive">
+                <!-- all of the shipment's issuances and receipts, whosever stock they are of, and the parts of its kits -->
+                <entity-find entity-name="mantle.product.issuance.AssetIssuance" list="assetIssuanceList" disable-authz="true">
+                    <econdition field-name="shipmentId"/><econdition field-name="quantity" operator="greater" from="toDecimal(0)"/></entity-find>
+                <entity-find entity-name="mantle.product.receipt.AssetReceipt" list="assetReceiptList" disable-authz="true">
+                    <econdition field-name="shipmentId"/><econdition field-name="quantityAccepted" operator="greater" from="toDecimal(0)"/></entity-find>
+                <!-- a bill holds what it was made for: it is not taken back beneath it, as unship#Shipment takes back no such delivery -->
+                <if condition="assetReceiptList.some(it =&gt; it.invoiceId)">
+                    <return error="true" message="DELIVERY_FINAL: Shipment ${shipmentId} is a billed receipt; it is not cancelled"/></if>
+                <entity-find entity-name="mantle.product.issuance.AssetIssuance" list="kitIssuanceList" disable-authz="true">
+                    <econdition field-name="workEffortId" from="shipment.assemblyWorkEffortId || '_NA_'"/></entity-find>
+                <!-- their stock and its organizations, before the invoices (OrderLocks.js) -->
+                <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').movements([...assetIssuanceList, ...assetReceiptList, ...kitIssuanceList])</script>
+            </if>
+
             <!-- cancel invoices, ONLY for outgoing shipments -->
             <if condition="isOutgoing">
                 <entity-find entity-name="mantle.shipment.ShipmentItemSource" list="sisInvoiceList" distinct="true">
@@ -2554,17 +2569,13 @@ along with this software (see the LICENSE.md file). If not, see
 
             <if condition="undoIssueReceive">
                 <!-- unpack/unissue issuances -->
-                <entity-find entity-name="mantle.product.issuance.AssetIssuance" list="assetIssuanceList" disable-authz="true">
-                    <econdition field-name="shipmentId"/><econdition field-name="quantity" operator="greater" from="toDecimal(0)"/></entity-find>
                 <iterate list="assetIssuanceList" entry="assetIssuance">
                     <service-call name="mantle.shipment.ShipmentServices.unpack#ShipmentItemIssuance"
                             in-map="{assetIssuanceId:assetIssuance.assetIssuanceId}"/>
                 </iterate>
 
                 <!-- un-receive receipts (zero out) -->
-                <!-- all of the shipment's, each undone in the name of the company whose stock it is -->
-                <entity-find entity-name="mantle.product.receipt.AssetReceipt" list="assetReceiptList" disable-authz="true">
-                    <econdition field-name="shipmentId"/><econdition field-name="quantityAccepted" operator="greater" from="toDecimal(0)"/></entity-find>
+                <!-- each in the name of the company whose stock it is -->
                 <iterate list="assetReceiptList" entry="assetReceipt">
                     <script>ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js')
                         .callFor([[assetReceipt.organizationPartyId]], 'mantle.product.AssetServices.update#AssetAndReceipt', {assetId:assetReceipt.assetId,
