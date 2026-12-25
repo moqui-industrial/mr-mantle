@@ -112,7 +112,7 @@ feature("two issuances of one order line split the sources once and retain their
     }
 })
 // An order of a product stocked by the piece and sold in another unit, with its stock received.
-function soldIn(quantityUomId, quantity, unitAmount, pieces, {productId = "SHS_PIECE", selectedAmount = null} = {}) {
+function soldIn(quantityUomId, quantity, unitAmount, pieces, {productId = "SHS_PIECE", selectedAmount = null, approve = true} = {}) {
     call("mantle.product.AssetServices.receive#Asset", {productId, quantity: pieces, facilityId,
         ownerPartyId: seller, assetTypeEnumId: "AstTpInventory", receivedDate: ec.user.nowTimestamp})
     const {orderId, orderPartSeqId} = call(order + "create#Order", {vendorPartyId: seller, customerPartyId: "JoeDist", facilityId})
@@ -121,7 +121,7 @@ function soldIn(quantityUomId, quantity, unitAmount, pieces, {productId = "SHS_P
     call(order + "set#OrderBillingShippingInfo", {...key, shippingPostalContactMechId: "JoeDistAddr",
         carrierPartyId: "_NA_", shipmentMethodEnumId: "ShMthGround"})
     call(order + "place#Order", {orderId})
-    call(order + "approve#Order", {orderId})
+    if (approve) call(order + "approve#Order", {orderId})
     return key
 }
 const invoices = "mantle.account.InvoiceServices."
@@ -340,7 +340,7 @@ feature("a line of a part of a box ships whole pieces, fewer once a piece is can
         }
         // all three pieces of a box, given as what is said of them in boxes
         const ended = ["cancel#OrderItem", "reject#OrderItem"].map(name => {
-            const {orderId} = soldIn("SHS_bx3", 1, 6, 3)
+            const {orderId} = soldIn("SHS_bx3", 1, 6, 3, {approve: name === "cancel#OrderItem"})
             logout()
             ec.artifactExecution.disableAuthz()
             call(order + name, {orderId, orderItemSeqId: "01", cancelQuantity: 0.999999})
@@ -359,7 +359,7 @@ feature("a line of a part of a box ships whole pieces, fewer once a piece is can
         statusId == "OrderCompleted"
         kept.pieces == 4 && kept.reserved == 0
         kept.ordered == [1.333333, 0.333334]
-        ended[0] == "OrderCancelled,0,0" && ended[1].endsWith(",0,0")
+        ended == ["OrderCancelled,0,0", "OrderRejected,0,0"]
     }
 })
 feature("a line of boxes with an amount for each is cancelled or rejected by its lots, with their pieces on the shipment", {

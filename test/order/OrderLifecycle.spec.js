@@ -155,8 +155,13 @@ feature("cancel an item and a part, reject an item, a part and an order", {
 
         const c = newOrder()
         const cItem = call("mantle.order.OrderServices.add#OrderProductQuantity", { orderId: c.orderId, orderPartSeqId: c.partSeqId, productId: "DEMO_1_1", quantity: 1, unitAmount: 10, requireInventory: false }).orderItemSeqId
+        const cOther = call("mantle.order.OrderServices.add#OrderProductQuantity", { orderId: c.orderId, orderPartSeqId: c.partSeqId, productId: "DEMO_1_1", quantity: 1, unitAmount: 10, updateExisting: false, requireInventory: false }).orderItemSeqId
         call("mantle.order.OrderServices.place#Order", { orderId: c.orderId, requireInventory: false })
-        call("mantle.order.OrderServices.reject#OrderItem", { orderId: c.orderId, orderItemSeqId: cItem, checkRejectedPart: false })
+        // the part ends with its last open line, and the order with its last part
+        const cStatuses = [cItem, cOther].map(orderItemSeqId => {
+            call("mantle.order.OrderServices.reject#OrderItem", { orderId: c.orderId, orderItemSeqId })
+            return [part(c.orderId, c.partSeqId), header(c.orderId)].map(row => row.statusId).join()
+        })
 
         const d = newOrder()
         call("mantle.order.OrderServices.add#OrderProductQuantity", { orderId: d.orderId, orderPartSeqId: d.partSeqId, productId: "DEMO_1_1", quantity: 1, unitAmount: 10, requireInventory: false })
@@ -180,15 +185,16 @@ feature("cancel an item and a part, reject an item, a part and an order", {
             call("mantle.order.OrderServices." + name, { orderId })
             return [header(orderId), part(orderId, partSeqId), part(orderId, orderPartSeqId)].map(row => row.statusId).join()
         })
-        return { rest, cancelItem, itemAfter, b: part(b.orderId, b.partSeqId), cRejected: n(items(c.orderId)[0].quantityCancelled), d: part(d.orderId, d.partSeqId), e: header(e.orderId) }
+        return { rest, cStatuses, cancelItem, itemAfter, b: part(b.orderId, b.partSeqId), cRejected: n(items(c.orderId)[0].quantityCancelled), d: part(d.orderId, d.partSeqId), e: header(e.orderId) }
     },
-    then({ rest, cancelItem, itemAfter, b, cRejected, d, e }) {
+    then({ rest, cStatuses, cancelItem, itemAfter, b, cRejected, d, e }) {
         rest[0] == "OrderCancelled,OrderCancelled,OrderCancelled"
         rest[1] == "OrderRejected,OrderRejected,OrderCancelled"
         n(cancelItem.quantityCancelled) == 2
         n(itemAfter.quantityCancelled) == 2
         b.statusId == "OrderCancelled"
         cRejected == 1
+        cStatuses == ["OrderPlaced,OrderPlaced", "OrderRejected,OrderRejected"]
         d.statusId == "OrderRejected"
         e.statusId == "OrderRejected"
     },

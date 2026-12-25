@@ -3050,6 +3050,9 @@ General Order Placement and eCommerce Usage
         </actions>
     </service>
     <service verb="reject" noun="OrderItem">
+        <description>Call when the vendor rejects what is left to ship of a line. With the last open line its part is Rejected, or
+            completed where lines of it were shipped, and with the last part the order; from a status the status flow does not reject
+            from (Approved, Sent, Hold) that is refused, as for reject#OrderPart: cancel#OrderItem is for those.</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>
             <parameter name="orderItemSeqId" required="true"/>
@@ -3228,8 +3231,8 @@ General Order Placement and eCommerce Usage
                 <service-call name="mantle.product.AssetServices.remove#OrderItemReservations"
                         in-map="{orderId:orderId, orderItemSeqId:orderItem.orderItemSeqId}"/>
 
-                <if condition="checkCancelPart">
-                    <!-- first see if all OrderItem in part have quantity 0, if so cancel order -->
+                <if condition="checkRejectedPart">
+                    <!-- first see if all OrderItem in part have quantity 0, if so reject the part -->
                     <entity-find-count entity-name="mantle.order.OrderItem" count-field="partItemQtyOverZeroCount">
                         <econdition field-name="orderId"/>
                         <econdition field-name="orderPartSeqId" from="orderItem.orderPartSeqId"/>
@@ -3238,11 +3241,11 @@ General Order Placement and eCommerce Usage
                     </entity-find-count>
                     <if condition="partItemQtyOverZeroCount == 0"><then>
                         <service-call name="update#mantle.order.OrderPart" out-map="context"
-                                in-map="{orderId:orderId, orderPartSeqId:orderItem.orderPartSeqId, statusId:'OrderCancelled'}"/>
-                        <!-- if all parts Cancelled set header Cancelled, if any Completed and all others Completed or Cancelled set header Completed -->
-                        <service-call name="mantle.order.OrderServices.checkCancelComplete#Order" in-map="{orderId:orderId}"/>
+                                in-map="{orderId:orderId, orderPartSeqId:orderItem.orderPartSeqId, statusId:'OrderRejected'}"/>
+                        <!-- if all parts Rejected set header Rejected, if any Completed and all others Completed or Rejected set header Completed -->
+                        <service-call name="mantle.order.OrderServices.checkRejectedComplete#Order" in-map="{orderId:orderId}"/>
                     </then><else>
-                        <!-- otherwise call checkComplete#OrderPart -->
+                        <!-- otherwise, with lines of it shipped, as cancel#OrderItem: call checkComplete#OrderPart -->
                         <service-call name="mantle.order.OrderServices.checkComplete#OrderPart" out-map="checkPartOut"
                                 in-map="{orderId:orderId, orderPartSeqId:orderItem.orderPartSeqId}"/>
                         <if condition="checkPartOut.statusChanged">
@@ -3254,6 +3257,8 @@ General Order Placement and eCommerce Usage
             </then><else>
                 <!-- reduce OrderItem Reservations by quantityCancelled? no need to, AssetReservation ECA rule will pick it up -->
             </else></if>
+            <!-- what the order's payments have left over now pays its unpaid invoices -->
+            <script>if (checkRejectedPart) ec.resource.script('component://mr-mantle/service/mantle/account/OrderSettlement.js').settleLater(orderId, 'Line ' + orderItemSeqId + ' of the order was rejected')</script>
         </actions>
     </service>
 

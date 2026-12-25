@@ -1179,3 +1179,10 @@ rules ask for, open holds, the customer's credit) stand on every way there: `upd
 return to Approved before the approval, and a write or a new row of `OrderHeader` or `OrderPart` over the entity REST API with an approved
 status, are refused (`APPROVAL_REQUIRED`). Where the seller's or the buyer's approval setting is on, so is a move of an order not approved
 yet to Processing, which counts as approved there. Mantle's own services, the system and scripts with authorization off are not held to it.
+
+## Rejecting the last line rejects the part (December 2026)
+
+`reject#OrderItem` now reads its `checkRejectedPart` (true by default): once nothing is left open on a part, the part becomes Rejected, or
+Completed where lines of it were shipped, and the order with its last part. It left the part as it was before. A part that is
+Approved, Sent or on Hold with nothing shipped cannot become Rejected, as with `reject#OrderPart`: the call is refused, and
+`cancel#OrderItem` is the one to use.
