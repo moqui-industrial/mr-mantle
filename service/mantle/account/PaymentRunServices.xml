@@ -169,6 +169,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="sentCount" type="Integer"/>
             <parameter name="failedCount" type="Integer"/>
             <parameter name="waitingCount" type="Integer"/>
+            <parameter name="leftOutCount" type="Integer"><description>Of those that wait, the bills of payments the bank
+                file left out (release#LeftOutPayments).</description></parameter>
             <parameter name="paymentMethodFileId"/>
             <parameter name="executionMessage"/>
             <parameter name="alreadyExecuted" type="Boolean"/>
@@ -238,6 +240,20 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <set field="runs" value="component://mr-mantle/service/mantle/account/PaymentRuns.js"/>
             <script>ec.resource.script(runs).execute('writeFile', context)</script>
+        </actions>
+    </service>
+    <!-- hemp: mr-mantle:process/RunPayments -->
+    <service verb="release" noun="LeftOutPayments" allow-remote="false">
+        <description>Cancel the payments of a run being executed that its bank file leaves out: authorized, in no bank file
+            and never sent to a gateway, because the supplier's account is no more the one approved, the payment waits for
+            another person's approval, or the file is written without them. Their bills failed in this run and go in another;
+            the execution is then resumed to finish the run. Refuses a run with none (NOTHING_LEFT_OUT). Needs PAYMENT_EDIT,
+            and PAYROLL_VIEW for a run that pays payroll.</description>
+        <implements service="mantle.account.PaymentRunServices.define#RunParameters"/>
+        <out-parameters><parameter name="releasedPaymentIds" type="List"/></out-parameters>
+        <actions>
+            <set field="runs" value="component://mr-mantle/service/mantle/account/PaymentRuns.js"/>
+            <script>ec.resource.script(runs).execute('releaseLeftOut', context)</script>
         </actions>
     </service>
     <service verb="get" noun="RunFile" allow-remote="false">

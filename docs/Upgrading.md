@@ -1213,6 +1213,9 @@ The ledger account a user gives to a payment method of an internal organization 
 - A recurring invoice schedule whose template invoice was pointed to another customer or supplier makes no more drafts: each period
   fails and its billers are told (`RecurringInvoiceFailed`). End the schedule and add a new one from an invoice of the other party. A
   schedule keeps its side (`InvoiceSchedule.isPayable`) from when it is made; one made before has its template's.
+- A payment run's bank file leaves out a payment whose supplier's account is no more the one approved, and the run stays open.
+  `release#LeftOutPayments` (BOSS: Release the payments left out) cancels such payments and frees their bills; resume the run then.
+  `generate#NachaFile` called for a bank account leaves out the payments of a run that is not finished.
 - In `update#Payment` a value sent empty is a change of it, refused where another value would be: leave out what you do not change.
 - `Budget`, `BudgetItem`, `BudgetRevision` and `BudgetRevisionImpact` are written by their services only (`generic-access="read"`):
   the generic REST, Tools › Data › Load, an ETL and an entity sync leave them out. `moqui load` takes them.

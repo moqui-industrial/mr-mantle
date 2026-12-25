@@ -38,6 +38,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="produceSystemMessage" type="Boolean" default="false"/>
             <parameter name="paymentIdList" type="List"><description>Only these payments (a payment run's), when
                 given</description></parameter>
+            <parameter name="paymentRunId"><description>The payment run whose own file this is, given by the run (PaymentRuns.js
+                writeFile); a direct call's is ignored. The payments of any other run that is not finished are left out, as
+                that run writes its own file.</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="paymentMethodFileId"/>
@@ -100,6 +103,13 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!ec.artifactExecution.authzDisabled()">
                 <set field="originalPaymentList" from="ec.resource.script('component://mr-mantle/service/mantle/account/PayrollOrigin.js')
                         .visibleRows(originalPaymentList, {payment:['paymentId']})"/>
+            </if>
+            <!-- a run that is not finished writes the file of its own payments, as it was approved -->
+            <set field="runPaymentIds" from="ec.resource.script('component://mr-mantle/service/mantle/account/PaymentRuns.js')
+                .unfinishedRunPaymentIds(originalPaymentList, ec.artifactExecution.authzDisabled() ? paymentRunId : null)"/>
+            <if condition="runPaymentIds.length">
+                <set field="originalPaymentList" from="Array.from(originalPaymentList).filter(row =&gt; !runPaymentIds.includes(row.paymentId))"/>
+                <message type="warning">Left out of the file, as their payment run is not finished and writes its own: payments ${runPaymentIds.join(', ')}</message>
             </if>
             <!-- a payment that waits for a second person's approval goes in no file until it has it -->
             <set field="waitingPaymentIds" from="ec.resource.script('component://mr-mantle/service/mantle/account/PaymentApprovals.js')
