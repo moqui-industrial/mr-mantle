@@ -474,7 +474,9 @@
                 .count() > 0
         if (held && !asked) return null
         if (!core.othersModerate(r))
-            return "This is your own post, and nobody else moderates it here: the site's operator decides on it"
+            return isOperator(r.siteId)
+                ? 'This is your own post, and nobody else moderates it here: another operator of the site decides on it'
+                : "This is your own post, and nobody else moderates it here: the site's operator decides on it"
         return core.confidentialRecord(r)
             ? 'This is your own post: another Owner decides on it'
             : "This is your own post: another moderator, or the site's staff, decides on it"

@@ -641,12 +641,19 @@ feature("a report on an Owner's post in a confidential issue is another Owner's 
         }).postId
         const flagged = lib.op("SMC_AUTHOR", SITE, "flagPost", {postId, reason: "Unkind", operationId: "smc-flag-owner"})
         const {reviewId} = flagged
+        // the operator's own post there, reported as well
+        const operatorPost = lib.op(lib.OPERATOR, SITE, "publishPost",
+            {rootCommEventId: other.rootCommEventId, body: "From the operator", operationId: "smc-operator-reply"})
+        lib.settled(SITE, "SMC_AUTHOR")
+        const operatorFlag = lib.op("SMC_AUTHOR", SITE, "flagPost",
+            {postId: operatorPost.postId, reason: "Unkind", operationId: "smc-flag-operator"})
         const owns = () => lib.op("SMC_OWNER", SITE, "getReview", {reviewId}).review
         const decide = username => lib.op(username, SITE, "decideReview", {reviewId, decision: "dismissed", reason: "It is fine",
             expectedRevision: Number(lib.row("mantle.forum.ForumReviewItem", {forumReviewItemId: reviewId}).revision)}).kind || null
         const besides = owns()
         const others = Array.from(ec.entity.find("mantle.smithy.SmithyGroupParty").condition({roleEnumId: "SmrOwner", smithyGroupId: ids.groupId})
-            .disableAuthz().list()).filter(row => row.partyId !== "SMC_OWNER")
+            .disableAuthz().list())
+        const owner = others.splice(others.findIndex(row => row.partyId === "SMC_OWNER"), 1)
         for (const row of others) lib.set("mantle.smithy.SmithyGroupParty",
             {smithyGroupId: row.smithyGroupId, partyId: row.partyId, fromDate: row.fromDate}, {thruDate: row.fromDate})
         try {
@@ -655,14 +662,18 @@ feature("a report on an Owner's post in a confidential issue is another Owner's 
                 own: decide("SMC_OWNER"),
                 moderator: decide("SMC_MOD"),
                 queued: (lib.op(lib.OPERATOR, SITE, "findReviews", {}).reviewList || []).map(row => row.reviewId).includes(reviewId),
-                operator: decide(lib.OPERATOR)
+                operator: decide(lib.OPERATOR),
+                operatorOwn: [others.push(...owner), lib.set("mantle.smithy.SmithyGroupParty", {smithyGroupId: owner[0].smithyGroupId,
+                    partyId: "SMC_OWNER", fromDate: owner[0].fromDate}, {thruDate: owner[0].fromDate}),
+                    lib.op(lib.OPERATOR, SITE, "getReview", {reviewId: operatorFlag.reviewId})].pop()
             }
         } finally {
             for (const row of others) lib.set("mantle.smithy.SmithyGroupParty",
                 {smithyGroupId: row.smithyGroupId, partyId: row.partyId, fromDate: row.fromDate}, {thruDate: null})
         }
     },
-    then({flagged, besides, alone, own, moderator, queued, operator}) {
+    then({flagged, besides, alone, own, moderator, queued, operator, operatorOwn}) {
+        operatorOwn.review.ownPostReason.includes("another operator of the site decides")
         flagged.kind == null
         besides.ownPostReason.includes("another Owner decides")
         alone.ownPostReason.includes("the site's operator decides")
