@@ -251,6 +251,9 @@ function inviterRefusal(row, authority = {}) {
     return null
 }
 
+// a relationship in effect or still to come, not one cancelled before it began
+const goesOn = (row, at) => (ms(row.thruDate) ?? Infinity) > Math.max(at, ms(row.fromDate) ?? at)
+
 // ===== an employment that ended =====
 // An invitation gives access for work at the organization, so it goes with the employment. One made for a hire (Lifecycle.js
 // inviteFor) is accepted while that employment goes on, at an address the person has still; any other of a person whose
@@ -1116,8 +1119,8 @@ function acceptInvitation(p) {
     if (left) return left
     staffNow(account.partyId)
     const reason = ("Invitation " + row.userInvitationId).slice(0, 255)
-    // the organization relationship, unless one of that kind is open; a hire's invitation makes none, its employment is it (one
-    // that starts later too)
+    // the organization relationship, unless one of that kind is open, or an employment that starts later; a hire's invitation makes
+    // none, its employment is it
     const relationshipTypeEnumId = row.relationshipTypeEnumId || "PrtEmployee"
     const openRelationship =
         !!unfiltered(() => lifecycle().hireOf(row)) ||
@@ -1125,7 +1128,7 @@ function acceptInvitation(p) {
             fromPartyId: account.partyId,
             toPartyId: row.organizationPartyId,
             relationshipTypeEnumId
-        }).some(rel => openAt(rel, now))
+        }).some(rel => (relationshipTypeEnumId === "PrtEmployee" ? goesOn(rel, now) : openAt(rel, now)))
     if (!openRelationship) {
         const value = ec.entity.makeValue(RELATIONSHIP)
         value.setSequencedIdPrimary()

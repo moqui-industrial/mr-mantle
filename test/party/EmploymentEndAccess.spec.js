@@ -295,6 +295,18 @@ function accept(who, username) {
         login("john.doe")
     }
 }
+// an invitation the operator sends the person from Invitations, for the kind of work
+function inviteAs(who, relationshipTypeEnumId, emailAddress) {
+    as(state.operator.username, S + "invite#User", {
+        emailAddress,
+        partyId: who.partyId,
+        organizationPartyId: state.orgA,
+        relationshipTypeEnumId,
+        bundleGroupIdList: [prefix + "_STAFF"]
+    }, true)
+    who.token = linkOf({partyId: who.partyId})
+    return who
+}
 const inviteState = who => one("mantle.party.UserInvitation", {operationKey: "people-invite-" + who.provisionId})?.statusId
 const inviteStep = who => one("mantle.party.UserLifecycleOperationStep", {userLifecycleOperationId: who.provisionId, stepKind: "invite"})
 const employments = who =>
@@ -319,14 +331,7 @@ feature("an invitation to an account goes with the employment: after its end non
         const mailed = invited("InvMailed")
         const other = person("InvOther", [state.orgA])
         other.employmentId = employmentAt(other, state.orgA)
-        as(state.operator.username, S + "invite#User", {
-            emailAddress: "invother.eend@example.com",
-            partyId: other.partyId,
-            organizationPartyId: state.orgA,
-            relationshipTypeEnumId: "PrtAgent",
-            bundleGroupIdList: [prefix + "_STAFF"]
-        }, true)
-        other.token = linkOf({partyId: other.partyId})
+        inviteAs(other, "PrtAgent", "invother.eend@example.com")
         for (const who of [mailed, other]) leaves(who, state.orgA, ec.user.timestampMillis(ec.user.nowTimestamp), "Y")
         out.mailed = [accept(mailed, "invmailed"), accept(other, "invother"), mailed.refusal, inviteState(mailed)]
         out.accounts = rows("moqui.security.UserAccount", {partyId: mailed.partyId}).length + rows("moqui.security.UserAccount", {partyId: other.partyId}).length
@@ -477,5 +482,17 @@ feature("the end of an employment closes each open account of the person, told t
         out.toldHr === 1
         out.closed === 4
         out.open === "false,false,false,false"
+    }
+})
+
+feature("an invitation from Invitations to a person who starts next week gives the account, and makes no other employment", {
+    when() {
+        const who = person("InvStarts", [])
+        hireAt(who, state.orgA, ec.user.timestampMillis(ec.user.nowTimestamp) + 7 * day)
+        inviteAs(who, "PrtEmployee", "invstarts.eend@example.com")
+        return {answer: [accept(who, "invstarts"), isOpen(who), employments(who)]}
+    },
+    then(out) {
+        out.answer.join("|") === "|true|1"
     }
 })
