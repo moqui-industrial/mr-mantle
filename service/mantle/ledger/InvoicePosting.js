@@ -23,10 +23,16 @@ const standingOf = invoiceId => rows("mantle.ledger.transaction.AcctgTrans", {in
     .filter(tx => ofInvoice(tx) && !tx.reversedByAcctgTransId && !tx.reverseOfAcctgTransId)
 // Which of the two books the invoice itself is in, whatever its adjustments
 const standing = (invoiceId, from, to) => posted(standingOf(invoiceId), from, to)
-// After an invoice's repost, which took some of its postings out (removed)
-function reposted({invoiceId}, removed) {
-    const {requireAgain} = ec.resource.script("component://mr-mantle/service/mantle/ledger/BookSides.js")
+// After an invoice's repost, of the postings it found, of which it took out some (removed)
+function reposted(invoice, removed, postings) {
+    const {invoiceId, currencyUomId, invoiceDate} = invoice
+    const {requireAgain, tellKept} = ec.resource.script("component://mr-mantle/service/mantle/ledger/BookSides.js")
+    const taken = new Set(Array.from(removed, tx => tx.acctgTransId))
     requireAgain(Array.from(removed).filter(ofInvoice), standingOf(invoiceId))
+    const items = rows("mantle.account.invoice.InvoiceItem", {invoiceId}).filter(item => item.isAdjustment !== "Y")
+    const amount = rounding.sumOf(items, rounding.lineDigits(invoiceId, currencyUomId, items)).abs()
+    tellKept(Array.from(postings).filter(tx => ofInvoice(tx) && !taken.has(tx.acctgTransId)), "Invoice " + invoiceId,
+        {date: invoiceDate, amount, currencyUomId}, rounding.postingTotal)
 }
 // Keeps with each organization's side of the invoice whether its book has it, in another company's name for that company's side
 function result(invoiceId, from, to) {

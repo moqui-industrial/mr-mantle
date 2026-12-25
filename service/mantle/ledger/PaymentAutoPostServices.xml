@@ -901,7 +901,7 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="repost" noun="PaymentAndApplications">
         <description>For use when Payment and PaymentApplications and their Accounting Transactions get out of whack.
             Deletes existing and posts new, in the books the user works in when it is between two of our own: the other's stands, or is
-            completed where it has none (OtherCompany.js ownPostings). A person's own call needs ACCOUNTING_POSTED_EDIT and what post#Payment asks.</description>
+            completed where it has none (OtherCompany.js ownPostings), with a message where it no longer agrees with the payment. A person's own call needs ACCOUNTING_POSTED_EDIT and what post#Payment asks.</description>
         <in-parameters><parameter name="paymentId" required="true"/></in-parameters>
         <actions>
             <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/PostingGuard.js').requirePostedEdit('Re-posting a payment')</script>
@@ -938,7 +938,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- now post the Payment again -->
             <service-call name="mantle.ledger.PaymentAutoPostServices.post#Payment" in-map="{paymentId:paymentId}"/>
-            <script>posting.reposted(payment, ownPostings)</script>
+            <script>posting.reposted(payment, ownPostings, existingTransList)</script>
             <!-- post each PaymentApplication -->
             <iterate list="paymentApplicationList" entry="paymentApplication">
                 <service-call name="mantle.ledger.PaymentAutoPostServices.post#PaymentApplication"

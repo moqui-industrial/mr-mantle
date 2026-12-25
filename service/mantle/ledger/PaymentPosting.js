@@ -106,10 +106,17 @@ function checkReversal(app, originals) {
     }
     requirePair(applications(app, originals, from, to), from, to)
 }
-// After a payment's repost, which took some of its postings out (removed)
-function reposted(payment, removed) {
+// After a payment's repost, of the cash postings it found (postings), of which it took out some (removed)
+function reposted(payment, removed, postings) {
     const isCash = tx => cashTypes.includes(tx.acctgTransTypeEnumId)
+    const taken = new Set(Array.from(removed, tx => tx.acctgTransId))
     bookSides.requireAgain(Array.from(removed).filter(isCash), rows("mantle.ledger.transaction.AcctgTrans", {paymentId: payment.paymentId})
         .filter(tx => isCash(tx) && !tx.reversedByAcctgTransId && !tx.reverseOfAcctgTransId))
+    // a capture of a shared payment is posted at its own amount and day
+    const kept = Array.from(postings).filter(tx => isCash(tx) && !taken.has(tx.acctgTransId) && !tx.paymentGatewayResponseId)
+    bookSides.tellKept(kept, "Payment " + payment.paymentId,
+        {date: payment.effectiveDate, amount: payment.amount, currencyUomId: payment.amountUomId},
+        tx => rows("mantle.ledger.transaction.AcctgTransEntry", {acctgTransId: tx.acctgTransId, debitCreditFlag: "D"})
+            .reduce((sum, row) => sum.add((tx.originalCurrencyUomId ? row.originalCurrencyAmount : row.amount) ?? 0), toDecimal(0)))
 }
 ;({reposted, movement, preference, cash, result, unlink, applications, checkReversal, checkCashReversal})

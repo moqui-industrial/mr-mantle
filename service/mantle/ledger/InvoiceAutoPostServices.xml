@@ -805,7 +805,7 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="repost" noun="Invoice" transaction="cache">
         <description>For use when Invoice and its Accounting Transactions get out of whack.
             Delete existing and post a new one (possibly multiple if it has adjustment items), in the books the user works in when it
-            is between two of our own: the other's stands, or is completed where it has none (OtherCompany.js ownPostings). A person's own call needs ACCOUNTING_POSTED_EDIT and what post#Invoice asks.</description>
+            is between two of our own: the other's stands, or is completed where it has none (OtherCompany.js ownPostings), with a message where it no longer agrees with the invoice. A person's own call needs ACCOUNTING_POSTED_EDIT and what post#Invoice asks.</description>
         <in-parameters><parameter name="invoiceId" required="true"/></in-parameters>
         <actions>
             <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/PostingGuard.js').requirePostedEdit('Re-posting an invoice')</script>
@@ -836,7 +836,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- now post the Invoice again -->
             <service-call name="mantle.ledger.InvoiceAutoPostServices.post#Invoice" in-map="{invoiceId:invoiceId}"/>
-            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/InvoicePosting.js').reposted(invoice, ownPostings)</script>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/InvoicePosting.js').reposted(invoice, ownPostings, existingTransList)</script>
         </actions>
     </service>
     <service verb="repost" noun="InvoiceAdjustment">

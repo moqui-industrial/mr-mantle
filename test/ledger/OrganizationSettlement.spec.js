@@ -230,14 +230,34 @@ feature("a user of the seller alone cancels, issues and posts again an invoice b
         const [othersBefore, ownBefore] = [a, b].map(f => ids(f.org))
         errors.push(held("mantle.ledger.PaymentAutoPostServices.repost#PaymentAndApplications", {paymentId: second}))
         const reposted = {others: ids(a.org) === othersBefore, own: ids(b.org) !== ownBefore}
+        // what a repost says where the book it kept agrees with the document, and once the document's day is another
+        const reposts = ["PaymentAutoPostServices.repost#PaymentAndApplications", "InvoiceAutoPostServices.repost#Invoice"]
+            .map(name => "mantle.ledger." + name)
+        const kit = ec.resource.script("component://mr-mantle/test/ServiceGrants.js")
+        kit.services(clerk, reposts)
+        const said = (service, parameters) => kit.granted(clerk, () => {
+            ec.message.clearAll()
+            ec.service.sync().name(service).parameters(parameters).call()
+            const text = [ec.message.messagesString, ec.message.errorsString].join("").split("\n").filter(line => line.includes("another amount"))
+            ec.message.clearAll()
+            return text.join()
+        })
+        const repostBoth = () => [{paymentId: second}, {invoiceId}].map((key, index) => said(reposts[index], key))
+        const agreed = repostBoth()
+        const earlier = Number(b.timestamp) - 3600000
+        for (const [entity, key, field] of [[P, {paymentId: second}, "effectiveDate"], ["mantle.account.invoice.Invoice", {invoiceId}, "invoiceDate"]])
+            ec.entity.find(entity).condition(key).disableAuthz().updateAll({[field]: earlier})
+        const told = repostBoth()
         const [reversal] = rows(T, {invoiceId, organizationPartyId: a.org}).filter(tx => tx.reverseOfAcctgTransId)
-        return {both, before, after, errors, issued, adjusted, reposted, paid: live({paymentId: second}), reason: reversal.changeReason}
+        return {both, before, after, errors, issued, adjusted, reposted, agreed, told, paid: live({paymentId: second}), reason: reversal.changeReason}
     },
-    then({both, before, after, errors, issued, adjusted, reposted, paid, reason}) {
+    then({both, before, after, errors, issued, adjusted, reposted, agreed, told, paid, reason}) {
         before == [both, both] && after == ["", ""]
         errors.join("; ") === "; ; ; ; ; "
         adjusted.count === 2 && !adjusted.kept && adjusted.reasons == [reason, reason] && adjusted.postedFor === clerk
         reposted == {others: true, own: true}
+        agreed == ["", ""]
+        told.every(text => text.includes("has another amount, date or currency in the books of "))
         issued === both && paid === [a.org, a.org, b.org, b.org].sort().join()
         reason === "Changed by user " + clerk
     }

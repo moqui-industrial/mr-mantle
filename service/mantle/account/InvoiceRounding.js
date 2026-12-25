@@ -48,7 +48,10 @@ function postedTotal(invoiceId) {
             .limit(1)
             .list()
     )[0]
-    if (!trans) return null
+    return trans ? postingTotal(trans) : null
+}
+// The same of one posting (an AcctgTrans)
+function postingTotal(trans) {
     const converted = !!trans.originalCurrencyUomId
     return Array.from(find("mantle.ledger.transaction.AcctgTransEntry", {acctgTransId: trans.acctgTransId}).list())
         .filter(entry => !entry.invoiceItemSeqId)
@@ -140,4 +143,4 @@ function review() {
     if (orders.length >= reviewLimit * 5) truncated = true
     return {currencyUomIds, invoiceRows, orderRows, truncated}
 }
-;({digitsOf, lineTotal, sumOf, lineDigits, postedTotal, invoiceTransTypes, review})
+;({digitsOf, lineTotal, sumOf, lineDigits, postedTotal, postingTotal, invoiceTransTypes, review})
