@@ -125,7 +125,7 @@ function siteOrganizations(organizationPartyId) {
     )
 }
 // A site given to another organization: the routes of its forum, in effect or to come, into a queue of an organization that is
-// neither that one nor one under it end now. The site's update (Forum.js updateSite) has checked the user.
+// neither that one nor one under it end now; the answer is how many. The site's update (Forum.js updateSite) has checked the user.
 function endSiteRoutes(siteId, ownerPartyId) {
     const today = now()
     const routes = Array.from(find(ROUTE, {channelEnumId: "SrcForum", siteId}).list()).filter(
@@ -137,6 +137,7 @@ function endSiteRoutes(siteId, ownerPartyId) {
             thruDate: ms(row.fromDate) > ms(today) ? row.fromDate : today,
             thruDate_changeReason: L("The site went to another organization")
         })
+    return routes.length
 }
 function routeKey(row) {
     return [
@@ -198,6 +199,11 @@ function saveRoute(p) {
     const channelEnumId = text(p.channelEnumId) || existing?.channelEnumId
     if (!routeChannels.includes(channelEnumId))
         denied("CHANNEL_INVALID", "Choose the channel: mail, the public form, the forum or chat")
+    // a route in effect keeps what it has: its site and its block are not asked again
+    const inEffect =
+        !!existing &&
+        (!existing.thruDate || Number(ms(existing.thruDate)) > Number(ms(now()))) &&
+        Number(ms(existing.fromDate)) <= Number(ms(now()))
     // what the caller does not send stays as it is on the route named, or on the one of the same key this one replaces
     if (existing?.channelEnumId === channelEnumId)
         p = lib.keepUnsent(p, existing, ["emailAccountId", "siteId", "forumContactListId"])
@@ -219,8 +225,8 @@ function saveRoute(p) {
         const site = text(p.siteId) ? one("mantle.public.PublicSite", {siteId: p.siteId}) : null
         if (!site) denied("SITE_REQUIRED", "Choose the forum's site")
         // the forum of a site is its owner organization's to take into a queue, or an organization's under it, by who operates
-        // the owner's sites; a route keeps the site it has
-        if (site.siteId !== existing?.siteId && !siteOrganizations(organizationPartyId).includes(site.ownerPartyId))
+        // the owner's sites; a route in effect keeps the site it has
+        if (!(inEffect && site.siteId === existing.siteId) && !siteOrganizations(organizationPartyId).includes(site.ownerPartyId))
             denied("SITE_UNAVAILABLE", "Choose a site of the organization, or one you operate of an organization above it")
         values.siteId = site.siteId
         if (text(p.forumContactListId)) {
@@ -281,11 +287,7 @@ function saveRoute(p) {
     // the route's own block stays when the route is in effect and the save is that same route (its channel, queue and
     // account, or site and category: the row it replaces); any other is checked anew
     const keepsBlock =
-        !!existing &&
-        existing.ackTextBlockId === ackTextBlockId &&
-        routeKey(existing) === key &&
-        (!existing.thruDate || Number(ms(existing.thruDate)) > Number(ms(now()))) &&
-        Number(ms(existing.fromDate)) <= Number(ms(now()))
+        inEffect && existing.ackTextBlockId === ackTextBlockId && routeKey(existing) === key
     if (ackTextBlockId && !keepsBlock && !ackBlockUsable(ackTextBlockId, organizationPartyId))
         denied("TEXT_BLOCK_UNAVAILABLE", "Text block " + ackTextBlockId + " is not available")
     const replyEmailIdentityId = text(p.replyEmailIdentityId)

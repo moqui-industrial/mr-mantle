@@ -352,11 +352,16 @@ to none.
 refused. A mount's new target has to be of an organization the operator is of, a mailbox is bound by who operates its
 organization's sites, and a support channel's forum route takes a site of the queue's organization, or of an organization above
 it (`PrtOrgRollup`) for a user who operates that one's sites (a route that has another keeps it). When a site gets another owner
-organization, the routes of its forum into the queues of organizations that are neither the new owner nor under it end; make new
-ones for its queues in Customer Service, Channels.
+organization, the routes of its forum into the queues of organizations that are neither the new owner nor under it end, and the
+answer (`endedRouteCount`) and the site's page say how many; make new ones for its queues in Customer Service, Channels. The cases
+filed before stay the former organization's, open ones too: its agents go on with them, and answer in the forum only where they
+moderate it. In the same way the agents of a queue that takes in the forum of a site above their organization work its cases there,
+and answer in the forum only as its moderators. Who moderates a topic and does not find its case sees that there is one, without its
+name and status.
 
-A site that is not published is Not Found to everyone but its Owners, its operators, the internal staff of its organization and
-the internal members of its mailboxes, who work in them through Comms before the site is published. The staff of another internal
+A site that is not published is Not Found to everyone but its Owners and moderators, its operators, the internal staff of its
+organization and the internal members of its mailboxes, who work in them through Comms before the site is published. Who holds a
+role in one of its Smithy groups or repositories opens the site, and in Smithy what the role is on. The staff of another internal
 organization no longer open it, so give each site its organization before its staff prepare it.
 
 The organization filters find a site and its settings the same way (`MANTLE_USER_ORG_PublicSite`, `MANTLE_ACTIVE_ORG_PublicSite`
@@ -1151,8 +1156,9 @@ A user under `MANTLE_USER_ORG`, `MANTLE_ACTIVE_ORG` or `MANTLE_PRIVATE_CONTACT` 
 request (`relationship@filter-through`; `service/mantle/request/RequestScope.js`): its lines, people, messages, mail, work, records,
 pages, order lines and stock, its case profile, clocks and their events, warranty claim and decision, and the follow-up of its feedback.
 So a case in a restricted queue stays with its team in every list, and a confidential case with its people. A relation of two cases
-is found by who finds both. An order (`get#OrderDisplayInfo`, Marble's order pages) names the requests its lines came from only to who
-finds them: not a purchase request of a project the user is not on.
+is found by who finds both. `get#OrderDisplayInfo` (`requestItemOrderList` and `requestIdSet`; by REST
+`orders/{orderId}/displayInfo`) names the requests an order's lines came from only to who finds them: not a purchase request of a
+project the user is not on.
 
 `MANTLE_USER_ORG` and `MANTLE_ACTIVE_ORG` have a rule of their own for `ServicePolicy`, `ServiceRequestType`, `ServiceRoute`,
 `ServiceAssignmentRule`, `ServiceKnowledgeSource`, `FeedbackDeliveryPolicy`, `ArticleFeedback`, `SupportAppSetting` and `SavedReply`: each is

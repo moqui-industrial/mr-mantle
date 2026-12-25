@@ -16,7 +16,7 @@ function as(username, name, input) {
     login(username)
     ec.artifactExecution.disableAuthz()
     try {
-        const out = ec.service.sync().name(name).parameters(name.includes("Bootstrap") ? input : {input}).call()
+        const out = ec.service.sync().name(name).parameters(/Bootstrap|SupportCase/.test(name) ? input : {input}).call()
         return ec.message.hasError() ? {refused: ec.message.getErrorsString()} : out?.result || out || {}
     } catch (e) {
         return {refused: String(e.message || e)}
@@ -103,10 +103,13 @@ spec({
         })
         make("moqui.security.ArtifactAuthzFilter", {artifactAuthzId: "SPEC_FOP_READ", entityFilterSetId: "MANTLE_USER_ORG"})
         user("operator", "SPEC_FOP_ORG_A", "SPEC_FOP_GROUP")
+        make("moqui.security.UserGroup", {userGroupId: "SPEC_FOP_ROUTES", description: "Spec route editors"})
+        make("moqui.security.UserGroupPermission", {userGroupId: "SPEC_FOP_ROUTES", userPermissionId: "SUPPORT_POLICY_EDIT", fromDate: since})
         user("plain", "SPEC_FOP_ORG_A", "SPEC_FOP_STAFF")
         user("staffb", "SPEC_FOP_ORG_B", "SPEC_FOP_STAFF")
         user("outside", null, "SPEC_FOP_STAFF")
         user("operatorb", "SPEC_FOP_ORG_B", "SPEC_FOP_GROUP")
+        make("moqui.security.UserGroupMember", {userGroupId: "SPEC_FOP_ROUTES", userId: "SPEC_FOP_OPERATORB", fromDate: since})
         // an organization under B
         organization("SPEC_FOP_UNIT")
         make("mantle.party.PartyRelationship", {fromPartyId: "SPEC_FOP_UNIT", fromRoleTypeId: "OrgInternal", toPartyId: "SPEC_FOP_ORG_B",
@@ -244,13 +247,28 @@ feature("a queue takes in the forum of a site of its organization, and of one ab
                 ec.artifactExecution.disableAuthz()
             }
         }
+        // the unit's queue takes in a site of the organization above it, and keeps the route for as long as it is in effect
+        const requestCategoryId = make("mantle.request.RequestCategory", {description: "Spec unit queue", ownerPartyId: "SPEC_FOP_UNIT"}).requestCategoryId
+        make("mantle.request.support.ServiceQueue", {requestCategoryId, visibilityEnumId: "SqvOrganization", fromDate: since})
+        const {siteId} = as("spec.fop.operatorb", S + "create#Site", {name: "Spec routed site", ownerPartyId: "SPEC_FOP_OPERATORB",
+            ownerOrganizationId: "SPEC_FOP_ORG_B"})
+        const save = input => as("spec.fop.operatorb", "mantle.request.SupportCaseServices.save#ServiceRoute",
+            {requestCategoryId, channelEnumId: "SrcForum", ...input})
+        const saved = save({siteId})
+        const changed = save({serviceRouteId: saved.serviceRouteId, defaultPriority: 3})
+        const moved = as("john.doe", S + "update#Site", {siteId, name: "Spec routed site", ownerOrganizationId: "SPEC_FOP_ORG_A", expectedRevision: 1})
+        const again = [{serviceRouteId: changed.serviceRouteId}, {siteId}].map(input => save(input).refused || "")
         return {
+            saved, changed, moved, again,
             parent: of("spec.fop.operatorb", "SPEC_FOP_UNIT"),
             other: of("spec.fop.operator", "SPEC_FOP_UNIT"),
             unit: of("spec.fop.operatorb", "SPEC_FOP_ORG_B")
         }
     },
-    then({parent, other, unit}) {
+    then({parent, other, unit, saved, changed, moved, again}) {
+        !!saved.serviceRouteId && !!changed.serviceRouteId
+        moved.policyRevision == 2 && moved.endedRouteCount == 1
+        again.every(refusal => refusal.includes("Choose a site of the organization"))
         parent == "SPEC_FOP_UNIT,SPEC_FOP_ORG_B"
         other == "SPEC_FOP_UNIT"
         unit == "SPEC_FOP_ORG_B"
