@@ -2804,7 +2804,7 @@ General Order Placement and eCommerce Usage
             <!-- adjust child items (usually discount and tax) for new quantity -->
             <!-- NOTE this is simpler than other prorating because it is only done once, then the item is either completed if partially filled or cancelled otherwise -->
             <!-- NOTE skip discounts if isPromo=Y? those will be handled by order update triggers, if enabled; maybe best to calc here and disable promo calc (are disabled by default for orders Approved, etc) -->
-            <if condition="itemQuantity.eq(quantityCancelled)"><then>
+            <if condition="quantityLeft.isZero()"><then>
                 <set field="childCancelRatio" from="toDecimal(1)"/>
             </then><else>
                 <set field="childCancelRatio" from="toDecimal(quantityCancelled).divide(itemQuantity, 6, 'HALF_EVEN')"/>
@@ -2888,12 +2888,14 @@ General Order Placement and eCommerce Usage
                 </if>
             </iterate>
 
-            <if condition="toDecimal(quantityCancelled).eq(notIssuedQuantity)"><then>
-                <!-- if quantityCancelled == notIssuedQuantity remove all OrderItem Reservations -->
+            <!-- nothing left but what was issued: said by the quantity left, as what is cancelled of a part of a box may miss it by
+                the rounding of the unit (LineUnits.js) -->
+            <if condition="toDecimal(quantityCancelled).eq(notIssuedQuantity) || quantityLeft.compare(itemQuantityIssued) &lt;= 0"><then>
+                <!-- if nothing is left to issue remove all OrderItem Reservations -->
                 <service-call name="mantle.product.AssetServices.remove#OrderItemReservations"
                               in-map="{orderId:orderId, orderItemSeqId:orderItem.orderItemSeqId}"/>
 
-                <if condition="checkCancelPart &amp;&amp; toDecimal(quantityCancelled).eq(notIssuedQuantity)">
+                <if condition="checkCancelPart">
                     <!-- first see if all OrderItem in part have quantity 0, if so cancel order -->
                     <entity-find-count entity-name="mantle.order.OrderItem" count-field="partItemQtyOverZeroCount">
                         <econdition field-name="orderId"/>
@@ -3131,7 +3133,7 @@ General Order Placement and eCommerce Usage
             <!-- adjust child items (usually discount and tax) for new quantity -->
             <!-- NOTE this is simpler than other prorating because it is only done once, then the item is either completed if partially filled or cancelled otherwise -->
             <!-- NOTE skip discounts if isPromo=Y? those will be handled by order update triggers, if enabled; maybe best to calc here and disable promo calc (are disabled by default for orders Approved, etc) -->
-            <if condition="itemQuantity.eq(quantityCancelled)"><then>
+            <if condition="quantityLeft.isZero()"><then>
                 <set field="childCancelRatio" from="toDecimal(1)"/>
             </then><else>
                 <set field="childCancelRatio" from="toDecimal(quantityCancelled).divide(itemQuantity, 6, 'HALF_EVEN')"/>
@@ -3215,12 +3217,14 @@ General Order Placement and eCommerce Usage
                 </if>
             </iterate>
 
-            <if condition="toDecimal(quantityCancelled).eq(notIssuedQuantity)"><then>
-                <!-- if quantityCancelled == notIssuedQuantity remove all OrderItem Reservations -->
+            <!-- nothing left but what was issued: said by the quantity left, as what is cancelled of a part of a box may miss it by
+                the rounding of the unit (LineUnits.js) -->
+            <if condition="toDecimal(quantityCancelled).eq(notIssuedQuantity) || quantityLeft.compare(itemQuantityIssued) &lt;= 0"><then>
+                <!-- if nothing is left to issue remove all OrderItem Reservations -->
                 <service-call name="mantle.product.AssetServices.remove#OrderItemReservations"
                         in-map="{orderId:orderId, orderItemSeqId:orderItem.orderItemSeqId}"/>
 
-                <if condition="checkCancelPart &amp;&amp; toDecimal(quantityCancelled).eq(notIssuedQuantity)">
+                <if condition="checkCancelPart">
                     <!-- first see if all OrderItem in part have quantity 0, if so cancel order -->
                     <entity-find-count entity-name="mantle.order.OrderItem" count-field="partItemQtyOverZeroCount">
                         <econdition field-name="orderId"/>

@@ -338,13 +338,28 @@ feature("a line of a part of a box ships whole pieces, fewer once a piece is can
             ordered: [item.quantity, item.quantityCancelled].map(value => toDecimal(value).toNumber()),
             reserved: rows("mantle.product.issuance.AssetReservation", {orderId: early.orderId}).length
         }
-        return {all, left, statusId: rows("mantle.order.OrderPart", {orderId: key.orderId})[0].statusId, kept}
+        // all three pieces of a box, given as what is said of them in boxes
+        const ended = ["cancel#OrderItem", "reject#OrderItem"].map(name => {
+            const {orderId} = soldIn("SHS_bx3", 1, 6, 3)
+            logout()
+            ec.artifactExecution.disableAuthz()
+            call(order + name, {orderId, orderItemSeqId: "01", cancelQuantity: 0.999999})
+            login("john.doe")
+            ec.artifactExecution.disableAuthz()
+            return [
+                rows("mantle.order.OrderPart", {orderId})[0].statusId,
+                toDecimal(rows("mantle.order.OrderItem", {orderId})[0].quantity).toNumber(),
+                rows("mantle.product.issuance.AssetReservation", {orderId}).length
+            ].join()
+        })
+        return {all, left, statusId: rows("mantle.order.OrderPart", {orderId: key.orderId})[0].statusId, kept, ended}
     },
-    then({all, left, statusId, kept}) {
+    then({all, left, statusId, kept, ended}) {
         all == "5" && left == "4"
         statusId == "OrderCompleted"
         kept.pieces == 4 && kept.reserved == 0
         kept.ordered == [1.333333, 0.333334]
+        ended[0] == "OrderCancelled,0,0" && ended[1].endsWith(",0,0")
     }
 })
 feature("a line of boxes with an amount for each is cancelled or rejected by its lots, with their pieces on the shipment", {
