@@ -362,8 +362,15 @@ function checkTerms(employment, terms, at, findings) {
     return out
 }
 // A separation on the very date the employment ends already (a fixed term's): it says why the person leaves and what becomes of
-// their account.
+// their account, once (separatedThen).
 const separatesAtEnd = (employment, kindEnumId, at) => kindEnumId === "EckSeparation" && employment.thruMs === at
+// Whether an applied separation of the employment stands on the date
+const separatedThen = (employment, at) =>
+    rows(CHANGE, {
+        partyRelationshipId: employment.partyRelationshipId,
+        changeKindEnumId: "EckSeparation",
+        statusId: "EchApplied"
+    }).some(row => ms(row.effectiveDate) === at)
 // The terms a change of the kind finds on its date: at the employment's own end those of its last moment.
 const termsBefore = (employment, kindEnumId, at) => termsAt(employment, separatesAtEnd(employment, kindEnumId, at) ? at - 1 : at)
 // The date of a change inside the employment (a separation's may be its end) and after the assignment in effect began, with no
@@ -371,6 +378,12 @@ const termsBefore = (employment, kindEnumId, at) => termsAt(employment, separate
 function checkDate(employment, at, findings, allow = null, kindEnumId = null) {
     attempt(findings, () => {
         const outside = (employment.fromMs ?? -Infinity) > at || (employment.thruMs ?? Infinity) <= at
+        if (outside && separatesAtEnd(employment, kindEnumId, at) && separatedThen(employment, at))
+            denied(
+                "SEPARATED_ALREADY",
+                "The person is separated from " + dateText(at) + " already" +
+                    (at > nowMs() ? ": withdraw that separation to record another" : "")
+            )
         if (outside && !separatesAtEnd(employment, kindEnumId, at))
             denied("DATE_OUTSIDE", "The date is outside the employment")
         const later = assignmentsOf(employment.partyRelationshipId).filter(row => (ms(row.fromDate) ?? -Infinity) >= at)

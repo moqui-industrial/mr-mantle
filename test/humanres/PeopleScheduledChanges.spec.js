@@ -408,6 +408,7 @@ feature("a separation on the date a fixed term ends is recorded, with the accoun
         out.later = code(change(kept.partyRelationshipId, {changeKind: "separation", effectiveDate: dayText(6), reason: "Late"}))
         const separations = [kept, back].map(separate)
         out.applied = separations.map(row => row.error + row.applied).join()
+        out.twice = change(kept.partyRelationshipId, {changeKind: "separation", effectiveDate: dayText(5), reason: "Again"}).error
         const invitationOf = who => one("mantle.party.UserInvitation", {userInvitationId: who.userInvitationId}).statusId
         out.invitations = [kept, back].map(invitationOf).join()
         const lines = who =>
@@ -441,6 +442,7 @@ feature("a separation on the date a fixed term ends is recorded, with the accoun
         out.applied === "true,true"
         out.line === "false"
         out.withdrawn.join("|") === "|EchWithdrawn|true"
+        out.twice.includes("SEPARATED_ALREADY") && out.twice.includes("withdraw that separation to record another")
         out.invitations === "UinvRevoked,UinvRevoked"
         out.stillEnded === "UinvRevoked"
         out.memberships === "true,true"
