@@ -555,11 +555,12 @@ function lossReason(run, type, p) {
     const threshold = productionPolicy().strictestThreshold(run.ownerPartyId, category)
     return {reasonCode: null, reasonName: reasonText, category, threshold}
 }
-// What the line lost already in the category with no approval asked, but for a reason the organization sets no threshold on (one
-// whose reason has ended since counts): a loss is compared with its reason's threshold together with it. One a supervisor decided, or that waits for it, is its own.
+// What the line lost already in the category with no approval asked, but for a reason the organization sets no threshold on, now or
+// when the reason ended: a loss is compared with its reason's threshold together with it. One a supervisor decided, or that waits
+// for it, is its own.
 function unapprovedLoss(run, line, category, losses) {
     const limited = ({reasonCode}) => {
-        const reason = productionPolicy().activeReason(run.ownerPartyId, reasonCode)
+        const reason = productionPolicy().lastReason(run.ownerPartyId, reasonCode)
         return !reason || reason.approvalThreshold != null
     }
     return sum(
