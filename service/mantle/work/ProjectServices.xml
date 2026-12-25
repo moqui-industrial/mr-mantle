@@ -3280,7 +3280,8 @@ along with this software (see the LICENSE.md file). If not, see
             projectList, by client then project, each: workEffortId, workEffortName, clientPartyId and clientName (the current
             Customer or CustomerBillTo), vendorPartyId (Vendor or VendorBillFrom), currencyUomId (the entries' rates', else the
             organization's base, else USD), entryCount, hours, amount, readyCount, readyHours, readyAmount, waitingHours (on a
-            submitted timesheet), openHours (on an open one), missingRateCount, readyMissingRateCount, firstDate and lastDate
+            submitted timesheet), openHours (on an open one), otherVendorHours (time that names another vendor, which this
+            project's does not invoice, whatever its timesheet), missingRateCount, readyMissingRateCount, firstDate and lastDate
             (millis of the entries' fromDate), expenseCount and expenseAmount (the project's expense invoices paid and not
             billed through, which a client invoice adds), lastInvoiceId and lastInvoiceDate (the project's latest client invoice
             not cancelled), draftInvoiceList (its In-Process invoices to the client: invoiceId, invoiceDate, invoiceTotal), and
@@ -3395,7 +3396,7 @@ along with this software (see the LICENSE.md file). If not, see
                     if (clientPartyId && parties.client !== clientPartyId) continue
                     const row = {workEffortId: projectId, workEffortName: project.workEffortName || projectId, clientPartyId: parties.client || null,
                         clientName: nameOf(parties.client), vendorPartyId: parties.vendor || null, currencyUomId: null, entryCount: 0, hours: zero, amount: zero,
-                        readyCount: 0, readyHours: zero, readyAmount: zero, waitingHours: zero, openHours: zero, missingRateCount: 0, readyMissingRateCount: 0,
+                        readyCount: 0, readyHours: zero, readyAmount: zero, waitingHours: zero, openHours: zero, otherVendorHours: zero, missingRateCount: 0, readyMissingRateCount: 0,
                         firstDate: null, lastDate: null, expenseCount: 0, expenseAmount: zero, lastInvoiceId: null, lastInvoiceDate: null, draftInvoiceList: [],
                         milestoneDueList: [], milestoneDueCount: 0, milestoneDueAmount: zero, timeReady: false, canInvoice: false, cannotReason: null}
                     if (withEntries) row.entryList = []
@@ -3415,7 +3416,8 @@ along with this software (see the LICENSE.md file). If not, see
                         const amount = rate == null ? null : hours.multiply(rate).setScale(2, 'HALF_UP')
                         const status = entry.timesheetId ? (sheetStatus[entry.timesheetId] || 'TmshInProcess') : 'TmshInProcess'
                         // time that names another vendor is not the project's to invoice (create#TimeEntryInvoiceItems)
-                        const ready = status === 'TmshApproved' && (!entry.vendorPartyId || !parties.vendor || entry.vendorPartyId === parties.vendor)
+                        const otherVendor = !!entry.vendorPartyId && !!parties.vendor && entry.vendorPartyId !== parties.vendor
+                        const ready = status === 'TmshApproved' && !otherVendor
                         row.entryCount++
                         row.hours = row.hours.add(hours)
                         if (amount != null) row.amount = row.amount.add(amount); else row.missingRateCount++
@@ -3423,7 +3425,8 @@ along with this software (see the LICENSE.md file). If not, see
                             row.readyCount++
                             row.readyHours = row.readyHours.add(hours)
                             if (amount != null) row.readyAmount = row.readyAmount.add(amount); else row.readyMissingRateCount++
-                        } else if (status === 'TmshCompleted' || status === 'TmshApproved') row.waitingHours = row.waitingHours.add(hours)
+                        } else if (otherVendor) row.otherVendorHours = row.otherVendorHours.add(hours)
+                        else if (status === 'TmshCompleted') row.waitingHours = row.waitingHours.add(hours)
                         else row.openHours = row.openHours.add(hours)
                         const from = entry.fromDate == null ? null : Number(String(entry.fromDate))
                         if (from != null && (row.firstDate == null || from < row.firstDate)) row.firstDate = from
@@ -3446,7 +3449,8 @@ along with this software (see the LICENSE.md file). If not, see
                             row.expenseAmount = row.expenseAmount.add(toDecimal(inv.invoiceTotal ?? 0))
                         }
                     }
-                    const timeReason = !row.readyCount ? ec.l10n.localize('No approved time yet')
+                    const onlyOther = !row.otherVendorHours.isZero() && row.waitingHours.isZero() && row.openHours.isZero()
+                    const timeReason = !row.readyCount ? ec.l10n.localize(onlyOther ? 'The time is for another vendor to invoice' : 'No approved time yet')
                         : row.readyMissingRateCount ? ec.resource.expand('${count} approved entries have no client rate', '', {count: row.readyMissingRateCount}) : null
                     row.timeReady = timeReason == null
                     row.cannotReason = !row.clientPartyId ? ec.l10n.localize('The project has no client')

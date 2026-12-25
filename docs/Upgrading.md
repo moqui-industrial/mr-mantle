@@ -1113,8 +1113,11 @@ What some people notice:
   Others make a label of their own organization: `create#Label` without `ownerPartyId`, or a project's, is refused to them.
 - `create#ProjectInvoiceItems`, `create#WorkerInvoiceItems` and `create#TimeEntryInvoiceItems` bill all of the time asked for,
   whether or not the user finds each item. A time entry named in `timeEntryIdList` that cannot be billed (on an invoice already, not
-  approved, of another vendor, with no rate in a line of several) is refused with its reason (`TIME_NOT_BILLED`); before, it was left
-  out.
+  approved, of another vendor, with no hours or no rate in a line of several) is refused with its reason (`TIME_NOT_BILLED`); before, it
+  was left out.
+- `get#InvoiceTimeDetail` answers all of an invoice's time, so its totals are the invoice's; an entry of a work item the user does
+  not see is "Other work", without its item and comment. `get#UnbilledSummary` counts time that names another vendor than the project's in
+  `otherVendorHours`, not in `waitingHours`.
 - Called by a person, `process#TimePeriodPay`, `process#EmploymentPay` and `reopen#PayrollPeriod` ask for `PAYROLL_VIEW` and
   `PAYROLL_EDIT` with the employer in the user's People scope, and `get#EmploymentPayAmount`, `get#EmploymentPayDetail` and
   `get#TimePeriodTotalPayAmount` for `PAYROLL_VIEW` there. The scope takes a permission that reads People
