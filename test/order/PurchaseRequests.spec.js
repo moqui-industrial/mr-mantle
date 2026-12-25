@@ -379,6 +379,35 @@ feature("a refusal leaves the request submitted with the refused decision; its a
     }
 })
 
+feature("a buyer who changes a submitted request is one of its authors and another person approves it; one who corrects a draft may approve", {
+    when() {
+        const buyer = user("BUYER_APPROVER", ["PURCHASE_ORDER_EDIT", "PURCHASE_APPROVE"])
+        const change = (requestId, quantity) =>
+            run(buyer, R + "store#PurchaseRequestItem", {requestId, requestItemSeqId: "01", quantity})
+        const decide = (userId, requestId) => run(userId, R + "decide#PurchaseRequestApproval", {requestId})
+        const revisedId = submittedRequest("Revised supplies", [[supplierA, 2, 20]])
+        // a line sent as it is changes nothing
+        const same = change(revisedId, 2)
+        const beforeChange = rows("mantle.approval.ApprovalContributor", {recordEntityName: REQUEST, recordId: revisedId}).length
+        const changed = change(revisedId, 3)
+        const own = decide(buyer, revisedId)
+        const other = decide(state.approver, revisedId)
+        const {requestId} = run(state.requester, R + "create#PurchaseRequest", {organizationPartyId: org, requestName: "Draft supplies"})
+        run(state.requester, R + "store#PurchaseRequestItem", {requestId, productId: product, quantity: 1, maximumAmount: 10})
+        const corrected = change(requestId, 2)
+        run(state.requester, R + "submit#PurchaseRequest", {requestId})
+        return {same, beforeChange, changed, own, other, corrected, ofDraft: decide(buyer, requestId)}
+    },
+    then(r) {
+        r.same.error == "" && r.beforeChange == 0
+        r.changed.error == ""
+        r.own.error.includes("SELF_APPROVAL")
+        r.other.error == "" && r.other.statusId == "ReqInProgress"
+        r.corrected.error == ""
+        r.ofDraft.error == "" && r.ofDraft.statusId == "ReqInProgress"
+    }
+})
+
 feature(
     "sourcing makes one draft order per supplier with the line's cost centre and names the line with no supplier; the retry after its supplier is chosen makes only its order; another conversion is refused as already sourced; nothing is placed",
     {
