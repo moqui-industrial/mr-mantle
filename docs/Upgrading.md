@@ -1173,8 +1173,8 @@ orders, a contact list's members, policy and links, an audience import, a segmen
 receipts and reports, a message template's content, a deal's people, orders, work and competitors, a pipeline's stages, a forecast's
 lines, a sales policy's thresholds and approval rules, a store's promotions, feeds, approvals and themes, a review's images, and a
 proposed change of an order, which is found as its order is. The members of a mailbox are found by all, as the mailbox. The parties of a
-group of stores are its internal organization's, the one its `OrgInternal` row names; a group without such a row is found by no user
-limited to an organization.
+group of stores are its internal organization's, the one its current `OrgInternal` row names; a group without such a row is found by no
+user limited to an organization, and one that went to another organization no longer by the former one's.
 
 On a database made before, load `data/15-seed-initial/OrganizationFilters.xml` with the server stopped (Organization filters, above); until
 then the parties of a store group are found as before, and the other parts are held at once.

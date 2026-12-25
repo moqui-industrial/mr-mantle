@@ -226,7 +226,7 @@ spec({
             })
             grants.services("SMT_SUE", [TRANSFER], ["MANTLE_USER_ORG", "MANTLE_SALES"])
             grants.services("SMF_BOB", [LISTS + "leave#ContactList", CONSENT + "unsubscribe#ContactListParty"])
-            grants.services("SMF_ANN", [CONSENT + "create#UnsubscribeToken"])
+            grants.services("SMF_ANN", [CONSENT + "create#UnsubscribeToken", LISTS + "send#ContactListEmail"])
         } finally {
             ec.artifactExecution.enableAuthz()
         }
@@ -253,6 +253,56 @@ feature("with an organization selected they are that organization's", {
     then({a, b}) {
         otherThan("A", a) == ""
         otherThan("B", b) == ""
+    }
+})
+
+feature("the parties of a group of stores are found by the organization that has the group now", {
+    when() {
+        const clear = action => {
+            ec.artifactExecution.disableAuthz()
+            try {
+                return action()
+            } finally {
+                ec.artifactExecution.enableAuthz()
+            }
+        }
+        const GROUP = "mantle.product.store.ProductStoreGroupParty"
+        clear(() => {
+            make("mantle.product.store.ProductStoreGroup", {productStoreGroupId: "SMG_MOVED", description: "Moved"})
+            for (const fields of [
+                {partyId: orgs.A, roleTypeId: "OrgInternal", fromDate: since, thruDate: "2020-01-01T00:00:00Z"},
+                {partyId: orgs.B, roleTypeId: "OrgInternal", fromDate: "2020-01-01T00:00:00Z"},
+                {partyId: "SMF_CUS", roleTypeId: "Customer", fromDate: since}
+            ])
+                make(GROUP, {productStoreGroupId: "SMG_MOVED", ...fields})
+        })
+        const finds = username =>
+            grants.granted(username, () => {
+                ec.artifactExecution.push(artifact, "AT_OTHER", "AUTHZA_VIEW", true)
+                try {
+                    return ec.entity.find(GROUP).condition({productStoreGroupId: "SMG_MOVED", partyId: "SMF_CUS"}).count()
+                } finally {
+                    ec.artifactExecution.pop()
+                }
+            })
+        return {former: finds("SMF_ANN"), present: finds("SMF_BOB")}
+    },
+    then({former, present}) {
+        former == 0
+        present == 1
+    }
+})
+
+feature("a list is sent to by the people of its organization", {
+    when() {
+        return {
+            own: as("SMF_ANN", LISTS + "send#ContactListEmail", {contactListId: "SMF_A"}).problem,
+            other: as("SMF_ANN", LISTS + "send#ContactListEmail", {contactListId: "SMF_B"}).problem
+        }
+    },
+    then({own, other}) {
+        own.includes("has no email template")
+        other.includes("SMF_B is not available")
     }
 })
 

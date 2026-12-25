@@ -555,10 +555,11 @@
 
     <!-- ===== sales, marketing, messages and stores: the parts of a campaign, segment, list, automation, delivery, template, deal,
         forecast, policy, order change, store, review and theme are held as it is (relationship@filter-through). A group of stores has
-        no owner: the parties of one are its internal organization's, named by its row of that role ===== -->
+        no owner: the parties of one are its internal organization's, named by its current row of that role, as StoreAdmin.js has it ===== -->
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_ProductStoreGroupParty" entityName="mantle.product.store.ProductStoreGroupParty"
             filterMap="({_join:'or', _list:[{roleTypeId:'OrgInternal', partyId:filterOrgIds || []}, {_exists:'mantle.product.store.ProductStoreGroupParty',
-                _on:{productStoreGroupId:'productStoreGroupId'}, _where:{roleTypeId:'OrgInternal', partyId:filterOrgIds || []}}]})"/>
+                _on:{productStoreGroupId:'productStoreGroupId'}, _where:{_join:'and', _list:[{roleTypeId:'OrgInternal', partyId:filterOrgIds || []}, {_join:'or', _list:[{fromDate:null}, {fromDate:ec.user.nowTimestamp, _comp:'less-equals'}]},
+                    {_join:'or', _list:[{thruDate:null}, {thruDate:ec.user.nowTimestamp, _comp:'greater'}]}]}}]})"/>
 
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_WorkEffort" entityName="mantle.work.effort.WorkEffort"
             filterMap="ec.resource.script('component://mr-mantle/service/mantle/work/WorkScope.js').filterMap([activeOrgId])"
@@ -1084,7 +1085,8 @@
     <!-- sales, marketing, messages and stores, as in MANTLE_USER_ORG -->
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_ProductStoreGroupParty" entityName="mantle.product.store.ProductStoreGroupParty"
             filterMap="({_join:'or', _list:[{roleTypeId:'OrgInternal', partyId:activeOrgId}, {_exists:'mantle.product.store.ProductStoreGroupParty',
-                _on:{productStoreGroupId:'productStoreGroupId'}, _where:{roleTypeId:'OrgInternal', partyId:activeOrgId}}]})"/>
+                _on:{productStoreGroupId:'productStoreGroupId'}, _where:{_join:'and', _list:[{roleTypeId:'OrgInternal', partyId:activeOrgId}, {_join:'or', _list:[{fromDate:null}, {fromDate:ec.user.nowTimestamp, _comp:'less-equals'}]},
+                    {_join:'or', _list:[{thruDate:null}, {thruDate:ec.user.nowTimestamp, _comp:'greater'}]}]}}]})"/>
 
     <!-- Personal contacts on their own, for an app whose authz has the active organization filter: that set applies only
         while an organization is active, and a personal contact must stay hidden from other users without one too. The
