@@ -237,7 +237,8 @@ function receivedAsset(userScope, assetId, receipt) {
     return asset
 }
 // What a page asks of its rows of stock, read once for all of them: the user's facilities and organizations (null for every one), the
-// organizations of the books they work in, the internal organizations, and whether they receive.
+// organizations of the books they work in, the internal organizations, and whether they receive. A page of many lists reads it once
+// and gives it to each of them; without one it is read for the list.
 function pageScope() {
     const {organizationIds} = scope()
     return {
@@ -252,12 +253,14 @@ function pageScope() {
 const within = (ids, id) => ids == null || (!!id && ids.includes(id))
 // Of rows of stock (assetId, ownerPartyId, facilityId) the assets in the user's scope, by id
 function heldAssets(stock, page) {
-    const held = row => within(page.facilityIds, row.facilityId) || within(page.organizationIds, row.ownerPartyId)
+    const {facilityIds, organizationIds} = page ?? pageScope()
+    const held = row => within(facilityIds, row.facilityId) || within(organizationIds, row.ownerPartyId)
     return Object.fromEntries(Array.from(stock).filter(held).map(row => [row.assetId, true]))
 }
 // Of receipts (assetReceiptId, receivedByUserId, and their asset's ownerPartyId and facilityId) those the user may correct, as
 // personReceiptChange answers it, by id
-function correctableReceipts(receipts, page) {
+function correctableReceipts(receipts, givenPage) {
+    const page = givenPage ?? pageScope()
     if (!page.receives) return {}
     const others = ({ownerPartyId}) =>
         page.internalIds.includes(ownerPartyId) &&
