@@ -890,7 +890,8 @@ along with this software (see the LICENSE.md file). If not, see
                             const made = otherCompany.inBooks(cash.organizationPartyId, () =>
                                 ec.service.sync().name('mantle.ledger.PaymentAutoPostServices.post#Payment')
                                     .parameters({paymentId, bookSide: standing.from === cash.acctgTransId ? 'from' : 'to'}).call())
-                            if (!ec.message.hasError()) requirePosted(made?.acctgTransId, cash.organizationPartyId)
+                            if (!ec.message.hasError() && posting.staysPosted(paymentId, cash.organizationPartyId))
+                                requirePosted(made?.acctgTransId, cash.organizationPartyId)
                         }
                     ]]></script>
                 </if>

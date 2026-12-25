@@ -224,6 +224,15 @@ feature("a user of the seller alone cancels, issues and posts again an invoice b
         const {userId: postedFor} = rows("mantle.ledger.transaction.PostingOperation", {resultRecordId: adjustedId})[0]
         const adjusted = {count: adjustments().length, kept: adjustments().some(tx => replaced.some(old => old.acctgTransId === tx.acctgTransId)),
             reasons: [adjustReason, ...logged], postedFor}
+        // of nothing it is in neither book, and of an amount again in both
+        const amounts = [0, 3].map(amount => {
+            errors.push(held("update#" + item, {invoiceId, invoiceItemSeqId, amount}))
+            return adjustments().length
+        })
+        // an invoice of nothing issued by that user
+        const freeId = between("0")
+        errors.push(change(freeId, "cancelWithPayments"), change(freeId, "reinstate"), change(freeId, "finalize"))
+        const free = live({invoiceId: freeId})
         const second = payment(b, "40", "receivable", {fromPartyId: a.org})
         call(pay + "apply#InvoicePayment", {paymentId: second, invoiceId, organizationPartyId: b.org})
         const ids = organizationPartyId => rows(T, {paymentId: second, organizationPartyId}).map(tx => tx.acctgTransId).sort().join()
@@ -249,11 +258,12 @@ feature("a user of the seller alone cancels, issues and posts again an invoice b
             ec.entity.find(entity).condition(key).disableAuthz().updateAll({[field]: earlier})
         const told = repostBoth()
         const [reversal] = rows(T, {invoiceId, organizationPartyId: a.org}).filter(tx => tx.reverseOfAcctgTransId)
-        return {both, before, after, errors, issued, adjusted, reposted, agreed, told, paid: live({paymentId: second}), reason: reversal.changeReason}
+        return {both, before, after, errors, issued, adjusted, amounts, free, reposted, agreed, told, paid: live({paymentId: second}), reason: reversal.changeReason}
     },
-    then({both, before, after, errors, issued, adjusted, reposted, agreed, told, paid, reason}) {
+    then({both, before, after, errors, issued, adjusted, amounts, free, reposted, agreed, told, paid, reason}) {
         before == [both, both] && after == ["", ""]
-        errors.join("; ") === "; ; ; ; ; "
+        errors.join("") === ""
+        amounts == [0, 2] && free === both
         adjusted.count === 2 && !adjusted.kept && adjusted.reasons == [reason, reason] && adjusted.postedFor === clerk
         reposted == {others: true, own: true}
         agreed == ["", ""]

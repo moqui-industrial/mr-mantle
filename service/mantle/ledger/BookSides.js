@@ -10,13 +10,15 @@ function requirePosted(isPosted, organizationPartyId) {
     if (!isPosted) denied("BOOK_NOT_POSTED", "The document was not posted in the books of " + partyName(organizationPartyId) +
         "; nothing of the change is kept")
 }
-// After a repost, as removed: each book it took a posting out of has one again, if the organization still has accounting settings
-function requireAgain(removed, standing) {
+// After a repost, as removed: each book it took a posting out of has one again, if it is still one of the document's (expected, the
+// organizations it is posted for now: none for one of no amount) and the organization still has accounting settings
+function requireAgain(removed, standing, expected) {
     const {postingPreference} = ec.resource.script("component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js")
     const books = transactions => new Set(Array.from(transactions, tx => tx.organizationPartyId))
     const posted = books(standing)
     for (const organizationPartyId of books(removed))
-        requirePosted(posted.has(organizationPartyId) || !postingPreference(organizationPartyId), organizationPartyId)
+        if (expected.includes(organizationPartyId) && postingPreference(organizationPartyId))
+            requirePosted(posted.has(organizationPartyId), organizationPartyId)
 }
 // After a repost that kept another company's posting of the document: tells whose book has it at another amount, day or currency.
 // amountOf: a posting's amount in the document's currency

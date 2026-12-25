@@ -449,6 +449,9 @@ along with this software (see the LICENSE.md file). If not, see
                 <log level="trace" message="Not posting Invoice Adjustment Item [${invoiceId}:${invoiceItemSeqId}], could not find PartyAcctgPreference for From Party [${invoice.fromPartyId}], To Party [${invoice.toPartyId}], or Invoice Override Party [${invoice.overrideOrgPartyId}]"/>
                 <return/>
             </if>
+            <!-- an adjustment of nothing is in no book -->
+            <set field="itemTotal" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/InvoicePosting.js').adjustmentTotal(invoiceItem)"/>
+            <if condition="itemTotal.isZero()"><return/></if>
 
             <if condition="!bookSide">
                 <set field="sides" from="ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js')
@@ -511,12 +514,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- ==== create entry for invoice item ==== -->
 
-            <set field="invoiceTotal" from="toDecimal(0)"/>
-
-            <!-- a zero quantity counts as 1, as the Groovy truth test did -->
-            <set field="itemTotal" from="toDecimal(invoiceItem.amount ?? 0).multiply(invoiceItem.quantity != null &amp;&amp; !toDecimal(invoiceItem.quantity).isZero() ? invoiceItem.quantity : 1)"/>
-            <if condition="itemTotal.isZero()"><return/></if>
-            <set field="invoiceTotal" from="invoiceTotal.add(itemTotal)"/>
+            <set field="invoiceTotal" from="itemTotal"/>
 
             <set field="entryCommonMap" from="{invoiceItemSeqId:invoiceItem.invoiceItemSeqId,
                     productId:invoiceItem.productId, assetId:invoiceItem.assetId, costCenterId:invoiceItem.costCenterId}"/>
@@ -888,7 +886,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="acctgTransTypeEnumId" value="AttInvoiceAdjust"/>
                 <econdition field-name="reversedByAcctgTransId" from="null"/><econdition field-name="reverseOfAcctgTransId" from="null"/>
             </entity-find>
-            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/BookSides.js').requireAgain(removed || [], standingTransList)</script>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/InvoicePosting.js').adjustmentReposted(invoice, invoiceItem, removed || [], standingTransList)</script>
         </actions>
     </service>
 

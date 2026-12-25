@@ -112,7 +112,8 @@ function reposted(payment, removed, postings) {
     const isCash = tx => cashTypes.includes(tx.acctgTransTypeEnumId)
     const taken = new Set(Array.from(removed, tx => tx.acctgTransId))
     bookSides.requireAgain(Array.from(removed).filter(isCash), rows("mantle.ledger.transaction.AcctgTrans", {paymentId: payment.paymentId})
-        .filter(tx => isCash(tx) && !tx.reversedByAcctgTransId && !tx.reverseOfAcctgTransId))
+        .filter(tx => isCash(tx) && !tx.reversedByAcctgTransId && !tx.reverseOfAcctgTransId),
+        ["outgoing", "incoming"].map(role => movement(payment.paymentId, role)?.organizationPartyId))
     // a capture of a shared payment is posted at its own amount and day
     const kept = Array.from(postings).filter(tx => isCash(tx) && !taken.has(tx.acctgTransId) && !tx.paymentGatewayResponseId)
     bookSides.tellKept(kept, "Payment " + payment.paymentId,
@@ -120,6 +121,10 @@ function reposted(payment, removed, postings) {
         tx => rows("mantle.ledger.transaction.AcctgTransEntry", {acctgTransId: tx.acctgTransId, debitCreditFlag: "D"})
             .reduce((sum, row) => sum.add((tx.originalCurrencyUomId ? row.originalCurrencyAmount : row.amount) ?? 0), toDecimal(0)))
 }
+// Whether a book that had a payment's cash is to have it again once it is unapplied: not of a payment that is no longer delivered, nor
+// where the organization has no accounting settings any more
+const staysPosted = (paymentId, organizationPartyId) =>
+    ["PmntDelivered", "PmntConfirmed"].includes(one("mantle.account.payment.Payment", {paymentId}).statusId) && !!preference(organizationPartyId)
 // The books whose accounts a payment's own cash posting would not find, before it is delivered: what PostingGuard.js refuseUnmapped
 // refuses then
 function unmappedFindings(paymentId) {
@@ -139,4 +144,4 @@ function unmappedFindings(paymentId) {
         return isMapped ? [] : [{...unmapped, organizationPartyId}]
     })
 }
-;({reposted, unmappedFindings, movement, preference, cash, result, unlink, applications, checkReversal, checkCashReversal})
+;({reposted, staysPosted, unmappedFindings, movement, preference, cash, result, unlink, applications, checkReversal, checkCashReversal})
