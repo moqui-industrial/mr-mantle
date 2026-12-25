@@ -526,19 +526,19 @@ feature("an agreement with an item of no limit takes the steps of the highest am
     when() {
         const POLICY = "mantle.approval.ApprovalPolicy"
         const top = user("TOP", ["PURCHASE_APPROVE", "PURCHASE_ORDER_APPROVE", "SUPPLIER_PRICE_VIEW"])
-        const band = (fromAmount, thruAmount, approverUserId) =>
+        const band = (fromAmount, thruAmount, currencyUomId, approverUserId) =>
             call("create#" + POLICY, {
                 organizationPartyId: org,
                 approvalKindEnumId: "PasOrder",
                 fromAmount,
                 thruAmount,
-                currencyUomId: "USD",
+                currencyUomId,
                 sequenceNum: 1,
                 approverRoleEnumId: "AprUser",
                 approverUserId,
                 fromDate: since
             }).approvalPolicyId
-        const policyIds = [band(0, 1000, state.approver), band(1000, 5000, top)]
+        const policyIds = [band(0, 1000, "USD", state.approver), band(1000, 5000, null, top)]
         const draft = item => {
             const agreementId = run(state.buyer, A + "store#PurchaseAgreement", {
                 organizationPartyId: org,

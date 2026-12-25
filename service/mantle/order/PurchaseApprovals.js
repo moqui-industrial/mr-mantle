@@ -225,7 +225,7 @@ function topBand(source, at = now()) {
     if (!all.length && ruleKinds[source.sourceTypeEnumId])
         all = rulesInEffect(source.organizationPartyId, ruleKinds[source.sourceTypeEnumId], at)
     return all
-        .filter(row => row.currencyUomId && row.currencyUomId === source.currencyUomId && factsFit(row, source))
+        .filter(row => (!row.currencyUomId || row.currencyUomId === source.currencyUomId) && factsFit(row, source))
         .reduce((top, row) => (dec(row.fromAmount).compare(top) > 0 ? dec(row.fromAmount) : top), toDecimal(0))
 }
 // A source's amount as its approvers read it: its own wording (an agreement of no limit), else the amount.
