@@ -234,10 +234,11 @@ function repositoryCapabilities(r) {
         canHide: confirmed && core.mayHide("repository", r, core.actor())
     }
 }
-/* A role row as a member: the account by its profile and never its party id. */
+/* A role row as a member: the account by its profile and never its party id; the handle alone when its profile is not
+   shown to the caller, an Owner too: a role is given by handle, and its holder is not asked. */
 const memberView = (profile, row, fromPath) => ({
     handle: profile?.handle || null,
-    displayName: profile?.displayName || "",
+    displayName: (core.profileShown(profile, core.actor()) && profile.displayName) || "",
     avatarUrl: null,
     role: ROLE_CODES[row.roleEnumId] || null,
     fromPath: fromPath || null,
