@@ -127,6 +127,7 @@ spec({
                 users[kind] = user(kind, orgs, [], prefix + "_USER_GRANT")
             users.planner = user("planner", [orgA], ["PRODUCTION_PLAN", "MAINTENANCE_RESOURCE_VIEW", "MAINTENANCE_RESOURCE_EDIT"],
                 prefix + "_USER_GRANT")
+            users.editor = user("editor", [orgA], ["PRODUCT_CATALOG_EDIT"], prefix + "_USER_GRANT")
             users.admin = user("admin", [orgA, orgB], [], prefix + "_ADMIN_GRANT")
             put(P + "feature.ProductFeature", {
                 productFeatureId: prefix,
@@ -229,6 +230,28 @@ feature("a user adds an identification to a shared product, and finds it", {
     then({row}) {
         row.idValue == "CRS-1"
         row.productId == owned._NA_
+    }
+})
+
+feature("a product that a kit of another organization contains is not deleted, and the user is told that it is in use", {
+    when() {
+        const [used, unused] = ["_USED", "_UNUSED"].map(name => prefix + name)
+        system(() => {
+            for (const productId of [used, unused])
+                put(P + "Product", {productId, pseudoId: productId, productName: productId, productTypeEnumId: "PtAsset", ownerPartyId: orgA})
+            make(P + "ProductAssoc", {productId: owned[orgB], toProductId: used, productAssocTypeEnumId: "PatMfgBom", quantity: 1})
+        })
+        const messages = as(users.editor, null, () => [used, unused].map(productId => {
+            ec.message.clearAll()
+            call("mantle.product.ProductServices.delete#Product", {productId})
+            return ec.message.getMessagesString()
+        }))
+        return {messages, kept: system(() => ec.entity.find(P + "Product").condition("productId", "in", [used, unused]).list().map(row => row.productId)), used}
+    },
+    then({messages, kept, used}) {
+        messages[0].includes("has records that use it")
+        messages[1].startsWith("Deleted product")
+        kept == [used]
     }
 })
 

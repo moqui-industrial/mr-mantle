@@ -950,8 +950,20 @@ along with this software (see the LICENSE.md file). If not, see
 
             <entity-find-one entity-name="mantle.product.Product" value-field="product"/>
             <if condition="product != null">
-                <script>deletedProduct = product.deleteWithRelated(['assocs', 'toAssocs', 'contents', 'dimensions', 'geos',
-                                                                   'identifications', 'parties', 'prices', 'categories', 'features', 'variantIdentities', 'baseVariantIdentities'])</script>
+                <script><![CDATA[
+                    const own = ['assocs', 'toAssocs', 'contents', 'dimensions', 'geos', 'identifications', 'parties', 'prices',
+                        'categories', 'features', 'variantIdentities', 'baseVariantIdentities']
+                    const ownEntities = ['ProductAssoc', 'ProductContent', 'ProductUomDimension', 'ProductGeo', 'ProductIdentification',
+                        'ProductParty', 'ProductPrice', 'ProductCategoryMember', 'ProductFeatureAppl', 'ProductVariantIdentity']
+                    // what uses it counts whoever finds it: another organization's kit or order too
+                    const kits = () => ec.entity.find('mantle.product.ProductAssoc').condition({toProductId: productId}).useCache(false)
+                    const found = kits().count()
+                    const authzWasDisabled = ec.artifactExecution.disableAuthz()
+                    let used
+                    try { used = kits().count() > found || product.findRelatedFk(ownEntities).length > 0 }
+                    finally { if (!authzWasDisabled) ec.artifactExecution.enableAuthz() }
+                    deletedProduct = !used && product.deleteWithRelated(own)
+                ]]></script>
                 <if condition="deletedProduct"><then><message>Deleted product ${product.pseudoId}: ${product.productName}</message></then>
                     <else><message>Not deleting product ${product.pseudoId}: ${product.productName}, has records that use it</message></else></if>
             </if>
