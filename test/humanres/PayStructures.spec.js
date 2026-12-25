@@ -558,7 +558,9 @@ feature("a pay group assumes no currency or divisor, is preview only, and its pe
             frequency: code(store({timePeriodTypeId: "PayrollYear"})),
             live: code(store({liveEnabled: "Y"})),
             operator: code(store({}, state.operator)),
-            otherEmployer: code(store({}, state.configB))
+            otherEmployer: code(store({}, state.configB)),
+            // another employer's own party
+            payee: code(store({localizationPayeePartyId: orgB}))
         }
         const group = store({})
         state.group = group.payrollGroupId
@@ -597,6 +599,7 @@ feature("a pay group assumes no currency or divisor, is preview only, and its pe
         state.groupRefusals.live === "LIVE_NOT_AVAILABLE"
         state.groupRefusals.operator === "PERMISSION_DENIED"
         state.groupRefusals.otherEmployer === "ORGANIZATION_DENIED"
+        state.groupRefusals.payee === "PAYEE_INVALID"
         const monthly = state.groups.find(row => row.payrollGroupId === state.group)
         monthly.readiness.reasonCode === "PREVIEW_ONLY" &&
             monthly.readiness.liveAllowed === false &&

@@ -2001,7 +2001,9 @@ function storeGroup(p) {
     if (workweekTimeZone && workweekTimeZone.length > 60) denied("ZONE_INVALID", "That is not a time zone")
     // P27: the localization binding, a payee party and the employer's accounts its amounts post to
     const localizationPayeePartyId = text(pick("localizationPayeePartyId")) || null
-    if (localizationPayeePartyId && !one("mantle.party.Party", {partyId: localizationPayeePartyId}))
+    // one chosen now is a party the user reads; the one the group has stays
+    const partyNotes = ec.resource.script("component://mr-mantle/service/mantle/party/PartyNotes.js")
+    if (localizationPayeePartyId && localizationPayeePartyId !== existing?.localizationPayeePartyId && !partyNotes.reads(localizationPayeePartyId))
         denied("PAYEE_INVALID", localizationPayeePartyId + " is not a party")
     const localizationLiabilityGlAccountId = text(pick("localizationLiabilityGlAccountId")) || null
     const localizationExpenseGlAccountId = text(pick("localizationExpenseGlAccountId")) || null

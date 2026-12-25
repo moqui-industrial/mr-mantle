@@ -141,6 +141,10 @@ feature("a budget editor drafts a budget that another user approves as revision 
         budgets("store#BudgetItem", {budgetId, glAccountId: controlAccount, amount: 1000})
         budgets("store#BudgetItemsSubPeriods", {budgetId, glAccountId: spreadAccount, amountMain: 1200})
         const party = budgets("store#BudgetParty", {budgetId, partyId: supplier, roleTypeId: "Supplier"})
+        // one another organization keeps for itself
+        const partyId = prefix + "_FAR"
+        svc("create#mantle.party.Party", {partyId, partyTypeEnumId: "PtyOrganization", ownerPartyId: otherOrg})
+        const otherParty = refused("mantle.other.BudgetServices.store#BudgetParty", {budgetId, partyId, roleTypeId: "Supplier"})
         const editorApproves = refused("mantle.other.BudgetServices.change#BudgetState", {budgetId, action: "approve"})
         // an approver's own draft needs another approver
         login(users.approver)
@@ -164,6 +168,7 @@ feature("a budget editor drafts a budget that another user approves as revision 
         return {
             party,
             editorApproves,
+            otherParty,
             selfApproval,
             changerApproval,
             approved,
@@ -179,8 +184,9 @@ feature("a budget editor drafts a budget that another user approves as revision 
                 .sort()
         }
     },
-    then({party, editorApproves, selfApproval, changerApproval, approved, draftEdit, budget, contents, approvals, decisions, writers}) {
+    then({party, otherParty, editorApproves, selfApproval, changerApproval, approved, draftEdit, budget, contents, approvals, decisions, writers}) {
         party.changed == true
+        otherParty.includes("PARTY_UNAVAILABLE")
         editorApproves.includes("PERMISSION_DENIED")
         selfApproval.includes("SELF_APPROVAL_DENIED")
         changerApproval.includes("SELF_APPROVAL_DENIED")

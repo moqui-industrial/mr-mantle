@@ -458,8 +458,6 @@ function party(p) {
     if (["BudgetClosed", "BudgetCancelled"].includes(scope.statusId))
         denied("STATE_TRANSITION_INVALID", "A closed or cancelled budget keeps its parties")
     if (!p.partyId || !p.roleTypeId) denied("PARTY_REQUIRED", "Choose a party and its role")
-    policy.counterparty(p.partyId)
-    if (!one("mantle.party.Party", {partyId: p.partyId})) denied("PARTY_UNAVAILABLE", "Party is not available")
     if (!one("mantle.party.RoleType", {roleTypeId: p.roleTypeId})) denied("ROLE_UNAVAILABLE", "Choose a role")
     const key = {budgetId: p.budgetId, partyId: p.partyId, roleTypeId: p.roleTypeId}
     const existing = one("mantle.other.budget.BudgetParty", key)
@@ -467,7 +465,12 @@ function party(p) {
         if (existing) call("delete#mantle.other.budget.BudgetParty", key)
         return {changed: !!existing}
     }
-    if (!existing) call("create#mantle.other.budget.BudgetParty", key)
+    if (!existing) {
+        // a party the user reads
+        if (!ec.resource.script("component://mr-mantle/service/mantle/party/PartyNotes.js").reads(p.partyId))
+            denied("PARTY_UNAVAILABLE", "Party is not available")
+        call("create#mantle.other.budget.BudgetParty", key)
+    }
     return {changed: !existing}
 }
 
