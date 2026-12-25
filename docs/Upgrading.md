@@ -1186,3 +1186,14 @@ yet to Processing, which counts as approved there. Mantle's own services, the sy
 Completed where lines of it were shipped, and the order with its last part. It left the part as it was before. A part that is
 Approved, Sent or on Hold with nothing shipped cannot become Rejected, as with `reject#OrderPart`: the call is refused, and
 `cancel#OrderItem` is the one to use.
+
+## Exchange rates of a pasted file are marked (December 2026)
+
+A rate proposed from a pasted file says so (`CurrencyRateProposal.isPasted`) and who pasted it, and the provider's own rate takes its
+place while it is proposed. Proposals pasted before have no mark and look like the provider's: look at the open ones in Currencies,
+and reject those whose source you do not know before you accept the rest.
+
+## An organization's bank account posts to one of its accounts (December 2026)
+
+The ledger account a user gives to a payment method of an internal organization is an active posting account assigned to it
+(`ACCOUNT_UNAVAILABLE`), as a posting default's is. One stored before stays until it is changed.

@@ -483,6 +483,8 @@ function categoryConflict(organizationPartyId, values) {
                 )
         }
 }
+// The destination takes the source's posting mappings and, with them, the chart assignments of their accounts: the caller
+// administers the accounting of both organizations, so an account of the source alone is meant to become the destination's too.
 function clone(p) {
     const sourceAccess = lib.scope({}, "admin"),
         source = p.sourceOrganizationPartyId
