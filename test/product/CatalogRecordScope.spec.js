@@ -190,6 +190,58 @@ feature("a product's and a category's records are found as it is: by who works f
     }
 })
 
+feature("a product, a category and a feature with no owner are shared, and found with what they have by all", {
+    when() {
+        const id = prefix + "_UNOWNED"
+        const entities = ["Product", "category.ProductCategory", "feature.ProductFeature"].map(name => P + name)
+        system(() => {
+            for (const entity of entities) {
+                const [key, owner, values] = parents[entity]
+                put(entity, {...values(id), [key]: id})
+                ec.entity
+                    .find(entity)
+                    .condition({[key]: id})
+                    .updateAll({[owner]: null})
+            }
+            put(P + "ProductIdentification", {
+                productIdentificationId: id,
+                productId: id,
+                productIdTypeEnumId: "PidtSku",
+                idValue: id
+            })
+        })
+        const count = ([username, active]) =>
+            as(username, active, () =>
+                entities
+                    .map(entity =>
+                        ec.entity
+                            .find(entity)
+                            .condition({[parents[entity][0]]: id})
+                            .count()
+                    )
+                    .concat(
+                        ec.entity
+                            .find(P + "ProductIdentification")
+                            .condition({productId: id})
+                            .count()
+                    )
+            )
+        return {
+            counts: [
+                [users.one, null],
+                [users.admin, orgA]
+            ].map(count)
+        }
+    },
+    then({counts}) {
+        counts ==
+            [
+                [1, 1, 1, 1],
+                [1, 1, 1, 1]
+            ]
+    }
+})
+
 feature("stock is listed with its product to who finds the stock, whichever organization has the product", {
     when() {
         const views = ["AssetAndProduct", "AssetSummaryView", "AssetFindView"].map(name => P + "asset." + name)
