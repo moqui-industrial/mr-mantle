@@ -256,8 +256,9 @@ const goesOn = (row, at) => (ms(row.thruDate) ?? Infinity) > Math.max(at, ms(row
 
 // ===== an employment that ended =====
 // An invitation gives access for work at the organization, so it goes with the employment. One made for a hire (Lifecycle.js
-// inviteFor) is accepted while that employment goes on, at an address the person has still; any other of a person whose
-// employment there ended after it was sent, or whose separation was recorded since, is not accepted. A separation applied revokes
+// inviteFor) is accepted while the person is employed there, at an address they have still; any other of a person whose
+// employment there ended after it was sent, or whose separation was recorded since, is not accepted, unless they are employed there
+// again, or will be. A separation applied revokes
 // the person's open invitations there, whatever its date, and the daily job those of an employment that ended in any other way, a
 // fixed term's among them; a new invitation, sent since, is accepted as any.
 const lifecycle = () => ec.resource.script("component://mr-mantle/service/mantle/party/Lifecycle.js")
@@ -286,21 +287,20 @@ function invitedPeople(row) {
 // Why an open invitation is accepted no more: EMPLOYMENT_ENDED or ADDRESS_CHANGED, null for one that may be. people: whom it is of
 function endedReason(row, people = null) {
     return unfiltered(() => {
-        const hire = lifecycle().hireOf(row)
-        if (hire && !hire.employed) return "EMPLOYMENT_ENDED"
-        if (hire) return hire.addresses.includes(text(row.emailAddress).toLowerCase()) ? null : "ADDRESS_CHANGED"
         const now = nowMs()
         const sent = ms(row.sentDate) ?? 0
-        for (const partyId of people || invitedPeople(row))
-            for (const employment of rows(RELATIONSHIP, {
-                fromPartyId: partyId,
-                toPartyId: row.organizationPartyId,
-                relationshipTypeEnumId: "PrtEmployee"
-            })) {
-                const ended = ms(employment.thruDate) ?? Infinity
-                if (ended <= now && (ended >= sent || lifecycle().separatedSince(employment.partyRelationshipId, sent)))
-                    return "EMPLOYMENT_ENDED"
-            }
+        const related = (partyId, relationshipTypeEnumId) =>
+            rows(RELATIONSHIP, {fromPartyId: partyId, toPartyId: row.organizationPartyId, relationshipTypeEnumId})
+        const hire = lifecycle().hireOf(row)
+        if (hire && !related(hire.partyId, "PrtEmployee").some(employment => goesOn(employment, now))) return "EMPLOYMENT_ENDED"
+        if (hire) return hire.addresses.includes(text(row.emailAddress).toLowerCase()) ? null : "ADDRESS_CHANGED"
+        for (const partyId of people || invitedPeople(row)) {
+            const employments = related(partyId, "PrtEmployee")
+            const ended = employment =>
+                ms(employment.thruDate) >= sent || lifecycle().separatedSince(employment.partyRelationshipId, sent)
+            if (employments.length && !employments.some(employment => goesOn(employment, now)) && employments.some(ended))
+                return "EMPLOYMENT_ENDED"
+        }
         return null
     })
 }

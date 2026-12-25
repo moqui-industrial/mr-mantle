@@ -12,6 +12,7 @@ const {
     day,
     state,
     as,
+    code,
     rows,
     one,
     organization,
@@ -307,6 +308,15 @@ function inviteAs(who, relationshipTypeEnumId, emailAddress) {
     who.token = linkOf({partyId: who.partyId})
     return who
 }
+// the invitation sent again by the operator: true, or the refusal
+function resend(who) {
+    const {userInvitationId, lastUpdatedStamp} = one("mantle.party.UserInvitation", {partyId: who.partyId})
+    const out = as(state.operator.username, S + "resend#Invitation", {
+        invitationId: userInvitationId,
+        expectedRevision: String(ec.user.timestampMillis(lastUpdatedStamp))
+    }, true)
+    return out.applied === true || code(out)
+}
 const inviteState = who => one("mantle.party.UserInvitation", {operationKey: "people-invite-" + who.provisionId})?.statusId
 const inviteStep = who => one("mantle.party.UserLifecycleOperationStep", {userLifecycleOperationId: who.provisionId, stepKind: "invite"})
 const employments = who =>
@@ -494,5 +504,24 @@ feature("an invitation from Invitations to a person who starts next week gives t
     },
     then(out) {
         out.answer.join("|") === "|true|1"
+    }
+})
+
+feature("an invitation of a person employed there again after a term ended is resent, kept by the daily job, and accepted", {
+    when() {
+        const who = person("InvAgain", [state.orgA])
+        const employmentId = employmentAt(who, state.orgA)
+        inviteAs(who, "PrtEmployee", "invagain.eend@example.com")
+        const end = ec.user.timestampMillis(ec.user.nowTimestamp)
+        call("update#mantle.party.PartyRelationship", {partyRelationshipId: employmentId, thruDate: end})
+        hireAt(who, state.orgA, end + 60000)
+        const resent = resend(who)
+        runDueJob([who])
+        const invitation = one("mantle.party.UserInvitation", {partyId: who.partyId})
+        who.token = linkOf({partyId: who.partyId})
+        return {answer: [resent, invitation.statusId, accept(who, "invagain"), employments(who)]}
+    },
+    then(out) {
+        out.answer.join("|") === "true|UinvPending||2"
     }
 })

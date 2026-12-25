@@ -1103,21 +1103,15 @@ function proposalOf(operation) {
 }
 const INVITATION_KEY = "people-invite-"
 const invitationKey = operation => INVITATION_KEY + operation.userLifecycleOperationId
-// The hire an invitation was sent for (inviteFor): whether that employment goes on, one that starts later too, and the person's
-// addresses now; null for any other invitation.
+// The hire an invitation was sent for (inviteFor): its operation, the person and their addresses now; null for any other invitation
 function hireOf(invitation) {
     const key = text(invitation.operationKey)
     const operation = key.startsWith(INVITATION_KEY)
         ? one(OPERATION, {userLifecycleOperationId: key.slice(INVITATION_KEY.length)})
         : null
     if (operation?.kindEnumId !== "UlkProvision") return null
-    const {partyRelationshipId} = changeOf(operation) || {}
-    const employment = partyRelationshipId ? one(RELATIONSHIP, {partyRelationshipId}) : null
-    return {
-        operation,
-        employed: !!employment && (ms(employment.thruDate) ?? Infinity) > nowMs(),
-        addresses: emailsOf(invitation.partyId || operation.partyId)
-    }
+    const partyId = invitation.partyId || operation.partyId
+    return {operation, partyId, addresses: emailsOf(partyId)}
 }
 // The invitation of a hire was revoked as the employment ends: said on its step
 function invitationEnded(invitation) {
