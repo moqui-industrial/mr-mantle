@@ -331,6 +331,33 @@ feature("a topic of the scope becomes an issue of a repository of it, by a Repor
     }
 })
 
+feature("an Owner removes and restores others' posts in the scope, not what staff removed, and nobody decides on a post of their own", {
+    when() {
+        const theirs = topic("SFS_AUTHOR", ids.groupCategory, "SFS to moderate", "To moderate")
+        const own = topic("SFS_OWNER", ids.groupCategory, "SFS of the Owner", "Of the Owner")
+        const act = (username, action, root = theirs) => {
+            const out = op(username, "applyTopicAction", {rootCommEventId: root, action, reason: "Spec",
+                expectedRevision: Number(lib.row("mantle.forum.ForumTopic", {rootCommEventId: root}).revision)})
+            return [kind(out), lib.row("mantle.forum.ForumPostState", {communicationEventId: root}).removedByCode]
+        }
+        const {reviewId} = op("SFS_REPORTER", "flagPost", {postId: own, reason: "Spam", operationId: "sfs-flag-own"})
+        const decide = username => kind(op(username, "decideReview", {reviewId, decision: "dismissed", reason: "It is fine",
+            expectedRevision: Number(lib.row("mantle.forum.ForumReviewItem", {forumReviewItemId: reviewId}).revision)}))
+        return {
+            byOwner: [act("SFS_OWNER", "delete"), act("SFS_OWNER", "restore")],
+            byStaff: [act("SFS_MOD", "delete"), act("SFS_OWNER", "restore"), act("SFS_MOD", "restore")],
+            ownDecision: decide("SFS_OWNER"),
+            staffDecision: decide("SFS_MOD")
+        }
+    },
+    then({byOwner, byStaff, ownDecision, staffDecision}) {
+        byOwner == [[null, "scope"], [null, null]]
+        byStaff == [[null, "staff"], ["Unauthorized", "staff"], [null, null]]
+        ownDecision == "Unauthorized"
+        staffDecision == null
+    }
+})
+
 feature("a silence its Owner sets in a group's category refuses an issue in that group and not elsewhere", {
     when() {
         const silence = (username, operationId) =>

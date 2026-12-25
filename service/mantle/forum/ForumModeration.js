@@ -448,8 +448,11 @@
             )
             return { noteId }
         })
+    /* Whether a post is the caller's own: another moderator decides what is reported or held of it. */
+    const ownPost = (postId) =>
+        isAuthor(one(E + 'CommunicationEvent', { communicationEventId: postId }))
     /* A review item to claim or decide, locked after its site's row: the caller's right is asked first, on a read without
-       a lock, and again on the row as it is once locked. */
+       a lock, and again on the row as it is once locked. Nobody decides on a post of their own. */
     function reviewForDecision(p) {
         requireUser()
         site(p.siteId)
@@ -461,6 +464,11 @@
             )
             if (!r) missing()
             core.reviewStaff(p.siteId, r)
+            if (targetKind(r) === 'post' && ownPost(r.targetRecordId))
+                fail(
+                    'Unauthorized',
+                    "This is your own post: another moderator, or the site's staff, decides on it",
+                )
             return r
         }
         read(false)
@@ -576,7 +584,15 @@
                         ),
                         revision: Number(t.revision) + 1,
                     })
-                update(st, { statusId: 'FpsRejected' })
+                update(st, {
+                    statusId: 'FpsRejected',
+                    removedByCode: core.removedBy(
+                        st,
+                        t.kindCode === 'category'
+                            ? categoryAccess(event.contactListId)
+                            : { canModerate: true },
+                    ),
+                })
                 clearAnswer(
                     t,
                     { category: { contactListId: r.contactListId } },
@@ -803,6 +819,7 @@
                         deletedDate: now(),
                         deletedByPartyId: me(),
                         deleteReason: p.reason,
+                        removedByCode: core.removedBy(st, a),
                     })
                 else
                     softDelete(
@@ -817,6 +834,17 @@
             } else {
                 if (!['FpsDeleted', 'FpsHidden', 'FpsRejected'].includes(st.statusId))
                     fail('Conflict', 'Post is not removed')
+                // An Owner of the scope moderates others' posts in it, and does not undo what staff removed.
+                if (st.removedByCode === 'staff' && a.scopeOwnerOnly)
+                    fail(
+                        'Unauthorized',
+                        "The site's staff removed this post: ask them to restore it",
+                    )
+                if (st.statusId !== 'FpsDeleted' && ownPost(postId))
+                    fail(
+                        'Unauthorized',
+                        "This is your own post: another moderator, or the site's staff, restores it",
+                    )
                 // Retention replaced its text with a tombstone: there is nothing left to restore.
                 if (st.textRemovedDate)
                     fail('Conflict', 'Retention removed this post\'s text; it cannot be restored')
@@ -826,6 +854,7 @@
                     deletedDate: null,
                     deletedByPartyId: null,
                     deleteReason: null,
+                    removedByCode: null,
                 })
                 if (!isRoot) recount(t)
             }

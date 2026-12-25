@@ -1318,6 +1318,13 @@ function clearAnswer(t, a, postId, reason) {
     )
 }
 /* Soft delete keeps the post row and its ordinal; replies that depend on it keep the author from removing it. */
+/* Who removes a post (ForumPostState.removedByCode), from the remover's access: what staff removed stays staff's. */
+const removedBy = (st, a) =>
+    st.removedByCode === 'staff' || (a?.canModerate && !a.scopeOwnerOnly)
+        ? 'staff'
+        : a?.canModerate
+          ? 'scope'
+          : 'author'
 function softDelete(st, event, t, a, reason) {
     if (st.communicationEventId === t.rootCommEventId)
         invalid('Delete a whole topic through moderation')
@@ -1327,6 +1334,7 @@ function softDelete(st, event, t, a, reason) {
         deletedDate: now(),
         deletedByPartyId: me(),
         deleteReason: reason || '',
+        removedByCode: removedBy(st, a),
         revision: Number(st.revision) + 1,
         approvedRevision: null,
     })
@@ -2453,6 +2461,7 @@ function privateTopic(t) {
     notForRecord,
     reviewRecord,
     reviewStaff,
+    removedBy,
     reviewReadable,
     recordScopes,
     TRUST_EFFECTS,
