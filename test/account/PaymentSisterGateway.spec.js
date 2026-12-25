@@ -113,30 +113,40 @@ feature("a payment whose gateway only a sister company uses is authorized, captu
         r.cancel[0] == "" && ["PmntVoid", "PmntCancelled"].includes(r.cancel[1])
     }
 })
-feature("a payment to a sister company that names its bank account is a bank payment, not a check", {
+feature("a payment to a sister company that names its bank account is a bank payment, at a gateway only if it is one of the payer's", {
     when() {
-        const paymentId = grants.granted(
-            ours.users.treasury,
-            () =>
-                call(P + "create#Payment", {
-                    fromPartyId: ours.org,
-                    toPartyId: sister.org,
-                    toPaymentMethodId: sister.methodId,
-                    amount: "25",
-                    amountUomId: "USD"
-                }).paymentId
-        )
-        login("john.doe")
-        ec.artifactExecution.disableAuthz()
-        const {one} = helper().lib
-        const payment = one("mantle.account.payment.Payment", {paymentId})
+        const {call: write, lib} = helper()
+        const {one} = lib
+        const pay = () => {
+            const paymentId = grants.granted(
+                ours.users.treasury,
+                () =>
+                    call(P + "create#Payment", {
+                        fromPartyId: ours.org,
+                        toPartyId: sister.org,
+                        toPaymentMethodId: sister.methodId,
+                        amount: "25",
+                        amountUomId: "USD"
+                    }).paymentId
+            )
+            login("john.doe")
+            ec.artifactExecution.disableAuthz()
+            return one("mantle.account.payment.Payment", {paymentId})
+        }
+        write("update#mantle.account.method.PaymentMethod", {paymentMethodId: sister.methodId, paymentGatewayConfigId: GATEWAY})
+        const payment = pay()
+        const enabled = {organizationPartyId: ours.org, paymentGatewayConfigId: GATEWAY, fromDate: 0, disabled: "N"}
+        write("create#mantle.account.method.PaymentGatewayOrganization", enabled)
         return {
             payment,
+            shared: pay(),
             kind: one("moqui.basic.Enumeration", {enumId: payment.paymentInstrumentEnumId}).relatedEnumId,
             account: one("mantle.account.method.PaymentMethod", {paymentMethodId: sister.methodId}).paymentMethodTypeEnumId
         }
     },
-    then({payment, kind, account}) {
+    then({payment, shared, kind, account}) {
+        payment.paymentGatewayConfigId == null
+        shared.paymentGatewayConfigId == GATEWAY
         payment.toPartyId == sister.org && payment.toPaymentMethodId == sister.methodId
         kind == account
     }

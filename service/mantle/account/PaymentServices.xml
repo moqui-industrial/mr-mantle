@@ -568,8 +568,10 @@ along with this software (see the LICENSE.md file). If not, see
                     <set field="paymentInstrumentEnumId" from="instrEnumList.length ? instrEnumList[0].enumId : null"/>
                 </if>
 
-                <!-- see if associated PaymentMethod has a paymentGatewayConfigId first, override Payment or other settings, override parameter too -->
-                <if condition="toPaymentMethod?.paymentGatewayConfigId">
+                <!-- see if associated PaymentMethod has a paymentGatewayConfigId first, override Payment or other settings, override parameter too;
+                    not one that other organizations alone use: whoever is paid, the payer's money goes through a gateway of the payer's -->
+                <if condition="toPaymentMethod?.paymentGatewayConfigId &amp;&amp; !ec.resource.script('component://mr-mantle/service/mantle/account/PaymentScope.js')
+                        .othersGateways([fromPartyId]).includes(toPaymentMethod.paymentGatewayConfigId)">
                     <set field="paymentGatewayConfigId" from="toPaymentMethod.paymentGatewayConfigId"/></if>
             </then><else>
                 <!-- incoming payment, get paymentInstrumentEnumId and paymentGatewayConfigId from paymentMethod -->
