@@ -184,6 +184,7 @@ feature("v5.0.0-15.2.3: the test carrier answers nothing on a production instanc
 
 feature("printing labels needs a printer, and a package with no label is reported, not printed", {
     when() {
+        call("create#moqui.basic.print.NetworkPrinter", { networkPrinterId: "TEST_PRINTER", serverHost: "127.0.0.1", serverPort: 1 })
         const noPrinter = errorOf("mantle.shipment.ShipmentServices.print#ShipmentLabels", { shipmentId })
         const out = call("mantle.shipment.ShipmentServices.print#ShipmentLabels", { shipmentId, networkPrinterId: "TEST_PRINTER", makeDefaultPrinter: true })
         const returned = call("mantle.shipment.ShipmentServices.print#ShipmentLabels", { shipmentId, networkPrinterId: "TEST_PRINTER", returnLabels: true })

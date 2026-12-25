@@ -1083,6 +1083,9 @@ feature("a printer serves one organization's facilities, and a reprint sends onl
             ownerPartyId: "WSH_OTHER"})
         const owned = facilityId => Object.assign(binding(facilityId), {networkPrinterId: "WSH_OWNED_PRINTER"})
         return {
+            // the older pack and print services likewise
+            pack: run("wsh_shipper", "mantle.shipment.ShipmentServices.complete#ShipmentPack",
+                {shipmentId: "WSH_NO_SHIPMENT", networkPrinterId: "WSH_OWNED_PRINTER"}),
             notItsOwner: run("wsh_admin", P + "store#FacilityPrinter", owned("WSH_FAC2")),
             itsOwner: run("wsh_outsider", P + "store#FacilityPrinter", owned("WSH_OTHER_FAC")),
             sister: run("wsh_sister_admin", P + "store#FacilityPrinter", binding("WSH_SISTER_FAC")),
@@ -1093,11 +1096,12 @@ feature("a printer serves one organization's facilities, and a reprint sends onl
             here: run("wsh_shipper", P + "dispatch#Document", {facilityId: facility, printJobId: job.printJobId})
         }
     },
-    then({notItsOwner, itsOwner, sister, sameOrganization, otherOrganization, elsewhere, here}) {
+    then({pack, notItsOwner, itsOwner, sister, sameOrganization, otherOrganization, elsewhere, here}) {
         sister.error == ""
         sameOrganization.error == ""
         otherOrganization.error.includes("PRINTER_UNAVAILABLE")
         notItsOwner.error.includes("PRINTER_UNAVAILABLE")
+        pack.error.includes("PRINTER_UNAVAILABLE")
         itsOwner.error == ""
         elsewhere.error.includes("RECORD_UNAVAILABLE")
         here.error == ""

@@ -48,6 +48,22 @@ const serves = (networkPrinterId, facility) => {
     return !owner || owner === facilityScope.facilityOrganization(facility)
 }
 const usable = printer => !!printer && (!ownerOf(printer) || facilityScope.owns(facilityScope.scope(), ownerOf(printer)))
+// The printers a person chooses from: the usable ones, by name.
+const usablePrinters = () =>
+    Array.from(find(PRINTER).orderBy("description,printerName,networkPrinterId").list()).filter(usable)
+// The user's default printer for shipping labels when it is one of those, or null.
+const defaultPrinterId = printers => {
+    const networkPrinterId = ec.user.getPreference("Shipment.networkPrinterId.default")
+    return printers.some(row => row.networkPrinterId === networkPrinterId) ? networkPrinterId : null
+}
+// A person's call: the printer named, or their default, is one they may use (PRINTER_UNAVAILABLE).
+function requirePersonPrinter(networkPrinterId) {
+    if (lib.personCall() && !usable(one(PRINTER, {networkPrinterId})))
+        denied(
+            "PRINTER_UNAVAILABLE",
+            "Printer " + networkPrinterId + " is not one of your organization's or a shared one: choose another printer"
+        )
+}
 const otherPrinter = networkPrinterId =>
     "Printer " + networkPrinterId + " is another organization's: bind one of this facility's organization, or a shared one"
 // The binding in effect for the facility's purpose, or null.
@@ -371,6 +387,9 @@ const operations = {dispatch, capabilities, storeBinding}
     bindingOf,
     inEffect,
     usable,
+    usablePrinters,
+    defaultPrinterId,
+    requirePersonPrinter,
     execute(op, parameters) {
         if (!operations[op]) throw new Error("Unknown printing operation " + op)
         return operations[op](parameters)
