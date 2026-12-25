@@ -661,7 +661,11 @@ function reportingTree(p) {
     // the current employments by the employers, each person once per employer
     const byKey = new Map()
     for (const row of Array.from(people.current(people.employmentFind().condition("toPartyId", "in", employerIds), at).list()))
-        byKey.set(nodeId(row.toPartyId, row.fromPartyId), {partyId: row.fromPartyId, organizationPartyId: row.toPartyId})
+        byKey.set(nodeId(row.toPartyId, row.fromPartyId), {
+            partyId: row.fromPartyId,
+            organizationPartyId: row.toPartyId,
+            thruDate: row.thruDate
+        })
     const employments = Array.from(byKey.values())
     const partyIds = unique(employments.map(row => row.partyId))
     // the line of each employment at its employer (the newest when a person has two there)
@@ -735,7 +739,7 @@ function reportingTree(p) {
             employmentIds[nodeId(row.toPartyId, row.fromPartyId)] =
                 employmentIds[nodeId(row.toPartyId, row.fromPartyId)] || row.partyRelationshipId
     const titles = employees.titlesOf(Object.values(employmentIds))
-    const contacts = employees.contactsOf(unique(shown.map(row => row.partyId)), employees.workPurposes)
+    const contacts = employees.workContactsOf(shown)
     const managerIds = unique(
         shown.map(row => lineOf[nodeId(row.organizationPartyId, row.partyId)]?.managerPartyId).filter(Boolean)
     )

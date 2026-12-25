@@ -88,7 +88,8 @@ along with this software (see the LICENSE.md file). If not, see
             (with the same first name or organization name), address (likewise) and name (a similar name, find#PartyNameMatches,
             with its nameScore). Personal contacts are left out, as the party and as a match, and so are disabled parties and the
             parties marked not duplicates of this one (mark#PartyNotDuplicate). A match on an employee's private contact or birth
-            date, of either party, is left out but for the person themselves and HR (PersonPrivacy.js).</description>
+            date, of either party, is left out but for the person themselves and HR (PersonPrivacy.js), and so is a person who
+            only applied for a job, but for who recruits them.</description>
         <in-parameters><parameter name="partyId" required="true"/></in-parameters>
         <out-parameters>
             <parameter name="matchingInfoByPartyId" type="Map"><description>Key is partyId, value is List of records that match the

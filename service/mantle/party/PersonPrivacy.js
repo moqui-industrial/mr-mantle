@@ -235,7 +235,12 @@ function searchLimits(matching, purposeField, partyField = "partyId") {
 // Of the matches of a party with others (match#PartyDuplicates: {otherPartyId: [record]}), those the caller is shown: not one by a
 // private contact or the birth date of a person, either of the two, who is limited for the caller. A contact is shown when
 // one of the purposes the party has it for is; the party's own come with the record (ownPurposeIds, which the answer leaves out).
-function shownMatches(partyId, matches) {
+// Nor one with an applicant, either of the two, the caller does not find (PartyReach.js withoutApplicants).
+function shownMatches(partyId, allMatches) {
+    const {withoutApplicants} = ec.resource.script("component://mr-mantle/service/mantle/party/PartyReach.js")
+    const reached = new Set(withoutApplicants([partyId].concat(Object.keys(allMatches))))
+    if (!reached.has(partyId)) return {}
+    const matches = Object.fromEntries(Object.entries(allMatches).filter(([otherId]) => reached.has(otherId)))
     const privacy = contactPrivacy([partyId].concat(Object.keys(matches)))
     const shownFor = (id, purposeIds) => purposeIds.some(purposeId => !privacy.hides(id, purposeId))
     const purposesOf = (id, contactMechId) =>

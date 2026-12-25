@@ -394,6 +394,11 @@ feature("an address of somebody the employer does not know makes a new applicant
             statusId: "EaWithdrawn"
         })
         const script = path => ec.resource.script("component://mr-mantle/service/mantle/" + path)
+        const duplicatesOf = partyId =>
+            Object.keys(
+                ec.service.sync().name("mantle.party.DuplicateServices.find#PartyDuplicateMatches").parameters({partyId}).call()
+                    .matchingInfoByPartyId || {}
+            )
         return Object.assign(
             {partyId, applied, again, flag},
             as(state.ana.userId, () => {
@@ -402,9 +407,11 @@ feature("an address of somebody the employer does not know makes a new applicant
                 return {
                     found: Array.from(service("find#Party", {lastName: "Customerspec", pageNoLimit: true}).partyIdList || []),
                     looked: Array.from(service("search#Person", {term: "Customerspec"}).outList || []).map(row => row.value),
-                    directory: script("party/PartyReach.js").withoutApplicants([partyId])
+                    directory: script("party/PartyReach.js").withoutApplicants([partyId]),
+                    duplicates: duplicatesOf(partyId)
                 }
-            })
+            }),
+            {recruiterDuplicates: as(state.recruiter.userId, () => duplicatesOf(partyId))}
         )
     },
     then(r) {
@@ -416,6 +423,9 @@ feature("an address of somebody the employer does not know makes a new applicant
         r.found == [r.partyId]
         r.looked == [r.partyId]
         r.directory == [r.partyId]
+        // the applicant who may be the same person, to who recruits them alone
+        r.duplicates.length == 0
+        r.recruiterDuplicates == [r.applied.applicantPartyId]
     }
 })
 
