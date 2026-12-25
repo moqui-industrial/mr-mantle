@@ -140,7 +140,9 @@ along `StatusFlowTransition`, so the Payment SECAs post, void, unapply and clear
 `unapply#PaymentApplication`. `revert#PaymentPost` and `revert#PaymentApplicationPost` take a `reversalDate`.
 A document between two companies of ours is posted, reversed and posted again in the books of both, whichever of them the user works
 for: the other company's side by the system in its name, for that user (`party/OtherCompany.js` `inBooks`, `postSides`), where the
-other company's period and locks hold and a refusal names it. `post#Invoice` and `post#Payment` complete the side that has none.
+other company's period and locks hold and a refusal names it. A document that is in one of the two books only, since the other company
+got its accounting settings later, is applied, adjusted and unapplied in that book; a person's own `post#Invoice` or `post#Payment`
+completes the other with all that belongs to it (`ledger/BookSides.js`).
 `PaymentLifecycleEvent` keeps each change's reference and reason for History.
 
 **Documents.** `issue#PaymentDocuments` issues a delivered payment's receipt (`PctReceipt`), detail

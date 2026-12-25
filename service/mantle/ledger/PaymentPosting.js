@@ -1,7 +1,8 @@
 // The recovery key is the source, book and posting purpose. A transfer may post twice to the same
 // organization, so organization alone cannot identify a posting or its bank leg.
 const books = ec.resource.script("component://mr-mantle/service/mantle/account/PaymentOrganizations.js")
-const {denied, call, one} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const bookSides = ec.resource.script("component://mr-mantle/service/mantle/ledger/BookSides.js")
+const {denied, call, one, rows} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const cashTypes = ["AttPayment", "AttDisbursement", "AttReceipt", "AttIncomingPayment", "AttOutgoingPayment"]
 const conflict = () => denied("POSTING_MISMATCH", "Payment posting evidence is ambiguous or belongs to a different book")
 const byRole = role => role === "outgoing" ? "AttOutgoingPayment" : "AttIncomingPayment"
@@ -48,7 +49,8 @@ function unlink(paymentId, transactionId) {
 }
 
 // A direct cash posting already applied to the invoice counts for that book. All other application
-// postings need unapplied cash in the same book, never just a posting of the opposite party.
+// postings need unapplied cash in the same book, never just a posting of the opposite party: a book
+// without the cash counts as done, and gets both when the payment is posted there (BookSides.js).
 function applications(app, existing, from, to, paymentTrans, unapplied) {
     const found = {}
     const expected = app.paymentId && app.invoiceId ? ["AttOutgoingPaymentAp", "AttIncomingPaymentAp"]
@@ -66,12 +68,13 @@ function applications(app, existing, from, to, paymentTrans, unapplied) {
     if (app.paymentId && unapplied) {
         const active = cash(app.paymentId, paymentTrans)
         for (const [key, org] of sides)
-            if (org && !found[key] && !unapplied.includes(active[key])) conflict()
+            if (org && !found[key] && active[key] && !unapplied.includes(active[key])) conflict()
+        return bookSides.follows(found, active)
     }
     return found
 }
 // Partial forward posting can be completed. A partial reversal must first be repaired, so
-// the one surviving book cannot silently become the whole application.
+// the one surviving book cannot silently become the whole application (whole: in each book that has the cash).
 function requirePair(found, from, to) {
     for (const [key, organizationPartyId] of [["from", from], ["to", to]]) {
         if (!organizationPartyId || found[key]) continue
@@ -91,8 +94,10 @@ function checkReversal(app, originals) {
         return ec.resource.script("component://mr-mantle/service/mantle/ledger/GroupPosting.js").checkReversal(app, originals)
     let from, to
     if (app.paymentId) {
-        from = movement(app.paymentId, "outgoing")?.organizationPartyId
-        to = movement(app.paymentId, "incoming")?.organizationPartyId
+        const inBook = cash(app.paymentId, rows("mantle.ledger.transaction.AcctgTrans", {paymentId: app.paymentId})
+            .filter(tx => cashTypes.includes(tx.acctgTransTypeEnumId) && !tx.reversedByAcctgTransId && !tx.reverseOfAcctgTransId))
+        from = inBook.from && movement(app.paymentId, "outgoing").organizationPartyId
+        to = inBook.to && movement(app.paymentId, "incoming").organizationPartyId
     } else {
         const invoice = one("mantle.account.invoice.Invoice", {invoiceId: app.invoiceId})
         const scope = ec.resource.script("component://mr-mantle/service/mantle/ledger/InvoicePosting.js").books(invoice)

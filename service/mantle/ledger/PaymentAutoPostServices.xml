@@ -16,7 +16,8 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- hemp: mr-mantle:process/PostFromWork -->
     <service verb="post" noun="Payment">
-        <description>Post a payment's cash in each of its organizations' books that has none yet. A person's own call needs
+        <description>Post a payment's cash in each of its organizations' books that has none yet; a rule posts none for a payment
+            that stands in one of them already (BookSides.js). A person's own call needs
             PAYMENT_EDIT, ACCOUNTING_GL_POST or ACCOUNTING_ADMIN in an organization of the payment (PaymentRuns.js
             personPost). The book of another company of ours is posted in that company's name (OtherCompany.js).</description>
         <in-parameters>
@@ -55,8 +56,9 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="mantle.ledger.PaymentAutoPostServices.get#PaymentPartyAcctgPreferences"
                     in-map="{payment:payment}" out-map="context"/>
 
-            <if condition="existing.from"><set field="fromPartyAcctgPreference" from="null"/></if>
-            <if condition="existing.to"><set field="toPartyAcctgPreference" from="null"/></if>
+            <set field="completes" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/BookSides.js').completes(existingTransList)"/>
+            <if condition="existing.from || !completes"><set field="fromPartyAcctgPreference" from="null"/></if>
+            <if condition="existing.to || !completes"><set field="toPartyAcctgPreference" from="null"/></if>
             <if condition="!fromPartyAcctgPreference &amp;&amp; !toPartyAcctgPreference">
                 <script>posting.result(paymentId, existing, null, null, captureResponseId)</script>
                 <return/>
@@ -502,7 +504,8 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- hemp: mr-mantle:process/PostFromWork -->
     <service verb="post" noun="PaymentApplication">
-        <description>If payment was posted as unapplied then post to consider it applied in the GL.</description>
+        <description>If payment was posted as unapplied then post to consider it applied in the GL, in each of its organizations'
+            books that the payment's cash is in; post#Payment completes a book without it, with its applications.</description>
         <in-parameters>
             <parameter name="paymentApplicationId" required="true"/>
             <parameter name="bookSide"><description>from or to: post only that side's book, as this service calls itself for
@@ -864,14 +867,19 @@ along with this software (see the LICENSE.md file). If not, see
                 </entity-find>
                 <if condition="directCash.length">
                     <script>posting.checkCashReversal(paymentApplication.paymentId, directCash)</script>
+                    <!-- unapplied cash again in each book that had it, and in no other -->
                     <script><![CDATA[
+                        const {paymentId} = paymentApplication
+                        const standing = posting.cash(paymentId, directCash)
                         for (const cash of Array.from(directCash)) {
                             otherCompany.inBooks(cash.organizationPartyId,
-                                () => posting.unlink(paymentApplication.paymentId, cash.acctgTransId))
+                                () => posting.unlink(paymentId, cash.acctgTransId))
                             otherCompany.removePosting(cash)
                         }
-                        ec.service.sync().name('mantle.ledger.PaymentAutoPostServices.post#Payment')
-                            .parameters({paymentId: paymentApplication.paymentId}).call()
+                        for (const cash of Array.from(directCash))
+                            otherCompany.inBooks(cash.organizationPartyId, () =>
+                                ec.service.sync().name('mantle.ledger.PaymentAutoPostServices.post#Payment')
+                                    .parameters({paymentId, bookSide: standing.from === cash.acctgTransId ? 'from' : 'to'}).call())
                     ]]></script>
                 </if>
             </if>

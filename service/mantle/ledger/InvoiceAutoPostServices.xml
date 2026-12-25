@@ -17,7 +17,8 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- hemp: mr-mantle:process/PostFromWork -->
     <service verb="post" noun="Invoice">
         <description>Post an Invoice if there is a PartyAcctgPreference for from and/or to parties, in each of its books that has
-            no posting of it that stands. A person's own call needs the edit permission of the invoice's side, ACCOUNTING_GL_POST
+            no posting of it that stands; a rule posts none for an invoice that stands in one of them already
+            (BookSides.js). A person's own call needs the edit permission of the invoice's side, ACCOUNTING_GL_POST
             or ACCOUNTING_ADMIN in its organization (InvoiceWorkflow.js posting). The book of another company of ours is posted in
             that company's name (OtherCompany.js).</description>
         <in-parameters>
@@ -55,8 +56,9 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- a book that has the posting keeps it -->
             <set field="existing" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/InvoicePosting.js')
                     .posted(existingTransList, fromBookId, toBookId)"/>
-            <if condition="existing.from"><set field="fromPartyAcctgPreference" from="null"/></if>
-            <if condition="existing.to"><set field="toPartyAcctgPreference" from="null"/></if>
+            <set field="completes" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/BookSides.js').completes(existingTransList)"/>
+            <if condition="existing.from || !completes"><set field="fromPartyAcctgPreference" from="null"/></if>
+            <if condition="existing.to || !completes"><set field="toPartyAcctgPreference" from="null"/></if>
             <if condition="existingTransList.length &amp;&amp; !fromPartyAcctgPreference &amp;&amp; !toPartyAcctgPreference">
                 <!-- This will happen when an invoice goes from paid to Finalized/etc -->
                 <return message="Invoice ${invoiceId} has already been posted in accounting transaction [${existingTransList.map((trans) =&gt; trans.acctgTransId).join(', ')}]"/>
@@ -397,8 +399,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="post" noun="InvoiceAdjustment">
         <description>Create and post an Invoice Adjustment transaction for an adjusting InvoiceItem created after an
-            invoice is closed but before it is paid (see the InvoiceServices.adjust#Invoice service), in each of its books that
-            has none. A person's own call needs what post#Invoice asks.</description>
+            invoice is closed but before it is paid (see the InvoiceServices.adjust#Invoice service), in each of the invoice's
+            books that has none. A person's own call needs what post#Invoice asks.</description>
         <in-parameters>
             <parameter name="invoiceId" required="true"/>
             <parameter name="invoiceItemSeqId" required="true"/>
@@ -429,8 +431,13 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- a book that has the posting keeps it -->
             <set field="existing" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/InvoicePosting.js')
                     .posted(existingTransList, fromBookId, toBookId)"/>
-            <if condition="existing.from"><set field="fromPartyAcctgPreference" from="null"/></if>
-            <if condition="existing.to"><set field="toPartyAcctgPreference" from="null"/></if>
+            <!-- an adjustment is in the books that its invoice is in, and in the other with it -->
+            <set field="invoiceBooks" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/InvoicePosting.js')
+                    .standing(invoiceId, fromBookId, toBookId)"/>
+            <set field="covered" from="invoiceBooks.from || invoiceBooks.to ? ec.resource.script('component://mr-mantle/service/mantle/ledger/BookSides.js')
+                    .follows(existing, invoiceBooks) : existing"/>
+            <if condition="covered.from"><set field="fromPartyAcctgPreference" from="null"/></if>
+            <if condition="covered.to"><set field="toPartyAcctgPreference" from="null"/></if>
             <if condition="existingTransList.length &amp;&amp; !fromPartyAcctgPreference &amp;&amp; !toPartyAcctgPreference">
                 <return message="Invoice Adjustment Item ${invoiceId}:${invoiceItemSeqId} has already been posted in accounting transaction [${existingTransList.map((trans) =&gt; trans.acctgTransId).join(', ')}]"/>
             </if>

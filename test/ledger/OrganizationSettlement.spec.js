@@ -218,18 +218,56 @@ feature("a user of the seller alone cancels, issues and posts again an invoice b
         reason === "Changed by user " + clerk
     }
 })
+// The fiscal periods of an organization, all closed or all open
+function setClosed(f, isClosed) {
+    const {call, lib} = helper()
+    for (const {timePeriodId} of lib.rows("mantle.party.time.TimePeriod", {partyId: f.org}))
+        call("update#mantle.party.time.TimePeriod", {timePeriodId, isClosed})
+}
+feature("a document in one company's book is applied, unapplied and adjusted there, and its own post completes the other", {
+    when() {
+        const {call, lib, payment} = helper()
+        const post = "mantle.ledger.PaymentAutoPostServices.post#Payment", post2 = "mantle.ledger.InvoiceAutoPostServices.post#Invoice"
+        const postings = ec.resource.script("component://mr-mantle/service/mantle/ledger/PaymentPosting.js")
+        const invoiceId = between("30"), paymentId = payment(b, "40", "receivable", {fromPartyId: a.org})
+        const errors = []
+        const side = {invoiceId, organizationPartyId: b.org, direction: "receivable"}
+        const state = () => [live({invoiceId}), live({paymentId}), lib.one("mantle.account.invoice.InvoiceOrganization", side).statusId]
+        const apply = () => errors.push(held(pay + "apply#InvoicePayment", {paymentId, invoiceId, organizationPartyId: b.org}))
+        // both were posted before the other company had its accounting settings, and its days are closed
+        for (const {acctgTransId} of [{invoiceId}, {paymentId}].flatMap(key => lib.rows(T, {...key, organizationPartyId: a.org}))) {
+            ec.transaction.runUseOrBegin(null, "Unlink", () => postings.unlink(paymentId, acctgTransId))
+            call(ledger + "unpost#AcctgTrans", {acctgTransId})
+            call(ledger + "delete#AcctgTrans", {acctgTransId})
+        }
+        setClosed(a, "Y")
+        apply()
+        const applied = state()
+        const {paymentApplicationId} = lib.rows(P + "Application", {paymentId})[0]
+        errors.push(held(pay + "unapply#PaymentApplication", {paymentApplicationId}))
+        errors.push(held("mantle.account.InvoiceServices.adjust#Invoice", {invoiceId, amount: 2, overrideGlAccountId: "412000000"}))
+        const unapplied = state()
+        apply()
+        setClosed(a, "N")
+        errors.push(held(post, {paymentId}), held(post2, {invoiceId}))
+        return {errors, applied, unapplied, completed: state()}
+    },
+    then({errors, applied, unapplied, completed}) {
+        const twice = [b.org, b.org].join(), both = count => [a.org, b.org].sort().flatMap(org => Array(count).fill(org)).join()
+        errors.join("; ") === "; ; ; ; ; "
+        applied == [twice, twice, "InvoicePmtRecvd"]
+        unapplied == [twice, b.org, "InvoiceFinalized"]
+        completed == [both(3), both(2), "InvoicePmtRecvd"]
+    }
+})
 feature("a cancel reverses what the other company's book still has, and says whose book refuses it", {
     when() {
         const {call, lib} = helper()
         const other = invoiceId => lib.rows(T, {invoiceId, organizationPartyId: a.org})
         const [closed, removed, reversed] = ["31", "32", "33"].map(between)
-        const periods = lib.rows("mantle.party.time.TimePeriod", {partyId: a.org})
-        const setClosed = isClosed => {
-            for (const {timePeriodId} of periods) call("update#mantle.party.time.TimePeriod", {timePeriodId, isClosed})
-        }
-        setClosed("Y")
+        setClosed(a, "Y")
         const refusal = change(closed, "cancelWithPayments")
-        setClosed("N")
+        setClosed(a, "N")
         const kept = live({invoiceId: closed})
         const [{acctgTransId}] = other(removed)
         call(ledger + "unpost#AcctgTrans", {acctgTransId})
