@@ -337,6 +337,8 @@ feature("a biller of the project's vendor bills all its approved time, and an or
             }),
             open: fulfilled()
         }))
+        const detail = under("WFS_CLK", null, () =>
+            call("mantle.account.InvoiceServices.get#InvoiceTimeDetail", {invoiceId: clerk.billed.invoiceId}))
         ec.artifactExecution.disableAuthz()
         const links = Array.from(
             ec.entity.find("mantle.work.time.TimeEntry").condition("timesheetId", "WFB_W").list(),
@@ -344,11 +346,14 @@ feature("a biller of the project's vendor bills all its approved time, and an or
         )
         call("update#" + WORK, {workEffortId: "WFB_P2", statusId: "WeComplete"})
         ec.artifactExecution.enableAuthz()
-        return {...clerk, links, done: under("WFS_CLK", null, fulfilled)}
+        return {...clerk, detail, links, done: under("WFS_CLK", null, fulfilled)}
     },
-    then({finds, billed, open, links, done}) {
+    then({finds, billed, detail, open, links, done}) {
         finds == []
         billed.invoiceItemCreatedCount == 2
+        // the invoice's time is whole, its work by name only to who sees it
+        String(detail.hours) == "4" && Number(String(detail.amount)) == 200
+        detail.entryList.map(row => [row.workEffortId, row.workEffortName]) == [[null, "Other work"], [null, "Other work"]]
         links == [billed.invoiceId, billed.invoiceId]
         open == false
         done == true
