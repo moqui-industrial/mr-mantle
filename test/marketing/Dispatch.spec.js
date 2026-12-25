@@ -514,6 +514,36 @@ feature(
     }
 )
 
+feature("a send is released apart from everyone who wrote what its approval covers; what an earlier approval covered counts no more", {
+    when() {
+        const campaignSendId = approvedSend({sendName: "Two writers"})
+        const reply = (username, replyToAddress) =>
+            as(username, D + "store#Send", {campaignSendId, expectedRevision: revisionOf(campaignSendId), replyToAddress}).refusal
+        const approveAgain = () => {
+            as(users.author, D + "prepare#Send", {campaignSendId, expectedRevision: revisionOf(campaignSendId)})
+            const target = {
+                targetKind: "send",
+                targetId: campaignSendId,
+                targetRevision: Number(sendRow(campaignSendId).sendRevision)
+            }
+            as(users.author, C + "request#MarketingApproval", target)
+            return as(users.approver, C + "decide#MarketingApproval", {...target, decision: "approve"}).refusal
+        }
+        const actions = () => as(users.solo, D + "get#Send", {campaignSendId}).control
+        const refusals = [reply(users.solo, "a@mkd.example.test"), reply(users.author, "b@mkd.example.test"), approveAgain()]
+        const shown = actions()
+        const byWriter = release(users.solo, campaignSendId)
+        refusals.push(reply(users.author, "c@mkd.example.test"), approveAgain())
+        return {refusals, shown, byWriter, after: actions()}
+    },
+    then({refusals, shown, byWriter, after}) {
+        refusals == ["", "", "", "", ""]
+        shown.releaseSelf && !shown.canRelease
+        byWriter.refusal.includes("SELF_DISPATCH")
+        !after.releaseSelf && after.canRelease
+    }
+})
+
 feature("a single-use list is held by one send at a time; a cancellation before any hand-off frees it", {
     when() {
         const later = new Date(Date.now() + 7 * dayMs)
