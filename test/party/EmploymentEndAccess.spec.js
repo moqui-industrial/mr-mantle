@@ -578,3 +578,18 @@ feature("a merge of a person whose separation is still to come with one who has 
         out.other === "true,true,2,false,false"
     }
 })
+
+feature("the invitation of a person hired again takes the place of the earlier hire's", {
+    when() {
+        const earlier = invited("InvTwice")
+        const later = invited("InvTwice", {employment: {partyId: earlier.partyId}})
+        return {
+            states: [inviteState(earlier), inviteStep(earlier).reasonCode, inviteState(later)].join(),
+            accepted: [accept(earlier, "invtwice"), accept(later, "invtwice")].join()
+        }
+    },
+    then(out) {
+        out.states === "UinvRevoked,INVITATION_REPLACED,UinvPending"
+        out.accepted === "INVITATION_SPENT,"
+    }
+})

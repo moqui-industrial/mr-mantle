@@ -1113,17 +1113,21 @@ function hireOf(invitation) {
     const partyId = invitation.partyId || operation.partyId
     return {operation, partyId, addresses: emailsOf(partyId)}
 }
-// The invitation of a hire was revoked as the employment ends: said on its step
-function invitationEnded(invitation) {
+// The invitation of a hire was revoked, as the employment ends or for a later hire: said on its step
+const endedOutcome = {
+    reasonCode: "INVITATION_ENDED",
+    reason: "The invitation ended as the employment ends: if the person stays, invite them again from Invitations"
+}
+const replacedOutcome = {
+    reasonCode: "INVITATION_REPLACED",
+    reason: "The person was hired again: the invitation of the later hire took its place"
+}
+function invitationEnded(invitation, replaced = false) {
     const hire = hireOf(invitation)
     if (!hire) return
     const {userLifecycleOperationId} = hire.operation
     for (const step of rows(STEP, {userLifecycleOperationId}).filter(step => ["invite", "notify"].includes(step.stepKind)))
-        keepOnStep(step, {
-            statusId: "UlstSkipped",
-            reasonCode: "INVITATION_ENDED",
-            reason: "The invitation ended as the employment ends: if the person stays, invite them again from Invitations"
-        })
+        keepOnStep(step, {statusId: "UlstSkipped", ...(replaced ? replacedOutcome : endedOutcome)})
     refreshStatus(userLifecycleOperationId)
 }
 const invitationOf = operation => one(INVITATION, {operationKey: invitationKey(operation)})
@@ -1154,6 +1158,10 @@ function inviteFor(operation) {
     if (account) return "Has the account " + (account.username || account.userId)
     const {address, problem} = invitationAddress(changeOf(operation), operation.partyId)
     if (problem) throw new Error(problem)
+    // an earlier hire's, whose access is not this one's, in a transaction of its own as the invitation is
+    ec.transaction.runRequireNew(null, "Error ending the invitation of an earlier hire", () =>
+        ec.resource.script("component://mr-mantle/service/mantle/party/Invitations.js").endOfEarlierHires(operation)
+    )
     const out = ownCall("mantle.party.IdentityServices.invite#User", {
         emailAddress: address,
         partyId: operation.partyId,

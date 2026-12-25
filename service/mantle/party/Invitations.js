@@ -333,7 +333,7 @@ function endedRefusal(row, people = null, forInviter = false) {
     return code && refused(code, endedTexts[code][forInviter ? 1 : 0](partyName(row.organizationPartyId)))
 }
 // Open invitations revoked, each locked and read again, as its person may accept it meanwhile; the count
-function revokeEnded(list, reason) {
+function revokeEnded(list, reason, replaced = false) {
     let count = 0
     for (const found of list) {
         const row = locked(found)
@@ -345,7 +345,7 @@ function revokeEnded(list, reason) {
             revokedDate: ec.user.nowTimestamp,
             revokedByUserId: ec.user.userId || null
         })
-        lifecycle().invitationEnded(row)
+        lifecycle().invitationEnded(row, replaced)
         ec.logger.info("Invitation " + row.userInvitationId + " revoked: " + reason)
         count++
     }
@@ -361,6 +361,22 @@ const endOfSeparated = (partyId, organizationPartyId) =>
         revokeEnded(
             openInvitations({organizationPartyId}).filter(row => invitedPeople(row).includes(partyId)),
             "The person was separated"
+        )
+    )
+// Those of the person's earlier hires by the employer, as a later one (its operation) sends its own (Lifecycle.js inviteFor)
+const endOfEarlierHires = ({userLifecycleOperationId, partyId, organizationPartyId, requestedDate}) =>
+    unfiltered(() =>
+        revokeEnded(
+            openInvitations({organizationPartyId}).filter(row => {
+                const hire = lifecycle().hireOf(row)
+                return (
+                    hire?.partyId === partyId &&
+                    hire.operation.userLifecycleOperationId !== userLifecycleOperationId &&
+                    ms(hire.operation.requestedDate) <= ms(requestedDate)
+                )
+            }),
+            "The person was hired again",
+            true
         )
     )
 // Those of every employment or other work that ended by now (the daily job, Employment.js), or of the people of the employments given
@@ -1275,6 +1291,8 @@ const operations = {
     // for a separation applied and the daily job (Employment.js)
     endOfSeparated,
     endOfEmployments,
+    // for the invitation of a hire (Lifecycle.js)
+    endOfEarlierHires,
     execute: (op, parameters) => {
         if (!Object.hasOwn(operations, op)) throw new Error("Unknown invitation operation " + op)
         return operations[op](parameters)
