@@ -441,6 +441,9 @@ feature("a supplier's bank account added, ended or given an end date voids an ap
         // another account's end, already past, and its corrected date change nothing; an end of the account the run pays into does
         // once it falls on the pay date or before, though it is still to come
         helper().call("mantle.account.PaymentMethodServices.delete#PaymentMethod", {paymentMethodId: newBank})
+        const card = helper().call("create#mantle.account.method.PaymentMethod", {ownerPartyId: supplierA, paymentMethodTypeEnumId: "PmtCreditCard",
+            fromDate: 0}).paymentMethodId
+        helper().call("mantle.account.PaymentMethodServices.update#PaymentMethodMutable", {paymentMethodId: card, thruDate: ec.user.nowTimestamp})
         const afterOther = state()
         const endAt = days => {
             helper().call("mantle.account.PaymentMethodServices.update#PaymentMethodMutable", {paymentMethodId: takesOld,
