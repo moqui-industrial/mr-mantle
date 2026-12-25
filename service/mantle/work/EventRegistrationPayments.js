@@ -678,8 +678,8 @@ function invoiceOrder(p) {
     for (const listed of rows("mantle.order.OrderPart", {orderId})) {
         ec.message.pushErrors()
         try {
-            ec.transaction.runRequireNew(null, "Invoicing registration order " + orderId + " failed", () => {
-                ec.resource.script("component://mr-mantle/service/mantle/order/OrderLocks.js").order(orderId)
+            const locks = ec.resource.script("component://mr-mantle/service/mantle/order/OrderLocks.js")
+            const invoicing = () => {
                 const part = one("mantle.order.OrderPart", {orderId, orderPartSeqId: listed.orderPartSeqId})
                 if (!part || part.statusId !== "OrderApproved") return
                 if (find("mantle.order.OrderItemBilling", {orderId}).count() > 0) return
@@ -697,7 +697,10 @@ function invoiceOrder(p) {
                 invoiceIds.push(made.invoiceId)
                 partOfInvoice.set(made.invoiceId, part.orderPartSeqId)
                 billed.set(made.invoiceId, kept)
-            })
+            }
+            ec.transaction.runRequireNew(null, "Invoicing registration order " + orderId + " failed", () =>
+                locks.withOrder(orderId, invoicing)
+            )
         } catch (error) {
             ec.logger.error(
                 "Registration order " +
@@ -718,7 +721,7 @@ function invoiceOrder(p) {
     // sold, so the payment is captured all the same, and the invoice is left for Accounting, logged
     for (const invoiceId of invoiceIds) {
         const out = step("Registration invoice " + invoiceId, () => {
-            const invoice = find("mantle.account.invoice.Invoice", {invoiceId}).forUpdate(true).one()
+            const invoice = find("mantle.account.invoice.Invoice", {invoiceId}).forNoKeyUpdate(true).one()
             if (invoice?.statusId === "InvoiceInProcess")
                 call("update#mantle.account.invoice.Invoice", {invoiceId, statusId: "InvoiceFinalized"})
             call("mantle.account.PaymentServices.apply#OrderPaymentsToInvoice", {

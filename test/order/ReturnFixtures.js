@@ -210,22 +210,43 @@ function fixtures(prefix) {
 }
 // The calls [service, parameters, user] started one after the other while another transaction has the rows of the key: each goes as far
 // as it can without them, then the first of them gets them first. A user of null is the system. Answers each one's refusal.
+// On Postgres each starts once the one before it waits for a lock, or is done, so a busy machine does not change who is first.
+let queues = 0
 function queued([entity, key], calls) {
+    const queue = "queued-" + ++queues + "-" + Date.now()
     return parallel(calls.length + 1, (threadNum, args) => {
+        const states = ec.cache.getCache("mantle.spec.queued")
+        const postgres = ec.entity.getDatabaseConfName(args.entity) === "postgres"
+        const read = text => ec.entity.runSqlStatement("transactional", text, 1).records[0][0]
+        const say = state => states.put(args.queue + "-" + threadNum, String(state))
+        // a call in a transaction of its own waits on another connection, so what is not seen ends too
+        const waits = thread => {
+            for (let i = 0; i < 300; i++, sleep(10)) {
+                const pid = states.get(args.queue + "-" + thread)
+                if (pid === "done" || (pid && !thread)) return
+                if (pid && Number(read("SELECT count(*) FROM pg_locks WHERE NOT granted AND pid = " + Number(pid)))) return
+            }
+        }
         const [service, parameters, username] = threadNum ? args.calls[threadNum - 1] : []
         if (username === null) logout()
         else login(username || "john.doe")
         try {
             ec.transaction.runRequireNew(30, "Not done", () => {
                 ec.artifactExecution.disableAuthz()
-                sleep(threadNum * 120)
-                if (service) return call(service, parameters)
+                if (service) {
+                    if (postgres) waits(threadNum - 1)
+                    else sleep(threadNum * 120)
+                    if (postgres) say(read("SELECT pg_backend_pid()"))
+                    return call(service, parameters)
+                }
                 ec.entity.find(args.entity).condition(args.key).forUpdate(true).list()
-                sleep(400)
+                say("holds")
+                if (postgres) waits(args.calls.length)
+                else sleep(400)
                 return 1
             })
-        } catch (e) { ec.message.clearErrors(); return String(e.message) }
+        } catch (e) { ec.message.clearErrors(); return String(e.message) } finally { if (threadNum) say("done") }
         return ""
-    }, {calls, entity, key}, {timeout: 30, transaction: false}).slice(1)
+    }, {calls, entity, key, queue}, {timeout: 30, transaction: false}).slice(1)
 }
 ;({fixtures, queued, R, S, O, I, W, INVOICE, ORDER_ITEM, BILLING, ITEM, CREDIT, SOURCE, RECEIPT, dec, num, cents, sum, unique})

@@ -499,7 +499,8 @@ parts, order headers, order lines, returns and their items, what moves for a lin
 stock), then the organizations whose books the transaction comes to, invoices and payments; several of a kind by their ids. So
 of a pack, an invoice, a cancel, a hold and a settlement of one order at the same moment one waits for the other, and never each
 for the other. Its functions lock what a service needs before it starts: `order` (a change of an order or an invoice of all of
-it), `totals` (its parts and header, before a line is added), `shipment` (packed, shipped, received, cancelled or billed, with the orders and returns on it), `sources` (before stock is issued to them), `returnedLines` (a
+it), `withOrder` (the same around a service that locks the order too), `totals` (its parts and header, before a line is added or a shipment of it is
+made), `shipment` (packed, shipped, received, cancelled or billed, with the orders and returns on it), `sources` (before stock is issued to them), `returnedLines` (a
 return's item added or changed), `wholeReturn` (one settled, cancelled or closed), `invoice` (before it is cancelled). A finance operation locks the organization, and so
 does a posting where its postings are guarded (`postingGuardEnabled`); all of its others wait for it, so it comes late: a pack holds it
 only while it issues its invoice, with the capture of the order's card. Without the guard a pack, an invoice, a capture and the application of a payment leave the
