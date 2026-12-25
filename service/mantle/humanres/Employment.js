@@ -940,6 +940,8 @@ function withdrawEmploymentChange(p) {
             "NOT_WITHDRAWABLE",
             "Only a transfer, manager change, leave, return, separation or working schedule set for a later date is withdrawn"
         )
+    // a manager change or a transfer withdrawn keeps the manager before it
+    if (["EckManager", "EckTransfer"].includes(change.changeKindEnumId)) people.refuseOwnManager(employment.partyId)
     if (text(p.expectedRevision) && text(p.expectedRevision) !== people.employmentRevision(employment.partyRelationshipId))
         denied("REVISION_CHANGED", "This employment changed since you read it; open it again")
     if (!text(p.reason)) denied("REASON_REQUIRED", "Say why")
@@ -1862,6 +1864,8 @@ function planChange(p, userScope) {
     let terms = termsOfRow(before)
     const impact = []
     let pay = null
+    // a transfer of the caller's own waits for its approver; a manager change is applied at once, so by another HR editor
+    if (kindEnumId === "EckManager") attempt(findings, () => people.refuseOwnManager(employment.partyId))
     if (!kindEnumId) findings.push({code: "KIND_INVALID", severity: "error", message: "Choose what changes"})
     else if (kindEnumId === payKind) {
         // P23: the date inside the employment, the salary's terms and the salary rows from the date; no assignment moves

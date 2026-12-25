@@ -483,6 +483,49 @@ feature(
     }
 )
 
+feature("an HR editor's own manager is changed by another HR editor, on the chart, as an employment change and as a relationship", {
+    when() {
+        const editor = person("EDITOR")
+        const partyRelationshipId = employ(editor, orgA)
+        const hr = user("EDITOR", ["PEOPLE_HR_VIEW", "PEOPLE_HR_EDIT"], [], editor)
+        const node = (username, partyId) =>
+            run(username, O + "get#ReportingTree", {organizationPartyId: orgA, partyId}).nodes?.find(row => row.partyId == partyId)
+        const chart = username =>
+            run(username, O + "change#Manager", {
+                organizationPartyId: orgA,
+                partyId: editor,
+                managerPartyId: state.HEAD,
+                expectedRevision: node(username, editor).lineRevision
+            })
+        const change = {partyRelationshipId, changeKind: "manager", managerPartyId: state.HEAD}
+        const preview = run(hr, P + "preview#EmploymentChange", change)
+        return {
+            offered: [editor, state.OTHER].map(partyId => node(hr, partyId).canChangeManager),
+            chart: code(chart(hr)),
+            preview: (preview.findings || []).map(row => row.code),
+            applied: code(run(hr, P + "apply#EmploymentChange", {...change, expectedRevision: preview.revision})),
+            line: code(
+                run(hr, "mantle.party.PartyServices.create#PartyRelationship", {
+                    relationshipTypeEnumId: "PrtManager",
+                    fromPartyId: state.HEAD,
+                    toPartyId: editor
+                })
+            ),
+            byAnother: chart(state.hr).error,
+            manager: node(hr, editor).managerPartyId
+        }
+    },
+    then({offered, chart, preview, applied, line, byAnother, manager}) {
+        offered == [false, true]
+        chart == "SELF_APPROVAL"
+        preview == ["SELF_APPROVAL"]
+        applied == "SELF_APPROVAL"
+        line == "SELF_APPROVAL"
+        byAnother == ""
+        manager == state.HEAD
+    }
+})
+
 feature(
     "follow-up 3: a team takes an agent of its employer, a department's lead does not; a team made outside People with no rollup is its internal owner's, for People and Maintenance alike, a rollup first",
     {

@@ -1465,8 +1465,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="create" noun="PartyRelationship" allow-remote="false">
         <description>A relationship of two parties made by a person (Relationships.js): one that makes the from party an agent,
             employee, member or representative of an internal organization through IdentityServices
-            store#OrganizationMembership, an organization's parent through store#OrganizationParent, a reporting line, a
-            team's membership or an account's manager by a holder of its own service's permission, and any other between two
+            store#OrganizationMembership, an organization's parent through store#OrganizationParent, a reporting line (never
+            the user's own, SELF_APPROVAL), a team's membership or an account's manager by a holder of its own service's permission, and any other between two
             parties the user reads. A service with a check of its own writes the row itself.</description>
         <in-parameters><auto-parameters entity-name="mantle.party.PartyRelationship" include="nonpk"/></in-parameters>
         <out-parameters><parameter name="partyRelationshipId"/></out-parameters>
