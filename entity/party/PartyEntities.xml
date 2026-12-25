@@ -625,6 +625,11 @@ along with this software (see the LICENSE.md file). If not, see
       <index-field name="statusId"/>
       <index-field name="nextAttemptDate"/>
     </index>
+    <!-- an organization's deliveries, the latest first: also what its filter rule asks -->
+    <index name="MESSAGE_DELIVERY_ORG">
+      <index-field name="organizationPartyId"/>
+      <index-field name="createdDate"/>
+    </index>
     <index name="MESSAGE_DELIVERY_PROFILE">
       <index-field name="messageSendingProfileId"/>
       <index-field name="sentDate"/>

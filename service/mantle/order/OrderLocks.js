@@ -103,6 +103,13 @@ function ordersOf(list, wholeParts) {
     for (const orderId of orderIds) locked(find(ORDER, {orderId}))
     lineUnits().lock(orderIds.flatMap(orderId => lines.get(orderId)))
 }
+// What a shipment's issuances and receipts moved, before several are undone one after another and each is posted as it is: the stock,
+// then the organizations whose books it comes to. The caller has the shipment.
+function movements(list) {
+    const moved = Array.from(list)
+    for (const assetId of unique(moved.map(row => row.assetId)).sort()) locked(find("mantle.product.asset.Asset", {assetId}))
+    organizations(moved.map(row => row.organizationPartyId))
+}
 function returns(returnIds) {
     const ids = unique(returnIds).sort()
     for (const returnId of ids) locked(find(RETURN, {returnId}))
@@ -151,4 +158,19 @@ function payment(paymentId, statusId) {
     const found = ec.entity.find("mantle.account.payment.Payment").condition({paymentId}).useCache(false).disableAuthz().one()
     if (found && found.statusId !== statusId) organizations([found.fromPartyId, found.toPartyId])
 }
-;({order, withOrder, totals, shipment, sources, returns, returnedLines, wholeReturn, invoice, guarded, organizations, finance, payment})
+;({
+    order,
+    withOrder,
+    totals,
+    shipment,
+    sources,
+    movements,
+    returns,
+    returnedLines,
+    wholeReturn,
+    invoice,
+    guarded,
+    organizations,
+    finance,
+    payment
+})

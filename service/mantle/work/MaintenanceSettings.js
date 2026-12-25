@@ -280,7 +280,7 @@ function storeLookup(p) {
             denied("APPLICABILITY_INVALID", "A row applies to an asset class or a model, one of the two")
         if (classEnumId && !oneWith(ENUM, {enumId: classEnumId}, {enumTypeId: "AssetClass"}))
             denied("VALUE_INVALID", "Asset class " + classEnumId + " is not known")
-        if (productId && !one("mantle.product.Product", {productId}))
+        if (productId && !ec.resource.script("component://mr-mantle/service/mantle/product/ProductReads.js").named(productId))
             denied("VALUE_INVALID", "Model " + productId + " is not known")
         const existing = Array.from(applicabilityOf([row.enumId])[row.enumId] || []).some(
             a => (classEnumId && a.classEnumId === classEnumId) || (productId && a.productId === productId)

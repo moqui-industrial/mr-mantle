@@ -27,6 +27,7 @@
 //   People's P18, F75). Instructions are not copied: an execution step resolves its template step's instruction in effect when
 //   it was made through its WeatBasedOn link (findInstructions).
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const products = () => ec.resource.script("component://mr-mantle/service/mantle/product/ProductReads.js")
 const maintenanceAccess = ec.resource.script("component://mr-mantle/service/mantle/work/MaintenanceAccess.js")
 const workProcesses = ec.resource.script("component://mr-mantle/service/mantle/work/WorkProcesses.js")
 // P8 review: People's restricted qualification kinds
@@ -762,7 +763,7 @@ function requirementsOf(nodeIds) {
     return out
 }
 // store#ProcessRequirements: one planned requirement of a node of the procedure, new, changed or removed (remove): a part
-// (WorkEffortProduct, dated: a change ends the row and starts the next), equipment needed (WorkEffortAssetNeeded) or a skill
+// the user finds (WorkEffortProduct, dated: a change ends the row and starts the next), equipment needed (WorkEffortAssetNeeded) or a skill
 // (WorkEffortSkillStandard with its least level, minimumSkillLevel, People's P18, and the qualification type that proves it,
 // impl-maintenance P8 and F75).
 function storeRequirements(p) {
@@ -778,9 +779,10 @@ function storeRequirements(p) {
     const now = ec.user.nowTimestamp
     if (kind === "product") {
         const productId = text(p.productId)
-        if (!productId || !one("mantle.product.Product", {productId})) denied("VALUE_INVALID", "Choose the part")
         const current = Array.from(find(PRODUCT, {workEffortId: nodeId, productId, typeEnumId: "WeptConsume"})
             .conditionDate("fromDate", "thruDate", now).list())
+        // a new part is one the user finds; one the step has is changed or removed whoever has it
+        if (!productId || (!current.length && !products().named(productId))) denied("VALUE_INVALID", "Choose the part")
         if ((p.workEffortProductId || remove) && (!p.workEffortProductId || current[0]?.workEffortProductId !== p.workEffortProductId))
             denied("RECORD_CHANGED", "Choose the current part requirement")
         for (const row of current) uncheckedCall("update#" + PRODUCT, {workEffortProductId: row.workEffortProductId, thruDate: now})
@@ -796,9 +798,9 @@ function storeRequirements(p) {
     }
     if (kind === "asset") {
         const assetProductId = text(p.assetProductId || p.productId)
-        if (!assetProductId || !one("mantle.product.Product", {productId: assetProductId}))
-            denied("VALUE_INVALID", "Choose the equipment needed")
         const existing = one(ASSET_NEEDED, {workEffortId: nodeId, assetProductId})
+        if (!assetProductId || (!existing && !products().named(assetProductId)))
+            denied("VALUE_INVALID", "Choose the equipment needed")
         if (remove) {
             if (existing) uncheckedCall("delete#" + ASSET_NEEDED, {workEffortId: nodeId, assetProductId})
         } else
@@ -888,14 +890,15 @@ const applicabilityFields = [
     "applicableAssetClassEnumId",
     "applicableFacilityTypeEnumId"
 ]
-function checkApplicabilityFields(p) {
+// The equipment model is one the user finds, or the one the procedure has (stored).
+function checkApplicabilityFields(p, stored = null) {
     if (
         !blank(p.maintenanceTypeEnumId) &&
         !oneWith("moqui.basic.Enumeration", {enumId: text(p.maintenanceTypeEnumId)}, {enumTypeId: "MaintenanceType"})
     )
         denied("VALUE_INVALID", "Maintenance type " + p.maintenanceTypeEnumId + " is not known")
-    if (!blank(p.applicableProductId)) {
-        const product = one("mantle.product.Product", {productId: text(p.applicableProductId)})
+    if (!blank(p.applicableProductId) && text(p.applicableProductId) !== stored?.applicableProductId) {
+        const product = products().named(text(p.applicableProductId))
         if (!product || product.assetTypeEnumId !== "AstTpEquipment") denied("VALUE_INVALID", "Choose an equipment model")
     }
     if (
@@ -908,10 +911,11 @@ function checkApplicabilityFields(p) {
 // change of one's name, description, estimate and applicability.
 function storeProcess(p) {
     const userScope = scopeWithAny(["processEdit"])
-    checkApplicabilityFields(p)
     const id = text(p.workEffortId)
-    if (id) {
+    if (!id) checkApplicabilityFields(p)
+    else {
         const found = requireProcedure(userScope, id, "edit")
+        checkApplicabilityFields(p, found.policy)
         touch(found)
         const fields = {workEffortId: id}
         // a field given changes (an empty one clears it); one not given stays
@@ -933,6 +937,8 @@ function storeProcess(p) {
     if (!organizationPartyId) denied("ORGANIZATION_REQUIRED", "Choose an organization")
     maintenanceAccess.requireOrganization(userScope, organizationPartyId)
     const source = text(p.sourceWorkEffortId) ? requireProcedure(userScope, p.sourceWorkEffortId, "read") : null
+    // who reads a procedure only for the work assigned to them makes no copy of it
+    if (source?.assignedRead) unavailable(p.sourceWorkEffortId)
     const now = ec.user.nowTimestamp
     const rootId = uncheckedCall("create#" + WORK, {
         workEffortTypeEnumId: "WetTask",

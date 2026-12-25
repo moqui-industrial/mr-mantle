@@ -24,7 +24,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="statusItem" type="EntityValue"/>
             <parameter name="statusId"/>
             <parameter name="statusHistoryList" type="EntityList"><parameter name="auditLog" type="EntityValue"/></parameter>
-            <parameter name="product" type="EntityValue"/>
+            <parameter name="product" type="Map"/>
             <parameter name="facility" type="EntityValue"/>
             <parameter name="facilityLocation" type="EntityValue"/>
             <parameter name="originFacility" type="EntityValue"/>
@@ -48,7 +48,8 @@ along with this software (see the LICENSE.md file). If not, see
 
             <set field="facility" from="asset['mantle.facility.Facility']"/>
             <set field="facilityLocation" from="asset['mantle.facility.FacilityLocation']"/>
-            <set field="product" from="asset['mantle.product.Product']"/>
+            <!-- the asset's own product, whichever organization has it -->
+            <set field="product" from="asset.productId ? ec.resource.script('component://mr-mantle/service/mantle/product/ProductReads.js').shown(asset.productId) : null"/>
             <set field="originFacility" from="asset['Origin#mantle.facility.Facility']"/>
 
             <entity-find entity-name="mantle.product.asset.AssetDetail" list="assetDetailList" limit="20">
@@ -203,9 +204,9 @@ along with this software (see the LICENSE.md file). If not, see
                     in-map="{productStoreId:productStoreId, vendorPartyId:vendorPartyId, customerPartyId:customerPartyId, ownerPartyIdList:ownerPartyIdList}"/>
             <set field="assetPoolIdSet" from="poolsOut.assetPoolIdSet"/>
 
-            <!-- to support assetAllowOtherOwner may need to do query per Facility... -->
+            <!-- to support assetAllowOtherOwner may need to do query per Facility, whose settings hold whoever asks... -->
             <iterate list="facilityIdSet" entry="facilityId">
-                <entity-find-one entity-name="mantle.facility.Facility" value-field="facility" cache="true"/>
+                <entity-find-one entity-name="mantle.facility.Facility" value-field="facility" cache="true" disable-authz="true"/>
 
                 <entity-find entity-name="mantle.product.asset.AssetQuantitySummary" list="quantSumList">
                     <econdition field-name="productId"/>
@@ -345,6 +346,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <description>Key is productId, value is BigDecimal for available to promise total quantity</description></parameter>
         </out-parameters>
         <actions>
+            <set field="productReads" from="ec.resource.script('component://mr-mantle/service/mantle/product/ProductReads.js')"/>
             <!-- compile set of productId values -->
             <set field="productIdSet" from="[]"/>
             <if condition="productIds?.length"><script>for (const id of productIds) if (!productIdSet.includes(id)) productIdSet.push(id)</script></if>
@@ -360,8 +362,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="newProductIdSet" from="[]"/>
                 <!-- go through each product, get cached product record and if productTypeEnumId = PtVirtual look up variants -->
                 <iterate list="productIdSet" entry="productId">
-                    <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true"/>
-                    <if condition="product.productTypeEnumId == 'PtVirtual'"><then>
+                    <set field="product" from="productReads.named(productId)"/>
+                    <if condition="product?.productTypeEnumId == 'PtVirtual'"><then>
                         <!-- of the document's own product, whichever organization has it -->
                         <entity-find entity-name="mantle.product.ProductAssoc" list="variantAssocList" cache="true" disable-authz="true">
                             <date-filter/>
@@ -417,9 +419,9 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- prep the output Map -->
             <set field="availableByProductId" from="{}"/>
-            <!-- to support assetAllowOtherOwner may need to do query per Facility... -->
+            <!-- to support assetAllowOtherOwner may need to do query per Facility, whose settings hold whoever asks... -->
             <iterate list="facilityIdSet" entry="facilityId">
-                <entity-find-one entity-name="mantle.facility.Facility" value-field="facility" cache="true"/>
+                <entity-find-one entity-name="mantle.facility.Facility" value-field="facility" cache="true" disable-authz="true"/>
 
                 <entity-find entity-name="mantle.product.asset.AssetSummaryView" list="assetSummaryList">
                     <econdition field-name="facilityId"/>
@@ -447,9 +449,9 @@ along with this software (see the LICENSE.md file). If not, see
                 <!-- for any Product that is a Pick Assembly (productTypeEnumId=PtPickAssembly) add available inventory from BOM components -->
                 <!-- TODO: this could get a lot fancier and faster with bulk operations or where not possible perhaps multi-thread -->
                 <iterate list="productIdSet" entry="productId">
-                    <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true"/>
+                    <set field="product" from="productReads.named(productId)"/>
 
-                    <if condition="product.productTypeEnumId == 'PtPickAssembly'">
+                    <if condition="product?.productTypeEnumId == 'PtPickAssembly'">
                         <!-- of the document's own product, whichever organization has it -->
                         <entity-find entity-name="mantle.product.ProductAssoc" list="assocList" disable-authz="true">
                             <date-filter/>
@@ -1427,6 +1429,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <entity-find-one entity-name="mantle.product.asset.Asset" value-field="reservedAsset">
                     <field-map field-name="assetId" from="existingRes.assetId"/></entity-find-one>
                 <if condition="reservedAsset == null"><return error="true" message="Asset ${existingRes.assetId} of reservation ${assetReservationId} not found"/></if>
+                <!-- its order is one they reserve and let go stock for (OrderNotes.js) -->
+                <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonMovement([existingRes.orderId])</script>
             </if>
 
             <!-- <log level="warn" message="reduce by ${quantityToDeduct} AssetRes ${existingRes}\n${ec.artifactExecution.getStack().collect({it.toBasicString()}).join('\n')}"/> -->
@@ -1544,7 +1548,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="toDecimal(asset.availableToPromiseTotal ?? 0).compare(0) &lt;= 0"><return/></if>
             <if condition="!asset.productId"><return/></if>
 
-            <entity-find-one entity-name="mantle.facility.Facility" value-field="inventoryFacility">
+            <entity-find-one entity-name="mantle.facility.Facility" value-field="inventoryFacility" disable-authz="true">
                 <field-map field-name="facilityId" from="asset.facilityId"/></entity-find-one>
             <set field="assetAllowOtherOwner" from="inventoryFacility?.assetAllowOtherOwner"/>
 
@@ -1605,6 +1609,8 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.product.asset.Asset" value-field="reservedAsset">
                 <field-map field-name="assetId" from="assetReservation?.assetId"/></entity-find-one>
             <if condition="asset == null || reservedAsset == null"><return error="true" message="Asset ${asset == null ? assetId : assetReservation?.assetId} not found, not moving reservation ${assetReservationId}"/></if>
+            <!-- a person's call: the reservation's order is one they reserve and let go stock for (OrderNotes.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonMovement([assetReservation.orderId])</script>
             <!-- an asset a person names is stock the reservation's order may take (StockScope.js); Mantle's own callers name one of
                 the same owner or one they have chosen -->
             <script>if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())
@@ -1617,11 +1623,17 @@ along with this software (see the LICENSE.md file). If not, see
                     <set field="quantityMoved" from="toDecimal(0)"/>
                     <return/>
                 </if>
-                <set field="orderItem" from="assetReservation.orderItem"/>
-                <set field="orderPart" from="orderItem.part"/>
-                <set field="orderHeader" from="orderItem.header"/>
+                <!-- the found reservation's own order, which may be another company of ours' -->
+                <entity-find-one entity-name="mantle.order.OrderItem" value-field="orderItem" disable-authz="true">
+                    <field-map field-name="orderId" from="assetReservation.orderId"/>
+                    <field-map field-name="orderItemSeqId" from="assetReservation.orderItemSeqId"/></entity-find-one>
+                <entity-find-one entity-name="mantle.order.OrderPart" value-field="orderPart" disable-authz="true">
+                    <field-map field-name="orderId" from="assetReservation.orderId"/>
+                    <field-map field-name="orderPartSeqId" from="orderItem?.orderPartSeqId"/></entity-find-one>
+                <entity-find-one entity-name="mantle.order.OrderHeader" value-field="orderHeader" disable-authz="true">
+                    <field-map field-name="orderId" from="assetReservation.orderId"/></entity-find-one>
                 <service-call name="mantle.product.AssetServices.get#AssetPools" disable-authz="true" out-map="poolsOut"
-                        in-map="{productStoreId:orderHeader.productStoreId, vendorPartyId:orderPart?.vendorPartyId,
+                        in-map="{productStoreId:orderHeader?.productStoreId, vendorPartyId:orderPart?.vendorPartyId,
                             customerPartyId:orderPart?.customerPartyId}"/>
                 <set field="assetPoolIdSet" from="poolsOut.assetPoolIdSet"/>
                 <if condition="!assetPoolIdSet.includes(asset.assetPoolId)">
@@ -1965,6 +1977,8 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- get quantity available for the asset, don't need to move reservations to cover this quantity -->
             <entity-find-one entity-name="mantle.product.asset.Asset" value-field="asset" for-update="true"/>
             <if condition="asset == null"><return error="true" message="Asset ${assetId} not found"/></if>
+            <!-- a person's call: the order it is for, and those whose reservations move, are ones they reserve and let go stock for -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonMovement([orderId])</script>
             <set field="availableToPromiseTotal" from="asset.availableToPromiseTotal"/>
 
             <!-- get quantity already reserved on this asset -->
@@ -2005,6 +2019,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <!-- a person moves what is reserved for orders they find; another company's stays -->
                 <if condition="ownCall &amp;&amp; resToMoveList.some(it =&gt; !entityLib.checkedOne('mantle.order.OrderHeader', {orderId:it.orderId}))">
                     <return error="true" message="Asset ${assetId} is reserved for an order that is not available to you"/></if>
+                <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonMovement(resToMoveList.map(it =&gt; it.orderId))</script>
 
                 <!-- now reverse resToMoveList and move 'em -->
                 <script>resToMoveList.reverse()</script>
@@ -2079,7 +2094,8 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- NOTE: AssetDetail must be created before potentially changing the status below; in condition below it uses the prior asset record (ie not refreshed from DB to update QOH) -->
             <!-- of an issuance written beneath a Mantle service the detail is, as the issuance, the stock owner's, who may be another
                 company of ours (StockOwnership.js issueUnreserved) -->
-            <set field="detailMap" from="Object.assign({}, context, {quantityOnHandDiff:quantityDiff, availableToPromiseDiff:quantityDiff})"/>
+            <set field="detailMap" from="Object.assign({}, context, {quantityOnHandDiff:quantityDiff, availableToPromiseDiff:quantityDiff,
+                    description:(description || ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js').reason())})"/>
             <if condition="assetIssuanceId &amp;&amp; !ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()"><then>
                 <service-call name="create#mantle.product.asset.AssetDetail" disable-authz="true" in-map="detailMap"/>
             </then><else>
@@ -2204,7 +2220,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- the expiry gate (WarehousePolicy, off by default): an expired asset is not issued -->
             <service-call name="mantle.facility.WarehousePolicyServices.check#AssetExpiryGate" disable-authz="true"
                     in-map="{assetId:asset.assetId, asset:asset}"/>
-            <entity-find-one entity-name="mantle.facility.Facility" value-field="facility" cache="true">
+            <entity-find-one entity-name="mantle.facility.Facility" value-field="facility" cache="true" disable-authz="true">
                 <field-map field-name="facilityId" from="asset?.facilityId"/></entity-find-one>
             <if condition="facility?.assetAllowIssueOverQoh != 'Y'">
                 <if condition="toDecimal(quantity).compare(asset.quantityOnHandTotal) &gt; 0">
@@ -2330,7 +2346,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <if condition="!productId"><return error="true" message="Could not find product for shipment ${shipmentId} asset ${assetId} order item ${orderId}:${orderItemSeqId}"/></if>
 
-            <entity-find-one entity-name="mantle.facility.Facility" value-field="facility" cache="true"/>
+            <entity-find-one entity-name="mantle.facility.Facility" value-field="facility" cache="true" disable-authz="true"/>
             <if condition="facility == null"><return error="true" message="Could not find facility to issue asset from for shipment ${shipmentId}"/></if>
             <!-- the expiry gate (WarehousePolicy, off by default): an expired asset named is refused, others are skipped;
                 a return to a supplier ships expired stock too -->
@@ -2502,12 +2518,13 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- reserve by availableToPromiseTotal (no reservation here, but respect others) -->
             <if condition="toDecimal(quantity).compare(asset.availableToPromiseTotal) &gt; 0">
-                <set field="uomDescription" from="asset?.product?.amountUom?' '+(ec.resource.expand('UomNameTemplate','',asset.product.amountUom)):''"/>
+                <set field="assetUom" from="ec.resource.script('component://mr-mantle/service/mantle/product/ProductReads.js').held(asset.productId, true)?.amountUom"/>
+                <set field="uomDescription" from="assetUom ? ' ' + ec.resource.expand('UomNameTemplate', '', assetUom) : ''"/>
                 <message error="true">Quantity specified (${ec.l10n.format(quantity, '#,##0.00')}${uomDescription}) is greater than the quantity available (${ec.l10n.format(asset.availableToPromiseTotal, '#,##0.00')}${uomDescription})</message>
             </if>
 
             <!-- if allow over QOH not allowed check now -->
-            <entity-find-one entity-name="mantle.facility.Facility" value-field="facility" cache="true">
+            <entity-find-one entity-name="mantle.facility.Facility" value-field="facility" cache="true" disable-authz="true">
                 <field-map field-name="facilityId" from="asset.facilityId"/></entity-find-one>
             <if condition="facility?.assetAllowIssueOverQoh != 'Y'">
                 <if condition="toDecimal(quantity).compare(asset.quantityOnHandTotal) &gt; 0">
@@ -2525,8 +2542,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <service-call name="create#mantle.work.effort.WorkEffortProduct" in-map="{workEffortId:workEffortId,
                             productId:asset.productId, typeEnumId:'WeptConsume', estimatedQuantity:quantity}"/>
                 </then><else-if condition="noConsumeProduct != 'ignore'">
-                    <entity-find-one entity-name="mantle.product.Product" value-field="product">
-                        <field-map field-name="productId" from="asset.productId"/></entity-find-one>
+                    <set field="product" from="ec.resource.script('component://mr-mantle/service/mantle/product/ProductReads.js').shown(asset.productId)"/>
                     <message error="true">Not issuing Asset [${assetId}], Product ${ec.resource.expand('ProductNameTemplate','',product)} is not a product to consume</message>
                 </else-if></if>
             </if>
@@ -2649,7 +2665,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="facilityId" from="shipmentRouteSegmentList.length ? shipmentRouteSegmentList[0].originFacilityId : null"/>
             <if condition="!facilityId">
                 <return type="warning" message="No origin Facility found for Shipment ${shipmentId}, ShipmentItemSource ${shipmentItemSourceId}, not trying to issue other inventory"/></if>
-            <entity-find-one entity-name="mantle.facility.Facility" value-field="facility" cache="true"/>
+            <entity-find-one entity-name="mantle.facility.Facility" value-field="facility" cache="true" disable-authz="true"/>
 
             <set field="productId" from="componentProductId || shipmentItemSource.productId"/>
             <set field="productStoreId" from="shipment.productStoreId"/>
@@ -2882,6 +2898,8 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.product.asset.Asset" value-field="asset" for-update="true">
                 <field-map field-name="assetId" from="assetIssuance?.assetId"/></entity-find-one>
             <if condition="asset == null"><return error="true" message="Asset of issuance ${assetIssuanceId} not found"/></if>
+            <!-- a person's call: the order it was for, and the one it is reserved for again, are ones they reserve and let go stock for -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonMovement([assetIssuance.orderId, orderId || assetIssuance.orderId])</script>
 
             <if condition="quantityToCancel == null"><set field="quantityToCancel" from="assetIssuance.quantity"/></if>
             <if condition="quantityToCancel == null || toDecimal(quantityToCancel).isZero()"><return message="No quantity to cancel for issuance ${assetIssuanceId} of asset ${assetIssuance.assetId}"/></if>
@@ -3072,7 +3090,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- the order that bought it may be another company of ours', whose stock comes to this facility (StockOwnership.js) -->
             <script>ec.context.putAll(stockOwnership.orderOf({orderId, orderItemSeqId}))</script>
             <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="workEffort"><field-map field-name="workEffortId"/></entity-find-one>
-            <entity-find-one entity-name="mantle.facility.Facility" value-field="facility"><field-map field-name="facilityId"/></entity-find-one>
+            <entity-find-one entity-name="mantle.facility.Facility" value-field="facility" disable-authz="true"><field-map field-name="facilityId"/></entity-find-one>
 
             <!-- set type and class from product if not passed in -->
             <set field="assetTypeEnumId" from="assetTypeEnumId || (product.assetTypeEnumId || 'AstTpInventory')"/>
@@ -3258,7 +3276,9 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="update" noun="AssetAndReceipt">
         <description>Correct what a receipt recorded: the receipt, its asset, the quantity and the postings that follow. A person's
-            call needs STOCK_RECEIVE and the asset's own receipt, in the user's organizations (RECORD_UNAVAILABLE). It changes the
+            call needs STOCK_RECEIVE and the asset's own receipt, in the user's organizations or, of another company's delivery to
+            the user's warehouse, one they received themselves (RECORD_UNAVAILABLE): that company's stock is corrected in its name, in what
+            was counted alone (quantities, rejection reason, lot, serial number, location, comments). It changes the
             quantities and rejection reason, the received date, the lot, serial number, pool, location, container and comments,
             and the cost; the owner, facility, status and expiry are changed on the asset (CHANGE_PATH), except that incoming
             stock given its received date becomes available. Once the asset is posted, a changed cost, received date or accepted
@@ -3291,29 +3311,44 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="quantityAccepted != null &amp;&amp; toDecimal(quantityAccepted).compare(0) &lt; 0"><return error="true" message="Quantity Accepted may not be negative"/></if>
             <if condition="quantityRejected != null &amp;&amp; toDecimal(quantityRejected).compare(0) &lt; 0"><return error="true" message="Quantity Rejected may not be negative"/></if>
 
-            <entity-find-one entity-name="mantle.product.asset.Asset" value-field="asset"/>
-            <set field="oldStatusId" from="asset.statusId"/>
-            <set field="oldAtp" from="asset.availableToPromiseTotal"/>
-            <set field="oldQoh" from="asset.quantityOnHandTotal"/>
-            <set field="oldAcquireCost" from="asset.acquireCost"/>
-            <set field="oldReceivedDate" from="asset.receivedDate"/>
-
             <!-- update the AssetReceipt -->
             <if condition="!assetReceiptId &amp;&amp; shipmentId"><then>
-                <entity-find entity-name="mantle.product.receipt.AssetReceipt" list="assetReceiptList">
+                <!-- past the filters, for a person's call before StockScope.js checks it below -->
+                <entity-find entity-name="mantle.product.receipt.AssetReceipt" list="assetReceiptList" disable-authz="true">
                     <econdition field-name="assetId"/><econdition field-name="shipmentId"/>
                     <order-by field-name="assetReceiptId"/>
                 </entity-find>
                 <set field="originalAssetReceipt" from="assetReceiptList.length ? assetReceiptList[0] : null"/>
                 <set field="assetReceiptId" from="originalAssetReceipt?.assetReceiptId"/>
             </then><else>
-                <entity-find-one entity-name="mantle.product.receipt.AssetReceipt" value-field="originalAssetReceipt"/>
+                <entity-find-one entity-name="mantle.product.receipt.AssetReceipt" value-field="originalAssetReceipt" disable-authz="true"/>
             </else></if>
             <if condition="!assetReceiptId"><return error="true" message="Cannot update Asset and Receipt, could not find AssetReceipt record for assetId [${assetId}], shipmentId [${shipmentId}]"/></if>
+            <!-- the shipment with the orders on it, then the receipt, and both as they are then (OrderLocks.js) -->
+            <if condition="originalAssetReceipt">
+                <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').sources([originalAssetReceipt])</script>
+                <entity-find-one entity-name="mantle.product.receipt.AssetReceipt" value-field="originalAssetReceipt" for-update="true"
+                        disable-authz="true"/>
+            </if>
+            <entity-find-one entity-name="mantle.product.asset.Asset" value-field="asset"/>
+            <if condition="asset == null"><return error="true" message="Asset ${assetId} not found"/></if>
+            <set field="oldStatusId" from="asset.statusId"/>
+            <set field="oldAtp" from="asset.availableToPromiseTotal"/>
+            <set field="oldQoh" from="asset.quantityOnHandTotal"/>
+            <set field="oldAcquireCost" from="asset.acquireCost"/>
+            <set field="oldReceivedDate" from="asset.receivedDate"/>
+
             <!-- a person's call: checked, and what it does not take kept as stored (StockScope.js); null for Mantle's own -->
             <set field="stockScope" from="ec.resource.script('component://mr-mantle/service/mantle/product/StockScope.js')"/>
             <set field="personChange" from="stockScope.personReceiptChange(context, originalAssetReceipt)"/>
             <if condition="personChange"><script>Object.assign(context, personChange)</script></if>
+            <!-- another company's stock is corrected in its name, as it was received -->
+            <if condition="personChange &amp;&amp; stockScope.receivedForOther(asset)">
+                <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js').runForOther(() =&gt;
+                    ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').call('mantle.product.AssetServices.update#AssetAndReceipt',
+                        {...stockScope.receiptFields(context), lotNumber, mfgPartyId})))</script>
+                <return/>
+            </if>
 
             <!-- calculate the quantityAccepted difference, will be set in quantityOnHandDiff and availableToPromiseDiff -->
             <set field="quantityDiff" from="toDecimal(quantityAccepted != null ? quantityAccepted : (originalAssetReceipt.quantityAccepted ?? 0)).subtract(originalAssetReceipt.quantityAccepted ?? 0)"/>
@@ -3958,6 +3993,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <if condition="!ownerPartyId">
                 <entity-find-one entity-name="mantle.facility.Facility" value-field="facility"/>
+                <if condition="facility == null"><return error="true" message="RECORD_UNAVAILABLE: Facility ${facilityId} is not available: choose one of your organizations"/></if>
                 <set field="ownerPartyId" from="facility.ownerPartyId"/>
             </if>
 

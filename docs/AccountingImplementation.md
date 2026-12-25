@@ -13,10 +13,11 @@ Reports keep currencies separate and read stored closed-period summaries or live
 
 P3 adds SetupServices configuration validation and conflict-preview cloning, due-only terms, manual dated
 CurrencyServices rates and CSV import outcomes, and payment method metadata/masking. PaymentGatewayOrganization
-is provisioned outside finance forms; active organization bindings constrain new method gateway choices. The
-configuration forms never receive credentials or executable service names. Posted accounting basis and issued
-identities are preserved. Generic missing invoice-item defaults are checked using the native invoice resolver;
-product and category mappings retain its established precedence.
+is provisioned outside finance forms; active organization bindings constrain new method gateway choices, and an outgoing
+payment goes through the gateway of the account it names only where the paying organization, or a store of it, is bound
+to that gateway (`PaymentScope.js` `usesGateway`). The configuration forms never receive credentials or executable
+service names. Posted accounting basis and issued identities are preserved. Generic missing invoice-item defaults are
+checked using the native invoice resolver; product and category mappings retain its established precedence.
 
 AccountingControls uses spec-local permission groups and covers authorization with artifact checks disabled,
 read-only verification, stale previews, concurrent retries, changed-key reuse, lock scopes/expiry/hard boundaries,

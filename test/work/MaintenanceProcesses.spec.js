@@ -628,3 +628,72 @@ feature("an approval takes effect no earlier than an instruction published for l
         )
     }
 })
+
+feature("an author names parts and equipment they find, keeps those the procedure has, and copies a procedure they read as one", {
+    allowMessageErrors: true,
+    when() {
+        const theirs = prefix + "_THEIRS"
+        call("create#mantle.product.Product", {
+            productId: theirs,
+            productName: "Another organization's model",
+            productTypeEnumId: "PtAsset",
+            assetTypeEnumId: "AstTpEquipment",
+            ownerPartyId: orgB
+        })
+        const grants = ec.resource.script("component://mr-mantle/test/ServiceGrants.js")
+        const held = (username, name, parameters) => {
+            const out = grants.held(username, W + name, parameters)
+            return out.error ? {error: (/([A-Z][A-Z0-9_]+):/.exec(out.error) || [])[1] || out.error} : out
+        }
+        const created = held(state.author, "store#WorkProcess", {workEffortName: "Belt check", organizationPartyId: orgA})
+        const workEffortId = created.workEffortId
+        const change = values => held(state.author, "store#WorkProcess", {workEffortId, ...values}).error
+        const need = values => held(state.author, "store#ProcessRequirements", {rootWorkEffortId: workEffortId, ...values}).error
+        const part = {kind: "product", productId: theirs}
+        const equipment = {kind: "asset", assetProductId: theirs}
+        const named = [change({applicableProductId: theirs}), need(part), need(equipment)]
+        const own = [
+            change({applicableProductId: prefix + "_MODEL"}),
+            need({kind: "product", productId: prefix + "_FILTER"}),
+            need({kind: "asset", assetProductId: prefix + "_MODEL"})
+        ]
+        // what the procedure has stays, is changed and is taken out
+        ec.entity
+            .find("mantle.work.effort.WorkEffortProcessPolicy")
+            .condition({workEffortId})
+            .updateAll({applicableProductId: theirs})
+        const row = {workEffortId, productId: theirs, typeEnumId: "WeptConsume", fromDate: since, estimatedQuantity: 1}
+        const {workEffortProductId} = call("create#mantle.work.effort.WorkEffortProduct", row)
+        call("create#mantle.work.effort.WorkEffortAssetNeeded", {workEffortId, assetProductId: theirs, estimatedQuantity: 1})
+        const kept = [
+            change({applicableProductId: theirs, workEffortName: "Belt check, weekly"}),
+            need({...part, workEffortProductId, remove: true}),
+            need({...equipment, estimatedQuantity: 2})
+        ]
+        // an author who reads no procedures but that of the work assigned to them
+        const assigned = user("ASSIGNED_AUTHOR", ["WORK_PROCESS_EDIT", "MAINTENANCE_ASSIGNED_VIEW"], orgA)
+        call("create#mantle.work.effort.WorkEffortParty", {
+            workEffortId: state.first,
+            partyId: state.ASSIGNED_AUTHOR_PARTY,
+            roleTypeId: "Assignee",
+            fromDate: since,
+            statusId: "WeptAssigned"
+        })
+        const copy = {workEffortName: "Copy", organizationPartyId: orgA, sourceWorkEffortId: state.procedure}
+        return {
+            named,
+            own,
+            kept,
+            read: as(assigned, W + "get#WorkProcess", {workEffortId: state.procedure}),
+            copies: [state.author, assigned].map(username => as(username, W + "store#WorkProcess", copy))
+        }
+    },
+    then({named, own, kept, read, copies}) {
+        named == ["VALUE_INVALID", "VALUE_INVALID", "VALUE_INVALID"]
+        own == ["", "", ""]
+        kept == ["", "", ""]
+        read.procedure.readOnly == true
+        copies[0].statusId == "WeInPlanning"
+        copies[1] == "RECORD_UNAVAILABLE"
+    }
+})

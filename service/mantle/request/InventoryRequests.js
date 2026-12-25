@@ -61,19 +61,20 @@ function requestOf(requestId, lock = false) {
         denied("RECORD_UNAVAILABLE", "Stock request " + requestId + " is not available")
     return {request, facility}
 }
-function stockedProduct(productId) {
-    const product = blank(productId) ? null : one("mantle.product.Product", {productId})
+function stockedProduct(product) {
     if (!product) denied("PRODUCT_REQUIRED", "Choose a product")
-    if (product.productTypeEnumId !== "PtAsset") denied("NOT_STOCK", "Product " + productId + " is not a stocked product")
+    if (product.productTypeEnumId !== "PtAsset") denied("NOT_STOCK", "Product " + product.productId + " is not a stocked product")
     return product
 }
 
-// add#InventoryRequestItem: a stocked product and a quantity above zero on a draft or submitted stock request.
+// add#InventoryRequestItem: a stocked product the user finds, or one the request's facility holds stock of, and a quantity above zero
+// on a draft or submitted stock request.
 function addItem(p) {
-    const {request} = requestOf(p.requestId, true)
+    const {request, facility} = requestOf(p.requestId, true)
     if (!editableStatuses.includes(request.statusId))
         denied("REQUEST_CLOSED", "Request " + request.requestId + " is " + request.statusId + "; its items are fixed")
-    const product = stockedProduct(p.productId)
+    const products = ec.resource.script("component://mr-mantle/service/mantle/product/ProductReads.js")
+    const product = stockedProduct(blank(p.productId) ? null : products.stocked(p.productId, facility.facilityId))
     const quantity = dec(p.quantity)
     if (quantity.compare(0) <= 0) denied("QUANTITY_INVALID", "Give a quantity above zero")
     const created = call("create#" + ITEM, {
@@ -100,7 +101,7 @@ function approve(userScope, p) {
     const items = rows(ITEM, {requestId: request.requestId}).filter(item => item.statusId !== "ReqCancelled")
     if (!items.length) denied("NO_ITEMS", "Request " + request.requestId + " has no items to approve")
     for (const item of items) {
-        stockedProduct(item.productId)
+        stockedProduct(blank(item.productId) ? null : one("mantle.product.Product", {productId: item.productId}))
         if (dec(item.quantity).compare(0) <= 0)
             denied("ITEM_INVALID", "Item " + item.requestItemSeqId + " has no quantity")
     }

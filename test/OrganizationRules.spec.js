@@ -141,6 +141,85 @@ feature("a view with a party has aliases of the party's owner and of its id", {
     }
 })
 
+// An alias of a joined member's key that a filter compares is no part of the view's key, so a row is found by the key alone.
+// The key aliases of a view that are not selected and whose value, by its joins, a selected one has: a row found by the view would
+// have an empty key field. They say is-pk="false". Read from the view files, as a definition does not tell its joins.
+const viewNodes = (location = null) => {
+    if (!location) return ["mr-mantle", "mr-marble", "mr-boss"].flatMap(name => viewNodes("component://" + name + "/entity"))
+    const found = ec.resource.getLocationReference(location)
+    if (!found?.exists) return []
+    if (found.isDirectory()) return Array.from(found.directoryEntries).flatMap(entry => viewNodes(entry.location))
+    return location.endsWith(".xml") ? Array.from(MNode.parse(location)?.children("view-entity") || []) : []
+}
+function emptyKeys(node) {
+    const name = node.attribute("package") + "." + node.attribute("entity-name")
+    const joins = new Map()
+    const valueOf = field => (joins.has(field) ? valueOf(joins.get(field)) : field)
+    const members = new Map()
+    for (const member of node.childNodes.filter(child => ["member-entity", "member-relationship"].includes(child.name))) {
+        const [alias, from, relationship] = ["entity-alias", "join-from-alias", "relationship"].map(field => member.attribute(field))
+        const related = relationship && members.get(from).getRelationshipInfo(relationship)
+        const entity = ec.entity.getEntityDefinition(related ? related.relatedEntityName : member.attribute("entity-name"))
+        members.set(alias, entity)
+        const fields = Array.from(entity.allFieldNames)
+        const own = field => (fields.includes(field) || entity.pkFieldNames.length > 1 ? field : entity.pkFieldNames[0])
+        const keyMap = related ? Object.entries(related.keyMap) : member.children("key-map")
+            .map(map => [map.attribute("field-name"), map.attribute("related") || own(map.attribute("field-name"))])
+        for (const [field, to] of keyMap) {
+            const [left, right] = [valueOf(from + "." + field), valueOf(alias + "." + to)]
+            if (left !== right) joins.set(right, left)
+        }
+    }
+    const declared = node.children("alias")
+    const aliases = declared.filter(alias => alias.attribute("entity-alias") && !alias.attribute("function"))
+        .map(alias => ({name: alias.attribute("name"), unselected: alias.attribute("default-select") === "false",
+            value: valueOf(alias.attribute("entity-alias") + "." + (alias.attribute("field") || alias.attribute("name")))}))
+    const keys = aliases.some(alias => alias.unselected) ? Array.from(ec.entity.getEntityDefinition(name).pkFieldNames) : []
+    const unselected = aliases.filter(alias => alias.unselected && keys.includes(alias.name))
+    if (!unselected.length) return []
+    // the fields of an alias-all, but for a name that is taken
+    const taken = new Set(declared.map(alias => alias.attribute("name")))
+    for (const all of node.children("alias-all")) {
+        const [alias, prefix] = [all.attribute("entity-alias"), all.attribute("prefix")]
+        const excluded = all.children("exclude").map(row => row.attribute("field"))
+        for (const field of Array.from(members.get(alias).allFieldNames)) {
+            const as = prefix ? prefix + field[0].toUpperCase() + field.slice(1) : field
+            if (excluded.includes(field) || taken.has(as)) continue
+            taken.add(as)
+            aliases.push({value: valueOf(alias + "." + field)})
+        }
+    }
+    return unselected.filter(alias => aliases.some(other => !other.unselected && other.value === alias.value)).map(alias => name + " " + alias.name)
+}
+feature("a view has the key of its rows beside the aliases its filters compare", {
+    when() {
+        const nodes = viewNodes()
+        const [assocId, workEffortId, toWorkEffortId] = ["SPEC_VIEW_KEY", "SPEC_VIEW_KEY_A", "SPEC_VIEW_KEY_B"]
+        const make = (entity, values) => ec.service.sync().name("create#" + entity).parameters(values).disableAuthz().call()
+        for (const id of [workEffortId, toWorkEffortId])
+            make("mantle.work.effort.WorkEffort", {workEffortId: id, workEffortTypeEnumId: "WetTask", workEffortName: id})
+        const assoc = {workEffortAssocId: assocId, workEffortId, toWorkEffortId, workEffortAssocTypeEnumId: "WeatDependsOn", fromDate: 0}
+        make("mantle.work.effort.WorkEffortAssoc", assoc)
+        const view = "mantle.work.effort.WorkEffortAssocAndTo"
+        const found = ec.entity.find(view).condition({workEffortAssocId: assocId}).disableAuthz().one()
+        return {
+            read: nodes.length,
+            empty: nodes.flatMap(emptyKeys),
+            // a work effort has several facilities, so the facility is a part of the key
+            facilityKey: Array.from(ec.entity.getEntityDefinition("mantle.humanres.employment.TimeEntryFacility").pkFieldNames).sort(),
+            found: found?.toWorkEffortId,
+            foundKeys: found && Object.keys(found.getPrimaryKeys()).join()
+        }
+    },
+    then({read, empty, facilityKey, found, foundKeys}) {
+        read > 300
+        empty.join("\n") == ""
+        facilityKey == ["timeEntryId", "wefFacilityId"]
+        found == "SPEC_VIEW_KEY_B"
+        foundKeys == "workEffortAssocId"
+    }
+})
+
 // A held member that a view may have none of reads as one that is not there, and a sum over it leaves out what the user does
 // not see. A filter does not reach the records inside a member that is itself a view: the main record or another member has to
 // hold them, so a new view of this kind is looked at before it is listed.

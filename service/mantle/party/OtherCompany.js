@@ -30,16 +30,17 @@ function areOthers(deals, areas = [...STOCK, ...BOOKS]) {
         return ours.some(partyIds => !partyIds.some(partyId => owns(userScope, partyId)))
     })
 }
-// The work, for deals
-function run(deals, work, areas) {
-    if (!areOthers(deals, areas)) return work()
-    const workerUserId = ec.user.userId
+// Work that is another company's, for a service that has found so itself
+function runForOther(work) {
+    const workerUserId = userId()
     return ec.artifactExecution.runAsSystem(() => {
         // the shared map of the system's own scope, gone with it
         ec.context.sharedMap[WORKER] = workerUserId
         return work()
     })
 }
+// The work, for deals
+const run = (deals, work, areas) => (areOthers(deals, areas) ? runForOther(work) : work())
 function partsOf(orderIds) {
     const parts = rowsIn("mantle.order.OrderPart", "orderId", [...new Set(orderIds.filter(Boolean))])
     return parts.map(part => [part.vendorPartyId, part.customerPartyId])
@@ -58,6 +59,8 @@ const callForShipment = (shipmentId, name, parameters) => callFor(dealsOfShipmen
 const isOthersShipment = shipmentId => areOthers(dealsOfShipment(shipmentId))
 // Whether an organization is another company's, for stock work that is done in its name alone
 const isOthers = partyId => areOthers([[partyId]], STOCK)
+// The same for stock whose movement is posted in its owner's books: another company's by the warehouse or by the books
+const isOthersStock = partyId => areOthers([[partyId]])
 // Less of a reservation, whose order and asset may each be another company's
 function reduceReservation(parameters) {
     const {orderId, assetId} = one("mantle.product.issuance.AssetReservation", {assetReservationId: parameters.assetReservationId})
@@ -137,5 +140,5 @@ const removePosting = ({acctgTransId, organizationPartyId}) =>
         call("mantle.ledger.LedgerServices.unpost#AcctgTrans", {acctgTransId})
         call("mantle.ledger.LedgerServices.delete#AcctgTrans", {acctgTransId})
     })
-;({worker, userId, reason, run, callFor, callForOrder, callForShipment, isOthers, isOthersShipment, reduceReservation, cancelInvoice,
-    inBooks, inOrder, postSides, reversePosting, ownPostings, removePosting})
+;({worker, userId, reason, run, runForOther, callFor, callForOrder, callForShipment, isOthers, isOthersStock, isOthersShipment, reduceReservation,
+    cancelInvoice, inBooks, inOrder, postSides, reversePosting, ownPostings, removePosting})

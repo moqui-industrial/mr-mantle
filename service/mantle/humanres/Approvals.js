@@ -188,11 +188,7 @@ function recordDecision(p) {
 
 // Whether the user hands over what a person decides at an employer (PEOPLE_APPROVAL_OWNER_CHANGE): one they work for, or any for
 // an administrator limited to none. Another organization's is its own operator's to hand over.
-function handsOver(organizationPartyId) {
-    if (!lib.access.has("PEOPLE_APPROVAL_OWNER_CHANGE")) return false
-    const {ids} = lib.access.scope("ADMIN")
-    return ids == null || ids.includes(organizationPartyId)
-}
+const handsOver = organizationPartyId => lib.access.handsOver("PEOPLE_APPROVAL_OWNER_CHANGE", organizationPartyId)
 
 // ===== assign#ApprovalStep =====
 // A waiting step no one may decide given to a user of the employer, with the reason: by the offboarding operator

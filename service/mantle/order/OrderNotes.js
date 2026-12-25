@@ -62,6 +62,14 @@ function requirePersonStock(orderId, orderPartSeqId = null) {
     const parts = inScope(orderId, text(orderPartSeqId))
     if (!WAREHOUSE.some(lib.access.has)) orderBatch().requireEdit(orderId, parts)
 }
+// The same for reservations and issuances of stock, by the orders they are for; for one of no order, who works the warehouse's stock.
+function requirePersonMovement(orderIds) {
+    if (!lib.personCall()) return
+    for (const orderId of new Set(orderIds))
+        if (!blank(orderId)) requirePersonStock(orderId)
+        else if (![...WAREHOUSE, "STOCK_ISSUE"].some(lib.access.has))
+            denied("PERMISSION_DENIED", "STOCK_MOVE or STOCK_ISSUE is required")
+}
 // A part packed and shipped at once (ship#OrderPart, REST): both steps' permissions
 function requirePersonShipPart(orderId, orderPartSeqId) {
     if (!lib.personCall()) return
@@ -602,6 +610,7 @@ const entry = {createNote, updateNote, deleteNote, addPartParty, removePartParty
     requirePersonPart,
     requirePersonParties,
     requirePersonStock,
+    requirePersonMovement,
     requirePersonShipPart,
     requirePersonFile,
     coversParty,

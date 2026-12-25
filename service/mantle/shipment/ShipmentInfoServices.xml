@@ -873,7 +873,10 @@ along with this software (see the LICENSE.md file). If not, see
                 </if>
             </iterate>
 
-            <set field="assetAllowOtherOwner" from="originFacility?.assetAllowOtherOwner"/>
+            <!-- the shipment's own facility, whichever organization has it -->
+            <entity-find-one entity-name="mantle.facility.Facility" value-field="stockFacility" disable-authz="true">
+                <field-map field-name="facilityId" from="firstRouteSegment?.originFacilityId"/></entity-find-one>
+            <set field="assetAllowOtherOwner" from="stockFacility?.assetAllowOtherOwner"/>
             <set field="ownerPartyIdSet" from="[]"/>
             <script>
                 for (const orderPart of orderPartList) {
@@ -1017,7 +1020,7 @@ along with this software (see the LICENSE.md file). If not, see
                         <econdition field-name="productId" from="shipmentProduct.productId"/>
                         <econdition field-name="statusId" value="AstAvailable"/>
                         <econdition field-name="availableToPromiseTotal" operator="greater" from="0"/>
-                        <econdition field-name="facilityId" from="originFacility?.facilityId" ignore-if-empty="true"/>
+                        <econdition field-name="facilityId" from="stockFacility?.facilityId" ignore-if-empty="true"/>
                         <econdition field-name="assetId" operator="not-in" from="reservedAssetIds" ignore-if-empty="true"/>
                         <econdition field-name="ownerPartyId" operator="in" from="ownerPartyIdSet" ignore="assetAllowOtherOwner == 'Y' || !ownerPartyIdSet.length"/>
                         <order-by field-name="receivedDate"/><!-- Ascending by receivedDate, FIFO -->

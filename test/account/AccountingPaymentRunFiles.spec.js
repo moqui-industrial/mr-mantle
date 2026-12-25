@@ -345,7 +345,10 @@ feature("checks of an executed run whose Positive Pay file was cancelled go in t
         const input = {paymentMethodId: checkBankId}
         const job = fromBank("PositivePayServices.send#PositivePayJob", input)
         const taken = [isInFile(paymentId)]
-        const otherId = h.payment(f, "12", "payable", {toPartyId: supplierPartyId, paymentMethodId: checkBankId, paymentRefNum: "900"})
+        // dated now, not at the fixtures' noon: a file takes no payment dated later than it is made
+        const otherId = h.payment(f, "12", "payable", {
+            toPartyId: supplierPartyId, paymentMethodId: checkBankId, paymentRefNum: "900", effectiveDate: ec.user.nowTimestamp
+        })
         const general = fromBank("PositivePayServices.generate#PositivePayFile", input)
         taken.push(isInFile(paymentId), isInFile(otherId))
         login(h.user(f, "CHECKBOTH", ["PAYABLE_VIEW", "PAYMENT_VIEW", "PAYMENT_EDIT", "PAYMENT_RUN_APPROVE"]))
