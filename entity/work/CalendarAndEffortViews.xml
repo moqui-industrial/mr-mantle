@@ -46,9 +46,11 @@ along with this software (see the LICENSE.md file). If not, see
     <view-entity entity-name="WorkEffortOutsideGoals" package="mantle.work.effort">
         <description>Every work effort but a goal (People's WetGoal type, read and changed through
             mantle.humanres.ReviewServices alone; impl-people follow-up 2): Mantle's REST resource /workEfforts lists and
-            reads through it.</description>
+            reads through it. Without the cost and value of the work's time and its client budget, which are for those who manage
+            money (/workEfforts/{workEffortId}/project/stats, Access.js workMoney).</description>
         <member-entity entity-alias="WEFF" entity-name="mantle.work.effort.WorkEffort"/>
-        <alias-all entity-alias="WEFF"/>
+        <alias-all entity-alias="WEFF"><exclude field="actualCost"/><exclude field="actualClientCost"/>
+            <exclude field="totalClientCostAllowed"/></alias-all>
         <entity-condition>
             <econdition entity-alias="WEFF" field-name="workEffortTypeEnumId" operator="not-equals" value="WetGoal" or-null="true"/>
         </entity-condition>
@@ -350,6 +352,7 @@ along with this software (see the LICENSE.md file). If not, see
         </member-entity>
         <alias-all entity-alias="WEFF"/>
         <alias name="lastUpdatedStamp" entity-alias="WEFF"/>
+        <alias name="customFields" entity-alias="WEFF" default-select="false"/>
         <!-- an expression, so that a condition on it is applied to the item and not inside the sub-select -->
         <alias name="assigneePartyId" type="id"><complex-alias><complex-alias-field entity-alias="ASGN" field="assigneePartyId"/></complex-alias></alias>
         <alias name="milestoneId" entity-alias="MLST" field="workEffortId"/>
@@ -382,6 +385,7 @@ along with this software (see the LICENSE.md file). If not, see
         </member-entity>
         <alias-all entity-alias="WEFF"/>
         <alias name="lastUpdatedStamp" entity-alias="WEFF"/>
+        <alias name="customFields" entity-alias="WEFF" default-select="false"/>
         <!-- an expression, so that a condition on it is applied to the item and not inside the sub-select -->
         <alias name="assigneePartyId" type="id"><complex-alias><complex-alias-field entity-alias="ASGN" field="assigneePartyId"/></complex-alias></alias>
         <alias name="milestoneId" entity-alias="MLST" field="workEffortId"/>

@@ -556,8 +556,7 @@ along with this software (see the LICENSE.md file). If not, see
             person, item, times, hours, work type, comment and pieces as stored), a holder of TIME_ENTRY_RATE who works for one
             of the person's organizations. Its callers ask it of a person's call only (EntityLib.personCall, asked in the caller's
             own actions): a Mantle service beneath them (stop#Timer, a maintenance or production entry point) checks its own.
-            The badge scan (PartyServices scan#PartyBadge) records the time of the badge's person whoever calls it: only its
-            grant says who may. A call with authorization off or with no user passes. PERMISSION_DENIED otherwise. A person's own time
+            The badge scan (PartyServices scan#PartyBadge) asks it to clock the badge's person in or out. A call with authorization off or with no user passes. PERMISSION_DENIED otherwise. A person's own time
             goes on a work item they see (WorkAccess.js seenByUser) or on none, else RECORD_UNAVAILABLE. Time that names no person
             is for one who approves its week (timesheetId) or manages its item's project: of a new entry each of the two it
             names, of a stored one either; of an entry that names neither, an administrator; PARTY_REQUIRED otherwise.</description>
@@ -1887,7 +1886,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             The find: partyId, rootWorkEffortId (the project's entries and its items'), workEffortId (one item), noWorkItem,
             clientPartyId, workTypeEnumId, facilityId, emplPositionClassId, rateTypeEnumId, hasModifiedRates (Y or N), billable (Y
-            or N), clientInvoiced and workerInvoiced (Y or N), sheetStatus (open:
+            or N), clientInvoiced and workerInvoiced (Y or N), running (Y: clocked in, with no thruDate; N), sheetStatus (open:
             In-Process or none, returned, submitted, approved, locked: submitted or approved), fromDate and thruDate (an entry
             whose fromDate is in the period), text (in the comments), timeEntryIds. orderByField one of fromDate, thruDate, hours,
             breakHours, pieceCount, partyId, workEffortId, clientPartyId, facilityId, workTypeEnumId, emplPositionClassId,
@@ -1926,6 +1925,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="billable"/>
             <parameter name="clientInvoiced"/>
             <parameter name="workerInvoiced"/>
+            <parameter name="running"><description>Y or N</description></parameter>
             <parameter name="sheetStatus"/>
             <parameter name="fromDate" type="Timestamp"/>
             <parameter name="thruDate" type="Timestamp"/>
@@ -2023,6 +2023,8 @@ along with this software (see the LICENSE.md file). If not, see
                 if (clientInvoiced === 'N') conds.push(cf.makeCondition('invoiceId', 'is-null', null))
                 if (workerInvoiced === 'Y') conds.push(cf.makeCondition('vendorInvoiceId', 'is-not-null', null))
                 if (workerInvoiced === 'N') conds.push(cf.makeCondition('vendorInvoiceId', 'is-null', null))
+                if (running === 'Y') conds.push(cf.makeCondition('thruDate', 'is-null', null))
+                if (running === 'N') conds.push(cf.makeCondition('thruDate', 'is-not-null', null))
                 if (fromDate != null) conds.push(cf.makeCondition('fromDate', 'greater-equals', new Date(toMillis(fromDate))))
                 if (thruDate != null) conds.push(cf.makeCondition('fromDate', 'less-than', new Date(toMillis(thruDate))))
                 // an item kept to its people and its project's managers is not told of here either (get#VisibleProjectInfo)

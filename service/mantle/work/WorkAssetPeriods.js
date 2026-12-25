@@ -15,6 +15,24 @@ function exclusiveGroup(effort) {
         return "shipping"
     return null
 }
+// The group of work ("production", "shipping") in which other open work holds the assignment's equipment over its dates, else null
+function heldElsewhere(row) {
+    const {workEffortId, assetId} = row
+    const group = exclusiveGroup(find(work, {workEffortId}).one())
+    if (!group) return null
+    const query = find(booking, {assetId}).condition("workEffortId", "!=", workEffortId)
+    if (row.thruDate != null) query.condition("fromDate", "less", row.thruDate)
+    const others = Array.from(query.list()).filter(other => !free(other) && periods.overlaps(row, other))
+    if (!others.length) return null
+    const efforts = find(work)
+        .condition(
+            "workEffortId",
+            "in",
+            others.map(other => other.workEffortId)
+        )
+        .list()
+    return Array.from(efforts).some(other => exclusiveGroup(other) === group) ? group : null
+}
 function guard(row, original) {
     const {workEffortId, assetId} = row
     // Serialize on the equipment, including the first booking where there is no assignment row to lock.
@@ -41,23 +59,11 @@ function guard(row, original) {
     )
     if (!checked || free(row)) return
     // another production run or picklist holding it then
-    const group = exclusiveGroup(find(work, {workEffortId}).one())
-    if (!group) return
-    const query = find(booking, {assetId}).condition("workEffortId", "!=", workEffortId)
-    if (row.thruDate != null) query.condition("fromDate", "less", row.thruDate)
-    const others = Array.from(query.list()).filter(other => !free(other) && periods.overlaps(row, other))
-    if (!others.length) return
-    const efforts = find(work)
-        .condition(
-            "workEffortId",
-            "in",
-            others.map(other => other.workEffortId)
-        )
-        .list()
-    if (Array.from(efforts).some(other => exclusiveGroup(other) === group))
+    const group = heldElsewhere(row)
+    if (group)
         denied(
             group === "production" ? "EQUIPMENT_OVERLAP" : "EQUIPMENT_BUSY",
             "Another assignment holds this equipment over those dates"
         )
 }
-;({guard})
+;({guard, heldElsewhere})

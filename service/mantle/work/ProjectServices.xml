@@ -192,7 +192,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="update" noun="Project">
         <description>Changes a project. Called by a person (not through another Mantle service), by one who manages it; it stays a
-            project, goes only under a project they manage too, and a party new in its role is one they may put on a project
+            project, goes only under a project they manage too, and a party new in its role is one they may put on a project. Its
+            client budget is set, changed or cleared by one who manages money too (check#Money); not given it is kept
             (WorkAccess.js requireProjectUpdate).</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
@@ -675,8 +676,9 @@ along with this software (see the LICENSE.md file). If not, see
                     inPlanning = row.statusId === 'WeInPlanning'
                     statusText = ec.entity.find('moqui.basic.StatusItem').condition('statusId', row.statusId).useCache(true).one()?.description || row.statusId
                 }
-                // and no cost of it (design-projects.md §1.1: clients never see costs)
-                if (project && vis.isClient) for (const field of ['actualCost', 'actualClientCost', 'totalClientCostAllowed', 'costUomId']) delete project[field]
+                // its client budget and costs are for those who manage money (design-projects.md §1.1: clients never see costs)
+                ec.resource.script('component://mr-mantle/service/mantle/Access.js').workFields(project)
+                if (project && vis.isClient) delete project.costUomId
             }
             if (need === 'none') return
             if (!canView) { ec.message.addError(ec.resource.expand('Project ${workEffortId} is not available', '', {workEffortId})); return }
@@ -880,7 +882,9 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="get" noun="ProjectStats">
         <description>A project's numbers against its caps. projectDanger: the actual client cost past the client budget, or the
             actual and remaining hours past the estimate (only when the project has an estimate: a project with time and no estimate
-            is not in danger, impl-projects.md F70); projectWarning: less of the estimate done than of the client budget used. With
+            is not in danger, impl-projects.md F70); projectWarning: less of the estimate done than of the client budget used. The
+            costs, the client budget and what is worked out of them are for those who manage money (check#Money); anyone else gets
+            the hours alone, projectDanger from them and no projectWarning. With
             withTaskCounts false the tasks are not counted (a list that counts its page's tasks itself, mr-marble's Find Project), and
             with workEffort given the project is not read again: then it reads nothing.</description>
         <in-parameters>
@@ -889,6 +893,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="withTaskCounts" type="Boolean" default="true"/>
         </in-parameters>
         <out-parameters>
+            <parameter name="actualCost" type="BigDecimal"/>
+            <parameter name="actualClientCost" type="BigDecimal"/>
+            <parameter name="totalClientCostAllowed" type="BigDecimal"/>
             <parameter name="actualProfit" type="BigDecimal"/>
             <parameter name="clientBudgetRemaining" type="BigDecimal"/>
             <parameter name="clientBudgetUsedPercent" type="BigDecimal"/>
@@ -928,14 +935,15 @@ along with this software (see the LICENSE.md file). If not, see
                 const hundred = toDecimal(100)
                 const zero = toDecimal(0)
                 const we = workEffort
-                const actualClientCost = D(we.actualClientCost)
-                const totalClientCostAllowed = D(we.totalClientCostAllowed)
+                actualCost = D(we.actualCost)
+                actualClientCost = D(we.actualClientCost)
+                totalClientCostAllowed = D(we.totalClientCostAllowed)
                 const remainingWorkTime = D(we.remainingWorkTime)
                 const actualWorkTime = D(we.actualWorkTime)
                 const totalTimeAllowed = D(we.totalTimeAllowed)
                 const hasEstimate = we.estimatedWorkTime != null && !D(we.estimatedWorkTime).isZero()
 
-                actualProfit = actualClientCost.subtract(D(we.actualCost))
+                actualProfit = actualClientCost.subtract(actualCost)
                 clientBudgetRemaining = totalClientCostAllowed.subtract(actualClientCost)
                 clientBudgetUsedPercent = totalClientCostAllowed.isZero() ? zero : actualClientCost.divide(totalClientCostAllowed).multiply(hundred)
                 clientActualOverBudget = actualClientCost.compare(totalClientCostAllowed) > 0 && !totalClientCostAllowed.isZero()
@@ -962,6 +970,13 @@ along with this software (see the LICENSE.md file). If not, see
 
                 projectDanger = clientActualOverBudget || actualPlusRemainingOverEstimated
                 projectWarning = estimatedCompleteOverBudget
+                if (!ec.resource.script('component://mr-mantle/service/mantle/Access.js').managesMoney()) {
+                    actualCost = null; actualClientCost = null; totalClientCostAllowed = null; actualProfit = null
+                    clientBudgetRemaining = null; clientBudgetUsedPercent = null; clientActualOverBudget = null
+                    clientAverageHourCost = null; clientEstimatedCost = null; clientBudgetEstimateDiff = null
+                    estimatedCompleteBudgetPercentGap = null; estimatedCompleteOverBudget = null
+                    projectDanger = actualPlusRemainingOverEstimated; projectWarning = false
+                }
             ]]></script>
 
             <set field="taskCountByStatusMap" from="{}"/>

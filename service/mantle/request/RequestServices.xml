@@ -169,14 +169,16 @@ along with this software (see the LICENSE.md file). If not, see
             stock request is moved to or from approved (In Progress, Completed) by a person only with the permission that
             approves it (RequestApproval.js). A purchase request's type, currency, facility, project and customer are changed by its
             requester or a buyer until it is approved, its type only while it has no line, its assignee by them until it is closed,
-            and an approved one's cancel is cancel#PurchaseRequest's, which releases its demand and budget
-            (PurchaseRequests.js).</description>
+            and an approved one's cancel is cancel#PurchaseRequest's and, while it has demand or budget to release, its completion
+            complete#PurchaseRequest's (changeReason the reason of either), which release its demand and the budget of what was
+            not bought (PurchaseRequests.js).</description>
         <in-parameters>
             <auto-parameters include="nonpk"><exclude field-name="organizationPartyId"/><exclude field-name="filedByPartyId"/></auto-parameters>
             <parameter name="description" allow-html="any"><description>Text or markdown, so it may have a &lt;: what shows it escapes
                 or cleans it</description></parameter>
             <parameter name="requestId" required="true"/>
-            <parameter name="changeReason"><description>Why an approved purchase request is cancelled</description></parameter>
+            <parameter name="changeReason"><description>Why an approved purchase request is cancelled or completed (Cancelled or
+                Completed when none is given)</description></parameter>
             <parameter name="assignToPartyId"/>
             <parameter name="customerPartyId"/>
             <parameter name="clientPartyId"><description>Retained for backward compatibility, uses Customer role just like customerPartyId</description></parameter>
@@ -235,6 +237,10 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="statusId == 'ReqCancelled' &amp;&amp; purchaseRequests.cancelReleases(caseRequest)">
                 <service-call name="mantle.request.PurchaseRequestServices.cancel#PurchaseRequest"
                         in-map="{requestId:requestId, reason:changeReason || ec.l10n.localize('Cancelled')}"/></if>
+            <if condition="statusId == 'ReqCompleted' &amp;&amp; purchaseRequests.completeReleases(caseRequest)">
+                <service-call name="mantle.request.PurchaseRequestServices.complete#PurchaseRequest"
+                        in-map="{requestId:requestId, reason:changeReason || ec.l10n.localize('Completed')}"/></if>
+            <if condition="ec.message.hasError()"><return/></if>
             <service-call name="update#mantle.request.Request" out-map="context" in-map="context"/>
             <if condition="assignToPartyId"><service-call name="mantle.request.RequestServices.replace#RequestParty"
                     in-map="{requestId:requestId, roleTypeId:'Assignee', newPartyId:assignToPartyId}"/></if>
@@ -1672,8 +1678,8 @@ along with this software (see the LICENSE.md file). If not, see
                     if (settings.triagePartyId) partyIds.add(settings.triagePartyId)
                     else for (const row of ec.entity.find('mantle.work.effort.WorkEffortParty').condition('workEffortId', request.rootWorkEffortId)
                             .condition('roleTypeId', 'in', ['ProjectManager', 'Manager']).conditionDate('fromDate', 'thruDate', null).list()) partyIds.add(row.partyId)
-                } else if (!(request.requestCategoryId && ec.entity.find('mantle.request.support.ServiceQueue').condition('requestCategoryId', request.requestCategoryId)
-                        .condition(ec.entity.conditionFactory.makeCondition('fromDate', 'is-not-null', null)).conditionDate('fromDate', 'thruDate', ec.user.nowTimestamp).count() > 0)) {
+                } else if (!(request.requestCategoryId && ec.resource.script('component://mr-mantle/service/mantle/request/QueueAccess.js')
+                        .serviceQueueIds().includes(request.requestCategoryId))) {
                     // a request in a service queue (a case, or one held for review: Customer Service P6) is the queue's, never Projects' triage
                     for (const orgId of ec.resource.script('component://mr-mantle/service/mantle/work/ProjectPolicy.js').execute('organizationsWith', {settingTypeId: 'ProjIntake'}).organizationPartyIdList) {
                         if (request.organizationPartyId && request.organizationPartyId !== orgId) continue

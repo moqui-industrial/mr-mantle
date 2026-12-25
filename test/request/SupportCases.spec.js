@@ -456,10 +456,25 @@ feature("a case type, the defaults and a queue saved again keep what is not give
         })
         const keptQueue = queue({description: "Support Spec Kept 2"})
         const anyType = queue({offeredTypeEnumIds: null})
+        // a case left in a queue that ends is still its organization's service managers', but not one of a restricted queue
+        const leftIn = visibility => {
+            const {requestCategoryId} = run(state.admin, S + "save#ServiceQueue", {
+                organizationPartyId: org,
+                description: "Support Spec Ended " + visibility,
+                responsibleTeamPartyId: state.team,
+                visibilityEnumId: visibility
+            })
+            const requestId = request(state.agent, {customerPartyId: customer, requestCategoryId})
+            run(state.admin, S + "save#ServiceQueue", {requestCategoryId, end: true})
+            const change = user => code(run(user, S + "update#Case", {requestId, priority: 3}))
+            return [state.manager, state.agent].map(change)
+        }
+        const ended = {team: leftIn("SqvTeam"), restricted: leftIn("SqvRestricted")}
         queue({end: true})
-        return {shown, unsent, noWorkflow, before, keptDefaults, noAutoClose, keptQueue, anyType}
+        return {shown, unsent, noWorkflow, before, keptDefaults, noAutoClose, keptQueue, anyType, ended}
     },
-    then({shown, unsent, noWorkflow, before, keptDefaults, noAutoClose, keptQueue, anyType}) {
+    then({shown, unsent, noWorkflow, before, keptDefaults, noAutoClose, keptQueue, anyType, ended}) {
+        ended.team == ["", "RECORD_UNAVAILABLE"] && ended.restricted == ["RECORD_UNAVAILABLE", "RECORD_UNAVAILABLE"]
         shown.caseWorkflowId == "CwfDefault" && shown.customerLabel == null
         unsent.caseWorkflowId == "CwfDefault" && unsent.serviceEnabled == "Y" && unsent.defaultPriority == 5
         unsent.defaultCategoryId == state.queue && unsent.publicAvailable == "Y"
@@ -494,6 +509,14 @@ feature("on every path: a draft submitted, a Customer party added, a move into a
     when() {
         const draft = request(state.agent, {customerPartyId: customer, statusId: "ReqDraft"})
         const draftProfile = profileOf(draft, false)
+        // a note written before it is a case: the search has it until then
+        const noteId = ec.resource
+            .script("component://mr-mantle/service/mantle/record/RecordNotes.js")
+            .create(REQUEST, draft, {body: "Spec note of the draft", audienceEnumId: "RecInternal"})
+        ec.search.indexDocuments(ec.entity.getDataDocuments("MantleRequest", {requestId: draft}))
+        const indexedNotes = () =>
+            Array.from(ec.search.getDocument("MantleRequest", draft)?.communicationEvents || [], event => event.communicationEventId)
+        const indexed = {noteId, before: indexedNotes()}
         run(state.agent, R + "update#Request", {requestId: draft, statusId: "ReqSubmitted"})
         const noCustomer = request(state.agent, {})
         const beforeCustomer = profileOf(noCustomer, false)
@@ -552,10 +575,12 @@ feature("on every path: a draft submitted, a Customer party added, a move into a
             employee: call(S + "ensure#CaseProfile", {requestId: employeeRequest}),
             other: call(S + "ensure#CaseProfile", {requestId: otherRequest}),
             staff: call(S + "ensure#CaseProfile", {requestId: staffRequest}),
-            inProgress: call(S + "ensure#CaseProfile", {requestId: inProgress})
+            inProgress: call(S + "ensure#CaseProfile", {requestId: inProgress}),
+            indexed: Object.assign(indexed, {after: indexedNotes()})
         }
     },
     then(r) {
+        r.indexed.before == [r.indexed.noteId] && r.indexed.after == []
         r.draftProfile == null
         r.draftCase != null
         r.beforeCustomer == null

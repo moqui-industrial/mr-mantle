@@ -1302,6 +1302,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="bodyParameters" type="Map"/>
             <parameter name="body"/>
             <parameter name="bodyText"/>
+            <parameter name="secretList" type="List"><description>The code, struck out of the stored message</description></parameter>
             <parameter name="suppress"/>
         </out-parameters>
         <actions>
@@ -1310,6 +1311,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="bodyParameters" from="out.bodyParameters"/>
             <set field="body" from="out.body"/>
             <set field="bodyText" from="out.bodyText"/>
+            <set field="secretList" from="out.secretList"/>
             <set field="suppress" from="out.suppress"/>
         </actions>
     </service>

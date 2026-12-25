@@ -261,6 +261,8 @@ function ensure(p) {
         communicationEventId: eventId,
         emailMessageId: intakeMailId
     })
+    // the search may have indexed the request before it was a case, with the notes that are now internal
+    ec.resource.script("component://mr-mantle/service/mantle/request/CaseNotes.js").indexAgain(p.requestId)
     // its clocks (P4, mantle.request.SlaServices.start#CaseEpisode): a failure is logged, never the case's
     ec.message.pushErrors()
     try {
@@ -441,6 +443,14 @@ function confirmSender(requestId, by, newTransaction = false) {
         return false
     }
 }
+// Whether the user may open a case, with its parties: of one of their organizations, in a queue they may work
+function opens(request, parties) {
+    const {organizationPartyId, requestCategoryId} = request
+    if (!organizationPartyId || !facilityScope.owns(facilityScope.requestScope(), organizationPartyId)) return false
+    const current = queueOf(requestCategoryId)
+    if (current && current.organizationPartyId !== organizationPartyId) return false
+    return queueAccess.canWork(current?.queue, organizationPartyId, roleParty(parties, "Assignee"), requestCategoryId)
+}
 // A case of one of the user's organizations; a missing request, one that is not a case and another organization's are
 // refused alike (RECORD_UNAVAILABLE).
 function caseOf(requestId, lock = false) {
@@ -450,11 +460,8 @@ function caseOf(requestId, lock = false) {
     const profile = request ? one(PROFILE, {requestId}) : null
     if (!profile) unavailable()
     const parties = partiesOf(requestId)
+    if (!opens(request, parties)) unavailable()
     const organizationPartyId = request.organizationPartyId
-    if (!organizationPartyId || !facilityScope.owns(facilityScope.requestScope(), organizationPartyId)) unavailable()
-    const current = queueOf(request.requestCategoryId)
-    if ((current && current.organizationPartyId !== organizationPartyId) ||
-        !queueAccess.canWork(current?.queue, organizationPartyId, roleParty(parties, "Assignee"))) unavailable()
     return {
         request,
         profile,
@@ -1295,14 +1302,6 @@ function guardUpdate(p) {
             " is a support case: its date, type, due date, resolution, status, priority and queue are set in Customer Service"
     )
 }
-// Whether a case is in a restricted queue, and so seen only by its team (record visibility, Customer Service's scope).
-function restrictedTeam(requestId, requestCategoryId) {
-    if (!requestCategoryId) return null
-    const queue = currentRow(QUEUE, {requestCategoryId})
-    if (queue?.visibilityEnumId !== "SqvRestricted") return null
-    return one(PROFILE, {requestId}) ? queue.responsibleTeamPartyId || "_NA_" : null
-}
-
 const operations = {
     ensure,
     state,
@@ -1327,8 +1326,7 @@ const operations = {
     // Big-Reviews1 6.11 (B-8): whether a case may take a type, for Customer Service's suggested type
     retypeRefusal,
     ownedTypes,
-    // for the record visibility rule and Customer Service's reads
-    restrictedTeam,
+    // for Customer Service's reads
     isTeamMember,
     currentRows,
     queueOf,
@@ -1343,6 +1341,7 @@ const operations = {
     // M9: create#Request's statusFlowId
     caseFlowOf,
     caseOf,
+    opens,
     policyOf,
     servedCustomer,
     customerSidesOf,

@@ -207,6 +207,14 @@ const cancelReleases = request =>
     request?.requestTypeEnumId === purchaseType &&
     !!request.organizationPartyId &&
     ![...editableStatuses, ...closedStatuses].includes(request.statusId)
+// Whether completing it does: complete's alone when a line still has demand or the request still holds budget. One In Progress
+// with neither (bought outside the system) is completed as any request is.
+const completeReleases = request =>
+    cancelReleases(request) &&
+    (rows(REQUIREMENT_ITEM, {requestId: request.requestId}).some(link =>
+        liveRequirementStatuses.includes(one(REQUIREMENT, {requirementId: link.requirementId})?.statusId)
+    ) ||
+        rows(COMMITMENT, {recordEntityName: REQUEST, recordId: request.requestId, statusId: "BcReserved"}).length > 0)
 function requireRead(pr) {
     if (!pr.own && !readPermissions.some(permission => access.has(permission)))
         denied("PERMISSION_DENIED", "Purchase request " + pr.requestId + " is its people's, or " + readPermissions.join(" or "))
@@ -1542,6 +1550,7 @@ const operations = {create, storeItem, removeItem, submit, decide, cancel, compl
     mayAssign,
     requireFields,
     cancelReleases,
+    completeReleases,
     // Maintenance's get#PurchaseRequestWork reads a request under this rule (impl-maintenance P10 review)
     requireRead,
     convertOrderCommitments,

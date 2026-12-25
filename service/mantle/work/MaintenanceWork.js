@@ -911,7 +911,7 @@ function storeWorkOrder(p) {
         if (p[field] != null) orderFields[field] = requireEnum(p[field], type, label)
     if (p.offlineIntent != null && p.offlineIntent !== "") orderFields.offlineIntent = flag(p.offlineIntent) ? "Y" : "N"
     // P9: the cost centre and project (design §3 "Charging a project"), audited on the row
-    Object.assign(orderFields, materials().chargeFields(p, organizationPartyId))
+    Object.assign(orderFields, materials().chargeFields(p, organizationPartyId, order.projectWorkEffortId))
     // the target: equipment work keeps equipment and facility work a facility, of the same organization
     if (!blank(p.assetId) && p.assetId !== order.assetId) {
         if (!order.assetId) denied("TARGET_KIND", "Facility work stays facility work; create equipment work instead")

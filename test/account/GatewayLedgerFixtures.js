@@ -28,12 +28,12 @@ const transactions = paymentId => gateway().load().tx.filter(row => row.paymentI
 // Its transactions of the payment as "state amount", the oldest first.
 const atGateway = paymentId =>
     transactions(paymentId).map(row => row.state + " " + (row.state === "captured" ? row.captured : row.amount))
-// The gateway decides or ends the payment's authorizations of a state.
-const decide = (paymentId, from, to) =>
+// The gateway decides or ends the payment's authorizations of a state, or takes the amount of one, or a part of it.
+const decide = (paymentId, from, to, captured) =>
     changeState(state =>
         state.tx.filter(row => row.paymentId === paymentId && row.state === from).forEach(row => {
             row.state = to
-            if (to === "captured") row.captured = row.amount
+            if (to === "captured") row.captured = captured ?? row.amount
         })
     )
 
@@ -128,6 +128,8 @@ function fixtures(prefix) {
     const LEDGER = prefix + "_LEDGER",
         BARE = prefix + "_BARE"
     function setup() {
+        // the gateway's state is the server's, so a spec before may have left it answering another way
+        answering()
         fx.setup()
         login("john.doe")
         ec.artifactExecution.disableAuthz()

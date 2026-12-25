@@ -57,6 +57,7 @@ function user(kind, permissions) {
     return id
 }
 const events = {}
+const notes = () => ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js")
 function write(username, requestId, body, audienceEnumId) {
     return as(username, () =>
         ec.resource
@@ -187,6 +188,55 @@ feature("a case's notes are read by who works it, and by a colleague those for t
     then({agent, colleague}) {
         agent == [events.internal, events.shared].sort()
         colleague == [events.shared]
+    }
+})
+
+feature("mail received from an address of no known party is the customer's side of the case, and mail to one is not", {
+    when() {
+        const mail = (statusId, address) => {
+            const {emailMessageId} = make("moqui.basic.email.EmailMessage", {statusId, subject: "Case notes mail", ...address})
+            const communicationEventId = call("mantle.party.CommunicationServices.findOrCreate#EmailCommunicationEvent", {
+                emailMessageId
+            }).communicationEventId
+            make("mantle.request.RequestCommEvent", {requestId: supportCase, communicationEventId})
+            return communicationEventId
+        }
+        const received = mail("ES_RECEIVED", {fromAddress: "case-notes-unknown@example.invalid", toAddresses: "case-notes@example.invalid"})
+        const sent = mail("ES_SENT", {fromAddress: "case-notes@example.invalid", toAddresses: "case-notes-unknown@example.invalid"})
+        const hidden = as(prefix + "_COLLEAGUE", () =>
+            ec.resource.script("component://mr-mantle/service/mantle/request/CaseNotes.js").hiddenEventIds([received, sent])
+        )
+        for (const communicationEventId of [received, sent])
+            call("delete#mantle.request.RequestCommEvent", {requestId: supportCase, communicationEventId})
+        return {hidden, sent}
+    },
+    then({hidden, sent}) {
+        hidden == [sent]
+    }
+})
+
+feature("a note of a case that is also on a task is listed there, and searched by the task, only where it is read on the case", {
+    when() {
+        const workEffortId = make(WORK, {
+            workEffortTypeEnumId: "WetTask",
+            workEffortName: "Case notes task",
+            statusId: "WeInProgress"
+        }).workEffortId
+        for (const communicationEventId of [events.internal, events.shared, events.plain])
+            make(WORK + "CommEvent", {workEffortId, communicationEventId})
+        const listed = kind =>
+            as(prefix + "_" + kind, () => notes().visibleList(WORK, workEffortId).map(row => row.communicationEventId).sort())
+        const [document] = Array.from(ec.entity.getDataDocuments("MantleTask", {workEffortId}))
+        return {
+            agent: listed("AGENT"),
+            colleague: listed("COLLEAGUE"),
+            indexed: Array.from(document.communicationEvents, event => event.communicationEventId).sort()
+        }
+    },
+    then({agent, colleague, indexed}) {
+        agent == [events.internal, events.shared, events.plain].sort()
+        colleague == [events.shared, events.plain].sort()
+        indexed == [events.shared, events.plain].sort()
     }
 })
 

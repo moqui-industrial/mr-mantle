@@ -25,6 +25,13 @@ function has(permission) {
 function managesMoney() {
     return !!ec.user.userId && !ec.user.hasPermission("PROJECT_CLIENT") && ec.user.hasPermission("TIME_ENTRY_RATE")
 }
+// The money of a work effort: the cost and value of its time and its client budget
+const workMoney = ["actualCost", "actualClientCost", "totalClientCostAllowed"]
+// A work effort's fields (a map of them) as the user may read them: without its money for who does not manage money
+function workFields(work) {
+    if (work && !managesMoney()) for (const field of workMoney) delete work[field]
+    return work
+}
 // The users among userIds who hold a permission as has() reads it for the user, for users other than the caller (an approval
 // step's deciders, mantle.approval's hook holdsPermission): an administrator (an active member of ADMIN) holds every one; anyone
 // else holds those of a group they are an active member of (ALL_USERS for all), and a project client holds none. any: the user
@@ -129,4 +136,4 @@ function scope(area) {
     const active = all || Array.from(info.userOrgIds || []).includes(info.activeOrgId) ? info.activeOrgId || null : null
     return {active, all, ids: all ? (active ? [active] : null) : Array.from(info.filterOrgIds || [])}
 }
-;({scope, organizations, ownPartyApart, systemAdmin, has, managesMoney, heldBy, reach, areaAdmin, areaAdminFor})
+;({scope, organizations, ownPartyApart, systemAdmin, has, managesMoney, workMoney, workFields, heldBy, reach, areaAdmin, areaAdminFor})

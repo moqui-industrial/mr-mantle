@@ -2,8 +2,8 @@
 // cancelled line leaves a shipment in its name. The order's completion, the invoices and the notices are that company's, which the
 // user has no part in: a service that has checked what the user works on (the shipment, the order, the asset) runs them here as
 // the system, with all they start in turn. Such records name no user of their own: who the work is for is kept with it (worker),
-// as the drafter of an invoice (InvoiceOrganizations.js) and in the reason of a status change or a reservation's stock detail
-// (reason). A single write of a record is ScriptLib's uncheckedCall.
+// as the drafter of an invoice (InvoiceOrganizations.js), as who issued or received stock (userId) and in the reason of a status
+// change or a reservation's stock detail (reason). A single write of a record is ScriptLib's uncheckedCall.
 // What is of an organization of the user's, or of outside parties only, runs as the user.
 const {one, rows, rowsIn, call} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const {scope, owns} = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
@@ -13,6 +13,8 @@ const WORKER = "OtherCompany.workerUserId"
 const MARKS = ["PaymentMoneyTaken", "GroupPaymentWork"]
 // The user the system does this work for; null when a user does it, or the system on its own
 const worker = () => (ec.user.userId ? null : ec.context.sharedMap[WORKER] || null)
+// Who does the work, for a record that names its user
+const userId = () => ec.user.userId || worker()
 // What the history of a change made here says of them, as StockOwnership.js issue says it; null where the record names its user
 const reason = () => (worker() ? "Changed by user " + worker() : null)
 // Whether a user works on deals (for each record the parties it is between) of which one is another company's. An administrator of
@@ -51,6 +53,11 @@ function dealsOfShipment(shipmentId) {
 const callFor = (deals, name, parameters) => run(deals, () => call(name, parameters))
 const callForOrder = (orderId, name, parameters) => callFor(partsOf([orderId]), name, parameters)
 const callForShipment = (shipmentId, name, parameters) => callFor(dealsOfShipment(shipmentId), name, parameters)
+// Whether the shipment is another company's, for a service that calls itself again for it once it has checked what the user names: of
+// the areas callForShipment asks
+const isOthersShipment = shipmentId => areOthers(dealsOfShipment(shipmentId))
+// Whether an organization is another company's, for stock work that is done in its name alone
+const isOthers = partyId => areOthers([[partyId]], STOCK)
 // Less of a reservation, whose order and asset may each be another company's
 function reduceReservation(parameters) {
     const {orderId, assetId} = one("mantle.product.issuance.AssetReservation", {assetReservationId: parameters.assetReservationId})
@@ -101,5 +108,5 @@ const removePosting = ({acctgTransId, organizationPartyId}) =>
         call("mantle.ledger.LedgerServices.unpost#AcctgTrans", {acctgTransId})
         call("mantle.ledger.LedgerServices.delete#AcctgTrans", {acctgTransId})
     })
-;({worker, reason, run, callFor, callForOrder, callForShipment, reduceReservation, cancelInvoice, inBooks, postSides, reversePosting,
-    removePosting})
+;({worker, userId, reason, run, callFor, callForOrder, callForShipment, isOthers, isOthersShipment, reduceReservation, cancelInvoice,
+    inBooks, postSides, reversePosting, removePosting})

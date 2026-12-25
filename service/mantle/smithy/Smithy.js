@@ -1468,6 +1468,7 @@ function privileged(work) {
     syncMergeRequestHidden: communicationEventId =>
         privileged(() => core.withMemo(() => reviews.syncHidden(communicationEventId))),
     reviewCommentPost: p => privileged(() => core.withMemo(() => reviews.reviewCommentPost(p || {}))),
+    reviewThreadSettled: p => privileged(() => core.withMemo(() => reviews.reviewThreadSettled(p || {}))),
     computeAgreement: mergeRequestId => privileged(() => core.withMemo(() => agreements.compute(mergeRequestId))),
     agreementTargetMoved: context => privileged(() => core.withMemo(() => agreements.targetMoved(context || {}))),
     authorSigned: p => privileged(() => core.withMemo(() => agreements.authorSigned(p || {}))),

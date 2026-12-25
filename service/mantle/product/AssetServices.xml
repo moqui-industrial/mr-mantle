@@ -2246,7 +2246,7 @@ along with this software (see the LICENSE.md file). If not, see
                             invoiceId:shipmentItemSource?.invoiceId, invoiceItemSeqId:shipmentItemSource?.invoiceItemSeqId,
                             shipmentId:shipmentId, shipmentItemSourceId:shipmentItemSourceId,
                             workEffortId:workEffortId, productId:assetReservation.productId,
-                            issuedDate:issuedDate, issuedByUserId:ec.user.userId, quantity:quantity}).assetIssuanceId"/>
+                            issuedDate:issuedDate, issuedByUserId:ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js').userId(), quantity:quantity}).assetIssuanceId"/>
             </else></if>
 
             <!-- create AssetDetail to decrement quantityOnHand -->
@@ -3199,7 +3199,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="receiptMap" from="{assetId:assetId, productId:productId, orderId:orderId, orderItemSeqId:orderItemSeqId,
                         returnId:returnId, returnItemSeqId:returnItemSeqId, workEffortId:workEffortId,
                         shipmentId:shipmentId, shipmentItemSourceId:shipmentItemSourceId,
-                        shipmentPackageSeqId:shipmentPackageSeqId, receivedByUserId:ec.user.userId,
+                        shipmentPackageSeqId:shipmentPackageSeqId, receivedByUserId:ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js').userId(),
                         receivedDate:receivedDate, quantityAccepted:quantity, quantityRejected:quantityRejected,
                         rejectionReasonEnumId:rejectionReasonEnumId}"/>
             <if condition="ownCall"><then>

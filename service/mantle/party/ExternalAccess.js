@@ -340,6 +340,50 @@ function create(p) {
     const url = siteId ? apps.pageUrl(siteId, page.app, page.path + encodeURIComponent(token)) : null
     return {capabilityId: out.externalAccessCapabilityId, token, url, thruDate, organizationPartyId: record.organizationPartyId}
 }
+// The capability whose link a stored message sent again may have anew, or null: for one that ended or was revoked, for a record
+// that may not be reached now, and for one that is none of the message's own (owners: recordEntityName and recordId, with the
+// organizationPartyId and partyId where the message names them).
+function renewable(capabilityId, owners) {
+    const row = capabilityId ? one(C, {externalAccessCapabilityId: capabilityId}) : null
+    const same = (given, value) => !given || String(given) === String(value)
+    const own =
+        !!row &&
+        Array.from(owners || []).some(
+            owner =>
+                owner.recordEntityName === row.recordEntityName &&
+                String(owner.recordId) === String(row.recordId) &&
+                same(owner.organizationPartyId, row.organizationPartyId) &&
+                same(owner.partyId, row.partyId)
+        )
+    if (!own) return null
+    if (row.revokedDate || row.boundCapabilityId || !lib.entityLib.active(row)) return null
+    const record = recordOf(row.recordType, row.recordId, scopeList(row.scopes)[0])
+    if (!record || record.organizationPartyId !== row.organizationPartyId || record.partyId !== row.partyId) return null
+    return row
+}
+// A new token for what a renewable capability allows, as a capability of its own with the same record, scopes, revision, issuer
+// and end: a stored message sent again (MessageLinks.js), whose own token is not kept. The token, or null. The caller has checked
+// who may send the message; the new link stays its first issuer's.
+function renew(capabilityId, owners) {
+    const row = renewable(capabilityId, owners)
+    if (!row) return null
+    const token = ec.user.randomString(48)
+    uncheckedCall("create#" + C, {
+        organizationPartyId: row.organizationPartyId,
+        partyId: row.partyId,
+        recordType: row.recordType,
+        recordEntityName: row.recordEntityName,
+        recordId: row.recordId,
+        scopes: row.scopes,
+        tokenHash: ec.user.singleUseCodeHash(token),
+        issuerKind: row.issuerKind,
+        recordRevision: row.recordRevision ?? null,
+        fromDate: ec.user.nowTimestamp,
+        thruDate: row.thruDate,
+        createdByUserId: row.createdByUserId || null
+    })
+    return token
+}
 // The capability a token names while it is in effect, or null. Every lookup counts against the requester's limit
 // before the lookup, so a requester over it is refused whether its token is good or not.
 // The requester as the framework's sign-in limits know it: a registered PASS deployment's browser address, else the
@@ -879,6 +923,8 @@ function endRelated(p) {
     recordOf,
     requireIssuer,
     create,
+    renew,
+    renewable,
     check,
     tokenCapability,
     // Shop P4 (F16): the capability digest and the lookup throttle, for StoreCartAccess

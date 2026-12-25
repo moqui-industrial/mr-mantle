@@ -361,8 +361,9 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="shipment.assemblyWorkEffortId">
                 <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true" disable-authz="true"/>
                 <if condition="product.productTypeEnumId == 'PtPickAssembly'">
-                    <service-call name="mantle.work.ManufacturingServices.set#ProducedProductQuantity"
-                            in-map="{workEffortId:shipment.assemblyWorkEffortId, productId:productId, estimatedQuantity:quantity}"/>
+                    <script>ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js')
+                        .callForShipment(shipmentId, 'mantle.work.ManufacturingServices.set#ProducedProductQuantity',
+                            {workEffortId:shipment.assemblyWorkEffortId, productId, estimatedQuantity:quantity})</script>
                 </if>
             </if>
         </actions>
@@ -1648,12 +1649,30 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- validations done, get to work -->
 
+            <!-- another company's kits, with their work, stock and cost, are made in its name (OtherCompany.js) -->
+            <set field="otherCompany" from="ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js')"/>
+            <if condition="otherCompany.isOthersShipment(shipmentId)">
+                <script>otherCompany.callForShipment(shipmentId, 'mantle.shipment.ShipmentServices.pack#ShipmentAssemblyComponent',
+                    {shipmentId, productId, assemblyProductId, quantity, shipmentPackageSeqId, packDate, assetId, forceIssueOther, forceAddToPackage})</script>
+                <return/>
+            </if>
+
+            <!-- one it sells to us is ours to pack as well, but its kits are its own to make -->
+            <if condition="otherCompany.isOthers(shipment.fromPartyId)">
+                <return error="true" message="The kits of shipment ${shipmentId} are made by the company that sells them: ask someone who works for it to pack them"/></if>
+
             <!-- if no Shipment.assemblyWorkEffortId create one and set on Shipment -->
             <set field="assemblyWorkEffortId" from="shipment.assemblyWorkEffortId"/>
             <if condition="!assemblyWorkEffortId">
                 <service-call name="mantle.work.ManufacturingServices.create#ShipmentAssemblyWorkEffort"
                         in-map="{shipmentId:shipmentId}" out-map="createWeOut"/>
                 <set field="assemblyWorkEffortId" from="createWeOut.assemblyWorkEffortId"/>
+            </if>
+
+            <if condition="otherCompany.worker()">
+                <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="assemblyWork">
+                    <field-map field-name="workEffortId" from="assemblyWorkEffortId"/></entity-find-one>
+                <set field="packFacilityId" from="assemblyWork?.facilityId"/>
             </if>
 
             <!-- check quantity needed for Shipment by all ShipmentItems by BOM vs quantity already issued to assemblyWorkEffortId -->
@@ -1702,6 +1721,12 @@ along with this software (see the LICENSE.md file). If not, see
                         <order-by field-name="assetId"/>
                     </entity-find>
                     <iterate list="assetReservationList" entry="assetReservation">
+                        <!-- another company's kit takes only stock of the facility that packs it: what is reserved elsewhere stays so -->
+                        <if condition="packFacilityId"><then>
+                            <entity-find-one entity-name="mantle.product.asset.Asset" value-field="reservedAsset">
+                                <field-map field-name="assetId" from="assetReservation.assetId"/></entity-find-one>
+                            <if condition="reservedAsset?.facilityId != packFacilityId"><continue/></if>
+                        </then></if>
                         <set field="quantityToIssue" from="toDecimal(assetReservation.quantityNotIssued ?? 0).compare(curSisQtyRemaining) &gt; 0 ?
                                 curSisQtyRemaining : toDecimal(assetReservation.quantityNotIssued ?? 0)"/>
                         <!-- <log level="warn" message="component ${productId} quantityToIssue ${quantityToIssue} curSisQtyRemaining ${curSisQtyRemaining} assetReservation.quantityNotIssued ${assetReservation.quantityNotIssued}"/> -->
@@ -1833,10 +1858,10 @@ along with this software (see the LICENSE.md file). If not, see
                     <field-map field-name="shipmentId"/></entity-find-one>
                 <!-- make sure asset came from Shipment's assemblyWorkEffortId before making changes to the WorkEffort -->
                 <if condition="shipment.assemblyWorkEffortId == asset.acquireWorkEffortId">
-                    <service-call name="mantle.work.ManufacturingServices.breakDown#Assembly"
-                            in-map="{assetId:asset.assetId, asset:asset, workEffortId:shipment.assemblyWorkEffortId,
-                                quantityToBreakDown:originalQuantity, unissueAssemblyComponents:unpackAssemblyComponents,
-                                breakDownDate:unpackDate}"/>
+                    <script>ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js')
+                        .callForShipment(shipmentId, 'mantle.work.ManufacturingServices.breakDown#Assembly', {assetId:asset.assetId, asset:asset,
+                            workEffortId:shipment.assemblyWorkEffortId, quantityToBreakDown:originalQuantity,
+                            unissueAssemblyComponents:unpackAssemblyComponents, breakDownDate:unpackDate})</script>
                 </if>
             </if>
         </actions>
@@ -2331,13 +2356,13 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!isIncoming">
                 <!-- check for Assembly Task with unused component quantities -->
                 <if condition="shipment.assemblyWorkEffortId">
-                    <service-call name="mantle.work.ManufacturingServices.get#ConsumedAssetRemaining"
-                            in-map="{workEffortId:shipment.assemblyWorkEffortId}" out-map="assemblyAssetInfo"/>
+                    <set field="otherCompany" from="ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js')"/>
+                    <set field="assemblyAssetInfo" from="otherCompany.callForShipment(shipmentId,
+                            'mantle.work.ManufacturingServices.get#ConsumedAssetRemaining', {workEffortId:shipment.assemblyWorkEffortId})"/>
                     <if condition="assemblyAssetInfo.componentIssuedAvailable">
                         <iterate list="assemblyAssetInfo.componentIssuedAvailable" key="componentProductId" entry="componentQty">
-                            <service-call name="mantle.work.ManufacturingServices.unissue#Component"
-                                    in-map="{workEffortId:shipment.assemblyWorkEffortId, componentProductId:componentProductId,
-                                        componentQuantity:componentQty, unissueDate:packedDate}"/>
+                            <script>otherCompany.callForShipment(shipmentId, 'mantle.work.ManufacturingServices.unissue#Component',
+                                {workEffortId:shipment.assemblyWorkEffortId, componentProductId, componentQuantity:componentQty, unissueDate:packedDate})</script>
                         </iterate>
                     </if>
                 </if>
@@ -2517,8 +2542,8 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
 
             <if condition="shipment.assemblyWorkEffortId">
-                <service-call name="mantle.work.ManufacturingServices.cancel#AssemblyWorkEffort"
-                        in-map="{workEffortId:shipment.assemblyWorkEffortId}"/>
+                <script>ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js')
+                    .callForShipment(shipmentId, 'mantle.work.ManufacturingServices.cancel#AssemblyWorkEffort', {workEffortId:shipment.assemblyWorkEffortId})</script>
             </if>
 
             <!-- NOTE: cancel/refund labels? NO: warn that need to be refunded -->

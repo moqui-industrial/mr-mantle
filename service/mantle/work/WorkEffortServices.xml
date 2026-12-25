@@ -78,7 +78,10 @@ along with this software (see the LICENSE.md file). If not, see
             needs no more). Notes and restricted items the user may not see are not copied, nor to another project or its tasks a
             party the user may not put on it (copiedParties). Mantle's services beneath check their own. A task or an event of a
             project takes the project's next number (KEY-n), as a new one does, when neither a workEffortId nor an idPrefix is
-            given, and so do the items copied with a project. An id that is taken is refused.</description>
+            given, and so do the items copied with a project. An id that is taken is refused. Equipment assigned to an event
+            is a booking of its time (book#Resource): a copy has none of it, and a message names it (copyAssetAssign). A production
+            run's is copied, as other work's is, but for what another open run (the original, while it is open) holds over the same
+            dates, which a message names.</description>
         <in-parameters>
             <parameter name="workEffortId"><description>The new workEffortId unless no baseWorkEffortId is specified then this is
                 the base and a sequenced ID will be generated for the new ID</description></parameter>
@@ -92,7 +95,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="idPrefix"/>
             <parameter name="baseIdPrefix"/>
             <parameter name="clearDates" type="Boolean" default="false"/>
-            <parameter name="copyAssetAssign" type="Boolean" default="false"/>
+            <parameter name="copyAssetAssign" type="Boolean" default="false"><description>The equipment assigned to the work, but not
+                that of an event other than a production run, which is booked for the copy with book#Resource</description></parameter>
             <parameter name="copyAssetNeeded" type="Boolean" default="true"/>
             <parameter name="copyAssoc" type="Boolean" default="false"/>
             <parameter name="copyCommEvent" type="Boolean" default="false"/>
@@ -119,6 +123,8 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="workAccess" value="component://mr-mantle/service/mantle/work/WorkAccess.js"/>
             <if condition="!ec.resource.script(workAccess).requireCopy(baseWorkEffortId, context)"><return/></if>
 
+            <!-- the original's kind: a meeting or other event books its equipment; a production run, an event too, is assigned it -->
+            <set field="bookedEvent" from="workEffort.workEffortTypeEnumId == 'WetEvent' &amp;&amp; workEffort.purposeEnumId != 'WepProductionRun'"/>
             <entity-set value-field="workEffort" include="nonpk" set-if-empty="false"/>
             <if condition="!statusId"><set field="workEffort.statusId" from="workEffort.workEffortTypeEnumId == 'WetTask'
                     ? ec.resource.script('component://mr-mantle/service/mantle/work/WorkRules.js').firstStatus(workEffort) : 'WeInPlanning'"/></if>
@@ -171,12 +177,22 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="copyAssetAssign">
                 <entity-find entity-name="mantle.work.effort.WorkEffortAssetAssign" list="valueList">
                     <date-filter/><econdition field-name="workEffortId" from="baseWorkEffortId"/></entity-find>
-                <iterate list="valueList" entry="value">
+                <if condition="bookedEvent"><then>
+                    <!-- a booking, checked against the others of its equipment: made for the copy by book#Resource, never here -->
+                    <if condition="valueList.length"><script><![CDATA[
+                        const names = Array.from(valueList).map((row) => row.assetId).join(', ')
+                        ec.message.addMessage(ec.resource.expand('The copy ${workEffortId} has no booking of the equipment of its original (${names}): book it for the copy',
+                            '', {workEffortId, names}), 'warning')
+                    ]]></script></if>
+                </then><else><iterate list="valueList" entry="value">
                     <set field="value.workEffortAssetAssignId" from="null"/>
                     <entity-sequenced-id-primary value-field="value"/>
                     <set field="value.workEffortId" from="workEffortId"/>
-                    <entity-create value-field="value"/>
-                </iterate>
+                    <if condition="ec.resource.script('component://mr-mantle/service/mantle/work/WorkAssetPeriods.js').heldElsewhere(value)"><then>
+                        <script>ec.message.addMessage(ec.resource.expand('The copy ${workEffortId} has not the equipment ${assetId}, which is in use over its dates: assign it when it is free',
+                            '', {workEffortId, assetId: value.assetId}), 'warning')</script>
+                    </then><else><entity-create value-field="value"/></else></if>
+                </iterate></else></if>
             </if>
             <if condition="copyAssetNeeded">
                 <entity-find entity-name="mantle.work.effort.WorkEffortAssetNeeded" list="valueList">
@@ -290,7 +306,8 @@ along with this software (see the LICENSE.md file). If not, see
             (GOAL_NOT_WORK); a work effort that does not exist is refused (WORK_EFFORT_NOT_FOUND). Called by a person (not
             through another Mantle service), one they may change, by the rule of its kind (WorkAccess.js requireChange), which
             keeps its kind, goes only into a project or under a parent they may change too, and gets another owner only as
-            WorkAccess.js takesOwner says.</description>
+            WorkAccess.js takesOwner says and other costs or another client budget only by one who manages money
+            (takesMoney).</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <auto-parameters entity-name="mantle.work.effort.WorkEffort" include="nonpk"/>

@@ -452,7 +452,8 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- hemp: mr-mantle:process/EditOrder -->
     <service verb="cancel" noun="SalesOrder" allow-remote="false">
         <description>The whole order cancelled with its reason (cancel#Order), while nothing of it is shipped, picked, billed or
-            returned. Its payments stay as they are, for Accounting to void or refund. Refuses as store#SalesOrderLine does.</description>
+            returned. The card authorizations it leaves are released right after; money taken stays, for
+            Accounting to refund. Refuses as store#SalesOrderLine does.</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>
             <parameter name="orderRevision" required="true"/>

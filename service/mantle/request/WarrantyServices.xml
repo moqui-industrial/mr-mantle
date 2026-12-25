@@ -445,7 +445,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>The serials and lots the user's organizations delivered to a customer (crosscut §3.2 DeliveredItems, read
             over AssetIssuance and the orders' parts), newest first, up to 200: each with its product, serial or lot, order,
             shipment and ship date, the coverage end and its source and whether it is covered now (get#WarrantyCoverage), and
-            an open claim on it. Requires SUPPORT_CASE_EDIT, SUPPORT_CASE_MANAGE or WARRANTY_APPROVE.</description>
+            whether it has an open claim (claimOpen), with its id (claimRequestId) for a user who may open that case. Requires
+            SUPPORT_CASE_EDIT, SUPPORT_CASE_MANAGE or WARRANTY_APPROVE.</description>
         <in-parameters><parameter name="customerPartyId" required="true"/></in-parameters>
         <out-parameters><parameter name="deliveredList" type="List"/></out-parameters>
         <actions>

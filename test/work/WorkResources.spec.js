@@ -221,12 +221,25 @@ feature("john's own allocation waits for another approver (SELF_APPROVAL); with 
             allocationPercent: 50 }).workEffortAllocationId
         made.more = call(`${RS}.create#Allocation`, { workEffortId: "RSW", partyId: "RSW_SAM", roleTypeId: "Programmer", fromDate: "2027-02-01", thruDate: "2027-02-12",
             hoursPerWeek: 16 }).workEffortAllocationId
+        // an allocated one its own requester widens is requested again; with the rule it is allocated at once, a narrower one stays
+        const wide = call(`${RS}.create#Allocation`, { workEffortId: "RSW", partyId: "RSW_SAM", roleTypeId: "Programmer", fromDate: "2027-08-02", thruDate: "2027-08-13",
+            hoursPerWeek: 4 }).workEffortAllocationId
+        const change = (id, fields) => call(`${RS}.update#Allocation`, { workEffortAllocationId: id, ...fields }).statusId
+        const changes = [change(wide, { hoursPerWeek: 6 })]
         call("update#mantle.approval.ApprovalPolicy", { approvalPolicyId: rule, thruDate: ec.user.nowTimestamp })
+        changes.push(change(wide, { hoursPerWeek: 5 }), change(wide, { thruDate: "2027-08-20" }))
+        const wideApprove = errorOf(`${RS}.approve#Allocation`, { workEffortAllocationId: wide })
+        call(`${RS}.cancel#Allocation`, { workEffortAllocationId: wide })
+        // joe's allocation, which john approved: another approver changes it, and it stays allocated
+        const others = [change(made.placeholder, { hoursPerWeek: 18 }), change(made.placeholder, { hoursPerWeek: 20 }), change(made.placeholder, { hoursPerWeek: 16 })]
         const halfDecision = ec.entity.find("mantle.approval.ApprovalDecision").condition("approvalId", approvalOf(made.half).approvalId).one()
-        return { own: made.own, ownApprove, organizationPartyId, halfDecision,
+        return { own: made.own, ownApprove, organizationPartyId, halfDecision, changes, wideApprove, others,
             statuses: [made.half, made.more].map((id) => one("mantle.work.effort.WorkEffortAllocation", { workEffortAllocationId: id }).statusId) }
     },
-    then({ own, ownApprove, organizationPartyId, halfDecision, statuses }) {
+    then({ own, ownApprove, organizationPartyId, halfDecision, changes, wideApprove, others, statuses }) {
+        changes == ["WealAllocated", "WealAllocated", "WealRequested"]
+        wideApprove.includes("may not decide your own request")
+        others == ["WealAllocated", "WealAllocated", "WealAllocated"]
         own.statusId == "WealRequested"
         ownApprove.includes("may not decide your own request")
         organizationPartyId != null
@@ -309,8 +322,8 @@ feature("joe requests Sam for 8 more hours; john rejects it; joe may not cancel 
         usersOf(decision[0]).includes("ORG_ZIZI_JD")
         // joe requested the placeholder, the extra hours and the request john changed (cancelled)
         mine.counts.mine == 3
-        // the four, john's own he cancelled and joe's request john changed and cancelled
-        after.counts.all == 6
+        // the four, the two of john's own he cancelled and joe's request john changed and cancelled
+        after.counts.all == 7
         after.counts.allocated == 2
         after.counts.requested == 0
         after.rowList.find((row) => row.workEffortAllocationId == made.half).hoursText == "50 %"

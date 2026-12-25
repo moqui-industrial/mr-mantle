@@ -1695,6 +1695,10 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="scan" noun="PartyBadge">
+        <description>Records a badge's scan and, for PbspClockIn and PbspClockOut, clocks its person in or out (a running entry ends
+            first). A person's call that clocks another's badge is by one who may record that person's time
+            (mantle.work.TimeServices check#TimeEntryPerson, else PERMISSION_DENIED), and the work named is one the badge's person is on
+            or sees (WorkAccess.js seenByPerson), else RECORD_UNAVAILABLE.</description>
         <in-parameters>
             <auto-parameters entity-name="mantle.party.PartyBadgeScan" include="nonpk">
                 <exclude field-name="partyBadgeId"/><exclude field-name="scanDate"/>
@@ -1729,6 +1733,18 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="partyBadgeId" from="partyBadge.partyBadgeId"/>
             <set field="partyId" from="partyBadge.partyId"/>
             <set field="organizationPartyId" from="partyBadge.organizationPartyId"/>
+
+            <!-- a clock for another person: by one who may record their time, on work of the badge's person (below a person's call
+                create#TimeEntryClockIn and store#TimeEntry leave both to this service) -->
+            <if condition="['PbspClockIn', 'PbspClockOut'].includes(scanPurposeEnumId)
+                    &amp;&amp; ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
+                <set field="clockWorkEffortId" from="scanPurposeEnumId == 'PbspClockIn' ? workEffortId || null : null"/>
+                <service-call name="mantle.work.TimeServices.check#TimeEntryPerson"
+                        in-map="{partyId:partyId, date:scanDate, workEffortId:clockWorkEffortId}"/>
+                <if condition="ec.message.hasError()"><return/></if>
+                <if condition="clockWorkEffortId &amp;&amp; !ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').seenByPerson(partyId, clockWorkEffortId)">
+                    <return error="true" message="RECORD_UNAVAILABLE: Work item ${clockWorkEffortId} is not available to ${partyId}"/></if>
+            </if>
 
             <!-- check valid dates -->
             <if condition="partyBadge.fromDate &amp;&amp; Number(partyBadge.fromDate) &gt; Number(ec.user.nowTimestamp)">

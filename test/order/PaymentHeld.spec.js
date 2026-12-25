@@ -114,19 +114,17 @@ feature("a payment held for its gateway's review is looked up by a person or the
             cancel: code(run("john.doe", P + "update#Payment", {paymentId: order.paymentId, statusId: "PmntCancelled"}))
         }
         const cancelled = edit("cancel#SalesOrder", order.orderId, {reason: "Spec"}, state.sales).error
-        const after = {cancelled, payment: now(order), alert: alertsOf(order)}
-        const looked = lookup(order)
         call(P + "poll#PaymentGatewayDetails", {statusIds: ["PmntAuthorized"]})
+        // the gateway is asked after the cancel, and this one has no release (OrderReleases.js)
+        ec.factory.waitWorkerPoolEmpty(1000)
         return {
             before,
-            after,
-            looked,
-            found: [now(order), alertsOf(order)],
+            cancelled: [cancelled, now(order), alertsOf(order)],
             polled: now(polled),
             page: [now(page), alertsOf(page)]
         }
     },
-    then({before, after, looked, found, polled, page}) {
+    then({before, cancelled, polled, page}) {
         before ==
             {
                 actions: "lookup GATEWAY_OUTCOME_PENDING",
@@ -134,9 +132,7 @@ feature("a payment held for its gateway's review is looked up by a person or the
                 reader: "paymentHeld",
                 cancel: "GATEWAY_OUTCOME_PENDING"
             }
-        after == {cancelled: "", payment: "PmntPromised 20", alert: "paymentHeld lookup"}
-        looked.error === ""
-        found == ["PmntAuthorized 20", "paymentLeft"]
+        cancelled == ["", "PmntAuthorized 20", "paymentLeft"]
         polled === "PmntAuthorized 20"
         // a customer's open payment page has a job of its own
         page == ["PmntPromised 20", ""]

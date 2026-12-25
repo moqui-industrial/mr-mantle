@@ -175,9 +175,10 @@
         <conditions conditionSeqId="01" fieldNameAlias="workEffortTypeEnumId" fieldValue="WetProject"/>
     </dataDocuments>
 
-    <!-- Task -->
+    <!-- Task: the manual data service leaves out the messages that are internal to a case -->
     <dataDocuments dataDocumentId="MantleTask" indexName="mantle" documentName="Task"
-            primaryEntityName="mantle.work.effort.WorkEffort" documentTitle="${name}">
+            primaryEntityName="mantle.work.effort.WorkEffort" documentTitle="${name}"
+            manualDataServiceName="mantle.request.RequestServices.get#CaseDocumentData">
         <fields fieldSeqId="01" fieldPath="workEffortId" searchRole="code" searchWeight="A"/>
         <fields fieldSeqId="02" fieldPath="rootWorkEffortId" fieldNameAlias="project"/>
         <fields fieldSeqId="03" fieldPath="parentWorkEffortId" fieldNameAlias="parent"/>

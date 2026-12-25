@@ -294,7 +294,9 @@ function buildOrderChangeCode(p) {
             fromName: organizationName
         },
         body: lines.map(line => "<p>" + encode(line) + "</p>").join(""),
-        bodyText: lines.join("\n\n")
+        bodyText: lines.join("\n\n"),
+        // struck out of the stored message
+        secretList: [minted.code]
     }
 }
 ;({caseLink, addCaseLink, sendReturnDecision, queueReturnDecision, orderEmail, buildOrderChangeCode})

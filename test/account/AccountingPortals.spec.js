@@ -265,17 +265,20 @@ feature("an invited contact redeems into a contact of the customer, with no user
     }
 })
 
-feature("send#Invoice carries the pay link of the organization's Billing site", {
+feature("send#Invoice carries the pay link of the organization's Billing site; the stored message keeps none, and sending it again makes one", {
     when() {
         login(f.users.ar)
         const draft = settlement().base.draft(f, "55")
         capture.clear()
+        // a note may say anything: the words of a struck link, with another invoice's link named, are text
+        const typed = "LINK-NOT-KEPT." + settlement().lib.rows("mantle.party.ExternalAccessCapability", {recordType: "Invoice"})[0].externalAccessCapabilityId
         const sent = settlement().call("mantle.account.InvoiceServices.send#Invoice", {
             invoiceId: draft.invoiceId,
             organizationPartyId: f.org,
             operationKey: "portal-send-0001",
             emailTemplateId: f.emailTemplateId,
             toAddresses: "payer@customer.example",
+            note: typed,
             lastUpdatedStamp: draft.lastUpdatedStamp
         })
         // the invoice mail is attempted after the commit, in the worker pool (as AccountingDelivery's drained())
@@ -283,14 +286,66 @@ feature("send#Invoice carries the pay link of the organization's Billing site", 
         login("john.doe")
         ec.artifactExecution.disableAuthz()
         const links = settlement().lib.rows("mantle.party.ExternalAccessCapability", {recordId: draft.invoiceId})
-        return {sent, message: capture.last(), links}
+        const message = capture.last()
+        const emailMessageId = settlement().lib.rows("mantle.account.invoice.InvoiceEmailMessage", {invoiceId: draft.invoiceId})[0].emailMessageId
+        const storedMessage = () => one("moqui.basic.email.EmailMessage", {emailMessageId})
+        const stored = storedMessage()
+        const tokenOf = mail => (/InvoicePay\?token=([A-Za-z0-9_-]{48})/.exec(mail.body) || [])[1]
+        settlement().call("mantle.party.MessageServices.resend#EmailMessage", {emailMessageId})
+        const again = capture.last()
+        const opened = token => portal("get#Invoice", {siteId: site, token}).invoice?.invoiceId
+        // sent by a service that keeps no delivery and returned: the mail queue's retry makes the link again when the invoice is
+        // the message's own
+        const returned = filed => {
+            const {emailMessageId: id} = settlement().call("create#moqui.basic.email.EmailMessage", {
+                statusId: "ES_READY",
+                emailServerId: stored.emailServerId,
+                fromAddress: stored.fromAddress,
+                toAddresses: "payer@customer.example",
+                subject: "Copy",
+                body: "<p>https://billing.portal.example.test/billing/InvoicePay?token=" + tokenOf(message) + "</p>"
+            })
+            if (filed) settlement().call("create#mantle.account.invoice.InvoiceEmailMessage", {invoiceId: draft.invoiceId, emailMessageId: id})
+            settlement().call("org.moqui.mail.EmailServices.send#EmailMessage", {emailMessageId: id})
+            settlement().call("update#moqui.basic.email.EmailMessage", {emailMessageId: id, statusId: "ES_BOUNCED"})
+            const O = "org.moqui.admin.OperationServices."
+            const row = settlement().call(O + "find#MailOutcomes", {emailMessageId: id, state: "all"}).outcomeList[0]
+            const recover = revision => settlement().call("mantle.party.MessageServices.recover#OwnedMailOutcome", {
+                emailMessageId: id, ownerRef: row.ownerRef, action: "retry", expectedRevision: revision})
+            // one that somebody else has begun or changed since is not sent beside them
+            const stale = recover("1")
+            const sends = capture.count()
+            const unfiled = filed ? null : recover(row.revision)
+            const done = settlement().call(O + "retry#MailOutcome", {emailMessageId: id, expectedRevision: row.revision})
+            return {row, stale, unfiled, done, sends: capture.count() - sends, last: capture.last(), after: one("moqui.basic.email.EmailMessage", {emailMessageId: id})}
+        }
+        const retried = returned(true)
+        const foreign = returned(false)
+        return {
+            typed, retried, foreign, retriedOpens: opened(tokenOf(retried.last)),
+            sent, message, links, stored, again, storedAgain: storedMessage(), invoiceId: draft.invoiceId,
+            token: tokenOf(message), newToken: tokenOf(again), opens: opened(tokenOf(message)), opensAgain: opened(tokenOf(again))
+        }
     },
-    then({sent, message, links}) {
+    then({typed, retried, foreign, retriedOpens, sent, message, links, stored, again, storedAgain, invoiceId, token, newToken, opens, opensAgain}) {
+        message.body.includes(typed) && stored.body.includes(typed) && again.body.includes(typed)
+        links.every(link => link.createdByUserId == links[0].createdByUserId)
+        retried.row.retryEligible == true && retried.row.abandonEligible == true && retried.stale.reasonCode == "STALE_REVISION"
+        retried.done.applied == true && retried.sends == 1 && retriedOpens == invoiceId
+        retried.after.statusId == "ES_SENT" && retried.after.sendClaimDate == null && retried.after.body.includes("token=LINK-NOT-KEPT")
+        foreign.row.retryEligible == false && foreign.row.abandonEligible == true
+        foreign.unfiled.reasonCode == "LINK_NOT_KEPT" && foreign.done.applied != true && foreign.sends == 0
+        foreign.after.statusId == "ES_BOUNCED" && foreign.after.sendClaimDate == null
         sent.successCount == 1
         message.body.includes("https://billing.portal.example.test/billing/InvoicePay?token=")
         message.body.includes("View and pay this invoice online")
-        links.length == 1
-        links[0].scopes == "InvoicePay"
+        links.length > 0 && links.every(link => link.scopes == "InvoicePay")
+        opens == invoiceId
+        stored.statusId == "ES_SENT" && stored.body.includes("/billing/InvoicePay?token=LINK-NOT-KEPT")
+        !stored.body.includes(token) && !String(stored.bodyText).includes(token)
+        again.toList.join() == message.toList.join() && newToken != token
+        opensAgain == invoiceId
+        !storedAgain.body.includes(newToken) && storedAgain.body.includes("InvoicePay?token=LINK-NOT-KEPT")
     }
 })
 
