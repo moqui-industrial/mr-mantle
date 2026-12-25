@@ -351,9 +351,13 @@ function revokeEnded(list, reason, replaced = false) {
     }
     return count
 }
+// in one order, in which they are locked
 const openInvitations = conditions =>
     Array.from(
-        find(INVITATION, {...conditions, statusId: "UinvPending"}).condition("expireDate", "greater", ec.user.nowTimestamp).list()
+        find(INVITATION, {...conditions, statusId: "UinvPending"})
+            .condition("expireDate", "greater", ec.user.nowTimestamp)
+            .orderBy("userInvitationId")
+            .list()
     )
 // Those of a person at an employer who separates them (Employment.js applyChange, in its transaction)
 const endOfSeparated = (partyId, organizationPartyId) =>
