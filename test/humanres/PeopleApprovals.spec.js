@@ -632,7 +632,25 @@ feature(
             const endedSkill = code(
                 run(state.hr, S + "store#JobRequirement", {emplPositionClassId: state.classId, skillTypeEnumId: skill.enumId})
             )
+            // the organizations that are disabled do not count: alone at work, the one's administrator changes the values
+            const parties = ids => ec.entity.find("mantle.party.Party").condition("partyId", "in", ids).disableAuthz()
+            const others = Array.from(
+                ec.entity.find("mantle.party.PartyRole").condition("roleTypeId", "OrgInternal").disableAuthz().list()
+            )
+                .map(row => row.partyId)
+                .filter(partyId => partyId !== orgA)
+            const open = Array.from(parties(others).list())
+                .filter(row => row.disabled !== "Y")
+                .map(row => row.partyId)
+            parties(open).updateAll({disabled: "Y"})
+            let alone
+            try {
+                alone = store({enumTypeId: "TerminationReason", description: "Apr spec alone"}, state.admin).error
+            } finally {
+                parties(open).updateAll({disabled: "N"})
+            }
             return {
+                alone,
                 endedSkill,
                 families,
                 refusals,
@@ -652,7 +670,8 @@ feature(
                 levels
             }
         },
-        then({families, refusals, renamed, ended, afterEnd, current, withEnded, kept, levels, endedSkill}) {
+        then({alone, families, refusals, renamed, ended, afterEnd, current, withEnded, kept, levels, endedSkill}) {
+            alone == ""
             families ==
                 ["TerminationReason", "TerminationType", "SkillType", "SkillLevel", "PeopleLeaveType", "QualificationType"]
             refusals ==
