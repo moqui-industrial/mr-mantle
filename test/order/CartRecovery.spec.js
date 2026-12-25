@@ -417,7 +417,7 @@ feature("the job sends one recovery to the opted-in idle cart and no other; a fa
         r.reasons.guest == "GUEST"
         r.reasons.unconsented == "NO_CONSENT"
         r.history.sends.length == 1
-        r.history.sends[0].toText == "c…@crcv.example.test"
+        r.history.sends[0].toText == "c•••@crcv.example.test"
         r.history.consentText == "Cart reminders on"
         // the store's two-hour delay is Carts' abandonment
         r.abandoned.includes(carts.ok)
