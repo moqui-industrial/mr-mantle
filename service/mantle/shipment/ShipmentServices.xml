@@ -665,7 +665,10 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- does the OrderPart have shippable items? -->
             <entity-find-related value-field="orderPart" relationship-name="mantle.order.OrderItem" list="orderItemList"
                     order-by-list="['orderItemSeqId']"/>
-            <if condition="!Array.from(orderItemList).some((it) =&gt; ['PtAsset', 'PtDigitalAsset', 'PtAssetUse', 'PtPickAssembly'].includes(it.product?.productTypeEnumId))">
+            <!-- a line's own product, whichever organization has it -->
+            <set field="productReads" from="ec.resource.script('component://mr-mantle/service/mantle/product/ProductReads.js')"/>
+            <if condition="!Array.from(orderItemList).some((it) =&gt; ['PtAsset', 'PtDigitalAsset', 'PtAssetUse', 'PtPickAssembly']
+                    .includes(productReads.held(it.productId, true)?.productTypeEnumId))">
                 <return type="warning" message="Order ${orderId} part ${orderPartSeqId} has no shippable product items (type asset or asset use)"/></if>
 
             <!-- and not already on a Shipment? -->
@@ -752,7 +755,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="signatureRequiredEnumId" from="orderPart.signatureRequiredEnumId"/>
             <if condition="!signatureRequiredEnumId">
                 <iterate list="orderItemList" entry="orderItem">
-                    <set field="oiProduct" from="orderItem.product"/>
+                    <set field="oiProduct" from="productReads.held(orderItem.productId, true)"/>
                     <if condition="oiProduct == null"><continue/></if>
                     <if condition="oiProduct.signatureRequiredEnumId &amp;&amp; oiProduct.signatureRequiredEnumId != 'PsrNone'">
                         <set field="signatureRequiredEnumId" from="oiProduct.signatureRequiredEnumId"/>

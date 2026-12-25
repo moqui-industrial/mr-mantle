@@ -24,7 +24,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="statusItem" type="EntityValue"/>
             <parameter name="statusId"/>
             <parameter name="statusHistoryList" type="EntityList"><parameter name="auditLog" type="EntityValue"/></parameter>
-            <parameter name="product" type="EntityValue"/>
+            <parameter name="product" type="Map"/>
             <parameter name="facility" type="EntityValue"/>
             <parameter name="facilityLocation" type="EntityValue"/>
             <parameter name="originFacility" type="EntityValue"/>
@@ -48,7 +48,8 @@ along with this software (see the LICENSE.md file). If not, see
 
             <set field="facility" from="asset['mantle.facility.Facility']"/>
             <set field="facilityLocation" from="asset['mantle.facility.FacilityLocation']"/>
-            <set field="product" from="asset['mantle.product.Product']"/>
+            <!-- the asset's own product, whichever organization has it -->
+            <set field="product" from="asset.productId ? ec.resource.script('component://mr-mantle/service/mantle/product/ProductReads.js').shown(asset.productId) : null"/>
             <set field="originFacility" from="asset['Origin#mantle.facility.Facility']"/>
 
             <entity-find entity-name="mantle.product.asset.AssetDetail" list="assetDetailList" limit="20">
@@ -345,6 +346,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <description>Key is productId, value is BigDecimal for available to promise total quantity</description></parameter>
         </out-parameters>
         <actions>
+            <set field="productReads" from="ec.resource.script('component://mr-mantle/service/mantle/product/ProductReads.js')"/>
             <!-- compile set of productId values -->
             <set field="productIdSet" from="[]"/>
             <if condition="productIds?.length"><script>for (const id of productIds) if (!productIdSet.includes(id)) productIdSet.push(id)</script></if>
@@ -360,8 +362,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="newProductIdSet" from="[]"/>
                 <!-- go through each product, get cached product record and if productTypeEnumId = PtVirtual look up variants -->
                 <iterate list="productIdSet" entry="productId">
-                    <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true"/>
-                    <if condition="product.productTypeEnumId == 'PtVirtual'"><then>
+                    <set field="product" from="productReads.named(productId)"/>
+                    <if condition="product?.productTypeEnumId == 'PtVirtual'"><then>
                         <!-- of the document's own product, whichever organization has it -->
                         <entity-find entity-name="mantle.product.ProductAssoc" list="variantAssocList" cache="true" disable-authz="true">
                             <date-filter/>
@@ -447,9 +449,9 @@ along with this software (see the LICENSE.md file). If not, see
                 <!-- for any Product that is a Pick Assembly (productTypeEnumId=PtPickAssembly) add available inventory from BOM components -->
                 <!-- TODO: this could get a lot fancier and faster with bulk operations or where not possible perhaps multi-thread -->
                 <iterate list="productIdSet" entry="productId">
-                    <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true"/>
+                    <set field="product" from="productReads.named(productId)"/>
 
-                    <if condition="product.productTypeEnumId == 'PtPickAssembly'">
+                    <if condition="product?.productTypeEnumId == 'PtPickAssembly'">
                         <!-- of the document's own product, whichever organization has it -->
                         <entity-find entity-name="mantle.product.ProductAssoc" list="assocList" disable-authz="true">
                             <date-filter/>
@@ -2502,7 +2504,8 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- reserve by availableToPromiseTotal (no reservation here, but respect others) -->
             <if condition="toDecimal(quantity).compare(asset.availableToPromiseTotal) &gt; 0">
-                <set field="uomDescription" from="asset?.product?.amountUom?' '+(ec.resource.expand('UomNameTemplate','',asset.product.amountUom)):''"/>
+                <set field="assetUom" from="ec.resource.script('component://mr-mantle/service/mantle/product/ProductReads.js').held(asset.productId, true)?.amountUom"/>
+                <set field="uomDescription" from="assetUom ? ' ' + ec.resource.expand('UomNameTemplate', '', assetUom) : ''"/>
                 <message error="true">Quantity specified (${ec.l10n.format(quantity, '#,##0.00')}${uomDescription}) is greater than the quantity available (${ec.l10n.format(asset.availableToPromiseTotal, '#,##0.00')}${uomDescription})</message>
             </if>
 
@@ -2525,8 +2528,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <service-call name="create#mantle.work.effort.WorkEffortProduct" in-map="{workEffortId:workEffortId,
                             productId:asset.productId, typeEnumId:'WeptConsume', estimatedQuantity:quantity}"/>
                 </then><else-if condition="noConsumeProduct != 'ignore'">
-                    <entity-find-one entity-name="mantle.product.Product" value-field="product">
-                        <field-map field-name="productId" from="asset.productId"/></entity-find-one>
+                    <set field="product" from="ec.resource.script('component://mr-mantle/service/mantle/product/ProductReads.js').shown(asset.productId)"/>
                     <message error="true">Not issuing Asset [${assetId}], Product ${ec.resource.expand('ProductNameTemplate','',product)} is not a product to consume</message>
                 </else-if></if>
             </if>

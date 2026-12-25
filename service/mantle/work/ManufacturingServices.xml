@@ -972,8 +972,8 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="consumeProductIdList" from="consumeProductList.map((it) =&gt; it.productId)"/>
 
             <iterate list="consumeProductList" entry="consumeItem">
-                <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true">
-                    <field-map field-name="productId" from="consumeItem.productId"/></entity-find-one>
+                <!-- what the run uses, whichever organization has the product -->
+                <set field="product" from="ec.resource.script('component://mr-mantle/service/mantle/product/ProductReads.js').shown(consumeItem.productId)"/>
 
                 <set field="productLocationInfoMap" from="{}"/>
 

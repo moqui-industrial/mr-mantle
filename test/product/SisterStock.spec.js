@@ -27,6 +27,7 @@ const ORDERS = "mantle.order.OrderServices.",
     STOCK = "mantle.product.AssetServices.",
     SHIPMENTS = "mantle.shipment.ShipmentServices.",
     PICK = "mantle.shipment.ShipmentInfoServices.get#ShipmentPickPackInfo",
+    ORDER_PAGE = "mantle.order.OrderInfoServices.get#OrderDisplayInfo",
     PAYMENT = "mantle.account.payment.Payment",
     RESERVATION = "mantle.product.issuance.AssetReservation"
 const grants = ec.resource.script("component://mr-mantle/test/ServiceGrants.js")
@@ -194,6 +195,8 @@ spec({
                 QUOTES + "create#Quote",
                 QUOTES + "store#QuoteLine",
                 "mantle.order.PurchaseServices.store#PurchaseOrderItem",
+                ORDER_PAGE,
+                SHIPMENTS + "create#OrderPartShipment",
                 SHIPMENTS + "create#ShipmentItem",
                 SHIPMENTS + "pack#ShipmentProduct",
                 SHIPMENTS + "convert#ProductBoxQuantity",
@@ -278,7 +281,7 @@ feature(
     }
 )
 
-feature("our order of a sister company's kit is packed from its parts, the kit and its boxes counted in stock units", {
+feature("our order of a sister company's kit ships as ours do: packed from its parts, the kit and its boxes in stock units", {
     when() {
         stock(org, ours, theirPart, 4)
         const {orderId, orderPartSeqId} = approvedOrder(org, ours, theirKit, 2)
@@ -290,7 +293,9 @@ feature("our order of a sister company's kit is packed from its parts, the kit a
             quantity: 0,
             itemTypeEnumId: "ItemProduct"
         }).orderItemSeqId
-        const {shipmentId} = call(SHIPMENTS + "create#OrderPartShipment", {
+        const toShip = () => number(as(ORDER_PAGE, {orderId}).quantityNotShippedByPart[orderPartSeqId])
+        const before = toShip()
+        const {shipmentId} = as(SHIPMENTS + "create#OrderPartShipment", {
             orderId,
             orderPartSeqId,
             originFacilityId: ours,
@@ -300,13 +305,15 @@ feature("our order of a sister company's kit is packed from its parts, the kit a
         as(SHIPMENTS + "pack#ShipmentProductScan", {shipmentId, scanInput: theirPart, quantity: 4})
         return {
             page,
+            left: [before, toShip()],
             sources: rows("mantle.shipment.ShipmentItemSource", {shipmentId}),
             issued: rows("mantle.product.issuance.AssetIssuance", {shipmentId}),
             boxed: number(as(ORDERS + "get#OrderItemStockFactor", {orderId, orderItemSeqId: boxLine}).stockFactor)
         }
     },
-    then({page, sources, issued, boxed}) {
+    then({page, left, sources, issued, boxed}) {
         page == [theirPart]
+        left == [2, 0]
         sources.length == 1 && number(sources[0].quantityNotHandled) == 0 && sources[0].statusId == "SisPacked"
         total(issued, "quantity") == 2 && issued.every(row => row.productId == theirKit)
         boxed == 3

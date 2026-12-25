@@ -18,6 +18,7 @@ const org = "SWH_ORG",
 const SHIPMENTS = "mantle.shipment.ShipmentServices.",
     TASKS = "mantle.shipment.WarehouseTaskServices.",
     ORDERS = "mantle.order.OrderServices.",
+    ORDER_PAGE = "mantle.order.OrderInfoServices.get#OrderDisplayInfo",
     DISPLAY = "mantle.shipment.ShipmentInfoServices.get#ShipmentDisplayInfo",
     PICK = "mantle.shipment.ShipmentInfoServices.get#ShipmentPickPackInfo"
 const grants = ec.resource.script("component://mr-mantle/test/ServiceGrants.js")
@@ -146,7 +147,7 @@ spec({
         user("SWH_ADMIN", ["SHIPMENT_PACK", "SHIPMENT_VIEW"], [SHIPMENTS + "pack#ShipmentProduct"])
         ec.resource.script("component://mr-mantle/test/AreaGrants.js").grantArea("SWH_ADMIN", "WAREHOUSE")
         user("SWH_BOTH", ["STOCK_RECEIVE", "SHIPMENT_VIEW"], [TASKS + "receive#ShipmentStock", SHIPMENTS + "deliver#Shipment"], [org, sister])
-        user("SWH_SELLER", ["SALES_ORDER_EDIT", "ORDER_APPROVE"], [ORDERS + "cancel#OrderItem"])
+        user("SWH_SELLER", ["SALES_ORDER_EDIT", "ORDER_APPROVE"], [ORDERS + "cancel#OrderItem", ORDER_PAGE])
         for (const [facilityId, ownerPartyId] of [
             [ours, org],
             [theirs, sister]
@@ -573,9 +574,15 @@ feature("our order that ships from a sister company's stock has its pick sheet, 
         const toPick = sheet("reservedLocationInfoList")
         fixture()
         call(SHIPMENTS + "pack#ShipmentProduct", {shipmentId, productId, quantity: 2})
-        return {toPick, packed: sheet("productIssuedLocationInfoList")}
+        const [part] = Array.from(as("SWH_SELLER", ORDER_PAGE, {orderId}).orderPartInfoList)
+        return {
+            toPick,
+            packed: sheet("productIssuedLocationInfoList"),
+            from: [part.facility.facilityName, part.facilityContactInfo.postalAddress.address1]
+        }
     },
-    then({toPick, packed}) {
+    then({toPick, packed, from}) {
+        from == ["Warehouse " + theirs, "7 Sister Road"]
         toPick == [{locationSeqId: "SWH-01", quantity: 2}]
         packed == [{locationSeqId: "SWH-01", quantity: 2}]
     }
@@ -609,8 +616,20 @@ feature("the cancelled lines of our order leave a shipment in a sister company's
             )
         })
         const before = now()
+        // the order's page counts what is on a shipment, and lists the shipments the user finds
+        const page = () => {
+            const {shipmentIdSet, quantityNotShippedByItem, orderPartInfoList} = as("SWH_SELLER", ORDER_PAGE, {orderId})
+            fixture()
+            return [
+                Array.from(shipmentIdSet).length,
+                number(quantityNotShippedByItem[orderItemSeqId]),
+                orderPartInfoList[0].partOtherShipments
+            ]
+        }
+        const listed = page()
         ec.entity.find("mantle.shipment.Shipment").condition({shipmentId}).updateAll({fromPartyId: sister})
         ec.entity.find("mantle.shipment.ShipmentRouteSegment").condition({shipmentId}).updateAll({originFacilityId: theirs})
+        const counted = page()
         // a person cancels a line of an order in processing; one of an approved order takes a proposal (ApprovedOrders.js)
         for (const entity of ["mantle.order.OrderHeader", "mantle.order.OrderPart"])
             ec.entity.find(entity).condition({orderId}).updateAll({statusId: "OrderProcessing"})
@@ -619,9 +638,18 @@ feature("the cancelled lines of our order leave a shipment in a sister company's
         const after = now()
         const [other] = rows("mantle.order.OrderItem", {orderId, productId: otherProductId})
         cancel(other.orderItemSeqId)
-        return {before, after, end: now(), reason: changeReason("mantle.shipment.Shipment", shipmentId, "ShipCancelled")}
+        return {
+            before,
+            listed,
+            counted,
+            after,
+            end: now(),
+            reason: changeReason("mantle.shipment.Shipment", shipmentId, "ShipCancelled")
+        }
     },
-    then({before, after, end, reason}) {
+    then({before, listed, counted, after, end, reason}) {
+        listed == [1, 0, false]
+        counted == [0, 0, true]
         before.quantities == [3, 2]
         after.quantities == [0, 2] && after.status == before.status
         // with nothing left on it the shipment is cancelled
