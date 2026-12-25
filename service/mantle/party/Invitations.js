@@ -827,18 +827,19 @@ function revealInvitationLink(p) {
 }
 
 // ===== the token holder: check#InvitationToken, get#InvitationSummary, accept#Invitation, confirm#InvitationFactor =====
-// The session that accepted: the Visit the acceptance ran in, or the account itself signed in. Only it sees the factor step
-// and its key (impl-admin F-P5-9), so a forwarded or later-read email does not give out the account's authenticator key.
-function currentVisitId() {
+// The session that accepted: the one the acceptance ran in (its visit, or its own key where the server keeps no visits), or
+// the account itself signed in. Only it sees the factor step and its key (impl-admin F-P5-9), so a forwarded or later-read
+// email does not give out the account's authenticator key.
+function currentSession() {
     try {
-        return ec.user.visitId || null
+        return ec.user.sessionKey || null
     } catch (error) {
         return null
     }
 }
 function acceptingSession(row) {
     if (ec.user.userId && ec.user.userId === row.userId) return true
-    return !!row.acceptVisitId && currentVisitId() === row.acceptVisitId
+    return !!row.acceptVisitId && currentSession() === row.acceptVisitId
 }
 // The step a token is at: invitation (pending and in date), factor (accepted, its new factor not yet confirmed, within a
 // day, for the accepting session), done (accepted in the last fifteen minutes) or spent (every other token, an unknown one
@@ -1073,7 +1074,7 @@ function acceptInvitation(p) {
             userId: account.userId,
             partyId: account.partyId,
             factorId,
-            acceptVisitId: factorId ? currentVisitId() : null
+            acceptVisitId: factorId ? currentSession() : null
         })
     } finally {
         if (!authzOff) ec.artifactExecution.enableAuthz()
