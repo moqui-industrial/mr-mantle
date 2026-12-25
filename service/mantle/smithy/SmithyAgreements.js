@@ -1069,8 +1069,13 @@ kit => {
             agreementPath: isRepository ? setting.path : effectiveOfGroup(r.chain).path,
             signed: lacks ? !lacks.length : null,
             missing: lacks || [],
-            // the branch rules that require the status now (a repository), or the repositories the group's setting reaches
-            changedRuleCount: isRepository ? ruleCount(row.repositoryId) : repositoriesBelow(row).length,
+            // the branch rules that require the status now (a repository), or the repositories the group's setting reaches,
+            // the hidden and private ones too, so an Owner's to know
+            changedRuleCount: isRepository
+                ? ruleCount(row.repositoryId)
+                : r.rank >= RANK.SmrOwner
+                  ? repositoriesBelow(row).length
+                  : null,
             optedOutList: optedOut,
             revision: Number(row.revision || 1)
         }

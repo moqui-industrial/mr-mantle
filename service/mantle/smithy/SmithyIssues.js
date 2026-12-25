@@ -1031,8 +1031,18 @@ kit => {
                       .count()
                 : 0
         }
+        // whoever has no role that sets labels is shown the organization's labels that are on an issue here they may see
+        const onIssue = labelId =>
+            find(M + "SmithyIssueTask", {siteId: p.siteId})
+                .condition(listCondition(r, a))
+                .condition("workEffortId", "in", rows(WORK + "WorkEffortCategoryAppl", {workEffortCategoryId: labelId}, 5000)
+                    .map(row => row.workEffortId).concat("_NA_"))
+                .count() > 0
+        const shown = labelRows(r).filter(
+            ({label, own}) => own || r.rank >= RANK.SmrReporter || onIssue(label.workEffortCategoryId)
+        )
         return {
-            labelList: labelRows(r).map(({label, own}) => ({
+            labelList: shown.map(({label, own}) => ({
                 ...labelView(label),
                 description: own?.description || "",
                 openIssueCount: openWith(label.workEffortCategoryId),
