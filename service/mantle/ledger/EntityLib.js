@@ -144,6 +144,23 @@ function denied(reason, message) {
     error.moquiRefusal = true
     throw error
 }
+// An organization, locked as its books change: a posting and each finance operation of it wait for each other. Not where the work is a
+// trial, in a transaction of its own, for a caller whose suspended transaction has it locked (withCallersLocks): that lock holds off
+// the others for the trial too, which would wait for its own caller.
+const CALLERS_LOCKS = "OrganizationsLockedByCaller"
+const lockedByCaller = partyId => String(ec.context.sharedMap[CALLERS_LOCKS] || "").split(" ").includes(partyId)
+const lockOrganization = partyId =>
+    lockedByCaller(partyId) ? null : find("mantle.party.Party", {partyId}).forNoKeyUpdate(true).one()
+function withCallersLocks(partyIds, action) {
+    const context = ec.context.sharedMap,
+        before = context[CALLERS_LOCKS]
+    context[CALLERS_LOCKS] = Array.from(partyIds).join(" ")
+    try {
+        return action()
+    } finally {
+        context[CALLERS_LOCKS] = before
+    }
+}
 // What the work answers. When the database ends its transaction for another one at the same moment (a deadlock or a serialization
 // failure, in the words of the entity layer's is_transaction_conflict), nothing of it is kept and the caller is told to try again,
 // never in the database's words.
@@ -278,6 +295,8 @@ function internalOrganizationOf(record) {
 // has the row): it is shown as not readable, never by the placeholder's own characters.
 const isPlaceholder = value => String(value ?? "").startsWith("_DECRYPT_FAILED_")
 const notReadable = () => ec.l10n.localize("not readable")
+// The same of a value that is shown whole
+const readableText = value => (isPlaceholder(value) ? notReadable() : value)
 const isShort = text => text.length < 8
 function masked(value) {
     if (isPlaceholder(value)) return "•••• " + notReadable()
@@ -626,6 +645,9 @@ function previous(op) {
     ruleBeneath,
     inLogin,
     denied,
+    lockOrganization,
+    lockedByCaller,
+    withCallersLocks,
     refuseConflict,
     reasonCode,
     check,
@@ -648,6 +670,9 @@ function previous(op) {
     addDays,
     daysAgo,
     internalOrganizationOf,
+    isPlaceholder,
+    notReadable,
+    readableText,
     masked,
     maskedCard,
     readsNumbers,

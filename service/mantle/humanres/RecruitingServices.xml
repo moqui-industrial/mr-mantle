@@ -95,7 +95,7 @@ along with this software (see the LICENSE.md file). If not, see
             (RECORD_UNAVAILABLE outside), by stage (the open stages unless asked), an applicant name search ignoring case; each with
             the applicant, opening, stage, owner, applied date, next interview, source, a possible duplicate, whether the caller
             changes and moves it, and its revision; stages: the board's columns with their counts. Paged. Panel members read their
-            applications through get#Application, never this list.</description>
+            applications through get#Application, never this list; a recruiter's own application is left out.</description>
         <in-parameters>
             <parameter name="jobOpeningId"/>
             <parameter name="statusId"><description>One stage, or a comma list</description></parameter>
@@ -160,7 +160,9 @@ along with this software (see the LICENSE.md file). If not, see
             its interviews (the user's call of Nov 12, 2026) the applicant's name, the opening and its employer, the interviews they
             are on the panel of with their own scorecards only (myScorecards: to answer or answered) and the files shared with the
             panel (sharedFiles), never the stage, source, contact, notes, other files or interviews, nor another reviewer's
-            scorecard. The scorecards are the application's record: the framework's get#FormResponse is never the way to read one.</description>
+            scorecard. The caller's own application is another recruiter's to read and change (SELF_APPROVAL, here and in every
+            change of an application or its interviews).
+            The scorecards are the application's record: the framework's get#FormResponse is never the way to read one.</description>
         <in-parameters><parameter name="employmentApplicationId" required="true"/></in-parameters>
         <out-parameters><parameter name="application" type="Map"/></out-parameters>
         <actions>
@@ -276,7 +278,7 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="cancel" noun="Interview" allow-remote="false">
         <description>A recruiter (PEOPLE_RECRUIT_EDIT of the employer; RECORD_UNAVAILABLE otherwise) cancels a scheduled interview
             (INTERVIEW_CANCELLED when it already is): its event is cancelled, its room booking cancelled (as the system), its
-            scorecards stay as they are, and the attendees are
+            unanswered scorecards are withdrawn (an answered one stays, with its reviewer's access) and the attendees are
             told once it commits (send#InterviewInvitations, by a tx-commit rule: the cancel); a failure to send is logged and the
             cancel stays.
             reason is kept as the status change's reason.</description>
@@ -591,7 +593,8 @@ along with this software (see the LICENSE.md file). If not, see
             drafted by a recruiter with PEOPLE_RECRUIT_EDIT or an HR editor of its employer (PERMISSION_DENIED; RECORD_UNAVAILABLE
             outside), which moves the application to Offer; or a change of an offer's terms at the revision read (REVISION_CHANGED)
             while it is a draft, waiting or approved (OFFER_LOCKED): changed terms make a waiting or approved offer a draft again and
-            supersede its approval; who drafted it or changed its terms or pay does not decide it. The terms: a seat of the opening (POSITION_REQUIRED, POSITION_NOT_OF_OPENING) checked as a hire
+            supersede its approval; who drafted it or changed its terms or pay does not decide it; an offer to the caller is made and
+            changed by another (SELF_APPROVAL). The terms: a seat of the opening (POSITION_REQUIRED, POSITION_NOT_OF_OPENING) checked as a hire
             checks it (POSITION_NOT_IN_EFFECT, POSITION_INACTIVE, POSITION_OCCUPIED), its department, a manager employed by the
             employer (MANAGER_NOT_EMPLOYED), a work location of the employer (FACILITY_OUTSIDE), a working schedule of the employer
             in effect then, the start (START_REQUIRED) before an optional end (DATES_INVALID), the expiry and a note (NO_EXPRESSIONS).

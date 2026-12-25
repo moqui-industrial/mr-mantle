@@ -632,14 +632,20 @@ feature("a payment and an invoice left without their posting are posted by who e
             settle().call(post.payment, {paymentId})
             settle().call(post.invoice, {invoiceId})
         }
+        // one that is not delivered posts by its delivery
         login("john.doe")
-        return {before, byReader, applicationByReader, oneSide, counts: Object.values(ids).flatMap(([paymentId, invoiceId]) => [posted({paymentId}), posted({invoiceId})])}
+        const promisedId = settle().payment(f, "20", "receivable", {statusId: "PmntPromised"})
+        login(clerk)
+        const promised = [settle().rejected(post.payment, {paymentId: promisedId}), posted({paymentId: promisedId})]
+        login("john.doe")
+        return {before, byReader, applicationByReader, oneSide, promised, counts: Object.values(ids).flatMap(([paymentId, invoiceId]) => [posted({paymentId}), posted({invoiceId})])}
     },
-    then({before, byReader, applicationByReader, oneSide, counts}) {
+    then({before, byReader, applicationByReader, oneSide, promised, counts}) {
         before == 0
         byReader.includes("PERMISSION_DENIED") && applicationByReader.includes("PERMISSION_DENIED")
         oneSide.every(refusal => refusal.includes("BOOK_SIDE_DENIED"))
         counts == [1, 1, 1, 1]
+        promised[0].includes("PAYMENT_STATE_INVALID") && promised[1] == 0
     }
 })
 

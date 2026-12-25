@@ -354,8 +354,15 @@ function exportStatement(p) {
     }
 }
 
+// Whether a statement is an employee's wage statement (a form other than sales tax and 1099) that the user, who has no
+// PAYROLL_VIEW, is not shown.
+const keptWage = statement =>
+    ![salesTaxForm, vendorForm].includes(statement.formId) && !!ec.user.userId && !ec.artifactExecution.authzDisabled() &&
+    !ec.user.hasPermission("PAYROLL_VIEW")
+
 const operations = {salesTaxLines, createSalesTax, run1099, exportStatement}
 ;({
+    keptWage,
     execute: (op, parameters) => {
         if (!operations[op]) throw new Error("Unknown tax statement operation " + op)
         return operations[op](parameters)

@@ -12,6 +12,7 @@ const {
     day,
     state,
     as,
+    code,
     rows,
     one,
     organization,
@@ -295,6 +296,27 @@ function accept(who, username) {
         login("john.doe")
     }
 }
+// an invitation the operator sends the person from Invitations, for the kind of work
+function inviteAs(who, relationshipTypeEnumId, emailAddress) {
+    as(state.operator.username, S + "invite#User", {
+        emailAddress,
+        partyId: who.partyId,
+        organizationPartyId: state.orgA,
+        relationshipTypeEnumId,
+        bundleGroupIdList: [prefix + "_STAFF"]
+    }, true)
+    who.token = linkOf({partyId: who.partyId})
+    return who
+}
+// the invitation sent again by the operator: true, or the refusal
+function resend(who) {
+    const {userInvitationId, lastUpdatedStamp} = one("mantle.party.UserInvitation", {partyId: who.partyId})
+    const out = as(state.operator.username, S + "resend#Invitation", {
+        invitationId: userInvitationId,
+        expectedRevision: String(ec.user.timestampMillis(lastUpdatedStamp))
+    }, true)
+    return out.applied === true || code(out)
+}
 const inviteState = who => one("mantle.party.UserInvitation", {operationKey: "people-invite-" + who.provisionId})?.statusId
 const inviteStep = who => one("mantle.party.UserLifecycleOperationStep", {userLifecycleOperationId: who.provisionId, stepKind: "invite"})
 const employments = who =>
@@ -319,14 +341,7 @@ feature("an invitation to an account goes with the employment: after its end non
         const mailed = invited("InvMailed")
         const other = person("InvOther", [state.orgA])
         other.employmentId = employmentAt(other, state.orgA)
-        as(state.operator.username, S + "invite#User", {
-            emailAddress: "invother.eend@example.com",
-            partyId: other.partyId,
-            organizationPartyId: state.orgA,
-            relationshipTypeEnumId: "PrtAgent",
-            bundleGroupIdList: [prefix + "_STAFF"]
-        }, true)
-        other.token = linkOf({partyId: other.partyId})
+        inviteAs(other, "PrtAgent", "invother.eend@example.com")
         for (const who of [mailed, other]) leaves(who, state.orgA, ec.user.timestampMillis(ec.user.nowTimestamp), "Y")
         out.mailed = [accept(mailed, "invmailed"), accept(other, "invother"), mailed.refusal, inviteState(mailed)]
         out.accounts = rows("moqui.security.UserAccount", {partyId: mailed.partyId}).length + rows("moqui.security.UserAccount", {partyId: other.partyId}).length
@@ -372,7 +387,7 @@ feature("an invitation to an account goes with the employment: after its end non
     }
 })
 
-feature("a term's end that is set follows the person into a merge, and a person who works elsewhere keeps the account", {
+feature("an end that is set follows the person into a merge, and a person who works elsewhere keeps the account", {
     when() {
         const date = ec.user.timestampMillis(ec.user.nowTimestamp) + 5 * day
         const merged = fixedTerm("TermMerged", date)
@@ -380,12 +395,36 @@ feature("a term's end that is set follows the person into a merge, and a person 
         runDueJob([merged])
         call("mantle.party.DuplicateServices.merge#Parties", {toPartyId: kept.partyId, fromPartyId: merged.partyId})
         const moved = one("mantle.party.UserLifecycleOperation", {userId: merged.userId}).partyId === kept.partyId
-        return {moved, closed: runDueJob([{partyId: kept.partyId}], date).accountsClosed, open: isOpen(merged)}
+        // a separation's too, whose access end was asked for before the merge or is after it
+        const separated = [true, false].map((before, index) => {
+            const who = leaver("SepMerged" + index, date, "Y")
+            const into = person("SepMergedInto" + index, [state.orgB])
+            if (before) endAccess(who.changeId)
+            call("mantle.party.DuplicateServices.merge#Parties", {toPartyId: into.partyId, fromPartyId: who.partyId})
+            if (!before) endAccess(who.changeId)
+            return {userId: who.userId, partyId: into.partyId}
+        })
+        // merged into one who works nowhere else, and asked for then: the account's access ends
+        const leaves = leaver("SepMergedAway", date, "Y")
+        const alone = person("SepMergedAlone", [])
+        call("mantle.party.DuplicateServices.merge#Parties", {toPartyId: alone.partyId, fromPartyId: leaves.partyId})
+        endAccess(leaves.changeId)
+        const closed = runDueJob([kept, ...separated], date).accountsClosed
+        runDueJob([alone], date)
+        return {
+            moved,
+            closed,
+            open: isOpen(merged),
+            separated: separated.map(who => isOpen(who) && endOf(who) == null && operationsOf(who).length === 1).join(),
+            alone: isOpen(leaves)
+        }
     },
     then(out) {
         out.moved === true
         out.closed === 0
         out.open === true
+        out.separated === "true,true"
+        out.alone === false
     }
 })
 
@@ -413,5 +452,144 @@ feature("an employment ended in Admin before its term keeps the account open, to
         out.open === true
         out.operation === "Withdrawn " + termSteps("Skipped")
         out.told === 1 && out.toldHr === 1
+    }
+})
+
+feature("the end of an employment closes each open account of the person, told to HR once; a repeat of the request answers the first", {
+    when() {
+        const date = ec.user.timestampMillis(ec.user.nowTimestamp) + 5 * day
+        // a second account, of a record of the person that is merged into theirs
+        const withTwo = (who, key) => {
+            const other = person(key, [], "eend." + key.toLowerCase())
+            call("mantle.party.DuplicateServices.merge#Parties", {toPartyId: who.partyId, fromPartyId: other.partyId})
+            return [who, {partyId: who.partyId, userId: other.userId}]
+        }
+        const separated = withTwo(leaver("TwoLeaver", date, "Y"), "TwoLeaverOther")
+        const term = withTwo(fixedTerm("TwoTerm", date), "TwoTermOther")
+        const first = endAccess(separated[0].changeId)
+        const again = endAccess(separated[0].changeId)
+        const out = {
+            ends: separated.map(who => endOf(who) === date).join(),
+            again: again.retried && again.operationId === first.operationId,
+            noted:
+                one("mantle.humanres.employment.EmploymentChange", {employmentChangeId: separated[0].changeId}).accessOperationId ===
+                first.operationId
+        }
+        for (const run of [1, 2]) runDueJob([term[0]])
+        out.operations = separated.concat(term).map(who => operationsOf(who).length).join()
+        out.toldHr = rows("moqui.security.user.NotificationMessageUser", {userId: state.hr.userId})
+            .map(row => one("moqui.security.user.NotificationMessage", {notificationMessageId: row.notificationMessageId}))
+            .filter(message => message?.topic === "PeopleTermEnding" && JSON.parse(message.messageJson).partyId === term[0].partyId).length
+        out.closed = runDueJob([separated[0], term[0]], date).accountsClosed
+        out.open = separated.concat(term).map(isOpen).join()
+        return out
+    },
+    then(out) {
+        out.ends === "true,true"
+        out.again === true
+        out.noted === true
+        out.operations === "1,1,1,1"
+        out.toldHr === 1
+        out.closed === 4
+        out.open === "false,false,false,false"
+    }
+})
+
+feature("an invitation from Invitations to a person who starts next week gives the account, and makes no other employment", {
+    when() {
+        const who = person("InvStarts", [])
+        hireAt(who, state.orgA, ec.user.timestampMillis(ec.user.nowTimestamp) + 7 * day)
+        inviteAs(who, "PrtEmployee", "invstarts.eend@example.com")
+        return {answer: [accept(who, "invstarts"), isOpen(who), employments(who)]}
+    },
+    then(out) {
+        out.answer.join("|") === "|true|1"
+    }
+})
+
+feature("an invitation of a person employed there again after a term ended is resent, kept by the daily job, and accepted", {
+    when() {
+        const who = person("InvAgain", [state.orgA])
+        const employmentId = employmentAt(who, state.orgA)
+        inviteAs(who, "PrtEmployee", "invagain.eend@example.com")
+        const end = ec.user.timestampMillis(ec.user.nowTimestamp)
+        call("update#mantle.party.PartyRelationship", {partyRelationshipId: employmentId, thruDate: end})
+        hireAt(who, state.orgA, end + 60000)
+        const resent = resend(who)
+        runDueJob([who])
+        const invitation = one("mantle.party.UserInvitation", {partyId: who.partyId})
+        who.token = linkOf({partyId: who.partyId})
+        return {answer: [resent, invitation.statusId, accept(who, "invagain"), employments(who)]}
+    },
+    then(out) {
+        out.answer.join("|") === "true|UinvPending||2"
+    }
+})
+
+feature("an invitation of a contractor ends with that work, and not with an employment there that ended", {
+    when() {
+        const who = person("InvContractor", [state.orgA], null, "PrtAgent")
+        inviteAs(who, "PrtAgent", "invcontractor.eend@example.com")
+        const {partyRelationshipId} = one("mantle.party.PartyRelationship", {fromPartyId: who.partyId, toPartyId: state.orgA})
+        call("update#mantle.party.PartyRelationship", {partyRelationshipId, thruDate: ec.user.nowTimestamp})
+        const stays = person("InvStays", [state.orgA])
+        const employmentId = employmentAt(stays, state.orgA)
+        call("create#mantle.party.PartyRelationship", {
+            relationshipTypeEnumId: "PrtAgent",
+            fromPartyId: stays.partyId,
+            toPartyId: state.orgA,
+            toRoleTypeId: "OrgInternal",
+            fromDate: since
+        })
+        inviteAs(stays, "PrtAgent", "invstays.eend@example.com")
+        call("update#mantle.party.PartyRelationship", {partyRelationshipId: employmentId, thruDate: ec.user.nowTimestamp})
+        const resent = resend(stays)
+        stays.token = linkOf({partyId: stays.partyId})
+        return {
+            answer: [resend(who), accept(who, "invcontractor"), who.refusal],
+            stays: [resent, accept(stays, "invstays"), isOpen(stays)].join("|")
+        }
+    },
+    then(out) {
+        out.answer.join("|") ===
+            "WORK_ENDED|WORK_ENDED|This invitation ended with your work for Ending Spec A: ask them for a new invitation"
+        out.stays === "true||true"
+    }
+})
+
+feature("a merge of a person whose separation is still to come with one who has an account gives both accounts the end", {
+    when() {
+        const date = ec.user.timestampMillis(ec.user.nowTimestamp) + 5 * day
+        const out = {}
+        for (const kept of ["leaver", "other"]) {
+            const who = leaver("MergeEnds" + kept, date, "Y")
+            endAccess(who.changeId)
+            const other = person("MergeOther" + kept, [], "eend.mergeother" + kept)
+            const [to, from] = kept === "leaver" ? [who, other] : [other, who]
+            call("mantle.party.DuplicateServices.merge#Parties", {toPartyId: to.partyId, fromPartyId: from.partyId})
+            const ends = [who, other].map(each => endOf(each) === date).join()
+            const {accountsClosed} = runDueJob([to], date)
+            out[kept] = [ends, accountsClosed, isOpen(who), isOpen(other)].join()
+        }
+        return out
+    },
+    then(out) {
+        out.leaver === "true,true,2,false,false"
+        out.other === "true,true,2,false,false"
+    }
+})
+
+feature("the invitation of a person hired again takes the place of the earlier hire's", {
+    when() {
+        const earlier = invited("InvTwice")
+        const later = invited("InvTwice", {employment: {partyId: earlier.partyId}})
+        return {
+            states: [inviteState(earlier), inviteStep(earlier).reasonCode, inviteState(later)].join(),
+            accepted: [accept(earlier, "invtwice"), accept(later, "invtwice")].join()
+        }
+    },
+    then(out) {
+        out.states === "UinvRevoked,INVITATION_REPLACED,UinvPending"
+        out.accepted === "INVITATION_SPENT,"
     }
 })

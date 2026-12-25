@@ -121,12 +121,14 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <!-- hemp: mr-mantle:process/RunPayments -->
     <service verb="void" noun="RunApproval" allow-remote="false">
-        <description>A supplier's bank details changed (the PaymentRunBankChangeVoid SECA on update#BankAccount, keyed on the
-            supplier because Mantle moves a changed outside party's bank account to a new payment method): each open run
-            paying the supplier takes the supplier's current bank account, and an approved one goes back to proposed with
-            the reason, to be approved again (D26).</description>
+        <description>A supplier's payment method changed (the PaymentRunBankChangeVoid SECA on update#BankAccount and those beside
+            it for one added or ended, keyed on the supplier because Mantle moves a changed outside party's bank account to a new
+            payment method): each open ACH run that pays into an account ended by its pay date, or that is no longer the
+            supplier's current one, takes the current one, and an approved run goes back to proposed with the reason, to be
+            approved again (D26). A change of a card or of an account that no bill of the run pays into, and a check run, are
+            left as they are.</description>
         <in-parameters>
-            <parameter name="paymentMethodId"/>
+            <parameter name="paymentMethodId"><description>The method changed: its owner is the supplier.</description></parameter>
             <parameter name="supplierPartyId"/>
         </in-parameters>
         <out-parameters><parameter name="voidedRunIds" type="List"/></out-parameters>
@@ -167,6 +169,10 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="sentCount" type="Integer"/>
             <parameter name="failedCount" type="Integer"/>
             <parameter name="waitingCount" type="Integer"/>
+            <parameter name="leftOutCount" type="Integer"><description>Of those that wait, the bills of payments the bank
+                file left out (release#LeftOutPayments).</description></parameter>
+            <parameter name="unsentText"><description>How many payments of the run, and which, are authorized and in no bank file
+                besides those</description></parameter>
             <parameter name="paymentMethodFileId"/>
             <parameter name="executionMessage"/>
             <parameter name="alreadyExecuted" type="Boolean"/>
@@ -215,14 +221,16 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="generate" noun="RunFile" allow-remote="false">
         <description>The executed run's bank file: the one written before, else a new one of the run's payments only, NACHA
             (generate#NachaFile) for ACH, which delivers them, or Positive Pay (generate#PositivePayFile) for checks when the
-            bank account has a format; then the ACH payments delivered are applied. Asking again gives the same file. Needs
-            PAYMENT_EDIT.</description>
+            bank account has a format; then the ACH payments delivered are applied. Asking again gives the same file.
+            Where it was cancelled nothing is written: cancelledText says so, by whom and when, and there is no text
+            (write#NewRunFile writes another). Needs PAYMENT_EDIT.</description>
         <implements service="mantle.account.PaymentRunServices.define#RunParameters"/>
         <out-parameters>
             <parameter name="paymentMethodFileId"/>
             <parameter name="fileTypeEnumId"/>
             <parameter name="fileText"/>
             <parameter name="fileName"/>
+            <parameter name="cancelledText"><description>That the run's file was cancelled, by whom and when</description></parameter>
         </out-parameters>
         <actions>
             <set field="runs" value="component://mr-mantle/service/mantle/account/PaymentRuns.js"/>
@@ -238,6 +246,43 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.resource.script(runs).execute('writeFile', context)</script>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/RunPayments -->
+    <service verb="write" noun="NewRunFile" allow-remote="false">
+        <description>Write another bank file in place of a run's cancelled one (cancel#PaymentMethodFile), with the payments that
+            are open again, which keep their posting and what they pay; an execution that did not finish is resumed after it.
+            Needs PAYMENT_EDIT and, as an approver ended the first, PAYMENT_RUN_APPROVE in the run's organization, a recent
+            sign-in, and PAYROLL_VIEW for a run that pays payroll. Refuses a run whose file is not cancelled
+            (BANK_FILE_NOT_CANCELLED), one with no payment to write (NOTHING_TO_WRITE), and payments that are no more those
+            shown (RUN_CHANGED).</description>
+        <implements service="mantle.account.PaymentRunServices.define#RunParameters"/>
+        <in-parameters>
+            <parameter name="paymentCount" type="Integer"><description>How many payments the user was shown</description></parameter>
+            <parameter name="paymentTotal" type="BigDecimal"><description>Their total as the user was shown it</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="paymentMethodFileId"/>
+            <parameter name="paymentCount" type="Integer"/>
+            <parameter name="paymentTotal" type="BigDecimal"/>
+        </out-parameters>
+        <actions>
+            <set field="runs" value="component://mr-mantle/service/mantle/account/PaymentRuns.js"/>
+            <script>ec.resource.script(runs).execute('writeNewFile', context)</script>
+        </actions>
+    </service>
+    <!-- hemp: mr-mantle:process/RunPayments -->
+    <service verb="release" noun="LeftOutPayments" allow-remote="false">
+        <description>Cancel the payments of a run being executed that its bank file leaves out: authorized, in no bank file
+            and never sent to a gateway, because the supplier's account is no more the one approved, the payment waits for
+            another person's approval, or the file is written without them. Their bills failed in this run and go in another;
+            the execution is then resumed to finish the run. Refuses a run with none (NOTHING_LEFT_OUT). Needs PAYMENT_EDIT,
+            and PAYROLL_VIEW for a run that pays payroll.</description>
+        <implements service="mantle.account.PaymentRunServices.define#RunParameters"/>
+        <out-parameters><parameter name="releasedPaymentIds" type="List"/></out-parameters>
+        <actions>
+            <set field="runs" value="component://mr-mantle/service/mantle/account/PaymentRuns.js"/>
+            <script>ec.resource.script(runs).execute('releaseLeftOut', context)</script>
+        </actions>
+    </service>
     <service verb="get" noun="RunFile" allow-remote="false">
         <description>The run's bank file as written, to download again. Needs PAYMENT_EDIT.</description>
         <implements service="mantle.account.PaymentRunServices.define#RunParameters"/>
@@ -246,6 +291,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="fileTypeEnumId"/>
             <parameter name="fileText"/>
             <parameter name="fileName"/>
+            <parameter name="cancelledText"><description>That the run's file was cancelled, by whom and when</description></parameter>
         </out-parameters>
         <actions>
             <set field="runs" value="component://mr-mantle/service/mantle/account/PaymentRuns.js"/>
@@ -282,7 +328,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="get" noun="Run" allow-remote="false">
         <description>A run for its screen: its header with display text, totals and counts, masked bank accounts (never a
-            full number), its bills with supplier names, due and discount dates, amounts, why each is left out and each
+            full number), whether a supplier's account changed since the supplier was last paid (bankChanged and
+            lastPaidDateText, until an ACH run is executed; the run's changedBankCount), its bills with supplier names, due and discount dates, amounts, why each is left out and each
             result, and what the user may do. Needs PAYABLE_VIEW, PAYMENT_VIEW or ACCOUNTING_VIEW in the
             organization.</description>
         <implements service="mantle.account.PaymentRunServices.define#RunParameters"/>

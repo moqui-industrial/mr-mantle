@@ -51,6 +51,15 @@ feature("an overlapping Employment is refused", {
     },
 })
 
+feature("an Employment of a position that is not available is refused with its id", {
+    when() {
+        const { partyId } = call("mantle.party.PartyServices.create#Person", { firstName: "No", lastName: "Position", roleTypeId: "Employee" })
+        return { error: errorOf("mantle.humanres.EmploymentServices.create#Employment",
+                { fromPartyId: partyId, toPartyId: organizationPartyId, fromDate: effectiveTime, emplPositionId: "SPEC_NO_POSITION" }) }
+    },
+    then({ error }) { error.includes("Position SPEC_NO_POSITION is not available") },
+})
+
 feature("update Employment", {
     when() {
         call("mantle.humanres.EmploymentServices.update#Employment",

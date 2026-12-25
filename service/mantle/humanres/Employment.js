@@ -643,7 +643,7 @@ function rerouteDueChanges(failedList) {
             .condition("statusId", "EchApplied")
             .condition("reroutedDate", "is-null", null)
             .condition("effectiveDate", "less-equals", ec.user.nowTimestamp)
-            .selectField("employmentChangeId,organizationPartyId,partyId,changeKindEnumId")
+            .selectField("employmentChangeId,organizationPartyId,partyRelationshipId,changeKindEnumId")
             .list()
     )
     const byOrganization = new Map()
@@ -664,7 +664,8 @@ function rerouteDueChanges(failedList) {
                     due
                         .filter(row => row.organizationPartyId === organizationPartyId)
                         .filter(row => row.changeKindEnumId === "EckSeparation")
-                        .map(row => row.partyId)
+                        .map(row => one(RELATIONSHIP, {partyRelationshipId: row.partyRelationshipId})?.fromPartyId)
+                        .filter(Boolean)
                 )
                 for (const employmentChangeId of changeIds)
                     call("update#" + CHANGE, {employmentChangeId, reroutedDate: ec.user.nowTimestamp})
@@ -974,6 +975,8 @@ function withdrawEmploymentChange(p) {
             "NOT_WITHDRAWABLE",
             "Only a transfer, manager change, leave, return, separation or working schedule set for a later date is withdrawn"
         )
+    // a manager change or a transfer withdrawn keeps the manager before it
+    if (["EckManager", "EckTransfer"].includes(change.changeKindEnumId)) people.refuseOwnManager(employment.partyId)
     if (text(p.expectedRevision) && text(p.expectedRevision) !== people.employmentRevision(employment.partyRelationshipId))
         denied("REVISION_CHANGED", "This employment changed since you read it; open it again")
     if (!text(p.reason)) denied("REASON_REQUIRED", "Say why")
@@ -1174,10 +1177,10 @@ function applyChange(change) {
     if (kind === "EckSeparation" || before.managerPartyId !== (change.managerPartyId || null))
         approvals().reroute(employment.organizationPartyId)
     // the invitations of a person with no account yet, whatever the date: whoever still needs one until then is invited again
-    if (kind === "EckSeparation") invitations().endOfSeparated(change.partyId, employment.organizationPartyId)
+    if (kind === "EckSeparation") invitations().endOfSeparated(employment.partyId, employment.organizationPartyId)
     // P21 (the user's call of Nov 12, 2026): a leaver's confidential cases there go back to the employer's intake handlers, once
     // the separation is in effect (a later one by the daily job on its date, below)
-    if (kind === "EckSeparation" && at <= nowMs()) cases().rerouteCases(employment.organizationPartyId, [change.partyId])
+    if (kind === "EckSeparation" && at <= nowMs()) cases().rerouteCases(employment.organizationPartyId, [employment.partyId])
     // routed again from its date: now for a change in effect, else by the daily job on the date (F134)
     if (at <= nowMs())
         call("update#" + CHANGE, {employmentChangeId: change.employmentChangeId, reroutedDate: ec.user.nowTimestamp})
@@ -1646,6 +1649,7 @@ function planHire(p, userScope, lockedOffer = null) {
         assignmentFromMs,
         findings
     )
+    if (person?.partyId && terms.managerPartyId) attempt(findings, () => people.refuseOwnManager(person.partyId))
     // P17: the offer's working schedule, which the hire's first assignment follows
     if (offer?.workingScheduleId)
         attempt(findings, () => schedules().checkAssignable(offer.workingScheduleId, organizationPartyId, assignmentFromMs))
@@ -1930,6 +1934,8 @@ function planChange(p, userScope) {
     let terms = termsOfRow(before)
     const impact = []
     let pay = null
+    // a transfer of the caller's own waits for its approver; a manager change is applied at once, so by another HR editor
+    if (kindEnumId === "EckManager") attempt(findings, () => people.refuseOwnManager(employment.partyId))
     if (!kindEnumId) findings.push({code: "KIND_INVALID", severity: "error", message: "Choose what changes"})
     else if (kindEnumId === payKind) {
         // P23: the date inside the employment, the salary's terms and the salary rows from the date; no assignment moves

@@ -438,6 +438,8 @@ feature("a party assigned to a task of a project is told on WorkItemAssigned, no
         const assigned = task("PWI", "For Wendy", { assignToPartyId: parties.Wendy })
         // john.doe assigns himself: no notification
         const mine = task("PWI", "For me", { assignToPartyId: "EX_JOHN_DOE" })
+        // a notice is sent by a worker after the commit
+        assert(ec.factory.waitWorkerPoolEmpty(50), "The notices were not sent")
         return { toWendy: about(assigned), toMe: about(mine) }
     },
     then({ toWendy, toMe }) {

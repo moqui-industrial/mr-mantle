@@ -97,7 +97,7 @@ feature("an outgoing check is numbered at delivery and its document needs treasu
         receipt.outputType == "receipt"
     }
 })
-feature("a check whose account number could not be decrypted is left out of a delivery and issued once the number is entered again", {
+feature("a check whose account number could not be decrypted is left out of a delivery, and issued for the payment made once the number is entered again", {
     when() {
         const h = helper(),
             keys = ec.resource.script("component://mr-mantle/test/LostKeys.js"),
@@ -108,7 +108,8 @@ feature("a check whose account number could not be decrypted is left out of a de
                     .join(","),
             account = () => ec.entity.find("mantle.account.method.BankAccount").condition({paymentMethodId: f.methodId}).useCache(false).one()
         login(f.users.treasury)
-        const paymentId = h.draft(f, {cashDirection: "outgoing", paymentInstrumentEnumId: "PiCompanyCheck", amount: "17"})
+        const draft = () => h.draft(f, {cashDirection: "outgoing", paymentInstrumentEnumId: "PiCompanyCheck", amount: "17"})
+        const paymentId = draft()
         login("john.doe")
         const stored = keys.stored("BANK_ACCOUNT", "ACCOUNT_NUMBER", "PAYMENT_METHOD_ID", f.methodId)
         keys.lose("BANK_ACCOUNT", "ACCOUNT_NUMBER", "PAYMENT_METHOD_ID", f.methodId)
@@ -122,15 +123,19 @@ feature("a check whose account number could not be decrypted is left out of a de
         login("john.doe")
         account().set("accountNumber", "123456789").update()
         login(f.users.treasury)
-        h.native("issue#PaymentDocuments", {organizationPartyId: f.org, paymentId})
-        const check = h.native("get#PaymentOutput", {organizationPartyId: f.org, paymentId, outputType: "check"})
-        return {told, refused, delivered, statusId, check, stored}
+        h.confirm(h.preview(f, paymentId, "void", {reason: "Its check was not made"}))
+        const voided = h.lib.one("mantle.account.payment.Payment", {paymentId}).statusId
+        const again = draft()
+        h.confirm(h.preview(f, again, "deliver", {}))
+        const check = h.native("get#PaymentOutput", {organizationPartyId: f.org, paymentId: again, outputType: "check"})
+        return {told, refused, delivered, statusId, voided, check, stored}
     },
-    then({told, refused, delivered, statusId, check, stored}) {
+    then({told, refused, delivered, statusId, voided, check, stored}) {
         stored.startsWith("v2:")
         statusId == "PmntDelivered"
         delivered == "PctPaymentDocument,PctReceipt"
-        told.includes("was not issued") && told.includes(f.methodId)
+        told.includes("was not issued") && told.includes(f.methodId) && told.includes("pay again")
+        voided == "PmntVoid"
         refused.includes("ACCOUNT_NUMBER_UNREADABLE")
         check.documentHtml.includes("123456789")
     }

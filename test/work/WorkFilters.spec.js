@@ -1,7 +1,7 @@
 // The organization filters' rule for work, its parts, time and weeks (service/mantle/work/WorkScope.js, in MANTLE_USER_ORG and
 // MANTLE_ACTIVE_ORG): what each of six people finds of two organizations' work. A project of another organization is found by who
 // is on it, its Restricted items by their own people; work of no project by its own people; work for all users by its
-// organization's people, or by everyone when it has none; time by its project or its week. Standalone: spec-local organizations,
+// organization's people, or by everyone when it has none; time by its project or its week, or, on neither, by its own person. Standalone: spec-local organizations,
 // people, grants and work. Run: ./moq test mr-mantle --spec WorkFilters
 const prefix = "WFS"
 const orgA = "WFS_ORG_A",
@@ -151,6 +151,8 @@ spec({
             entry("WFS_TBOB", "WFS_WBOB", "WFS_BOB", "WFS_PB1")
             entry("WFS_TCONA", "WFS_WCON", "WFS_CON", "WFS_PA1")
             entry("WFS_TCONB", "WFS_WCON", "WFS_CON", "WFS_PB1")
+            // on no week and no work: its person's alone
+            entry("WFS_TFREE", null, "WFS_ANN", null)
         } finally {
             ec.artifactExecution.enableAuthz()
         }
@@ -191,7 +193,7 @@ feature("people find the work of their organization, what they have a part in, a
         ann.work == "MEET OPEN PA PA1 PA2 PA3 TASK WO WO1"
         ann.people == "PA PA3 TASK WO"
         ann.weeks == "WANN"
-        ann.time == "TANN TCONA"
+        ann.time == "TANN TCONA TFREE"
         bob.work == "OPEN PB PB1 PB2 PB3 TASK"
         bob.people == "PB PB3 TASK"
         bob.weeks == "WBOB"
@@ -337,6 +339,29 @@ feature("a biller of the project's vendor bills all its approved time, and an or
             }),
             open: fulfilled()
         }))
+        const detail = under("WFS_CLK", null, () =>
+            call("mantle.account.InvoiceServices.get#InvoiceTimeDetail", {invoiceId: clerk.billed.invoiceId}))
+        // the same for a colleague on the project, who issues it: on the page, and whole as it is printed
+        ec.artifactExecution.disableAuthz()
+        person("WFS_ISS", [orgA], "WFS_USER_GRANT", ["RECEIVABLE_VIEW", "RECEIVABLE_EDIT"])
+        make("mantle.work.effort.WorkEffortParty", {workEffortId: "WFB_P", partyId: "WFS_ISS", roleTypeId: "Worker", fromDate: 0, statusId: "WeptAssigned"})
+        // and for one of the client, which is a company of ours too, who pays it
+        person("WFS_PAY", [orgB], "WFS_USER_GRANT", ["PAYABLE_VIEW", "PAYABLE_EDIT"])
+        make("mantle.work.effort.WorkEffortParty", {workEffortId: "WFB_P", partyId: "WFS_PAY", roleTypeId: "Worker", fromDate: 0, statusId: "WeptAssigned"})
+        ec.artifactExecution.enableAuthz()
+        const timeOf = (username, wholeWork) =>
+            under(username, null, () => {
+                try {
+                    return call("mantle.account.InvoiceServices.get#InvoiceTimeDetail", {invoiceId: clerk.billed.invoiceId, wholeWork})
+                        .entryList.map(row => row.workEffortName + " " + row.rootWorkEffortId)
+                } catch (e) {
+                    ec.message.clearErrors()
+                    return /RECORD_UNAVAILABLE|PERMISSION_DENIED/.exec(e.message)?.[0]
+                }
+            })
+        const issuer = [timeOf("WFS_ISS", false), timeOf("WFS_ISS", true)]
+        const refused = [timeOf("WFS_CLK", true), timeOf("WFS_PAY", true), timeOf("WFS_CON", false)]
+        const payer = timeOf("WFS_PAY", false)
         ec.artifactExecution.disableAuthz()
         const links = Array.from(
             ec.entity.find("mantle.work.time.TimeEntry").condition("timesheetId", "WFB_W").list(),
@@ -344,11 +369,18 @@ feature("a biller of the project's vendor bills all its approved time, and an or
         )
         call("update#" + WORK, {workEffortId: "WFB_P2", statusId: "WeComplete"})
         ec.artifactExecution.enableAuthz()
-        return {...clerk, links, done: under("WFS_CLK", null, fulfilled)}
+        return {...clerk, detail, issuer, payer, refused, links, done: under("WFS_CLK", null, fulfilled)}
     },
-    then({finds, billed, open, links, done}) {
+    then({finds, billed, detail, issuer, payer, refused, open, links, done}) {
         finds == []
         billed.invoiceItemCreatedCount == 2
+        // the invoice's time is whole, its work by name only to who sees it
+        String(detail.hours) == "4" && Number(String(detail.amount)) == 200
+        detail.entryList.map(row => [row.workEffortId, row.workEffortName]) == [[null, "Other work"], [null, "Other work"]]
+        detail.entryList.every(row => row.rootWorkEffortId == null && row.workTypeEnumId == null) && detail.projectIdList == []
+        issuer == [["WFB_P1 WFB_P", "Other work null"], ["WFB_P1 WFB_P", "WFB_P2 WFB_P"]]
+        payer == ["WFB_P1 WFB_P", "Other work null"]
+        refused == ["PERMISSION_DENIED", "PERMISSION_DENIED", "RECORD_UNAVAILABLE"]
         links == [billed.invoiceId, billed.invoiceId]
         open == false
         done == true

@@ -110,6 +110,12 @@ const seesPay = kinds => kinds.includes("payroll")
 // Whether the offer's letter, and so the candidate's signed copy of it, holds the pay terms (P17 review)
 const holdsPay = (offer, letter) => letter?.includesPay === "Y" || (offer.payAmount != null && offer.payAmount !== "")
 const changesPay = (userScope, kinds) => kinds.includes("payroll") && !!userScope.capabilities.payrollEdit
+// An offer to the caller themself: another recruiter or HR editor of the employer makes, issues and closes it.
+const ownOffer = (userScope, partyId) => !!partyId && partyId === userScope.partyId
+function refuseOwn(userScope, partyId) {
+    if (ownOffer(userScope, partyId))
+        denied("SELF_APPROVAL", "Your own offer is handled by another recruiter or HR editor of the employer")
+}
 const hires = (userScope, kinds) => kinds.includes("hr") && !!userScope.capabilities.hrEdit
 // The latest approval of an offer as its record shows it (Approvals.js: state, steps, decisions, canDecide); null when none.
 const approvalOf = offer => approvals().summary(offerKind, offer.employmentOfferId)
@@ -156,7 +162,7 @@ function offerRow(userScope, offer, kinds) {
     const names = employment().termTexts(offer)
     const state = stateOf(offer)
     const pay = seesPay(kinds)
-    const editsTerms = changesTerms(userScope, kinds)
+    const editsTerms = changesTerms(userScope, kinds) && !ownOffer(userScope, offer.partyId)
     const persons = people.personNames([offer.partyId])
     const organizations = people.organizationNames([offer.organizationPartyId])
     const letter = offer.employmentLetterId ? one(LETTER, {employmentLetterId: offer.employmentLetterId}) : null
@@ -206,7 +212,10 @@ function offerRow(userScope, offer, kinds) {
             payText: pay ? payText(offer) : "",
             access: kinds,
             canEdit: editsTerms && termStatuses.includes(offer.statusId),
-            canEditPay: changesPay(userScope, kinds) && termStatuses.includes(offer.statusId),
+            canEditPay:
+                !ownOffer(userScope, offer.partyId) &&
+                changesPay(userScope, kinds) &&
+                termStatuses.includes(offer.statusId),
             canSubmit: editsTerms && offer.statusId === "OfrDraft",
             canIssue: editsTerms && offer.statusId === "OfrApproved",
             canRespond: editsTerms && state === "OfrIssued",
@@ -312,6 +321,7 @@ function storeOffer(p) {
         checkRevision(offer, p.revision)
         if (!changesTerms(userScope, kinds) && !changesPay(userScope, kinds))
             denied("PERMISSION_DENIED", "Changing an offer needs PEOPLE_RECRUIT_EDIT or PEOPLE_HR_EDIT")
+        refuseOwn(userScope, offer.partyId)
         if (!termStatuses.includes(offer.statusId))
             denied(
                 "OFFER_LOCKED",
@@ -326,6 +336,7 @@ function storeOffer(p) {
         if (!application || !kinds.length) denied("RECORD_UNAVAILABLE", "Application " + id + " is not available")
         if (!changesTerms(userScope, kinds))
             denied("PERMISSION_DENIED", "Making an offer needs PEOPLE_RECRUIT_EDIT or PEOPLE_HR_EDIT")
+        refuseOwn(userScope, application.applyingPartyId)
         if (!["EaInterview", "EaOffer"].includes(application.statusId))
             denied("APPLICATION_STAGE", "An offer follows an interview: the application is not at Interview or Offer")
         if (rows(OFFER, {employmentApplicationId: id}).some(row => openStatuses.includes(row.statusId)))
@@ -566,6 +577,7 @@ function changeOfferState(p) {
     }
     if (!changesTerms(userScope, found.kinds))
         denied("PERMISSION_DENIED", "Moving an offer needs PEOPLE_RECRUIT_EDIT or PEOPLE_HR_EDIT of its employer")
+    refuseOwn(userScope, offer.partyId)
     checkRevision(offer, p.revision)
     const now = ec.user.nowTimestamp
     const stateName = (statusTexts[stateOf(offer)] || offer.statusId).toLowerCase()

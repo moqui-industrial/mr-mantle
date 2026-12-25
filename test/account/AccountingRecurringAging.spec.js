@@ -97,6 +97,48 @@ feature("AR schedules a monthly invoice from a template; AP and an empty templat
     }
 })
 
+feature("a schedule is changed by its own side's editor, and keeps its side and party whatever template is named", {
+    when() {
+        login("john.doe")
+        const bill = svc("create#mantle.account.invoice.Invoice", {
+            invoiceTypeEnumId: "InvoiceSales",
+            fromPartyId: f.customer,
+            toPartyId: f.org,
+            currencyUomId: "USD",
+            statusId: "InvoiceIncoming",
+            invoiceDate: ec.user.nowTimestamp
+        }).invoiceId
+        const store = "mantle.account.RecurringInvoiceServices.store#Schedule"
+        const status = () => one("mantle.account.invoice.InvoiceSchedule", {invoiceScheduleId: scheduleId}).statusId
+        const otherSide = refused(store, {invoiceScheduleId: scheduleId, templateInvoiceId: bill})
+        login(f.users.ap)
+        const byPayables = refused(store, {invoiceScheduleId: scheduleId, templateInvoiceId: bill, statusId: "IschPaused"})
+        const after = status()
+        login(f.users.ar)
+        recurring("store#Schedule", {invoiceScheduleId: scheduleId, statusId: "IschPaused"})
+        const paused = status()
+        recurring("store#Schedule", {invoiceScheduleId: scheduleId, statusId: "IschActive"})
+        const template = one("mantle.account.invoice.InvoiceSchedule", {invoiceScheduleId: scheduleId}).templateInvoiceId
+        const another = helper().draft(f, "1600").invoiceId
+        // another template with the state: both are written, each with its check
+        recurring("store#Schedule", {invoiceScheduleId: scheduleId, statusId: "IschPaused", description: "Rent of the office"})
+        const both = refused(store, {invoiceScheduleId: scheduleId, statusId: "IschActive", templateInvoiceId: bill})
+        const kept = Object.assign({}, one("mantle.account.invoice.InvoiceSchedule", {invoiceScheduleId: scheduleId}))
+        recurring("store#Schedule", {invoiceScheduleId: scheduleId, statusId: "IschActive", templateInvoiceId: another})
+        const resumed = Object.assign({}, one("mantle.account.invoice.InvoiceSchedule", {invoiceScheduleId: scheduleId}))
+        recurring("store#Schedule", {invoiceScheduleId: scheduleId, templateInvoiceId: template})
+        return {otherSide, byPayables, after, paused, final: status(), both, kept, resumed, another, template}
+    },
+    then({otherSide, byPayables, after, paused, final, both, kept, resumed, another, template}) {
+        both.includes("PERMISSION_DENIED")
+        kept.statusId == "IschPaused" && kept.templateInvoiceId == template && kept.description == "Rent of the office"
+        resumed.statusId == "IschActive" && resumed.templateInvoiceId == another
+        otherSide.includes("TEMPLATE_PARTY")
+        byPayables.includes("PERMISSION_DENIED")
+        after == "IschActive" && paused == "IschPaused" && final == "IschActive"
+    }
+})
+
 feature("a period previews its draft, and generating it twice makes one draft", {
     when() {
         login(f.users.ar)
@@ -188,6 +230,53 @@ feature("the job makes the periods due and records a failure with its reason and
         again.failedCount == 1
         noticeCount == 1
         failed.attemptCount == 2
+    }
+})
+
+feature("a schedule whose template got other parties, exchanged them or was cancelled bills nobody, and is changed, paused and ended", {
+    when() {
+        const S = "mantle.account.invoice.InvoiceSchedule"
+        login("john.doe")
+        const other = prefix + "_OTHERCUST"
+        svc("create#mantle.party.Party", {partyId: other, partyTypeEnumId: "PtyOrganization"})
+        const walk = (change, sideless = false) => {
+            login(f.users.ar)
+            const {invoiceId} = helper().draft(f, "75")
+            const cadence = {organizationPartyId: f.org, templateInvoiceId: invoiceId, intervalUomId: "TF_mon", intervalQuantity: 1, startDate: day(0)}
+            // sideless: one made before a schedule kept its side
+            const {invoiceScheduleId} = sideless
+                ? svc("create#" + S, {...cadence, partyId: f.customer, nextDate: day(0), statusId: "IschActive"})
+                : recurring("store#Schedule", cadence)
+            login("john.doe")
+            svc("update#mantle.account.invoice.Invoice", {invoiceId, ...change})
+            recurring("run#Schedules", {})
+            const made = one("mantle.account.invoice.InvoiceScheduleOccurrence", {invoiceScheduleId, occurrenceDate: day(0)})
+            const notices = rows("moqui.security.user.NotificationMessage", {topic: "RecurringInvoiceFailed", recordId: invoiceScheduleId})
+            const told = rows("moqui.security.user.NotificationMessageUser", {notificationMessageId: notices[0]?.notificationMessageId})
+                .map(row => row.userId)
+            login(f.users.ap)
+            const byPayables = refused("mantle.account.RecurringInvoiceServices.store#Schedule", {invoiceScheduleId, statusId: "IschPaused"})
+            login(f.users.ar)
+            const states = [{description: "Later"}, {statusId: "IschPaused"}, {statusId: "IschActive"}, {statusId: "IschEnded"}].map(values => {
+                recurring("store#Schedule", {invoiceScheduleId, ...values})
+                return one(S, {invoiceScheduleId}).statusId
+            })
+            return {made, states, told, byPayables, description: one(S, {invoiceScheduleId}).description}
+        }
+        return {all: [
+            walk({toPartyId: other}),
+            walk({statusId: "InvoiceCancelled"}),
+            walk({fromPartyId: other}),
+            walk({fromPartyId: other}, true),
+            walk({fromPartyId: f.customer, toPartyId: f.org})
+        ]}
+    },
+    then({all}) {
+        all.every(walk => walk.states.join() == "IschActive,IschPaused,IschActive,IschEnded" && walk.description == "Later")
+        all.every(walk => walk.made.statusId == "IsoFailed" && walk.made.invoiceId == null)
+        // the schedule stays a customer's: its billers are told, and who does the bills does not change it
+        all.every(walk => walk.told.includes(f.users.ar) && !walk.told.includes(f.users.ap) && walk.byPayables.includes("PERMISSION_DENIED"))
+        Array.of(0, 2, 3, 4).every(index => all[index].made.errorMessage.includes("TEMPLATE_PARTY"))
     }
 })
 

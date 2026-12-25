@@ -773,6 +773,7 @@ function reportingTree(p) {
             const assignment = assignments[key]
             out.lineRevision = assignment ? assignmentRevision(assignment.partyRelationshipId) : revisionOf(line)
             out.lineSinceText = line ? dateText(line.fromDate) : ""
+            out.canChangeManager = !people.ownManager(row.partyId)
         }
         return out
     })
@@ -786,7 +787,7 @@ function reportingTree(p) {
 // A dated reporting change (design §4 ChangeManager): the person's line at the employer ends on the date and, with a manager, a
 // new one starts (PrtManager from the manager to the person, F50); without one, the person has no manager there from the date.
 // Refused: a caller without PEOPLE_HR_VIEW and PEOPLE_HR_EDIT (PERMISSION_DENIED); a person the employers the caller reads do
-// not employ (RECORD_UNAVAILABLE), or not on the date (NOT_EMPLOYED); a person employed by two of them with no employer named
+// not employ (RECORD_UNAVAILABLE), or not on the date (NOT_EMPLOYED); the caller's own line (SELF_APPROVAL); a person employed by two of them with no employer named
 // (ORGANIZATION_REQUIRED); the person as their own manager (SELF_REPORTING); a manager the employer does not employ on the date
 // (MANAGER_NOT_EMPLOYED); a manager who reports to the person, directly or not, at that employer (REPORTING_CYCLE); the manager
 // they have (MANAGER_UNCHANGED); a line starting later (MANAGER_SCHEDULED); a line ended or started that is also a line at an
@@ -821,6 +822,7 @@ function changeManager(p) {
     }
     people.requireOrganization(userScope, organizationPartyId)
     if (!employedBy.includes(organizationPartyId)) denied("RECORD_UNAVAILABLE", "Person " + partyId + " is not available")
+    people.refuseOwnManager(partyId)
     const names = people.personNames([partyId])
     const employerName = people.organizationNames([organizationPartyId])[organizationPartyId]
     if (!employedOn(partyId, organizationPartyId, fromMs))

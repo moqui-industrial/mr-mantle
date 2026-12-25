@@ -119,6 +119,8 @@ spec({
         // a last name of his own: a search gives twenty people, and other specs have a Ben too
         state.ben = user("BEN", orgA, ["PEOPLE_SELF_SERVICE"], COLLEAGUE)
         state.owner = user("OWNER", orgA, ["PEOPLE_RECRUIT_VIEW", "PEOPLE_RECRUIT_EDIT"])
+        // a recruiter who applies for an opening of the employer themself
+        state.applying = user("APPLYING", orgA, ["PEOPLE_RECRUIT_VIEW", "PEOPLE_RECRUIT_EDIT"])
         state.active = seat("ACTIVE", orgA, "EmpsActive")
         state.active2 = seat("ACTIVE2", orgA, "EmpsActive")
         state.planned = seat("PLANNED", orgA, "EmpsPlanned")
@@ -840,6 +842,63 @@ feature("an interview's event changes only through recruiting: the organizer ref
         r.cancelled.error == ""
         r.afterCancel.statusId == "WeCancelled"
         r.again == "INTERVIEW_CANCELLED"
+    }
+})
+
+feature("a recruiter's own application is another's to handle; a cancelled interview withdraws the scorecards still to answer", {
+    when() {
+        const own = {
+            employmentApplicationId: run(state.recruiter.userId, R + "create#Application", {
+                jobOpeningId: state.openingId,
+                applicantPartyId: state.applying.partyId
+            }).employmentApplicationId
+        }
+        const panelPartyIds = [state.ana.partyId, state.ben.partyId].join(",")
+        const schedule = panel =>
+            run(state.recruiter.userId, R + "schedule#Interview", Object.assign({startDate: nextWeek(), panelPartyIds: panel}, own))
+        const out = {applicantOnPanel: code(schedule(state.applying.partyId)), scheduled: schedule(panelPartyIds)}
+        const workEffortId = out.scheduled.workEffortId
+        const mine = (name, values) => run(state.applying.userId, R + name, Object.assign({}, own, values))
+        const listed = account =>
+            run(account.userId, R + "find#Applications", {jobOpeningId: state.openingId}).applications.some(
+                row => row.employmentApplicationId == own.employmentApplicationId
+            )
+        Object.assign(out, {
+            read: code(mine("get#Application")),
+            record: mine("check#ApplicationAccess").recordVisible,
+            moved: mine("change#ApplicationStage", {statusId: "EaScreening"}).failures.map(row => row.code),
+            changed: code(mine("store#Application", {comments: "Hire"})),
+            cancelled: code(run(state.applying.userId, R + "cancel#Interview", {workEffortId})),
+            offered: code(run(state.applying.userId, R + "store#Offer", own)),
+            listedForOwner: listed(state.applying),
+            listedForRecruiter: listed(state.recruiter),
+            shownToOwner: run(state.applying.userId, R + "find#Interviews", {}).eventList.some(row => row.workEffortId == workEffortId)
+        })
+        run(state.ana.userId, R + "submit#Scorecard", {invitationId: out.scheduled.invitationIds[0], values: {overall: "2"}})
+        out.benBefore = run(state.ben.userId, R + "get#Application", own).application?.access
+        out.cancel = run(state.recruiter.userId, R + "cancel#Interview", {workEffortId}).error
+        out.benAfter = code(run(state.ben.userId, R + "get#Application", own))
+        out.benAnswer = code(
+            run(state.ben.userId, R + "submit#Scorecard", {invitationId: out.scheduled.invitationIds[1], values: {overall: "1"}})
+        )
+        out.anaAfter = run(state.ana.userId, R + "get#Application", own).application?.myScorecards?.map(card => card.answered)
+        out.cards = run(state.recruiter.userId, R + "get#Application", own).application.interviews[0].scorecards.map(card =>
+            card.stateText.split(" ")[0]
+        )
+        return out
+    },
+    then(r) {
+        r.applicantOnPanel == "PANEL_INVALID"
+        r.scheduled.error == ""
+        r.read == "SELF_APPROVAL" && r.record == false
+        r.moved == ["SELF_APPROVAL"]
+        r.changed == "SELF_APPROVAL" && r.cancelled == "SELF_APPROVAL" && r.offered == "SELF_APPROVAL"
+        !r.listedForOwner && r.listedForRecruiter
+        !r.shownToOwner
+        r.benBefore == "panel" && r.cancel == ""
+        r.benAfter == "RECORD_UNAVAILABLE" && r.benAnswer == "RECORD_UNAVAILABLE"
+        r.anaAfter == [true]
+        r.cards.sort() == ["Cancelled", "Submitted"]
     }
 })
 

@@ -51,7 +51,8 @@ along with this software (see the LICENSE.md file). If not, see
             product's by default), the required date (the request's response date by default), a supplier the organization
             may buy from (SUPPLIER_UNAVAILABLE), the cost centre (the organization or one rolling up to it,
             COST_CENTER_INVALID), carried to the purchase order line, and the most to pay for the line (maximumAmount). A
-            change to a submitted request is a new revision, sent to its approvers again. On an approved request (In Progress)
+            change to a submitted request is a new revision, sent to its approvers again; who changes it does not approve it
+            unless self-approval is allowed. On an approved request (In Progress)
             a buyer chooses only a line's supplier and cost centre (REQUEST_APPROVED for another field, an emptied one included).
             A field given as it is stored is no change, so a form may send its whole row. The request's requester or
             PURCHASE_ORDER_EDIT (PERMISSION_DENIED); refuses a closed request (REQUEST_CLOSED), a line not on it

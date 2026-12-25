@@ -728,8 +728,9 @@ along with this software (see the LICENSE.md file). If not, see
             const nowMillis = toMillis(ec.user.nowTimestamp)
             const currentDate = cf.makeConditionDate('fromDate', 'thruDate', null)
 
-            const list = ec.entity.find('mantle.marketing.contact.ContactList').disableAuthz().condition('contactListId', contactListId).one()
-            if (list == null) { ec.message.addError(`Contact list ${contactListId} not found`); return }
+            // by the caller's filters, as its members below: another organization's list is not theirs to send to
+            const list = ec.entity.find('mantle.marketing.contact.ContactList').condition('contactListId', contactListId).one()
+            if (list == null) { ec.message.addError(ec.resource.expand('Contact list ${contactListId} is not available', '', {contactListId})); return }
             const listName = list.contactListName || contactListId
             if (list.contactListTypeEnumId === 'MAILBOX') { ec.message.addError(`${listName} is a mailbox: post to it instead`); return }
             if (list.archivedDate != null && toMillis(list.archivedDate) <= nowMillis) { ec.message.addError(`${listName} is archived`); return }

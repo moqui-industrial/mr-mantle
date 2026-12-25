@@ -29,6 +29,10 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
     </service>
     <service verb="init" noun="PartyAccountingConfiguration">
+        <description>The accounting setup of an organization that has none of its own: the source's preferences, switches in effect,
+            chart assignments and account mappings, an error journal and the fiscal periods. A person's call needs finance
+            administration of the organization (PERMISSION_DENIED, ORGANIZATION_DENIED), from a chart template or an organization
+            they administer (TEMPLATE_INVALID); AccountingPolicy.js requireSetup.</description>
         <in-parameters>
             <parameter name="sourcePartyId" required="true"/>
             <parameter name="organizationPartyId" required="true"/>
@@ -41,6 +45,7 @@ along with this software (see the LICENSE.md file). If not, see
             </parameter>
         </in-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/AccountingPolicy.js').requireSetup(organizationPartyId, sourcePartyId)</script>
             <!-- one setup of an organization at a time: a second waits here, then finds the first's preferences -->
             <script>ec.entity.find('mantle.party.Party').condition('partyId', organizationPartyId).forNoKeyUpdate(true).one()</script>
             <entity-find-one entity-name="mantle.ledger.config.PartyAcctgPreference" value-field="existingPartyAcctgPreference">
@@ -71,6 +76,9 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- the amount above which a payment needs a second person, as the organization inherited it until now -->
             <set field="inheritedApprovalAmount" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js')
                     .accounting(organizationPartyId).paymentApprovalAmount"/>
+            <!-- and where its own switch rows would raise what it inherits, from now on -->
+            <set field="laterRaises" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js')
+                    .laterRaises(organizationPartyId)"/>
             <service-call name="create#mantle.ledger.config.PartyAcctgPreference" in-map="Object.assign({}, partyAcctgPreference, {organizationPartyId:organizationPartyId, errorGlJournalId:errorGlJournalId})"/>
             <!-- the source's dated switches in effect (AccountingPolicy, DocumentPolicy: R42) as the organization's first, with the
                 posting guard as asked, and an inherited payment approval amount kept where the source's is higher or none, unless who
@@ -87,6 +95,7 @@ along with this software (see the LICENSE.md file). If not, see
                         values.paymentApprovalAmount = inheritedApprovalAmount
                     if (Object.keys(values).length) organizationPolicies.store(kind, organizationPartyId, values, 'Accounting setup')
                 }
+                organizationPolicies.keepLaterAmounts(organizationPartyId, laterRaises, 'Accounting setup')
             ]]></script>
             <!-- copy the source's chart assignments and account mappings the organization does not have: its own (an account
                 assigned or a mapping saved before this setup) are kept, and a new assignment starts with no posted balance. An

@@ -123,6 +123,28 @@ function organization(p, need = "read") {
     if (!s.organizationPartyId) denied("ORGANIZATION_REQUIRED", "Choose an internal organization")
     return s
 }
+// A person's own setup of an organization's accounting (init#PartyAccountingConfiguration) is its finance administration's, from a
+// chart template or another organization whose accounting they administer; store#SetupRun checks its own.
+function requireSetup(organizationPartyId, sourcePartyId) {
+    if (!lib.personCall() || capabilities().systemAdmin) return
+    const s = organization({organizationPartyId}, "admin")
+    if (
+        !s.organizationPartyIds.includes(sourcePartyId) &&
+        !one("mantle.party.PartyRole", {partyId: sourcePartyId, roleTypeId: "OrgAccountingTemplate"})
+    )
+        denied("TEMPLATE_INVALID", "Choose one of the chart templates or one of your organizations")
+}
+// The sources a person's setup may name, for the screen that asks for one: the chart templates and the organizations whose
+// accounting they administer (a system administrator, every one), each with preferences to copy. None for anyone else.
+function setupSources() {
+    const c = capabilities()
+    const ids = rows("mantle.ledger.config.PartyAcctgPreference", {}).map(row => row.organizationPartyId)
+    if (c.systemAdmin) return ids
+    if (!c.admin) return []
+    const templates = rows("mantle.party.PartyRole", {roleTypeId: "OrgAccountingTemplate"}).map(row => row.partyId)
+    const allowed = new Set(templates.concat(access("admin").organizationPartyIds))
+    return ids.filter(id => allowed.has(id))
+}
 // A person's own call on a fiscal period (a screen, REST) needs this authority in the period's organization, and is refused for a
 // period of none; a Mantle service's call and one with no user are their caller's to check (EntityLib.js personCall). Ask it
 // before the period is locked.
@@ -414,6 +436,8 @@ function record(p, need = "read", lock = false) {
     chartAccountRefusal,
     requireChartAccount,
     requireAssignableAccount,
+    requireSetup,
+    setupSources,
     organizationChain,
     currency,
     dimensions,

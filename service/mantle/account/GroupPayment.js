@@ -27,18 +27,15 @@ function within(work, action) {
 }
 const min = (a, b) => (toDecimal(a).compare(b) < 0 ? toDecimal(a) : toDecimal(b))
 
-// Whether a shipment being invoiced settles this invoice from this payment, and bills it for that shipment's own lines.
+// Whether a shipment being invoiced settles this invoice from this payment, and bills it for that shipment's own lines, or for
+// a charge of an order it ships.
 function shipment(paymentId, invoiceId, billing) {
     const work = works().find(matches({step: "settle", paymentId, invoiceId}))
     if (!work?.shipmentId) return false
     return billing.some(
         b =>
             b.shipmentId === work.shipmentId &&
-            find("mantle.shipment.ShipmentItemSource", {
-                shipmentId: b.shipmentId,
-                orderId: b.orderId,
-                orderItemSeqId: b.orderItemSeqId
-            }).count()
+            find("mantle.shipment.ShipmentItemSource", {shipmentId: b.shipmentId, orderId: b.orderId}).count()
     )
 }
 // Only the posting generated from this shipment's own application or capture may

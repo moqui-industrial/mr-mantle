@@ -619,7 +619,8 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- hemp: mr-mantle:process/ChangeEmployment -->
     <service verb="apply" noun="EmploymentChange" allow-remote="false">
         <description>An employment change from its effective date (design §4 EmploymentChange), at the employment's revision read
-            (expectedRevision): a manager change, a leave of absence (to an optional return date) and a return are applied now; a
+            (expectedRevision): a manager change (of the caller's own employment by another HR editor, SELF_APPROVAL), a leave of
+            absence (to an optional return date) and a return are applied now; a
             transfer and a separation wait for approval (an Approval of kind PakEmploymentChange, routed by the employer's
             rules, the person's manager by default, never the requester or the person; sent on the PeopleEmploymentChangeApproval
             topic; with no one who may decide it waits) and are applied by the last approval (decide#EmploymentChange). Applied: the
@@ -876,7 +877,7 @@ along with this software (see the LICENSE.md file). If not, see
             seat and reporting line it would have moved stay as they were; the change is Withdrawn (when, by whom, why). A leave
             of absence already begun loses only its return date. The employment's waiting changes are superseded. Refuses a
             caller without PEOPLE_HR_VIEW and PEOPLE_HR_EDIT (PERMISSION_DENIED), a change outside the scope (RECORD_UNAVAILABLE),
-            a hire, a separation or a change not applied (NOT_WITHDRAWABLE), one in effect (CHANGE_IN_EFFECT), one a later change
+            the caller's own transfer or manager change (SELF_APPROVAL), a hire, a separation or a change not applied (NOT_WITHDRAWABLE), one in effect (CHANGE_IN_EFFECT), one a later change
             follows (LATER_CHANGE_SCHEDULED), no reason (REASON_REQUIRED), a revision other than the one read (REVISION_CHANGED)
             and a seat another holds by then (POSITION_OCCUPIED). A separation dated before scheduled changes withdraws them
             itself, and a return the leave's scheduled return.</description>

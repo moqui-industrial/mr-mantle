@@ -140,10 +140,17 @@ feature("Joe's and Bob's first week approved, John Doe's waiting: the approved p
         as("john.doe", () => call(`${TS}.submit#Timesheet`, { timesheetId: sheetOf(made.john1) }))
         call(`${TS}.approve#Timesheet`, { timesheetId: made.joeWeek1 })
         call(`${TS}.approve#Timesheet`, { timesheetId: made.bobWeek1 })
-        return { row: summary().projectList[0], sheets: [made.joeWeek1, made.bobWeek1].map((timesheetId) => one("mantle.work.time.Timesheet", { timesheetId }).statusId) }
+        // an hour that names another vendor is that one's to invoice, approved or not
+        const otherId = call("create#mantle.work.time.TimeEntry", { partyId: "ORG_ZIZI_JD", vendorPartyId: CLIENT, workEffortId: made.task,
+            timesheetId: made.joeWeek1, fromDate: at(4, 6, 13), thruDate: at(4, 6, 14), hours: 1, clientHourRate: 100, rateTypeEnumId: "RatpStandard" }).timeEntryId
+        const withOther = summary().projectList[0]
+        call("delete#mantle.work.time.TimeEntry", { timeEntryId: otherId })
+        return { withOther, row: summary().projectList[0], sheets: [made.joeWeek1, made.bobWeek1].map((timesheetId) => one("mantle.work.time.Timesheet", { timesheetId }).statusId) }
     },
-    then({ row, sheets }) {
+    then({ withOther, row, sheets }) {
         sheets == ["TmshApproved", "TmshApproved"]
+        dec(withOther.otherVendorHours) == "1.00" && dec(withOther.waitingHours) == "1.50" && withOther.readyCount == 3
+        dec(row.otherVendorHours) == "0.00"
         row.readyCount == 3
         dec(row.readyHours) == "8.50"
         dec(row.readyAmount) == "1425.00"

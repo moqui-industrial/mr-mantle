@@ -251,10 +251,14 @@ function inviterRefusal(row, authority = {}) {
     return null
 }
 
+// a relationship in effect or still to come, not one cancelled before it began
+const goesOn = (row, at) => (ms(row.thruDate) ?? Infinity) > Math.max(at, ms(row.fromDate) ?? at)
+
 // ===== an employment that ended =====
 // An invitation gives access for work at the organization, so it goes with the employment. One made for a hire (Lifecycle.js
-// inviteFor) is accepted while that employment goes on, at an address the person has still; any other of a person whose
-// employment there ended after it was sent, or whose separation was recorded since, is not accepted. A separation applied revokes
+// inviteFor) is accepted while the person is employed there, at an address they have still; any other of a person whose
+// employment there ended after it was sent, or whose separation was recorded since, is not accepted, unless they are employed there
+// again, or will be; so it is with one for other work, as a contractor or a member, that ended since. A separation applied revokes
 // the person's open invitations there, whatever its date, and the daily job those of an employment that ended in any other way, a
 // fixed term's among them; a new invitation, sent since, is accepted as any.
 const lifecycle = () => ec.resource.script("component://mr-mantle/service/mantle/party/Lifecycle.js")
@@ -280,24 +284,29 @@ function invitedPeople(row) {
         .filter(row => openAt(row, nowMs()))
         .map(row => row.partyId)
 }
-// Why an open invitation is accepted no more: EMPLOYMENT_ENDED or ADDRESS_CHANGED, null for one that may be. people: whom it is of
+// Why an open invitation is accepted no more: EMPLOYMENT_ENDED, WORK_ENDED (the work it is for, other than an employment) or
+// ADDRESS_CHANGED, null for one that may be. people: whom it is of
 function endedReason(row, people = null) {
     return unfiltered(() => {
-        const hire = lifecycle().hireOf(row)
-        if (hire && !hire.employed) return "EMPLOYMENT_ENDED"
-        if (hire) return hire.addresses.includes(text(row.emailAddress).toLowerCase()) ? null : "ADDRESS_CHANGED"
         const now = nowMs()
         const sent = ms(row.sentDate) ?? 0
-        for (const partyId of people || invitedPeople(row))
-            for (const employment of rows(RELATIONSHIP, {
-                fromPartyId: partyId,
-                toPartyId: row.organizationPartyId,
-                relationshipTypeEnumId: "PrtEmployee"
-            })) {
-                const ended = ms(employment.thruDate) ?? Infinity
-                if (ended <= now && (ended >= sent || lifecycle().separatedSince(employment.partyRelationshipId, sent)))
-                    return "EMPLOYMENT_ENDED"
-            }
+        const kind = row.relationshipTypeEnumId || "PrtEmployee"
+        const related = (partyId, relationshipTypeEnumId) =>
+            rows(RELATIONSHIP, {fromPartyId: partyId, toPartyId: row.organizationPartyId, relationshipTypeEnumId})
+        const hire = lifecycle().hireOf(row)
+        if (hire && !related(hire.partyId, "PrtEmployee").some(employment => goesOn(employment, now))) return "EMPLOYMENT_ENDED"
+        if (hire) return hire.addresses.includes(text(row.emailAddress).toLowerCase()) ? null : "ADDRESS_CHANGED"
+        for (const partyId of people || invitedPeople(row)) {
+            // other work that goes on keeps its invitation, whatever became of an employment
+            const others = kind === "PrtEmployee" ? [] : related(partyId, kind)
+            if (others.some(work => goesOn(work, now))) continue
+            const employments = related(partyId, "PrtEmployee")
+            const ended = employment =>
+                ms(employment.thruDate) >= sent || lifecycle().separatedSince(employment.partyRelationshipId, sent)
+            if (employments.length && !employments.some(employment => goesOn(employment, now)) && employments.some(ended))
+                return "EMPLOYMENT_ENDED"
+            if (others.some(work => ms(work.thruDate) >= sent)) return "WORK_ENDED"
+        }
         return null
     })
 }
@@ -306,6 +315,13 @@ const endedTexts = {
     EMPLOYMENT_ENDED: [
         organization => "This invitation ended with your employment at " + organization + ": ask them for a new invitation",
         organization => "The person is not employed by " + organization + " any more: nothing is given. Hire them again to give them access"
+    ],
+    WORK_ENDED: [
+        organization => "This invitation ended with your work for " + organization + ": ask them for a new invitation",
+        organization =>
+            "The person's work for " +
+            organization +
+            " has ended: revoke this invitation, and send a new one if they work there again"
     ],
     ADDRESS_CHANGED: [
         organization => organization + " has another address for you since this invitation was sent: ask them for a new invitation",
@@ -317,7 +333,7 @@ function endedRefusal(row, people = null, forInviter = false) {
     return code && refused(code, endedTexts[code][forInviter ? 1 : 0](partyName(row.organizationPartyId)))
 }
 // Open invitations revoked, each locked and read again, as its person may accept it meanwhile; the count
-function revokeEnded(list, reason) {
+function revokeEnded(list, reason, replaced = false) {
     let count = 0
     for (const found of list) {
         const row = locked(found)
@@ -329,15 +345,19 @@ function revokeEnded(list, reason) {
             revokedDate: ec.user.nowTimestamp,
             revokedByUserId: ec.user.userId || null
         })
-        lifecycle().invitationEnded(row)
+        lifecycle().invitationEnded(row, replaced)
         ec.logger.info("Invitation " + row.userInvitationId + " revoked: " + reason)
         count++
     }
     return count
 }
+// in one order, in which they are locked
 const openInvitations = conditions =>
     Array.from(
-        find(INVITATION, {...conditions, statusId: "UinvPending"}).condition("expireDate", "greater", ec.user.nowTimestamp).list()
+        find(INVITATION, {...conditions, statusId: "UinvPending"})
+            .condition("expireDate", "greater", ec.user.nowTimestamp)
+            .orderBy("userInvitationId")
+            .list()
     )
 // Those of a person at an employer who separates them (Employment.js applyChange, in its transaction)
 const endOfSeparated = (partyId, organizationPartyId) =>
@@ -347,7 +367,23 @@ const endOfSeparated = (partyId, organizationPartyId) =>
             "The person was separated"
         )
     )
-// Those of every employment that ended by now (the daily job, Employment.js), or of the employments given
+// Those of the person's earlier hires by the employer, as a later one (its operation) sends its own (Lifecycle.js inviteFor)
+const endOfEarlierHires = ({userLifecycleOperationId, partyId, organizationPartyId, requestedDate}) =>
+    unfiltered(() =>
+        revokeEnded(
+            openInvitations({organizationPartyId}).filter(row => {
+                const hire = lifecycle().hireOf(row)
+                return (
+                    hire?.partyId === partyId &&
+                    hire.operation.userLifecycleOperationId !== userLifecycleOperationId &&
+                    ms(hire.operation.requestedDate) <= ms(requestedDate)
+                )
+            }),
+            "The person was hired again",
+            true
+        )
+    )
+// Those of every employment or other work that ended by now (the daily job, Employment.js), or of the people of the employments given
 const endOfEmployments = (partyRelationshipIds = []) =>
     unfiltered(() => {
         const only = partyRelationshipIds.map(partyRelationshipId => one(RELATIONSHIP, {partyRelationshipId})).filter(Boolean)
@@ -355,8 +391,8 @@ const endOfEmployments = (partyRelationshipIds = []) =>
             !only.length ||
             only.some(of => of.toPartyId === row.organizationPartyId && invitedPeople(row).includes(of.fromPartyId))
         return revokeEnded(
-            openInvitations({}).filter(row => asked(row) && endedReason(row) === "EMPLOYMENT_ENDED"),
-            "The employment ended"
+            openInvitations({}).filter(row => asked(row) && ["EMPLOYMENT_ENDED", "WORK_ENDED"].includes(endedReason(row))),
+            "The employment, or the other work it was for, ended"
         )
     })
 
@@ -1047,7 +1083,15 @@ function staffNow(partyId) {
 // framework's EECAs decide each) and, when a bundle's group requires a factor the account lacks, an authenticator factor to
 // confirm; all or nothing. A second accept by the same account answers the first.
 function acceptInvitation(p) {
-    const row = locked(byToken(p.token))
+    const found = byToken(p.token)
+    // the employments before the invitation, in the order a separation takes them
+    if (found)
+        unfiltered(() => {
+            const own = ec.user.userId ? one(ACCOUNT, {userId: ec.user.userId})?.partyId : null
+            for (const partyId of Array.from(new Set(invitedPeople(found).concat(own || []))).sort())
+                lifecycle().lockedEmployments(partyId, found.organizationPartyId)
+        })
+    const row = locked(found)
     const step = stepOf(row)
     if (row && step !== "invitation" && ec.user.userId && row.userId === ec.user.userId)
         return {applied: true, reasonCode: null, reason: null, userId: row.userId, step, retried: true}
@@ -1116,8 +1160,8 @@ function acceptInvitation(p) {
     if (left) return left
     staffNow(account.partyId)
     const reason = ("Invitation " + row.userInvitationId).slice(0, 255)
-    // the organization relationship, unless one of that kind is open; a hire's invitation makes none, its employment is it (one
-    // that starts later too)
+    // the organization relationship, unless one of that kind is open, or an employment that starts later; a hire's invitation makes
+    // none, its employment is it
     const relationshipTypeEnumId = row.relationshipTypeEnumId || "PrtEmployee"
     const openRelationship =
         !!unfiltered(() => lifecycle().hireOf(row)) ||
@@ -1125,7 +1169,7 @@ function acceptInvitation(p) {
             fromPartyId: account.partyId,
             toPartyId: row.organizationPartyId,
             relationshipTypeEnumId
-        }).some(rel => openAt(rel, now))
+        }).some(rel => (relationshipTypeEnumId === "PrtEmployee" ? goesOn(rel, now) : openAt(rel, now)))
     if (!openRelationship) {
         const value = ec.entity.makeValue(RELATIONSHIP)
         value.setSequencedIdPrimary()
@@ -1201,7 +1245,10 @@ function acceptInvitation(p) {
         if (!authzOff) ec.artifactExecution.enableAuthz()
     }
     // an end of the employment that is set already, by a separation or a fixed term, ends the new account's access as well
-    lifecycle().endsOfNewAccount(account.partyId, row.organizationPartyId)
+    lifecycle().endsToCome(account.partyId, row.organizationPartyId)
+    // and one that came while this ran gives no account: all of it is rolled back
+    const passed = endedRefusal(row, [account.partyId])
+    if (passed) throw new Error(passed.reason)
     ec.logger.info("Invitation " + row.userInvitationId + " accepted by " + account.username + (created ? " (new account)" : ""))
     return {
         applied: true,
@@ -1248,6 +1295,8 @@ const operations = {
     // for a separation applied and the daily job (Employment.js)
     endOfSeparated,
     endOfEmployments,
+    // for the invitation of a hire (Lifecycle.js)
+    endOfEarlierHires,
     execute: (op, parameters) => {
         if (!Object.hasOwn(operations, op)) throw new Error("Unknown invitation operation " + op)
         return operations[op](parameters)

@@ -1027,9 +1027,14 @@ function exceptionValues(exceptions, text) {
         exceptionText: text || null
     }
 }
-// apply#InvoiceMatch: the allocations re-checked under lock (the bill, then each order line in order), the billing
+// apply#InvoiceMatch: the allocations re-checked under lock (each order line in order, then the bill: OrderLocks.js), the billing
 // links written, the match and its lines recorded, and a hold placed for an exception that holds by its policy.
 function apply(p) {
+    lib.requirePermission("INVOICE_MATCH")
+    bill(p)
+    // so two bills cannot both take the same remaining quantity, and a receipt of a line that is recorded meanwhile is either counted
+    // here or marks this match stale
+    lineUnits.lock(p.allocationList || [], {alone: true})
     const scope = bill(p, true)
     const request = {
         invoiceId: scope.invoiceId,
@@ -1076,9 +1081,6 @@ function apply(p) {
         })
     }
     if (!allocations.length) denied("NOTHING_TO_MATCH", "Give a quantity to match for at least one line")
-    // lock the order lines, so two bills cannot both take the same remaining quantity, and a receipt of a line that is recorded
-    // meanwhile is either counted here or marks this match stale
-    lineUnits.lock(allocations, {alone: true})
     const policies = {}
     const policyOf = line =>
         policies[line.invoiceItemSeqId] ||
@@ -1226,6 +1228,8 @@ function reverseLinks(invoiceId, lines) {
 }
 // unapply#InvoiceMatch: ends the bill's applied match and reverses its links. Its hold stays until an approver releases it.
 function unapply(p) {
+    lib.requirePermission("INVOICE_MATCH")
+    lineUnits.lock(rows(L, {invoiceId: bill(p).invoiceId}))
     const scope = bill(p, true)
     const current = appliedMatch(scope.invoiceId, true)
     if (!current) denied("MATCH_UNAVAILABLE", "Bill " + scope.invoiceId + " has no applied match")
@@ -1620,13 +1624,13 @@ function previewLegacy(p) {
 // One bill of the backfill, in its own transaction: its lines' evidence read again under lock and recorded as a legacy
 // match (links, and each ambiguous line as an exception line). No hold is placed and no unexplained balance is matched.
 function applyLegacyBill(p) {
-    const scope = bill({invoiceId: p.invoiceId, organizationPartyId: p.organizationPartyId}, true)
-    if (appliedMatch(scope.invoiceId, true)) return {invoiceId: scope.invoiceId, resultText: "Already matched", skipped: true}
-    const lines = billLines(scope.invoiceId).filter(isProductLine)
+    const named = {invoiceId: p.invoiceId, organizationPartyId: p.organizationPartyId}
+    const read = scope => billLines(scope.invoiceId).filter(isProductLine).map(line => [line, lineEvidence(scope, line)])
     // the lines the evidence names are locked, as apply locks its own, and the evidence read again
-    const read = () => lines.map(line => [line, lineEvidence(scope, line)])
-    lineUnits.lock(read().flatMap(([, row]) => row.links || []), {alone: true})
-    const evidence = read()
+    lineUnits.lock(read(bill(named)).flatMap(([, row]) => row.links || []), {alone: true})
+    const scope = bill(named, true)
+    if (appliedMatch(scope.invoiceId, true)) return {invoiceId: scope.invoiceId, resultText: "Already matched", skipped: true}
+    const evidence = read(scope)
     const linkCount = evidence.reduce((sum, [, row]) => sum + (row.result === "link" ? row.links.length : 0), 0)
     const ambiguous = evidence.filter(([, row]) => row.result === "ambiguous")
     if (!linkCount && !ambiguous.length) return {invoiceId: scope.invoiceId, resultText: "No evidence; not linked", skipped: true}

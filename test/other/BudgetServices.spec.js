@@ -28,13 +28,13 @@ feature("create a Budget on the fiscal year", {
         yearPeriodId = years.timePeriodList[0].timePeriodId
         const classes = call("org.moqui.impl.BasicServices.find#EnumerationByParent", { parentEnumId: "EXPENSE", includeNested: true })
         expenseAccountIds = Array.from(ec.entity.find("mantle.ledger.account.GlAccountAndOrganization").condition("organizationPartyId", organizationPartyId)
-                .condition("glAccountClassEnumId", "in", Array.from(classes.enumIdSet)).orderBy("accountCode").list()).map(a => a.glAccountId).slice(0, 2)
+                .condition("glAccountClassEnumId", "in", Array.from(classes.enumIdSet)).orderBy("accountCode").list()).map(a => a.glAccountId).slice(0, 3)
         budgetId = call("mantle.other.BudgetServices.create#Budget", { timePeriodId: yearPeriodId, subTimePeriodTypeId: "FiscalMonth",
                 budgetTypeEnumId: "BudgetOperating", description: "Test Budget" }).budgetId
         return { budget: ec.entity.find("mantle.other.budget.Budget").condition("budgetId", budgetId).one() }
     },
     then({ budget }) {
-        expenseAccountIds.length == 2
+        expenseAccountIds.length == 3
         budget.currencyUomId == "USD"
         budget.timePeriodId == yearPeriodId
     },
@@ -127,7 +127,7 @@ feature("the budget expense reports list the expense accounts with budget and ac
 
 feature("store a BudgetItemDetail, change it, and delete it by storing no amount", {
     when() {
-        const seq = call("mantle.other.BudgetServices.store#BudgetItem", { budgetId, glAccountId: expenseAccountIds[1], amount: 400 }).budgetItemSeqId
+        const seq = call("mantle.other.BudgetServices.store#BudgetItem", { budgetId, glAccountId: expenseAccountIds[2], amount: 400 }).budgetItemSeqId
         const stored = call("mantle.other.BudgetServices.store#BudgetItemDetail", { budgetId, budgetItemSeqId: seq, amount: 25, description: "first" })
         const detailId = stored.budgetItemDetailId
         const read = ec.entity.find("mantle.other.budget.BudgetItemDetail").condition("budgetItemDetailId", detailId).one()

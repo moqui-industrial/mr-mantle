@@ -153,8 +153,14 @@ function replace({requestId, roleTypeId, newPartyId}) {
         }
         if (row.partyId === newPartyId) kept = row.requestPartyId
         else {
-            row.set("thruDate", at)
-            row.update()
+            // lock found the request for the user, who may no longer find it once their own role among these has ended
+            ec.service
+                .sync()
+                .name("update#" + PARTY)
+                .parameters({requestPartyId: row.requestPartyId, thruDate: at})
+                .disableAuthz()
+                .throwOnError(true)
+                .call()
         }
     }
     if (kept) return kept
@@ -162,7 +168,6 @@ function replace({requestId, roleTypeId, newPartyId}) {
         .sync()
         .name("create#" + PARTY)
         .parameters({requestId, roleTypeId, partyId: newPartyId, fromDate: at, thruDate})
-        // lock found the request for the user, who may no longer see it now that their own role has ended
         .disableAuthz()
         .call()
     return added?.requestPartyId

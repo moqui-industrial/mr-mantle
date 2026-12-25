@@ -13,7 +13,8 @@ along with this software (see the LICENSE.md file). If not, see
 <#-- A purchase agreement now, or as of a date and time read back from the audit log
      (mantle.party.AgreementServices.get#PurchaseAgreementPrint): its PDF is what the approval stores as AgreementContent.
      agreementId, description, organizationName, supplierName, statusText, revisionText, asOfText (empty for now),
-     validityText, currencyText, templateText, textData, signersText, itemRows (seq, productText, itemText, quantityText,
+     validityText, currencyText, templateText, textData, isPart (a text as of the time may be longer than its history keeps),
+     approvedPdfText (the stored PDF of the revision approved then, with isPart), signersText, itemRows (seq, productText, itemText, quantityText,
      priceText, capText, toleranceText, datesText, endedText), termRows (typeText, itemText, valueText, endedText) and
      releaseRows (seq, orderText, dateText, quantityText, amountText, revisionText). -->
 <!doctype html>
@@ -37,6 +38,7 @@ tbody tr { break-inside: avoid; }
 <body>
 <h1>${ec.l10n.localize('Purchase agreement')} ${agreementId}</h1>
 <p class="sub">${revisionText}<#if asOfText> · ${ec.l10n.localize('as of')} ${asOfText}</#if><#if templateText> · ${templateText}</#if></p>
+<#if isPart><p>${ec.l10n.localize('A text of this agreement at that time was longer than its history keeps: it is not whole in this print.')}<#if approvedPdfText> ${ec.l10n.localize('The approved revision is whole in its stored PDF:')} ${approvedPdfText}</#if></p></#if>
 <table class="facts"><tbody>
     <tr><th>${ec.l10n.localize('Buyer')}</th><td>${organizationName}</td></tr>
     <tr><th>${ec.l10n.localize('Supplier')}</th><td>${supplierName}</td></tr>

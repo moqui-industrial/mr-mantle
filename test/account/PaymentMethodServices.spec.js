@@ -96,13 +96,25 @@ feature("an organization's own bank account changes in place, with its old and n
         const paymentMethodId = call("mantle.account.PaymentMethodServices.create#BankAccount", { ownerPartyId, bankName: "Audited Bank",
             routingNumber: "021000021", accountNumber: "700800900", typeEnumId: "BatChecking" }).paymentMethodId
         const updated = call("mantle.account.PaymentMethodServices.update#BankAccount", { paymentMethodId, routingNumber: "111000025", accountNumber: "700800901" })
+        // its ledger account is one the organization posts to; the one it has stays through another change, though it has ended since
+        const ledger = (service, glAccountId, extra) => errorOf(service, { paymentMethodId, glAccountId, ...extra })
+        const unassigned = ["create#BankAccount", "update#BankAccount", "update#BankAccountMutable"].map(name =>
+            ledger("mantle.account.PaymentMethodServices." + name, "111100000", { ownerPartyId }))
+        const assignment = { organizationPartyId: ownerPartyId, glAccountId: "111100000" }
+        call("create#mantle.ledger.account.GlAccountOrganization", { ...assignment, fromDate: 0 })
+        call("mantle.account.PaymentMethodServices.update#BankAccountMutable", { paymentMethodId, glAccountId: "111100000" })
+        call("update#mantle.ledger.account.GlAccountOrganization", { ...assignment, thruDate: 1 })
+        call("mantle.account.PaymentMethodServices.update#BankAccount", { paymentMethodId, glAccountId: "111100000", bankName: "Renamed Bank" })
+        const method = pm(paymentMethodId)
         const audits = Array.from(ec.entity.find("moqui.entity.EntityAuditLog").condition({
             changedEntityName: "mantle.account.method.BankAccount", pkPrimaryValue: paymentMethodId }).disableAuthz().list())
         const of = field => audits.filter(row => row.changedFieldName === field)
-        return { updated, paymentMethodId, routing: of("routingNumber"), account: of("accountNumber") }
+        return { unassigned, method, updated, paymentMethodId, routing: of("routingNumber"), account: of("accountNumber") }
     },
-    then({ updated, paymentMethodId, routing, account }) {
+    then({ unassigned, method, updated, paymentMethodId, routing, account }) {
         updated.paymentMethodId == paymentMethodId
+        unassigned.every(message => message.includes("ACCOUNT_UNAVAILABLE"))
+        method.glAccountId == "111100000"
         routing.length == 1 && routing[0].oldValueText == "021000021" && routing[0].newValueText == "111000025"
         account.length == 1 && account[0].changedByUserId == ec.user.userId
         [account[0].oldValueText, account[0].newValueText].every(text => text && !text.includes("700800"))

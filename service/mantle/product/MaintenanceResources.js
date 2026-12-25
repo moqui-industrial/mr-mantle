@@ -19,6 +19,7 @@
 //   scope (FacilityScope.js). AssetServices.move#Asset makes a new asset for a move to another facility (a stock rule), so the
 //   move writes the asset's facility and location directly, both audit-logged, after the checks.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const partyNotes = () => ec.resource.script("component://mr-mantle/service/mantle/party/PartyNotes.js")
 const maintenanceAccess = ec.resource.script("component://mr-mantle/service/mantle/work/MaintenanceAccess.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
 const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
@@ -501,7 +502,8 @@ function storeEquipment(p) {
     for (const name of identityFields) if (has(name)) values[name] = blank(p[name]) ? null : p[name]
     if (has("assetName") && blank(p.assetName)) denied("NAME_REQUIRED", "Give the equipment a name")
     if (!blank(p.classEnumId)) enumOf(p.classEnumId, "AssetClass", "asset class")
-    if (!blank(p.warrantyPartyId) && !one("mantle.party.Party", {partyId: p.warrantyPartyId}))
+    // a warrantor is a party the user reads, or the one the equipment has
+    if (!blank(p.warrantyPartyId) && p.warrantyPartyId !== existing?.warrantyPartyId && !partyNotes().reads(p.warrantyPartyId))
         denied("VALUE_INVALID", "Choose a valid warrantor")
     if (has("parentAssetId")) {
         values.parentAssetId = blank(p.parentAssetId) ? null : p.parentAssetId
@@ -696,7 +698,8 @@ function storeRegistration(p) {
         denied("NUMBER_REQUIRED", "Give the registration or license number")
     if (merged.fromDate != null && merged.thruDate != null && ms(merged.thruDate) < ms(merged.fromDate))
         denied("DATES_INVALID", "The registration cannot end before it starts")
-    if (!blank(values.govAgencyPartyId) && !one("mantle.party.Party", {partyId: values.govAgencyPartyId}))
+    const agencyPartyId = values.govAgencyPartyId
+    if (!blank(agencyPartyId) && agencyPartyId !== existing?.govAgencyPartyId && !partyNotes().reads(agencyPartyId))
         denied("VALUE_INVALID", "Choose a valid agency")
     if (existing) {
         call("update#" + REGISTRATION, Object.assign({assetId: asset.assetId, assetRegSeqId: existing.assetRegSeqId}, values))

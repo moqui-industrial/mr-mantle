@@ -59,7 +59,7 @@
  */
 // hemp: mr-mantle:process/DeliverMessage
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {find, one, rows, call, ms} = lib
+const {find, one, rows, call, uncheckedCall, ms} = lib
 const suppressions = ec.resource.script("component://mr-mantle/service/mantle/party/MessageSuppressions.js")
 // loaded when a delivery names a sending profile, so the built sources do not depend on it
 const profiles = () => ec.resource.script("component://mr-mantle/service/mantle/party/MessageSendingProfiles.js")
@@ -381,16 +381,14 @@ function attempt(p) {
             )
     }
 }
-// A customer who placed an order cannot edit the delivery ledger. Only the internal, immediate
-// confirmation attempt records its claim and outcome for that delivery on the customer's behalf.
+// Who queues a delivery may not find it by their filters: a customer's order confirmation, a message of no organization. The
+// attempt queue#Delivery makes at once of the delivery it has just made (sendNow) writes its claim and outcome past them; any
+// other attempt is held to the caller's.
 function writeAttempt(delivery, name, parameters) {
-    if (delivery.sourceEnumId === "MdsrcSalesOrderConfirmation" && delivery.messageDeliveryId === parameters.messageDeliveryId &&
-        ["update#" + D, "create#" + ATTEMPT, "update#" + ATTEMPT].includes(name) && ec.artifactExecution.authzDisabled()) {
+    if (delivery.messageDeliveryId === parameters.messageDeliveryId && ec.artifactExecution.authzDisabled()) {
         const stack = ec.artifactExecution.getStack()
         const at = (index, name) => stack[index]?.typeEnumId === "AT_SERVICE" && stack[index].name === name
-        if (at(0, "mantle.party.MessageServices.attempt#Delivery") &&
-            at(1, "mantle.party.MessageServices.queue#Delivery") &&
-            at(2, "mantle.order.SalesOrderServices.send#OrderConfirmation"))
+        if (at(0, "mantle.party.MessageServices.attempt#Delivery") && at(1, "mantle.party.MessageServices.queue#Delivery"))
             return ec.service.sync().name(name).parameters(parameters).disableAuthz().throwOnError(true).call()
     }
     return call(name, parameters)
@@ -447,11 +445,11 @@ function prepareStep(deliveryId) {
         let bounceKey = text(delivery.bounceKey)
         if (!bounceKey) {
             bounceKey = newBounceKey()
-            call("update#" + D, {messageDeliveryId: delivery.messageDeliveryId, bounceKey})
+            writeAttempt(delivery, "update#" + D, {messageDeliveryId: delivery.messageDeliveryId, bounceKey})
         }
         const decided = profiles().forDelivery(delivery.messageSendingProfileId, delivery.messageDeliveryId, bounceKey)
         if (decided.wait) {
-            call("update#" + D, {
+            writeAttempt(delivery, "update#" + D, {
                 messageDeliveryId: delivery.messageDeliveryId,
                 nextAttemptDate: new Date(nowMs() + decided.wait.minutes * 60000),
                 lastError: decided.wait.reason
@@ -703,7 +701,7 @@ function recordSms(delivery, h, out, record, current) {
         const tomorrow = new Date(nowMs())
         tomorrow.setUTCHours(24, 1, 0, 0)
         if (current)
-            call("update#" + D, {
+            writeAttempt(delivery, "update#" + D, {
                 messageDeliveryId: delivery.messageDeliveryId,
                 statusId: h.priorStatusId,
                 attemptCount: h.attempts - 1,
@@ -712,7 +710,7 @@ function recordSms(delivery, h, out, record, current) {
                 nextAttemptDate: tomorrow,
                 lastError: error || "The day's limit of texts"
             })
-        call("delete#" + ATTEMPT, {messageDeliveryId: h.deliveryId, attemptSeqId: h.attemptSeqId})
+        writeAttempt(delivery, "delete#" + ATTEMPT, {messageDeliveryId: h.deliveryId, attemptSeqId: h.attemptSeqId})
         return {statusId: current ? h.priorStatusId : delivery.statusId}
     }
     // the person replied STOP, or the sms-consent hook says no: not consented, never a failure to retry
@@ -933,7 +931,8 @@ function resolveDelivery(p) {
     const states = {sent: "MdsSent", failed: "MdsFailed", retry: "MdsRetry"}
     const statusId = states[p.outcome]
     if (!statusId) throw new Error("Choose sent, failed or retry")
-    call("update#" + D, {
+    // the reviewer is answered above, or by the site: the delivery may be a store's or a site's, of no organization of its own
+    uncheckedCall("update#" + D, {
         messageDeliveryId: delivery.messageDeliveryId,
         statusId,
         nextAttemptDate: statusId === "MdsRetry" ? ec.user.nowTimestamp : delivery.nextAttemptDate,
@@ -949,15 +948,22 @@ function resolveDelivery(p) {
 }
 // requeue#Delivery (a source's retry of what it sent, impl-sales P10: a quote send to a recipient that failed): a failed or
 // waiting delivery queued again from now, in a transaction of its own so the next attempt (each its own) sees it. A sent,
-// suppressed or uncertain one is left as it is: an uncertain send is reviewed, never repeated blindly.
+// suppressed or uncertain one is left as it is: an uncertain send is reviewed, never repeated blindly. A person who calls it with
+// authorization on reaches the delivery as its reviewer does (reviewerReaches), and has another's answered as a missing one; a
+// Mantle service or a site's page that calls it has decided who tries it again.
+const outOfReach = delivery =>
+    !!delivery && lib.personCall() && !ec.artifactExecution.authzDisabled() && !reviewerReaches(delivery)
 function requeue(p) {
+    if (outOfReach(one(D, {messageDeliveryId: p.deliveryId}))) return {statusId: null, requeued: false}
     return createApart("mantle.party.MessageServices.requeue#DeliveryStep", {deliveryId: p.deliveryId})
 }
 function requeueStep(p) {
+    if (outOfReach(one(D, {messageDeliveryId: p.deliveryId}))) return {statusId: null, requeued: false}
     const delivery = find(D, {messageDeliveryId: p.deliveryId}).forUpdate(true).one()
     if (!delivery || !["MdsFailed", "MdsRetry"].includes(delivery.statusId))
         return {statusId: delivery?.statusId || null, requeued: false}
-    call("update#" + D, {
+    // the caller is answered above, or decides who tries it again: the delivery may be a site's, of no organization of its own
+    uncheckedCall("update#" + D, {
         messageDeliveryId: delivery.messageDeliveryId,
         statusId: "MdsQueued",
         nextAttemptDate: ec.user.nowTimestamp

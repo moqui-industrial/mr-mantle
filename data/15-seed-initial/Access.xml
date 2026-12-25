@@ -316,7 +316,7 @@
     <!-- Every-organization access follows the protected application root grant. -->
     <!-- offboarding: another user's People approval rules handed to a new approver (PeopleApprovalServices find#OwnedApprovals and
         transfer#ApprovalOwner, the owned-resource contract), as the other owners' *_OWNER_CHANGE -->
-    <userPermissions userPermissionId="PEOPLE_APPROVAL_OWNER_CHANGE" description="People Approval Owner Change (another user's approval rules)"/>
+    <userPermissions userPermissionId="PEOPLE_APPROVAL_OWNER_CHANGE" description="People Approval Owner Change (another user's approval rules and job openings, of the employers the holder works for)"/>
     <userGroupPermissions userGroupPermissionId="SEED_UGP_0136" userGroupId="ADMIN" userPermissionId="PEOPLE_APPROVAL_OWNER_CHANGE" fromDate="0"/>
     <userPermissions userPermissionId="PAYROLL_APPROVE" description="Payroll Approve (a payroll run another prepared)"/>
     <userGroupPermissions userGroupPermissionId="SEED_UGP_0130" userGroupId="ADMIN" userPermissionId="PAYROLL_APPROVE" fromDate="0"/>

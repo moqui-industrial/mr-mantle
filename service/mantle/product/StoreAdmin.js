@@ -1177,6 +1177,13 @@ function storeStoreGroup(p) {
         if (!Object.hasOwn(staffRoles, roleTypeId)) denied("ROLE_NOT_STAFF", "Only a staff role is set here")
         if (!(p.end === true || p.end === "true" || p.end === "Y") && !worksFor(p.partyId, owner))
             denied("PARTY_UNAVAILABLE", "Party " + p.partyId + " does not work for the group's organization")
+        if (
+            s.storeLimit &&
+            !rows(S + "ProductStoreGroupMember", {productStoreGroupId: group.productStoreGroupId}).some(
+                row => active(row) && s.storeLimit.includes(row.productStoreId)
+            )
+        )
+            denied("STORE_LIMITED", "Add one of your stores to the group first")
         const saved = storePeriods().save(S + "ProductStoreGroupParty", Object.assign({}, key, {partyId: p.partyId, roleTypeId}), {}, p)
         return Object.assign({productStoreGroupId: group.productStoreGroupId, created: false}, saved)
     }

@@ -870,8 +870,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="save" noun="ServiceRoute">
         <description>A queue's route (design ChannelRouting RouteEdit) from its date, ending the route it replaces (the same
             channel, queue and mail account, or forum site and category): the channel (SrcEmail, SrcWebForm, SrcForum,
-            SrcChat: CHANNEL_INVALID), for mail its account (ACCOUNT_UNAVAILABLE), for the forum its site (SITE_REQUIRED) and
-            category (FORUM_CATEGORY_UNAVAILABLE; one queue per site and category: ROUTE_EXISTS), the type the queue offers
+            SrcChat: CHANNEL_INVALID), for mail its account (ACCOUNT_UNAVAILABLE), for the forum its site (SITE_REQUIRED; of the
+            organization, or of one above it whose sites the user operates: SITE_UNAVAILABLE) and category (FORUM_CATEGORY_UNAVAILABLE; one queue per site and category: ROUTE_EXISTS), the type the queue offers
             (TYPE_NOT_OFFERED), priority (PRIORITY_INVALID), the unknown-sender rule (empty: the policy's), the automatic-mail
             rule (attach, the default, or ignore), whether a new case is acknowledged, with which text block
             (TEXT_BLOCK_UNAVAILABLE) and identity (IDENTITY_UNAVAILABLE), the public form's hourly limit and its token's

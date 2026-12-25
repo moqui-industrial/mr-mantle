@@ -38,10 +38,15 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="produceSystemMessage" type="Boolean" default="false"/>
             <parameter name="paymentIdList" type="List"><description>Only these payments (a payment run's), when
                 given</description></parameter>
+            <parameter name="paymentRunId"><description>The payment run whose own file this is, given by the run (PaymentRuns.js
+                writeFile); a direct call's is ignored. The payments of any other run that is not finished are left out, as
+                that run writes its own file.</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="paymentMethodFileId"/>
             <parameter name="fileText"/>
+            <parameter name="leftOutPayments" type="List"><description>Maps of the paymentId and the reason of each payment left
+                out that waits for an approval, whose other party's bank account has ended, or that the file cannot carry</description></parameter>
         </out-parameters>
         <actions>
             <!-- A payment file sends money: the bank account's organization in the caller's Accounting scope, with the authority
@@ -101,12 +106,37 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="originalPaymentList" from="ec.resource.script('component://mr-mantle/service/mantle/account/PayrollOrigin.js')
                         .visibleRows(originalPaymentList, {payment:['paymentId']})"/>
             </if>
+            <!-- a run whose file was cancelled sends its payments in a new file of its own, and one that is not finished writes the
+                file of its own payments, as it was approved -->
+            <set field="paymentRuns" from="ec.resource.script('component://mr-mantle/service/mantle/account/PaymentRuns.js')"/>
+            <set field="callingRunId" from="ec.artifactExecution.authzDisabled() ? paymentRunId : null"/>
+            <set field="originalPaymentList" from="paymentRuns.withoutCancelledFiles(originalPaymentList, callingRunId,
+                    ec.artifactExecution.authzDisabled())"/>
+            <set field="runPaymentIds" from="paymentRuns.unfinishedRunPaymentIds(originalPaymentList, callingRunId)"/>
+            <if condition="runPaymentIds.length">
+                <set field="originalPaymentList" from="Array.from(originalPaymentList).filter(row =&gt; !runPaymentIds.includes(row.paymentId))"/>
+                <message type="warning">Left out of the file, as their payment run is not finished and writes its own: payments ${runPaymentIds.join(', ')}</message>
+            </if>
             <!-- a payment that waits for a second person's approval goes in no file until it has it -->
             <set field="waitingPaymentIds" from="ec.resource.script('component://mr-mantle/service/mantle/account/PaymentApprovals.js')
                 .waitingIds(originalPaymentList)"/>
+            <set field="leftOutPayments" from="waitingPaymentIds.map(paymentId =&gt; ({paymentId, reason:&quot;it waits for another person's approval&quot;}))"/>
             <if condition="waitingPaymentIds.length">
                 <set field="originalPaymentList" from="Array.from(originalPaymentList).filter(row =&gt; !waitingPaymentIds.includes(row.paymentId))"/>
                 <message type="warning">Left out of the file until another person approves them: payments ${waitingPaymentIds.join(', ')}</message>
+            </if>
+            <if condition="!effectiveEntryDate">
+                <!-- FUTURE: support some sort of configuration for the holidays to skip -->
+                <service-call name="mantle.work.EventServices.get#NextBusinessDay" out-map="nextDayOut"
+                        in-map="{startDate:fileDate, workEffortCategoryIds:['HolidayUsaBank']}"/>
+                <set field="effectiveEntryDate" from="nextDayOut.nextDayDate"/>
+            </if>
+            <!-- nor does one whose payee's account, or whose payer's for a debit, has ended by the entry day or is another party's now -->
+            <set field="endedAccounts" from="paymentRuns.endedAccounts(originalPaymentList, paymentMethod.ownerPartyId, effectiveEntryDate)"/>
+            <if condition="endedAccounts.length">
+                <script>leftOutPayments.push(...endedAccounts)</script>
+                <set field="originalPaymentList" from="Array.from(originalPaymentList)
+                        .filter(row =&gt; !endedAccounts.some(left =&gt; left.paymentId === row.paymentId))"/>
             </if>
 
             <!-- no payments? return now with a message -->
@@ -155,13 +185,6 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="nachaOdfiId" from="bankAccount.nachaOdfiId || bankAccount.nachaImmedDest?.substring(0, 8) || ''"/>
             <if condition="nachaOdfiId.length &gt; 8">
                 <message error="true">NACHA Originating DFI ID (${nachaOdfiId}) on Bank Account must not be more than 8 digits</message></if>
-
-            <if condition="!effectiveEntryDate">
-                <!-- FUTURE: support some sort of configuration for the holidays to skip -->
-                <service-call name="mantle.work.EventServices.get#NextBusinessDay" out-map="nextDayOut"
-                        in-map="{startDate:fileDate, workEffortCategoryIds:['HolidayUsaBank']}"/>
-                <set field="effectiveEntryDate" from="nextDayOut.nextDayDate"/>
-            </if>
 
             <check-errors/>
 
@@ -254,6 +277,10 @@ along with this software (see the LICENSE.md file). If not, see
                 let entries = 0, routingNumberSum = 0
                 let debitTotal = toDecimal(0), creditTotal = toDecimal(0)
                 const payments = []
+                const leave = (payment, reason) => {
+                    leftOutPayments.push({paymentId: payment.paymentId, reason})
+                    ec.message.addMessage(`${reason} on payment ${payment.paymentId}`, "danger")
+                }
                 for (const payment of originalPaymentList) {
                     // Get PaymentMethod and BankAccount; use toPaymentMethodId if outgoing
                     const outgoing = payment.fromPartyId === paymentMethod.ownerPartyId
@@ -264,13 +291,13 @@ along with this software (see the LICENSE.md file). If not, see
                     const pmtBankAccount = ec.entity.find("mantle.account.method.BankAccount")
                             .condition("paymentMethodId", pmtPaymentMethodId).disableAuthz().one()
                     if (pmtBankAccount == null) {
-                        ec.message.addMessage(`No Bank Account for payment method ${pmtPaymentMethodId} on payment ${payment.paymentId}`, "danger")
+                        leave(payment, `No Bank Account for payment method ${pmtPaymentMethodId}`)
                         continue
                     }
                     // check the routing number
                     const routingNumber = pmtBankAccount.routingNumber
                     if (!routingNumber || routingNumber.length !== 9) {
-                        ec.message.addMessage(`Routing Number is not 9 characters on Bank Account for payment method ${pmtPaymentMethodId} on payment ${payment.paymentId}`, "danger")
+                        leave(payment, `Routing Number is not 9 characters on Bank Account for payment method ${pmtPaymentMethodId}`)
                         continue
                     }
                     // calculate routing number check digit
@@ -281,7 +308,7 @@ along with this software (see the LICENSE.md file). If not, see
                     // check/trim the account number
                     let accountNumber = pmtBankAccount.accountNumber
                     if (!accountNumber) {
-                        ec.message.addMessage(`Account Number is missing on Bank Account for payment method ${pmtPaymentMethodId} on payment ${payment.paymentId}`, "danger")
+                        leave(payment, `Account Number is missing on Bank Account for payment method ${pmtPaymentMethodId}`)
                         continue
                     }
                     // an account number that did not open says nothing of this payee alone: no file is made (check-errors below)
@@ -294,12 +321,12 @@ along with this software (see the LICENSE.md file). If not, see
                     // check/format payment amount (not zero, no more than 2 decimal digits)
                     const amount = payment.amount == null ? null : toDecimal(payment.amount)
                     if (amount == null || amount.isZero() || !amount.setScale(2, 'DOWN').eq(amount)) {
-                        ec.message.addMessage(`Amount ${amount} must be specified an have no more than 2 decimal digits on payment ${payment.paymentId}`, "danger")
+                        leave(payment, `Amount ${amount} must be specified and have no more than 2 decimal digits`)
                         continue
                     }
                     const amountStr = centsText(amount)
                     if (amountStr.length > 10) {
-                        ec.message.addMessage(`Amount ${amount} is too big for NACHA transactions on payment ${payment.paymentId}`, "danger")
+                        leave(payment, `Amount ${amount} is too big for NACHA transactions`)
                         continue
                     }
                     // add to debitTotal or creditTotal

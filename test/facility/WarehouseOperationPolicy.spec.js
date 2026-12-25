@@ -53,6 +53,7 @@ spec({
                 call("create#mantle.party.PartyRole", {partyId: id, roleTypeId: "OrgInternal"})
             }
             call("create#mantle.party.Party", {partyId: "WOP_CUSTOMER", partyTypeEnumId: "PtyOrganization"})
+            call("create#mantle.party.Party", {partyId: "WOP_FAR", partyTypeEnumId: "PtyOrganization", ownerPartyId: "WOP_OTHER"})
             call("create#mantle.party.Organization", {partyId: "WOP_CUSTOMER", organizationName: "Pool customer"})
             for (const [id, group] of users) {
                 call("create#mantle.party.Party", {partyId: id, partyTypeEnumId: "PtyPerson"})
@@ -569,6 +570,8 @@ feature("a manager keeps a pool with dated members; the preview names reservatio
                 productStoreId: "WOP_OTHER_STORE",
                 changeReason: "Refused"
             })
+            // a customer another organization keeps for itself
+            const otherParty = invoke(AP + "store#AssetPoolParty", {assetPoolId: poolId, partyId: "WOP_FAR", changeReason: "Refused"})
             const badRole = invoke(AP + "store#AssetPoolParty", {
                 assetPoolId: poolId,
                 partyId: "WOP_CUSTOMER",
@@ -628,6 +631,7 @@ feature("a manager keeps a pool with dated members; the preview names reservatio
                 storeAgain,
                 partyAgain,
                 otherStore,
+                otherParty,
                 badRole,
                 past,
                 planner,
@@ -647,6 +651,7 @@ feature("a manager keeps a pool with dated members; the preview names reservatio
         storeAgain,
         partyAgain,
         otherStore,
+        otherParty,
         badRole,
         past,
         planner,
@@ -664,6 +669,7 @@ feature("a manager keeps a pool with dated members; the preview names reservatio
         party.parties[0].current == true
         store.error == ""
         otherStore.error.includes("not available")
+        otherParty.error.includes("Choose a party")
         badRole.error.includes("vendor, a customer")
         past.error.includes("now or later")
         planner.error.includes("POLICY_MANAGE_REQUIRED")

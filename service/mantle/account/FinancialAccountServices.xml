@@ -955,12 +955,16 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="reverse" noun="PaymentTrans">
-        <description>If the Payment has a finAccountId but no finAccountTransId create a deposit or withdrawal and populate Payment.finAccountTransId</description>
+        <description>Reverse the movement a payment made in a financial account (Payment.finAccountTransId), once: nothing without one
+            or where it is reversed already</description>
         <in-parameters><parameter name="paymentId" required="true"/></in-parameters>
         <out-parameters><parameter name="finAccountTransId"/></out-parameters>
         <actions>
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment" for-update="true"/>
             <if condition="!payment.finAccountTransId"><return/></if>
+            <entity-find-one entity-name="mantle.account.financial.FinancialAccountTrans" value-field="made" disable-authz="true">
+                <field-map field-name="finAccountTransId" from="payment.finAccountTransId"/></entity-find-one>
+            <if condition="made?.reversedByTransId"><return/></if>
             <service-call name="mantle.account.FinancialAccountServices.reverse#FinancialAccountTrans"
                     in-map="{finAccountTransId:payment.finAccountTransId}"/>
         </actions>

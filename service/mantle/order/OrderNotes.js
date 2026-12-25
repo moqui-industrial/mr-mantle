@@ -455,9 +455,19 @@ function requirePricedLines(orderId, orderPartSeqId = null) {
 function entersPrices() {
     return lib.personCall() && !rows("moqui.service.message.SystemMessageRemote", {receiveUserId: ec.user.userId}).length
 }
+// Who may pay for a part: its customer and its bill-to parties (CustomerBillTo).
+const payersOf = part =>
+    new Set(
+        [
+            part.customerPartyId,
+            ...rows(PART_PARTY, {orderId: part.orderId, orderPartSeqId: part.orderPartSeqId, roleTypeId: "CustomerBillTo"}).map(
+                row => row.partyId
+            )
+        ].filter(Boolean)
+    )
 // What pays for a part (set#OrderBillingShippingInfo): the payment it changes (the one named of the part, else its first)
-// and the methods given, through PaymentRuns.requireMethods: a paying method or financial account of the part's customer or
-// a bill-to party (CustomerBillTo), a receiving method of its seller (for a purchase, the supplier's current bank account),
+// and the methods given, through PaymentRuns.requireMethods: a paying method or financial account of who may pay for the part
+// (payersOf), a receiving method of its seller (for a purchase, the supplier's current bank account),
 // and only while the payment is proposed, promised or authorized.
 function requirePayer(part, changes) {
     if (!["paymentMethodId", "toPaymentMethodId", "finAccountId"].some(name => changes[name] != null)) return
@@ -468,18 +478,10 @@ function requirePayer(part, changes) {
         : rows("mantle.account.payment.Payment", {orderId: part.orderId, orderPartSeqId: part.orderPartSeqId}).sort((a, b) =>
               String(a.paymentId).localeCompare(String(b.paymentId))
           )[0] || null
-    const payers = new Set(
-        [
-            part.customerPartyId,
-            ...rows(PART_PARTY, {orderId: part.orderId, orderPartSeqId: part.orderPartSeqId, roleTypeId: "CustomerBillTo"}).map(
-                row => row.partyId
-            )
-        ].filter(Boolean)
-    )
     ec.resource.script("component://mr-mantle/service/mantle/account/PaymentRuns.js").requireMethods(
         {
             payment,
-            payers,
+            payers: payersOf(part),
             payee: part.vendorPartyId,
             outgoing: isInternal(part.customerPartyId) && !isInternal(part.vendorPartyId)
         },
@@ -595,6 +597,7 @@ const entry = {createNote, updateNote, deleteNote, addPartParty, removePartParty
     personPrice,
     requirePricedLines,
     entersPrices,
+    payersOf,
     requirePersonPurchase,
     requirePersonPart,
     requirePersonParties,

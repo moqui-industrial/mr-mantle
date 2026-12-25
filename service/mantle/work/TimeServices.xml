@@ -353,12 +353,12 @@ along with this software (see the LICENSE.md file). If not, see
              -->
 
             <!-- an employee's pay (the vendor rates of the time of a person employed on the entry's date or now, as stored or as
-                given) is set or changed only with PAYROLL_EDIT: a vendor rate given that differs from the stored one is refused; one
-                left empty (a screen that does not show it) stays as stored -->
+                given) is set or changed only with PAYROLL_EDIT, and the caller's own by another payroll editor: a vendor rate given
+                that differs from the stored one is refused; one left empty (a screen that does not show it) stays as stored -->
             <service-call name="mantle.humanres.EmploymentServices.get#PayRateAccess" out-map="payAccess" disable-authz="true"
                     in-map="{entryList:[{key:'stored', partyId:timeEntry?.partyId, date:(timeEntry?.fromDate ?? timeEntry?.thruDate)},
                         {key:'given', partyId:(partyId || timeEntry?.partyId), date:(fromDate ?? thruDate)}].filter((entry) => entry.partyId)}"/>
-            <if condition="payAccess.lockedKeys?.length">
+            <if condition="payAccess.lockedKeys?.length || payAccess.ownKeys?.length">
                 <script><![CDATA[
                     const given = (value) => value != null && String(value) !== ''
                     const rateDiffers = (rate, stored) => given(rate) && (stored == null || toDecimal(rate).compare(toDecimal(stored)) !== 0)
@@ -372,6 +372,8 @@ along with this software (see the LICENSE.md file). If not, see
                     vendorRateAmountId = timeEntry?.vendorRateAmountId ?? null
                     vendorPieceRateAmountId = timeEntry?.vendorPieceRateAmountId ?? null
                 ]]></script>
+                <if condition="payRateRefused &amp;&amp; !payAccess.lockedKeys?.length">
+                    <return error="true" message="SELF_APPROVAL: Your own pay rate is set by another payroll editor"/></if>
                 <if condition="payRateRefused">
                     <return error="true" message="The worker rate of an employee's time is their pay: only payroll (PAYROLL_EDIT) sets it"/></if>
             </if>
@@ -382,7 +384,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <script><![CDATA[
                     // a rate is modified when it is given and either the entry was already modified or the rate differs from the stored one
                     const rateModified = (rate, stored) => rate != null && !toDecimal(rate).isZero() &&
-                        (timeEntry?.hasModifiedRates || stored == null || toDecimal(rate).compare(stored) !== 0)
+                        (timeEntry?.hasModifiedRates === 'Y' || stored == null || toDecimal(rate).compare(stored) !== 0)
                     anyRateModified = rateModified(clientHourRate, timeEntry?.clientHourRate) ||
                         rateModified(vendorHourRate, timeEntry?.vendorHourRate) ||
                         rateModified(clientPieceRate, timeEntry?.clientPieceRate) ||
@@ -1049,7 +1051,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="get" noun="TimeEntryAmount">
         <description>Calculate the amount for a time entry (for worker/vendor or client). The rate is read past the user's entity
             filters: the service that bills or pays the time has checked the user. In a person's call the entry is the stored one,
-            and its worker amount (RaprVendor) is for who reads what the worker is paid (RateAccess.js).</description>
+            its worker amount (RaprVendor) is for who reads what the worker is paid, and its client amount (RaprClient) for who
+            manages money (RateAccess.js readsRate).</description>
         <in-parameters>
             <parameter name="timeEntryId" required="true"/>
             <parameter name="timeEntry" type="Map"/>
@@ -1075,8 +1078,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <entity-find-one entity-name="mantle.work.time.TimeEntry" value-field="timeEntry"/>
                 <if condition="timeEntry == null"><return error="true" message="Time entry ${timeEntryId} is not available"/></if>
             </if>
-            <if condition="ratePurposeEnumId == 'RaprVendor' &amp;&amp; !ec.resource.script('component://mr-mantle/service/mantle/humanres/RateAccess.js')
-                    .readsWorkerRate(timeEntry.partyId, timeEntry.fromDate ?? timeEntry.thruDate)">
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/humanres/RateAccess.js')
+                    .readsRate(ratePurposeEnumId, timeEntry.partyId, timeEntry.fromDate ?? timeEntry.thruDate)">
                 <return error="true" message="Rates are for those who manage money or payroll"/></if>
 
             <set field="hours" from="toDecimal(timeEntry.hours ?? 0)"/>
@@ -1506,7 +1509,8 @@ along with this software (see the LICENSE.md file). If not, see
             same kind (with or without the party). A labor costing rate (RaprCost) keeps its own organization rule (get#CostingRate).
 
             The rates are read past the user's entity filters: the rate that applies is the same whoever asks. A person's own call
-            finds a person's worker rate (RaprVendor) only when they read what that person is paid (RateAccess.js).
+            finds a person's worker rate (RaprVendor), named or by their employment, only when they read what that person is paid,
+            and any other rate only when Rates shows them its kind (RateAccess.js readsRate).
         </description>
         <in-parameters>
             <parameter name="fromDate" type="Timestamp"/>
@@ -1532,9 +1536,6 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="rateAmount" type="BigDecimal"/>
         </out-parameters>
         <actions>
-            <if condition="ratePurposeEnumId == 'RaprVendor' &amp;&amp; partyId &amp;&amp; !ec.resource.script('component://mr-mantle/service/mantle/humanres/RateAccess.js')
-                    .readsWorkerRate(partyId, fromDate ?? thruDate ?? ec.user.nowTimestamp)">
-                <return error="true" message="Rates are for those who manage money or payroll"/></if>
             <if condition="workEffortId">
                 <!-- the work and its project past the user's filters: they only choose among the rates, and a rate missed is another amount -->
                 <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="taskWorkEffort" disable-authz="true">
@@ -1551,6 +1552,33 @@ along with this software (see the LICENSE.md file). If not, see
                 rateOrgIds = [projectWork?.organizationPartyId].filter(Boolean)
             ]]></script>
             <set field="orgRatesApply" from="ratePurposeEnumId != 'RaprCost'"/>
+
+            <!-- the employment of a party, or named, and its party, whose rates are among those found below -->
+            <if condition="partyId || partyRelationshipId">
+                <!-- find relevant Employment record -->
+                <if condition="partyRelationshipId"><then>
+                    <entity-find entity-name="mantle.humanres.employment.EmploymentAndRelationship" list="employmentList" disable-authz="true">
+                        <date-filter valid-date="thruDate"/>
+                        <econdition field-name="partyRelationshipId"/>
+                        <econdition field-name="fromPartyId" from="partyId" ignore-if-empty="true"/>
+                        <econdition field-name="toPartyId" from="employerPartyId" ignore-if-empty="true"/>
+                    </entity-find>
+                    <set field="employment" from="employmentList?.length ? employmentList[0] : null"/>
+                    <set field="partyId" from="partyId || employment?.fromPartyId || null"/> <!-- Need party from employment if not set -->
+                </then><else-if condition="partyId &amp;&amp; employerPartyId">
+                    <entity-find entity-name="mantle.humanres.employment.EmploymentAndRelationship" list="employmentList" disable-authz="true">
+                        <date-filter valid-date="thruDate"/>
+                        <econdition field-name="fromPartyId" from="partyId"/>
+                        <econdition field-name="toPartyId" from="employerPartyId"/>
+                    </entity-find>
+                    <set field="employment" from="employmentList?.length ? employmentList[0] : null"/>
+                </else-if></if>
+            </if>
+
+            <!-- the person, the call's or the employment's, is known here -->
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/humanres/RateAccess.js')
+                    .readsRate(ratePurposeEnumId, partyId, fromDate ?? thruDate ?? ec.user.nowTimestamp)">
+                <return error="true" message="Rates are for those who manage money or payroll"/></if>
 
             <!-- get all possible rates in one query, then do maximal match; the rate that applies is the same whoever asks, so it, the
                 employment and the position are read past the user's filters -->
@@ -1589,28 +1617,9 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <set field="workTypeEnumId" from="workTypeEnumId || taskWorkEffort?.workTypeEnumId"/>
 
-            <!-- If there is a party or employment, find the employment and attempt to define the payGrade and positionClass.
+            <!-- If there is a party or employment, attempt to define the payGrade and positionClass from the employment.
                  If there are any party specific rates, do a maximal match against them. -->
             <if condition="partyId || partyRelationshipId">
-                <!-- find relevant Employment record -->
-                <if condition="partyRelationshipId"><then>
-                    <entity-find entity-name="mantle.humanres.employment.EmploymentAndRelationship" list="employmentList" disable-authz="true">
-                        <date-filter valid-date="thruDate"/>
-                        <econdition field-name="partyRelationshipId"/>
-                        <econdition field-name="fromPartyId" from="partyId" ignore-if-empty="true"/>
-                        <econdition field-name="toPartyId" from="employerPartyId" ignore-if-empty="true"/>
-                    </entity-find>
-                    <set field="employment" from="employmentList?.length ? employmentList[0] : null"/>
-                    <set field="partyId" from="partyId || employment?.fromPartyId || null"/> <!-- Need party from employment if not set -->
-                </then><else-if condition="partyId &amp;&amp; employerPartyId">
-                    <entity-find entity-name="mantle.humanres.employment.EmploymentAndRelationship" list="employmentList" disable-authz="true">
-                        <date-filter valid-date="thruDate"/>
-                        <econdition field-name="fromPartyId" from="partyId"/>
-                        <econdition field-name="toPartyId" from="employerPartyId"/>
-                    </entity-find>
-                    <set field="employment" from="employmentList?.length ? employmentList[0] : null"/>
-                </else-if></if>
-
                 <if condition="employment?.emplPositionId">
                     <entity-find-one entity-name="mantle.humanres.position.EmplPosition" value-field="emplPosition" disable-authz="true">
                         <field-map field-name="emplPositionId" from="employment.emplPositionId"/></entity-find-one>
@@ -1681,7 +1690,8 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="find" noun="TimeEntryRateAmount">
         <description>
-            Internal service used by get#TimeEntryRate. Find a RateAmount record based on fields populated in TimeEntry.
+            Internal service used by get#TimeEntryRate. Find a RateAmount record based on fields populated in TimeEntry. A person's
+            own call finds the rates find#RateAmount would find them.
         </description>
         <in-parameters>
             <parameter name="timeEntry" type="EntityValue" required="true"/>
@@ -1695,6 +1705,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="rateAmount" type="BigDecimal"/>
         </out-parameters>
         <actions>
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/humanres/RateAccess.js')
+                    .readsRate(ratePurposeEnumId, timeEntry.partyId, timeEntry.fromDate ?? timeEntry.thruDate ?? ec.user.nowTimestamp)">
+                <return error="true" message="Rates are for those who manage money or payroll"/></if>
             <service-call name="mantle.work.TimeServices.find#RateAmount"
                           in-map="{fromDate:timeEntry.fromDate, thruDate:timeEntry.thruDate,
                                    ratePurposeEnumId:ratePurposeEnumId,rateTypeEnumId:rateTypeEnumId,
