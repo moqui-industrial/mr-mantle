@@ -99,13 +99,15 @@ function currentRowClause(scope, name, clause) {
 // the clauses that show a type's records under the limit, any one of them; none leaves the type out. extraClauses: more
 // alternatives the caller has (the mailboxes the user reads, for a communication event)
 function scopeClauses(type, scope, orgIds, userPartyId, extraClauses = []) {
-    const orgValues = type === "MantleParty" ? orgIds.concat(["_NA_"]) : orgIds
+    const orgValues = ["MantleParty", "MantleProduct"].includes(type) ? orgIds.concat(["_NA_"]) : orgIds
     const partyValues = userPartyId ? orgIds.concat([userPartyId]) : orgIds
     const any = []
     const add = (name, field) => any.push(currentRowClause(scope, name, {field: Object.assign({name}, field)}))
     if (orgValues.length) for (const name of scope.org || []) add(name, {op: "in", values: orgValues})
     if (userPartyId) for (const name of scope.user || []) add(name, {op: "eq", value: userPartyId})
     if (partyValues.length) for (const name of scope.party || []) add(name, {op: "in", values: partyValues})
+    // a product with no owner is every organization's, as one of _NA_ is (FacilityScope.js ownsProduct)
+    if (type === "MantleProduct") any.push({field: {name: "ownerPartyId", op: "exists", negate: true}})
     return any.concat(extraClauses)
 }
 

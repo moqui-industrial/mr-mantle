@@ -309,36 +309,29 @@ along with this software (see the LICENSE.md file). If not, see
                     <set field="ownerPartyIds" from="['_NA_'].concat(assetOwnerPartyList.map((it) =&gt; it.partyId))"/></if>
             </else></if>
 
-            <!-- see if idValue is a pseudoId -->
-            <entity-find entity-name="mantle.product.Product" list="productByPseudoList">
-                <econdition field-name="pseudoId" from="idValue"/>
-                <econdition field-name="ownerPartyId" operator="in" from="ownerPartyIds" ignore-if-empty="true"/>
-                <econdition field-name="productId" operator="in" from="productIdList" ignore-if-empty="true"/>
-                <select-field field-name="productId"/>
-            </entity-find>
-            <if condition="(productByPseudoList?.length > 0)"><set field="productId" from="productByPseudoList[0].productId"/></if>
-            <!-- see if idValue is a ProductIdentification.idValue -->
-            <if condition="!productId">
-                <entity-find entity-name="mantle.product.ProductIdentificationAndProduct" list="prodIdentList">
-                    <econdition field-name="idValue"/>
-                    <econdition field-name="ownerPartyId" operator="in" from="ownerPartyIds" ignore-if-empty="true"/>
-                    <econdition field-name="productId" operator="in" from="productIdList" ignore-if-empty="true"/>
-                </entity-find>
-                <if condition="prodIdentList.length == 1"><then>
-                    <set field="productId" from="prodIdentList[0].productId"/>
-                </then><else-if condition="prodIdentList.length &gt; 1">
-                    <message type="warning">Found multiple products with ID ${idValue}: ${prodIdentList.map((it) =&gt; it.productId).join(', ')}</message>
-                </else-if></if>
-            </if>
-            <!-- lastly see if idValue is a productId, respecting ownerPartyId if specified -->
-            <if condition="!productId">
-                <entity-find entity-name="mantle.product.Product" list="productByProdIdList">
-                    <econdition field-name="productId" from="idValue"/>
-                    <econdition field-name="ownerPartyId" operator="in" from="ownerPartyIds" ignore-if-empty="true"/>
-                    <select-field field-name="productId"/>
-                </entity-find>
-                <if condition="(productByProdIdList?.length > 0)"><set field="productId" from="productByProdIdList[0].productId"/></if>
-            </if>
+            <script><![CDATA[
+                const {find, checkedFind} = ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
+                const factory = ec.entity.conditionFactory
+                const lineIds = Array.from(new Set(productIdList || [])).filter((id) => id)
+                // the products of the lines of a shipment the user finds are named by it, a sister company's too, so they are looked up
+                // past the user's grant; every other product as the grant shows it. One with no owner is every organization's.
+                const search = (entityName, conditions, onLines) => {
+                    const query = (onLines ? find : checkedFind)(entityName, conditions).selectField('productId')
+                    if (onLines) query.condition('productId', 'in', lineIds)
+                    if (ownerPartyIds?.length) query.condition(factory.makeCondition([factory.makeCondition('ownerPartyId', 'in', ownerPartyIds),
+                            factory.makeCondition('ownerPartyId', 'is-null', null)], 'or'))
+                    return Array.from(query.list()).map((row) => row.productId)
+                }
+                const onLines = lineIds.length > 0
+                // a pseudoId, then a ProductIdentification.idValue, lastly a productId
+                productId = search('mantle.product.Product', {pseudoId: idValue}, onLines)[0] || null
+                if (!productId) {
+                    const identified = search('mantle.product.ProductIdentificationAndProduct', {idValue}, onLines)
+                    if (identified.length === 1) productId = identified[0]
+                    else if (identified.length) ec.message.addMessage(`Found multiple products with ID ${idValue}: ${identified.join(', ')}`, 'warning')
+                }
+                if (!productId) productId = search('mantle.product.Product', {productId: idValue}, lineIds.includes(idValue))[0] || null
+            ]]></script>
         </actions>
     </service>
 

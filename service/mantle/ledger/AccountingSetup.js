@@ -402,14 +402,14 @@ function storeMapping(p) {
         const product = one("mantle.product.Product", {
             productId: values.productId
         })
-        if (!product || !["_NA_", ...lib.organizationChain(s.organizationPartyId)].includes(product.ownerPartyId))
+        if (!product || !["_NA_", ...lib.organizationChain(s.organizationPartyId)].includes(product.ownerPartyId || "_NA_"))
             throw new Error("Product is outside the mapping organization")
     }
     if (values.productCategoryId) {
         const category = one("mantle.product.category.ProductCategory", {
             productCategoryId: values.productCategoryId
         })
-        if (!category || !["_NA_", ...lib.organizationChain(s.organizationPartyId)].includes(category.ownerPartyId))
+        if (!category || !["_NA_", ...lib.organizationChain(s.organizationPartyId)].includes(category.ownerPartyId || "_NA_"))
             throw new Error("Category is outside the mapping organization")
     }
     find("mantle.party.Party", {partyId: s.organizationPartyId}).forNoKeyUpdate(true).one()
