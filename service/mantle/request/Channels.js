@@ -113,6 +113,31 @@ function queueOfValue(value, mail) {
     if (project?.workEffortTypeEnumId !== "WetProject") return id
     return call(R + "find#EmailIntakeProject", {...mail, value: id}).project ? null : id
 }
+// An internal organization and those above it (PrtOrgRollup), the nearest first.
+const organizationsAbove = organizationPartyId =>
+    ec.resource.script("component://mr-mantle/service/mantle/ledger/LedgerConfigRank.js").organizationLevels(organizationPartyId).flat()
+// The organizations whose sites' forums a queue of the organization takes in: its own, and a parent's for who operates that
+// one's sites too.
+function siteOrganizations(organizationPartyId) {
+    const core = ec.resource.script("component://mr-mantle/service/mantle/forum/ForumCore.js")
+    return organizationsAbove(organizationPartyId).filter(
+        partyId => partyId === organizationPartyId || core.isOperator({ownerPartyId: partyId})
+    )
+}
+// A site given to another organization: the routes of its forum, in effect or to come, into a queue of an organization that is
+// neither that one nor one under it end now. The site's update (Forum.js updateSite) has checked the user.
+function endSiteRoutes(siteId, ownerPartyId) {
+    const today = now()
+    const routes = Array.from(find(ROUTE, {channelEnumId: "SrcForum", siteId}).list()).filter(
+        row => (!row.thruDate || ms(row.thruDate) > ms(today)) && !organizationsAbove(row.organizationPartyId).includes(ownerPartyId)
+    )
+    for (const row of routes)
+        uncheckedCall("update#" + ROUTE, {
+            serviceRouteId: row.serviceRouteId,
+            thruDate: ms(row.fromDate) > ms(today) ? row.fromDate : today,
+            thruDate_changeReason: L("The site went to another organization")
+        })
+}
 function routeKey(row) {
     return [
         row.channelEnumId,
@@ -193,9 +218,10 @@ function saveRoute(p) {
     if (channelEnumId === "SrcForum") {
         const site = text(p.siteId) ? one("mantle.public.PublicSite", {siteId: p.siteId}) : null
         if (!site) denied("SITE_REQUIRED", "Choose the forum's site")
-        // the forum of a site is its owner organization's to take into a queue; a route keeps the site it has
-        if (site.ownerPartyId !== organizationPartyId && site.siteId !== existing?.siteId)
-            denied("SITE_UNAVAILABLE", "Choose a site of the organization")
+        // the forum of a site is its owner organization's to take into a queue, or an organization's under it, by who operates
+        // the owner's sites; a route keeps the site it has
+        if (site.siteId !== existing?.siteId && !siteOrganizations(organizationPartyId).includes(site.ownerPartyId))
+            denied("SITE_UNAVAILABLE", "Choose a site of the organization, or one you operate of an organization above it")
         values.siteId = site.siteId
         if (text(p.forumContactListId)) {
             const category = one("mantle.forum.ForumCategory", {contactListId: p.forumContactListId})
@@ -1136,6 +1162,8 @@ const operations = {saveRoute, previewRoute, mailIntake, createToken, removeToke
     routeFor,
     routeText,
     heldRequests,
+    siteOrganizations,
+    endSiteRoutes,
     automaticReason,
     // whether a stored message's From is its sender (the trusted gateway authenticated it), for every mail intake
     // (RequestServices create#WorkItemFromEmail, find#EmailRequest, findOrCreate#EmailSender; SEC-BAP-84)

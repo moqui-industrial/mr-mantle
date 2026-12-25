@@ -476,6 +476,8 @@ methods.updateSite = (p) => {
         if (!isOperator())
             fail('Unauthorized', 'An operator of every organization changes the organization of a site')
         update(s, { ownerPartyId: ownerOrganization(p.ownerOrganizationId) })
+        // its topics are filed as cases for its organization from now on, not in the former one's queues
+        ec.resource.script('component://mr-mantle/service/mantle/request/Channels.js').endSiteRoutes(s.siteId, s.ownerPartyId)
     }
     update(s, {
         ...Object.fromEntries(

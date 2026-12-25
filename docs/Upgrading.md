@@ -350,8 +350,14 @@ to none.
 
 `create#Site` takes `ownerOrganizationId`; without it the site is the caller's active organization's, and with neither it is
 refused. A mount's new target has to be of an organization the operator is of, a mailbox is bound by who operates its
-organization's sites, and a support channel's forum route takes a site of the queue's organization only (a route that has
-another keeps it).
+organization's sites, and a support channel's forum route takes a site of the queue's organization, or of an organization above
+it (`PrtOrgRollup`) for a user who operates that one's sites (a route that has another keeps it). When a site gets another owner
+organization, the routes of its forum into the queues of organizations that are neither the new owner nor under it end; make new
+ones for its queues in Customer Service, Channels.
+
+A site that is not published is Not Found to everyone but its Owners, its operators, the internal staff of its organization and
+the internal members of its mailboxes, who work in them through Comms before the site is published. The staff of another internal
+organization no longer open it, so give each site its organization before its staff prepare it.
 
 The organization filters find a site and its settings the same way (`MANTLE_USER_ORG_PublicSite`, `MANTLE_ACTIVE_ORG_PublicSite`
 and those for `PublicSiteApp`, which also find a mount by the organization it serves). Load them before the new version starts:
