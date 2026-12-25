@@ -143,7 +143,7 @@ for: the other company's side by the system in its name, for that user (`party/O
 other company's period and locks hold and a refusal names it; a reversal that does not post there refuses the change whole, also with
 the other company's posting guard off, and so does a posting that leaves out a side the document waits for (`BOOK_NOT_POSTED`); an adjustment of no amount
 is in neither. A document that is in one of the two books only, since the other company
-got its accounting settings later, is applied, adjusted and unapplied in that book; a person's own `post#Invoice` or `post#Payment`
+got its accounting settings later, is applied, adjusted, unapplied and reversed (voided, undelivered, returned) in that book; a person's own `post#Invoice` or `post#Payment`
 completes the other with all that belongs to it (`ledger/BookSides.js`). A repost makes the postings again in the books the user works in
 and keeps the other's, with a message where that one has another amount, date or currency than the document; an adjustment whose amount changes is posted again in both. A transaction made or taken out in the other company's
 books keeps "Changed by user ..." in its `changeReason`, and its `PostingOperation` names that user.

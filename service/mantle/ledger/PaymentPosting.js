@@ -74,7 +74,7 @@ function applications(app, existing, from, to, paymentTrans, unapplied) {
     }
     return found
 }
-// Partial forward posting can be completed. A partial reversal must first be repaired, so
+// An application's partial forward posting can be completed. Its partial reversal must first be repaired, so
 // the one surviving book cannot silently become the whole application (whole: in each book that has the cash).
 function requirePair(found, from, to) {
     for (const [key, organizationPartyId] of [["from", from], ["to", to]]) {
@@ -83,12 +83,11 @@ function requirePair(found, from, to) {
             denied("POSTING_INCOMPLETE", "Restore the missing book before reversing the shared posting")
     }
 }
+// Cash that stands in one of its two books only (BookSides.js) is reversed there. Each posting is to be of one of the payment's sides,
+// and one alone of it (cash).
 function checkCashReversal(paymentId, originals) {
-    for (const id of new Set(Array.from(originals, tx => tx.paymentGatewayResponseId))) {
-        const captures = Array.from(originals).filter(tx => tx.paymentGatewayResponseId === id)
-        requirePair(cash(paymentId, captures), movement(paymentId, "outgoing")?.organizationPartyId,
-            movement(paymentId, "incoming")?.organizationPartyId)
-    }
+    for (const id of new Set(Array.from(originals, tx => tx.paymentGatewayResponseId)))
+        cash(paymentId, Array.from(originals).filter(tx => tx.paymentGatewayResponseId === id))
 }
 function checkReversal(app, originals) {
     if (app.sellerOrderId)

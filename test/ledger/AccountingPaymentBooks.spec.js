@@ -57,7 +57,6 @@ feature("a missing cash or application posting is completed once in its book and
         const originalCash = active({paymentId})
         const preservedCash = originalCash.find(row => row.organizationPartyId === seller.org).acctgTransId
         removePosting(originalCash.find(row => row.organizationPartyId === buyer.org))
-        const cashRefusal = h.rejected(auto + "revert#PaymentPost", {paymentId})
         for (let n = 0; n < 2; n++) h.call(auto + "post#Payment", {paymentId})
         const cash = active({paymentId})
         const books = paymentBooks().forPayment(paymentId)
@@ -72,12 +71,11 @@ feature("a missing cash or application posting is completed once in its book and
         const remaining = h.lib.one(invoice, {invoiceId}).unpaidTotal
         for (let n = 0; n < 2; n++) h.call("mantle.account.PaymentServices.unapply#PaymentApplication", {paymentApplicationId})
         h.call(auto + "revert#PaymentApplicationPost", {paymentApplicationId})
-        return {cash, preservedCash, legs, books, applied, preserved, remaining, cashRefusal, applicationRefusal,
+        return {cash, preservedCash, legs, books, applied, preserved, remaining, applicationRefusal,
             history: h.lib.rows(T, {paymentApplicationId}),
             restored: h.lib.one(invoice, {invoiceId}).unpaidTotal, application: h.lib.one(A, {paymentApplicationId})}
     },
-    then({cash, preservedCash, legs, books, applied, preserved, remaining, history, restored, application, cashRefusal, applicationRefusal}) {
-        cashRefusal.includes("POSTING_INCOMPLETE")
+    then({cash, preservedCash, legs, books, applied, preserved, remaining, history, restored, application, applicationRefusal}) {
         applicationRefusal.includes("POSTING_INCOMPLETE")
         cash.length == 2 && cash.some(row => row.acctgTransId === preservedCash)
         legs.length == 2 && legs.every(leg => cash.some(row => row.acctgTransId === leg.acctgTransId && row.organizationPartyId === leg.organizationPartyId))
@@ -157,5 +155,50 @@ feature("a payment posted straight to one of its two invoices keeps the other wh
         [kept, ended].every(row => row.isDirect && row.delivered === both)
         cash === both && other === both
         applied === 0 && endedLive === "" && endedOther === 0 && balances == []
+    }
+})
+feature("a payment that stands in one of the two books is ended by a user of one company or of both, and nothing stands after (#action)", {
+    where: [
+        {action: "void", statusId: "PmntVoid"}, {action: "undeliver", statusId: "PmntPromised"}, {action: "return", statusId: "PmntDeclined"}
+    ],
+    when({statusId}) {
+        const {call, lib, payment} = helper()
+        const inOne = isClerk => {
+            const paymentId = payment(seller, "40", "receivable", {fromPartyId: partner.org})
+            const invoiceId = between("30")
+            removePosting(active({paymentId, organizationPartyId: partner.org})[0])
+            call("mantle.account.PaymentServices.apply#InvoicePayment", {paymentId, invoiceId, organizationPartyId: seller.org})
+            const before = live({paymentId})
+            const end = {paymentId, statusId, lastUpdatedStamp: lib.one(P, {paymentId}).lastUpdatedStamp}
+            const error = isClerk ? held("update#" + P, end) : call("update#" + P, end) && null
+            const postings = lib.rows(T, {paymentId})
+            return {error, before, statusId: lib.one(P, {paymentId}).statusId, live: live({paymentId}), balances: balances(paymentId),
+                reversed: postings.filter(tx => tx.reversedByAcctgTransId).length, count: postings.length,
+                unpaid: toDecimal(lib.one(invoice, {invoiceId}).unpaidTotal).toNumber()}
+        }
+        return {statusId, ends: [inOne(true), inOne(false)]}
+    },
+    then({statusId, ends}) {
+        ends.every(row => !row.error && row.statusId === statusId && row.before === [seller.org, seller.org].join())
+        // the cash and its application, each reversed once
+        ends.every(row => row.reversed === 2 && row.count === 4 && row.live === "" && row.balances.length === 0 && row.unpaid === 30)
+    }
+})
+feature("cash that is not of the payment's sides, or stands twice in one, is not reversed", {
+    when() {
+        const {payment, rejected} = helper()
+        // the other book's posting, as an import may have loaded it
+        const loaded = fields => {
+            const paymentId = payment(seller, "40", "receivable", {fromPartyId: partner.org})
+            const [{acctgTransId}] = active({paymentId, organizationPartyId: partner.org})
+            ec.entity.find(T).condition({acctgTransId}).disableAuthz().updateAll(fields)
+            return {error: rejected("mantle.account.PaymentServices.void#Payment", {paymentId}), count: active({paymentId}).length}
+        }
+        return {foreign: loaded({organizationPartyId: buyer.org}),
+            twice: loaded({organizationPartyId: seller.org, acctgTransTypeEnumId: "AttIncomingPayment"})}
+    },
+    then({foreign, twice}) {
+        foreign.error.includes("POSTING_MISMATCH") && foreign.count === 2
+        twice.error.includes("POSTING_MISMATCH") && twice.count === 2
     }
 })
