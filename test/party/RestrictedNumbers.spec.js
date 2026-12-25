@@ -237,6 +237,30 @@ feature("a read of an address leaves its door code out, from a service, service 
             edit({address1: null, clearAccessCode: true})
         ]
         const isSet = call("mantle.facility.FacilityServices.get#Facility", {facilityId}).accessCodeIsSet
+        // a code that could not be decrypted: the address is changed without it, with a message
+        const lose = id =>
+            ec.resource.script("component://mr-mantle/test/LostKeys.js").lose("POSTAL_ADDRESS", "ACCESS_CODE", "CONTACT_MECH_ID", id)
+        const told = change => {
+            ec.message.clearAll()
+            const code = change()
+            const text = ec.message.getMessagesString()
+            ec.message.clearAll()
+            return [code ?? null, text.includes("could not be read")]
+        }
+        edit({address1: "9 Yard Ln", accessCode: "YARD-2"})
+        lose(ec.entity.find("mantle.facility.FacilityContactMech").condition({facilityId}).conditionDate("fromDate", "thruDate", null).one().contactMechId)
+        const spare = "SPEC_LOST_CODE"
+        call("create#mantle.party.Party", {partyId: spare, partyTypeEnumId: "PtyPerson"})
+        const spareAddress = {partyId: spare, contactMechPurposeId: "PostalPrimary", address1: "5 Lost Rd", city: "Orem", postalCode: "84057"}
+        const spareId = call(contacts + "create#PostalAddress", {...spareAddress, accessCode: "LOST-1"}).contactMechId
+        lose(spareId)
+        const lost = [
+            told(() => edit({address1: "9 Yard Ln", directions: "Left"})),
+            told(() =>
+                address(call(contacts + "update#PartyPostalAddress", {...spareAddress, contactMechId: spareId, toName: "Lou"}).contactMechId)
+                    .accessCode
+            )
+        ]
         const duplicates = call("mantle.party.DuplicateServices.find#PostalAddresses", {toPartyId: PARTY, address1: "3 Gate Rd"})
         const rest = path =>
             screenTest("rest").render(
@@ -254,10 +278,15 @@ feature("a read of an address leaves its door code out, from a service, service 
             rest: [rest("info"), rest("infoList"), rest("postalAddresses")],
             stored: address(contactMechId).accessCode,
             facilityCodes,
-            isSet
+            isSet,
+            lost
         }
     },
-    then({read, rest, stored, facilityCodes, isSet}) {
+    then({read, rest, stored, facilityCodes, isSet, lost}) {
+        lost == [
+            [null, true],
+            [null, true]
+        ]
         isSet === false
         facilityCodes == [CODE, null, "YARD-1", null]
         read == Array(4).fill(["3 Gate Rd", null])
