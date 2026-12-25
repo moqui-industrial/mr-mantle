@@ -124,10 +124,10 @@ function reposted(payment, removed, postings) {
         tx => rows("mantle.ledger.transaction.AcctgTransEntry", {acctgTransId: tx.acctgTransId, debitCreditFlag: "D"})
             .reduce((sum, row) => sum.add((tx.originalCurrencyUomId ? row.originalCurrencyAmount : row.amount) ?? 0), toDecimal(0)))
 }
+const isDelivered = paymentId => ["PmntDelivered", "PmntConfirmed"].includes(one("mantle.account.payment.Payment", {paymentId}).statusId)
 // Whether a book that had a payment's cash is to have it again once it is unapplied: not of a payment that is no longer delivered, nor
 // where the organization has no accounting settings any more
-const staysPosted = (paymentId, organizationPartyId) =>
-    ["PmntDelivered", "PmntConfirmed"].includes(one("mantle.account.payment.Payment", {paymentId}).statusId) && !!preference(organizationPartyId)
+const staysPosted = (paymentId, organizationPartyId) => isDelivered(paymentId) && !!preference(organizationPartyId)
 // The books whose accounts a payment's own cash posting would not find, before it is delivered: what PostingGuard.js refuseUnmapped
 // refuses then
 function unmappedFindings(paymentId) {
@@ -147,4 +147,5 @@ function unmappedFindings(paymentId) {
         return isMapped ? [] : [{...unmapped, organizationPartyId}]
     })
 }
-;({reposted, staysPosted, unmappedFindings, movement, preference, cash, result, unlink, applications, checkReversal, checkCashReversal})
+;({reposted, isDelivered, staysPosted, unmappedFindings, movement, preference, cash, result, unlink, applications,
+    checkReversal, checkCashReversal})
