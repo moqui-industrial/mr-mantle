@@ -821,10 +821,11 @@ function notSentReason(paymentId) {
     return null
 }
 // Whether a payment that becomes Declined was delivered: from Delivered, or put back since (a cancelled bank file) with its posting or
-// what it pays still standing, or taken back in this change. Not one of a gateway, whose refusal of a try leaves the money it took.
+// what it pays still standing, or taken back in this change. Not one that a gateway was asked about, whose refusal of a try leaves the
+// money it took.
 function wasDelivered(paymentId, oldStatusId) {
     if (oldStatusId === "PmntDelivered") return true
-    if (one(P, {paymentId})?.paymentGatewayConfigId) return false
+    if (gatewaySends().wasAsked(paymentId)) return false
     return (
         find(TX, {paymentId, reverseOfAcctgTransId: null}).condition("acctgTransTypeEnumId", "in", cashTypes).limit(1).list().length > 0 ||
         paymentApplications([paymentId]).some(row => toDecimal(row.amountApplied || 0).compare(0) > 0)

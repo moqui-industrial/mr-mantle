@@ -709,7 +709,7 @@ change of a bank account and the operations of payroll do, mr-moqui
   (`BANK_FILE_CANCELLED`) until `write#NewRunFile` wrote another (`PAYMENT_EDIT` and `PAYMENT_RUN_APPROVE`, a recent sign-in); delivering
   the payments again posts nothing more. A NACHA or Positive Pay file made from the bank account, by a person or a job, leaves the
   payments of that new file out too, with a warning that names the run (`withoutCancelledFiles`). A bank's return of one meanwhile
-  reverses and unapplies it as it does a delivered one. A
+  reverses and unapplies it as it does a delivered one, but a gateway's refusal of a payment it was asked about reverses nothing. A
   payment of such a file whose supplier changed the account goes, given the current account, in a file made from the bank account, also
   while its run is open. `get#Run` and the execution name the payments that are in no bank file (`unsentText`). A file that the bank has as
   far as the system knows (a payment confirmed, declined or answered by the bank) is not cancelled (`BANK_HAS_FILE`). A file with a payroll-origin

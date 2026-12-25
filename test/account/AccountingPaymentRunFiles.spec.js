@@ -9,7 +9,7 @@ const one = (entity, key) => helper().lib.one(entity, key)
 const rows = (entity, key) => helper().lib.rows(entity, key)
 const num = value => Number(String(value))
 const prefix = "NATIVE_RUNF"
-let f, users, bankId, today
+let f, users, bankId, gatewayId, today
 
 function supplier(partyId, account) {
     const h = helper()
@@ -91,6 +91,15 @@ spec({
             nachaCompanyId: "1234567890",
             nachaEntryDescription: "SUPPLIERS"
         }).paymentMethodId
+        const tests = "mantle.account.PaymentTestServices."
+        gatewayId = prefix + "_GATEWAY"
+        h.call("create#mantle.account.method.PaymentGatewayConfig", {
+            paymentGatewayConfigId: gatewayId,
+            paymentGatewayTypeEnumId: "PgtTest",
+            description: "Gateway that refuses captures",
+            authorizeServiceName: tests + "alwaysApprove#PaymentAuthorization",
+            captureServiceName: tests + "alwaysDecline#PaymentCapture"
+        })
     },
     setup() {
         ec.artifactExecution.disableAuthz()
@@ -240,11 +249,11 @@ feature("a run's bank file pays only into the accounts it was approved with; tre
     }
 })
 
-feature("the bank's return of a payment whose file was cancelled opens its bill, marks the item and reverses the cash once (applied: #applied)", {
-    where: [{applied: true}, {applied: false}],
-    when({applied}) {
-        const supplierPartyId = prefix + "_RETURN" + Number(applied)
-        supplier(supplierPartyId, "444600" + Number(applied))
+feature("the bank's return of a payment whose file was cancelled opens its bill, marks the item and reverses the cash once (applied: #applied, gateway: #gateway)", {
+    where: [{applied: true, gateway: false}, {applied: false, gateway: false}, {applied: true, gateway: true}],
+    when({applied, gateway}) {
+        const supplierPartyId = prefix + "_RETURN" + Number(applied) + Number(gateway)
+        supplier(supplierPartyId, "44460" + Number(applied) + Number(gateway))
         const invoiceId = bill(supplierPartyId, "75")
         const paymentRunId = approvedRun("PiAch", [invoiceId])
         const operationKey = prefix + "-RETURN-" + paymentRunId
@@ -258,6 +267,8 @@ feature("the bank's return of a payment whose file was cancelled opens its bill,
         login("john.doe")
         const {paymentId, resultEnumId} = runItem(paymentRunId, invoiceId)
         cancelFile(one("mantle.account.payment.PaymentRun", {paymentRunId}).paymentMethodFileId)
+        // a gateway that the payment names and that was never asked is none of the return's business
+        if (gateway) ec.entity.find("mantle.account.payment.Payment").condition({paymentId}).updateAll({paymentGatewayConfigId: gatewayId})
         const before = {resultEnumId, statusId: one("mantle.account.payment.Payment", {paymentId}).statusId, cash: cashOf(paymentId).length}
         helper().call("mantle.ext.account.NachaServices.import#NachaReturn", {paymentMethodId: bankId, nachaString: helper().returnText(paymentId, 75)})
         const book = one("mantle.account.invoice.InvoiceOrganization", {invoiceId, organizationPartyId: f.org, direction: "payable"})
@@ -276,6 +287,33 @@ feature("the bank's return of a payment whose file was cancelled opens its bill,
         item.resultEnumId == "PrrReturned" && item.resultMessage.startsWith("R02")
         open == ["InvoiceApproved", 75]
         cash.length == 2 && cash.filter(row => row.reverseOfAcctgTransId).length == 1 && cash.filter(row => row.reversedByAcctgTransId).length == 1
+    }
+})
+
+feature("a gateway's refusal to capture a payment that stands in the books reverses nothing", {
+    when() {
+        const supplierPartyId = prefix + "_REFUSED"
+        supplier(supplierPartyId, "4446501")
+        const invoiceId = bill(supplierPartyId, "65")
+        const paymentRunId = approvedRun("PiAch", [invoiceId])
+        login(users.treasury)
+        runs("execute#Run", {paymentRunId, operationKey: prefix + "-REFUSED-" + paymentRunId})
+        login("john.doe")
+        const {paymentId} = runItem(paymentRunId, invoiceId)
+        cancelFile(one("mantle.account.payment.PaymentRun", {paymentRunId}).paymentMethodFileId)
+        ec.entity.find("mantle.account.payment.Payment").condition({paymentId})
+            .updateAll({paymentGatewayConfigId: gatewayId, paymentRefNum: "RUNF-1"})
+        helper().call("mantle.account.PaymentServices.capture#SinglePayment", {paymentId})
+        return {
+            statusId: one("mantle.account.payment.Payment", {paymentId}).statusId,
+            cash: cashOf(paymentId),
+            applied: rows("mantle.account.payment.PaymentApplication", {paymentId}).map(row => num(row.amountApplied)),
+            item: runItem(paymentRunId, invoiceId).resultEnumId
+        }
+    },
+    then({statusId, cash, applied, item}) {
+        statusId == "PmntDeclined" && item == "PrrPaid"
+        cash.length == 1 && cash[0].reversedByAcctgTransId == null && applied == [65]
     }
 })
 
