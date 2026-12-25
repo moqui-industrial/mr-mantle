@@ -249,8 +249,9 @@ function findThemes(p) {
 // (FILE_KIND_REFUSED), a path outside the package (INVALID_PATH), a package over its bounds (PACKAGE_TOO_LARGE), no
 // theme.json (MANIFEST_REQUIRED). COMMERCE_THEME_EDIT and the store's scope; a package whose source files are not all those
 // of one release of a theme of the user's stores needs COMMERCE_THEME_CODE too, as any change of source does.
-// The files of a package that no visual edit writes: all but its templates, settings, translations, images and fonts.
-const editedFiles = [/^templates\/[^/]+\.json$/, /^config\/settings\.json$/, /^locales\/[^/]+\.json$/, /^assets\/.+\.svg$/]
+// What COMMERCE_THEME_EDIT writes in a draft: templates, settings, translations and what is under assets/ (store#ThemeAsset:
+// images, fonts and stylesheets). Every other file of a package is its source.
+const editedFiles = [/^templates\/[^/]+\.json$/, /^config\/settings\.json$/, /^locales\/[^/]+\.json$/, /^assets\//]
 const isSource = path => !themes.isBinaryPath(path) && !editedFiles.some(pattern => pattern.test(path))
 // A source file of the package that is not a release's, when no release of a theme in scope has them all; null when one has.
 function changedSource(s, files) {
@@ -289,7 +290,7 @@ function importTheme(p) {
             CODE[0] +
                 " is required to import theme source (" +
                 changed +
-                "): import a release's export with its templates, settings, translations and images changed, or ask a theme developer"
+                "): import a release's export with its templates, settings, translations and assets changed, or ask a theme developer"
         )
     // as every save (checkedSave): an SVG cleaned to the safe set, and a file the adapter finds an error in (a script, an
     // event handler) refuses the import with its file and line, so a draft never holds one

@@ -390,13 +390,13 @@ feature("an image must be its type and is scanned; an export of a release with a
         const exported = run(state.publisher, T + "export#ThemeRelease", {releaseId: published.releaseId, includeFiles: true})
         // Shop F55: the release pins the image by its bytes; the export still carries the base64 an import takes
         const pinned = one("mantle.public.PublicThemeReleaseFile", {publicThemeReleaseId: published.releaseId, filePath: "assets/hero.png"})
-        // a designer imports the export with its settings changed, and no source of its own; a developer imports either
+        // a designer imports the export with its settings and stylesheet changed, and no source of its own; a developer imports either
         const imported = (username, changes) => {
             const files = Object.assign({}, exported.files, changes)
             delete files["assets/hero.png"]
             return run(username, T + "import#Theme", {productStoreId: storeA, name: "Copy", files})
         }
-        const settings = {"config/settings.json": JSON.stringify({accent: "#654321"})}
+        const settings = {"config/settings.json": JSON.stringify({accent: "#654321"}), "assets/store.css": "body { color: #333; }"}
         const source = {"sections/note.html.fancy-locked": "<aside><b>${section.settings.text}</b></aside>"}
         const imports = [imported(state.designer, settings), imported(state.designer, source), imported(state.developer, source)]
         Object.assign(state, {mismatch, noScanner, svg, assets, validated, published, exported, pinned, imports})
