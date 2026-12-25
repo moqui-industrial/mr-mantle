@@ -474,6 +474,27 @@ feature("an invitation open for an account's address is revoked when an administ
     }
 })
 
+feature("an invitation open for an account's address is revoked when the account is closed, by who closed it, and stays so when it opens", {
+    when() {
+        const userId = "SINV_CLOSED_" + run
+        call("create#moqui.security.UserAccount", {userId, username: "sinv.closed." + run, emailAddress: email("closed")})
+        invite("closed", {bundleGroupIdList: ["SINV_BUNDLE"]})
+        const before = invitation(invitations.closed).statusId
+        call("update#moqui.security.UserAccount", {userId, disabled: "Y"})
+        const after = invitation(invitations.closed)
+        // sent while it is closed, for the account as it opens again
+        invite("closed", {bundleGroupIdList: ["SINV_BUNDLE"]})
+        call("update#moqui.security.UserAccount", {userId, disabled: "N"})
+        return {before, after, closer: ec.user.userId, newer: invitation(invitations.closed)}
+    },
+    then({before, after, closer, newer}) {
+        before == "UinvPending"
+        after.statusId == "UinvRevoked"
+        after.revokedByUserId == closer
+        newer.statusId == "UinvPending"
+    }
+})
+
 feature("a bundle whose group requires a factor leaves the acceptance at the factor step, a wrong code refused", {
     when() {
         invite("factor", {firstName: "Fay", lastName: "Factor", bundleGroupIdList: ["SINV_FACTOR"]})

@@ -200,6 +200,8 @@ along with this software (see the LICENSE.md file). If not, see
         <!-- hemp: mr-mantle:data-statement/Return#dh0kx -->
         <field name="returnQuantity" type="number-decimal" enable-audit-log="update">
             <description>Quantity promised by customer, in the product's stock unit</description></field>
+        <field name="authorizedQuantity" type="number-decimal"><description>The returnQuantity there was before a receipt of a part,
+            with no response yet, lowered it to what came: what a later shipment may still bring (receive#ReturnItem)</description></field>
         <!-- hemp: mr-mantle:data-statement/Return#dh0kx -->
         <field name="receivedQuantity" type="number-decimal" enable-audit-log="update">
             <description>Quantity actually received from customer, in the product's stock unit</description></field>

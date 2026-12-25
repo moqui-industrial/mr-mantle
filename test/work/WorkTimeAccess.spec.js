@@ -230,9 +230,36 @@ feature("one running time entry a person: a second clock-in is refused naming th
             scanValue: "WTT_BADGE_MIA",
             scanPurposeEnumId: "PbspClockIn"
         })
-        return {mia, nate, afterRefused, scan, afterScan: open()}
+        const afterScan = open()
+        // a badge clock by a person: one who may record its person's time, on work that person is on or sees
+        const SCAN = "mantle.party.PartyServices.scan#PartyBadge"
+        call("create#moqui.security.ArtifactGroupMember", {
+            artifactGroupId: "WTT_SERVICES",
+            artifactName: SCAN,
+            artifactTypeEnumId: "AT_SERVICE",
+            inheritAuthz: "Y"
+        })
+        call("mantle.work.ProjectServices.create#Project", {
+            workEffortId: "WTTOTHER",
+            workEffortName: "Time access of the other",
+            visibilityEnumId: "WevWorkGroup",
+            ownerPartyId: "WTT_ORG2",
+            statusId: "WeInProgress"
+        })
+        const clock = {scanValue: "WTT_BADGE_MIA", scanPurposeEnumId: "PbspClockIn"}
+        const badge = {
+            pat: errorOfAs("wtt.pat", SCAN, clock),
+            otherWork: errorOf(SCAN, {...clock, workEffortId: "WTTOTHER"}),
+            kept: open(),
+            nate: as("wtt.nate", () => call(SCAN, {...clock, workEffortId: "WTTWG-2"}).timeEntryId)
+        }
+        return {mia, nate, afterRefused, scan, afterScan, badge, last: open()}
     },
-    then({mia, nate, afterRefused, scan, afterScan}) {
+    then({mia, nate, afterRefused, scan, afterScan, badge, last}) {
+        badge.pat.includes("PERMISSION_DENIED")
+        badge.otherWork.includes("RECORD_UNAVAILABLE")
+        badge.kept == [scan.timeEntryId]
+        badge.nate != null && last == [badge.nate]
         mia.includes("TIMER_RUNNING") && mia.includes(made.miaClock)
         nate.includes("TIMER_RUNNING")
         afterRefused == [made.miaClock]

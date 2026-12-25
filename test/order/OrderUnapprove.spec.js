@@ -199,37 +199,26 @@ feature("no person approves an order but by its approval: not by a status, a bul
 })
 
 feature(
-    "an order in processing goes back while the approval setting is off, and one held before its approval returns to Placed",
+    "a person gives an order the statuses no other service gives, and one held before its approval returns to Placed by its release",
     {
         when() {
-            const processing = () => {
-                const orderId = twoParts()
-                // as the system: with the setting on a person does not (above)
-                logout()
-                ec.artifactExecution.disableAuthz()
-                call(O + "update#OrderStatus", {orderId, statusId: "OrderProcessing"})
-                login("john.doe")
-                hold(orderId)
-                return orderId
-            }
-            const returned = orderId => person("update#OrderStatus", {orderId, statusId: "OrderPlaced"}).error
-            const ungated = returned(processing())
+            const status = (orderId, statusId) => person("update#OrderStatus", {orderId, statusId}).error
             const placed = twoParts()
-            release(hold(placed))
-            call("create#mantle.sales.policy.SalesPolicy", {
-                salesPolicyId: "SUN_POLICY",
-                organizationPartyId: org,
-                fromDate: since,
-                orderApprovalRequired: "Y"
-            })
-            const gated = returned(processing())
-            find("mantle.sales.policy.SalesPolicy", {salesPolicyId: "SUN_POLICY"}).deleteAll()
-            return {ungated, gated, placed: statusesOf(placed)}
+            const reason = hold(placed)
+            const held = ["OrderPlaced", "OrderProcessing"].map(statusId => status(placed, statusId))
+            release(reason)
+            const owned = ["OrderHold", "OrderSent", "OrderCompleted", "OrderCancelled", "OrderRejected"].map(statusId =>
+                status(placed, statusId)
+            )
+            const statuses = statusesOf(placed)
+            const processing = status(placed, "OrderProcessing")
+            return {held, owned, statuses, processing, after: statusesOf(placed)}
         },
-        then({ungated, gated, placed}) {
-            ungated === ""
-            gated.includes("ORDER_NOT_EDITABLE") && byProposal.test(gated)
-            placed == ["OrderPlaced", "OrderPlaced", "OrderPlaced"]
+        then({held, owned, statuses, processing, after}) {
+            held[0].includes("place#Order") && held[1].includes("ORDER_HOLD_OPEN")
+            owned.every(error => /STATUS_BY_SERVICE|APPROVAL_REQUIRED/.test(error))
+            statuses == ["OrderPlaced", "OrderPlaced", "OrderPlaced"]
+            processing === "" && after == Array(3).fill("OrderProcessing")
         }
     }
 )

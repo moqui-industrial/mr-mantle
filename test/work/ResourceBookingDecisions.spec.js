@@ -481,6 +481,30 @@ feature("an inventory asset with no policy is booked as before; a work center's 
             .condition({workEffortId: created.workEffortId, assetId: stock})
             .disableAuthz()
             .one()?.statusId
+        // a copy of the event has no booking of its equipment: it is booked for the copy by book#Resource
+        const wasDisabled = ec.artifactExecution.disableAuthz()
+        const copyId = call("mantle.work.WorkEffortServices.clone#WorkEffort", {
+            baseWorkEffortId: created.workEffortId,
+            copyAssetAssign: true
+        }).workEffortId
+        const copied = {
+            named: Array.from(ec.message.messages || []).some(text => String(text).includes(copyId) && String(text).includes(stock)),
+            bookings: ec.entity.find("mantle.work.effort.WorkEffortAssetAssign").condition("workEffortId", copyId).count()
+        }
+        // a production run is assigned its equipment, and so is its copy; not while the original is open and holds it
+        const run = {workEffortTypeEnumId: "WetEvent", purposeEnumId: "WepProductionRun", workEffortName: "Decision run"}
+        const runId = call("create#mantle.work.effort.WorkEffort", {...run, statusId: "WeInPlanning"}).workEffortId
+        call("create#mantle.work.effort.WorkEffortAssetAssign", {workEffortId: runId, assetId: stock, fromDate: 1000})
+        const copyRun = () => {
+            const {workEffortId} = call("mantle.work.WorkEffortServices.clone#WorkEffort", {baseWorkEffortId: runId, copyAssetAssign: true})
+            const held = ec.entity.find("mantle.work.effort.WorkEffortAssetAssign").condition("workEffortId", workEffortId).list()
+            return Array.from(held, row => row.assetId)
+        }
+        copied.openRunAssets = copyRun()
+        call("update#mantle.work.effort.WorkEffort", {workEffortId: runId, statusId: "WeCancelled"})
+        copied.runAssets = copyRun()
+        ec.message.clearAll()
+        if (!wasDisabled) ec.artifactExecution.enableAuthz()
         const freeBusy = as(state.ann, E + "get#FreeBusy", {assetIdList: [stock], fromDate: at(0), thruDate: at(5)})
         // the scheduler takes the line offline through Manufacturing's call (its center locked, its moves none here)
         const offline = as(state.scheduler, "mantle.work.ProductionPlanningServices.store#WorkCenterOffline", {
@@ -493,9 +517,11 @@ feature("an inventory asset with no policy is booked as before; a work center's 
         })
         const lineEvent = event(state.ann, "Ann line walk", at(2, 1), at(3, 1))
         const lineBooked = as(state.ann, E + "book#Resource", {workEffortId: lineEvent, facilityId: line})
-        return {stockBooked, created, assigned, freeBusy, offline, lineBooked}
+        return {stockBooked, created, assigned, copied, freeBusy, offline, lineBooked}
     },
-    then({stockBooked, created, assigned, freeBusy, offline, lineBooked}) {
+    then({stockBooked, created, assigned, copied, freeBusy, offline, lineBooked}) {
+        copied.named && copied.bookings == 0
+        copied.runAssets == [stock] && copied.openRunAssets.length == 0
         stockBooked.error == ""
         stockBooked.statusId == "WeaaAssigned"
         created.error == ""

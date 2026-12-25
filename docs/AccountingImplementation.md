@@ -138,6 +138,15 @@ their tx-commit SECAs send a PaymentValidation notice (`send#PaymentValidationNo
 along `StatusFlowTransition`, so the Payment SECAs post, void, unapply and clear. `preview#PaymentUnapply`,
 `get#PaymentUnapplyPreview` and `unapply#ReviewedPayment` unapply chosen applications through
 `unapply#PaymentApplication`. `revert#PaymentPost` and `revert#PaymentApplicationPost` take a `reversalDate`.
+A document between two companies of ours is posted and reversed in the books of both, whichever of them the user works
+for: the other company's side by the system in its name, for that user (`party/OtherCompany.js` `inBooks`, `postSides`), where the
+other company's period and locks hold and a refusal names it; a reversal that does not post there refuses the change whole, also with
+the other company's posting guard off, and so does a posting that leaves out a side the document waits for (`BOOK_NOT_POSTED`); an adjustment of no amount
+is in neither. A document that is in one of the two books only, since the other company
+got its accounting settings later, is applied, adjusted, unapplied and reversed (voided, undelivered, returned) in that book; a person's own `post#Invoice` or `post#Payment`
+completes the other with all that belongs to it (`ledger/BookSides.js`). A repost makes the postings again in the books the user works in
+and keeps the other's, with a message where that one has another amount, date or currency than the document; an adjustment whose amount changes is posted again in both. A transaction made or taken out in the other company's
+books keeps "Changed by user ..." in its `changeReason`, and its `PostingOperation` names that user.
 `PaymentLifecycleEvent` keeps each change's reference and reason for History.
 
 **Documents.** `issue#PaymentDocuments` issues a delivered payment's receipt (`PctReceipt`), detail
@@ -145,8 +154,8 @@ along `StatusFlowTransition`, so the Payment SECAs post, void, unapply and clear
 `template/account/PaymentDocument.html.fancy` under the `mantle@content-large-root` setting; a transfer gets its detail only.
 `get#PaymentDocumentInfo` gives the template's values and `get#PaymentOutput` reads an issued document; a check needs
 treasury authority. A check whose bank account number could not be decrypted is not made: the delivery goes on with the
-other documents and a message names the payment method, whose number is entered again; `issue#PaymentDocuments` run
-once more for the payment then issues it. The issued PDFs are retained as immutable RecordContent. Payment lifecycle events keep their
+other documents and a message names the payment method. Its number is entered again, the payment voided and paid again,
+which issues the check of the new payment. The issued PDFs are retained as immutable RecordContent. Payment lifecycle events keep their
 reviewed evidence separately, identified by the event and original attachment IDs. A check image may never become
 ordinary payment evidence. `save#PaymentContentFile` refuses to replace a file once the payment is posted.
 
@@ -692,11 +701,26 @@ change of a bank account and the operations of payroll do, mr-moqui
   (`store#RunItem`) and paying it are refused while another run holds it (`RUN_ITEM_IN_OTHER_RUN`); a supplier that
   failed in an unfinished run releases its bills. An ACH run's bank account needs its
   NACHA fields (`BANK_ACCOUNT_NACHA_MISSING`). A check is numbered (`assign#BankAccountCheckNumber`), delivered and applied; an ACH
-  payment is authorized. A supplier that fails has its reason on its bills, and the others keep their payments.
+  payment is authorized. An ACH payment that no longer pays into the account the run was approved with, or whose account the
+  supplier ended since, is left out of the file and its bills say so, as is one that waits for a second person's approval or that the
+  file cannot carry; `release#LeftOutPayments` (`PAYMENT_EDIT`) cancels them, the same key finishes the run and the bills go in another. A supplier that fails has its reason on its bills, and the others keep their payments.
   `generate#RunFile` then writes the bank file once in its own transaction (`write#RunFile`): `generate#NachaFile` for
   ACH, which delivers the payments, or `generate#PositivePayFile` for checks when the bank account has a format, each
   with `paymentIdList` so the file holds the run's payments only; the delivered ACH payments are applied, each on its own
-  (`apply#RunPayment`). Asking again (`generate#RunFile`, `get#RunFile`) gives the same file. A file with a payroll-origin
+  (`apply#RunPayment`). Asking again (`generate#RunFile`, `get#RunFile`) gives the same file. After
+  `cancel#PaymentMethodFile` the run has none: its payments are authorized again and keep their posting and applications.
+  Asking for the file then writes nothing and says who cancelled it and when (`cancelledText`), and the execution is not resumed
+  (`BANK_FILE_CANCELLED`) until `write#NewRunFile` wrote another (`PAYMENT_EDIT` and `PAYMENT_RUN_APPROVE`, a recent sign-in); delivering
+  the payments again posts nothing more. A NACHA or Positive Pay file made from the bank account, by a person or a job, leaves the
+  payments of that new file out too, with a warning that names the run (`withoutCancelledFiles`); a job leaves out every payment of a run
+  whose file was cancelled, as an approver sends those that the run's new file does not take. Any NACHA file leaves out a payment
+  whose payee's account, or whose payer's for a debit, has ended by the entry day or is another party's (`endedAccounts`); an order's
+  payment is debited from, and its refund paid to, whoever may pay for the order's part (`OrderNotes.js` `payersOf`). A bank's return of one meanwhile
+  reverses and unapplies it as it does a delivered one, but a gateway's refusal of a payment it was asked about reverses nothing. A
+  payment of such a file whose supplier changed the account goes, given the current account, in a file made from the bank account, as does
+  one dated after the run's pay date since, or given another bank account or instrument (`fitsRunFile`), also
+  while its run is open. `get#Run` and the execution name the payments that are in no bank file (`unsentText`). A file that the bank has as
+  far as the system knows (a payment confirmed, declined or answered by the bank) is not cancelled (`BANK_HAS_FILE`). A file with a payroll-origin
   payment is read and sent with `PAYROLL_VIEW` (`PayrollOrigin.js` `requireFile`), the run's or the bank account's
   (`get#PaymentMethodFileText`, `produce#PaymentMethodFileSystemMessage`); one a user makes from the bank account holds the
   payments they read. A run never locks its
@@ -704,10 +728,10 @@ change of a bank account and the operations of payroll do, mr-moqui
 - A run's discount is a prompt-payment credit (`create#InvoiceCreditMemo` `promptDiscount`, above), applied to the bill
   (`apply#InvoiceToInvoice`) before the payment.
 - `void#RunApproval`: SECAs on `update#BankAccount`, `create#BankAccount` and `delete#PaymentMethod`. Mantle copies a
-  changed outside party's bank account to a new payment method, so the change is found by the supplier: when an account
-  of the supplier was ended, or an open ACH run pays it into an account that is no longer its newest current one, every
-  open run paying the supplier takes its current bank account, and an approved one goes back to proposed with the reason
-  (D26).
+  changed outside party's bank account to a new payment method, so the change is found by the supplier: an open ACH run
+  that pays the supplier into an account ended by its pay date, or that is no longer the one the run would choose (a payroll
+  payee's payroll account first), takes the current one, and an approved run goes back to proposed with the reason (D26). A card's
+  change, an account no bill of the run pays into, and a check run void nothing.
 - `import#RunReturn` (`PAYMENT_EDIT`): the bank's NACHA return file through `import#NachaReturn`, which skips a payment
   already declined. Whatever imports a return, a delivered run payment that becomes Declined has its bills marked Returned
   with the bank's reason and the run's discount credits on them cancelled (the `RunPaymentReturned` SECA,
@@ -1090,6 +1114,18 @@ party (`TimePeriod.partyId`); its other parties are `BudgetParty` rows (`store#B
   amounts as of a revision (the latest impact of each item at or before it), or of the revision in effect at
   `asOfDate`. Each approval and revision stores its PDF (`template/other/Budget.print.html.fancy`) as immutable `RecordContent` with the revision number in `recordRevision`.
   A PDF that cannot be made is logged and the revision stands.
+  A budget has one line of an account and sub period (`BUDGET_LINE_EXISTS`); several from data count as their sum, and a revision by
+  account sets the whole amount on the first.
+  Amounts move freely within the total last approved (the last `BudgetRevision` with an `approvalId`; of a budget approved by data, the
+  last revision, or its amounts). A revision that raises
+  that total, or the part of it on accounts other than income, waits as a `BudgetRevisionRequest` (kind `AakBudgetRevision`, by
+  the organization's rules for `AakBudget`): a holder of `BUDGET_APPROVE` who wrote none of it approves or refuses it with
+  `decide#BudgetRevision`, a budget editor withdraws it there, and the budget keeps its amounts until then. A further raise
+  joins the revision that waits, which is asked again with everyone's reasons (`reasonsJson`). A revision that by itself stays within
+  the total takes effect at once and ends the waiting one, whose askers get `BudgetRevisionEnded` and may ask again. One
+  that takes back so much of the waiting raise that the rest is within the total takes effect with that rest and everyone's reasons
+  (`joinedWaiting`), and the notice says so. Where `allowAccountingSelfApproval` is on, a user holding both permissions
+  revises at once, marked self-approved. The approvers get the `BudgetRevisionApproval` notice.
 - **Control.** `BudgetControlPolicy` rows are effective-dated with audit-logged key fields (`store#Policy`,
   `ACCOUNTING_ADMIN`, the `store#Rate` pattern): the organization, optionally a budget, an account and a stage (request,
   purchase order, expense), the action (Ignore, Warn, Stop) and a threshold percent. Spending of an account on a day
@@ -1295,7 +1331,8 @@ Accounting's customer and supplier pages are the PASS Billing and Supplier apps 
   PASS invitation bound to an app and an outside organization; `redeem#Invitation` then gives the account's party an
   `ExternalAccessContact` grant for that organization, app and party, with no user group. `find#Contacts` lists a party's
   grants in effect and `end#Contact` ends one with the links its contact made, both with the invitation's permission; the end
-  of the person's contact relationship to the party ends it too (`ExternalAccess.eecas.xml`). Every token lookup counts
+  of the person's contact relationship to the party ends it too, and so does the end of their membership of the site that
+  serves the app, but not a suspension of it (`ExternalAccess.eecas.xml`). Every token lookup counts
   against the requester's limit (the framework's `requesterKey`) before it is made. A new pay link revokes the earlier
   ones its issuer kind made (`issuerKind`: the organization's, or a contact's).
 - **Site apps.** `public/PublicApps.js` lists the apps a site may mount; Billing and Supplier take an internal
@@ -1357,7 +1394,8 @@ An organization's accounting is activated once, from a setup run (AC-01). `mantl
 - **Chart templates.** A template is an organization with the `OrgAccountingTemplate` role and an accounting preference,
   holding its account assignments, type defaults and mappings; Mantle's installed chart ships one, DefaultSettings.
   `init#PartyAccountingConfiguration` copies it (`sourcePartyId`), now also its variance reason and tax authority
-  accounts. The installed chart has a migration clearing account, 913000000, the `GatMigrationClearing` default.
+  accounts. A person's own call of it (Marble's Accounting Preferences, REST) needs finance administration of the
+  organization, from a template or another organization they administer. The installed chart has a migration clearing account, 913000000, the `GatMigrationClearing` default.
 - **Run.** `mantle.ledger.config.AccountingSetupRun` is the organization's one run (unique by organization): the template,
   the opening day, the migration clearing account, `runVersion`, the activation's transaction, user and date, and the
   last open item import (`lastImportJson`). `AccountingSetupBalance` holds its opening trial balance lines (an account's
@@ -1460,7 +1498,8 @@ single-currency refusal of P4 and P19 (D18) is gone. The logic is in `ledger/Cur
   payments, or of `uomIdList`, gets a `CurrencyRateProposal` to the base currency, a cross rate through the provider's
   currency (12 places), not active until `accept#RateProposals` stores it through `store#Rate`;
   `reject#RateProposals` rejects. Each decision runs in its own transaction under the organization's lock; a pair and
-  day already proposed or accepted answers that proposal. All need `ACCOUNTING_ADMIN`. `refresh#Rates` runs outside a
+  day already proposed or accepted answers that proposal. A rate of a pasted file is marked (`isPasted`), its source names
+  the user who pasted it ("Pasted by ..."), and the provider's own rate replaces it while it is proposed; an accepted one stays, and the fetch's message and the log name the two rates. All need `ACCOUNTING_ADMIN`. `refresh#Rates` runs outside a
   transaction: the provider is asked first and `propose#Rates` writes the proposals in their own (F425). Rates are
   global, so `store#Rate`, the CSV import and accepting a proposal check `Currencies.ratesAdmin`: finance administration
   of every internal organization (ACCOUNTING_ADMIN, which AccountingPolicy scopes to all of them) or a system
@@ -1510,7 +1549,7 @@ and took with the books (`test/account/GatewayLedgerFixtures.js`).
 ./moq test mr-mantle --spec AccountingPaymentLifecycle,AccountingPaymentCorrections,AccountingPaymentOutput,AccountingPaymentNotifications
 ./moq test mr-mantle --spec AccountingPaymentGateway,AccountingPaymentRefunds,AccountingInternalTransfers
 ./moq test mr-mantle --spec AccountingPayables,AccountingMatching
-./moq test mr-mantle --spec AccountingPaymentRuns,AccountingPaymentRunControls,BankOutputFiles
+./moq test mr-mantle --spec AccountingPaymentRuns,AccountingPaymentRunControls,AccountingPaymentRunFiles,BankOutputFiles
 ./moq test mr-mantle --spec AccountingBankReconciliation,BankFileServices
 ./moq test mr-mantle --spec AccountingPeriodClose,AccountingProjectCost
 ./moq test mr-mantle --spec AccountingTax,TaxStatementServices

@@ -915,3 +915,54 @@ feature("a review is claimed and decided by the site's staff, and a member who i
         state != "FriClaimed"
     }
 })
+
+feature("a moderator releases their own post that the mail gateway marked, and nothing of it while a report on it waits", {
+    when() {
+        const held = title => {
+            lib.settled(SITE, "FSR_LMOD")
+            const {rootCommEventId} = op("FSR_LMOD", "publishPost", {
+                contactListId: ids.general,
+                title,
+                body: "<p>By mail</p>",
+                operationId: operationId()
+            })
+            lib.set("mantle.forum.ForumPostState", {communicationEventId: rootCommEventId}, {statusId: "FpsPending"})
+            const item = family =>
+                lib.make("mantle.forum.ForumReviewItem", {
+                    siteId: SITE,
+                    contactListId: ids.general,
+                    ...core().targetOf("post", rootCommEventId),
+                    targetRevision: lib.row("mantle.forum.ForumPostState", {communicationEventId: rootCommEventId}).revision,
+                    reasonEnumId: core().idOf("reviewReason", family),
+                    statusId: "FriPending",
+                    revision: 1,
+                    createdDate: ec.user.nowTimestamp
+                }).forumReviewItemId
+            return {rootCommEventId, item}
+        }
+        const decide = (username, reviewId) =>
+            kind(op(username, "decideReview", {reviewId, decision: "approved", reason: "Mine, by mail",
+                expectedRevision: Number(lib.row("mantle.forum.ForumReviewItem", {forumReviewItemId: reviewId}).revision)}))
+        const marked = held("FSR marked by mail")
+        const released = decide("FSR_LMOD", marked.item("mail-verdict"))
+        const reported = held("FSR marked and reported")
+        const verdict = reported.item("mail-verdict")
+        const flag = reported.item("flag")
+        return {
+            released,
+            state: lib.row("mantle.forum.ForumPostState", {communicationEventId: marked.rootCommEventId}).statusId,
+            ownVerdict: decide("FSR_LMOD", verdict),
+            refusal: op("FSR_LMOD", "claimReview", {reviewId: verdict, expectedRevision: 1}).message,
+            ownFlag: decide("FSR_LMOD", flag),
+            theirs: decide("FSR_MOD", flag)
+        }
+    },
+    then({released, state, ownVerdict, refusal, ownFlag, theirs}) {
+        refusal.includes("another moderator")
+        released == null
+        state == "FpsApproved"
+        ownVerdict == "Conflict"
+        ownFlag == "Conflict"
+        theirs == null
+    }
+})

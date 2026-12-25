@@ -295,6 +295,8 @@ function internalOrganizationOf(record) {
 // has the row): it is shown as not readable, never by the placeholder's own characters.
 const isPlaceholder = value => String(value ?? "").startsWith("_DECRYPT_FAILED_")
 const notReadable = () => ec.l10n.localize("not readable")
+// The same of a value that is shown whole
+const readableText = value => (isPlaceholder(value) ? notReadable() : value)
 const isShort = text => text.length < 8
 function masked(value) {
     if (isPlaceholder(value)) return "•••• " + notReadable()
@@ -668,6 +670,9 @@ function previous(op) {
     addDays,
     daysAgo,
     internalOrganizationOf,
+    isPlaceholder,
+    notReadable,
+    readableText,
     masked,
     maskedCard,
     readsNumbers,

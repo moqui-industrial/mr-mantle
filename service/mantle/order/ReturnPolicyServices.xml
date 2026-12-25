@@ -111,8 +111,9 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- hemp: mr-mantle:process/AuthorizeReturn -->
     <service verb="evaluate" noun="ReturnPolicy" allow-remote="false">
         <description>The policy preview of NewReturn and ReturnPolicyPreview, changing nothing: a sale's product lines (or the
-            given lines: orderItemSeqId or, for goods with no order line, productId, with quantity, returnReasonEnumId and
-            returnResponseEnumId), or a return's lines (returnId), each with what was ordered, shipped, invoiced and is on
+            given lines: orderItemSeqId, with its orderId where it is of another, or, for goods with no order line, productId, with
+            quantity, returnReasonEnumId and returnResponseEnumId), or a return's lines (returnId), each judged by its own order,
+            with what was ordered, shipped, invoiced and is on
             other returns not cancelled (drafts included), what is left (eligibleQuantity), its policy row, the window's end and
             its exceptions (UNREFERENCED, OUTSIDE_WINDOW, REASON_NOT_ALLOWED, RESPONSE_NOT_ALLOWED); the return's policy, the
             expiry an authorization now would have, the fee (none without a published rule), the instructions and the outcome:
@@ -401,7 +402,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="close" noun="ReturnRemainder" allow-remote="false">
         <description>What will not come back of an authorized customer return (design ReturnDetail Receipt), closed with a reason
             (REASON_REQUIRED): each waiting item (or the one given) authorizes what was received and is Received, or is cancelled
-            when nothing came; its shipment sources stop waiting, the return is Received when every item is, and a return
+            when nothing came; so is one that a receipt of a part made Received or Manual Response while its response is open.
+            Its shipment sources stop waiting, the return is Received when every item is, and a return
             shipment with nothing left to come is delivered (or cancelled with nothing received). Refuses a return waiting for no
             goods (RETURN_NOT_AWAITING, NOTHING_TO_CLOSE). The decision is recorded. Needs RETURN_AUTHORIZE.</description>
         <in-parameters>

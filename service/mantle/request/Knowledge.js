@@ -21,8 +21,7 @@ const SOURCE = "mantle.request.support.ServiceKnowledgeSource",
     PAGE = "moqui.resource.wiki.WikiPage",
     SPACE = "moqui.resource.wiki.WikiSpace",
     PAGE_REQUEST = "mantle.request.WikiPageRequest",
-    PAGE_TASK = "mantle.work.effort.WikiPageWorkEffort",
-    PARTY = "mantle.request.RequestParty"
+    PAGE_TASK = "mantle.work.effort.WikiPageWorkEffort"
 const audiences = ["RecInternal", "RecExternal", "RecPublic"]
 const customerAudiences = ["RecExternal", "RecPublic"]
 const decisions = ["AfdImprove", "AfdNoChange", "AfdDismissed"]
@@ -91,26 +90,11 @@ function requireOrganization(organizationPartyId) {
 }
 // The organizations the user works for (null: every one, for a system administrator only; SEC-BAP-99).
 const userOrganizations = () => facilityScope.requestScope().organizationPartyIds
-// A case of one of the user's organizations; a missing request, one that is not a case and another organization's are
-// refused alike (RECORD_UNAVAILABLE).
+// A case the user may open, by its queue too (SupportCases.js caseOf; RECORD_UNAVAILABLE otherwise), with its contact.
 function caseOf(requestId) {
-    const unavailable = () => denied("RECORD_UNAVAILABLE", "Case " + (requestId || "") + " is not available")
-    if (blank(requestId)) unavailable()
-    const profile = one("mantle.request.support.CaseProfile", {requestId})
-    const request = profile ? one("mantle.request.Request", {requestId}) : null
-    if (!request) unavailable()
-    const parties = rows(PARTY, {requestId}).filter(row => lib.active(row))
-    const roleOf = roleTypeId => parties.find(row => row.roleTypeId === roleTypeId)?.partyId || null
-    const organizationPartyId = request.organizationPartyId
-    if (!organizationPartyId || !facilityScope.owns(facilityScope.requestScope(), organizationPartyId)) unavailable()
-    return {
-        request,
-        parties,
-        requestId: String(requestId),
-        organizationPartyId,
-        customerPartyId: roleOf("Customer"),
-        contactPartyId: roleOf("Reporter")
-    }
+    const theCase = cases.caseOf(requestId)
+    const contact = theCase.parties.find(row => row.roleTypeId === "Reporter")
+    return {...theCase, contactPartyId: contact?.partyId || null}
 }
 // What the user may view by the wiki's rules (the spaces and the restricted pages hidden from them).
 function viewScope() {

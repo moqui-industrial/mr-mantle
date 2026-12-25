@@ -338,6 +338,20 @@ feature("a tax ID has its authority's format, of the organization and of a custo
             pattern: refused({taxIdFormatPattern: "(\\d{8}"}),
             stored: tax("store#Authority", {...authority, partyTaxId: "12345678-STC"}).taxAuthorityId
         }
+        // a number that could not be decrypted holds up only the new row that needs it
+        const lost = tax("store#Authority", {...authority, description: "Spec unread tax", partyTaxId: "12345678-STC"})
+        login("john.doe")
+        const keys = ec.resource.script("component://mr-mantle/test/LostKeys.js")
+        const by = ["TAX_AUTHORITY_PARTY", "PARTY_TAX_ID", "TAX_AUTHORITY_PARTY_ID", lost.taxAuthorityPartyId]
+        const lostNumber = keys.lose(...by)
+        login(f.users.financeadmin)
+        const same = {...authority, taxAuthorityId: lost.taxAuthorityId, description: "Spec unread tax", glAccountId: "224000000"}
+        own.unreadSame = [refused({...same, partyTaxId: "•••• not readable"}), refused(same)]
+        own.unreadNexus = refused({...same, isNexus: "Y"})
+        login("john.doe")
+        own.unreadKept = keys.stored(...by) === lostNumber
+        login(f.users.financeadmin)
+        own.unreadAgain = refused({...same, isNexus: "Y", partyTaxId: "87654321-STC"})
         login(f.users.tax)
         const service = "mantle.account.CustomerFinanceServices.store#CustomerTaxRegistration"
         const registration = (taxAuthorityId, partyTaxId) =>
@@ -355,6 +369,8 @@ feature("a tax ID has its authority's format, of the organization and of a custo
         own.longer.includes("TAX_ID_FORMAT") && own.longer.includes("Spec patterned tax") && !own.longer.includes("12345678-STC")
         own.pattern.includes("TAX_ID_PATTERN_INVALID")
         !!own.stored
+        own.unreadSame == ["", ""] && own.unreadKept && own.unreadAgain == ""
+        own.unreadNexus.includes("TAX_ID_UNREADABLE")
         other.includes("TAX_ID_FORMAT") && !other.includes("3456789")
         same == ""
         unread == ""

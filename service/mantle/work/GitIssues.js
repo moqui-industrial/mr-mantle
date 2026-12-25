@@ -7,7 +7,8 @@
  *   its task's description, status or priority), and as PASS has it (design-smithy §5.5, PassAuthority.js) a login key
  *   only an installed app's device key, and a session a header login made held to the same;
  * - any other: for a caller with the update right on it (a member of a linked project, not a client contact who only
- *   views), the tasks of its linked projects of general visibility, never a protected People task.
+ *   views), the tasks of general visibility, never a protected People task, of the linked projects the caller may see; a new
+ *   one goes to a linked project the caller works in (get#ProjectAccess canView, canUpdate).
  * A caller who may not view the repository is told it is not found.
  */
 const W = "mantle.work.effort."
@@ -59,6 +60,13 @@ const linkedIds = repositoryId =>
                 )
             ).map(link => link.workEffortId)
         )
+    )
+/* Those of the projects the caller may see (canView) or work in (canUpdate): the right on the repository comes from any one of
+   them and says nothing of the others. */
+const allowedIds = (projectIds, right) =>
+    projectIds.filter(
+        workEffortId =>
+            ec.service.sync().name("mantle.work.ProjectServices.get#ProjectAccess").parameters({workEffortId, need: "none"}).disableAuthz().call()?.[right]
     )
 /* The projects by id, with their names, in that order. */
 function projectsOf(ids) {
@@ -146,7 +154,7 @@ function listIssues(p) {
     }
     // the tasks of the linked projects, and the projects themselves, are their members' to read
     if (!r.access.canUpdate) return empty
-    const projectIds = linkedIds(p.repositoryId)
+    const projectIds = allowedIds(linkedIds(p.repositoryId), "canView")
     if (!projectIds.length) return empty
     const projectList = projectsOf(projectIds)
     const names = Object.fromEntries(projectList.map(project => [project.workEffortId, project.workEffortName]))
@@ -193,7 +201,7 @@ function getIssue(p) {
         const names = Object.fromEntries(projectsOf(r.smithy.workEffortId ? [r.smithy.workEffortId] : []).map(project => [project.workEffortId, project.workEffortName]))
         return {issue: {...smithyItem(got.issue, issue, r.smithy, names), description: firstPost(r.smithy.siteId, got.issue.topic?.rootCommEventId || issue.rootCommEventId)}}
     }
-    const projectIds = r.access.canUpdate ? linkedIds(p.repositoryId) : []
+    const projectIds = r.access.canUpdate ? allowedIds(linkedIds(p.repositoryId), "canView") : []
     const task = projectIds.length ? one(W + "WorkEffort", {workEffortId: id}) : null
     if (!readable(task, projectIds)) return notFound("Issue " + id) || {}
     const names = Object.fromEntries(projectsOf([task.rootWorkEffortId]).map(project => [project.workEffortId, project.workEffortName]))
@@ -228,11 +236,11 @@ function createIssue(p) {
         ec.message.addError(ec.resource.expand("You may not file issues in ${repositoryId}", "", {repositoryId: p.repositoryId}))
         return {}
     }
-    const linked = linkedIds(p.repositoryId)
+    const linked = allowedIds(linkedIds(p.repositoryId), "canUpdate")
     if (p.rootWorkEffortId && !linked.includes(p.rootWorkEffortId)) return notFound("Project " + p.rootWorkEffortId) || {}
     if (!linked.length) return notFound("A project of " + p.repositoryId) || {}
     const rootWorkEffortId = p.rootWorkEffortId || linked[0]
-    // who writes to the repository need not work in its project, whose filter would hold the new task to those who do
+    // checked above: the caller works in the project (its manager's grant may hold new work to the projects they are on)
     const work = ec.resource.script("component://mr-mantle/service/mantle/work/WorkAccess.js")
     const made = work.making({workEffortTypeEnumId: "WetTask", rootWorkEffortId, workEffortName: title}, () =>
         ec.service

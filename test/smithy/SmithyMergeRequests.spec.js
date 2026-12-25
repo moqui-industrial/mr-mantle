@@ -275,6 +275,15 @@ feature("a line comment is a post with its anchor, read beside the comments Proj
         // the same form sent again is answered by the first post, not posted twice, and tells no one again
         const fromProjectsAgain = lib.service("SMQ_MAINT", "mantle.work.GitServices.create#ReviewComment", fromProjectsInput)
         const noticesAgain = commented()
+        // Projects' Code resolves a thread by Smithy's rule: a viewer who wrote neither it nor the merge request is refused
+        const settle = (username, done) => {
+            const out = lib.service(username, "mantle.work.GitServices.resolve#ReviewThread", {
+                communicationEventId: fromProjects.communicationEventId, resolved: done
+            })
+            const {statusId} = lib.row("mantle.party.communication.CommunicationEvent", {communicationEventId: fromProjects.communicationEventId})
+            return {refused: out.refused == true, statusId}
+        }
+        const settled = [settle("SMQ_REPORTER", true), settle("SMQ_MAINT", true), settle("SMQ_MAINT", false)]
         const threads = username => op(username, "getMergeRequestChanges", {mergeRequestNum: 1, withDiffs: true})
         const resolved = op("SMQ_DEV", "resolveReviewThread", {mergeRequestNum: 1, threadId: line.threadId, resolved: true})
         return {
@@ -286,6 +295,7 @@ feature("a line comment is a post with its anchor, read beside the comments Proj
             fromProjectsAgain,
             noticesOnce,
             noticesAgain,
+            settled,
             resolved,
             anchor: lib.row("mantle.party.communication.CommunicationEventGitAnchor", {communicationEventId: line.postId}),
             post: lib.row("mantle.forum.ForumPostState", {communicationEventId: line.postId}),
@@ -317,6 +327,7 @@ feature("a line comment is a post with its anchor, read beside the comments Proj
         fromProjectsAgain,
         noticesOnce,
         noticesAgain,
+        settled,
         resolved,
         anchor,
         post,
@@ -329,6 +340,7 @@ feature("a line comment is a post with its anchor, read beside the comments Proj
         fromProjectsAgain.communicationEventId == fromProjects.communicationEventId
         noticesOnce > 0
         noticesAgain == noticesOnce
+        settled.map(row => row.refused + ":" + row.statusId) == ["true:CeReceived", "false:CeResolved", "false:CeReceived"]
         // the REST names authors as Smithy's pages do: the profile's handle, never a party id (SEC-PFS-01)
         rest.length == 3
         rest.every(thread => thread.commentList.every(comment => !("fromPartyId" in comment)))

@@ -620,12 +620,15 @@ function lockToEnd(paymentIds) {
 }
 // The new values of an update of the payment, refused while it is not answered when they change its amount, what it is paid
 // with or what names it at its gateway, or end it. What a gateway that approved it gave stays, and one whose money it took does
-// not go back from delivered. A value not given (null) stays as it is.
+// not go back from delivered. A name not among the values stays as it is; one given empty takes the stored value away.
 function requireChangeable(payment, values) {
-    const changes = names => names.filter(name => values[name] != null && (values[name] || null) !== (payment[name] || null))
+    const changes = names => names.filter(name => values[name] !== undefined && (values[name] || null) !== (payment[name] || null))
     const renamed = changes(gatewayFields)
     const changed = changes(["paymentMethodId", "finAccountId"]).length > 0 || renamed.length > 0
-    const amountChanged = values.amount != null && toDecimal(values.amount).compare(payment.amount ?? 0) !== 0
+    const amountGiven = values.amount != null && String(values.amount) !== ""
+    const amountChanged = amountGiven
+        ? toDecimal(values.amount).compare(payment.amount ?? 0) !== 0
+        : values.amount !== undefined && payment.amount != null
     const moves = values.statusId && values.statusId !== payment.statusId
     const ends = moves && ["PmntCancelled", "PmntVoid"].includes(values.statusId)
     if (changed || amountChanged || ends) requireAnswered(payment)
@@ -645,6 +648,10 @@ function requireChangeable(payment, values) {
 // as refundPaymentId.
 const everSent = paymentId =>
     sendsOf(paymentId).length > 0 || find(R, {paymentId}).count() > 0 || find(R, {refundPaymentId: paymentId}).count() > 0
+// Whether a gateway was asked for an operation of the payment, or of the refund it is: a response without an operation is a bank's
+// return (NachaServices.xml import#NachaReturn).
+const wasAsked = paymentId =>
+    sendsOf(paymentId).length > 0 || ofPayment(find(R), paymentId).condition("paymentOperationEnumId", "is-not-null", null).count() > 0
 
 // Whether a send of the payment that may hold money is left, as another transaction sees it: for a caller whose own one has failed.
 const left = paymentId => apart("reading", () => openSends(paymentId).length > 0)
@@ -1776,6 +1783,7 @@ function recordOutcome(p) {
     lockToEnd,
     requireChangeable,
     everSent,
+    wasAsked,
     left,
     openOperation,
     recordLost,

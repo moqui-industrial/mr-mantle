@@ -101,7 +101,8 @@ function takesOwner(row, ownerPartyId) {
  * owner only as takesOwner says, and goes only into a project or under a parent they may change too (entersProject) */
 function requireWorkUpdate(row, p) {
     if (systemCall()) return true
-    if (!requireChange(row.workEffortId) || !keepsKind(row, p) || !takesOwner(row, p.ownerPartyId) || !takesFlow(p, row)) return false
+    if (!requireChange(row.workEffortId) || !keepsKind(row, p) || !takesOwner(row, p.ownerPartyId) || !takesFlow(p, row) || !takesMoney(p, row))
+        return false
     const changeable = ["rootWorkEffortId", "parentWorkEffortId"].every(
         field => !p[field] || p[field] === row[field] || p[field] === row.workEffortId || requireChange(p[field])
     )
@@ -128,6 +129,15 @@ function takesFlow(p, row = null) {
     const kind = row?.workEffortTypeEnumId || p.workEffortTypeEnumId || "WetTask"
     const project = kind === "WetTask" && (row?.rootWorkEffortId || p.rootWorkEffortId)
     return !project || rules.manages(project) || refused("PERMISSION_DENIED: The status flow of an item is set by a manager of its project")
+}
+/* the client budget and the costs given for work (p; row as it is stored, none for new work): set, changed or cleared by one who
+ * manages money (Access.js managesMoney); a field not given, or given as it is, is nobody's change */
+function takesMoney(p, row = null) {
+    const {managesMoney, workMoney} = ec.resource.script("component://mr-mantle/service/mantle/Access.js")
+    const amount = value => (value == null || value === "" ? null : Number(String(value)))
+    const given = field => (p.containsKey ? p.containsKey(field) : field in p)
+    const changed = workMoney.some(field => given(field) && amount(p[field]) !== amount(row?.[field]))
+    return !changed || managesMoney() || refused("PERMISSION_DENIED: Only those who manage money set the client budget")
 }
 /* a new task (p) starts in a first status of its flow (WorkRules.js firstStatuses): else making it goes round the flow */
 function startsInFlow(p) {
@@ -187,7 +197,7 @@ function requireTaskUpdate(p) {
     const parent = changed("parentWorkEffortId")
     // a parent that is no task is update#Task's own refusal (PARENT_NOT_TASK)
     if (!keepsKind(row, p) || (parent?.workEffortTypeEnumId === "WetTask" && !requireTask(parent.workEffortId))) return false
-    if (!takesOwner(row, p.ownerPartyId) || !entersProject(row, p) || !takesFlow(p, row)) return false
+    if (!takesOwner(row, p.ownerPartyId) || !entersProject(row, p) || !takesFlow(p, row) || !takesMoney(p, row)) return false
     const root = changed("rootWorkEffortId")
     if (!root || root.workEffortTypeEnumId === "WetProject" || root.workEffortId === row.workEffortId) return true
     return parent?.rootWorkEffortId === root.workEffortId || requireChange(root.workEffortId)
@@ -362,7 +372,7 @@ function taskOrganization(p) {
  * (requireRequest). */
 function requireCreate(p) {
     if (systemCall()) return true
-    if (!requireRequest(p.requestId) || !takesFlow(p) || !startsInFlow(p) || !startsComplete(p)) return false
+    if (!requireRequest(p.requestId) || !takesFlow(p) || !startsInFlow(p) || !startsComplete(p) || !takesMoney(p)) return false
     const refuse = message => {
         ec.message.addError("PERMISSION_DENIED: " + message)
         return false
@@ -525,6 +535,15 @@ const isOn = (workEffortId, partyId, roleTypeId) =>
         .conditionDate("fromDate", "thruDate", null)
         .disableAuthz()
         .count() > 0
+// on the work as one who works on it, not as its client
+const worksOn = (workEffortId, partyId) =>
+    ec.entity
+        .find("mantle.work.effort.WorkEffortParty")
+        .condition({workEffortId, partyId})
+        .condition("roleTypeId", "not-in", ["Customer", "CustomerBillTo", "ClientManager", "ClientBilling"])
+        .conditionDate("fromDate", "thruDate", null)
+        .disableAuthz()
+        .count() > 0
 /* true when the party may be put on the project by a service that has its own rule of who changes the project (update#Project, an
  * allocation): one on it now (in the role, when one is given), or whom the user may put on a project (mayPutOn) */
 function requireProjectParty(workEffortId, partyId, roleTypeId) {
@@ -532,13 +551,14 @@ function requireProjectParty(workEffortId, partyId, roleTypeId) {
     return mayPutOn(partyId, workRow(workEffortId)?.organizationPartyId)
 }
 /* true when the user may change the project (p: update#Project's parameters): one they manage, which stays a project, gets another
- * owner only as takesOwner says, goes only under a parent they may change too, and takes in a new role only a party they may put
+ * owner only as takesOwner says and another client budget as takesMoney does, goes only under a parent they may change too, and takes in a new role only a party they may put
  * on a project */
 function requireProjectUpdate(p) {
     if (systemCall()) return true
     if (!requireProject(p.workEffortId, "manage")) return false
     const row = workRow(p.workEffortId)
-    if (!keepsKind(row, p) || !takesOwner(row, p.ownerPartyId) || !takesFlow(p, row)) return false
+    if (!keepsKind(row, p) || !takesOwner(row, p.ownerPartyId) || !takesFlow(p, row) || !takesMoney(p, row))
+        return false
     const {parentWorkEffortId: parent} = p
     if (parent && parent !== row.parentWorkEffortId && !requireChange(parent)) return false
     const parties = {
@@ -561,7 +581,7 @@ function requireProjectCreate(p) {
         return refused("PERMISSION_DENIED: A project is made by one who manages projects")
     if (p.workEffortTypeEnumId && p.workEffortTypeEnumId !== "WetProject")
         return refused("PERMISSION_DENIED: A work effort of another kind is made by the services of its kind")
-    if (!takesFlow({...p, workEffortTypeEnumId: "WetProject"})) return false
+    if (!takesFlow({...p, workEffortTypeEnumId: "WetProject"}) || !takesMoney(p)) return false
     const {internal} = ec.resource.script("component://mr-mantle/service/mantle/OrganizationScope.js")
     const owners = [p.ownerPartyId, p.vendorPartyId].filter(id => id)
     const other = othersOrganization([...owners, p.organizationPartyId])
@@ -624,10 +644,10 @@ function projectSeen(project) {
     return parties.conditionDate("fromDate", "thruDate", null).disableAuthz().list().some(row => orgIds.includes(row.partyId))
 }
 /* create#ProductionRun's check (Find Run's Legacy run, REST; p: its parameters): PRODUCTION_PLAN, as create#ProductionOrder asks,
- * the facilities and the owner, when given, of the user's organizations, and the products ones the user finds. Mantle's own
- * callers pass, as above. */
+ * the facilities and the owner, when given, of the user's organizations, the products ones the user finds, and the project and
+ * parent, when given, work the user may work in (requireWork); true when it may be made. Mantle's own callers pass, as above. */
 function requireRunCreate(p) {
-    if (systemCall()) return
+    if (systemCall()) return true
     if (!ec.user.hasPermission("PRODUCTION_PLAN")) entityLib.denied("PERMISSION_DENIED", "PRODUCTION_PLAN is required")
     const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
     const userScope = facilityScope.scope()
@@ -638,6 +658,7 @@ function requireRunCreate(p) {
         if (!facilityScope.owns(userScope, partyId))
             entityLib.denied("RECORD_UNAVAILABLE", "Organization " + partyId + " is not available")
     for (const productId of [p.consumeProductId, p.produceProductId].filter(Boolean)) requireProduct(productId)
+    return [p.rootWorkEffortId, p.parentWorkEffortId].every(requireWork)
 }
 /* a product that a person's call names: one the user finds; Mantle's own callers, for a stored run's products, pass */
 function requireProduct(productId) {
@@ -756,6 +777,24 @@ function seenByUser(workEffortIds) {
     }
     return new Set(rows.filter(sees).map(row => row.workEffortId))
 }
+/* whether another person may put time on a work effort, by their own rule and not the caller's (the badge scan): they are on it or
+ * on its project, or one of their logins sees it (seenByUser) */
+function seenByPerson(partyId, workEffortId) {
+    const row = partyId ? workRow(workEffortId) : null
+    if (!row) return false
+    if (partyId === me()) return seenByUser([row.workEffortId]).size > 0
+    if ([row.workEffortId, row.rootWorkEffortId].some(id => id && worksOn(id, partyId))) return true
+    return Array.from(ec.entity.find("moqui.security.UserAccount").condition("partyId", partyId).disableAuthz().list()).some(account =>
+        entityLib.inLogin(
+            account.userId,
+            () => {
+                ec.service.sync().name("mantle.party.PartyServices.setup#UserOrganizationInfo").disableAuthz().call()
+                return seenByUser([row.workEffortId]).size > 0
+            },
+            () => false
+        )
+    )
+}
 /* true when the user may copy the work effort (clone#WorkEffort, clone#Project, create#ProjectTemplate): one the user sees
  * (workSeen); else RECORD_UNAVAILABLE is added and false is answered, for a missing one too. Mantle's own callers pass, as
  * above. */
@@ -829,11 +868,11 @@ function partiesLeftOut(baseWorkEffortId, workEffortId) {
  * change (requireRequest) */
 function requireEventCreate(p) {
     if (systemCall()) return true
-    if (!requireRequest(p.requestId)) return false
+    if (!requireRequest(p.requestId) || !takesMoney(p)) return false
     if (p.workEffortTypeEnumId && p.workEffortTypeEnumId !== "WetEvent")
         return refused("PERMISSION_DENIED: A work effort of another kind is made by the services of its kind")
-    if (p.purposeEnumId === "WepProductionRun") requireRunCreate(p)
-    else if (p.ownerPartyId && p.ownerPartyId !== me()) {
+    if (p.purposeEnumId === "WepProductionRun") return requireRunCreate(p)
+    if (p.ownerPartyId && p.ownerPartyId !== me()) {
         const user = projects.scope()
         if (!user.admin && !user.orgIds.includes(p.ownerPartyId))
             return refused("PERMISSION_DENIED: An event is made by its organizer")
@@ -859,6 +898,7 @@ function requireCopy(workEffortId, p) {
     if (!requireBase(workEffortId)) return false
     const base = workRow(workEffortId)
     if (!keepsKind(base, p)) return false
+    if (!takesMoney(p, base)) return false
     const type = base.workEffortTypeEnumId
     const kept = ["ownerPartyId", "organizationPartyId", "rootWorkEffortId", "parentWorkEffortId", "purposeEnumId", "facilityId"]
     const copy = Object.assign({}, p, {workEffortTypeEnumId: type})
@@ -867,8 +907,7 @@ function requireCopy(workEffortId, p) {
     const above = [copy.rootWorkEffortId, copy.parentWorkEffortId].filter(id => id)
     if (production(base)) {
         if (isRouting(base)) return requireChange(base.workEffortId)
-        requireRunCreate(copy)
-        return above.every(requireWork)
+        return requireRunCreate(copy)
     }
     const beside =
         ["organizationPartyId", "rootWorkEffortId", "parentWorkEffortId"].every(field => !p[field] || p[field] === base[field]) &&
@@ -925,5 +964,6 @@ function requireCopy(workEffortId, p) {
     partiesLeftOut,
     requireRequest,
     seenWork,
-    seenByUser
+    seenByUser,
+    seenByPerson
 })

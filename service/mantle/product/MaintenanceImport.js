@@ -184,9 +184,12 @@ function plan(p) {
                 "Equipment " + existing.assetId + " is at " + existing.facilityId + ": move it in Maintenance, not by import"
             )
     }
-    for (const field of ["custodianPartyId", "warrantyPartyId"])
-        if (values[field] && !one("mantle.party.Party", {partyId: values[field]}))
-            errors.push((field === "custodianPartyId" ? "Custodian " : "Warrantor ") + values[field] + " is not known")
+    // the custodian by the rule of a change of custody when the row is applied; the warrantor one the user reads, or the one it has
+    if (values.custodianPartyId && !one("mantle.party.Party", {partyId: values.custodianPartyId}))
+        errors.push("Custodian " + values.custodianPartyId + " is not known")
+    const partyNotes = ec.resource.script("component://mr-mantle/service/mantle/party/PartyNotes.js")
+    if (values.warrantyPartyId && values.warrantyPartyId !== existing?.warrantyPartyId && !partyNotes.reads(values.warrantyPartyId))
+        errors.push("Warrantor " + values.warrantyPartyId + " is not known")
     if (values.warrantyThruDate && !/^\d{4}-\d{2}-\d{2}$/.test(values.warrantyThruDate))
         errors.push("Give the warranty's end as a date (yyyy-MM-dd)")
     if (values.readingDate && !/^\d{4}-\d{2}-\d{2}( \d{2}:\d{2})?$/.test(values.readingDate))

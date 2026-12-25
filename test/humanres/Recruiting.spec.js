@@ -119,6 +119,8 @@ spec({
         // a last name of his own: a search gives twenty people, and other specs have a Ben too
         state.ben = user("BEN", orgA, ["PEOPLE_SELF_SERVICE"], COLLEAGUE)
         state.owner = user("OWNER", orgA, ["PEOPLE_RECRUIT_VIEW", "PEOPLE_RECRUIT_EDIT"])
+        // a recruiter who applies for an opening of the employer themself
+        state.applying = user("APPLYING", orgA, ["PEOPLE_RECRUIT_VIEW", "PEOPLE_RECRUIT_EDIT"])
         state.active = seat("ACTIVE", orgA, "EmpsActive")
         state.active2 = seat("ACTIVE2", orgA, "EmpsActive")
         state.planned = seat("PLANNED", orgA, "EmpsPlanned")
@@ -368,7 +370,7 @@ feature(
 )
 
 // a customer who ordered by phone or as a guest: a person with the Customer role and an address, no relationship and no account
-feature("a customer who applies for a job is still found by everyone who looks up people, and their contact details changed", {
+feature("an address of somebody the employer does not know makes a new applicant, flagged as a possible duplicate, found again when they apply again; a customer who applied is still found by everyone who looks up people", {
     when() {
         const partyId = prefix + "_CUSTOMER"
         const emailAddress = "faye.spec@example.test"
@@ -376,32 +378,56 @@ feature("a customer who applies for a job is still found by everyone who looks u
         call("create#mantle.party.Person", {partyId, firstName: "Faye", lastName: "Customerspec"})
         call("create#mantle.party.PartyRole", {partyId, roleTypeId: "Customer"})
         call("mantle.party.ContactServices.create#EmailAddress", {partyId, emailAddress, contactMechPurposeId: "EmailPrimary"})
-        const applied = run(state.recruiter.userId, R + "create#Application", {
+        const apply = () =>
+            run(state.recruiter.userId, R + "create#Application", {
+                jobOpeningId: state.openingId,
+                firstName: "Fay",
+                lastName: "Newspec",
+                emailAddress
+            })
+        const applied = apply()
+        const again = apply()
+        const flag = ec.entity.find("mantle.party.Party").condition("partyId", applied.applicantPartyId).disableAuthz().one().hasDuplicates
+        // the customer an applicant too, as after a merge of the two
+        call("create#mantle.humanres.employment.EmploymentApplication", {
             jobOpeningId: state.openingId,
-            firstName: "Faye",
-            lastName: "Customerspec",
-            emailAddress
+            organizationPartyId: application(applied.employmentApplicationId).organizationPartyId,
+            applyingPartyId: partyId,
+            statusId: "EaWithdrawn"
         })
         const script = path => ec.resource.script("component://mr-mantle/service/mantle/" + path)
+        const duplicatesOf = partyId =>
+            Object.keys(
+                ec.service.sync().name("mantle.party.DuplicateServices.find#PartyDuplicateMatches").parameters({partyId}).call()
+                    .matchingInfoByPartyId || {}
+            )
         return Object.assign(
-            {partyId, applied},
+            {partyId, applied, again, flag},
             as(state.ana.userId, () => {
                 const service = (name, parameters) =>
                     ec.service.sync().name("mantle.party.PartyServices." + name).parameters(parameters).call()
                 return {
                     found: Array.from(service("find#Party", {lastName: "Customerspec", pageNoLimit: true}).partyIdList || []),
                     looked: Array.from(service("search#Person", {term: "Customerspec"}).outList || []).map(row => row.value),
-                    directory: script("party/PartyReach.js").withoutApplicants([partyId])
+                    directory: script("party/PartyReach.js").withoutApplicants([partyId]),
+                    duplicates: duplicatesOf(partyId)
                 }
-            })
+            }),
+            {recruiterDuplicates: as(state.recruiter.userId, () => duplicatesOf(partyId))}
         )
     },
     then(r) {
         r.applied.error == ""
-        r.applied.applicantPartyId == r.partyId
+        r.applied.applicantPartyId != r.partyId
+        r.flag == "Y"
+        r.again.applicantPartyId == r.applied.applicantPartyId
+        r.again.duplicateOfApplicationId == r.applied.employmentApplicationId
         r.found == [r.partyId]
         r.looked == [r.partyId]
         r.directory == [r.partyId]
+        // the applicant who may be the same person, to who recruits them alone
+        r.duplicates.length == 0
+        r.recruiterDuplicates == [r.applied.applicantPartyId]
     }
 })
 
@@ -816,6 +842,63 @@ feature("an interview's event changes only through recruiting: the organizer ref
         r.cancelled.error == ""
         r.afterCancel.statusId == "WeCancelled"
         r.again == "INTERVIEW_CANCELLED"
+    }
+})
+
+feature("a recruiter's own application is another's to handle; a cancelled interview withdraws the scorecards still to answer", {
+    when() {
+        const own = {
+            employmentApplicationId: run(state.recruiter.userId, R + "create#Application", {
+                jobOpeningId: state.openingId,
+                applicantPartyId: state.applying.partyId
+            }).employmentApplicationId
+        }
+        const panelPartyIds = [state.ana.partyId, state.ben.partyId].join(",")
+        const schedule = panel =>
+            run(state.recruiter.userId, R + "schedule#Interview", Object.assign({startDate: nextWeek(), panelPartyIds: panel}, own))
+        const out = {applicantOnPanel: code(schedule(state.applying.partyId)), scheduled: schedule(panelPartyIds)}
+        const workEffortId = out.scheduled.workEffortId
+        const mine = (name, values) => run(state.applying.userId, R + name, Object.assign({}, own, values))
+        const listed = account =>
+            run(account.userId, R + "find#Applications", {jobOpeningId: state.openingId}).applications.some(
+                row => row.employmentApplicationId == own.employmentApplicationId
+            )
+        Object.assign(out, {
+            read: code(mine("get#Application")),
+            record: mine("check#ApplicationAccess").recordVisible,
+            moved: mine("change#ApplicationStage", {statusId: "EaScreening"}).failures.map(row => row.code),
+            changed: code(mine("store#Application", {comments: "Hire"})),
+            cancelled: code(run(state.applying.userId, R + "cancel#Interview", {workEffortId})),
+            offered: code(run(state.applying.userId, R + "store#Offer", own)),
+            listedForOwner: listed(state.applying),
+            listedForRecruiter: listed(state.recruiter),
+            shownToOwner: run(state.applying.userId, R + "find#Interviews", {}).eventList.some(row => row.workEffortId == workEffortId)
+        })
+        run(state.ana.userId, R + "submit#Scorecard", {invitationId: out.scheduled.invitationIds[0], values: {overall: "2"}})
+        out.benBefore = run(state.ben.userId, R + "get#Application", own).application?.access
+        out.cancel = run(state.recruiter.userId, R + "cancel#Interview", {workEffortId}).error
+        out.benAfter = code(run(state.ben.userId, R + "get#Application", own))
+        out.benAnswer = code(
+            run(state.ben.userId, R + "submit#Scorecard", {invitationId: out.scheduled.invitationIds[1], values: {overall: "1"}})
+        )
+        out.anaAfter = run(state.ana.userId, R + "get#Application", own).application?.myScorecards?.map(card => card.answered)
+        out.cards = run(state.recruiter.userId, R + "get#Application", own).application.interviews[0].scorecards.map(card =>
+            card.stateText.split(" ")[0]
+        )
+        return out
+    },
+    then(r) {
+        r.applicantOnPanel == "PANEL_INVALID"
+        r.scheduled.error == ""
+        r.read == "SELF_APPROVAL" && r.record == false
+        r.moved == ["SELF_APPROVAL"]
+        r.changed == "SELF_APPROVAL" && r.cancelled == "SELF_APPROVAL" && r.offered == "SELF_APPROVAL"
+        !r.listedForOwner && r.listedForRecruiter
+        !r.shownToOwner
+        r.benBefore == "panel" && r.cancel == ""
+        r.benAfter == "RECORD_UNAVAILABLE" && r.benAnswer == "RECORD_UNAVAILABLE"
+        r.anaAfter == [true]
+        r.cards.sort() == ["Cancelled", "Submitted"]
     }
 })
 

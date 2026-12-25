@@ -46,7 +46,13 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========================================================= -->
     <extend-entity entity-name="NetworkPrinter" package="moqui.basic.print">
         <field name="assetId" type="id"/>
+        <field name="ownerPartyId" type="id" enable-audit-log="true"><description>The organization the printer is for: its
+            people print on it and its facilities bind it (facility/Printing.js), set by
+            mantle.account.GatewayConnectionServices.store#PrinterOrganization. Empty: shared by every
+            organization.</description></field>
         <relationship type="one" related="mantle.product.asset.Asset"/>
+        <relationship type="one" title="Owner" related="mantle.party.Party" short-alias="owner">
+            <key-map field-name="ownerPartyId" related="partyId"/></relationship>
     </extend-entity>
 
     <extend-entity entity-name="DataDocument" package="moqui.entity.document">

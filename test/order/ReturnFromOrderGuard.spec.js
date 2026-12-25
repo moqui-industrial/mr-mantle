@@ -76,14 +76,14 @@ const statusOf = returnId =>
         .statusId
 // returns made by the administrator (as Mantle's flows do), for the legacy status services' features
 const legacyReturns = {}
-function fromOrder(username, orderId, facilityId = null) {
+function fromOrder(username, orderId, facilityId = null, more = {}) {
     return as(username, () => {
         ec.message.pushErrors()
         try {
             ec.service
                 .sync()
                 .name("mantle.order.ReturnServices.create#ReturnFromOrder")
-                .parameters(Object.assign({orderId, orderPartSeqId: "01"}, facilityId ? {facilityId} : {}))
+                .parameters(Object.assign({orderId, orderPartSeqId: "01"}, more, facilityId ? {facilityId} : {}))
                 .requireNewTransaction(true)
                 .call()
             return ec.message.hasError() ? ec.message.getErrorsString() : ""
@@ -132,6 +132,12 @@ spec({
         organization(other)
         outsider("RFG_CUST")
         outsider("RFG_SUP")
+        // a warehouse outside our organizations, and a payment method of each customer
+        call("create#mantle.facility.Facility", {
+            facilityId: "RFG_SUP_FAC",
+            facilityTypeEnumId: "FcTpWarehouse",
+            ownerPartyId: "RFG_SUP"
+        })
         user("RFG_RETURNS", org, ["RETURN_AUTHORIZE"])
         user("RFG_BUYER", org, ["SUPPLIER_RETURN_AUTHORIZE"])
         user("RFG_SUPPORT", org, ["SUPPORT_CASE_EDIT"])
@@ -149,6 +155,12 @@ spec({
         outsider("RFG_CUST2")
         outsider("RFG_SUP2")
         order("RFG_SALE2", org, "RFG_CUST2", org + "_FAC")
+        for (const ownerPartyId of ["RFG_CUST", "RFG_CUST2"])
+            call("create#mantle.account.method.PaymentMethod", {
+                paymentMethodId: ownerPartyId + "_PM",
+                paymentMethodTypeEnumId: "PmtOther",
+                ownerPartyId
+            })
         order("RFG_BUY2", "RFG_SUP2", org)
         const made = orderId =>
             ec.service
@@ -166,16 +178,22 @@ feature("a customer return from a sale: its return permission in the order's org
     when() {
         const nobody = fromOrder("rfg_nobody", "RFG_SALE")
         const elsewhere = fromOrder("rfg_other_returns", "RFG_SALE")
+        // its facility is the seller's or one outside our organizations, its payment method the customer's
+        const facility = fromOrder("rfg_support", "RFG_SALE", other + "_FAC")
+        const method = fromOrder("rfg_support", "RFG_SALE", null, {paymentMethodId: "RFG_CUST2_PM"})
         const afterRefusals = returnsOf(org, "RFG_CUST")
         return {
             nobody,
             elsewhere,
+            facility,
+            method,
             afterRefusals,
-            support: fromOrder("rfg_support", "RFG_SALE"),
+            support: fromOrder("rfg_support", "RFG_SALE", "RFG_SUP_FAC", {paymentMethodId: "RFG_CUST_PM"}),
             after: returnsOf(org, "RFG_CUST")
         }
     },
-    then({nobody, elsewhere, afterRefusals, support, after}) {
+    then({nobody, elsewhere, facility, method, afterRefusals, support, after}) {
+        facility.includes("FACILITY_UNAVAILABLE") && method.includes("PAYMENT_METHOD_UNAVAILABLE")
         nobody.includes("PERMISSION_DENIED")
         elsewhere.includes("RECORD_UNAVAILABLE")
         afterRefusals == 0

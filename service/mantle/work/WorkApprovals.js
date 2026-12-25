@@ -480,9 +480,35 @@ function allocationsRequestedBy(userId) {
 function keepAllocationWaiting(workEffortAllocationId, work) {
     return engine().keepWaiting("WakAllocation", [text(workEffortAllocationId)], work)
 }
+// Whether the user asked for the allocation, or wrote it (its ApprovalContributor): another approver decides what they widen.
+function allocationAuthor(workEffortAllocationId) {
+    const userId = ec.user.userId
+    return (
+        !!userId &&
+        (allocationApproval(workEffortAllocationId).requestedByUserId === userId ||
+            engine().contributorsOf(ALLOCATION, text(workEffortAllocationId)).includes(userId))
+    )
+}
+// Whether an allocation's changed fields go past those it has: days outside its own, more hours a week or a larger percent (or one
+// in place of the other, which do not compare), another role or skill.
+function allocationWidens(current, fields) {
+    const day = value => (/^\d{4}-\d{2}-\d{2}/.test(String(value)) ? String(value).slice(0, 10) : new Date(Number(value)).toISOString().slice(0, 10))
+    const more = field => fields[field] != null && (current[field] == null || Number(String(fields[field])) > Number(String(current[field])))
+    const other = field => Object.hasOwn(fields, field) && (fields[field] || null) !== (current[field] || null)
+    return (
+        day(fields.fromDate) < day(current.fromDate) ||
+        day(fields.thruDate) > day(current.thruDate) ||
+        more("hoursPerWeek") ||
+        more("allocationPercent") ||
+        other("roleTypeId") ||
+        other("skillTypeEnumId")
+    )
+}
 
 ;({
     answerKind,
+    allocationAuthor,
+    allocationWidens,
     allocationApproval,
     allocationApprovals,
     allocationsRequestedBy,

@@ -553,6 +553,8 @@ feature(
                 slug: "other",
                 visibility: "public"
             }).repositoryId
+            const reach = username => lib.op(username, SITE, "getAgreement", {groupId: ids.groupId}).changedRuleCount
+            const reaches = [reach("SMA_OWNER") >= 2, reach("SMA_DEV"), reach(null)]
             const group = lib.op("SMA_OWNER", SITE, "setAgreement", {
                 groupId: ids.groupId,
                 setting: "required",
@@ -607,12 +609,15 @@ feature(
                 declared,
                 bySelf,
                 confirmed,
+                reaches,
                 group,
                 inherited: lib.op(null, SITE, "getAgreement", {repositoryId: other}),
                 own: op(null, "getAgreement", {})
             }
         },
-        then({mirror, waiting, early, byOther, declared, bySelf, confirmed, group, inherited, own}) {
+        then({mirror, waiting, early, byOther, declared, bySelf, confirmed, reaches, group, inherited, own}) {
+            // how many repositories a group's setting reaches is its Owner's to know
+            reaches == [true, null, null]
             mirror.agreement == "required"
             mirror.first.headCommitId.length == 40
             mirror.second.headCommitId == mirror.commitId

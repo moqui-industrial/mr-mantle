@@ -334,17 +334,18 @@ feature("Start and a parts issue are refused once the customer's consent is with
     }
 })
 
-feature("completing the work tells the agent and leaves the case open; the agent cannot move the work order", {
+feature("completing the work tells the agent and leaves the case open; the agent finishes it by neither the claim nor the work order", {
     when() {
         const {requestId, assetMaintenanceId, workEffortId} = state.charged
         const before = notices(requestId)
-        const agentMove = run(state.agent, W + "update#WarrantyWork", {
-            requestId,
-            assetMaintenanceId,
-            statusId: "AsMntCompleted",
-            outcomeEnumId: "MoutRepaired",
-            dispositionEnumId: "MdispAvailable"
-        })
+        const move = values => run(state.agent, W + "update#WarrantyWork", {requestId, assetMaintenanceId, ...values})
+        const finish = () => move({statusId: "AsMntCompleted", outcomeEnumId: "MoutRepaired", dispositionEnumId: "MdispAvailable"})
+        const cancelled = move({statusId: "AsMntCancelled", cancelReasonEnumId: "McrNotNeeded"})
+        const charge = {decisionEnumId: "WdRejected", reason: "Repair at cost", chargeEstimate: "90", chargeCurrencyUomId: "USD"}
+        decide(requestId, charge)
+        const unagreed = finish()
+        decide(requestId, Object.assign({customerConsentRef: "Phone call"}, charge))
+        const agentMove = finish()
         const completed = run(state.tech, M + "transition#MaintenanceWorkOrder", {
             workEffortId,
             action: "complete",
@@ -354,13 +355,17 @@ feature("completing the work tells the agent and leaves the case open; the agent
         return {
             before,
             after: notices(requestId),
+            unagreed,
+            cancelled,
             agentMove,
             completed,
             maintenance: one("mantle.product.maintenance.AssetMaintenance", {assetMaintenanceId}).statusId,
             caseStatus: one("mantle.request.Request", {requestId}).statusId
         }
     },
-    then({before, after, agentMove, completed, maintenance, caseStatus}) {
+    then({before, after, unagreed, cancelled, agentMove, completed, maintenance, caseStatus}) {
+        code(unagreed) == "CONSENT_REQUIRED" && unagreed.error.includes("in Maintenance")
+        code(cancelled) == "STATUS_INVALID" && cancelled.error.includes("in Maintenance")
         code(agentMove) == "PERMISSION_DENIED"
         completed.error == ""
         maintenance == "AsMntCompleted"

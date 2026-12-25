@@ -59,7 +59,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>The articles of an organization's knowledge sources that a subject matches (text, else the case's
             subject), the requester's language first (localeLanguage, else the case's contact's or customer's user locale), then
             the sources for the case's queue or the product category, the words matched and the source's priority. With
-            requestId the case must be of the user's organization (RECORD_UNAVAILABLE). On an agent's surface (the default)
+            requestId the case must be one the user may open (RECORD_UNAVAILABLE). On an agent's surface (the default)
             the organization must be the user's, and a page is offered only when the wiki lets the user view it, drafts and
             internal articles flagged; with customerVisible only published, unrestricted pages of customer and public sources,
             never an internal article. No permission: it shows nothing the wiki does not.</description>
@@ -113,7 +113,7 @@ along with this software (see the LICENSE.md file). If not, see
             page of a customer or public source of the user's organizations, at its space's publicPageUrl (the Support app's
             CustomerArticle once it is built), made absolute on this server when the space's is relative. Refuses a draft
             (ARTICLE_NOT_PUBLISHED), an internal article or one in no source (ARTICLE_INTERNAL), a space with no public address
-            (NO_PUBLIC_URL), a page the user may not view and, with requestId, a case not of the user's organization.</description>
+            (NO_PUBLIC_URL), a page the user may not view and, with requestId, a case the user may not open.</description>
         <in-parameters>
             <parameter name="wikiPageId" required="true"/>
             <parameter name="requestId"/>
@@ -135,7 +135,7 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="record" noun="ArticleFeedback">
         <description>An agent's report on an article read for a case: helpful or not (HELPFUL_REQUIRED) and a plain-text
             comment (markup dropped), on the version given or the published one, for the organization of the article's source.
-            Needs SUPPORT_CASE_EDIT, with requestId a case of the user's organization, and a page of its sources the wiki lets
+            Needs SUPPORT_CASE_EDIT, with requestId a case the user may open, and a page of its sources the wiki lets
             the user view (ARTICLE_UNAVAILABLE). The Support app's customer rating (P15) records the same record.</description>
         <in-parameters>
             <parameter name="wikiPageId" required="true"/>
@@ -246,7 +246,7 @@ along with this software (see the LICENSE.md file). If not, see
             senders and recipients, the records it is linked to but its products, the customer's orders, returns and invoices,
             and anything shaped like an email address or phone number) replaced; a new page, unpublished, linked to
             the case by WikiPageRequest, and left to Commons' review and publication. With preview, the redacted text and what
-            was taken out, nothing written. Needs SUPPORT_KNOWLEDGE_EDIT, the case of the user's organization
+            was taken out, nothing written. Needs SUPPORT_KNOWLEDGE_EDIT, a case the user may open
             (RECORD_UNAVAILABLE) and a draft space the user may add pages to (SPACE_UNAVAILABLE); refuses a page already at
             the path (PAGE_EXISTS).</description>
         <in-parameters>

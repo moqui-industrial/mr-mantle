@@ -79,27 +79,26 @@ function place(assetId) {
         container: get("mantle.product.asset.Container", {containerId})
     }
 }
-// Whether a write of an organization's stock movement is the system's: of another company's stock in the user's facility
-function forOther(organizationPartyId) {
-    const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
-    return !!ec.user.userId && !facilityScope.owns(facilityScope.scope(), organizationPartyId)
-}
+// A write of an organization's stock movement, which ends in its books: the system's, for the user, of another company's stock in the
+// user's facility. The warehouse and the accounting area both say whose the user is (OtherCompany.js), as who administers the
+// warehouses of every company has no part in the books of each.
+const otherCompany = () => ec.resource.script("component://mr-mantle/service/mantle/party/OtherCompany.js")
+const inOwnersName = (organizationPartyId, write) => otherCompany().run([[organizationPartyId]], write)
 // The write (verb: create, update) of an issuance of stock an organization owns, for a service that has found the asset under the
 // user's filters. Of another company's stock kept in the user's facility the issuance is posted in the owner's books, which the
 // user has no part in: it is written with its posting as the system, with the user as its issuer (issuedByUserId), and a later
 // change of its quantity names them as the reason in its audit log. The services of an order, a shipment and a kit count what
 // was issued for it whoever owned the stock: they read its issuances with authorization off.
 function issue(verb, organizationPartyId, fields) {
-    const write = () => call(verb + "#mantle.product.issuance.AssetIssuance", fields)
-    if (!forOther(organizationPartyId)) return write()
-    if (verb === "update") fields = {...fields, quantity_changeReason: "Changed by user " + ec.user.userId}
-    return ec.artifactExecution.runAsSystem(write)
+    return inOwnersName(organizationPartyId, () => {
+        const why = verb === "update" ? {quantity_changeReason: otherCompany().reason()} : {}
+        return call(verb + "#mantle.product.issuance.AssetIssuance", {...fields, ...why})
+    })
 }
 // The same for a receipt, for a service that has checked the shipment and the facility: stock another company bought or sent here
 // is its own, received in its books (receivedByUserId names the user).
 function writeReceipt(verb, organizationPartyId, fields) {
-    const write = () => call(verb + "#mantle.product.receipt.AssetReceipt", fields)
-    return forOther(organizationPartyId) ? ec.artifactExecution.runAsSystem(write) : write()
+    return inOwnersName(organizationPartyId, () => call(verb + "#mantle.product.receipt.AssetReceipt", fields))
 }
 // The order, line and part behind a movement of stock: beneath a Mantle service, which answers for the shipment, whatever
 // organization's they are; for a call of one's own what the filters of the user's grant show.
@@ -121,8 +120,7 @@ function issueUnreserved(existing, base, {quantity, issuedDate, ...fields}) {
     let assetIssuanceId = existing?.assetIssuanceId
     if (existing) put("update", existing.organizationPartyId, {assetIssuanceId, quantity: toDecimal(existing.quantity).add(quantity)})
     else {
-        const otherCompany = ec.resource.script("component://mr-mantle/service/mantle/party/OtherCompany.js")
-        const created = {...fields, ...base, issuedDate, issuedByUserId: otherCompany.userId(), quantity}
+        const created = {...fields, ...base, issuedDate, issuedByUserId: otherCompany().userId(), quantity}
         assetIssuanceId = put("create", movement(base), created).assetIssuanceId
     }
     const quantityDiff = toDecimal(quantity).negate()

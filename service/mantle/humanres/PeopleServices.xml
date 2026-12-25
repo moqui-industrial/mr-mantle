@@ -387,8 +387,9 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="store" noun="Lookup" allow-remote="false">
         <description>A new value of one of People's HR vocabularies (its name, code and order), a value's new name, code or order,
             or its end (end true, from now): an ended value stays for the records that hold it and is offered for no new one;
-            nothing is deleted. Refuses a caller without PEOPLE_CONFIGURE (PERMISSION_DENIED), a family not People's
-            (FAMILY_INVALID), a value of another family (RECORD_UNAVAILABLE), no name (DESCRIPTION_REQUIRED), a name a current
+            nothing is deleted. All organizations share the values. Refuses a caller without
+            PEOPLE_CONFIGURE and, where there are several organizations, one limited to some of them (PERMISSION_DENIED), a
+            family not People's (FAMILY_INVALID), a value of another family (RECORD_UNAVAILABLE), no name (DESCRIPTION_REQUIRED), a name a current
             value of the family has (DUPLICATE_VALUE), an order that is not a whole number from 0 to 9999 (SEQUENCE_INVALID), an
             ended value (VALUE_ENDED) and a revision other than the one read (REVISION_CHANGED).</description>
         <in-parameters>
@@ -448,7 +449,8 @@ along with this software (see the LICENSE.md file). If not, see
             (PERMISSION_DENIED), no employer (ORGANIZATION_REQUIRED), one outside the scope (ORGANIZATION_DENIED) and a person
             not found (RECORD_UNAVAILABLE). A chosen person unrelated to the caller's employers is admitted by their exact email
             only when held by no one else: no user account and no current employment outside those employers (SEC-BOS-118; a
-            person employed elsewhere is hired by an HR editor of both, and is found but RECORD_UNAVAILABLE to the others).</description>
+            person employed elsewhere is hired by an HR editor of both, and is found but RECORD_UNAVAILABLE to the others).
+            accountAddress is where the invitation to an account goes, for HR to confirm when it is the one on record.</description>
         <implements service="mantle.humanres.PeopleServices.define#HireTerms"/>
         <out-parameters>
             <parameter name="organizationPartyId"/>
@@ -462,6 +464,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="terms" type="Map"><description>departmentPartyId, emplPositionId, managerPartyId, facilityId and their
                 names, fromDateText, thruDateText</description></parameter>
             <parameter name="findings" type="List"><description>code, severity (error, warning, info), message</description></parameter>
+            <parameter name="accountAddress" type="Map"><description>emailAddress and onRecord (true for the person's recorded
+                address, false for the work email given); none for a person with an account or without an address</description></parameter>
             <parameter name="canHire" type="Boolean"/>
         </out-parameters>
         <actions>
@@ -475,6 +479,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="planText" from="found.planText"/>
             <set field="terms" from="found.terms"/>
             <set field="findings" from="found.findings"/>
+            <set field="accountAddress" from="found.accountAddress"/>
             <set field="canHire" from="found.canHire"/>
         </actions>
     </service>
@@ -497,7 +502,9 @@ along with this software (see the LICENSE.md file). If not, see
             (OFFER_NOT_ACCEPTED), of another person or employer (OFFER_PERSON, OFFER_EMPLOYER), of an application refused or
             withdrawn since (OFFER_APPLICATION_CLOSED), not of the editor's employers
             (RECORD_UNAVAILABLE). The offer's pay, approved with it, is recorded as the employment's first salary from its first day
-            (P23 review, the user's call of Nov 12, 2026; the answer names no amount); no account is asked but by requestAccount.</description>
+            (P23 review, the user's call of Nov 12, 2026; the answer names no amount); no account is asked but by requestAccount,
+            and its invitation goes to the work email given or to the address on record that accountEmail confirms
+            (ACCOUNT_EMAIL_UNCONFIRMED without it).</description>
         <implements service="mantle.humanres.PeopleServices.define#HireTerms"/>
         <in-parameters>
             <parameter name="reason"/>
@@ -505,6 +512,10 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="requestAccount" type="Boolean" default="false"><description>HR asks for the person's account (P7):
                 recorded on the hire's change, the provisioning an app requests after commit (IronStone: the mr-boss tx-commit
                 rule, ironstone.admin.LifecycleServices.request#Provisioning); nobody gets a login merely to be paid</description></parameter>
+            <parameter name="accountEmail"><description>The address on record that HR confirms as the person's
+                (preview#Hire accountAddress), for an account asked with no workEmail given</description></parameter>
+            <parameter name="fixedTerm" type="Boolean" default="true"><description>The end given (thruDate) is a fixed term's
+                (Employment.termEndDate), on which the person's account closes; the employees import says false</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="partyId"/>
@@ -608,7 +619,8 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- hemp: mr-mantle:process/ChangeEmployment -->
     <service verb="apply" noun="EmploymentChange" allow-remote="false">
         <description>An employment change from its effective date (design §4 EmploymentChange), at the employment's revision read
-            (expectedRevision): a manager change, a leave of absence (to an optional return date) and a return are applied now; a
+            (expectedRevision): a manager change (of the caller's own employment by another HR editor, SELF_APPROVAL), a leave of
+            absence (to an optional return date) and a return are applied now; a
             transfer and a separation wait for approval (an Approval of kind PakEmploymentChange, routed by the employer's
             rules, the person's manager by default, never the requester or the person; sent on the PeopleEmploymentChangeApproval
             topic; with no one who may decide it waits) and are applied by the last approval (decide#EmploymentChange). Applied: the
@@ -826,15 +838,22 @@ along with this software (see the LICENSE.md file). If not, see
             manager change or reorganization applied for a date now come and not yet routed from it (EmploymentChange
             reroutedDate) routes its waiting People decisions again, each employer in its own transaction, so a leaver's
             decisions move on the date. And each account that closes with a separation whose date has come (party/Lifecycle.js
-            closeDueAccounts) is disabled, with its sessions, keys, app passwords, SSH keys and phones revoked.</description>
+            closeDueAccounts) is disabled, with its sessions, keys, app passwords, SSH keys and phones revoked. A fixed term (an
+            end HR set, Employment.termEndDate) with no separation closes the account as one does, unless the person is hired on or
+            works for another organization then: the employer's HR editors and identity operators are told some days before
+            (mantle@term-end-notice-days; closeDueAccounts, scheduleTermEnds). An administrator's account, and a term nobody was
+            told of before its end, wait for an identity operator.</description>
         <in-parameters>
             <parameter name="partyRelationshipIds" type="List"><description>Only the seats of these employments and the
-                accounts that close with their separations; the decisions are routed for every employer</description></parameter>
+                accounts that close with their separations or terms; the decisions are routed for every employer</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="applied" type="Integer"/>
             <parameter name="rerouted" type="Integer"><description>Employers whose waiting People decisions were routed again</description></parameter>
-            <parameter name="accountsClosed" type="Integer"><description>Accounts closed for a separation whose date has come</description></parameter>
+            <parameter name="accountsClosed" type="Integer"><description>Accounts closed for a separation or a fixed
+                term whose date has come</description></parameter>
+            <parameter name="termEnds" type="Integer"><description>Fixed terms whose end was taken up: told, and the account set to close
+                then or, for one ended already, waiting for an identity operator</description></parameter>
             <parameter name="failed" type="Integer"/>
             <parameter name="failedList" type="List"/>
         </out-parameters>
@@ -843,6 +862,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="applied" from="out.applied"/>
             <set field="rerouted" from="out.rerouted"/>
             <set field="accountsClosed" from="out.accountsClosed"/>
+            <set field="termEnds" from="out.termEnds"/>
             <set field="failed" from="out.failed"/>
             <set field="failedList" from="out.failedList"/>
         </actions>
@@ -857,7 +877,7 @@ along with this software (see the LICENSE.md file). If not, see
             seat and reporting line it would have moved stay as they were; the change is Withdrawn (when, by whom, why). A leave
             of absence already begun loses only its return date. The employment's waiting changes are superseded. Refuses a
             caller without PEOPLE_HR_VIEW and PEOPLE_HR_EDIT (PERMISSION_DENIED), a change outside the scope (RECORD_UNAVAILABLE),
-            a hire, a separation or a change not applied (NOT_WITHDRAWABLE), one in effect (CHANGE_IN_EFFECT), one a later change
+            the caller's own transfer or manager change (SELF_APPROVAL), a hire, a separation or a change not applied (NOT_WITHDRAWABLE), one in effect (CHANGE_IN_EFFECT), one a later change
             follows (LATER_CHANGE_SCHEDULED), no reason (REASON_REQUIRED), a revision other than the one read (REVISION_CHANGED)
             and a seat another holds by then (POSITION_OCCUPIED). A separation dated before scheduled changes withdraws them
             itself, and a return the leave's scheduled return.</description>
@@ -1063,8 +1083,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>People's context of a checklist or equipment return task (WorkItemDetail's People mount, design §13): for one of
             its current parties, an HR reader of the employment's employer, or the employee when the step is visible to them, the
             person, employer, checklist and kind by name, what it links to (the equipment; the Admin outcome of the IT access
-            request, as its state and its steps' states), whether it is protected and the checklist's other tasks; the employee's
-            partyId only for HR. Anyone else, and a task of no checklist, is refused alike (RECORD_UNAVAILABLE). Never pay or a
+            request, as its state and its steps' states), whether it is protected and the checklist's other tasks the caller may open; the
+            employee's partyId only for HR. Anyone else, and a task of no checklist, is refused alike (RECORD_UNAVAILABLE). Never pay or a
             case's text.</description>
         <in-parameters><parameter name="workEffortId" required="true"/></in-parameters>
         <out-parameters>

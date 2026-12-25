@@ -352,6 +352,8 @@ along with this software (see the LICENSE.md file). If not, see
                 const documents = {}
                 const financeMemo = {}
                 const amounts = hitScope.amountScope()
+                const hiddenEvents = hitScope.hiddenEventsOf(Array.from(documentList || []).filter(doc => doc._type === 'MantleCommunicationEvent')
+                        .map(doc => doc.communicationEventId || doc._id))
                 const page = hitScope.keepPage({documentList, documentListCount, documentListPageIndex, documentListPageSize}, doc => {
                     const type = doc._type
                     if (!(type in documents)) documents[type] = ec.entity.find('moqui.entity.document.DataDocument')
@@ -363,7 +365,7 @@ along with this software (see the LICENSE.md file). If not, see
                     const key = {}
                     keyNames.forEach((name, index) => { key[name] = doc[name] != null ? doc[name] : idParts[index] })
                     const current = ec.entity.find(primary).condition(key).one()
-                    return current != null && !hitScope.hitHidden(type, current, hitPartyId)
+                    return current != null && !hitScope.hitHidden(type, current, hitPartyId, hiddenEvents)
                         && !hitScope.financeHidden(type, current, financeMemo)
                 })
                 documentList = page.documentList.map(doc => amounts.shown(doc._type, doc._id, doc))

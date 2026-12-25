@@ -714,16 +714,23 @@ function inquiryOf(rule, submission, publication, {sample = null, fields = null}
         problems.push(L("the email answer is not an address"))
         email = null
     }
-    // verified only by Marketing's own verification: the invitation's address, or the signed-in account's, equal to the email answered
+    // verified only by Marketing's own verification: the invitation's address, or the signed-in account's current one
+    // when the account has verified it (ConfirmedAddress.js), equal to the email answered
     let verified = false
     if (email && submission.formInvitationId) {
         const invitation = one(INVITATION, {formInvitationId: submission.formInvitationId})
         verified = !!invitation?.emailAddress && String(invitation.emailAddress).trim().toLowerCase() === email
     } else if (email && submission.partyId) {
         const account = Array.from(
-            find("moqui.security.UserAccount", {partyId: submission.partyId}).selectField("emailAddress").limit(5).list()
+            find("moqui.security.UserAccount", {partyId: submission.partyId}).selectField("userId,emailAddress").limit(5).list()
         )
-        verified = account.some(row => row.emailAddress && String(row.emailAddress).trim().toLowerCase() === email)
+        const confirmed = ec.resource.script("component://mr-mantle/service/mantle/public/ConfirmedAddress.js")
+        verified = account.some(
+            row =>
+                row.emailAddress &&
+                String(row.emailAddress).trim().toLowerCase() === email &&
+                confirmed.verified(row.userId)
+        )
     }
     const notes = listOf(rule.noteFieldNames)
         .map(name => {

@@ -180,4 +180,20 @@ function withoutApplicants(parties) {
     return hidden.size ? list.filter(row => !hidden.has(idOf(row))) : list
 }
 
-;({visibleParties, sameOrganization, withoutApplicants})
+// Whether the user may name the party for work between the parties given (an agreement's signer, the owner of a supplier's risk):
+// one of them, or a party with a current relationship to one of them (its people, its contacts); never another user's personal
+// contact.
+function takesPart(partyId, partyIds) {
+    const {partyVisible, find} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+    const ids = partyIds.filter(Boolean)
+    if (!partyVisible(partyId)) return false
+    return (
+        ids.includes(partyId) ||
+        find("mantle.party.PartyRelationship", {fromPartyId: partyId})
+            .condition("toPartyId", "in", ids)
+            .conditionDate("fromDate", "thruDate", ec.user.nowTimestamp)
+            .count() > 0
+    )
+}
+
+;({visibleParties, sameOrganization, withoutApplicants, takesPart})

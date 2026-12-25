@@ -1031,16 +1031,19 @@ function customerSubscriptions(storeIds, partyId) {
 }
 
 // ===== requests =====
-// The cases of these requests in a restricted queue whose team the user is not on (request/QueueAccess.js), which only that
-// team reads: their ids. Any other case of the store is its staff's to read.
+// The cases of these requests in a restricted queue that the user may not read (request/QueueAccess.js): only its team does, and
+// once the queue has ended only the case's assignee: their ids. Any other case of the store is its staff's to read.
 function teamOnlyIds(requests) {
     const queues = ec.resource.script("component://mr-mantle/service/mantle/request/QueueAccess.js")
-    const restricted = queues.currentQueues().filter(queue => queue.visibilityEnumId === "SqvRestricted")
+    const restricted = queues.restrictedQueues()
     if (!restricted.length) return []
+    const assigneeOf = request =>
+        rows("mantle.request.RequestParty", {requestId: request.requestId, roleTypeId: "Assignee"}).find(row => lib.active(row))
+            ?.partyId
     return requests
         .filter(request => {
-            const queue = restricted.find(row => row.requestCategoryId === request.requestCategoryId)
-            return !!queue && !queues.canWork(queue, request.organizationPartyId)
+            const found = restricted.find(row => row.requestCategoryId === request.requestCategoryId)
+            return !!found && !queues.canWork(found.queue, request.organizationPartyId, assigneeOf(request))
         })
         .map(request => request.requestId)
 }
@@ -1159,16 +1162,16 @@ function storeRequest(s, requestId) {
     return request
 }
 // get#StoreRequest (RequestDetail's Commerce branch): a case of the user's stores, read only, with its conversation: what was
-// said with the customer, newest first. Its internal notes and messages (RecordNotes.js external) are read in Customer
+// said with the customer, newest first (CaseNotes.js withCustomer). Its internal notes and messages are read in Customer
 // Service, which works it.
 function getStoreRequest(p) {
     const s = scope()
     const request = storeRequest(s, p.requestId)
     const row = requestRows([request.requestId])[0]
     const eventIds = rows("mantle.request.RequestCommEvent", {requestId: request.requestId}).map(r => r.communicationEventId)
-    const recordNotes = ec.resource.script("component://mr-mantle/service/mantle/record/RecordNotes.js")
-    const events = rowsIn("mantle.party.communication.CommunicationEvent", "communicationEventId", eventIds)
-        .filter(recordNotes.external)
+    const caseNotes = ec.resource.script("component://mr-mantle/service/mantle/request/CaseNotes.js")
+    const events = caseNotes
+        .withCustomer(rowsIn("mantle.party.communication.CommunicationEvent", "communicationEventId", eventIds))
         .sort((a, b) => (ms(b.entryDate) ?? 0) - (ms(a.entryDate) ?? 0))
         .slice(0, limits.detail)
     const names = lib.partyNames(events.map(event => event.fromPartyId))

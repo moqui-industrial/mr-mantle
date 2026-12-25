@@ -109,6 +109,8 @@ spec({
         make("moqui.security.UserGroupPermission", {userGroupId: GROUP, userPermissionId: "ACCOUNTING_POSTED_EDIT", fromDate: 0})
         // both users may reach Mantle's REST API, so a refusal there is the tool's own
         make("moqui.security.UserGroup", {userGroupId: REST, description: "Mantle REST API (spec)"})
+        // and may post an invoice, which its re-post asks too
+        make("moqui.security.UserGroupPermission", {userGroupId: REST, userPermissionId: "RECEIVABLE_EDIT", fromDate: 0})
         make("moqui.security.ArtifactAuthz", {
             artifactAuthzId: REST,
             userGroupId: REST,

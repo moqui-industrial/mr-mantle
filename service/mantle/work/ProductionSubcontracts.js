@@ -112,9 +112,9 @@ function vendorFacilityOf(userScope, facilityId, organizationPartyId, supplierPa
         denied("CUSTODIAN_MISMATCH", facilityName(facility) + " is in the custody of " + partyName(custodian))
     return facility.facilityId
 }
-function serviceProductOf(productId) {
+function serviceProductOf(userScope, productId) {
     const product = blank(productId) ? null : one(PRODUCT, {productId})
-    if (!product) denied("PRODUCT_REQUIRED", "Choose the service product")
+    if (!product || !facilityScope.ownsProduct(userScope, product)) denied("PRODUCT_REQUIRED", "Choose the service product")
     if (product.productTypeEnumId !== "PtService") denied("NOT_SERVICE", productName(productId) + " is not a service product")
     return product
 }
@@ -183,7 +183,7 @@ function request(p) {
             "SUBCONTRACT_EXISTS",
             "Operation " + (operation.workEffortName || operation.workEffortId) + " is already subcontracted"
         )
-    const product = serviceProductOf(p.productId)
+    const product = serviceProductOf(userScope, p.productId)
     const quantity = positiveQuantity(p.quantity)
     const quantityUomId = str(p.quantityUomId) || product.amountUomId || null
     const supplierPartyId = supplierOf(p.supplierPartyId)

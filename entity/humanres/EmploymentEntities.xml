@@ -95,6 +95,11 @@ along with this software (see the LICENSE.md file). If not, see
             The custom fields of an employee are here and not on the Party, which others than the employer's HR read.</description>
         <field name="partyRelationshipId" type="id" is-pk="true"/>
         <field name="emplPositionId" type="id"/>
+        <field name="termEndDate" type="date-time" enable-audit-log="update"><description>The end of a fixed term, as HR set it with
+            the hire or a change of the employment's end. The employment is a fixed term while its relationship's thruDate is this
+            date: the person's account then closes on it (party/Lifecycle.js scheduleTermEnds). Empty for an open-ended employment
+            and for an end made in any other way (a separation, a membership ended in Admin, an import), which closes nothing by
+            itself. Written by the services of mantle.humanres only.</description></field>
         <field name="terminationReasonEnumId" type="id" enable-audit-log="update"/>
         <field name="terminationTypeEnumId" type="id" enable-audit-log="update"/>
         <field name="clockingEnabled" type="text-indicator" enable-audit-log="update"><description>This employment's exception to
@@ -345,6 +350,8 @@ along with this software (see the LICENSE.md file). If not, see
             F134)</description></field>
         <field name="accessRequested" type="text-indicator"><description>A hire's: Y when HR asked for the person's account (the
             provisioning request after commit; nobody gets a login merely to be paid)</description></field>
+        <field name="accessEmailAddress" type="text-medium"><description>A hire's: the address HR gave or confirmed for the
+            invitation to the account</description></field>
         <field name="closeAccount" type="text-indicator"><description>A separation's: Y when the person's account closes on its date
             (disabled, with its sessions, keys, app passwords, SSH keys and phones revoked) unless they work for another internal
             organization then; N when only its access ends</description></field>

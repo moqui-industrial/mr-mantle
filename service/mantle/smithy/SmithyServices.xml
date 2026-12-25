@@ -30,7 +30,7 @@
         </actions>
     </service>
     <service verb="get" noun="Group" authenticate="anonymous-all" allow-remote="false">
-        <description>A group, the groups above it (each with its name only when the caller may view that group itself, else its id and path), the caller's effective role and capabilities. Not Found for a group that is not there or that the caller may not view: narrower than the caller's access in effect, hidden, not yet active, or on a site that is not published.</description>
+        <description>A group, the groups above it (each with its name only when the caller may view that group itself, else its id and path), the caller's effective role and capabilities. Not Found for a group that is not there or that the caller may not view: narrower than the caller's access in effect, hidden, not yet active, or on a site that is not published (but to those the site is open to before, and to an internal person with a role on the group or one above it).</description>
         <in-parameters><parameter name="input" type="Map"/></in-parameters>
         <out-parameters><parameter name="result" type="Map"/></out-parameters>
         <actions>

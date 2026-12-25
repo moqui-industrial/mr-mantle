@@ -367,6 +367,8 @@ feature(
             const formerId = employ(movedId, orgA, since, now - 20 * day)
             const presentId = employ(movedId, orgB, now - 10 * day)
             contact(movedId, {telecomContactMechPurposeId: "PhoneHome"}, {contactNumber: "555-0177"})
+            contact(movedId, {emailContactMechPurposeId: "EmailWork"}, {emailAddress: "moved.now@example.com"})
+            const listed = Array.from(run(state.hr, S + "find#Employees", {includeEnded: true}).employees).find(row => row.partyId === movedId)
             const read = (user, partyId) => run(user, S + "get#Employee360", {partyId})
             const present = read(state.hrB, movedId)
             const corrected = run(state.hrB, S + "store#PersonalInfo", {
@@ -378,6 +380,7 @@ feature(
             return {
                 formerId,
                 presentId,
+                listed,
                 present,
                 corrected,
                 after: read(state.hrB, movedId).personalInfo?.homePhone,
@@ -391,7 +394,10 @@ feature(
                 })
             }
         },
-        then({formerId, presentId, present, corrected, after, former, history, leaver, leaverCorrected}) {
+        then({formerId, presentId, listed, present, corrected, after, former, history, leaver, leaverCorrected}) {
+            // the work contact is the present employer's
+            present.overview.workEmail == "moved.now@example.com"
+            former.overview.workEmail == "" && listed.state == "ended" && listed.workEmail == ""
             present.regions == ["overview", "employmentHistory", "personalInfo", "filesAndActivity"]
             present.hostEmploymentId == presentId
             present.personalInfo.homePhone == "555-0177"

@@ -58,8 +58,7 @@ const HEADER_TERMS = [
     "billingAccountId",
     "orderPurposeEnumId",
     "organizationPartyId",
-    "buyerOrganizationPartyId",
-    "enteredByPartyId"
+    "buyerOrganizationPartyId"
 ]
 
 // Whether an order of these parts is approved by someone else: a part's organization has its setting on

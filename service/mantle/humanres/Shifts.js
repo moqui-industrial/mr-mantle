@@ -11,7 +11,7 @@
 //
 // The rules (assess): a shift ends after it starts, lasts at most a day, starts after now, has a break shorter than itself, lies
 // within its employment (EMPLOYMENT_ENDED, DATE_OUTSIDE), overlaps no other shift of the person in any employment (OVERLAP) and
-// no approved leave of theirs (LEAVE_CONFLICT: a whole day, or the morning or afternoon half the shift touches). Leave still
+// no approved leave from that employer (LEAVE_CONFLICT: a whole day, or the morning or afternoon half the shift touches). Leave still
 // waiting and a holiday on the shift's day are warnings. A preview answers the refusals and warnings and writes nothing; apply
 // and publish assess again under the person's lock (their Party row), so two rosterers cannot overlap one person.
 //
@@ -220,13 +220,14 @@ function slotsOf(startMs, endMs, zone) {
 }
 const segmentSlots = segment =>
     segment.dayPartEnumId === "LdpMorning" ? ["AM"] : segment.dayPartEnumId === "LdpAfternoon" ? ["PM"] : ["AM", "PM"]
-// The leave of a person (requests in the states given) touching the slots: [{leaveRequestId, statusId}].
-function leaveOn(partyId, slots, states) {
+// The leave of an employment (requests in the states given) touching the slots: [{leaveRequestId, statusId}]. Leave from
+// another employer is that employer's and the person's.
+function leaveOn(partyRelationshipId, slots, states) {
     if (!slots.length) return []
     const days = unique(slots.map(slot => slot.slice(0, 10))).sort()
     const requests = Array.from(
         find(REQUEST)
-            .condition("partyId", partyId)
+            .condition("partyRelationshipId", partyRelationshipId)
             .condition("statusId", "in", states)
             .condition("fromDay", "less-equals", days[days.length - 1])
             .condition("thruDay", "greater-equals", days[0])
@@ -308,9 +309,9 @@ function assess(userScope, p, existing) {
                     : "It overlaps another shift of the same person"
             )
         const slots = slotsOf(startMs, endMs, zone)
-        if (leaveOn(employment.fromPartyId, slots, approvedLeave).length)
+        if (leaveOn(employment.partyRelationshipId, slots, approvedLeave).length)
             refuse("LEAVE_CONFLICT", "The person is on approved leave then")
-        else if (leaveOn(employment.fromPartyId, slots, ["LrsRequested"]).length)
+        else if (leaveOn(employment.partyRelationshipId, slots, ["LrsRequested"]).length)
             warnings.push({code: "LEAVE_REQUESTED", message: "The person has asked for leave then; it waits for approval"})
         const holiday = holidayOn(employment, out.shiftDate, zone)
         if (holiday)
@@ -408,13 +409,13 @@ function rosterEmployments(userScope, organizationPartyId, fromMs, thruMs) {
         .filter(entry => entry.kinds.some(kind => readKinds.includes(kind)))
         .sort((a, b) => a.personName.localeCompare(b.personName) || a.row.toPartyId.localeCompare(b.row.toPartyId))
 }
-// The approved leave of people on days, as halves of days: {partyId: [{day, part}]}.
-function leaveDays(partyIds, fromDay, thruDay) {
+// The approved leave of employments on days, as halves of days: {partyRelationshipId: [{day, part}]}.
+function leaveDays(partyRelationshipIds, fromDay, thruDay) {
     const out = {}
-    if (!partyIds.length) return out
+    if (!partyRelationshipIds.length) return out
     const requests = Array.from(
         find(REQUEST)
-            .condition("partyId", "in", partyIds)
+            .condition("partyRelationshipId", "in", partyRelationshipIds)
             .condition("statusId", "in", approvedLeave)
             .condition("fromDay", "less-equals", thruDay)
             .condition("thruDay", "greater-equals", fromDay)
@@ -425,7 +426,7 @@ function leaveDays(partyIds, fromDay, thruDay) {
             const from = lib.calendarDateText(segment.fromDay)
             const thru = lib.calendarDateText(segment.thruDay)
             for (let day = from < fromDay ? fromDay : from; day <= thru && day <= thruDay; day = addDay(day))
-                (out[request.partyId] || (out[request.partyId] = [])).push({day, part: segment.dayPartEnumId})
+                (out[request.partyRelationshipId] || (out[request.partyRelationshipId] = [])).push({day, part: segment.dayPartEnumId})
         }
     return out
 }
@@ -458,7 +459,11 @@ function getRoster(p) {
     } catch (error) {
         ec.logger.error("Shift roster: the working schedules were not read, none drawn: " + error.message)
     }
-    const leaveOf = leaveDays(partyIds, fromDay, thruDay)
+    const leaveOf = leaveDays(
+        employments.map(entry => entry.row.partyRelationshipId),
+        fromDay,
+        thruDay
+    )
     const shiftRows = partyIds.length
         ? Array.from(
               checkedFind(SHIFT)
@@ -505,7 +510,7 @@ function getRoster(p) {
                     thruText: dayTimeIn(instantIn(addDay(day), "00:00", zone), null)
                 })
         }
-        const leaveList = (leaveOf[employment.fromPartyId] || []).map(({day, part}) => ({
+        const leaveList = (leaveOf[employment.partyRelationshipId] || []).map(({day, part}) => ({
             day,
             partText: part === "LdpMorning" ? "Morning" : part === "LdpAfternoon" ? "Afternoon" : "Whole day",
             fromText: dayTimeIn(instantIn(day, part === "LdpAfternoon" ? "12:00" : "00:00", zone), null),
@@ -543,7 +548,7 @@ function getRoster(p) {
         const conflicts = []
         if (row.statusId !== "ShsCancelled") {
             const slots = slotsOf(ms(row.startDate), ms(row.endDate), row.timeZone || null)
-            if (leaveOn(row.partyId, slots, approvedLeave).length)
+            if (leaveOn(row.partyRelationshipId, slots, approvedLeave).length)
                 conflicts.push({code: "LEAVE_CONFLICT", message: "The person is on approved leave then"})
             const holiday = lane?.holidayList.find(item => item.day === out.shiftDate)
             if (holiday) conflicts.push({code: "HOLIDAY", message: "On a holiday (" + holiday.name + ")"})

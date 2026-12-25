@@ -1137,7 +1137,13 @@ kit => {
         })
     }
     methods.resolveReviewThread = p => {
-        const {r, partyId, held, mr} = requestWrite(p, false)
+        const {r, partyId, held} = requestWrite(p, false)
+        return settleThread(r, held, partyId, p)
+    }
+    /* A thread of a merge request resolved or opened again, for a caller who may write there: its author, the merge request's
+       author or a Developer. */
+    function settleThread(r, held, partyId, p) {
+        const {mr} = held
         const anchor = typeof p.threadId === "string" && p.threadId ? one(ANCHOR, {communicationEventId: p.threadId}) : null
         const first =
             anchor?.mergeRequestId === mr.mergeRequestId
@@ -1151,6 +1157,18 @@ kit => {
         const statusId = resolved ? "CeResolved" : isPost ? "CeReceived" : "CeSent"
         if (first.statusId !== statusId) update(first, {statusId})
         return {resolved}
+    }
+    /* The same from Projects' Code (mantle.work.GitServices resolve#ReviewThread), by the same rule. Null for a merge request
+       Smithy does not keep. */
+    function reviewThreadSettled(c) {
+        const mr = c.mergeRequestId ? one(GMR, {mergeRequestId: c.mergeRequestId}) : null
+        const repo = mr ? one(M + "SmithyRepository", {repositoryId: mr.repositoryId}) : null
+        if (!repo || !core.mounted(repo.siteId)) return null
+        const r = {...core.repositoryRights(repo, core.actor()), git: one(GIT_REPOSITORY, {repositoryId: repo.repositoryId})}
+        const held = heldRequest(r, mr, core.actor()) || missing()
+        const {partyId} = writer(repo.siteId)
+        writable(held)
+        return settleThread(r, held, partyId, c)
     }
     /* A comment Projects' Code writes on a merge request that has a conversation (mantle.work.GitServices
        create#ReviewComment): the same post, by the same rule, so both pages show one set of threads. Null for a merge
@@ -1806,6 +1824,7 @@ kit => {
         rulesOf,
         bump,
         reviewCommentPost,
+        reviewThreadSettled,
         commitRequests,
         moveScope,
         partyOfUser,

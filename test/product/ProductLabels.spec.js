@@ -190,17 +190,28 @@ feature("a refused local printer retains the exact rendered selection and report
                 printerName: "test-does-not-exist"
             })
         )
+        // a printer of an organization the person does not work for
+        as("john.doe", () =>
+            call("create#moqui.basic.print.NetworkPrinter", {
+                networkPrinterId: "LBL_ELSEWHERE",
+                serverHost: "127.0.0.1",
+                serverPort: 1,
+                ownerPartyId: call("mantle.party.PartyServices.create#Organization", {organizationName: "Label elsewhere"}).partyId
+            })
+        )
         return as("lbl_reader", () => {
             const p = call(S + "prepare#ProductLabels", {productIds: ["LBL_PACK"], symbology: "QR"}),
                 rendered = call(S + "render#ProductLabels", {operationKey: p.operationKey, inputHash: p.inputHash})
             if (!rendered.rendered) skip("Printer failure integration requires the configured PDF renderer")
+            const elsewhere = invoke(S + "print#ProductLabels", {operationKey: p.operationKey, networkPrinterId: "LBL_ELSEWHERE"})
             const sent = call(S + "print#ProductLabels", {operationKey: p.operationKey, networkPrinterId: "LBL_UNREACHABLE"}),
                 saved = one("mantle.product.ProductCatalogOperation", {operationKey: p.operationKey}),
                 reopened = call(S + "get#ProductLabels", {operationKey: p.operationKey})
-            return {p, sent, saved, reopened}
+            return {p, elsewhere, sent, saved, reopened}
         })
     },
-    then({p, sent, saved, reopened}) {
+    then({p, elsewhere, sent, saved, reopened}) {
+        elsewhere.error.includes("a configured printer of your organization, or a shared one")
         sent.lastError != null
         saved.stateCode == "print-failed"
         saved.outputContentLocation != null

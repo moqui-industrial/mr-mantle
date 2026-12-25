@@ -455,6 +455,50 @@ feature(
     }
 )
 
+feature("one sender domain, with its subdomains, has at most half of what a list holds in a day, and the receipt says so", {
+    when() {
+        const to = "dev@" + LISTS
+        const route = lib.row("mantle.forum.ForumMailRoute", {address: to})
+        for (let n = 0; n < 100; n++)
+            lib.make("mantle.forum.ForumHeldMail", {siteId: SITE, forumMailRouteId: route.forumMailRouteId, statusId: "FhmHeld",
+                senderAddress: "n" + n + (n % 2 ? "@many.test" : "@mail" + n + ".many.test"), createdDate: ec.user.nowTimestamp})
+        const kept = [mail("last@new.many.test", to, "One more", "MLS-DAY-ONE"), mail("first@other.test", to, "Another", "MLS-DAY-TWO")]
+        ec.entity.find("mantle.forum.ForumHeldMail").condition({siteId: SITE}).condition("senderAddress", "like", "%many.test")
+            .disableAuthz().deleteAll()
+        // names are registered under co.uk, so each has its own count; one mailbox's messages count together, whatever their tag
+        for (let n = 0; n < 100; n++)
+            lib.make("mantle.forum.ForumHeldMail", {siteId: SITE, forumMailRouteId: route.forumMailRouteId, statusId: "FhmHeld",
+                senderAddress: "n" + n + "@mail" + n + ".many.co.uk", createdDate: ec.user.nowTimestamp})
+        const country = [mail("last@many.co.uk", to, "One more", "MLS-DAY-UK-ONE"), mail("first@other.co.uk", to, "Another", "MLS-DAY-UK-TWO")]
+        ec.entity.find("mantle.forum.ForumHeldMail").condition({siteId: SITE}).condition("senderAddress", "like", "%.co.uk")
+            .disableAuthz().deleteAll()
+        // a short name under a country's code is a name as any other: its subdomains count together
+        for (let n = 0; n < 100; n++)
+            lib.make("mantle.forum.ForumHeldMail", {siteId: SITE, forumMailRouteId: route.forumMailRouteId, statusId: "FhmHeld",
+                senderAddress: "n" + n + "@" + (n % 2 ? "a" : "b") + ".abc.de", createdDate: ec.user.nowTimestamp})
+        const short = mail("last@c.abc.de", to, "One more", "MLS-DAY-DE")
+        ec.entity.find("mantle.forum.ForumHeldMail").condition({siteId: SITE}).condition("senderAddress", "like", "%.abc.de")
+            .disableAuthz().deleteAll()
+        for (let n = 0; n < 20; n++)
+            lib.make("mantle.forum.ForumHeldMail", {siteId: SITE, forumMailRouteId: route.forumMailRouteId, statusId: "FhmHeld",
+                senderAddress: "tagged+" + n + "@tags.test", createdDate: ec.user.nowTimestamp})
+        const tagged = [mail("tagged+more@tags.test", to, "Tagged", "MLS-TAG-ONE"), mail("other+more@tags.test", to, "Tagged", "MLS-TAG-TWO")]
+        ec.entity.find("mantle.forum.ForumHeldMail").condition({siteId: SITE}).condition("senderAddress", "like", "%@tags.test")
+            .disableAuthz().deleteAll()
+        return {kept, country, short, tagged}
+    },
+    then({kept, country, short, tagged}) {
+        short.heldId == null && short.reason.includes("the day is full for abc.de")
+        country[0].heldId == null && country[0].reason.includes("the day is full for many.co.uk")
+        country[1].heldId != null
+        tagged[0].heldId == null && tagged[0].reason.includes("messages of this sender")
+        tagged[1].heldId != null
+        kept[0].result == "held" && kept[0].heldId == null
+        kept[0].reason.includes("the day is full for many.test")
+        kept[1].result == "held" && kept[1].heldId != null
+    }
+})
+
 feature("mail the gateway marked as spam is held for review: not posted, not dropped, and its sender is not answered", {
     when() {
         const to = "dev@" + LISTS

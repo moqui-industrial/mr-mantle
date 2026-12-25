@@ -138,9 +138,33 @@ feature("product content from text", {
         call("mantle.product.ProductServices.update#ProductContent", { productContentId: prodFileId, contentFile: uploadedFile("p2.txt", "big image 2") })
         const catFileId = call("mantle.product.ProductServices.create#ProductCategoryContent", { productCategoryId: categoryId, productCategoryContentTypeEnumId: "PcctDescription", contentFile: uploadedFile("c.txt", "cat file") }).productCategoryContentId
         call("mantle.product.ProductServices.update#ProductCategoryContent", { productCategoryContentId: catFileId, contentFile: uploadedFile("c2.txt", "cat file 2") })
-        return { content, catContentId }
+        // a copy of the product has its own file, which changes alone, under the root it was under; one whose file is gone is told
+        const root = "dbresource://mantle/content"
+        ;[root + "/large", root].forEach((at, index) => {
+            const {productContentId} = call("mantle.product.ProductServices.create#ProductContent", { productId: baseId,
+                    productContentTypeEnumId: "PcntImageDetail", contentFile: uploadedFile("d" + index + ".txt", "detail " + index) })
+            const row = ec.entity.find("mantle.product.ProductContent").condition({productContentId}).one()
+            const contentLocation = at + "/product/" + baseId + "/content_" + productContentId + "/d" + index + ".txt"
+            if (!index) ec.resource.getLocationReference(contentLocation).putText("detail 0")
+            row.set("contentLocation", contentLocation).update()
+            if (index) ec.resource.getLocationReference(contentLocation).delete()
+        })
+        const copyId = withConf("mantle@content-large-root", root + "/large",
+                () => call("mantle.product.ProductServices.clone#Product", { baseProductId: baseId, productName: "Copied Shirt" }).productId)
+        const told = ec.message.getMessagesString()
+        const details = Array.from(ec.entity.find("mantle.product.ProductContent")
+                .condition({productId: copyId, productContentTypeEnumId: "PcntImageDetail"}).list(), row => row.contentLocation)
+        const copied = ec.entity.find("mantle.product.ProductContent").condition("productId", copyId)
+                .condition("productContentTypeEnumId", "PcntDescriptionLong").one()
+        call("mantle.product.ProductServices.update#ProductContent", { productContentId: copied.productContentId, contentText: "<p>Linen</p>" })
+        const texts = [content, copied].map(row => ec.resource.getLocationText(row.contentLocation, false))
+        return { content, catContentId, copyId, copied, texts, told, details }
     },
-    then({ content, catContentId }) {
+    then({ content, catContentId, copyId, copied, texts, told, details }) {
+        details.length === 1 && details[0].startsWith("dbresource://mantle/content/large/product/" + copyId + "/")
+        told.includes("is missing; it was not copied")
+        copied.contentLocation.includes("/product/" + copyId + "/content_" + copied.productContentId + "/")
+        texts == ["<p>Softer cotton</p>", "<p>Linen</p>"]
         content.productId == baseId
         content.contentLocation != null
         catContentId != null

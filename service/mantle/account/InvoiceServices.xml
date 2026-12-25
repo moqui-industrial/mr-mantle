@@ -2505,9 +2505,18 @@ along with this software (see the LICENSE.md file). If not, see
             vendorInvoiceId (a worker's), each with its item, person, work item and project, day, hours, the hour rate it was
             billed at (the entry's own rate, else its RateAmount's, as get#TimeEntryAmount reads it) and the amount (hours times
             the rate, to the cent), and its comment; the items' totals (hours, amount, entryCount by invoiceItemSeqId); the work
-            items and the projects the time is on. No access check: the caller decides who sees an invoice's time.
+            items and the projects the time is on. A person who calls it with authorization on has to find the invoice; with it
+            off the caller decides who sees an invoice's time. All of its time is in the list and the totals, whatever the
+            user's filters find; the entry of a work item the user does not see is other work, without its item, project, type
+            of work and comment, unless the whole is asked for.
         </description>
-        <in-parameters><parameter name="invoiceId" required="true"/></in-parameters>
+        <in-parameters>
+            <parameter name="invoiceId" required="true"/>
+            <parameter name="wholeWork" type="Boolean" default="false"><description>Every entry with its work, for the invoice as
+                it is printed or sent: for who issues it (InvoiceWorkflowLib.js projectIssuer: the project billing editor of a client's
+                invoice as its seller, of a worker's as its payer), or a caller with authorization off that
+                has decided who sees it (PERMISSION_DENIED otherwise).</description></parameter>
+        </in-parameters>
         <out-parameters>
             <parameter name="entryList" type="List"/>
             <parameter name="itemTotals" type="Map"/>
@@ -2522,11 +2531,22 @@ along with this software (see the LICENSE.md file). If not, see
             hours = toDecimal(0)
             amount = toDecimal(0)
             projectIdList = []
-            const clientRows = Array.from(ec.entity.find('mantle.work.time.TimeEntryAndWorkEffort').condition('invoiceId', invoiceId).orderBy('fromDate').orderBy('timeEntryId').list())
+            const entityLib = ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
+            const person = entityLib.personCall()
+            if (person && !ec.artifactExecution.authzDisabled()) {
+                if (!ec.entity.find('mantle.account.invoice.Invoice').condition('invoiceId', invoiceId).one())
+                    entityLib.denied('RECORD_UNAVAILABLE', 'Invoice ' + invoiceId + ' is not available')
+                if (wholeWork && !ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js').projectIssuer(invoiceId))
+                    entityLib.denied('PERMISSION_DENIED', 'The whole time of an invoice is for who issues it')
+            }
+            const clientRows = Array.from(ec.entity.find('mantle.work.time.TimeEntryAndWorkEffort').condition('invoiceId', invoiceId).orderBy('fromDate').orderBy('timeEntryId').disableAuthz().list())
             workerInvoice = !clientRows.length
             const rows = workerInvoice ? Array.from(ec.entity.find('mantle.work.time.TimeEntryAndWorkEffort').condition('vendorInvoiceId', invoiceId)
-                    .orderBy('fromDate').orderBy('timeEntryId').list()) : clientRows
+                    .orderBy('fromDate').orderBy('timeEntryId').disableAuthz().list()) : clientRows
             if (!rows.length) { workerInvoice = false; return }
+            const workIds = rows.map((row) => row.workEffortId).filter((id) => id)
+            const seen = person && !wholeWork
+                    ? ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').seenByUser(workIds) : new Set(workIds)
             const names = {}
             const nameOf = (id) => {
                 if (!id) return ''
@@ -2546,11 +2566,12 @@ along with this software (see the LICENSE.md file). If not, see
                 const entryAmount = rate == null ? null : entryHours.multiply(rate).setScale(2, 'HALF_UP')
                 const seqId = (workerInvoice ? row.vendorInvoiceItemSeqId : row.invoiceItemSeqId) || ''
                 const project = row.workEffortTypeEnumId === 'WetProject' ? row.workEffortId : (row.rootWorkEffortId || null)
-                if (project) projects.add(project)
+                const shown = !row.workEffortId || seen.has(row.workEffortId)
+                if (project && shown) projects.add(project)
                 entryList.push({timeEntryId: row.timeEntryId, invoiceItemSeqId: seqId || null, partyId: row.partyId, personName: nameOf(row.partyId),
-                    workEffortId: row.workEffortId || null, workEffortName: row.workEffortName || '', rootWorkEffortId: project,
+                    workEffortId: shown ? row.workEffortId || null : null, workEffortName: shown ? row.workEffortName || '' : ec.l10n.localize('Other work'), rootWorkEffortId: shown ? project : null,
                     fromDate: row.fromDate == null ? null : Number(String(row.fromDate)), thruDate: row.thruDate == null ? null : Number(String(row.thruDate)),
-                    hours: entryHours, rate: rate, amount: entryAmount, workTypeEnumId: row.workTypeEnumId || null, comments: row.comments || ''})
+                    hours: entryHours, rate: rate, amount: entryAmount, workTypeEnumId: shown ? row.workTypeEnumId || null : null, comments: shown ? row.comments || '' : ''})
                 const total = itemTotals[seqId] || (itemTotals[seqId] = {hours: toDecimal(0), amount: toDecimal(0), entryCount: 0})
                 total.hours = total.hours.add(entryHours)
                 if (entryAmount != null) total.amount = total.amount.add(entryAmount)
@@ -2787,15 +2808,19 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="cancel" noun="Invoice">
         <description>Set to Cancelled status if not already in Cancelled. Un-apply payment invoice if any applied. May
-            be called directly or through SECA rule on Cancelled status. Refused while a credit of the invoice stands, which
-            is cancelled first (INVOICE_CREDITED).</description>
+            be called directly or through SECA rule on Cancelled status. A person's own call needs the edit permission of the
+            invoice's side, and ACCOUNTING_POSTED_EDIT when it is posted (InvoiceWorkflow.js cancellation). Refused while a
+            credit of the invoice stands, which is cancelled first (INVOICE_CREDITED).</description>
         <in-parameters><parameter name="invoiceId" required="true"/></in-parameters>
         <actions>
-            <!-- the order lines it billed and the returns it credited, then its organizations and the invoice (OrderLocks.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/PayrollOrigin.js').requireUnpay(invoiceId)</script>
+            <!-- the order lines it billed and the returns it credited, then its organizations and the invoice (OrderLocks.js), which
+                the check of the caller's right locks -->
             <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="lockingInvoice" disable-authz="true"/>
             <script>
                 ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').invoice(invoiceId)
                 ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').organizations([lockingInvoice?.fromPartyId, lockingInvoice?.toPartyId])
+                ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('cancellation', {invoiceId})
                 ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js').requireNoCredit(invoiceId)
             </script>
             <service-call name="mantle.account.InvoiceServices.unpay#Invoice"
@@ -2877,7 +2902,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="cancel" noun="InvoiceAndPayments">
-        <description>Cancel the Invoice and any Payment(s) applied to the Invoice and any Payments with matching forInvoiceId even if not applied. A seller group's shared payment (isGroupPayment) is only unapplied from this invoice.</description>
+        <description>Cancel the Invoice and any Payment(s) applied to the Invoice and any Payments with matching forInvoiceId even if not applied. A seller group's shared payment (isGroupPayment) is only unapplied from this invoice. A person's own call needs what cancel#Invoice asks and, of each payment, what void#Payment asks.</description>
         <in-parameters><parameter name="invoiceId" required="true"/></in-parameters>
         <actions>
             <!-- get related invoices -->
@@ -2892,6 +2917,9 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="paymentApplication.paymentId &amp;&amp; !paymentIdSet.includes(paymentApplication.paymentId)"><script>paymentIdSet.push(paymentApplication.paymentId)</script></if></iterate>
             <set field="gatewaySends" from="ec.resource.script('component://mr-mantle/service/mantle/account/GatewaySends.js')"/>
             <script>paymentIdSet.sort()
+            ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('cancellation', {invoiceId})
+            const paymentRuns = ec.resource.script('component://mr-mantle/service/mantle/account/PaymentRuns.js')
+            for (const paymentId of Array.from(paymentIdSet)) paymentRuns.personVoid(paymentId)
             // money a gateway took is refunded, and what it holds is released first
             ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js')
                 .execute('clearInvoice', {invoiceId})</script>
@@ -2911,13 +2939,14 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="unpay" noun="Invoice">
         <description>Take back what each payment applied to the invoice and set it back to unpaid, or cancel it with statusId
             InvoiceCancelled (cancel#Invoice). Refused before anything changes for a user who is not shown one of the
-            payments (payroll's, PAYMENT_UNAVAILABLE).</description>
+            payments (payroll's, PAYMENT_UNAVAILABLE). A person's own call needs the edit permission of the invoice's side.</description>
         <in-parameters>
             <parameter name="invoiceId" required="true"/>
             <parameter name="statusId"/>
         </in-parameters>
         <actions>
-            <script>ec.resource.script('component://mr-mantle/service/mantle/account/PayrollOrigin.js').requireUnpay(invoiceId)</script>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/PayrollOrigin.js').requireUnpay(invoiceId)
+                ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('cancellation', {invoiceId, isKept:statusId != 'InvoiceCancelled'})</script>
             <!-- check/update the status -->
             <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice" for-update="true"/>
             <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceOrganizations.js').unpay(invoiceId, statusId)</script>

@@ -118,14 +118,22 @@ function billedBy(entries, organizationPartyId) {
     const vendors = {}
     const unnamed = []
     const billed = new Set()
+    const work = organizationPartyId
+        ? Array.from(new Set(Array.from(entries, entry => (entry.vendorPartyId ? null : entry.workEffortId)).filter(Boolean)))
+        : []
+    for (let index = 0; index < work.length; index += 1000)
+        for (const effort of find(WORK)
+            .condition("workEffortId", "in", work.slice(index, index + 1000))
+            .selectField("workEffortId,rootWorkEffortId,workEffortTypeEnumId")
+            .list())
+            projects[effort.workEffortId] = projectIdOf(effort)
     for (const entry of Array.from(entries)) {
         if (organizationPartyId && entry.vendorPartyId) {
             billed.add(entry.timeEntryId)
             continue
         }
         const {workEffortId} = entry
-        if (workEffortId && !projects[workEffortId]) projects[workEffortId] = projectIdOf(one(WORK, {workEffortId})) || workEffortId
-        const projectId = organizationPartyId && workEffortId ? projects[workEffortId] : null
+        const projectId = organizationPartyId && workEffortId ? projects[workEffortId] || workEffortId : null
         const list = projectId ? (vendors[projectId] = vendors[projectId] || partiesOf(projectId, VENDORS)) : []
         if (!list.length) unnamed.push(entry.timeEntryId)
         else if (list.includes(organizationPartyId)) billed.add(entry.timeEntryId)
@@ -167,11 +175,14 @@ function requireNamed(timeEntryIds, entries, p) {
         if (!taken.has(id)) (reasons[whyLeftOut(one(TIME, {timeEntryId: id}), p)] ||= []).push(id)
     for (const [reason, ids] of Object.entries(reasons)) refuseTime(ids, reason)
 }
-// One line of several named entries: each has a rate, and they come to an amount
+// One line of several named entries: each has hours or pieces and a rate, and they come to an amount
 function requireAmount(entries, rated, amount) {
     const ids = new Set(Array.from(rated, entry => entry.timeEntryId))
-    const without = Array.from(entries, entry => entry.timeEntryId).filter(id => !ids.has(id))
-    if (without.length) refuseTime(without, "has no rate")
+    const without = Array.from(entries).filter(entry => !ids.has(entry.timeEntryId))
+    const worked = entry => [entry.hours, entry.pieceCount].some(value => value != null && !toDecimal(value).isZero())
+    const empty = without.filter(entry => !worked(entry))
+    if (empty.length) refuseTime(empty.map(entry => entry.timeEntryId), "has no hours or pieces: take it off the list")
+    if (without.length) refuseTime(without.map(entry => entry.timeEntryId), "has no rate")
     if (ids.size && amount.isZero()) refuseTime([...ids], "comes to no amount: bill it on a line of its own")
 }
 ;({requireBilling, requireEntryBilling, billedBy, billedProjectIds, requireNamed, requireAmount})

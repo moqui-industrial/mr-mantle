@@ -76,12 +76,23 @@ function linkEdit(p) {
 }
 // post#Invoice as a person calls it (Edit Invoice's Post, REST), for an issued invoice or approved bill whose posting did not
 // happen: the side's edit permission, which issues it, or the ledger's authority over a document's posting (PostingGuard.js
-// mayPostDocument), in an organization the user works in. The rules that post it (AccountingLedger.secas.xml) go on.
+// mayPostDocument), in an organization the user works in; with postedEdit, what takes a posting out or reverses it, the posted
+// ledger's edit too. The rules that post it (AccountingLedger.secas.xml) go on.
 function posting(p) {
     if (!lib.entityLib.personCall() || lib.entityLib.ruleBeneath()) return {}
     const {permission} = lib.invoice({invoiceId: p.invoiceId})
     if (!has(permission) && !guard.mayPostDocument())
         denied("PERMISSION_DENIED", permission + " or ACCOUNTING_GL_POST is required to post an invoice")
+    if (p.postedEdit) guard.requirePostedEdit(p.postedEdit)
+    return {}
+}
+// A cancel of an invoice as a person calls it (cancel#Invoice, cancel#InvoiceAndPayments, cancel#PaymentAndInvoices; REST): the
+// side's edit permission in an organization the user works in, and the posted ledger's edit where its posting is reversed, which
+// one only set back to unpaid (isKept, unpay#Invoice) keeps.
+function cancellation({invoiceId, isKept}) {
+    if (!lib.entityLib.personCall() || lib.entityLib.ruleBeneath()) return {}
+    lib.writeInvoice({invoiceId})
+    if (!isKept && livePosting(invoiceId)) guard.requirePostedEdit("Cancelling a posted invoice")
     return {}
 }
 // send#CustomerPastDueEmail as a person calls it (Edit Invoice): RECEIVABLE_EDIT in the organization owed, and the addresses given
@@ -1266,6 +1277,7 @@ const operations = {
     splitEdit,
     linkEdit,
     posting,
+    cancellation,
     pastDueSend,
     creation,
     serviceKept,

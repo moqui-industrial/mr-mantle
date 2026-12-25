@@ -1021,18 +1021,32 @@ kit => {
     methods.findLabels = p => {
         const r = tracker(p)
         const a = core.actor()
-        const openWith = labelId => {
-            const ids = rows(WORK + "WorkEffortCategoryAppl", {workEffortCategoryId: labelId}, 5000).map(row => row.workEffortId)
-            return ids.length
-                ? find(M + "SmithyIssueTask", {siteId: p.siteId})
-                      .condition(listCondition(r, a))
-                      .condition("workEffortId", "in", ids)
-                      .condition("statusId", "not-in", CLOSED)
-                      .count()
-                : 0
-        }
+        // the issues here that the caller may see, by label: read once for all the labels, open says whether each is open
+        const open = new Map(
+            Array.from(
+                find(M + "SmithyIssueTask", {siteId: p.siteId})
+                    .condition(listCondition(r, a))
+                    .selectField("workEffortId,statusId")
+                    .list()
+            ).map(row => [row.workEffortId, !CLOSED.includes(row.statusId)])
+        )
+        const labelled = new Map()
+        const ids = Array.from(open.keys())
+        for (let at = 0; at < ids.length; at += 1000)
+            for (const row of find(WORK + "WorkEffortCategoryAppl", {})
+                .condition("workEffortId", "in", ids.slice(at, at + 1000))
+                .selectField("workEffortId,workEffortCategoryId")
+                .list()) {
+                if (!labelled.has(row.workEffortCategoryId)) labelled.set(row.workEffortCategoryId, new Set())
+                labelled.get(row.workEffortCategoryId).add(row.workEffortId)
+            }
+        const openWith = labelId => Array.from(labelled.get(labelId) || []).filter(id => open.get(id)).length
+        // whoever has no role that sets labels is shown the organization's labels that are on an issue here they may see
+        const shown = labelRows(r).filter(
+            ({label, own}) => own || r.rank >= RANK.SmrReporter || labelled.has(label.workEffortCategoryId)
+        )
         return {
-            labelList: labelRows(r).map(({label, own}) => ({
+            labelList: shown.map(({label, own}) => ({
                 ...labelView(label),
                 description: own?.description || "",
                 openIssueCount: openWith(label.workEffortCategoryId),

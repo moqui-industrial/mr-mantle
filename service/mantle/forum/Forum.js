@@ -33,6 +33,7 @@ const {
     member,
     isSiteOwner,
     administers,
+    administration,
     operatesSites,
     isOperator,
     isSiteStaff,
@@ -338,33 +339,59 @@ function scopeOf(p) {
 methods.findSites = (p) => {
     if (p.siteId) site(p.siteId, true)
     const names = new Map()
-    const pg = page(p, 'sites:' + (p.siteId || 'operator')),
-        list = []
-    let offset = pg.offset,
-        more = false
-    for (let batch = 0; batch < 10 && list.length <= pg.limit; batch++) {
-        const rows = Array.from(
-            find(S + 'PublicSite', p.siteId ? { siteId: p.siteId } : {})
-                .orderBy('siteId')
-                .offset(offset)
-                .limit(100)
-                .list(),
+    const pg = page(p, 'sites:' + (p.siteId || 'operator'))
+    // the sites the user operates and those they own, asked of the database at once
+    const operated = operatesSites() ? administration() : { all: false, organizationIds: [] }
+    let sites = find(S + 'PublicSite', p.siteId ? { siteId: p.siteId } : {})
+    if (!operated.all) {
+        const cf = ec.entity.conditionFactory
+        const owned = me()
+            ? Array.from(
+                  find(S + 'PublicSiteParty', { partyId: me(), roleEnumId: 'PsroOwner' })
+                      .selectField('siteId')
+                      .distinct(true)
+                      .list(),
+              )
+                  .map((row) => row.siteId)
+                  .filter((siteId) => isSiteOwner(siteId))
+            : []
+        if (!operated.organizationIds.length && !owned.length)
+            return { siteList: [], nextCursor: null, organizationList: [] }
+        sites = sites.condition(
+            cf.makeCondition(
+                cf.makeCondition('ownerPartyId', 'in', operated.organizationIds),
+                'or',
+                cf.makeCondition('siteId', 'in', owned),
+            ),
         )
-        for (const s of rows) {
-            offset++
-            if (!isOperator(s) && !isSiteOwner(s.siteId)) continue
-            if (list.length === pg.limit) {
-                more = true
-                offset--
-                break
-            }
-            list.push({ ...siteView(s), ...siteOrganization(s, names) })
-        }
-        if (more || rows.length < 100) break
-        if (batch === 9) more = true
     }
-    return { siteList: list, nextCursor: more ? pg.next(offset) : null }
+    const found = Array.from(sites.orderBy('siteId').offset(pg.offset).limit(pg.limit + 1).list())
+    return {
+        siteList: found.slice(0, pg.limit).map((s) => ({ ...siteView(s), ...siteOrganization(s, names) })),
+        nextCursor: found.length > pg.limit ? pg.next(pg.offset + pg.limit) : null,
+        organizationList: ownerChoices(operated, p.siteId ? found[0] : null),
+    }
 }
+/* The organizations a site may be given to by who asks: for one there is (its row) every internal one to an operator of all, else
+   the one it has; for a new one those the user operates sites of. */
+function ownerChoices(operated, s) {
+    if (s && !isOperator())
+        return s.ownerPartyId ? [organizationView(s.ownerPartyId)] : []
+    if (!operated.all && !operated.organizationIds.length) return []
+    let choices = ec.entity
+        .find('mantle.party.PartyDetailAndRole')
+        .condition({ roleTypeId: 'OrgInternal' })
+        .condition(ec.entity.conditionFactory.makeCondition('disabled', 'not-equals', 'Y', true))
+    if (!operated.all) choices = choices.condition('partyId', 'in', operated.organizationIds)
+    const list = Array.from(choices.selectField('partyId,organizationName').orderBy('organizationName').limit(200).disableAuthz().list())
+        .map((row) => ({ organizationId: row.partyId, organizationName: row.organizationName || row.partyId }))
+    const present = s?.ownerPartyId
+    return present && !list.some((row) => row.organizationId === present) ? [organizationView(present), ...list] : list
+}
+const organizationView = (partyId) => ({
+    organizationId: partyId,
+    organizationName: one('mantle.party.Organization', { partyId })?.organizationName || partyId,
+})
 /* The organization a site is of, for its administrators: its id and name. */
 function siteOrganization(s, names = new Map()) {
     const partyId = s.ownerPartyId || null
@@ -444,11 +471,16 @@ methods.updateSite = (p) => {
         !wikiAccess({ wikiSpaceId: p.publishingWikiSpaceId }).canAdmin
     )
         invalid('Name a wiki space you administer as the publishing space')
+    let endedRouteCount = 0
     // the organization decides who operates the site, so only who is limited to none gives it to another
     if (p.ownerOrganizationId && p.ownerOrganizationId !== s.ownerPartyId) {
         if (!isOperator())
             fail('Unauthorized', 'An operator of every organization changes the organization of a site')
         update(s, { ownerPartyId: ownerOrganization(p.ownerOrganizationId) })
+        // its topics are filed as cases for its organization from now on, not in the former one's queues
+        endedRouteCount = ec.resource
+            .script('component://mr-mantle/service/mantle/request/Channels.js')
+            .endSiteRoutes(s.siteId, s.ownerPartyId)
     }
     update(s, {
         ...Object.fromEntries(
@@ -473,6 +505,7 @@ methods.updateSite = (p) => {
         state: v.state,
         policyRevision: v.policyRevision,
         generation: v.generation,
+        endedRouteCount,
     }
 }
 methods.getMembership = (p) => {
@@ -5889,8 +5922,8 @@ function processInbound(ctx) {
                   })
                 : null
         return {
-            ...record('held', 'Sender is not a verified account address'),
-            ...(kept ? { heldId: kept.heldId, notice: kept.notice } : {}),
+            ...record('held', kept?.refused || 'Sender is not a verified account address'),
+            ...(kept?.heldId ? { heldId: kept.heldId, notice: kept.notice } : {}),
         }
     }
     if (!authenticated)

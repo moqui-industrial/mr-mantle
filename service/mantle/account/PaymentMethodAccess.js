@@ -14,7 +14,8 @@
 // - The contact information stored with a method is the party's billing contact; for another purpose the user may change the
 //   party (requireBilling, PartyNotes.js requireContactEdit).
 // - What finance decides about a method (financeFields: trust, ledger account, gateway profile, balances) needs PAYMENT_EDIT,
-//   also of its owner; the bank account of an internal organization is its reconciler's with those.
+//   also of its owner; the bank account of an internal organization is its reconciler's with those. The ledger account of an internal
+//   organization's method is an active one it posts to (requireAccount).
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {blank} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const {access, active, denied, one, personCall, reasonCode, rows} = lib
@@ -124,12 +125,20 @@ function requireFields(ownerPartyId, typeEnumId, values, stored) {
     if (finance) denied("PAYMENT_FIELD_RESTRICTED", "Changing " + finance + " of a payment method needs PAYMENT_EDIT")
 }
 
+// The ledger account of an organization's own method, when it is new or another one, is one it posts to, as a posting default's is
+// (AccountingPolicy.js account).
+function requireAccount(ownerPartyId, values, stored = {}) {
+    if (blank(values.glAccountId) || plain(values.glAccountId) === plain(stored.glAccountId) || !isInternal(ownerPartyId)) return
+    ec.resource.script("component://mr-mantle/service/mantle/ledger/AccountingPolicy.js").account(ownerPartyId, plain(values.glAccountId))
+}
+
 // A person's new method of the party: the type is the service's own, and values are its fields.
 function requireCreate(ownerPartyId, typeEnumId, values = {}) {
     if (!personCall()) return
     const refused = refusal(ownerPartyId, typeEnumId, [values.purposeEnumId])
     if (refused) denied(...refused)
     requireFields(String(ownerPartyId), typeEnumId, values, {paymentMethodTypeEnumId: typeEnumId})
+    requireAccount(String(ownerPartyId), values)
 }
 // A person's change (or, with no values, the end) of a stored method. A service of one type names it.
 function requireChange(paymentMethodId, values = {}, typeEnumId = null) {
@@ -143,6 +152,7 @@ function requireChange(paymentMethodId, values = {}, typeEnumId = null) {
     const refused = refusal(method.ownerPartyId, type, [method.purposeEnumId, values.purposeEnumId])
     if (refused) denied(...refused)
     requireFields(method.ownerPartyId, type, values, method)
+    requireAccount(method.ownerPartyId, values, method)
 }
 // The purposes store#PaymentMethodInfo keeps the party's address, phone number and email address for.
 const billingPurposes = {

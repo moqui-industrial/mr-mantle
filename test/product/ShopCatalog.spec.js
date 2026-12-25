@@ -138,11 +138,14 @@ spec({
             })
             make("mantle.product.category.ProductCategory", {productCategoryId: ids.root, categoryName: "Catalog root"})
             make("mantle.product.category.ProductCategory", {productCategoryId: ids.category, categoryName: "Catalog things"})
-            make("mantle.product.category.ProductCategoryRollup", {
-                productCategoryId: ids.category,
-                parentProductCategoryId: ids.root,
-                fromDate: 0
-            })
+            // a category of the tree with an unpublished product alone
+            make("mantle.product.category.ProductCategory", {productCategoryId: ids.root + "_NEW", categoryName: "Not yet"})
+            for (const productCategoryId of [ids.category, ids.root + "_NEW"])
+                make("mantle.product.category.ProductCategoryRollup", {
+                    productCategoryId,
+                    parentProductCategoryId: ids.root,
+                    fromDate: 0
+                })
             make(S + "ProductStoreCategory", {
                 productStoreId: ids.store,
                 productCategoryId: ids.root,
@@ -240,6 +243,11 @@ spec({
                 sourceProductContentId: prefix + "_IMG_PNG"
             })
             published(ids.otherStore, ids.other)
+            make("mantle.product.category.ProductCategoryMember", {
+                productCategoryId: ids.root + "_NEW",
+                productId: ids.unpublished,
+                fromDate: 0
+            })
             for (const productId of [ids.plain, ids.draft, ids.virtual, ids.other, ids.unpublished])
                 make("mantle.product.category.ProductCategoryMember", {productCategoryId: ids.category, productId, fromDate: 0})
             // a published page (its version 1) whose wiki has a later draft, and a page bound with no published version
@@ -300,6 +308,10 @@ feature("every read shows only the store's public products and live pages, and a
             excluded: read("get#Product", {productId: ids.blue}),
             other: read("get#Product", {productId: ids.other}),
             otherCategory: read("get#Category", {productCategoryId: "PopcAllProducts"}),
+            newCategory: ["get#Category", "find#Products"].map(
+                name => read(name, {productCategoryId: ids.root + "_NEW"}).error || ""
+            ),
+            noMatch: read("find#Products", {productCategoryId: ids.category, query: "nothing like it"}),
             page: read("get#Page", {routePath: "shipping"}),
             secret: read("get#Page", {routePath: "secret"}),
             badSort: read("find#Products", {sort: "productName desc"})
@@ -317,6 +329,8 @@ feature("every read shows only the store's public products and live pages, and a
         excluded,
         other,
         otherCategory,
+        newCategory,
+        noMatch,
         page,
         secret,
         badSort
@@ -341,6 +355,8 @@ feature("every read shows only the store's public products and live pages, and a
         excluded.error.includes("NOT_AVAILABLE")
         other.error.includes("NOT_AVAILABLE")
         otherCategory.error.includes("NOT_AVAILABLE")
+        newCategory.every(error => error.includes("NOT_AVAILABLE"))
+        noMatch.result.products.length == 0
         page.result.page.body.$richText.includes("Published shipping text")
         !page.result.page.body.$richText.includes("Draft")
         secret.error.includes("NOT_AVAILABLE")

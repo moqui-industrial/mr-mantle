@@ -121,7 +121,8 @@ along with this software (see the LICENSE.md file). If not, see
                 if (need !== 'check') ec.message.addError(notAvailable())
                 return
             }
-            workEffort = row.getMap()
+            // its costs are for those who manage money (design-projects.md §1.1: clients never see costs)
+            workEffort = ec.resource.script('component://mr-mantle/service/mantle/Access.js').workFields(row.getMap())
             const partyId = ec.user.userAccount?.partyId || null
             const cf = ec.entity.conditionFactory
             if (partyId) {
@@ -159,8 +160,7 @@ along with this software (see the LICENSE.md file). If not, see
                 // a client contact changes nothing (impl-projects.md P10; P10b opens its messages)
                 if (projectInfo.isClient) {
                     isMember = false; canManage = false; canUpdate = false
-                    // and no cost of it (design-projects.md §1.1)
-                    for (const field of ['actualCost', 'actualClientCost', 'totalClientCostAllowed', 'costUomId']) delete workEffort[field]
+                    delete workEffort.costUomId
                 }
             }
             const closedProject = row.rootWorkEffortId && ec.entity.find('mantle.work.effort.WorkEffort')

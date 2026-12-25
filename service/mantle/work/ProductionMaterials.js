@@ -316,7 +316,7 @@ function storeMaterial(p) {
         const productId = str(p.productId) || line?.productId
         const product = productId ? one(PRODUCT, {productId}) : null
         if (!product) denied("PRODUCT_REQUIRED", "Choose the component")
-        if (product.ownerPartyId && product.ownerPartyId !== "_NA_" && !facilityScope.owns(userScope, product.ownerPartyId))
+        if (!facilityScope.ownsProduct(userScope, product))
             denied("RECORD_UNAVAILABLE", "Product " + productId + " is not available")
         if (!materialTypes.includes(product.productTypeEnumId))
             denied("NOT_STOCK", "Product " + productId + " is not a stocked component")

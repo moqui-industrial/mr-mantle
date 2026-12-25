@@ -457,9 +457,23 @@ feature("tax users maintain dated customer registrations and AR cannot submit th
         const next = native("store#CustomerTaxRegistration", {...parameters, fromDate: 100000})
         const overlap = helper().rejected(service, {...parameters, fromDate: 50000})
         const after = native("get#CustomerFinance", {organizationPartyId: f.org, customerPartyId: f.customer})
-        return {refused, created, changed, stale, unknown, next, overlap, detail: after, row, kept, maskedText, asked, askedByAr}
+        // one that could not be decrypted stays as stored through a change of the rest
+        login("john.doe")
+        const keys = ec.resource.script("component://mr-mantle/test/LostKeys.js")
+        const by = ["TAX_AUTHORITY_PARTY", "PARTY_TAX_ID", "TAX_AUTHORITY_PARTY_ID", created.taxAuthorityPartyId]
+        const lostNumber = keys.lose(...by)
+        login(f.users.tax)
+        const lostRow = native("get#CustomerFinance", {organizationPartyId: f.org, customerPartyId: f.customer}).taxRegistrations.find(
+            found => found.taxAuthorityPartyId === created.taxAuthorityPartyId
+        )
+        native("store#CustomerTaxRegistration", {
+            ...change, lastUpdatedStamp: kept.lastUpdatedStamp, partyTaxId: lostRow.partyTaxId, isExempt: "N"
+        })
+        login("john.doe")
+        const lost = [lostRow.partyTaxId, keys.stored(...by) === lostNumber, number(created.taxAuthorityPartyId).isExempt]
+        return {refused, created, changed, stale, unknown, next, overlap, detail: after, row, kept, maskedText, asked, askedByAr, lost}
     },
-    then({refused, created, changed, stale, unknown, next, overlap, detail, row, kept, maskedText, asked, askedByAr}) {
+    then({refused, created, changed, stale, unknown, next, overlap, detail, row, kept, maskedText, asked, askedByAr, lost}) {
         refused.includes("PERMISSION_DENIED")
         !!created.taxAuthorityPartyId
         changed.taxAuthorityPartyId == created.taxAuthorityPartyId
@@ -475,6 +489,7 @@ feature("tax users maintain dated customer registrations and AR cannot submit th
         // the whole number, one registration at a time, for who keeps tax statements
         asked.partyTaxId == "12-3456789"
         askedByAr.includes("PERMISSION_DENIED")
+        lost == ["•••• not readable", true, "N"]
     }
 })
 // The number is answered only of a party that the organization deals with, on the side asked for. Does not prove: that each relationship

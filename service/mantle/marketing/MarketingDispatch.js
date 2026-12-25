@@ -123,14 +123,8 @@ function readerScope() {
     if (!(caps.sendEdit || caps.approve || caps.dispatch)) denied("PERMISSION_DENIED", "A send's delivery is not open to you")
     return userScope
 }
-// The authors of the current revision (creator, the maker of its change, the requester) and its approver: release is apart from them.
-function releaseParties(row, approval) {
-    const kind = approvals.targetKinds.send
-    const ids = new Set(kind.authors(row))
-    if (approval?.requestedByUserId) ids.add(approval.requestedByUserId)
-    for (const userId of approval?.decidedByUserIds || []) ids.add(userId)
-    return ids
-}
+// The authors of what was approved, the requester and the approvers: release is apart from them.
+const releaseParties = (row, approval) => approvals.releaseParties("send", row, approval)
 // The send's preparation as a condition on its recipients: none for a send never prepared.
 const preparationId = row => row.campaignSendPreparationId || "_NA_"
 const preparedCount = row =>

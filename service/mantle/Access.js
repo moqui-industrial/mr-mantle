@@ -25,6 +25,13 @@ function has(permission) {
 function managesMoney() {
     return !!ec.user.userId && !ec.user.hasPermission("PROJECT_CLIENT") && ec.user.hasPermission("TIME_ENTRY_RATE")
 }
+// The money of a work effort: the cost and value of its time and its client budget
+const workMoney = ["actualCost", "actualClientCost", "totalClientCostAllowed"]
+// A work effort's fields (a map of them) as the user may read them: without its money for who does not manage money
+function workFields(work) {
+    if (work && !managesMoney()) for (const field of workMoney) delete work[field]
+    return work
+}
 // The users among userIds who hold a permission as has() reads it for the user, for users other than the caller (an approval
 // step's deciders, mantle.approval's hook holdsPermission): an administrator (an active member of ADMIN) holds every one; anyone
 // else holds those of a group they are an active member of (ALL_USERS for all), and a project client holds none. any: the user
@@ -129,4 +136,17 @@ function scope(area) {
     const active = all || Array.from(info.userOrgIds || []).includes(info.activeOrgId) ? info.activeOrgId || null : null
     return {active, all, ids: all ? (active ? [active] : null) : Array.from(info.filterOrgIds || [])}
 }
-;({scope, organizations, ownPartyApart, systemAdmin, has, managesMoney, heldBy, reach, areaAdmin, areaAdminFor})
+// Whether the organizations are all the internal ones there are, but for disabled ones, so that what every organization shares is
+// no other's.
+const isEvery = orgIds =>
+    Array.from(ec.entity.find("mantle.party.PartyRole").condition("roleTypeId", "OrgInternal").useCache(false).disableAuthz().list())
+        .filter(row => !orgIds.includes(row.partyId))
+        .every(({partyId}) =>
+            ec.entity.find("mantle.party.Party").condition({partyId}).useCache(false).disableAuthz().one()?.disabled === "Y")
+// Whether the user changes what every organization shares in an area (a vocabulary, a status or a label with no owner), beside who
+// may at all: an administrator of the area limited to no organization, or one whose organizations are all there are.
+function changesShared(area) {
+    const {ids} = scope(area)
+    return ids == null || isEvery(ids)
+}
+;({scope, isEvery, changesShared, organizations, ownPartyApart, systemAdmin, has, managesMoney, workMoney, workFields, heldBy, reach, areaAdmin, areaAdminFor})

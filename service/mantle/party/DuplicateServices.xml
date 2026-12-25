@@ -88,7 +88,8 @@ along with this software (see the LICENSE.md file). If not, see
             (with the same first name or organization name), address (likewise) and name (a similar name, find#PartyNameMatches,
             with its nameScore). Personal contacts are left out, as the party and as a match, and so are disabled parties and the
             parties marked not duplicates of this one (mark#PartyNotDuplicate). A match on an employee's private contact or birth
-            date, of either party, is left out but for the person themselves and HR (PersonPrivacy.js).</description>
+            date, of either party, is left out but for the person themselves and HR (PersonPrivacy.js), and so is a person who
+            only applied for a job, but for who recruits them.</description>
         <in-parameters><parameter name="partyId" required="true"/></in-parameters>
         <out-parameters>
             <parameter name="matchingInfoByPartyId" type="Map"><description>Key is partyId, value is List of records that match the
@@ -1048,6 +1049,19 @@ along with this software (see the LICENSE.md file). If not, see
 
                 // UserAccount
                 moveAll("moqui.security.UserAccount", "partyId", "partyId")
+                // what is still to come for the account or the person: a closing on its date or that waits, an open invitation; on
+                // the date the closing asks where the kept person works
+                for (const [entityName, statusIds] of [
+                    ["mantle.party.UserLifecycleOperation", ["UlopScheduled", "UlopAttention"]],
+                    ["mantle.party.UserInvitation", ["UinvPending"]]
+                ])
+                    for (const value of ec.entity.find(entityName).condition("partyId", fromPartyId).list())
+                        if (statusIds.includes(value.statusId)) {
+                            value.partyId = toPartyId
+                            value.update()
+                        }
+                // an end of an employment that is set already is of the other's account too
+                ec.resource.script('component://mr-mantle/service/mantle/party/Lifecycle.js').endsToCome(toPartyId)
 
                 // CommunicationEvent
                 commCount = moveAll("mantle.party.communication.CommunicationEvent", "fromPartyId", "fromPartyId")

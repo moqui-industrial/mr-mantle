@@ -405,6 +405,10 @@ along with this software (see the LICENSE.md file). If not, see
     <field name="deletedDate" type="date-time"/>
     <field name="deletedByPartyId" type="id"/>
     <field name="deleteReason" type="text-long"/>
+    <field name="removedByCode" type="id"><description>Who removed the post (deleted or rejected it): staff (the site's or the
+      category's), scope (an Owner of the group or repository the category is bound to) or author. What staff removed stays
+      staff's through a later removal by another, and only staff restore it (ForumCore.js removedBy). Empty for a post that is
+      not removed, that reports hid, or that an import brought deleted.</description></field>
     <field name="textRemovedDate" type="date-time"><description>When retention replaced the text of this deleted or rejected post and its revisions with a tombstone.</description></field>
     <field name="wiki" type="text-indicator"/>
     <field name="reactionCount" type="number-integer"/>

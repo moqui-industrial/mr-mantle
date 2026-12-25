@@ -216,7 +216,18 @@ function legacyDirectPayment(f, invoiceId, amount = "10") {
     clearImportedApplication(application.paymentApplicationId, invoiceId)
     return {paymentId: made.paymentId, originalApplicationId: application.paymentApplicationId}
 }
+// a bank's return file with one entry
+function returnText(paymentId, amount) {
+    const pad = (text, n) => String(text).padEnd(n, " ").slice(0, n)
+    const cents = String(Math.round(Number(String(amount)) * 100)).padStart(10, "0")
+    return [
+        "6" + "22" + "01100001" + "5" + pad("4441001", 17) + cents + pad(paymentId, 15) + pad("A", 22) + "  1011000010000001",
+        "7" + "99" + "R02" + "011000010000001" + "      " + "01100001" + pad("Account closed", 44) + "011000010000009",
+        "9" + " ".repeat(93)
+    ].join("\n")
+}
 ;({
+    returnText,
     base,
     lib,
     call,

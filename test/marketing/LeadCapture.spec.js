@@ -415,6 +415,11 @@ feature(
             const submission = submissionOf(operationId)[0]
             const failed = capturesOf(submission.formSubmissionId)
             const response = row("moqui.screen.form.FormResponse", {formResponseId: submission.formResponseId})
+            // the answer is of an account that has the address, and has not verified it
+            const sam = prefix + "_SAM"
+            make("mantle.party.Party", {partyId: sam, partyTypeEnumId: "PtyPerson"})
+            make("moqui.security.UserAccount", {userId: sam, username: sam, partyId: sam, emailAddress: leadEmail("sam")})
+            system(() => run("update#mantle.party.FormSubmission", {formSubmissionId: submission.formSubmissionId, partyId: sam}))
             const notDue = runJob()
             system(() => run("update#mantle.party.PartyRelationship", {partyRelationshipId: relationship, thruDate: null}))
             // its time comes: the job hands it off
@@ -450,6 +455,7 @@ feature(
             r.retried.handedOff === 1
             r.after.length === 1 && r.after[0].statusId === "MlcHandedOff" && Number(r.after[0].attemptCount) === 2
             r.intakes.length === 1 && r.intakes[0].teamPartyId === ids.east
+            r.intakes[0].submittedEmail === leadEmail("sam") && r.intakes[0].verifiedDate == null
             r.byReader.refusal.includes("PERMISSION_DENIED")
             r.noReason.refusal.includes("REASON_REQUIRED")
             r.again.refusal === "" && r.again.unchanged === 1 && r.again.handedOff === 0

@@ -549,8 +549,11 @@ weekHours = {}
     <service verb="update" noun="Allocation">
         <description>Changes an allocation's days, hours a week or percent, role, skill and comments (a value not given is kept;
             hoursPerWeek replaces a percent and allocationPercent hours). By an approver, or by its requester while it is
-            requested. A drag on the team planner calls it. Who changes it is a contributor of its approval (WakAllocation): an
-            approver who changes a request does not approve it unless a rule of the organization allows self-approval.</description>
+            requested. A drag on the team planner calls it. Who changes a request is a contributor of its approval (WakAllocation): an
+            approver who changes a request does not approve it unless a rule of the organization allows self-approval. An allocated
+            one stays allocated when another approver changes it; when its requester or a contributor widens it (more hours, days
+            outside its own, another role or skill) it is requested again for another approver (statusId WealRequested), unless
+            such a rule allows self-approval.</description>
         <in-parameters>
             <parameter name="workEffortAllocationId" required="true"/>
             <parameter name="fromDate"/>
@@ -561,12 +564,14 @@ weekHours = {}
             <parameter name="skillTypeEnumId"/>
             <parameter name="comments"/>
         </in-parameters>
-        <out-parameters><parameter name="message"/></out-parameters>
+        <out-parameters><parameter name="statusId"/><parameter name="message"/></out-parameters>
         <actions><script><![CDATA[
             const access = ec.service.sync().name('mantle.work.ResourceServices.get#AllocationAccess').parameters({workEffortAllocationId: workEffortAllocationId,
                 need: 'change'}).call() || {}
             if (ec.message.hasError()) return
             const current = access.allocation
+            statusId = current.statusId
+            let widens = false
             const usePercent = allocationPercent != null || (hoursPerWeek == null && current.allocationPercent != null)
             const checked = ec.service.sync().name('mantle.work.ResourceServices.check#AllocationFields').parameters({partyId: current.partyId || null,
                 roleTypeId: roleTypeId != null ? (roleTypeId || null) : current.roleTypeId, skillTypeEnumId: skillTypeEnumId != null ? (skillTypeEnumId || null) : current.skillTypeEnumId,
@@ -583,11 +588,32 @@ weekHours = {}
             // a request waiting is asked of its new terms; who changed them wrote it, and does not approve it (its ApprovalContributor)
             try {
                 const approvals = ec.resource.script('component://mr-mantle/service/mantle/work/WorkApprovals.js')
+                const allocated = current.statusId === 'WealAllocated'
+                const isAuthor = approvals.allocationAuthor(workEffortAllocationId)
+                widens = allocated && isAuthor && approvals.allocationWidens(current, fields)
                 // past the user's filters: get#AllocationAccess above has answered for the project
-                approvals.keepAllocationWaiting(workEffortAllocationId, () => ec.service.sync().name('update#mantle.work.effort.WorkEffortAllocation').parameters(fields).disableAuthz().call())
-                if (!ec.message.hasError()) approvals.contribute('mantle.work.effort.WorkEffortAllocation', workEffortAllocationId)
+                const update = (values) => ec.service.sync().name('update#mantle.work.effort.WorkEffortAllocation').parameters(values).disableAuthz().call()
+                approvals.keepAllocationWaiting(workEffortAllocationId, () => update(fields))
+                // another approver's change of an allocated one is that approver's own decision, not a request of theirs
+                if (!ec.message.hasError() && (!allocated || isAuthor)) approvals.contribute('mantle.work.effort.WorkEffortAllocation', workEffortAllocationId)
+                if (!ec.message.hasError() && widens) {
+                    statusId = 'WealRequested'
+                    update({workEffortAllocationId: workEffortAllocationId, statusId: statusId})
+                    approvals.ask('WakAllocation', workEffortAllocationId, comments || null)
+                    let decided = null
+                    try { decided = approvals.decide('WakAllocation', workEffortAllocationId, 'approve') }
+                    catch (error) { if (!error?.moquiRefusal) throw error }
+                    if (decided?.complete) {
+                        statusId = 'WealAllocated'
+                        update({workEffortAllocationId: workEffortAllocationId, statusId: statusId})
+                    }
+                }
             } finally { if (!wasDisabled) ec.artifactExecution.enableAuthz() }
-            if (!ec.message.hasError()) message = ec.l10n.localize('Allocation changed')
+            if (ec.message.hasError()) return
+            if (widens && statusId === 'WealRequested') {
+                ec.service.sync().name('mantle.work.ResourceServices.notify#Allocation').parameters({workEffortAllocationId: workEffortAllocationId, change: 'requested'}).call()
+                message = ec.l10n.localize('Allocation changed and requested again: another approver decides it')
+            } else message = ec.l10n.localize('Allocation changed')
         ]]></script></actions>
     </service>
 

@@ -298,10 +298,8 @@ along with this software (see the LICENSE.md file). If not, see
                             <field-map field-name="orderItemSeqId" from="sis.orderItemSeqId"/>
                         </entity-find-one>
 
-                        <service-call name="mantle.order.OrderServices.get#OrderItemStockFactor" out-map="stockUnit"
-                                out-map-add-to-existing="false" in-map="{orderItem:orderItem}"/>
-                        <set field="itemQuantityRemaining" from="toDecimal(orderItem.quantity ?? 0)
-                                .multiply(stockUnit.stockFactor).subtract(itemShipmentQuantity)"/>
+                        <set field="itemQuantityRemaining" from="ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js')
+                                .of(orderItem).stockQuantity.subtract(itemShipmentQuantity)"/>
 
                         <set field="currentChange" from="increaseRemaining.compare(itemQuantityRemaining) &gt; 0 ?
                                 itemQuantityRemaining : increaseRemaining"/>
@@ -687,13 +685,9 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="!(['PtAsset', 'PtDigitalAsset', 'PtAssetUse', 'PtPickAssembly'].includes(product.productTypeEnumId))"><continue/></if>
 
                 <!-- determine quantityNotShipped -->
-                <!-- in the product's stock unit: the item's unit converted (1 with none or the same; impl-warehouse F186) -->
-                <service-call name="mantle.order.OrderServices.get#OrderItemStockFactor" out-map="stockUnit"
-                        out-map-add-to-existing="false" in-map="{orderItem:orderItem}"/>
-                <set field="quantityNotShipped" from="toDecimal(orderItem.quantity ?? 1).multiply(
-                        (orderItem.selectedAmount == null || toDecimal(orderItem.selectedAmount).isZero())
-                            ? 1 : orderItem.selectedAmount)
-                        .multiply(stockUnit.stockFactor)"/>
+                <!-- in the product's stock unit, all of a line in another unit (LineUnits.js; impl-warehouse F186) -->
+                <set field="quantityNotShipped" from="ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js')
+                        .of(orderItem).stockQuantity"/>
                 <!-- on every shipment, whoever sent it: another organization may have shipped part of the line -->
                 <entity-find entity-name="mantle.shipment.ShipmentAndItemSource" list="existingSisList" disable-authz="true">
                     <econdition field-name="orderId"/><econdition field-name="orderItemSeqId" from="orderItem.orderItemSeqId"/>
@@ -861,13 +855,9 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="!(['PtAsset', 'PtDigitalAsset', 'PtAssetUse', 'PtPickAssembly'].includes(product.productTypeEnumId))"><continue/></if>
 
                 <!-- determine quantityNotShipped -->
-                <!-- in the product's stock unit: the item's unit converted (1 with none or the same; impl-warehouse F186) -->
-                <service-call name="mantle.order.OrderServices.get#OrderItemStockFactor" out-map="stockUnit"
-                        out-map-add-to-existing="false" in-map="{orderItem:orderItem}"/>
-                <set field="quantityNotShipped" from="toDecimal(orderItem.quantity ?? 1).multiply(
-                        (orderItem.selectedAmount == null || toDecimal(orderItem.selectedAmount).isZero())
-                            ? 1 : orderItem.selectedAmount)
-                        .multiply(stockUnit.stockFactor)"/>
+                <!-- in the product's stock unit, all of a line in another unit (LineUnits.js; impl-warehouse F186) -->
+                <set field="quantityNotShipped" from="ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js')
+                        .of(orderItem).stockQuantity"/>
                 <!-- on every shipment, whoever sent it: another organization may have shipped part of the line -->
                 <entity-find entity-name="mantle.shipment.ShipmentAndItemSource" list="existingSisList" disable-authz="true">
                     <econdition field-name="orderId"/><econdition field-name="orderItemSeqId" from="orderItem.orderItemSeqId"/>
@@ -1718,17 +1708,16 @@ along with this software (see the LICENSE.md file). If not, see
                     <econdition field-name="productId" from="assemblyProductId"/>
                     <order-by field-name="orderId,orderItemSeqId"/>
                 </entity-find>
+                <!-- how many of the component one kit takes, so a line of the shipment takes at most that for each of its kits -->
+                <filter-map-list list="componentItemList" to-list="curComponentAssocList">
+                    <field-map field-name="productId" from="assemblyProductId"/></filter-map-list>
+                <set field="perKit" from="toDecimal(curComponentAssocList?.[0]?.componentQuantity ?? 1)"/>
+                <if condition="perKit.isZero()"><set field="perKit" from="toDecimal(1)"/></if>
                 <iterate list="sisList" entry="shipmentItemSource">
                     <if condition="quantityRemaining.isZero()"><break/></if>
 
-                    <filter-map-list list="componentItemList" to-list="curComponentAssocList">
-                        <field-map field-name="productId" from="assemblyProductId"/></filter-map-list>
-                    <if condition="curComponentAssocList?.length &gt; 0"><then>
-                        <set field="sisMaxQty" from="toDecimal(shipmentItemSource.quantity ?? 0).multiply((curComponentAssocList[0].componentQuantity == null || toDecimal(curComponentAssocList[0].componentQuantity).isZero()) ? 1 : curComponentAssocList[0].componentQuantity)"/>
-                        <set field="curSisQtyRemaining" from="quantityRemaining.compare(sisMaxQty) &gt; 0 ? sisMaxQty : quantityRemaining"/>
-                    </then><else>
-                        <set field="curSisQtyRemaining" from="quantityRemaining.compare(shipmentItemSource.quantity ?? 0) &gt; 0 ? toDecimal(shipmentItemSource.quantity ?? 0) : quantityRemaining"/>
-                    </else></if>
+                    <set field="sisMaxQty" from="toDecimal(shipmentItemSource.quantity ?? 0).multiply(perKit)"/>
+                    <set field="curSisQtyRemaining" from="quantityRemaining.compare(sisMaxQty) &gt; 0 ? sisMaxQty : quantityRemaining"/>
 
                     <!-- NOTE: don't displace#AssetReservations here even if assetId specified, was doing this and was incorrect because in this block we are only using reservations -->
 
@@ -1771,8 +1760,8 @@ along with this software (see the LICENSE.md file). If not, see
 
                     <!-- do a non-reservation asset issuance -->
                     <iterate list="sisList" entry="shipmentItemSource">
-                        <set field="quantityToIssue" from="toDecimal(shipmentItemSource.quantity ?? 0).compare(assetQuantityRemaining) &gt; 0 ?
-                            assetQuantityRemaining : toDecimal(shipmentItemSource.quantity ?? 0)"/>
+                        <set field="sisMaxQty" from="toDecimal(shipmentItemSource.quantity ?? 0).multiply(perKit)"/>
+                        <set field="quantityToIssue" from="sisMaxQty.compare(assetQuantityRemaining) &gt; 0 ? assetQuantityRemaining : sisMaxQty"/>
                         <if condition="quantityToIssue.compare(0) &lt;= 0"><continue/></if>
                         <set field="assetQuantityRemaining" from="assetQuantityRemaining.compare(quantityToIssue) &gt; 0 ? assetQuantityRemaining.subtract(quantityToIssue) : toDecimal(0)"/>
                         <set field="quantityRemaining" from="quantityRemaining.compare(quantityToIssue) &gt; 0 ? quantityRemaining.subtract(quantityToIssue) : toDecimal(0)"/>
@@ -2191,6 +2180,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonWork(shipmentId, ['SHIPMENT_PACK', 'SHIPMENT_SHIP'])</script>
             <if condition="!networkPrinterId"><set field="networkPrinterId" from="ec.user.getPreference('Shipment.networkPrinterId.default')"/></if>
             <if condition="!networkPrinterId"><return error="true" message="No networkPrinterId specified and no Shipment.networkPrinterId.default preference found"/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/facility/Printing.js').requirePersonPrinter(networkPrinterId)</script>
             <if condition="makeDefaultPrinter"><script>ec.user.setPreference('Shipment.networkPrinterId.default', networkPrinterId)</script></if>
 
             <if condition="shipmentPackageLabelId">
@@ -2260,6 +2250,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="getReturnLabels" type="Boolean" default="false"/>
         </in-parameters>
         <actions>
+            <if condition="networkPrinterId"><script>ec.resource.script('component://mr-mantle/service/mantle/facility/Printing.js').requirePersonPrinter(networkPrinterId)</script></if>
             <entity-find entity-name="mantle.shipment.ShipmentRouteSegment" list="srsList">
                 <econdition field-name="shipmentId"/><order-by field-name="shipmentRouteSegmentSeqId"/></entity-find>
             <set field="shipmentRouteSegmentSeqId" from="srsList?.length > 0 ? srsList[0].shipmentRouteSegmentSeqId : null"/>

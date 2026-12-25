@@ -73,7 +73,8 @@ function rules(orgIds, row = null, anyProjectType = null) {
     const queueAccess = ec.resource.script(base + "request/QueueAccess.js")
     const manager = access.has("SUPPORT_CASE_MANAGE") || access.has("SUPPORT_POLICY_EDIT")
     const blocked = [], teamOnly = [], service = [], mine = []
-    for (const item of queueAccess.currentQueues()) {
+    const queues = queueAccess.currentQueues()
+    for (const item of queues) {
         service.push(item.requestCategoryId)
         const owner = teams.includes(item.responsibleTeamPartyId) &&
             find("mantle.request.RequestCategory").useCache(false).condition("requestCategoryId", item.requestCategoryId).one()?.ownerPartyId
@@ -83,6 +84,12 @@ function rules(orgIds, row = null, anyProjectType = null) {
             else blocked.push(item.requestCategoryId)
         }
     }
+    // a restricted queue that has ended: its requests are their assignee's alone
+    for (const {requestCategoryId, queue: current} of queueAccess.restrictedQueues(queues))
+        if (!current) {
+            service.push(requestCategoryId)
+            teamOnly.push(requestCategoryId)
+        }
     const projects = ec.service.sync().name("mantle.work.ProjectServices.get#VisibleProjectInfo").disableAuthz().call()
     const visible = projects?.allProjects ? (row ? !!row.rootWorkEffortId : {_comp: "is-not-null", rootWorkEffortId: null})
         : project(Array.from(projects?.visibleProjectIds || []))
@@ -196,7 +203,6 @@ function projectsTriage(row) {
     const {organizationPartyId} = row
     if (organizationPartyId && mine && !mine.includes(organizationPartyId)) return false
     if (!triageTypes(organizationPartyId ? [organizationPartyId] : mine).includes(row.requestTypeEnumId)) return false
-    const queues = ec.resource.script(base + "request/QueueAccess.js").currentQueues()
-    return !Array.from(queues).some(queue => queue.requestCategoryId === row.requestCategoryId)
+    return !ec.resource.script(base + "request/QueueAccess.js").serviceQueueIds().includes(row.requestCategoryId)
 }
 ;({filterMap, writeMap, clientMap, privacyMap, anyProjectCondition, visible, projectsTriage})

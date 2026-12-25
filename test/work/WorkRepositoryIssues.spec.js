@@ -155,22 +155,36 @@ feature("through the REST a member who is no admin lists and files; a client con
     }
 })
 
-feature("one who writes to a repository files in each of its linked projects, by a grant that holds new work to the projects they are on", {
+feature("one who writes to a repository sees and files in the linked projects they work in, by a grant that holds new work to those", {
     when() {
         const grants = ec.resource.script("component://mr-mantle/test/ServiceGrants.js")
         call("mantle.work.ProjectServices.create#Project", {workEffortId: "RIQB", workEffortName: "Second issues project"})
         call(`${GIT}.add#ProjectRepository`, {workEffortId: "RIQB", repositoryId})
+        task("RIQB", "The second project's own")
+        const inSecond = {repositoryId, workEffortName: "Filed in the second", rootWorkEffortId: "RIQB"}
         call("create#moqui.security.UserGroup", {userGroupId: "RIQ_FILERS", description: "Issue filers"})
         call("create#moqui.security.UserGroupMember", {userGroupId: "RIQ_FILERS", userId: member.userId, fromDate: 0})
-        grants.services("RIQ_FILERS", [`${GIT}.create#RepositoryIssue`], ["MANTLE_USER_ORG", "MANTLE_PROJECT_STAFF"])
-        try {
-            return grants.granted("riq.member", () => call(`${GIT}.create#RepositoryIssue`, {repositoryId, workEffortName: "Filed in the second",
-                rootWorkEffortId: "RIQB"}), "Lantern-quartz-41!")
-        } finally {
-            login("john.doe")
+        grants.services("RIQ_FILERS", [`${GIT}.create#RepositoryIssue`, `${GIT}.get#RepositoryIssues`], ["MANTLE_USER_ORG", "MANTLE_PROJECT_STAFF"])
+        const asMember = work => {
+            try {
+                return grants.granted("riq.member", work, "Lantern-quartz-41!")
+            } finally {
+                login("john.doe")
+                ec.artifactExecution.disableAuthz()
+            }
         }
+        const listed = () => call(`${GIT}.get#RepositoryIssues`, {repositoryId})
+        const before = asMember(() => ({found: listed(), errors: attempt(`${GIT}.create#RepositoryIssue`, inSecond).errors}))
+        call("create#mantle.work.effort.WorkEffortParty", {workEffortId: "RIQB", partyId: member.partyId, roleTypeId: "Assignee",
+            fromDate: ec.user.nowTimestamp})
+        return {before, ...asMember(() => ({made: call(`${GIT}.create#RepositoryIssue`, inSecond), found: listed()}))}
     },
-    then(made) {
+    then({before, made, found}) {
+        Array.from(before.found.projectList).map(project => project.workEffortId) == [PROJECT]
+        Array.from(before.found.issueList).every(issue => issue.rootWorkEffortId == PROJECT)
+        before.errors.includes("Project RIQB not found")
+        Array.from(found.projectList).map(project => project.workEffortId) == [PROJECT, "RIQB"]
+        Array.from(found.issueList).some(issue => issue.workEffortName == "The second project's own")
         made.rootWorkEffortId == "RIQB"
         ec.entity.find("mantle.work.effort.WorkEffort").condition("workEffortId", made.workEffortId).one().workEffortName == "Filed in the second"
     }

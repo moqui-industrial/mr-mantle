@@ -143,4 +143,14 @@
             repeated = !!posted?.repeated
         ]]></script></actions>
     </service>
+    <service verb="settle" noun="ReviewThread" authenticate="anonymous-all" allow-remote="false">
+        <description>A review thread resolved, or opened again (resolved false), from Projects' Code (mantle.work.GitServices.resolve#ReviewThread calls this) by Smithy's own rule (resolve#ReviewThread): the current user is the thread's author, the merge request's author or a Developer of the repository. handled false for a merge request Smithy does not keep, which the caller settles.</description>
+        <in-parameters>
+            <parameter name="mergeRequestId" required="true"/>
+            <parameter name="threadId" required="true"><description>The thread's first comment, the one with the anchor</description></parameter>
+            <parameter name="resolved" type="Boolean" default="true"/>
+        </in-parameters>
+        <out-parameters><parameter name="handled" type="Boolean"/></out-parameters>
+        <actions><script>handled = !!ec.resource.script("component://mr-mantle/service/mantle/smithy/Smithy.js").reviewThreadSettled({mergeRequestId, threadId, resolved})</script></actions>
+    </service>
 </services>

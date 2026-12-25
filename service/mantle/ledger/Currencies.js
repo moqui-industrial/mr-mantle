@@ -17,6 +17,12 @@ const APPLICATION_TYPES = ["AttOutgoingPaymentAp", "AttIncomingPaymentAp", "AttP
 function rateOf(value) {
     return toDecimal(value).setScale(12, "HALF_UP")
 }
+// A rate for a message, without the zeros it ends in
+const rateText = value =>
+    toDecimal(value)
+        .toString()
+        .replace(/(\.\d*?)0+$/, "$1")
+        .replace(/\.$/, "")
 // The rate of one fromUomId in toUomId on a calendar day (the last in effect that day, in the user's zone): the pair's own
 // dated rate, else the inverse of the opposite pair's (BasicServices.get#UomConversionFactor, the latest start and then the
 // greater id); null when there is none. {rate, rateDate, rateSource}
@@ -571,7 +577,8 @@ function currenciesInUse(org, base) {
 }
 // refresh#Rates: the organization's provider (rateProviderServiceName) gives one currency's rates in the others; each
 // currency the organization deals in (or each of uomIdList) gets a proposed rate to the base currency, a cross rate
-// through the provider's currency. A rate already proposed or accepted for the pair and day answers that proposal.
+// through the provider's currency. A rate already proposed or accepted for the pair and day answers that proposal, but one
+// proposed from a pasted file gives way to the provider's own.
 function refreshRates(p) {
     const scope = lib.organization(p, "admin")
     const org = scope.organizationPartyId
@@ -594,7 +601,8 @@ function refreshRates(p) {
             rateDay: fetched.rateDay,
             rates: fetched.rates || [],
             rateSource: fetched.rateSource,
-            providerServiceName: providerService
+            providerServiceName: providerService,
+            isPasted: p.sourceText ? "Y" : "N"
         })
         .disableAuthz()
         .requireNewTransaction(true)
@@ -603,15 +611,26 @@ function refreshRates(p) {
 // propose#Rates: a provider's rates as proposals to the base currency, cross rates through the provider's currency.
 function proposeRates(p) {
     const scope = lib.organization(p, "admin")
-    return proposalsFor(scope.organizationPartyId, p)
+    // rates a person gives this service itself did not come from the provider either
+    const made = proposalsFor(scope.organizationPartyId, {...p, isPasted: p.isPasted === "Y" || lib.lib.personCall() ? "Y" : "N"})
+    if (made.differing.length)
+        ec.message.addMessage("The provider's rates differ from accepted ones, which stay: " + made.differing.join("; "), "warning")
+    return made
 }
 // The proposals of one organization from a provider's answer (fromUomId, rateDay, rates, rateSource, providerServiceName,
-// uomIdList), for propose#Rates after its check and for the daily fetch job (rateFetch).
+// uomIdList), for propose#Rates after its check and for the daily fetch job (rateFetch). Those of a file a user pasted (isPasted)
+// name the user in their source, which an accepted rate and what is posted at it keep.
 function proposalsFor(org, p) {
     const base = lib.preference(org).baseCurrencyUomId
     if (!base) denied("BASE_CURRENCY_REQUIRED", "Choose the organization's base currency")
+    // as decideProposal: a proposal is not decided, nor made twice, while this reads what there is
+    find("mantle.party.Party", {partyId: org}).forNoKeyUpdate(true).one()
     const fetched = p,
-        providerService = p.providerServiceName
+        providerService = p.providerServiceName,
+        isPasted = p.isPasted === "Y" ? "Y" : "N",
+        user = ec.user.userAccount,
+        rateSource =
+            isPasted === "Y" ? "Pasted by " + (user?.userFullName || user?.username || ec.user.userId) + ": " + fetched.rateSource : fetched.rateSource
     const quotes = {[fetched.fromUomId]: toDecimal(1)}
     for (const row of fetched.rates || []) {
         const value = toDecimal(String(row.rate))
@@ -623,7 +642,8 @@ function proposalsFor(org, p) {
     )
     const rateDate = ec.l10n.parseTimestamp(fetched.rateDay + " 00:00:00", "yyyy-MM-dd HH:mm:ss")
     const proposals = [],
-        skipped = []
+        skipped = [],
+        differing = []
     for (const uomId of wanted.sort()) {
         if (!quotes[uomId]) {
             skipped.push(uomId)
@@ -636,25 +656,42 @@ function proposalsFor(org, p) {
                 .orderBy("currencyRateProposalId")
                 .list()
         )[0]
-        if (earlier) {
+        const replaced = isPasted === "N" && earlier?.isPasted === "Y" && earlier.statusId === "RateProposed"
+        // a pasted rate that was accepted stays, and is named when the provider's own is another
+        if (isPasted === "N" && earlier?.isPasted === "Y" && !replaced && !toDecimal(earlier.conversionFactor).eq(conversionFactor))
+            differing.push(
+                uomId +
+                    " to " +
+                    base +
+                    " on " +
+                    fetched.rateDay +
+                    ": " +
+                    rateText(earlier.conversionFactor) +
+                    " was accepted from a pasted file, " +
+                    rateSource +
+                    " is " +
+                    rateText(conversionFactor)
+            )
+        if (earlier && !replaced) {
             proposals.push(proposalRow(earlier))
             continue
         }
-        const {currencyRateProposalId} = call("create#" + PROPOSAL, {
-            organizationPartyId: org,
-            uomId,
-            toUomId: base,
+        const values = {
             conversionFactor,
-            rateDate,
-            rateSource: fetched.rateSource,
+            rateSource,
             providerServiceName: providerService,
-            statusId: "RateProposed",
+            isPasted,
             fetchedDate: ec.user.nowTimestamp,
             fetchedByUserId: ec.user.userId
-        })
+        }
+        if (replaced) call("update#" + PROPOSAL, {currencyRateProposalId: earlier.currencyRateProposalId, ...values})
+        const {currencyRateProposalId} = replaced
+            ? earlier
+            : call("create#" + PROPOSAL, {organizationPartyId: org, uomId, toUomId: base, rateDate, statusId: "RateProposed", ...values})
         proposals.push(proposalRow(one(PROPOSAL, {currencyRateProposalId})))
     }
-    return {proposals, skippedUomIds: skipped, rateDay: fetched.rateDay}
+    if (differing.length) ec.logger.warn("Exchange rates of " + org + ", the accepted ones stay: " + differing.join("; "))
+    return {proposals, skippedUomIds: skipped, rateDay: fetched.rateDay, differing}
 }
 function proposalRow(row) {
     // the answer keeps rateProposalId, the parameter decide#Proposal takes
@@ -805,13 +842,16 @@ function rateFetch(p) {
         rateDay: fetched.rateDay,
         rates: fetched.rates || [],
         rateSource: fetched.rateSource,
-        providerServiceName: providerService
+        providerServiceName: providerService,
+        isPasted: p.sourceText && ec.user.userId ? "Y" : "N"
     }
     let proposedCount = 0,
         failedCount = 0
+    const differing = []
     for (const org of orgs) {
         try {
             const made = ec.transaction.runRequireNew(null, "Rate proposals of " + org, () => proposalsFor(org, answer))
+            differing.push(...made.differing.map(text => org + ": " + text))
             proposedCount += made.proposals.filter(row => row.statusId === "RateProposed").length
         } catch (error) {
             failedCount++
@@ -823,7 +863,12 @@ function rateFetch(p) {
         proposedCount,
         failedCount,
         rateDay: fetched.rateDay,
-        message: proposedCount + " rates proposed for " + (orgs.length - failedCount) + " organizations"
+        message:
+            proposedCount +
+            " rates proposed for " +
+            (orgs.length - failedCount) +
+            " organizations" +
+            (differing.length ? ". The provider's rates differ from accepted ones, which stay: " + differing.join("; ") : "")
     }
 }
 

@@ -361,11 +361,30 @@ function checkTerms(employment, terms, at, findings) {
         })
     return out
 }
-// The date of a change inside the employment and after the assignment in effect began, with no later assignment set but those
-// the change supersedes (allow: a separation's and an early return's, P7, F131).
-function checkDate(employment, at, findings, allow = null) {
+// A separation on the very date the employment ends already (a fixed term's): it says why the person leaves and what becomes of
+// their account, once (separatedThen).
+const separatesAtEnd = (employment, kindEnumId, at) => kindEnumId === "EckSeparation" && employment.thruMs === at
+// Whether an applied separation of the employment stands on the date
+const separatedThen = (employment, at) =>
+    rows(CHANGE, {
+        partyRelationshipId: employment.partyRelationshipId,
+        changeKindEnumId: "EckSeparation",
+        statusId: "EchApplied"
+    }).some(row => ms(row.effectiveDate) === at)
+// The terms a change of the kind finds on its date: at the employment's own end those of its last moment.
+const termsBefore = (employment, kindEnumId, at) => termsAt(employment, separatesAtEnd(employment, kindEnumId, at) ? at - 1 : at)
+// The date of a change inside the employment (a separation's may be its end) and after the assignment in effect began, with no
+// later assignment set but those the change supersedes (allow: a separation's and an early return's, P7, F131).
+function checkDate(employment, at, findings, allow = null, kindEnumId = null) {
     attempt(findings, () => {
-        if ((employment.fromMs ?? -Infinity) > at || (employment.thruMs ?? Infinity) <= at)
+        const outside = (employment.fromMs ?? -Infinity) > at || (employment.thruMs ?? Infinity) <= at
+        if (outside && separatesAtEnd(employment, kindEnumId, at) && separatedThen(employment, at))
+            denied(
+                "SEPARATED_ALREADY",
+                "The person is separated from " + dateText(at) + " already" +
+                    (at > nowMs() ? ": withdraw that separation to record another" : "")
+            )
+        if (outside && !separatesAtEnd(employment, kindEnumId, at))
             denied("DATE_OUTSIDE", "The date is outside the employment")
         const later = assignmentsOf(employment.partyRelationshipId).filter(row => (ms(row.fromDate) ?? -Infinity) >= at)
         const blocking = allow ? later.filter(row => !allow(row)) : later
@@ -597,11 +616,25 @@ function applyDueAssignments(p) {
     // F134: the employers whose separation or manager change has come since it was applied (dated later) route their waiting
     // People decisions again on its date, each employer in its own transaction (a leaver decides nothing from then)
     const rerouted = rerouteDueChanges(failedList)
-    // the accounts that close with a separation whose date has come (Lifecycle.js; each in its own transaction)
-    const accounts = ec.resource.script("component://mr-mantle/service/mantle/party/Lifecycle.js").closeDueAccounts(only)
-    failedList.push(...accounts.failedList)
-    return {applied, rerouted, accountsClosed: accounts.closed, failed: failedList.length, failedList}
+    // the fixed terms that end soon, told and set to close their account, and the accounts that close with a separation or a term
+    // whose date has come (Lifecycle.js; each in its own transaction)
+    const lifecycle = ec.resource.script("component://mr-mantle/service/mantle/party/Lifecycle.js")
+    const terms = lifecycle.scheduleTermEnds(only)
+    const accounts = lifecycle.closeDueAccounts(only)
+    // the open invitations of an employment that has ended give no account any more
+    try {
+        ec.transaction.runRequireNew(null, "Error ending the invitations of ended employments", () =>
+            invitations().endOfEmployments(only)
+        )
+    } catch (error) {
+        ec.logger.error("The invitations of ended employments were not ended: " + error.message)
+        failedList.push({message: String(error.message)})
+        ec.message.clearErrors()
+    }
+    failedList.push(...terms.failedList, ...accounts.failedList)
+    return {applied, rerouted, accountsClosed: accounts.closed, termEnds: terms.scheduled, failed: failedList.length, failedList}
 }
+const invitations = () => ec.resource.script("component://mr-mantle/service/mantle/party/Invitations.js")
 const rerouteKinds = ["EckSeparation", "EckManager", "EckTransfer", "EckReorganization"]
 function rerouteDueChanges(failedList) {
     const due = Array.from(
@@ -610,7 +643,7 @@ function rerouteDueChanges(failedList) {
             .condition("statusId", "EchApplied")
             .condition("reroutedDate", "is-null", null)
             .condition("effectiveDate", "less-equals", ec.user.nowTimestamp)
-            .selectField("employmentChangeId,organizationPartyId,partyId,changeKindEnumId")
+            .selectField("employmentChangeId,organizationPartyId,partyRelationshipId,changeKindEnumId")
             .list()
     )
     const byOrganization = new Map()
@@ -631,7 +664,8 @@ function rerouteDueChanges(failedList) {
                     due
                         .filter(row => row.organizationPartyId === organizationPartyId)
                         .filter(row => row.changeKindEnumId === "EckSeparation")
-                        .map(row => row.partyId)
+                        .map(row => one(RELATIONSHIP, {partyRelationshipId: row.partyRelationshipId})?.fromPartyId)
+                        .filter(Boolean)
                 )
                 for (const employmentChangeId of changeIds)
                     call("update#" + CHANGE, {employmentChangeId, reroutedDate: ec.user.nowTimestamp})
@@ -898,7 +932,8 @@ function withdrawSeparation(change, employment, reason) {
         ).filter(row => ms(row.thruDate) === at && (ms(row.fromDate) ?? -Infinity) < at))
             call("update#" + RELATIONSHIP, {
                 partyRelationshipId: row.partyRelationshipId,
-                thruDate: null,
+                // to a fixed term's end, as the employment does
+                thruDate: stamp(priorMs),
                 thruDate_changeReason: why
             })
     // the reports: their manager changes made by the separation withdrawn, and a line it ended (a report with no assignment) on
@@ -940,6 +975,8 @@ function withdrawEmploymentChange(p) {
             "NOT_WITHDRAWABLE",
             "Only a transfer, manager change, leave, return, separation or working schedule set for a later date is withdrawn"
         )
+    // a manager change or a transfer withdrawn keeps the manager before it
+    if (["EckManager", "EckTransfer"].includes(change.changeKindEnumId)) people.refuseOwnManager(employment.partyId)
     if (text(p.expectedRevision) && text(p.expectedRevision) !== people.employmentRevision(employment.partyRelationshipId))
         denied("REVISION_CHANGED", "This employment changed since you read it; open it again")
     if (!text(p.reason)) denied("REASON_REQUIRED", "Say why")
@@ -1053,10 +1090,11 @@ function applyChange(change) {
         employment,
         at,
         findings,
-        allow || (kept ? row => row.employmentAssignmentId === kept.employmentAssignmentId : null)
+        allow || (kept ? row => row.employmentAssignmentId === kept.employmentAssignmentId : null),
+        kind
     )
     if (allow && !firstError(findings)) supersedeScheduled(employment, at, allow, change.employmentChangeId, reason)
-    const before = termsAt(employment, at)
+    const before = termsBefore(employment, kind, at)
     let assignmentId = null
     // the working schedule the change applied, when it carries terms (P9: a transfer takes the schedule in effect on its date)
     let applied = {}
@@ -1138,9 +1176,11 @@ function applyChange(change) {
     if (kind !== "EckSchedule") supersedeWaiting(change.partyRelationshipId, change.employmentChangeId, kind)
     if (kind === "EckSeparation" || before.managerPartyId !== (change.managerPartyId || null))
         approvals().reroute(employment.organizationPartyId)
+    // the invitations of a person with no account yet, whatever the date: whoever still needs one until then is invited again
+    if (kind === "EckSeparation") invitations().endOfSeparated(employment.partyId, employment.organizationPartyId)
     // P21 (the user's call of Nov 12, 2026): a leaver's confidential cases there go back to the employer's intake handlers, once
     // the separation is in effect (a later one by the daily job on its date, below)
-    if (kind === "EckSeparation" && at <= nowMs()) cases().rerouteCases(employment.organizationPartyId, [change.partyId])
+    if (kind === "EckSeparation" && at <= nowMs()) cases().rerouteCases(employment.organizationPartyId, [employment.partyId])
     // routed again from its date: now for a change in effect, else by the daily job on the date (F134)
     if (at <= nowMs())
         call("update#" + CHANGE, {employmentChangeId: change.employmentChangeId, reroutedDate: ec.user.nowTimestamp})
@@ -1609,6 +1649,7 @@ function planHire(p, userScope, lockedOffer = null) {
         assignmentFromMs,
         findings
     )
+    if (person?.partyId && terms.managerPartyId) attempt(findings, () => people.refuseOwnManager(person.partyId))
     // P17: the offer's working schedule, which the hire's first assignment follows
     if (offer?.workingScheduleId)
         attempt(findings, () => schedules().checkAssignable(offer.workingScheduleId, organizationPartyId, assignmentFromMs))
@@ -1660,6 +1701,31 @@ function planHire(p, userScope, lockedOffer = null) {
         offer
     }
 }
+// Where the invitation to a hire's account goes: the work email given with the hire, else the one on the person's record, which
+// others who know the person (Sales, a supplier's contact) may have changed, so HR confirms it (accountEmail). null for a person
+// with an account, who gets no invitation, and with no address.
+function accountAddress(plan, p) {
+    const partyId = plan.person?.partyId
+    if (partyId && one("moqui.security.UserAccount", {partyId})) return null
+    const given = text(p.workEmail).toLowerCase()
+    if (given) return {emailAddress: given, onRecord: false}
+    const recorded = partyId
+        ? ec.resource.script("component://mr-mantle/service/mantle/party/Lifecycle.js").workAddress(partyId)
+        : null
+    return recorded ? {emailAddress: recorded, onRecord: true} : null
+}
+// The address an account asked for with the hire is invited at; one on record only as confirmed (ACCOUNT_EMAIL_UNCONFIRMED).
+function confirmedAddress(plan, p) {
+    const address = truthy(p.requestAccount) ? accountAddress(plan, p) : null
+    if (address?.onRecord && text(p.accountEmail).toLowerCase() !== address.emailAddress)
+        denied(
+            "ACCOUNT_EMAIL_UNCONFIRMED",
+            "The invitation to the account goes to " +
+                address.emailAddress +
+                ", the address on record: confirm that it is the person's, or give their work email with the hire"
+        )
+    return address?.emailAddress || null
+}
 const planTexts = {
     new: "A new employment",
     complete: "The existing employee relationship is completed",
@@ -1688,6 +1754,7 @@ function previewHire(p) {
             thruDateText: plan.thruMs == null ? "" : dateText(plan.thruMs)
         }),
         findings: plan.findings,
+        accountAddress: accountAddress(plan, p),
         canHire: !!plan.person && !firstError(plan.findings)
     }
 }
@@ -1738,6 +1805,7 @@ function hireEmployee(p) {
     const plan = planHire(p, userScope, lockedOffer)
     if (!plan.person) denied("PERSON_REQUIRED", "Choose or name the person")
     refuseErrors(plan.findings)
+    const accessEmailAddress = confirmedAddress(plan, p)
     const reason = text(p.reason) || "Hired"
     let partyId = plan.person.partyId
     if (!partyId) {
@@ -1750,16 +1818,19 @@ function hireEmployee(p) {
     }
     call("mantle.party.PartyServices.ensure#PartyRole", {partyId, roleTypeId: "Employee"})
     addWorkContacts(partyId, p)
+    // the end HR gives is a fixed term's, on which the account closes (Lifecycle.js scheduleTermEnds); an import's is not
+    const termEndDate = p.fixedTerm === false ? null : stamp(plan.thruMs)
     let partyRelationshipId
     if (plan.orphan) {
         partyRelationshipId = plan.orphan.partyRelationshipId
-        call("create#" + EMPLOYMENT, {partyRelationshipId})
+        call("create#" + EMPLOYMENT, {partyRelationshipId, termEndDate})
     } else
         partyRelationshipId = call("mantle.humanres.EmploymentServices.create#Employment", {
             fromPartyId: partyId,
             toPartyId: plan.organizationPartyId,
             fromDate: stamp(plan.fromMs),
-            thruDate: stamp(plan.thruMs)
+            thruDate: stamp(plan.thruMs),
+            termEndDate
         }).partyRelationshipId
     const employment = employmentOf(one(RELATIONSHIP, {partyRelationshipId}))
     const before = termsAt(employment, plan.assignmentFromMs)
@@ -1775,6 +1846,7 @@ function hireEmployee(p) {
         appliedDate: ec.user.nowTimestamp,
         // P7: HR asked for the person's account (the provisioning request after commit); none merely to be paid
         accessRequested: truthy(p.requestAccount) ? "Y" : "N",
+        accessEmailAddress,
         reroutedDate: ec.user.nowTimestamp
     })
     const employmentAssignmentId = startAssignment(employment, plan.terms, plan.assignmentFromMs, null, {
@@ -1858,10 +1930,12 @@ function planChange(p, userScope) {
     const findings = []
     // the terms now (or at the employment's start, when it starts later), for the screen
     const current = termsAt(employment, Math.max(nowMs(), employment.fromMs ?? -Infinity))
-    const before = termsAt(employment, at)
+    const before = termsBefore(employment, kindEnumId, at)
     let terms = termsOfRow(before)
     const impact = []
     let pay = null
+    // a transfer of the caller's own waits for its approver; a manager change is applied at once, so by another HR editor
+    if (kindEnumId === "EckManager") attempt(findings, () => people.refuseOwnManager(employment.partyId))
     if (!kindEnumId) findings.push({code: "KIND_INVALID", severity: "error", message: "Choose what changes"})
     else if (kindEnumId === payKind) {
         // P23: the date inside the employment, the salary's terms and the salary rows from the date; no assignment moves
@@ -1888,7 +1962,7 @@ function planChange(p, userScope) {
             })
         if (pay) pay.first = first
     } else {
-        checkDate(employment, at, findings, supersedesFor(kindEnumId))
+        checkDate(employment, at, findings, supersedesFor(kindEnumId), kindEnumId)
         if (kindEnumId === "EckTransfer" || kindEnumId === "EckManager") {
             const asked = Object.assign({}, terms)
             for (const field of kindEnumId === "EckManager" ? ["managerPartyId"] : termFields)

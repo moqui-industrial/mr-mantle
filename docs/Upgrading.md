@@ -66,8 +66,9 @@ interviewer does there is as before: those pages decide by name who may see and 
   employment, as a contractor, is of `TIME_ENTRY_RATE` there. One that was in effect during it stays payroll's, so end it and add
   another for the contractor. Time is priced and billed with the rate that
   applies, whoever enters or bills it. Asked by a person or by REST, `get#TimeEntryAmount` answers what the worker is paid
-  (`RaprVendor`, its default) and `find#RateAmount` a person's worker rate only for who reads that person's pay (an employee's
-  `PAYROLL_VIEW` at their employer, a contractor's `TIME_ENTRY_RATE`). `get#TimeEntryRate` leaves the worker's rates out of its answer otherwise.
+  (`RaprVendor`, its default) and `find#RateAmount` and `find#TimeEntryRateAmount` a person's worker rate, also one named by their
+  employment, only for who reads that person's pay (an employee's `PAYROLL_VIEW` at their employer, a contractor's
+  `TIME_ENTRY_RATE`), and what a client pays only for who manages money (`TIME_ENTRY_RATE`). `get#TimeEntryRate` leaves the worker's rates out of its answer otherwise.
   `get#TimeEntryAmount` reads the stored entry then, not one
   given as `timeEntry`.
 - A job application is found by who sees the recruiting alone (`PEOPLE_RECRUIT_VIEW`).
@@ -230,12 +231,23 @@ Everybody still reads their own notes, the messages they take part in and the po
   moved to another queue or assigned to somebody else, or the membership ends, it is as for any colleague. This is for reading the
   notes, and for the notices of them; opening, changing and answering the case need what they needed. Look at who is in your service
   teams: each member reads the internal notes of the team's cases in every app that shows the request.
-- **The search** (`MantleRequest`) no longer has the text of these notes, for anyone: a case is found by its name, description, parties and
-  what was said with the customer. Index the requests again once after the start, to take the earlier text out:
-  `org.moqui.search.SearchServices.index#DataFeedDocuments` with `dataFeedId` `MantleSearch` and `dataDocumentId` `MantleRequest`.
-  Until that has run, a search can still find a case by the text of its earlier notes.
+- **The search** (`MantleRequest`, `MantleTask`) no longer has the text of these notes, for anyone: a case is found by its name,
+  description, parties and what was said with the customer, and a task that such a note is also filed on by its other text. Index the
+  requests and the tasks again once after the start, to take the earlier text out:
+  `org.moqui.search.SearchServices.index#DataFeedDocuments` with `dataFeedId` `MantleSearch` and `dataDocumentId` `MantleRequest`,
+  then with `dataDocumentId` `MantleTask`.
+  Until that has run, a search can still find them by the text of the earlier notes.
+- **Received mail** on a case from an address of no known party counts as said with the customer, so a colleague reads it too.
+- **A queue that has ended** keeps its cases: its organization's service managers (`SUPPORT_CASE_MANAGE` or `SUPPORT_POLICY_EDIT`) open
+  them, find them and move them to another queue, and their assignees as before. The cases of a restricted queue stay closed to
+  everyone but their assignee, in every list, search, store and count, until the queue is current again.
 
-The type is seed data: `moqui load types=seed`, with the server stopped.
+The type is seed data: `moqui load types=seed`, with the server stopped. The task's search document is initial data, which a seed load
+leaves out:
+
+```sh
+moqui load location=runtime/components/addon/mr-mantle/data/15-seed-initial/InventoryAndWorkDocuments.xml
+```
 
 ## A second person for a payment above an amount (December 2026)
 
@@ -265,7 +277,9 @@ the amount does not cover is in [AccountingImplementation](AccountingImplementat
 An order that a person writes with `PUT /rest/s1/mantle/orders` (`OrderBulkServices.store#Order`), new or revised, is judged by the
 seller's approval rules as one typed on the screens (the owner's decision of December 2026): the unit prices it gives are entered
 prices, so one below the discount limit makes the order wait for an approval. A price that is the calculated one, and a revised line
-that keeps its price, are judged as they were.
+that keeps its price, are judged as they were. A product at a price of zero is a free line: the call is refused
+(`FREE_LINE_DENIED`) unless the person is a sales approver (`SALES_APPROVE`) or, with the seller's approval of sales orders on, one of
+its rules judges the line.
 
 **Which calls count as a person's:** every call of the service by a signed-in user, with a password, a login key or another credential,
 whatever the client. Not a person's are the call of an account that is the `receiveUserId` of a message connection
@@ -273,6 +287,16 @@ whatever the client. Not a person's are the call of an account that is the `rece
 their prices stay the external order's and go on as before. So before upgrading look which accounts your integrations use for it: an
 account of their own that no connection names yet is named as the `receiveUserId` of its partner's connection. Name one account for
 each partner, and never the account of a person who also enters orders.
+
+## A sales order is placed once its products are priced (December 2026)
+
+A product with no price set goes on a sales order as before, at no price, and its price may be entered after it. A person's placing
+or approval of the order (Sales, the order desk, Marble, or `place#Order`, `approve#Order` and `change#OrderPartsStatus` by REST)
+then asks for it: with a product line that nobody priced it is refused (`FREE_LINE_DENIED: Line 02 (PRODUCT) has no price; ...`),
+unless the user is a sales approver (`SALES_APPROVE`) or an approval rule of the seller judges the line (a free line or price floor
+rule; a discount rule has no price to hold such a line against). Orders placed by a Mantle
+service (the store's checkout, a sales channel, EDI, a return's replacement) go on as before. The lines of a channel's and an EDI
+order now say `external` as their `priceSource`, and a return's replacement `replacement`.
 
 ## A part of a case goes to another team's queue (December 2026)
 
@@ -326,8 +350,20 @@ to none.
 
 `create#Site` takes `ownerOrganizationId`; without it the site is the caller's active organization's, and with neither it is
 refused. A mount's new target has to be of an organization the operator is of, a mailbox is bound by who operates its
-organization's sites, and a support channel's forum route takes a site of the queue's organization only (a route that has
-another keeps it).
+organization's sites, and a support channel's forum route takes a site of the queue's organization, or of an organization above
+it (`PrtOrgRollup`) for a user who operates that one's sites (a route that has another keeps it). When a site gets another owner
+organization, the routes of its forum into the queues of organizations that are neither the new owner nor under it end, and the
+answer (`endedRouteCount`) and the site's page say how many; make new ones for its queues in Customer Service, Channels. The cases
+filed before stay the former organization's, open ones too: its agents go on with them, and answer in the forum only where they
+moderate it. In the same way the agents of a queue that takes in the forum of a site above their organization work its cases there,
+and answer in the forum only as its moderators. Who moderates a topic and does not find its case sees that there is one, without its
+name and status.
+
+A site that is not published is Not Found to everyone but its Owners and moderators, its operators, the internal staff of its
+organization and the internal members of its mailboxes, who work in them through Comms before the site is published. An
+internal person with a role in one of its Smithy groups or repositories opens the site, and in Smithy what the role is on. A site
+taken offline is the same: people from outside do not reach it, on its pages or in git, whatever their role. The staff of
+another internal organization no longer open it, so give each site its organization before its staff prepare it.
 
 The organization filters find a site and its settings the same way (`MANTLE_USER_ORG_PublicSite`, `MANTLE_ACTIVE_ORG_PublicSite`
 and those for `PublicSiteApp`, which also find a mount by the organization it serves). Load them before the new version starts:
@@ -956,6 +992,9 @@ A person's or a REST client's own call of these older services needs a permissio
   pages, REST) changes or clears such a request's currency, facility and project by the same rule, keeps its type while it has lines
   (`REQUEST_TYPE_FIXED`), and cancels an approved one as `cancel#PurchaseRequest` does, with its demand and budget released; give
   the reason as `changeReason`.
+- `FacilityServices.update#FacilityLocation` (new), which `PATCH /rest/s1/mantle/facilities/{facilityId}/locations/{locationSeqId}`
+  calls: `FACILITY_EDIT` in the facility's organization, the location's `lastUpdatedStamp` as it was read, and a location that is
+  there (`LOCATION_UNAVAILABLE`); a new one is made with `POST`.
 - `EquipmentServices.create#AssetMaintenance` and `update#AssetMaintenance` (new, in place of the entity's own update):
   `MAINTENANCE_RESOURCE_EDIT`, and an asset of the user's maintenance scope.
 
@@ -988,10 +1027,12 @@ send `N` to keep it open. Load the seed data for the step's new state, `UlstSche
 (`data/10-seed/PartyAndIdentity.xml`). For a later date the job `apply_EmploymentDueAssignments` finishes it: keep it
 running. Somebody who works for another internal organization on the date keeps the account. A group membership that ended with
 the separation goes on only when the hire there gives that group; the identity operators there are told of the others. Of two
-employers' separations the last to take effect closes the account; the end of a fixed term, with no separation, does not. An
-account closed already for another reason stays closed, and the operators where the person works are told. An account restored before the date is not closed on it by itself: an identity operator is told, and decides. So are they of a step
-that fails on the date. Separations made before the upgrade, those waiting for approval too, end the group memberships only, as
-they did; disable such an account in Admin. A person hired again after their account closed needs it restored by an identity operator:
+employers' separations the last to take effect closes the account. The end of a fixed term that HR gives with the hire, kept as
+`Employment.termEndDate`, closes it too, after a notice to HR and the identity operators; an end given before the upgrade is
+none, so such an employment needs a separation. An account closed already for another reason stays closed, and the operators
+where the person works are told. An account restored before the date is not closed on it by itself: an identity operator is
+told, and decides. So are they of a step that fails on the date. Separations made before the upgrade, those waiting for
+approval too, end the group memberships only, as they did; disable such an account in Admin. A person hired again after their account closed needs it restored by an identity operator:
 the hire's account request waits for that and says so.
 
 ## A draft of release notes leaves out Restricted items (December 2026)
@@ -1078,8 +1119,13 @@ What some people notice:
   Others make a label of their own organization: `create#Label` without `ownerPartyId`, or a project's, is refused to them.
 - `create#ProjectInvoiceItems`, `create#WorkerInvoiceItems` and `create#TimeEntryInvoiceItems` bill all of the time asked for,
   whether or not the user finds each item. A time entry named in `timeEntryIdList` that cannot be billed (on an invoice already, not
-  approved, of another vendor, with no rate in a line of several) is refused with its reason (`TIME_NOT_BILLED`); before, it was left
-  out.
+  approved, of another vendor, with no hours or no rate in a line of several) is refused with its reason (`TIME_NOT_BILLED`); before, it
+  was left out.
+- `get#InvoiceTimeDetail` answers all of an invoice's time, so its totals are the invoice's; an entry of a work item the user does
+  not see is "Other work", without its item, project, type of work and comment. A person who calls it has to find the invoice.
+  `wholeWork` answers every entry with its work, for the invoice as it is printed or sent, to who issues it: BOSS's printed and mailed
+  project invoice is the same whoever makes it. `get#UnbilledSummary` counts time that names another vendor than the project's in
+  `otherVendorHours`, not in `waitingHours`.
 - Called by a person, `process#TimePeriodPay`, `process#EmploymentPay` and `reopen#PayrollPeriod` ask for `PAYROLL_VIEW` and
   `PAYROLL_EDIT` with the employer in the user's People scope, and `get#EmploymentPayAmount`, `get#EmploymentPayDetail` and
   `get#TimePeriodTotalPayAmount` for `PAYROLL_VIEW` there. The scope takes a permission that reads People
@@ -1099,7 +1145,8 @@ checks, methods, production, time entries and more) are found as the work is (`r
 - projects of other organizations that they or one of their organizations are on, and the items of them they see there;
 - work they own or have a current part in, and the steps of a work order or run they are on;
 - work of no project marked for all users: of their organizations, or of none;
-- weeks of their organizations' people, their own, and those of who reports to them; a time entry by its work or its week.
+- weeks of their organizations' people, their own, and those of who reports to them; a time entry by its work or its week, and one
+  with neither when it is their own (`MUO_TimeEntry`, `MAO_TimeEntry`).
 
 What an application shows of these is still its services' to narrow. A report, a data document or a screen of your own that reads work
 directly finds less for a user limited to an organization. Read past the filters only after a check of the record
@@ -1112,7 +1159,9 @@ A user under `MANTLE_USER_ORG`, `MANTLE_ACTIVE_ORG` or `MANTLE_PRIVATE_CONTACT` 
 request (`relationship@filter-through`; `service/mantle/request/RequestScope.js`): its lines, people, messages, mail, work, records,
 pages, order lines and stock, its case profile, clocks and their events, warranty claim and decision, and the follow-up of its feedback.
 So a case in a restricted queue stays with its team in every list, and a confidential case with its people. A relation of two cases
-is found by who finds both.
+is found by who finds both. `get#OrderDisplayInfo` (`requestItemOrderList` and `requestIdSet`; by REST
+`orders/{orderId}/displayInfo`) names the requests an order's lines came from only to who finds them: not a purchase request of a
+project the user is not on.
 
 `MANTLE_USER_ORG` and `MANTLE_ACTIVE_ORG` have a rule of their own for `ServicePolicy`, `ServiceRequestType`, `ServiceRoute`,
 `ServiceAssignmentRule`, `ServiceKnowledgeSource`, `FeedbackDeliveryPolicy`, `ArticleFeedback`, `SupportAppSetting` and `SavedReply`: each is
@@ -1134,8 +1183,8 @@ orders, a contact list's members, policy and links, an audience import, a segmen
 receipts and reports, a message template's content, a deal's people, orders, work and competitors, a pipeline's stages, a forecast's
 lines, a sales policy's thresholds and approval rules, a store's promotions, feeds, approvals and themes, a review's images, and a
 proposed change of an order, which is found as its order is. The members of a mailbox are found by all, as the mailbox. The parties of a
-group of stores are its internal organization's, the one its `OrgInternal` row names; a group without such a row is found by no user
-limited to an organization.
+group of stores are its internal organization's, the one its current `OrgInternal` row names; a group without such a row is found by no
+user limited to an organization, and one that went to another organization no longer by the former one's.
 
 On a database made before, load `data/15-seed-initial/OrganizationFilters.xml` with the server stopped (Organization filters, above); until
 then the parties of a store group are found as before, and the other parts are held at once.
@@ -1188,3 +1237,98 @@ rules ask for, open holds, the customer's credit) stand on every way there: `upd
 return to Approved before the approval, and a write or a new row of `OrderHeader` or `OrderPart` over the entity REST API with an approved
 status, are refused (`APPROVAL_REQUIRED`). Where the seller's or the buyer's approval setting is on, so is a move of an order not approved
 yet to Processing, which counts as approved there. Mantle's own services, the system and scripts with authorization off are not held to it.
+
+## Rejecting the last line rejects the part (December 2026)
+
+`reject#OrderItem` now reads its `checkRejectedPart` (true by default): once nothing is left open on a part, the part becomes Rejected, or
+Completed where lines of it were shipped, and the order with its last part. It left the part as it was before. A part that is
+Approved, Sent or on Hold with nothing shipped cannot become Rejected, as with `reject#OrderPart`: the call is refused, and
+`cancel#OrderItem` is the one to use.
+
+## Exchange rates of a pasted file are marked (December 2026)
+
+A rate proposed from a pasted file says so (`CurrencyRateProposal.isPasted`) and who pasted it, and the provider's own rate takes its
+place while it is proposed. Proposals pasted before have no mark and look like the provider's: look at the open ones in Currencies,
+and reject those whose source you do not know before you accept the rest.
+
+## An organization's bank account posts to one of its accounts (December 2026)
+
+The ledger account a user gives to a payment method of an internal organization is an active posting account assigned to it
+(`ACCOUNT_UNAVAILABLE`), as a posting default's is. One stored before stays until it is changed.
+
+## What waits for another person now (December 2026)
+
+- A payment made by a person is posted once it is delivered or confirmed (`post#Payment`), no longer while it is promised or
+  authorized.
+- A revision that raises an approved budget's total waits as a `BudgetRevisionRequest` until a holder of `BUDGET_APPROVE` who wrote
+  none of it approves it (`decide#BudgetRevision`); `revise#Budget` answers `waiting`. Amounts move within the total as before. A
+  budget has one line of an account and period; several made before count as their sum.
+- Who changed a submitted purchase request does not approve it.
+- One's own manager is set by another HR editor, and one's own pay rate and the worker rate of one's own time by another payroll
+  editor. In a company with one such editor an administrator does it, or a second person is given the permission for a day.
+- A recurring invoice schedule whose template invoice was pointed to another customer or supplier makes no more drafts: each period
+  fails and its billers are told (`RecurringInvoiceFailed`). End the schedule and add a new one from an invoice of the other party. A
+  schedule keeps its side (`InvoiceSchedule.isPayable`) from when it is made; one made before has its template's.
+- A payment run's bank file leaves out a payment whose supplier's account is no more the one approved, and the run stays open.
+  `release#LeftOutPayments` (BOSS: Release the payments left out) cancels such payments and frees their bills; resume the run then.
+  Where the run's bank file was cancelled, only `write#NewRunFile` (BOSS: Write a new bank file) writes another, by who may both execute
+  and approve runs.
+  `generate#NachaFile` called for a bank account leaves out the payments of a run that is not finished, and both it and
+  `generate#PositivePayFile` (with `send#PositivePayJob`) those of a run whose bank file was cancelled, until the run's new file is written.
+  `generate#NachaFile` also leaves out a payment whose payee's bank account (the payer's for a debit) has ended or is another party's:
+  give the payment the current one, and it goes in the next file. An imported `PaymentMethod` with no `ownerPartyId` is no party's, so
+  record its owner. The account of an order part's bill-to party stays good for the order's payments and their refunds.
+- `cancel#PaymentMethodFile` refuses a file that the bank has: one with a payment that is confirmed, declined or answered by the bank.
+- A changed text or signer of a purchase agreement in force is a revision that waits for approval, as a changed amount is: the
+  agreement takes no release until it is approved.
+- An agreement with an item that has neither a quantity nor a value cap goes to the approvers of the highest band, and an item's
+  tolerance counts in the value approved.
+- A recruiter does not decide on their own application or their own offer: another recruiter does.
+- Who wrote any part of a campaign, an automation or an experiment does not release or activate it, not only its last writer. The
+  rule of a team of one stays.
+- In `update#Payment` a value sent empty is a change of it, refused where another value would be: leave out what you do not change.
+- `Budget`, `BudgetItem`, `BudgetItemDetail`, `BudgetParty`, `BudgetControlPolicy`, `BudgetRevision` and `BudgetRevisionImpact` are
+  written by their services only (`generic-access="read"`): the generic REST, Tools › Data › Load, an ETL and an entity sync leave
+  them out. `moqui load` takes them.
+
+Load `data/15-seed-initial/Accounting.xml` with the server stopped for the notices `BudgetRevisionApproval` and
+`BudgetRevisionEnded`; it writes its jobs and topics as shipped.
+
+## A holder of EXTERNAL_USER is no internal reader of a forum (December 2026)
+
+An account that holds `EXTERNAL_USER`, a project client's for example, reads a forum as the public or its membership does, also when it
+is in other groups. Its read marks correct themselves: the forum's job of each minute turns the account's message receipts into a mark for
+each topic, 100 people at a time, and there is nothing to run.
+
+## The service clock datasets go by the case's queue (December 2026)
+
+BOSS's datasets of cases' clocks (`boss-service-clocks`, `boss-service-breaches`) take their rows from `get#ClockRowFilter`: the viewer's
+organizations without a restricted queue whose team the viewer is not on. A new database needs nothing. On a database made before, with
+the server stopped, load the initial file with their scope policy (`MantleCaseClocks`) again:
+
+```sh
+moqui load location=runtime/components/addon/mr-mantle/data/15-seed-initial/SalesDocumentsAndReports.xml
+```
+
+Until then both datasets, and the panels and alerts that read them, answer that the dataset is not admitted. The index stays as it is.
+
+## Who hands over an approval rule of People (December 2026)
+
+A holder of `PEOPLE_APPROVAL_OWNER_CHANGE` hands over the approval rules and the job openings, and assigns the waiting steps, of the
+employers they work for; an administrator limited to no organization those of every one. `find#OwnedApprovals` lists another employer's
+rule or opening as not transferable, for an operator of that employer. The permission's description says so; to have it on a database made before, load
+`data/15-seed-initial/Access.xml` as for a new permission.
+
+## Pay records ask for the payroll right by entity too (December 2026)
+
+A user held to their organizations finds, in lists, reports, searches and by REST, these only with `PAYROLL_VIEW`, as the People pages
+show them: payroll's own records (`mantle.humanres.payroll.*`), payroll adjustments and their calculations, salaries, pay history, an
+employment's benefits with their cost, the salary of a pay change, the bands of a pay grade, and an employee's tax settings
+(`Employee`), which the person still finds of their own. `PEOPLE_HR_VIEW`, `PEOPLE_RECRUIT_VIEW`, `PEOPLE_DEVELOP_VIEW` and the edit rights find the other people's records as before. A job
+offer with pay terms, or an issued letter that holds them, is found by who reads payroll, one without by who reads people's records. An
+administrator with an organization chosen needs `PAYROLL_VIEW` too, and `PAYROLL_EDIT` alone finds none. A tax statement, the year's wage
+and tax records and their file (`PayrollDocumentServices`) are refused without `PAYROLL_VIEW`.
+
+The People and Payroll pages, an own payslip and a payroll run are as before. A report, a data document or an integration of your own
+that reads pay needs a user with `PAYROLL_VIEW`. On a database made before, with the server stopped, load
+`data/15-seed-initial/OrganizationFilters.xml` (Organization filters, above); until then these are found as before.

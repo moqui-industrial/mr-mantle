@@ -360,7 +360,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="save" noun="CaseStatusMapping">
         <description>What a request status means on a case of a workflow (design StatusCategories CaseStatusMap), from its
             date: the agent's and the customer's labels (LABEL_REQUIRED), the category (CATEGORY_UNKNOWN), whether it needs a
-            reason, and its order. Workflows are shared settings, as status flows are. Needs SUPPORT_POLICY_EDIT.</description>
+            reason, and its order. Workflows are shared settings, as status flows are. Needs SUPPORT_POLICY_EDIT and,
+            where there are several organizations, a caller not limited to some of them (PERMISSION_DENIED).</description>
         <implements service="mantle.request.SupportCaseServices.define#DatedSave"/>
         <in-parameters>
             <parameter name="caseWorkflowId"/>
@@ -383,7 +384,7 @@ along with this software (see the LICENSE.md file). If not, see
             whether it needs a resolution, a reason or SUPPORT_CASE_MANAGE, and whether the customer is told; with end, ends
             the move. A move must be one of the Default request flow (STATUS_FLOW_MISSING). The workflow's StatusFlowTransition
             rows are kept equal to its moves not ended (or the default workflow's, while it has none of its own), so the
-            engine lets a case of it (Request.statusFlowId) make only those moves. Needs SUPPORT_POLICY_EDIT.</description>
+            engine lets a case of it (Request.statusFlowId) make only those moves. Needs what save#CaseStatusMapping needs.</description>
         <implements service="mantle.request.SupportCaseServices.define#DatedSave"/>
         <in-parameters>
             <parameter name="caseWorkflowId"/>
@@ -869,8 +870,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="save" noun="ServiceRoute">
         <description>A queue's route (design ChannelRouting RouteEdit) from its date, ending the route it replaces (the same
             channel, queue and mail account, or forum site and category): the channel (SrcEmail, SrcWebForm, SrcForum,
-            SrcChat: CHANNEL_INVALID), for mail its account (ACCOUNT_UNAVAILABLE), for the forum its site (SITE_REQUIRED) and
-            category (FORUM_CATEGORY_UNAVAILABLE; one queue per site and category: ROUTE_EXISTS), the type the queue offers
+            SrcChat: CHANNEL_INVALID), for mail its account (ACCOUNT_UNAVAILABLE), for the forum its site (SITE_REQUIRED; of the
+            organization, or of one above it whose sites the user operates: SITE_UNAVAILABLE) and category (FORUM_CATEGORY_UNAVAILABLE; one queue per site and category: ROUTE_EXISTS), the type the queue offers
             (TYPE_NOT_OFFERED), priority (PRIORITY_INVALID), the unknown-sender rule (empty: the policy's), the automatic-mail
             rule (attach, the default, or ignore), whether a new case is acknowledged, with which text block
             (TEXT_BLOCK_UNAVAILABLE) and identity (IDENTITY_UNAVAILABLE), the public form's hourly limit and its token's
@@ -1302,6 +1303,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="bodyParameters" type="Map"/>
             <parameter name="body"/>
             <parameter name="bodyText"/>
+            <parameter name="secretList" type="List"><description>The code, struck out of the stored message</description></parameter>
             <parameter name="suppress"/>
         </out-parameters>
         <actions>
@@ -1310,6 +1312,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="bodyParameters" from="out.bodyParameters"/>
             <set field="body" from="out.body"/>
             <set field="bodyText" from="out.bodyText"/>
+            <set field="secretList" from="out.secretList"/>
             <set field="suppress" from="out.suppress"/>
         </actions>
     </service>

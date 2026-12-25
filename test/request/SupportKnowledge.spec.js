@@ -84,7 +84,25 @@ function page(wikiSpaceId, parentPath, pageName, pageText, publish = true) {
 // a case of the organization for the customer and its contact, as create#Case leaves it (the profile made directly: the case
 // rule is SupportCases' spec)
 function supportCase(requestId, organizationPartyId, requestName) {
-    call("create#mantle.request.Request", {requestId, organizationPartyId, requestName, requestTypeEnumId: "RqtSupport", statusId: "ReqSubmitted"})
+    // in a queue open to its organization's agents
+    const {requestCategoryId} = call("create#mantle.request.RequestCategory", {
+        description: requestName,
+        ownerPartyId: organizationPartyId
+    })
+    call("create#mantle.request.support.ServiceQueue", {
+        requestCategoryId,
+        organizationPartyId,
+        visibilityEnumId: "SqvOrganization",
+        fromDate: since
+    })
+    call("create#mantle.request.Request", {
+        requestId,
+        organizationPartyId,
+        requestCategoryId,
+        requestName,
+        requestTypeEnumId: "RqtSupport",
+        statusId: "ReqSubmitted"
+    })
     for (const [partyId, roleTypeId] of [
         [customer, "Customer"],
         [contact, "Reporter"]

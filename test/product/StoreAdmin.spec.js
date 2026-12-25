@@ -120,6 +120,9 @@ spec({
             make("moqui.resource.wiki.WikiSpace", {wikiSpaceId: prefix + "_PUBLIC", description: "Public pages"})
             users.reader = user("reader", orgA, ["COMMERCE_VIEW"])
             users.manager = user("manager", orgA, ["COMMERCE_VIEW", "COMMERCE_STORE_EDIT"])
+            // the manager administers the public pages, not another team's
+            make("moqui.resource.wiki.WikiSpace", {wikiSpaceId: prefix + "_TEAM", description: "Another team's pages", restrictUpdate: "Y"})
+            make("moqui.resource.wiki.WikiSpaceUser", {wikiSpaceId: prefix + "_PUBLIC", userId: users.manager, allowAdmin: "Y"})
             users.other = user("other", orgB, ["COMMERCE_VIEW", "COMMERCE_STORE_EDIT"])
             users.limited = user("limited", orgA, ["COMMERCE_VIEW", "COMMERCE_STORE_EDIT"])
             users.editor = user("editor", orgA, ["COMMERCE_STORE_EDIT"])
@@ -296,6 +299,11 @@ feature(
                 spaceTypeEnumId: "PstFull",
                 wikiSpaceId: prefix + "_PRIVATE"
             })
+            const teamSpace = run(users.manager, A + "store#StoreContentBinding", {
+                productStoreId: ids.store,
+                spaceTypeEnumId: "PstFull",
+                wikiSpaceId: prefix + "_TEAM"
+            })
             const space = run(users.manager, A + "store#StoreContentBinding", {
                 productStoreId: ids.store,
                 spaceTypeEnumId: "PstFull",
@@ -330,6 +338,7 @@ feature(
                 document,
                 wrongDocument,
                 privateSpace,
+                teamSpace,
                 space,
                 reader,
                 read,
@@ -359,6 +368,7 @@ feature(
             r.document.error == ""
             code(r.wrongDocument) == "DOCUMENT_NOT_REGISTERED"
             code(r.privateSpace) == "SPACE_PRIVATE"
+            code(r.teamSpace) == "SPACE_NOT_ADMINISTERED"
             r.space.error == ""
             code(r.reader) == "PERMISSION_DENIED"
             r.read.staff.map(row => row.partyId).sort() == [prefix + "_CLERK", users.limited].sort()
@@ -605,9 +615,18 @@ feature(
             const read = run(users.reader, A + "find#StoreGroups", {productStoreGroupId: groupId})
             const limitedRead = run(users.limited, A + "find#StoreGroups", {productStoreGroupId: groupId})
             const limitedEdit = run(users.limited, A + "store#StoreGroup", {productStoreGroupId: groupId, description: "Mine"})
+            const emptyId = run(users.manager, A + "store#StoreGroup", {organizationPartyId: orgA, description: "No store yet"}).productStoreGroupId
+            const limitedParty = () => run(users.limited, A + "store#StoreGroup", {productStoreGroupId: emptyId, partyId: prefix + "_CLERK"})
+            const unstored = limitedParty()
+            const inEmpty = {productStoreGroupId: emptyId, memberStoreId: ids.store}
+            const {productStoreGroupMemberId} = run(users.manager, A + "store#StoreGroup", inEmpty)
+            const stored = limitedParty()
+            // the store's membership has ended
+            const ended = run(users.manager, A + "store#StoreGroup", {...inEmpty, productStoreGroupMemberId, end: true})
+            const past = limitedParty()
             const other = run(users.other, A + "find#StoreGroups", {})
             const byGroup = run(users.reader, A + "find#Stores", {productStoreGroupId: groupId})
-            return {group, member, second, foreign, party, badType, read, limitedRead, limitedEdit, other, byGroup, groupId}
+            return {group, member, second, foreign, party, badType, read, limitedRead, limitedEdit, unstored, stored, ended, past, other, byGroup, groupId}
         },
         then(r) {
             r.group.created == true
@@ -626,6 +645,9 @@ feature(
             r.read.groups.some(row => row.productStoreGroupId == r.groupId)
             r.limitedRead.group.members.map(row => row.productStoreId) == [ids.store]
             code(r.limitedEdit) == "RECORD_UNAVAILABLE"
+            code(r.unstored) == "STORE_LIMITED" && r.unstored.error.includes("one of your stores")
+            r.stored.error == ""
+            r.ended.error == "" && code(r.past) == "STORE_LIMITED"
             !r.other.groups.some(row => row.productStoreGroupId == r.groupId)
             r.byGroup.stores.map(row => row.productStoreId).sort() == [ids.store, ids.second].sort()
         }

@@ -192,6 +192,7 @@ function orderOf(reservation, offer, held) {
             productId: ticket.productId,
             quantity: 1,
             unitAmount: price.price,
+            priceSource: "product-price",
             itemDescription: ((ticket.ticketName || "Ticket") + ": " + (offer.publicTitle || "")).slice(0, 255),
             requireInventory: false
         }).orderItemSeqId

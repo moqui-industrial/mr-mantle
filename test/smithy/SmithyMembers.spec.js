@@ -21,6 +21,7 @@ spec({
         lib.site(SITE)
         for (const id of ["OWNER", "SECOND", "MAINTAINER", "DEVELOPER", "NEW", "ENDING", "GUEST"])
             lib.account(SITE, "SMM_" + id, {handle: "smm" + id.toLowerCase()})
+        lib.account(SITE, "SMM_HIDDEN", {handle: "smmhidden", discoverability: "hidden"})
         ids.group = lib.createGroup(lib.OPERATOR, {siteId: SITE, pathSegment: "smmgroup", visibility: "private"}).groupId
         ids.code = lib.createRepository(lib.OPERATOR, {siteId: SITE, groupId: ids.group, slug: "code"}).repositoryId
         // the operator made the group and is its first Owner: SMM_OWNER takes its place, so the group has one
@@ -61,6 +62,25 @@ feature("only an Owner sets a role on a group, and the role is held at once", {
         changed.member.revision == 2
         // no party id leaves in a member
         Object.keys(owner.member).includes("partyId") == false
+    }
+})
+
+feature("a member whose profile is hidden is added by handle and shown by the handle alone; a removal needs a member", {
+    when() {
+        const listed = () => op("SMM_OWNER", "findGroupMembers", {groupId: ids.group}).memberList
+        const nobody = [setGroup("SMM_OWNER", "smmhidden", ""), setGroup("SMM_OWNER", "smmnobody", "")]
+        const added = setGroup("SMM_OWNER", "smmhidden", "guest")
+        const list = listed()
+        return {nobody, added, list, removed: setGroup("SMM_OWNER", "smmhidden", "", {expectedRevision: 1}), after: listed()}
+    },
+    then({nobody, added, list, removed, after}) {
+        nobody.map(out => out.kind) == ["Unprocessable", "Unprocessable"]
+        nobody[0].message == nobody[1].message
+        added.member.role == "guest" && added.member.handle == "smmhidden" && added.member.displayName == ""
+        list.find(member => member.handle === "smmhidden").displayName == ""
+        list.find(member => member.handle === "smmnew").displayName == "SMM_NEW"
+        removed.member.role == null
+        !after.some(member => member.handle === "smmhidden")
     }
 })
 

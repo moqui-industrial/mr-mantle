@@ -53,6 +53,13 @@
             serviceName="mantle.humanres.PeopleServices.apply#DueAssignments" cronExpression="0 15 0 * * ?" paused="N"
             errorHistoryOnly="Y" transactionTimeout="1800"/>
 
+    <!-- the same job tells the employer's HR editors, some days ahead (mantle@term-end-notice-days), that a fixed term (an end HR
+        set, Employment.termEndDate) ends and the person's account closes then (party/Lifecycle.js scheduleTermEnds); its identity
+        operators are told on the IdentityOperatorRequest topic. The message holds partyId, partyRelationshipId, personName, organizationName and noticeText -->
+    <moqui.security.user.NotificationTopic topic="PeopleTermEnding" inboxEnumId="NinNotifications"
+            description="Fixed term ending" typeString="info" showAlert="Y" persistOnSend="Y" receiveNotifications="Y"
+            isPrivate="Y" emailTemplateId="NOTIFICATION" titleTemplate="${noticeText}: ${personName} (${organizationName})"/>
+
     <!-- the skill levels People's lookups maintain (PeopleServices find#Lookups and store#Lookup; design §12 Lookups, PE-03):
         the vocabulary of PartySkill.skillLevel and of a requirement's level (P18), each value's enumCode its number -->
     <moqui.basic.EnumerationType description="Skill Level" enumTypeId="SkillLevel"/>

@@ -418,6 +418,19 @@ feature(
                 categoryEnumId: "SrcOther",
                 description: "x"
             })
+            // its owner is a person of the organization or the supplier
+            const strangerOwner = refused(S + "store#SupplierRisk", {
+                organizationPartyId: org,
+                supplierRiskId: risk.supplierRiskId,
+                ownerPartyId: otherOrg,
+                changeReason: "Owner"
+            })
+            svc(S + "store#SupplierRisk", {
+                organizationPartyId: org,
+                supplierRiskId: risk.supplierRiskId,
+                ownerPartyId: users.evaluator,
+                changeReason: "Owner"
+            })
             const noReasonEnd = refused(S + "store#SupplierRisk", {
                 organizationPartyId: org,
                 supplierRiskId: risk.supplierRiskId,
@@ -456,11 +469,13 @@ feature(
                 changeReason: "Done"
             })
             login("john.doe")
-            return {before, warned, insufficient, blocked, otherSupplierRisk, noReasonEnd, ended, noneRisk, warnEnded, actionRows, warnRule}
+            const riskOwner = one("mantle.party.supplier.SupplierRisk", {supplierRiskId: risk.supplierRiskId}).ownerPartyId
+            return {strangerOwner, riskOwner, before, warned, insufficient, blocked, otherSupplierRisk, noReasonEnd, ended, noneRisk, warnEnded, actionRows, warnRule}
         },
-        then({before, warned, insufficient, blocked, otherSupplierRisk, noReasonEnd, ended, noneRisk, warnEnded, actionRows, warnRule}) {
+        then({strangerOwner, riskOwner, before, warned, insufficient, blocked, otherSupplierRisk, noReasonEnd, ended, noneRisk, warnEnded, actionRows, warnRule}) {
             actionRows.some(row => row.scorecardActionId === warnRule.scorecardActionId)
             actionRows.every(row => row.scorecardActionId && !("supplierScorecardActionId" in row))
+            strangerOwner.includes("RISK_INVALID") && riskOwner == users.evaluator
             before.result == "OK"
             warned.result == "WARN"
             warned.reasonCode == "SUPPLIER_SCORE_WARNING"

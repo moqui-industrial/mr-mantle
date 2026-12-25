@@ -112,7 +112,7 @@ feature("two issuances of one order line split the sources once and retain their
     }
 })
 // An order of a product stocked by the piece and sold in another unit, with its stock received.
-function soldIn(quantityUomId, quantity, unitAmount, pieces, {productId = "SHS_PIECE", selectedAmount = null} = {}) {
+function soldIn(quantityUomId, quantity, unitAmount, pieces, {productId = "SHS_PIECE", selectedAmount = null, approve = true} = {}) {
     call("mantle.product.AssetServices.receive#Asset", {productId, quantity: pieces, facilityId,
         ownerPartyId: seller, assetTypeEnumId: "AstTpInventory", receivedDate: ec.user.nowTimestamp})
     const {orderId, orderPartSeqId} = call(order + "create#Order", {vendorPartyId: seller, customerPartyId: "JoeDist", facilityId})
@@ -121,7 +121,7 @@ function soldIn(quantityUomId, quantity, unitAmount, pieces, {productId = "SHS_P
     call(order + "set#OrderBillingShippingInfo", {...key, shippingPostalContactMechId: "JoeDistAddr",
         carrierPartyId: "_NA_", shipmentMethodEnumId: "ShMthGround"})
     call(order + "place#Order", {orderId})
-    call(order + "approve#Order", {orderId})
+    if (approve) call(order + "approve#Order", {orderId})
     return key
 }
 const invoices = "mantle.account.InvoiceServices."
@@ -136,10 +136,10 @@ function ship(key, quantity) {
     return shipmentId
 }
 // the first line of the approved order changed by the system, as an applied change of it does
-function changeFirst({orderId}, quantity) {
+function changeFirst({orderId}, quantity, itemTypeEnumId = null) {
     logout()
     ec.artifactExecution.disableAuthz()
-    call(order + "update#OrderItem", {orderId, orderItemSeqId: "01", quantity, unitAmount: 5})
+    call(order + "update#OrderItem", {orderId, orderItemSeqId: "01", quantity, unitAmount: 5, ...(itemTypeEnumId && {itemTypeEnumId})})
     login("john.doe")
     ec.artifactExecution.disableAuthz()
 }
@@ -309,18 +309,102 @@ feature("what a person takes off an invoice, or puts on it, is not billed or tak
         changed == [[4.5, 5], [5.75, 5], [3, 5, 5], [7, 5, 5]]
     }
 })
-feature("a line of boxes with an amount for each keeps the quantity that is packed of it, and no more", {
+feature("a line of a part of a box ships whole pieces, fewer once a piece is cancelled, and is then complete", {
+    when() {
+        const key = soldIn("SHS_bx3", 1.666667, 6, 5)
+        const {shipmentId, shipmentPackageSeqId} = call(service + "create#OrderPartShipment", {...key, createPackage: true})
+        const pieces = () => String(toDecimal(lines(shipmentId)[0].quantity).toNumber())
+        const all = pieces()
+        logout()
+        ec.artifactExecution.disableAuthz()
+        call(order + "cancel#OrderItem", {orderId: key.orderId, orderItemSeqId: "01", cancelQuantity: 0.333333})
+        login("john.doe")
+        ec.artifactExecution.disableAuthz()
+        const left = pieces()
+        call(service + "pack#ShipmentItemSource", {shipmentItemSourceId: lines(shipmentId)[0].shipmentItemSourceId, shipmentPackageSeqId, quantity: 4})
+        call(service + "pack#Shipment", {shipmentId})
+        call(service + "ship#Shipment", {shipmentId})
+        // cancelled before there is a shipment
+        const early = soldIn("SHS_bx3", 1.666667, 6, 5)
+        logout()
+        ec.artifactExecution.disableAuthz()
+        call(order + "cancel#OrderItem", {orderId: early.orderId, orderItemSeqId: "01", cancelQuantity: 0.333333})
+        login("john.doe")
+        ec.artifactExecution.disableAuthz()
+        const item = rows("mantle.order.OrderItem", {orderId: early.orderId})[0]
+        const earlyId = ship(early, 4)
+        const kept = {
+            pieces: toDecimal(lines(earlyId)[0].quantity).toNumber(),
+            ordered: [item.quantity, item.quantityCancelled].map(value => toDecimal(value).toNumber()),
+            reserved: rows("mantle.product.issuance.AssetReservation", {orderId: early.orderId}).length
+        }
+        // all three pieces of a box, given as what is said of them in boxes
+        const ended = ["cancel#OrderItem", "reject#OrderItem"].map(name => {
+            const {orderId} = soldIn("SHS_bx3", 1, 6, 3, {approve: name === "cancel#OrderItem"})
+            logout()
+            ec.artifactExecution.disableAuthz()
+            call(order + name, {orderId, orderItemSeqId: "01", cancelQuantity: 0.999999})
+            login("john.doe")
+            ec.artifactExecution.disableAuthz()
+            return [
+                rows("mantle.order.OrderPart", {orderId})[0].statusId,
+                toDecimal(rows("mantle.order.OrderItem", {orderId})[0].quantity).toNumber(),
+                rows("mantle.product.issuance.AssetReservation", {orderId}).length
+            ].join()
+        })
+        return {all, left, statusId: rows("mantle.order.OrderPart", {orderId: key.orderId})[0].statusId, kept, ended}
+    },
+    then({all, left, statusId, kept, ended}) {
+        all == "5" && left == "4"
+        statusId == "OrderCompleted"
+        kept.pieces == 4 && kept.reserved == 0
+        kept.ordered == [1.333333, 0.333334]
+        ended == ["OrderCancelled,0,0", "OrderRejected,0,0"]
+    }
+})
+feature("a line of boxes with an amount for each is cancelled or rejected by its lots, with their pieces on the shipment", {
+    when() {
+        const done = ["cancel#OrderItem", "reject#OrderItem"].map(name => {
+            // three lots of two and a half boxes of four, one of them packed
+            const key = soldIn("SHS_bx4", 3, 5, 30, {selectedAmount: 2.5})
+            const {shipmentId, shipmentPackageSeqId} = call(service + "create#OrderPartShipment", {...key, createPackage: true})
+            const [{shipmentItemSourceId}] = lines(shipmentId)
+            call(service + "pack#ShipmentItemSource", {shipmentItemSourceId, shipmentPackageSeqId, quantity: 10})
+            const left = []
+            for (const cancelQuantity of [1, null]) {
+                logout()
+                ec.artifactExecution.disableAuthz()
+                call(order + name, {orderId: key.orderId, orderItemSeqId: "01", cancelQuantity})
+                login("john.doe")
+                ec.artifactExecution.disableAuthz()
+                const ordered = rows("mantle.order.OrderItem", {orderId: key.orderId})[0].quantity
+                left.push([ordered, lines(shipmentId)[0].quantity].map(value => toDecimal(value).toNumber()).join())
+            }
+            return left.join(" ")
+        })
+        return {done}
+    },
+    then({done}) {
+        done == ["2,20 1,10", "2,20 1,10"]
+    }
+})
+feature("a line of boxes with an amount for each keeps the quantity that is packed of it, and no more, also as a charge", {
     when() {
         // two lots of two and a half boxes of four
         const key = soldIn("SHS_bx4", 2, 5, 20, {selectedAmount: 2.5})
         ship(key, 20)
-        return {kept: [2, 1].map(quantity => {
-            changeFirst(key, quantity)
+        const kept = [[2], [1], [1, "ItemMiscCharge"]].map(([quantity, itemTypeEnumId]) => {
+            changeFirst(key, quantity, itemTypeEnumId)
             return toDecimal(rows("mantle.order.OrderItem", {orderId: key.orderId})[0].quantity).toNumber()
-        })}
+        })
+        // nothing packed yet: the shipment has what is left on the line
+        const open = soldIn("SHS_bx4", 2, 5, 20, {selectedAmount: 2.5})
+        const {shipmentId} = call(service + "create#OrderPartShipment", open)
+        changeFirst(open, 1, "ItemMiscCharge")
+        return {kept, onShipment: toDecimal(lines(shipmentId)[0].quantity).toNumber()}
     },
-    then({kept}) {
-        kept == [2, 2]
+    then({kept, onShipment}) {
+        kept == [2, 2, 2] && onShipment == 10
     }
 })
 feature("a line of ten partly shipped and then invoiced whole is billed with all of its discount and charges, and only once", {

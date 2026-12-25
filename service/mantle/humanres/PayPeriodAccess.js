@@ -21,4 +21,10 @@ function requireEmployer(p) {
     if (!employers.every(partyId => organizationPartyIds.includes(partyId)))
         denied("RECORD_UNAVAILABLE", "The pay period or the employment is not available")
 }
-;({requireEmployer})
+// A tax statement sums the pay the user finds, which is none without PAYROLL_VIEW (PeopleRecords.js pay): refused then, not a
+// statement of zero. A caller that checked its user reads with authorization off.
+function requirePayReader() {
+    if (ec.user.userId && !ec.artifactExecution.authzDisabled() && !ec.user.hasPermission("PAYROLL_VIEW"))
+        denied("PERMISSION_DENIED", "Reading pay needs PAYROLL_VIEW")
+}
+;({requireEmployer, requirePayReader})
