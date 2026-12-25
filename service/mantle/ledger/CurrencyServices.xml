@@ -264,7 +264,7 @@ along with this software (see the LICENSE.md file). If not, see
             uomIdList: a cross rate through the provider's currency. A proposal is not active until accept#RateProposals;
             the same pair and day proposed or accepted before answers that proposal, but one proposed from a pasted file
             (sourceText) takes the provider's own rate once it is fetched. The source of a pasted rate names the user who
-            pasted it. Refuses a user without finance
+            pasted it; a pasted one that was accepted stays, and the message and the log name it when the provider's is another. Refuses a user without finance
             administration, no base currency, no provider or one that is not an ExchangeRateProvider, and a provider without
             the base currency. It runs outside a transaction: the provider is asked first, then propose#Rates writes the
             proposals in their own.</description>

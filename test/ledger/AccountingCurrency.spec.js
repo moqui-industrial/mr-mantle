@@ -408,6 +408,21 @@ feature("the daily rate fetch proposes the conf's provider's rates to the organi
         const ran = withConf("mantle@rate-provider", "mantle.ledger.CurrencyServices.get#EcbRates", () =>
             asJob(() => call(FETCH, {sourceText: file}))
         )
+        // one accepted before stays, and the fetch says that the provider has another
+        const laterFile = ecbFile().replace(day(-5), day(-3))
+        login(f.users.financeadmin)
+        const acceptedId = call("mantle.ledger.CurrencyServices.refresh#Rates", {
+            organizationPartyId: f.org,
+            uomIdList: ["GBP"],
+            sourceText: laterFile.replace(/(currency='GBP' rate=')[0-9.]+/, "$10.5")
+        }).proposals[0].rateProposalId
+        login("john.doe")
+        const PROPOSAL = "mantle.ledger.config.CurrencyRateProposal"
+        call("update#" + PROPOSAL, {currencyRateProposalId: acceptedId, statusId: "RateAccepted"})
+        const {message} = withConf("mantle@rate-provider", "mantle.ledger.CurrencyServices.get#EcbRates", () =>
+            asJob(() => call(FETCH, {sourceText: laterFile}))
+        )
+        const accepted = {message, row: one(PROPOSAL, {currencyRateProposalId: acceptedId})}
         const job = one("moqui.service.job.ServiceJob", {jobName: "fetch_ExchangeRates"})
         return {
             idle,
@@ -415,6 +430,7 @@ feature("the daily rate fetch proposes the conf's provider's rates to the organi
             reader,
             ran,
             pasted,
+            accepted,
             job,
             mine: proposals(f.org),
             offOrg: proposals(off.org),
@@ -423,7 +439,10 @@ feature("the daily rate fetch proposes the conf's provider's rates to the organi
             )
         }
     },
-    then({idle, notProvider, reader, ran, pasted, job, mine, offOrg, rate}) {
+    then({idle, notProvider, reader, ran, pasted, accepted, job, mine, offOrg, rate}) {
+        accepted.message.includes("GBP to USD on " + day(-3)) && accepted.message.includes("2.2 was accepted")
+        accepted.row.statusId == "RateAccepted" && accepted.row.isPasted == "Y"
+        !ran.message.includes("differ")
         pasted.isPasted == "Y" && pasted.rateSource.startsWith("Pasted by ") && !pasted.conversionFactor.eq(rate.conversionFactor)
         rate.currencyRateProposalId == pasted.rateProposalId && rate.isPasted == "N"
         rate.rateSource == "ECB reference rate " + day(-4)
