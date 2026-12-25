@@ -357,6 +357,72 @@ feature(
     }
 )
 
+feature("a separation on the date a fixed term ends is recorded, with the account kept open, and withdrawn the term goes on to its end", {
+    when() {
+        const out = {}
+        const hire = firstName => {
+            const hired = run(state.hr, P + "hire#Employee", {
+                organizationPartyId: orgA,
+                firstName,
+                lastName: "Sched",
+                workEmail: firstName.toLowerCase() + "@sched.example",
+                confirmNewPerson: true,
+                fromDate: dayText(-30),
+                thruDate: dayText(5),
+                departmentPartyId: state.office,
+                managerPartyId: state.mgr
+            })
+            if (hired.error) throw new Error(hired.error)
+            const userId = prefix + "_U_" + firstName.toUpperCase()
+            call("create#moqui.security.UserAccount", {userId, username: userId, partyId: hired.partyId})
+            return Object.assign(hired, {userId})
+        }
+        const [kept, back] = ["Fay", "Gus"].map(hire)
+        const relationship = who => one("mantle.party.PartyRelationship", {partyRelationshipId: who.partyRelationshipId})
+        const end = ms(relationship(kept).thruDate)
+        const separate = who =>
+            applied(who.partyRelationshipId, {
+                changeKind: "separation",
+                effectiveDate: dayText(5),
+                closeAccount: "N",
+                reason: "The term ends"
+            })
+        out.later = code(change(kept.partyRelationshipId, {changeKind: "separation", effectiveDate: dayText(6), reason: "Late"}))
+        const separations = [kept, back].map(separate)
+        out.applied = separations.map(row => row.error + row.applied).join()
+        const lines = who =>
+            rows("mantle.party.PartyRelationship", {relationshipTypeEnumId: "PrtManager", toPartyId: who.partyId}).map(
+                row => row.thruDate == null
+            )
+        out.line = lines(kept).join()
+        const withdrawn = run(state.hr, P + "withdraw#EmploymentChange", {
+            employmentChangeId: separations[1].employmentChangeId,
+            reason: "The term closes the account after all"
+        })
+        out.withdrawn = [withdrawn.error, withdrawn.statusId, lines(back).join()]
+        out.ends = [kept, back].map(who => ms(relationship(who).thruDate) === end).join()
+        ec.user.setEffectiveTime(end - day)
+        try {
+            const partyRelationshipIds = [kept, back].map(who => who.partyRelationshipId)
+            run("john.doe", P + "apply#DueAssignments", {partyRelationshipIds})
+            ec.user.setEffectiveTime(end + 3600000)
+            run("john.doe", P + "apply#DueAssignments", {partyRelationshipIds})
+        } finally {
+            ec.user.setEffectiveTime(null)
+        }
+        out.closed = [kept, back].map(who => one("moqui.security.UserAccount", {userId: who.userId}).disabled === "Y").join()
+        return out
+    },
+    then(out) {
+        out.later === "DATE_OUTSIDE"
+        out.applied === "true,true"
+        out.line === "false"
+        out.withdrawn.join("|") === "|EchWithdrawn|true"
+        out.ends === "true,true"
+        out.closed === "false,true"
+    }
+})
+
 feature(
     "a separation set for a later date is withdrawn by HR: the employment, its terms and a report's manager go on, its access end is withdrawn, and its offboarding and return tasks, the manager's, are cancelled",
     {

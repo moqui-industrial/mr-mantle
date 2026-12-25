@@ -361,11 +361,17 @@ function checkTerms(employment, terms, at, findings) {
         })
     return out
 }
-// The date of a change inside the employment and after the assignment in effect began, with no later assignment set but those
-// the change supersedes (allow: a separation's and an early return's, P7, F131).
-function checkDate(employment, at, findings, allow = null) {
+// A separation on the very date the employment ends already (a fixed term's): it says why the person leaves and what becomes of
+// their account.
+const separatesAtEnd = (employment, kindEnumId, at) => kindEnumId === "EckSeparation" && employment.thruMs === at
+// The terms a change of the kind finds on its date: at the employment's own end those of its last moment.
+const termsBefore = (employment, kindEnumId, at) => termsAt(employment, separatesAtEnd(employment, kindEnumId, at) ? at - 1 : at)
+// The date of a change inside the employment (a separation's may be its end) and after the assignment in effect began, with no
+// later assignment set but those the change supersedes (allow: a separation's and an early return's, P7, F131).
+function checkDate(employment, at, findings, allow = null, kindEnumId = null) {
     attempt(findings, () => {
-        if ((employment.fromMs ?? -Infinity) > at || (employment.thruMs ?? Infinity) <= at)
+        const outside = (employment.fromMs ?? -Infinity) > at || (employment.thruMs ?? Infinity) <= at
+        if (outside && !separatesAtEnd(employment, kindEnumId, at))
             denied("DATE_OUTSIDE", "The date is outside the employment")
         const later = assignmentsOf(employment.partyRelationshipId).filter(row => (ms(row.fromDate) ?? -Infinity) >= at)
         const blocking = allow ? later.filter(row => !allow(row)) : later
@@ -1056,10 +1062,11 @@ function applyChange(change) {
         employment,
         at,
         findings,
-        allow || (kept ? row => row.employmentAssignmentId === kept.employmentAssignmentId : null)
+        allow || (kept ? row => row.employmentAssignmentId === kept.employmentAssignmentId : null),
+        kind
     )
     if (allow && !firstError(findings)) supersedeScheduled(employment, at, allow, change.employmentChangeId, reason)
-    const before = termsAt(employment, at)
+    const before = termsBefore(employment, kind, at)
     let assignmentId = null
     // the working schedule the change applied, when it carries terms (P9: a transfer takes the schedule in effect on its date)
     let applied = {}
@@ -1892,7 +1899,7 @@ function planChange(p, userScope) {
     const findings = []
     // the terms now (or at the employment's start, when it starts later), for the screen
     const current = termsAt(employment, Math.max(nowMs(), employment.fromMs ?? -Infinity))
-    const before = termsAt(employment, at)
+    const before = termsBefore(employment, kindEnumId, at)
     let terms = termsOfRow(before)
     const impact = []
     let pay = null
@@ -1922,7 +1929,7 @@ function planChange(p, userScope) {
             })
         if (pay) pay.first = first
     } else {
-        checkDate(employment, at, findings, supersedesFor(kindEnumId))
+        checkDate(employment, at, findings, supersedesFor(kindEnumId), kindEnumId)
         if (kindEnumId === "EckTransfer" || kindEnumId === "EckManager") {
             const asked = Object.assign({}, terms)
             for (const field of kindEnumId === "EckManager" ? ["managerPartyId"] : termFields)
