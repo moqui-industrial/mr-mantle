@@ -2792,7 +2792,9 @@ General Order Placement and eCommerce Usage
 
             <if condition="quantityCancelled == null || toDecimal(quantityCancelled).isZero()"><return/></if>
 
-            <!-- update the OrderItem -->
+            <!-- update the OrderItem, which may work out the promotions and the tax of its part again -->
+            <set field="reworked" from="ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js').reworked"/>
+            <script>reworked.watch(orderItem)</script>
             <service-call name="update#mantle.order.OrderItem" in-map="{orderId:orderId,
                         orderItemSeqId:orderItem.orderItemSeqId,
                         quantityCancelled:toDecimal(quantityCancelled).add(orderItem.quantityCancelled ?? 0),
@@ -2800,11 +2802,12 @@ General Order Placement and eCommerce Usage
 
             <!-- adjust child items (usually discount and tax) for new quantity -->
             <!-- NOTE this is simpler than other prorating because it is only done once, then the item is either completed if partially filled or cancelled otherwise -->
-            <!-- NOTE skip discounts if isPromo=Y? those will be handled by order update triggers, if enabled; maybe best to calc here and disable promo calc (are disabled by default for orders Approved, etc) -->
+            <!-- a promotion or a tax worked out again by the update is for the new quantity already (LineUnits.js reworked) -->
             <set field="childOrderItemList" from="orderItem['Child#mantle.order.OrderItem']"/>
             <order-map-list list="childOrderItemList"><order-by field-name="orderItemSeqId"/></order-map-list>
             <iterate list="childOrderItemList" entry="childOrderItem">
                 <if condition="(childOrderItem.quantity != null &amp;&amp; toDecimal(childOrderItem.quantity).isZero()) || (childOrderItem.unitAmount != null &amp;&amp; toDecimal(childOrderItem.unitAmount).isZero())"><continue/></if>
+                <if condition="reworked.has(childOrderItem)"><continue/></if>
                 <if condition="childOrderItem.quantity != null &amp;&amp; itemQuantity.eq(childOrderItem.quantity)"><then>
                     <!-- if child qty == parent qty no need to prorate, just adjust quantities to match -->
                     <service-call name="update#mantle.order.OrderItem" in-map="{orderId:orderId,
@@ -3113,7 +3116,9 @@ General Order Placement and eCommerce Usage
 
             <if condition="quantityCancelled == null || toDecimal(quantityCancelled).isZero()"><return/></if>
 
-            <!-- update the OrderItem -->
+            <!-- update the OrderItem, which may work out the promotions and the tax of its part again -->
+            <set field="reworked" from="ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js').reworked"/>
+            <script>reworked.watch(orderItem)</script>
             <service-call name="update#mantle.order.OrderItem" in-map="{orderId:orderId,
                         orderItemSeqId:orderItem.orderItemSeqId,
                         quantityCancelled:toDecimal(quantityCancelled).add(orderItem.quantityCancelled ?? 0),
@@ -3121,11 +3126,12 @@ General Order Placement and eCommerce Usage
 
             <!-- adjust child items (usually discount and tax) for new quantity -->
             <!-- NOTE this is simpler than other prorating because it is only done once, then the item is either completed if partially filled or cancelled otherwise -->
-            <!-- NOTE skip discounts if isPromo=Y? those will be handled by order update triggers, if enabled; maybe best to calc here and disable promo calc (are disabled by default for orders Approved, etc) -->
+            <!-- a promotion or a tax worked out again by the update is for the new quantity already (LineUnits.js reworked) -->
             <set field="childOrderItemList" from="orderItem['Child#mantle.order.OrderItem']"/>
             <order-map-list list="childOrderItemList"><order-by field-name="orderItemSeqId"/></order-map-list>
             <iterate list="childOrderItemList" entry="childOrderItem">
                 <if condition="(childOrderItem.quantity != null &amp;&amp; toDecimal(childOrderItem.quantity).isZero()) || (childOrderItem.unitAmount != null &amp;&amp; toDecimal(childOrderItem.unitAmount).isZero())"><continue/></if>
+                <if condition="reworked.has(childOrderItem)"><continue/></if>
                 <if condition="childOrderItem.quantity != null &amp;&amp; itemQuantity.eq(childOrderItem.quantity)"><then>
                     <!-- if child qty == parent qty no need to prorate, just adjust quantities to match -->
                     <service-call name="update#mantle.order.OrderItem" in-map="{orderId:orderId,
@@ -3783,7 +3789,8 @@ General Order Placement and eCommerce Usage
                 <if condition="!('Y' === orderPart?.disableTaxCalc)">
                     <script>ec.context.sharedMap[sharedFlagKey] = true</script>
                     <service-call name="mantle.other.TaxServices.calculate#OrderSalesTax" in-map="{orderId:orderId, orderPartSeqId:orderPartSeqId}"/>
-                    <script>delete ec.context.sharedMap[sharedFlagKey]</script>
+                    <script>ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js').reworked.mark({orderId, orderPartSeqId}, 'tax')
+                        delete ec.context.sharedMap[sharedFlagKey]</script>
                 </if>
                 <service-call name="mantle.order.OrderServices.increment#OrderRevision" in-map="context"/>
                 <return/>
@@ -3819,6 +3826,7 @@ General Order Placement and eCommerce Usage
                     </iterate>
                     <service-call name="mantle.product.PromotionServices.apply#OrderPromotions"
                             in-map="{orderId:orderId, orderPartSeqId:orderPartSeqId, orderHeader:orderHeader}"/>
+                    <script>ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js').reworked.mark({orderId, orderPartSeqId}, 'promotions')</script>
                 </if>
 
                 <!-- Check for promotions with free ground shipping (if shipmentMethodEnumId == ShMthGround) -->
@@ -3870,6 +3878,7 @@ General Order Placement and eCommerce Usage
                     </iterate>
                     <service-call name="mantle.other.TaxServices.calculate#OrderSalesTax"
                             in-map="{orderId:orderId, orderPartSeqId:orderPartSeqId}"/>
+                    <script>ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js').reworked.mark({orderId, orderPartSeqId}, 'tax')</script>
                 </if>
 
                 <script>delete ec.context.sharedMap[sharedFlagKey]</script>
