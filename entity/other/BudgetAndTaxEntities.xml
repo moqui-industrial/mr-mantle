@@ -22,7 +22,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- mantle.other.budget -->
     <!-- ========================================================= -->
     <!-- hemp: mr-mantle:data-statement/Budget#duh5c -->
-    <entity entity-name="Budget" package="mantle.other.budget">
+    <entity entity-name="Budget" package="mantle.other.budget" generic-access="read">
         <description>A budget of an organization: its period's party is the organization, and its other parties are
             BudgetParty rows. A draft's amounts are edited freely; an approved budget changes only by revise#Budget, each
             change a BudgetRevision (approval is revision 0) whose BudgetRevisionImpact rows hold the amounts it set, so the
@@ -75,7 +75,7 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <!-- hemp: mr-mantle:data-statement/Budget#ddzf8 -->
-    <entity entity-name="BudgetItem" package="mantle.other.budget">
+    <entity entity-name="BudgetItem" package="mantle.other.budget" generic-access="read">
         <field name="budgetId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id" create-only="true" audit-identity="true"/>
         <field name="budgetItemSeqId" type="id" is-pk="true"/>
@@ -161,7 +161,7 @@ along with this software (see the LICENSE.md file). If not, see
     </extend-entity>
 
     <!-- hemp: mr-mantle:data-statement/Budget#dmfdk -->
-    <entity entity-name="BudgetRevision" package="mantle.other.budget">
+    <entity entity-name="BudgetRevision" package="mantle.other.budget" generic-access="read">
         <field name="budgetId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id" create-only="true" audit-identity="true"/>
         <field name="revisionSeqId" type="id" is-pk="true"/>
@@ -208,7 +208,7 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <!-- hemp: mr-mantle:data-statement/Budget#dmfdk -->
-    <entity entity-name="BudgetRevisionImpact" package="mantle.other.budget">
+    <entity entity-name="BudgetRevisionImpact" package="mantle.other.budget" generic-access="read">
         <field name="budgetId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id" create-only="true" audit-identity="true"/>
         <field name="budgetItemSeqId" type="id" is-pk="true"/>
