@@ -115,17 +115,23 @@ feature("the name and email address of a person with no account are changed by o
         })
         const emails = () => sys(() => ec.entity.find("mantle.party.contact.PartyContactMech").condition("partyId", contact).count())
         login("spec.accown.oper")
-        const refused = [update({partyId: contact, middleName: "Taken"}), update({partyId: contact, emailAddress: "taken@example.com"})]
+        const both = ["mantle.party.PartyServices.update#Account", "mantle.party.PartyServices.update#PartyUserAccount"]
+        const refused = both.flatMap(service => [
+            update({partyId: contact, middleName: "Taken"}, service),
+            update({partyId: contact, emailAddress: "taken@example.com"}, service)
+        ])
         const kept = [person(contact).middleName, emails()]
         login("john.doe")
         const changed = update({partyId: contact, middleName: "ByAdmin", emailAddress: "spec.accown.contact@example.com"})
-        return {refused, kept, changed, after: [person(contact).middleName, emails()]}
+        const byParty = update({partyId: contact, emailAddress: "spec.accown.contact2@example.com"}, both[1])
+        return {refused, kept, changed, byParty, after: [person(contact).middleName, emails()]}
     },
-    then({refused, kept, changed, after}) {
+    then({refused, kept, changed, byParty, after}) {
+        refused.length === 4 && byParty === ""
         refused.every(error => error.includes("PERMISSION_DENIED") || error.includes("PARTY_UNAVAILABLE"))
         kept[0] == null && kept[1] == 0
         changed == ""
-        after.join() == "ByAdmin,1"
+        after[0] == "ByAdmin" && after[1] >= 1
     }
 })
 

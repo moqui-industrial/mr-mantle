@@ -1103,7 +1103,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Update only the UserAccount and EmailPrimary. The account is partyId's own (a userId given must be
             that party's account), and it is the caller's own or the caller holds ADMIN_IDENTITY_MANAGE, as update#Account
             asks; that of a person who works for an organization the caller does not administer needs
-            ADMIN_IDENTITY_GLOBAL (Identity.js requireAccountChange). Work with authorization disabled answers for itself
+            ADMIN_IDENTITY_GLOBAL (Identity.js requireAccountChange), and the address of a party with no account the right to
+            correct the party (PartyNotes.js requirePartyEdit). Work with authorization disabled answers for itself
             (SEC-ADM-89). On their own account a user changes their name, locale, time zone, currency, username and email
             address; the rest is an account administrator's (update#UserAccount, AccountFields.js).</description>
         <in-parameters>
@@ -1140,9 +1141,14 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="!ec.user.userId || partyId != ec.user.userAccount?.partyId || (userId &amp;&amp; userId != ec.user.userId)">
                     <return error="true" message="That account is not yours"/></if>
             </if>
-            <!-- another's account, a person's call: not of an organization the caller does not administer (Identity.js requireAccountChange) -->
-            <script>if (userId &amp;&amp; ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())
-                ec.resource.script('component://mr-mantle/service/mantle/party/Identity.js').requireAccountChange(userId)</script>
+            <!-- another's account, a person's call: not of an organization the caller does not administer (Identity.js
+                requireAccountChange); a party with no account by the party's own edit rule, as update#Account -->
+            <script><![CDATA[
+                if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()) {
+                    if (userId) ec.resource.script('component://mr-mantle/service/mantle/party/Identity.js').requireAccountChange(userId)
+                    else ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js').requirePartyEdit(partyId, true)
+                }
+            ]]></script>
 
             <if condition="userId"><service-call name="org.moqui.impl.UserServices.update#UserAccount" in-map="context"/></if>
 
