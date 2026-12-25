@@ -1217,8 +1217,9 @@ The ledger account a user gives to a payment method of an internal organization 
   `release#LeftOutPayments` (BOSS: Release the payments left out) cancels such payments and frees their bills; resume the run then.
   `generate#NachaFile` called for a bank account leaves out the payments of a run that is not finished.
 - In `update#Payment` a value sent empty is a change of it, refused where another value would be: leave out what you do not change.
-- `Budget`, `BudgetItem`, `BudgetRevision` and `BudgetRevisionImpact` are written by their services only (`generic-access="read"`):
-  the generic REST, Tools › Data › Load, an ETL and an entity sync leave them out. `moqui load` takes them.
+- `Budget`, `BudgetItem`, `BudgetItemDetail`, `BudgetParty`, `BudgetControlPolicy`, `BudgetRevision` and `BudgetRevisionImpact` are
+  written by their services only (`generic-access="read"`): the generic REST, Tools › Data › Load, an ETL and an entity sync leave
+  them out. `moqui load` takes them.
 
 Load `data/15-seed-initial/Accounting.xml` with the server stopped for the notices `BudgetRevisionApproval` and
 `BudgetRevisionEnded`; it writes its jobs and topics as shipped.

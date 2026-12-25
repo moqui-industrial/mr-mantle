@@ -117,7 +117,7 @@ along with this software (see the LICENSE.md file). If not, see
         </seed-data>
     </entity>
 
-    <entity entity-name="BudgetItemDetail" package="mantle.other.budget" cache="never">
+    <entity entity-name="BudgetItemDetail" package="mantle.other.budget" cache="never" generic-access="read">
         <field name="budgetItemDetailId" type="id" is-pk="true"/>
         <field name="budgetId" type="id" not-null="true"/>
         <field name="organizationPartyId" type="id" create-only="true" audit-identity="true"/>
@@ -227,7 +227,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="BUDGET_REVISION_IMPACT_ORG"><index-field name="organizationPartyId"/><index-field name="budgetId"/></index>
     </entity>
 
-    <entity entity-name="BudgetParty" package="mantle.other.budget">
+    <entity entity-name="BudgetParty" package="mantle.other.budget" generic-access="read">
         <field name="budgetId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id" create-only="true" audit-identity="true"/>
         <field name="partyId" type="id" is-pk="true"/>
@@ -282,7 +282,7 @@ along with this software (see the LICENSE.md file). If not, see
     and converts to actual, and the stored PDFs of an approved budget's revisions. mantle.other.BudgetServices writes
     them. -->
     <!-- hemp: mr-mantle:data-statement/Budget#dfop3 -->
-    <entity entity-name="BudgetControlPolicy" package="mantle.other.budget" cache="never">
+    <entity entity-name="BudgetControlPolicy" package="mantle.other.budget" cache="never" generic-access="read">
         <description>How an organization controls spending against its budgets, as effective-dated rows: a change ends the
             row in effect and starts the next (store#Policy). A row for a budget and account wins over one for the account,
             which wins over one for the budget, which wins over the organization's; a row for one stage wins over one for
