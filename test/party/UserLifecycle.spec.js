@@ -232,9 +232,28 @@ feature(
     }
 )
 
-feature("the calendars a leaver alone manages: an organization's is handed over by its own operator", {
+feature("the calendars a leaver alone manages: an organization's, or its department's, is handed over by its own operator", {
     when() {
-        const managed = [orgId, otherOrgId].map(ownerPartyId => {
+        const [departmentId, otherDepartmentId] = [orgId, otherOrgId].map(toPartyId => {
+            const {partyId} = call("mantle.party.PartyServices.create#Organization", {
+                organizationName: "Department of " + toPartyId,
+                roleTypeId: "OrgDepartment"
+            })
+            call("create#mantle.party.PartyRelationship", {
+                relationshipTypeEnumId: "PrtOrgRollup",
+                fromPartyId: partyId,
+                toPartyId,
+                fromDate: effectiveTime - dayMillis
+            })
+            return partyId
+        })
+        call("create#mantle.party.PartyRelationship", {
+            relationshipTypeEnumId: "PrtMember",
+            fromPartyId: parties.Heir,
+            toPartyId: departmentId,
+            fromDate: effectiveTime - dayMillis
+        })
+        const managed = [orgId, departmentId, otherOrgId, otherDepartmentId].map(ownerPartyId => {
             const {calendarId} = call("create#mantle.work.calendar.Calendar", {
                 calendarName: "Managed for " + ownerPartyId,
                 ownerPartyId,
@@ -264,10 +283,12 @@ feature("the calendars a leaver alone manages: an organization's is handed over 
     then({managed, listed, handed}) {
         listed.sort() == [
             [managed[0], true],
-            [managed[1], false]
+            [managed[1], true],
+            [managed[2], false],
+            [managed[3], false]
         ].sort()
-        handed[0].transferred == true
-        handed[1].error.includes("ORGANIZATION_DENIED")
+        handed[0].transferred == true && handed[1].transferred == true
+        handed[2].error.includes("ORGANIZATION_DENIED") && handed[3].error.includes("ORGANIZATION_DENIED")
     }
 })
 

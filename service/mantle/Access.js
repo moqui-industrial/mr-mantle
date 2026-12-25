@@ -150,11 +150,14 @@ function changesShared(area) {
     return ids == null || isEvery(ids)
 }
 // Whether the user hands over what another person manages for an organization, by the permission for it: of one they work for, or
-// of any for an administrator limited to none. Another organization's is its own operator's to hand over; what is no
-// organization's is not asked here.
+// of any for an administrator limited to none. A department's or a team's is its employer's (humanres/UnitEmployers.js). Another
+// organization's is its own operator's to hand over; that of a party that belongs to no internal organization, an administrator's
+// limited to none.
 function handsOver(permission, organizationPartyId) {
     if (!has(permission)) return false
     const {ids} = scope("ADMIN")
-    return ids == null || ids.includes(organizationPartyId)
+    if (ids == null || ids.includes(organizationPartyId)) return true
+    const {employerOf} = ec.resource.script("component://mr-mantle/service/mantle/humanres/UnitEmployers.js")
+    return ids.includes(employerOf(organizationPartyId, Number(ec.user.nowTimestamp)))
 }
 ;({scope, isEvery, changesShared, handsOver, organizations, ownPartyApart, systemAdmin, has, managesMoney, workMoney, workFields, heldBy, reach, areaAdmin, areaAdminFor})
