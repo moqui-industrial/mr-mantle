@@ -46,7 +46,7 @@ along with this software (see the LICENSE.md file). If not, see
         <member-relationship entity-alias="IITM" join-from-alias="OIBL" relationship="invoiceItem"/>
 
         <!-- for the organization filter, only compared -->
-        <alias entity-alias="OPRT" name="oprtOrderId" field="orderId" default-select="false"/>
+        <alias entity-alias="OPRT" name="oprtOrderId" field="orderId" default-select="false" is-pk="false"/>
         <alias entity-alias="IITM" name="invoiceFromPartyId" default-select="false"/>
         <alias entity-alias="IITM" name="invoiceToPartyId" default-select="false"/>
         <alias entity-alias="IITM" name="invoiceOverrideOrgPartyId" default-select="false"/>
@@ -54,7 +54,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="OITM" name="oitmBuyerOrganizationPartyId" field="buyerOrganizationPartyId" default-select="false"/>
         <alias entity-alias="ORHD" name="orhdOrganizationPartyId" field="organizationPartyId" default-select="false"/>
         <alias entity-alias="ORHD" name="orhdBuyerOrganizationPartyId" field="buyerOrganizationPartyId" default-select="false"/>
-        <alias entity-alias="ORHD" name="orhdOrderId" field="orderId" default-select="false"/>
+        <alias entity-alias="ORHD" name="orhdOrderId" field="orderId" default-select="false" is-pk="false"/>
         <alias entity-alias="OPRT" name="oprtOrganizationPartyId" field="organizationPartyId" default-select="false"/>
         <alias entity-alias="OPRT" name="oprtBuyerOrganizationPartyId" field="buyerOrganizationPartyId" default-select="false"/>
         <alias name="orderId" entity-alias="OITM"/>
@@ -97,8 +97,8 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="ASST" entity-name="mantle.product.asset.Asset" join-from-alias="ARCT" join-optional="true"
                 filter-through="ARCT">
             <key-map field-name="assetId"/></member-entity>
-        <alias entity-alias="OITM" name="oitmOrderId" field="orderId" default-select="false"/>
-        <alias entity-alias="OPRT" name="oprtOrderId" field="orderId" default-select="false"/>
+        <alias entity-alias="OITM" name="oitmOrderId" field="orderId" default-select="false" is-pk="false"/>
+        <alias entity-alias="OPRT" name="oprtOrderId" field="orderId" default-select="false" is-pk="false"/>
         <alias entity-alias="OITM" name="oitmOrganizationPartyId" field="organizationPartyId"/>
         <alias entity-alias="OITM" name="oitmBuyerOrganizationPartyId" field="buyerOrganizationPartyId"/>
         <alias entity-alias="OITM" name="oitmOrderItemSeqId" field="orderItemSeqId"/>

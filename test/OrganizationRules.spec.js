@@ -141,6 +141,32 @@ feature("a view with a party has aliases of the party's owner and of its id", {
     }
 })
 
+// An alias of a joined member's key that a filter compares is no part of the view's key, so a row is found by the key alone.
+feature("a view has the key of its rows beside the aliases its filters compare", {
+    when() {
+        const keyOf = name => Array.from(ec.entity.getEntityDefinition(name).pkFieldNames).join()
+        const [assocId, workEffortId, toWorkEffortId] = ["SPEC_VIEW_KEY", "SPEC_VIEW_KEY_A", "SPEC_VIEW_KEY_B"]
+        const make = (entity, values) => ec.service.sync().name("create#" + entity).parameters(values).disableAuthz().call()
+        for (const id of [workEffortId, toWorkEffortId])
+            make("mantle.work.effort.WorkEffort", {workEffortId: id, workEffortTypeEnumId: "WetTask", workEffortName: id})
+        const assoc = {workEffortAssocId: assocId, workEffortId, toWorkEffortId, workEffortAssocTypeEnumId: "WeatDependsOn", fromDate: 0}
+        make("mantle.work.effort.WorkEffortAssoc", assoc)
+        const view = "mantle.work.effort.WorkEffortAssocAndTo"
+        const found = ec.entity.find(view).condition({workEffortAssocId: assocId}).disableAuthz().one()
+        return {
+            keys: ["product.issuance.AssetIssuanceDetail", "order.OrderItemAndPart", "work.time.TimeEntryAndWorkEffort", "shipment.ShipmentAndItemSource"]
+                .map(name => keyOf("mantle." + name)),
+            found: found?.toWorkEffortId,
+            foundKeys: found && Object.keys(found.getPrimaryKeys()).join()
+        }
+    },
+    then({keys, found, foundKeys}) {
+        keys == ["assetIssuanceId", "orderId,orderItemSeqId", "timeEntryId", "shipmentItemSourceId"]
+        found == "SPEC_VIEW_KEY_B"
+        foundKeys == "workEffortAssocId"
+    }
+})
+
 // A held member that a view may have none of reads as one that is not there, and a sum over it leaves out what the user does
 // not see. A filter does not reach the records inside a member that is itself a view: the main record or another member has to
 // hold them, so a new view of this kind is looked at before it is listed.

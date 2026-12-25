@@ -253,7 +253,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="AST" name="ownerPartyId"/>
         <!-- for the organization filter, only compared -->
         <alias entity-alias="AST" name="astFacilityId" field="facilityId" default-select="false"/>
-        <alias entity-alias="AST" name="astAssetId" field="assetId" default-select="false"/>
+        <alias entity-alias="AST" name="astAssetId" field="assetId" default-select="false" is-pk="false"/>
     </view-entity>
 
     <!-- ========================================================= -->
@@ -311,7 +311,7 @@ along with this software (see the LICENSE.md file). If not, see
             <complex-alias-field entity-alias="AST" field="acquireCost"/>
         </complex-alias></alias>
         <!-- for the organization filter, only compared -->
-        <alias entity-alias="AST" name="astAssetId" field="assetId" default-select="false"/>
+        <alias entity-alias="AST" name="astAssetId" field="assetId" default-select="false" is-pk="false"/>
     </view-entity>
 
     <view-entity entity-name="AssetIssuanceAndOrderPart" package="mantle.product.issuance">
@@ -327,8 +327,8 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="PROD" entity-name="mantle.product.Product" join-from-alias="AST" join-optional="true"
                 filter-through="ASI">
             <key-map field-name="productId"/></member-entity>
-        <alias entity-alias="OITM" name="oitmOrderId" field="orderId" default-select="false"/>
-        <alias entity-alias="OPRT" name="oprtOrderId" field="orderId" default-select="false"/>
+        <alias entity-alias="OITM" name="oitmOrderId" field="orderId" default-select="false" is-pk="false"/>
+        <alias entity-alias="OPRT" name="oprtOrderId" field="orderId" default-select="false" is-pk="false"/>
         <alias entity-alias="ASI" name="assetIssuanceId"/>
         <alias entity-alias="ASI" name="assetId"/>
         <alias entity-alias="ASI" name="orderId"/>
@@ -343,10 +343,10 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="ASI" name="asiOrganizationPartyId" field="organizationPartyId" default-select="false"/>
         <alias entity-alias="OITM" name="oitmOrganizationPartyId" field="organizationPartyId" default-select="false"/>
         <alias entity-alias="OITM" name="oitmBuyerOrganizationPartyId" field="buyerOrganizationPartyId" default-select="false"/>
-        <alias entity-alias="OITM" name="oitmOrderItemSeqId" field="orderItemSeqId" default-select="false"/>
+        <alias entity-alias="OITM" name="oitmOrderItemSeqId" field="orderItemSeqId" default-select="false" is-pk="false"/>
         <alias entity-alias="OPRT" name="oprtOrganizationPartyId" field="organizationPartyId" default-select="false"/>
         <alias entity-alias="OPRT" name="oprtBuyerOrganizationPartyId" field="buyerOrganizationPartyId" default-select="false"/>
-        <alias entity-alias="AST" name="astAssetId" field="assetId" default-select="false"/>
+        <alias entity-alias="AST" name="astAssetId" field="assetId" default-select="false" is-pk="false"/>
         <alias entity-alias="AST" name="astOwnerPartyId" field="ownerPartyId" default-select="false"/>
         <alias entity-alias="AST" name="astFacilityId" field="facilityId" default-select="false"/>
     </view-entity>
@@ -364,7 +364,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="PROD"><exclude field="statusId"/><exclude field="comments"/>
             <exclude field="assetTypeEnumId"/><exclude field="ownerPartyId"/></alias-all>
         <!-- for the organization filter, only compared -->
-        <alias entity-alias="AST" name="astAssetId" field="assetId" default-select="false"/>
+        <alias entity-alias="AST" name="astAssetId" field="assetId" default-select="false" is-pk="false"/>
     </view-entity>
 
     <view-entity entity-name="AssetIssuanceOriginFacilityAndOwnerDetail" package="mantle.product.issuance">
@@ -396,7 +396,7 @@ along with this software (see the LICENSE.md file). If not, see
         <!-- the key of PER's encrypted mothersMaidenName, which an alias-all above takes the name of -->
         <alias name="originFacilityOwnerPersonPartyId" entity-alias="PER" field="partyId"/>
         <!-- for the organization filter, only compared -->
-        <alias entity-alias="AST" name="astAssetId" field="assetId" default-select="false"/>
+        <alias entity-alias="AST" name="astAssetId" field="assetId" default-select="false" is-pk="false"/>
     </view-entity>
 
     <view-entity entity-name="AssetAndIssuanceSummary" package="mantle.product.issuance">
@@ -409,10 +409,10 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="OITM" entity-name="mantle.order.OrderItem" join-from-alias="ASI" join-optional="true">
             <key-map field-name="orderId"/><key-map field-name="orderItemSeqId"/></member-entity>
 
-        <alias entity-alias="OITM" name="oitmOrderId" field="orderId" default-select="false"/>
+        <alias entity-alias="OITM" name="oitmOrderId" field="orderId" default-select="false" is-pk="false"/>
         <alias entity-alias="OITM" name="oitmOrganizationPartyId" field="organizationPartyId" default-select="false"/>
         <alias entity-alias="OITM" name="oitmBuyerOrganizationPartyId" field="buyerOrganizationPartyId" default-select="false"/>
-        <alias entity-alias="OITM" name="oitmOrderItemSeqId" field="orderItemSeqId" default-select="false"/>
+        <alias entity-alias="OITM" name="oitmOrderItemSeqId" field="orderItemSeqId" default-select="false" is-pk="false"/>
         <alias entity-alias="PROD" name="productOwnerPartyId" field="ownerPartyId" default-select="false"/>
         <alias-all entity-alias="ASI"><exclude field="productId"/><exclude field="quantity"/><exclude field="facilityId"/></alias-all>
         <alias-all entity-alias="AST"><exclude field="quantityOnHandTotal"/><exclude field="availableToPromiseTotal"/>
@@ -430,7 +430,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="PROD" name="productTypeEnumId"/>
         <alias name="orderPartSeqId" entity-alias="OITM"/>
         <!-- for the organization filter, only compared -->
-        <alias entity-alias="AST" name="astAssetId" field="assetId" default-select="false"/>
+        <alias entity-alias="AST" name="astAssetId" field="assetId" default-select="false" is-pk="false"/>
     </view-entity>
 
     <view-entity entity-name="AssetIssuanceOriginSummary" package="mantle.product.issuance">
@@ -456,7 +456,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="AST" name="quantityOnHandTotal" function="sum"/>
         <alias entity-alias="AST" name="originalQuantity" function="sum"/>
         <!-- for the organization filter, only compared -->
-        <alias entity-alias="AST" name="astAssetId" field="assetId" default-select="false"/>
+        <alias entity-alias="AST" name="astAssetId" field="assetId" default-select="false" is-pk="false"/>
     </view-entity>
 
     <view-entity entity-name="AssetAndReservation" package="mantle.product.issuance">
@@ -466,7 +466,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="ASR"/>
         <alias-all entity-alias="AST"><exclude field="productId"/></alias-all>
         <!-- for the organization filter, only compared -->
-        <alias entity-alias="AST" name="astAssetId" field="assetId" default-select="false"/>
+        <alias entity-alias="AST" name="astAssetId" field="assetId" default-select="false" is-pk="false"/>
     </view-entity>
 
     <view-entity entity-name="AssetAndReservationSummary" package="mantle.product.issuance">
@@ -480,10 +480,10 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="orderId"/><key-map field-name="orderItemSeqId"/></member-entity>
         <member-entity entity-alias="SIS" entity-name="mantle.shipment.ShipmentItemSource" join-from-alias="ASR" join-optional="true">
             <key-map field-name="orderId"/><key-map field-name="orderItemSeqId"/></member-entity>
-        <alias entity-alias="OITM" name="oitmOrderId" field="orderId" default-select="false"/>
+        <alias entity-alias="OITM" name="oitmOrderId" field="orderId" default-select="false" is-pk="false"/>
         <alias entity-alias="OITM" name="oitmOrganizationPartyId" field="organizationPartyId" default-select="false"/>
         <alias entity-alias="OITM" name="oitmBuyerOrganizationPartyId" field="buyerOrganizationPartyId" default-select="false"/>
-        <alias entity-alias="OITM" name="oitmOrderItemSeqId" field="orderItemSeqId" default-select="false"/>
+        <alias entity-alias="OITM" name="oitmOrderItemSeqId" field="orderItemSeqId" default-select="false" is-pk="false"/>
         <alias entity-alias="SIS" name="sisVendorPartyId" field="vendorPartyId" default-select="false"/>
         <alias entity-alias="SIS" name="sisStockOwnerPartyId" field="stockOwnerPartyId" default-select="false"/>
         <alias entity-alias="SIS" name="sisDispatchOrganizationPartyId" field="dispatchOrganizationPartyId" default-select="false"/>
@@ -503,7 +503,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="quantityOnHandTotal" entity-alias="AST" function="sum"/>
         <alias name="reservationCount" entity-alias="ASR" field="assetReservationId" function="count" type="number-integer"/>
         <!-- for the organization filter, only compared -->
-        <alias entity-alias="AST" name="astAssetId" field="assetId" default-select="false"/>
+        <alias entity-alias="AST" name="astAssetId" field="assetId" default-select="false" is-pk="false"/>
     </view-entity>
 
     <view-entity entity-name="AssetReservationSummary" package="mantle.product.issuance">
@@ -537,7 +537,7 @@ along with this software (see the LICENSE.md file). If not, see
         <!-- for the organization filter, only compared -->
         <alias entity-alias="AST" name="astOwnerPartyId" field="ownerPartyId" default-select="false"/>
         <alias entity-alias="AST" name="astFacilityId" field="facilityId" default-select="false"/>
-        <alias entity-alias="AST" name="astAssetId" field="assetId" default-select="false"/>
+        <alias entity-alias="AST" name="astAssetId" field="assetId" default-select="false" is-pk="false"/>
     </view-entity>
 
     <view-entity entity-name="AssetIssuanceValuation" package="mantle.product.issuance">
@@ -556,7 +556,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="AST" name="acquireCostUomId"/>
         <alias entity-alias="PRD" name="productName"/>
         <!-- for the organization filter, only compared -->
-        <alias entity-alias="AST" name="astAssetId" field="assetId" default-select="false"/>
+        <alias entity-alias="AST" name="astAssetId" field="assetId" default-select="false" is-pk="false"/>
     </view-entity>
 
     <!-- Stock movements with their asset's owner, for the close checklist's stock row by organization -->
@@ -568,7 +568,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="AST" name="ownerPartyId"/>
         <!-- for the organization filter, only compared -->
         <alias entity-alias="AST" name="astFacilityId" field="facilityId" default-select="false"/>
-        <alias entity-alias="AST" name="astAssetId" field="assetId" default-select="false"/>
+        <alias entity-alias="AST" name="astAssetId" field="assetId" default-select="false" is-pk="false"/>
     </view-entity>
 
     <!-- ========================================================= -->
@@ -596,7 +596,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="PROD"><exclude field="statusId"/><exclude field="comments"/>
             <exclude field="assetTypeEnumId"/><exclude field="ownerPartyId"/></alias-all>
         <!-- for the organization filter, only compared -->
-        <alias entity-alias="AST" name="astAssetId" field="assetId" default-select="false"/>
+        <alias entity-alias="AST" name="astAssetId" field="assetId" default-select="false" is-pk="false"/>
     </view-entity>
 
     <view-entity entity-name="AssetAndReceiptSummary" package="mantle.product.receipt">
@@ -626,7 +626,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="PROD" name="amountFixed"/>
         <alias entity-alias="PROD" name="productTypeEnumId"/>
         <!-- for the organization filter, only compared -->
-        <alias entity-alias="AST" name="astAssetId" field="assetId" default-select="false"/>
+        <alias entity-alias="AST" name="astAssetId" field="assetId" default-select="false" is-pk="false"/>
     </view-entity>
 
     <!-- Stock movements with their asset's owner, type, facility and cost, and the product's name: the valuation
@@ -647,6 +647,6 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="AST" name="acquireCostUomId"/>
         <alias entity-alias="PRD" name="productName"/>
         <!-- for the organization filter, only compared -->
-        <alias entity-alias="AST" name="astAssetId" field="assetId" default-select="false"/>
+        <alias entity-alias="AST" name="astAssetId" field="assetId" default-select="false" is-pk="false"/>
     </view-entity>
 </entities>

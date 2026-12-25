@@ -173,10 +173,10 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="SIS" name="sisStockOwnerPartyId" field="stockOwnerPartyId"/>
         <alias entity-alias="SIS" name="sisDispatchOrganizationPartyId" field="dispatchOrganizationPartyId"/>
         <alias entity-alias="SIS" name="sisReceiptOrganizationPartyId" field="receiptOrganizationPartyId"/>
-        <alias entity-alias="SIS" name="sisShipmentItemSourceId" field="shipmentItemSourceId"/>
+        <alias entity-alias="SIS" name="sisShipmentItemSourceId" field="shipmentItemSourceId" is-pk="false"/>
         <alias name="shipmentStatusId" entity-alias="SHMT" field="statusId"/>
         <alias name="shipmentBinLocationNumber" entity-alias="SHMT" field="binLocationNumber"/>
-        <alias entity-alias="SHMT" name="shmtShipmentId" field="shipmentId" default-select="false"/>
+        <alias entity-alias="SHMT" name="shmtShipmentId" field="shipmentId" default-select="false" is-pk="false"/>
     </view-entity>
 
     <view-entity entity-name="ShipmentItemSourceSummary" package="mantle.shipment">
@@ -197,10 +197,10 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="OITM" entity-name="mantle.order.OrderItem" join-from-alias="SIS">
             <key-map field-name="orderId"/><key-map field-name="orderItemSeqId"/></member-entity>
         <alias-all entity-alias="SIS"><exclude field="orderPartSeqId"/><exclude field="quantity"/><exclude field="quantityNotHandled"/></alias-all>
-        <alias entity-alias="OITM" name="oitmOrderId" field="orderId" default-select="false"/>
+        <alias entity-alias="OITM" name="oitmOrderId" field="orderId" default-select="false" is-pk="false"/>
         <alias entity-alias="OITM" name="oitmOrganizationPartyId" field="organizationPartyId" default-select="false"/>
         <alias entity-alias="OITM" name="oitmBuyerOrganizationPartyId" field="buyerOrganizationPartyId" default-select="false"/>
-        <alias entity-alias="OITM" name="oitmOrderItemSeqId" field="orderItemSeqId" default-select="false"/>
+        <alias entity-alias="OITM" name="oitmOrderItemSeqId" field="orderItemSeqId" default-select="false" is-pk="false"/>
         <alias name="shipmentStatusId" entity-alias="SHMT" field="statusId"/>
         <alias name="quantity" entity-alias="SIS" function="sum"/>
         <alias name="quantityNotHandled" entity-alias="SIS" function="sum"/>

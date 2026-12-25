@@ -50,7 +50,7 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="MWO" entity-name="mantle.work.maintenance.MaintenanceWorkOrder"/>
         <member-entity entity-alias="WEFF" entity-name="mantle.work.effort.WorkEffort" join-from-alias="MWO">
             <key-map field-name="workEffortId"/></member-entity>
-        <alias entity-alias="WEFF" name="weffWorkEffortId" field="workEffortId" default-select="false"/>
+        <alias entity-alias="WEFF" name="weffWorkEffortId" field="workEffortId" default-select="false" is-pk="false"/>
         <alias entity-alias="WEFF" name="weffRootWorkEffortId" field="rootWorkEffortId" default-select="false"/>
         <alias entity-alias="WEFF" name="weffVisibilityEnumId" field="visibilityEnumId" default-select="false"/>
         <alias-all entity-alias="MWO"/>
@@ -191,7 +191,7 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="TENT" entity-name="mantle.work.time.TimeEntry"/>
         <member-entity entity-alias="WEFF" entity-name="mantle.work.effort.WorkEffort" join-from-alias="TENT" join-optional="true">
             <key-map field-name="workEffortId"/></member-entity>
-        <alias entity-alias="WEFF" name="weffWorkEffortId" field="workEffortId" default-select="false"/>
+        <alias entity-alias="WEFF" name="weffWorkEffortId" field="workEffortId" default-select="false" is-pk="false"/>
         <alias entity-alias="WEFF" name="weffRootWorkEffortId" field="rootWorkEffortId" default-select="false"/>
         <alias entity-alias="WEFF" name="weffOrganizationPartyId" field="organizationPartyId" default-select="false"/>
         <alias entity-alias="WEFF" name="weffVisibilityEnumId" field="visibilityEnumId" default-select="false"/>
@@ -216,7 +216,7 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="PER" entity-name="mantle.party.Person" join-from-alias="WEP" join-optional="true"
                 filter-through="PTY">
             <key-map field-name="partyId"/></member-entity>
-        <alias entity-alias="WEFF" name="weffWorkEffortId" field="workEffortId" default-select="false"/>
+        <alias entity-alias="WEFF" name="weffWorkEffortId" field="workEffortId" default-select="false" is-pk="false"/>
         <alias entity-alias="WEFF" name="weffRootWorkEffortId" field="rootWorkEffortId" default-select="false"/>
         <alias entity-alias="WEFF" name="weffOrganizationPartyId" field="organizationPartyId" default-select="false"/>
         <alias entity-alias="WEFF" name="weffVisibilityEnumId" field="visibilityEnumId" default-select="false"/>
