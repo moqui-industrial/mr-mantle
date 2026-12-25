@@ -385,6 +385,12 @@ feature("an identity document or work permit needs an expiry; its number is the 
         }).error
         out.lostKept =
             keys.stored("PARTY_QUALIFICATION", "REFERENCE_NUMBER", "PARTY_QUALIFICATION_ID", long.partyQualificationId) === lostNumber
+        // the same of a form that was opened before the number could be read again
+        const spare = permit({thruDate: stamp(90), title: "Spare permit"})
+        out.spareChange = permit({partyQualificationId: spare.partyQualificationId, expectedRevision: spare.revision, thruDate: stamp(90),
+            referenceNumber: "not readable", title: "Spare permit 2"}).error
+        out.spareNumber = ec.entity.find(QUALIFICATION).condition("partyQualificationId", spare.partyQualificationId)
+            .disableAuthz().one().referenceNumber
         const list = username => run(username, D + "find#Qualifications", {partyId: state.ana})
         const mine = run(state.uAna, D + "find#Qualifications", {mine: true})
         out.ownNumber = rowOf(mine, state.permit)?.referenceNumber
@@ -434,6 +440,7 @@ feature("an identity document or work permit needs an expiry; its number is the 
         out.storedNumber.startsWith("v2:") && !out.storedNumber.includes("WP-1234")
         out.longKept === true
         out.lostNumber == "not readable" && out.lostChange == "" && out.lostKept
+        out.spareChange == "" && out.spareNumber == "WP-1234"
         out.managerBefore == "absent"
         out.devVerifies == "PERMISSION_DENIED" && out.hrVerifies == ""
         out.managerRow.validity == "valid" || out.managerRow.validity == "expiring"

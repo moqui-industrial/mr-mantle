@@ -431,8 +431,8 @@ function storeQualification(p) {
     }
     // a number that could not be decrypted stays as stored until another is entered, or none: its form sends back what it was shown
     const numberStays =
-        lib.isPlaceholder(existing?.referenceNumber) &&
-        (!given(p.referenceNumber) || text(p.referenceNumber) === lib.readableText(existing.referenceNumber))
+        !!existing &&
+        (given(p.referenceNumber) ? text(p.referenceNumber) === lib.notReadable() : lib.isPlaceholder(existing.referenceNumber))
     const values = {
         partyId,
         qualificationTypeEnumId: typeId,
