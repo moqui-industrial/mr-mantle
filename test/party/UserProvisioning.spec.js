@@ -977,13 +977,38 @@ feature("a hire's groups are given to an account at once: to their own people by
         const {stepSeqId, reasonCode} = one("mantle.party.UserLifecycleOperationStep", {userLifecycleOperationId: operationId, stepKind: "grants"})
         later.push(reasonCode, toldOf(operationId).join())
         later.push(as(state.operator.username, S + "retry#LifecycleStep", {operationId, stepSeqId}).applied, steps(operationId))
+        // an HR officer's hires wait for the operator: meanwhile one person left, and another's account was closed
+        const waited = (key, meanwhile) => {
+            const who = person(key, [state.orgA], "uprov." + key.toLowerCase())
+            const waiting = as(state.hr.username, S + "request#Provisioning", {
+                employmentChangeId: change(who.partyId, state.orgA, "EckHire", state.hr.userId, {accessRequested: "Y"}),
+                bundleGroupIdList: [prefix + "_STAFF"]
+            }).operationId
+            meanwhile(who)
+            const {stepSeqId} = one("mantle.party.UserLifecycleOperationStep", {userLifecycleOperationId: waiting, stepKind: "grants"})
+            const out = as(state.operator.username, S + "retry#LifecycleStep", {operationId: waiting, stepSeqId})
+            const groups = rows("moqui.security.UserGroupMember", {userId: who.userId, userGroupId: prefix + "_STAFF"})
+            return [out.applied, out.reason, groups.length].join("|")
+        }
+        const left = waited("HiredLeft", who =>
+            call("update#mantle.party.PartyRelationship", {
+                partyRelationshipId: employmentAt(who, state.orgA),
+                thruDate: ec.user.nowTimestamp
+            })
+        )
+        const closed = waited("HiredClosed", who => call("update#moqui.security.UserAccount", {userId: who.userId, disabled: "Y"}))
         return {
             own: given(operatorA, person("OwnHire", [state.orgA], "uprov.ownhire")),
             both: given(state.operator, person("BothHire", [state.orgA, state.orgB], "uprov.bothhire")),
-            later
+            later,
+            left,
+            closed
         }
     },
-    then({own, both, later}) {
+    then({own, both, later, left, closed}) {
+        left ===
+            "false|The person is not employed by Provision Spec A any more: nothing is given. Hire them again to give them access|0"
+        closed === "false|The account uprov.hiredclosed is closed: restore it, then run this step|0"
         own === "|membership:Done,invite:Skipped,grants:Done,notify:Skipped|1"
         both === own
         later.slice(0, 2).join(" ") === "|membership:Done,invite:Skipped,grants:Failed,notify:Skipped|0 IDENTITY_GLOBAL"

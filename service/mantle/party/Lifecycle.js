@@ -521,6 +521,11 @@ const identitySteps = {
     grants(operation) {
         const account = operation.partyId ? one(ACCOUNT, {partyId: operation.partyId}) : null
         if (!account) return "Given when the invitation is accepted"
+        // it may have waited: the person works there still, and the account is open now (an end date to come may be a separation's
+        // at another employer, taken back on its date)
+        const employed = membershipReason(operation)
+        if (!employed.ok) throw new Error(employed.text + " any more: nothing is given. Hire them again to give them access")
+        if (closedAt(account, null)) throw new Error(closedText(account))
         const mine = identityLib.scope().organizationIds
         if (identityLib.partyOrganizations(operation.partyId, true).some(id => !mine.includes(id)) && !ec.user.hasPermission(GLOBAL))
             throw Object.assign(
@@ -1095,9 +1100,9 @@ function proposalOf(operation) {
 const invitationKey = operation => "people-invite-" + operation.userLifecycleOperationId
 const invitationOf = operation => one(INVITATION, {operationKey: invitationKey(operation)})
 // The employment is the organization membership (F49): the PrtEmployee relationship from the person to the organization, open
-// at the operation's date or later.
+// at the operation's date or now, whichever is later.
 function membershipReason(operation) {
-    const at = ms(operation.effectiveDate) ?? nowMs()
+    const at = Math.max(ms(operation.effectiveDate) ?? 0, nowMs())
     const open = rows(RELATIONSHIP, {
         relationshipTypeEnumId: "PrtEmployee",
         fromPartyId: operation.partyId,
