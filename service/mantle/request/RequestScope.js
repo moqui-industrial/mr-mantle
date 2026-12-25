@@ -7,6 +7,8 @@ const {find} = ec.resource.script("component://framework/service/org/moqui/Scrip
 const current = query => query.conditionDate("fromDate", "thruDate", ec.user.nowTimestamp)
 const ids = (query, field) => Array.from(query.useCache(false).selectField(field).distinct(true).list(), row => row[field])
 
+const PARTY = "mantle.request.RequestParty"
+
 const intakeAreas = {
     PROJECTS: ["RqtBugFix", "RqtNewFeature", "RqtProposal"],
     CUSTOMER_SERVICE: ["RqtSupport", "RqtContact", "RqtPrivacy", "RqtInformation", "RqtWarranty", "RqtOrderChange"],
@@ -29,8 +31,8 @@ function triageTypes(orgIds) {
     return Array.from(types)
 }
 
-// anyProject: for one whose work with a request of their organizations does not ask that they are on its project.
-function rules(orgIds, row = null, anyProject = false) {
+// anyType: for one whose work with the requests of that type of their organizations does not ask that they are on the project.
+function rules(orgIds, row = null, anyType = null) {
     // In a find, build the nested EntityFilter map. For a service's one row, evaluate the same comparisons.
     const any = (...parts) => row ? parts.some(Boolean) : {_join: "or", _list: parts}
     const all = (...parts) => row ? parts.every(Boolean) : {_join: "and", _list: parts}
@@ -49,9 +51,27 @@ function rules(orgIds, row = null, anyProject = false) {
 
     const me = ec.user.userAccount?.partyId
     const participants = me ? [me].concat(orgIds || []) : []
-    const partyRequests = participants.length ? ids(current(find("mantle.request.RequestParty"))
-        .condition("partyId", "in", participants).condition("roleTypeId", "not-equals", "OrgInternal"), "requestId") : []
-    const involved = any(eq("filedByPartyId", me ? [me] : []), id(partyRequests))
+    // A request with a current party of these and a role as asked. The rows are asked for the request, never listed: a person
+    // can have a part in very many.
+    const withParty = (partyIds, roleTypeId, _comp = "equals") => {
+        if (!partyIds.length) return id([])
+        const role = roleTypeId ? {roleTypeId, _comp} : {}
+        if (row) {
+            if (!row.requestId) return false
+            const query = current(find(PARTY)).useCache(false).condition("requestId", row.requestId).condition("partyId", "in", partyIds)
+            return (roleTypeId ? query.condition("roleTypeId", _comp, roleTypeId) : query).count() > 0
+        }
+        if (anyType) {
+            // this condition is a find's own, which has no exists: the requests of the type alone
+            const query = current(find("mantle.request.RequestAndParty")).condition("requestTypeEnumId", anyType).condition("partyId", "in", partyIds)
+            return id(ids(roleTypeId ? query.condition("roleTypeId", _comp, roleTypeId) : query, "requestId"))
+        }
+        const now = ec.user.nowTimestamp
+        return {_exists: PARTY, _on: {requestId: "requestId"}, _where: {_join: "and", _list: [{partyId: partyIds}, role,
+            any({fromDate: null}, {fromDate: now, _comp: "less-equals"}), any({thruDate: null}, {thruDate: now, _comp: "greater"})]
+            .filter(part => Object.keys(part).length)}}
+    }
+    const involved = any(eq("filedByPartyId", me ? [me] : []), withParty(participants, "OrgInternal", "not-equals"))
     const teams = me ? ids(current(find("mantle.party.PartyRelationship"))
         .condition({fromPartyId: me, relationshipTypeEnumId: "PrtServiceTeam"}), "toPartyId") : []
     const queueAccess = ec.resource.script(base + "request/QueueAccess.js")
@@ -91,21 +111,18 @@ function rules(orgIds, row = null, anyProject = false) {
     const member = project(Array.from(projects?.memberProjectIds || []))
     // Maintenance reports follow the filer and personal participants even across a service organization.
     // A role held only by one of the user's organizations never substitutes for personal involvement.
-    const reports = all(type("RqtMaintenance"), any(eq("filedByPartyId", me ? [me] : []),
-        id(me ? ids(current(find("mantle.request.RequestParty")).condition("partyId", me), "requestId") : [])))
+    const reports = all(type("RqtMaintenance"), any(eq("filedByPartyId", me ? [me] : []), withParty(me ? [me] : [])))
     const ordinary = [except("requestTypeEnumId", ["RqtHrCase", "RqtQuote"]),
-        any(anyProject ? assigned : all(assigned, any(project(null), related)), member, reports, unassigned)]
+        any(anyType ? assigned : all(assigned, any(project(null), related)), member, reports, unassigned)]
     if (blocked.length) ordinary.push(except("requestCategoryId", blocked))
-    if (teamOnly.length) {
-        const myCases = me ? ids(current(find("mantle.request.RequestParty"))
-            .condition({partyId: me, roleTypeId: "Assignee"}), "requestId") : []
-        ordinary.push(any(except("requestCategoryId", teamOnly), id(myCases)))
-    }
+    if (teamOnly.length) ordinary.push(any(except("requestCategoryId", teamOnly), withParty(me ? [me] : [], "Assignee")))
 
     // Only the filer's and handlers' current roles open a confidential case, even for an administrator.
-    const people = ec.resource.script(base + "request/PeopleCases.js")
-    const hidden = new Set(people.hiddenRequestIds(partyRequests))
-    const hr = all(type("RqtHrCase"), id(partyRequests.filter(requestId => !hidden.has(requestId))))
+    const confidential = !me || (row ? !row.requestId || row.requestTypeEnumId !== "RqtHrCase" : anyType && anyType !== "RqtHrCase") ? [] :
+        row ? [row.requestId] : ids(current(find("mantle.request.RequestAndParty"))
+            .condition({requestTypeEnumId: "RqtHrCase", partyId: me}), "requestId")
+    const hidden = new Set(ec.resource.script(base + "request/PeopleCases.js").hiddenRequestIds(confidential))
+    const hr = all(type("RqtHrCase"), id(confidential.filter(requestId => !hidden.has(requestId))))
     const sales = ec.resource.script(base + "sales/SalesAccess.js")
     const salesScope = sales.scope()
     const quotes = [type("RqtQuote"), assigned]
@@ -169,7 +186,7 @@ function conditionOf({_join = "and", _list = [], _comp, ...fields}) {
 // that the user's work with the type does not ask for the project (Purchasing's buyers and approvers).
 function anyProjectCondition(requestTypeEnumId) {
     const orgIds = organizationsOf(requestTypeEnumId)
-    return conditionOf(orgIds === undefined ? {requestId: []} : rules(orgIds, null, true))
+    return conditionOf(orgIds === undefined ? {requestId: []} : rules(orgIds, null, requestTypeEnumId))
 }
 function visible(row) {
     if (!row || !ec.user.userId) return false
