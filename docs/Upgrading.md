@@ -1197,3 +1197,20 @@ and reject those whose source you do not know before you accept the rest.
 
 The ledger account a user gives to a payment method of an internal organization is an active posting account assigned to it
 (`ACCOUNT_UNAVAILABLE`), as a posting default's is. One stored before stays until it is changed.
+
+## What waits for another person now (December 2026)
+
+- A payment made by a person is posted once it is delivered or confirmed (`post#Payment`), no longer while it is promised or
+  authorized.
+- A revision that raises an approved budget's total waits as a `BudgetRevisionRequest` until a holder of `BUDGET_APPROVE` who wrote
+  none of it approves it (`decide#BudgetRevision`); `revise#Budget` answers `waiting`. Amounts move within the total as before. A
+  budget has one line of an account and period; several made before count as their sum.
+- Who changed a submitted purchase request does not approve it.
+- One's own manager is set by another HR editor, and one's own pay rate and the worker rate of one's own time by another payroll
+  editor. In a company with one such editor an administrator does it, or a second person is given the permission for a day.
+- In `update#Payment` a value sent empty is a change of it, refused where another value would be: leave out what you do not change.
+- `Budget`, `BudgetItem`, `BudgetRevision` and `BudgetRevisionImpact` are written by their services only (`generic-access="read"`):
+  the generic REST, Tools › Data › Load, an ETL and an entity sync leave them out. `moqui load` takes them.
+
+Load `data/15-seed-initial/Accounting.xml` with the server stopped for the notices `BudgetRevisionApproval` and
+`BudgetRevisionEnded`; it writes its jobs and topics as shipped.
