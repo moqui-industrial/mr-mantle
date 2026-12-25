@@ -1,6 +1,6 @@
-// The work a user finds through their organizations: the filter maps of WorkEffort, Timesheet and MaintenanceSchedule in the
+// The work a user finds through their organizations: the filter maps of WorkEffort, Timesheet and TimeEntry in the
 // organization filters (data/15-seed-initial/OrganizationFilters.xml). The parts of a work effort are found as it is
-// (relationship@filter-through), and a time entry as its work or its week is. What an application shows of them is its services'
+// (relationship@filter-through), and a time entry as its work or its week is, or, of neither, by its person. What an application shows of them is its services'
 // to narrow (WorkAccess.js, get#ProjectAccess, get#TaskAccess, check#EventAccess, get#TimesheetAccess); what a service reads or
 // writes beside these rules it does past the filters, after a check of its own (WorkRows.js). These rules read their records with
 // authorization off: they cannot themselves depend on the find. CC0.
@@ -146,4 +146,13 @@ function timesheetMap(organizationIds) {
     const reports = ec.service.sync().name("mantle.humanres.PeopleServices.get#LineReports").disableAuthz().call()?.partyIdList
     return any({organizationPartyId: Array.from(organizationIds || [])}, {partyId: [partyId, ...Array.from(reports || [])]})
 }
-;({filterMap, writeMap, timesheetMap, itemsMap, allUsers})
+// Time: that of the weeks and of the work the user finds, and their own that is on neither.
+function timeEntryMap(organizationIds) {
+    const partyId = ec.user.userAccount?.partyId
+    const found = [
+        {_exists: "mantle.work.time.Timesheet", _on: {timesheetId: "timesheetId"}, _where: timesheetMap(organizationIds)},
+        {_exists: WORK, _on: {workEffortId: "workEffortId"}, _where: filterMap(organizationIds)}
+    ]
+    return partyId ? any(...found, all({timesheetId: null}, {workEffortId: null}, {partyId})) : any(...found)
+}
+;({filterMap, writeMap, timesheetMap, timeEntryMap, itemsMap, allUsers})

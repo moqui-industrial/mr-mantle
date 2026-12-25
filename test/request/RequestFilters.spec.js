@@ -197,13 +197,15 @@ spec({
             request("RQF_B1", {organizationPartyId: orgB}, [["RQF_BEN", "Assignee"]])
             // nobody's yet: Bob's own, which no one of A has a part in
             request("RQF_NEW", {filedByPartyId: "RQF_BOB"}, [["RQF_BOB", "Reporter"]])
+            // a customer's, which no organization has taken yet
+            request("RQF_CN", {}, [["RQF_CUS", "Customer"]])
             relate("RQF_A1A2", "RQF_A1", "RQF_A2")
             relate("RQF_A1AR", "RQF_A1", "RQF_AR")
             // a reply of A, one of nobody's organization that Ann shares with Bob's group, and one only Ann's
             reply("RQF_ORG", orgA, "RQF_TEA")
             reply("RQF_SHARED", null, "RQF_ANN", "RQF_BOB")
             reply("RQF_OWN", null, "RQF_ANN")
-            // Bob's request in the queue of a team he is not in, open, which he gives to Ben
+            // B's request in the queue of a team Bob is not in, open, his and Tea's, which he gives to Ben
             make(REQUEST, {
                 requestId: "RQF_BQ",
                 requestName: "Given away",
@@ -212,7 +214,8 @@ spec({
                 organizationPartyId: orgB,
                 requestCategoryId: "RQF_QB"
             })
-            make(PARTY, {requestId: "RQF_BQ", partyId: "RQF_BOB", roleTypeId: "Assignee", fromDate: since})
+            for (const [partyId, fromDate] of [["RQF_BOB", since], ["RQF_TEA", "2002-01-01T00:00:00Z"]])
+                make(PARTY, {requestId: "RQF_BQ", partyId, roleTypeId: "Assignee", fromDate})
             // customer service of A: Sam works its open queue and is in no team, Tea its restricted one
             person("RQF_SAM", [orgA], "RQF_USER_GRANT", ["SUPPORT_CASE_EDIT"])
             make("mantle.request.RequestCategory", {requestCategoryId: "RQF_QO", description: "Open", ownerPartyId: orgA})
@@ -307,8 +310,10 @@ feature("a customer finds the parts of their own request, and who filed one of n
         return {customer: found("RQF_CUS"), bob: found("RQF_BOB")}
     },
     then({customer, bob}) {
-        customer.lines == customer.requests
-        customer.people == customer.requests
+        customer.requests == "CN"
+        customer.lines == "CN"
+        customer.people == "CN"
+        customer.profiles == "CN"
         customer.types == ""
         customer.rules == ""
         bob.requests == "B1 BQ NEW"
@@ -370,7 +375,7 @@ feature("a person adds a line and a person to a request they see", {
     }
 })
 
-feature("who sees a request only as its assignee gives it to another", {
+feature("who sees a request only as one of its assignees gives it to another", {
     when() {
         const {problem} = as("RQF_BOB", REQUESTS + "replace#RequestParty", {
             requestId: "RQF_BQ",

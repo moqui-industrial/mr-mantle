@@ -555,16 +555,21 @@ feature("a pay group assumes no currency or divisor, is preview only, and its pe
         account(prefix + "_LEVY_B", "CURRENT_LIABILITY", orgB)
         state.groupRefusals = {
             account: code(store({localizationLiabilityGlAccountId: prefix + "_LEVY_B"})),
-            payee: code(store({localizationPayeePartyId: orgA})),
+            ownPayee: code(store({localizationPayeePartyId: orgA})),
             currency: code(store({currencyUomId: ""})),
             divisor: code(store({periodsPerYear: ""})),
             payDate: code(store({payDateOffsetDays: ""})),
             frequency: code(store({timePeriodTypeId: "PayrollYear"})),
             live: code(store({liveEnabled: "Y"})),
             operator: code(store({}, state.operator)),
-            otherEmployer: code(store({}, state.configB))
+            otherEmployer: code(store({}, state.configB)),
+            // another employer's own party
+            payee: code(store({localizationPayeePartyId: orgB}))
         }
-        const group = store({localizationPayeePartyId: orgB, localizationLiabilityGlAccountId: prefix + "_LEVY_A"})
+        const payee = prefix + "_LEVY_PAYEE"
+        call("create#mantle.party.Party", {partyId: payee, partyTypeEnumId: "PtyOrganization", ownerPartyId: orgA})
+        call("create#mantle.party.Organization", {partyId: payee, organizationName: "Levy payee"})
+        const group = store({localizationPayeePartyId: payee, localizationLiabilityGlAccountId: prefix + "_LEVY_A"})
         state.group = group.payrollGroupId
         // values another system stored, which a save here would refuse: they hold up no other change and no end
         const loose = call("create#mantle.humanres.payroll.PayrollGroup", {
@@ -608,7 +613,7 @@ feature("a pay group assumes no currency or divisor, is preview only, and its pe
     },
     then() {
         state.loose == ["", "ACCOUNT_INVALID", "", "Loose 2", true]
-        state.groupRefusals.account === "ACCOUNT_INVALID" && state.groupRefusals.payee === "PAYEE_INVALID"
+        state.groupRefusals.account === "ACCOUNT_INVALID" && state.groupRefusals.ownPayee === "PAYEE_INVALID"
         state.groupRefusals.currency === "CURRENCY_REQUIRED"
         state.groupRefusals.divisor === "DIVISOR_REQUIRED"
         state.groupRefusals.payDate === "PAY_DATE_REQUIRED"
@@ -616,6 +621,7 @@ feature("a pay group assumes no currency or divisor, is preview only, and its pe
         state.groupRefusals.live === "LIVE_NOT_AVAILABLE"
         state.groupRefusals.operator === "PERMISSION_DENIED"
         state.groupRefusals.otherEmployer === "ORGANIZATION_DENIED"
+        state.groupRefusals.payee === "PAYEE_INVALID"
         const monthly = state.groups.find(row => row.payrollGroupId === state.group)
         monthly.readiness.reasonCode === "PREVIEW_ONLY" &&
             monthly.readiness.liveAllowed === false &&

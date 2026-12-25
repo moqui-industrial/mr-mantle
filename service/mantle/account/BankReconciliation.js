@@ -1399,7 +1399,9 @@ function linePaymentReview(p, record) {
     if (!currencyUomId) denied("CURRENCY_REQUIRED", "The bank account has no currency")
     const bankRow = one("mantle.account.method.BankAccount", {paymentMethodId: p.paymentMethodId})
     const partyId = p.partyId || (kind.classes ? bankRow?.bankPartyId : null)
-    if (!partyId || !one("mantle.party.Party", {partyId}))
+    // one the user chooses is one they read; the bank's own party is the account's
+    const {reads} = ec.resource.script("component://mr-mantle/service/mantle/party/PartyNotes.js")
+    if (!partyId || (partyId === bankRow?.bankPartyId ? !one("mantle.party.Party", {partyId}) : !reads(partyId)))
         denied("PARTY_INVALID", p.kind === "receipt" ? "Choose who paid" : "Choose the bank's party, or give the bank its party")
     if (partyId === scope.organizationPartyId || one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"}))
         denied("PARTY_INVALID", "A payment between our organizations is an internal transfer or a settlement, not a bank line's")

@@ -47,7 +47,8 @@ function storeParty(p) {
         call("delete#mantle.shipment.ShipmentParty", key)
         return {removed: true}
     }
-    if (!key.partyId || !one("mantle.party.Party", {partyId: key.partyId}))
+    const {reads} = ec.resource.script("component://mr-mantle/service/mantle/party/PartyNotes.js")
+    if (!existing && !reads(key.partyId))
         denied("PARTY_UNAVAILABLE", "Choose an existing party")
     if (!key.roleTypeId || !one("mantle.party.RoleType", {roleTypeId: key.roleTypeId})) denied("ROLE_INVALID", "Choose a role")
     if (!existing) call("create#mantle.shipment.ShipmentParty", key)

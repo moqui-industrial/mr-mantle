@@ -142,6 +142,14 @@ function workerRates(organizationIds) {
     }
     return found
 }
+// Whether a person's call is told a rate of the purpose on the date: what a worker (partyId) is paid by readsWorkerRate, what a
+// client pays, a worker's rate of nobody by name and a costing rate by who Rates shows them to (check#RateAccess).
+function readsRate(ratePurposeEnumId, partyId, date) {
+    if (passes()) return true
+    if (ratePurposeEnumId === WORKER && partyId) return readsWorkerRate(partyId, date)
+    const may = ask("mantle.work.ProjectBillingServices.check#RateAccess", {need: "none"})
+    return !!(ratePurposeEnumId === COST ? may.cost : ratePurposeEnumId === WORKER ? may.worker : may.client)
+}
 // The organization of a person's new rate of no project that names none: their only one.
 function defaultOrganization() {
     if (passes()) return null
@@ -179,4 +187,4 @@ function readable(rates, may) {
     return list.filter(shown).map(rate => Object.assign({}, rate.getMap ? rate.getMap() : rate, {canChange: canChange(rate)}))
 }
 
-;({reachedEmployers, requireRate, payRates, readsWorkerRate, workerRates, defaultOrganization, readable})
+;({reachedEmployers, requireRate, payRates, readsWorkerRate, readsRate, workerRates, defaultOrganization, readable})

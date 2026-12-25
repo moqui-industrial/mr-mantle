@@ -16,7 +16,7 @@ function as(username, name, input) {
     login(username)
     ec.artifactExecution.disableAuthz()
     try {
-        const out = ec.service.sync().name(name).parameters(name.includes("Bootstrap") ? input : {input}).call()
+        const out = ec.service.sync().name(name).parameters(/Bootstrap|SupportCase/.test(name) ? input : {input}).call()
         return ec.message.hasError() ? {refused: ec.message.getErrorsString()} : out?.result || out || {}
     } catch (e) {
         return {refused: String(e.message || e)}
@@ -103,9 +103,17 @@ spec({
         })
         make("moqui.security.ArtifactAuthzFilter", {artifactAuthzId: "SPEC_FOP_READ", entityFilterSetId: "MANTLE_USER_ORG"})
         user("operator", "SPEC_FOP_ORG_A", "SPEC_FOP_GROUP")
+        make("moqui.security.UserGroup", {userGroupId: "SPEC_FOP_ROUTES", description: "Spec route editors"})
+        make("moqui.security.UserGroupPermission", {userGroupId: "SPEC_FOP_ROUTES", userPermissionId: "SUPPORT_POLICY_EDIT", fromDate: since})
         user("plain", "SPEC_FOP_ORG_A", "SPEC_FOP_STAFF")
         user("staffb", "SPEC_FOP_ORG_B", "SPEC_FOP_STAFF")
         user("outside", null, "SPEC_FOP_STAFF")
+        user("operatorb", "SPEC_FOP_ORG_B", "SPEC_FOP_GROUP")
+        make("moqui.security.UserGroupMember", {userGroupId: "SPEC_FOP_ROUTES", userId: "SPEC_FOP_OPERATORB", fromDate: since})
+        // an organization under B
+        organization("SPEC_FOP_UNIT")
+        make("mantle.party.PartyRelationship", {fromPartyId: "SPEC_FOP_UNIT", fromRoleTypeId: "OrgInternal", toPartyId: "SPEC_FOP_ORG_B",
+            toRoleTypeId: "OrgInternal", relationshipTypeEnumId: "PrtOrgRollup", fromDate: since})
         for (const [productStoreId, organizationPartyId] of [
             ["SPEC_FOP_STORE_A", "SPEC_FOP_ORG_A"],
             ["SPEC_FOP_STORE_B", "SPEC_FOP_ORG_B"]
@@ -162,10 +170,15 @@ feature("a site is operated for its organization, by its named Owners, and by wh
             read: as("spec.fop.plain", S + "get#SiteInfo", {siteId: sites[1]}),
             starts: ["spec.fop.operator", "spec.fop.plain"].map(start),
             listed: Array.from(as("spec.fop.operator", S + "find#Sites", {}).siteList || []),
-            owned: Array.from(as("spec.fop.outside", S + "find#Sites", {}).siteList || [])
+            owned: Array.from(as("spec.fop.outside", S + "find#Sites", {}).siteList || []),
+            none: Array.from(as("spec.fop.plain", S + "find#Sites", {}).siteList || []),
+            // the organizations a new site, or one there is, may be given to
+            choices: [["spec.fop.operator", {}], ["spec.fop.operator", {siteId: sites[0]}], ["spec.fop.outside", {siteId: sites[1]}],
+                ["john.doe", {siteId: sites[0]}]].map(([username, input]) => Array.from(as(username, S + "find#Sites", input).organizationList)
+                    .map(row => row.organizationId).filter(partyId => partyId.startsWith("SPEC_FOP")).join())
         }
     },
-    then({operators, managers, admin, read, starts, listed, owned}) {
+    then({operators, managers, admin, read, starts, listed, owned, none, choices}) {
         operators == ["A", "", ""]
         managers == ["A", "", "B"]
         admin == ["AB0", "AB0"]
@@ -177,6 +190,8 @@ feature("a site is operated for its organization, by its named Owners, and by wh
         listed.map(site => site.siteId) == [sites[0]]
         listed[0].ownerOrganizationName == "SPEC_FOP_ORG_A"
         owned.map(site => site.siteId) == [sites[1]]
+        none.length == 0
+        choices == ["SPEC_FOP_ORG_A", "SPEC_FOP_ORG_A", "SPEC_FOP_ORG_B", "SPEC_FOP_ORG_A,SPEC_FOP_ORG_B,SPEC_FOP_UNIT"]
     }
 })
 
@@ -189,17 +204,74 @@ feature("a new site is the operator's organization's, and who is limited to none
             as(username, S + "update#Site", {siteId: made.siteId, name: "Spec new site", ownerOrganizationId, expectedRevision})
         const held = change("spec.fop.operator", "SPEC_FOP_ORG_B", 1)
         const kept = change("spec.fop.operator", "SPEC_FOP_ORG_A", 1)
+        // before it is published: the staff of its organization, and a member of one of its mailboxes
+        const seen = username => !as(username, S + "get#SiteInfo", {siteId: made.siteId}).refused
+        const open = [seen("spec.fop.plain"), seen("spec.fop.staffb")]
+        make("mantle.marketing.contact.ContactList", {contactListId: "SPEC_FOP_BOX", contactListName: "Spec mailbox", contactListTypeEnumId: "MAILBOX"})
+        make("mantle.forum.ForumCategory", {contactListId: "SPEC_FOP_BOX", siteId: made.siteId, statusId: "FcsPublished", visibilityEnumId: "FcvMembers"})
+        make("mantle.marketing.contact.ContactListParty", {contactListId: "SPEC_FOP_BOX", partyId: "SPEC_FOP_STAFFB", statusId: "CLPT_ACCEPTED", fromDate: since})
+        open.push(seen("spec.fop.staffb"))
+        // its forum's routes into support queues: of its organization, and of one under the organization it is given to
+        const route = (organizationPartyId, fromDate) => {
+            const requestCategoryId = make("mantle.request.RequestCategory", {description: "Spec queue", ownerPartyId: organizationPartyId}).requestCategoryId
+            return make("mantle.request.support.ServiceRoute", {organizationPartyId, requestCategoryId, channelEnumId: "SrcForum",
+                siteId: made.siteId, fromDate}).serviceRouteId
+        }
+        const routes = [route("SPEC_FOP_ORG_A", since), route("SPEC_FOP_UNIT", since)]
         const given = change("john.doe", "SPEC_FOP_ORG_B", 2)
         const {ownerPartyId} = ec.entity.find("mantle.public.PublicSite").condition("siteId", made.siteId).one()
-        return {made, other, held, kept, given, ownerPartyId}
+        const ended = routes.map(serviceRouteId => ec.entity.find("mantle.request.support.ServiceRoute").condition({serviceRouteId}).one().thruDate != null)
+        return {made, other, held, kept, open, ended, given, ownerPartyId}
     },
-    then({made, other, held, kept, given, ownerPartyId}) {
+    then({made, other, held, kept, open, ended, given, ownerPartyId}) {
         made.state == "disabled"
+        open == [true, false, true]
+        ended == [true, false]
         other.refused.includes("You do not operate the sites of that organization")
         held.refused.includes("An operator of every organization")
         kept.policyRevision == 2
         given.policyRevision == 3
         ownerPartyId == "SPEC_FOP_ORG_B"
+    }
+})
+
+feature("a queue takes in the forum of a site of its organization, and of one above it for who operates that one's sites", {
+    when() {
+        const of = (username, organizationPartyId) => {
+            login(username)
+            ec.artifactExecution.disableAuthz()
+            try {
+                return Array.from(ec.resource.script("component://mr-mantle/service/mantle/request/Channels.js").siteOrganizations(organizationPartyId)).join()
+            } finally {
+                login("john.doe")
+                ec.artifactExecution.disableAuthz()
+            }
+        }
+        // the unit's queue takes in a site of the organization above it, and keeps the route for as long as it is in effect
+        const requestCategoryId = make("mantle.request.RequestCategory", {description: "Spec unit queue", ownerPartyId: "SPEC_FOP_UNIT"}).requestCategoryId
+        make("mantle.request.support.ServiceQueue", {requestCategoryId, visibilityEnumId: "SqvOrganization", fromDate: since})
+        const {siteId} = as("spec.fop.operatorb", S + "create#Site", {name: "Spec routed site", ownerPartyId: "SPEC_FOP_OPERATORB",
+            ownerOrganizationId: "SPEC_FOP_ORG_B"})
+        const save = input => as("spec.fop.operatorb", "mantle.request.SupportCaseServices.save#ServiceRoute",
+            {requestCategoryId, channelEnumId: "SrcForum", ...input})
+        const saved = save({siteId})
+        const changed = save({serviceRouteId: saved.serviceRouteId, defaultPriority: 3})
+        const moved = as("john.doe", S + "update#Site", {siteId, name: "Spec routed site", ownerOrganizationId: "SPEC_FOP_ORG_A", expectedRevision: 1})
+        const again = [{serviceRouteId: changed.serviceRouteId}, {siteId}].map(input => save(input).refused || "")
+        return {
+            saved, changed, moved, again,
+            parent: of("spec.fop.operatorb", "SPEC_FOP_UNIT"),
+            other: of("spec.fop.operator", "SPEC_FOP_UNIT"),
+            unit: of("spec.fop.operatorb", "SPEC_FOP_ORG_B")
+        }
+    },
+    then({parent, other, unit, saved, changed, moved, again}) {
+        !!saved.serviceRouteId && !!changed.serviceRouteId
+        moved.policyRevision == 2 && moved.endedRouteCount == 1
+        again.every(refusal => refusal.includes("Choose a site of the organization"))
+        parent == "SPEC_FOP_UNIT,SPEC_FOP_ORG_B"
+        other == "SPEC_FOP_UNIT"
+        unit == "SPEC_FOP_ORG_B"
     }
 })
 

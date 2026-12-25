@@ -42,6 +42,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="employerPhoneString"/>
         </out-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/humanres/PayPeriodAccess.js').requirePayReader()</script>
             <entity-find-one entity-name="mantle.party.time.TimePeriod" value-field="timePeriod"/>
             <entity-find-one entity-name="mantle.humanres.employment.EmploymentAndRelationship" value-field="employment"/>
             <entity-find-one entity-name="mantle.humanres.employment.Employee" value-field="employee">
@@ -199,6 +200,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="defaultTaxFormId" default-value="UsaIrsW2"/>
         </in-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/humanres/PayPeriodAccess.js').requirePayReader()</script>
             <!-- the form of an employee goes by whether they have a tax number -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyIdentifications.js').requireReader()</script>
 
@@ -364,6 +366,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="fileText"/>
         </out-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/humanres/PayPeriodAccess.js').requirePayReader()</script>
             <!--
                 What character sets may I use?
                     * American Standard Code for Information Interchange-1 (ASCII-1) for BSO submitters.

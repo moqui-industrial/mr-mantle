@@ -541,6 +541,10 @@ function storeDraftTerm(component, p) {
     for (const field of termFields) if (given(p[field])) merged[field] = p[field] === "" ? null : p[field]
     if (!draft && merged.fromDate == null) merged.fromDate = ec.user.nowTimestamp
     const checked = checkTerm(component, merged)
+    // a payee chosen now is a party the user reads; the one the term has stays
+    const partyNotes = ec.resource.script("component://mr-mantle/service/mantle/party/PartyNotes.js")
+    if (checked.payeePartyId && checked.payeePartyId !== base?.payeePartyId && !partyNotes.reads(checked.payeePartyId))
+        denied("PAYEE_INVALID", checked.payeePartyId + " is not a party")
     if (draft) {
         call("update#" + TERM, Object.assign({payrollComponentTermId: draft.payrollComponentTermId}, checked))
         drafted(TERM, draft.payrollComponentTermId)
@@ -2014,8 +2018,9 @@ function storeGroup(p) {
     // P27: the localization binding, a payee party and the employer's accounts its amounts post to
     const localizationPayeePartyId = text(pick("localizationPayeePartyId")) || null
     if (localizationPayeePartyId && isNew("localizationPayeePartyId", localizationPayeePartyId)) {
-        if (!one("mantle.party.Party", {partyId: localizationPayeePartyId}))
-            denied("PAYEE_INVALID", localizationPayeePartyId + " is not a party")
+        // one chosen now is a party the user reads
+        const partyNotes = ec.resource.script("component://mr-mantle/service/mantle/party/PartyNotes.js")
+        if (!partyNotes.reads(localizationPayeePartyId)) denied("PAYEE_INVALID", localizationPayeePartyId + " is not a party")
         if (localizationPayeePartyId === organizationPartyId) denied("PAYEE_INVALID", "The employer is not its own payee")
     }
     const localizationLiabilityGlAccountId = text(pick("localizationLiabilityGlAccountId")) || null

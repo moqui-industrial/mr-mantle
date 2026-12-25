@@ -142,7 +142,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <entity-find-one entity-name="mantle.humanres.position.EmplPosition" value-field="emplPosition">
                     <field-map field-name="emplPositionId"/>
                 </entity-find-one>
-                <if condition="!emplPosition || (emplPosition.organizationPartyId &amp;&amp; toPartyId != emplPosition.organizationPartyId)">
+                <if condition="!emplPosition"><return error="true" message="Position ${emplPositionId} is not available: choose a position of the employer"/></if>
+                <if condition="emplPosition.organizationPartyId &amp;&amp; toPartyId != emplPosition.organizationPartyId">
                     <entity-find-one entity-name="mantle.party.PartyDetail" value-field="toParty">
                         <field-map field-name="partyId" from="toPartyId"/>
                     </entity-find-one>
@@ -219,7 +220,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <entity-find-one entity-name="mantle.humanres.position.EmplPosition" value-field="emplPosition">
                     <field-map field-name="emplPositionId"/>
                 </entity-find-one>
-                <if condition="!emplPosition || (emplPosition.organizationPartyId &amp;&amp; toPartyId != emplPosition.organizationPartyId)">
+                <if condition="!emplPosition"><return error="true" message="Position ${emplPositionId} is not available: choose a position of the employer"/></if>
+                <if condition="emplPosition.organizationPartyId &amp;&amp; toPartyId != emplPosition.organizationPartyId">
                     <entity-find-one entity-name="mantle.party.PartyDetail" value-field="toParty">
                         <field-map field-name="partyId" from="toPartyId"/>
                     </entity-find-one>

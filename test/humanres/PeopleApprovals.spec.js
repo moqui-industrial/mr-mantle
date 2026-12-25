@@ -156,6 +156,7 @@ spec({
         state.hr = user("HR", ["PEOPLE_HR_VIEW", "PEOPLE_HR_EDIT", "PEOPLE_REQUEST_APPROVE"], [orgA])
         state.reader = user("READER", ["PEOPLE_DIRECTORY_VIEW"], [orgA])
         state.owner = user("OWNER", ["PEOPLE_APPROVAL_OWNER_CHANGE"], [orgA])
+        state.ownerB = user("OWNERB", ["PEOPLE_APPROVAL_OWNER_CHANGE"], [orgB])
         const approve = ["PEOPLE_TEAM_VIEW", "PEOPLE_REQUEST_APPROVE"]
         for (const kind of ["HEAD", "MGR", "APPROVER", "ALT", "LEFT"]) state["u" + kind] = user(kind, approve, [], state[kind])
         state.uFALLBACK = user("FALLBACK", ["PEOPLE_HR_VIEW", "PEOPLE_HR_EDIT", "PEOPLE_REQUEST_APPROVE"], [], state.FALLBACK)
@@ -703,7 +704,14 @@ feature("offboarding lists the rules and waiting requests that name a person and
             expectedRevision: position.revision,
             justification: "Samples"
         })
-        const owned = username => run(state.owner, A + "find#OwnedApprovals", {userId: username}).resourceList || []
+        const {jobOpeningId} = call("create#mantle.humanres.recruitment.JobOpening", {
+            organizationPartyId: orgA,
+            ownerPartyId: state.APPROVER,
+            statusId: "JoOpen",
+            title: "Lab lead"
+        })
+        const owned = (username, operator = state.owner) =>
+            run(operator, A + "find#OwnedApprovals", {userId: username}).resourceList || []
         const before = owned(state.uAPPROVER)
         const rule = before.find(row => row.resourceId.startsWith("policy:") && row.note === "Alternate")
         const request = before.find(row => row.resourceId.startsWith("approval:"))
@@ -720,12 +728,26 @@ feature("offboarding lists the rules and waiting requests that name a person and
             other: code(run(state.hr, A + "find#OwnedApprovals", {userId: state.uAPPROVER})),
             request: transfer(request.resourceId),
             notOwner: transfer(rule.resourceId, state.hr),
+            // the operator of another employer
+            elsewhere: transfer(rule.resourceId, state.ownerB),
+            opening: transfer("opening:" + jobOpeningId, state.ownerB),
+            step: code(
+                run(state.ownerB, A + "assign#ApprovalStep", {
+                    approvalStepId: ec.entity.find("mantle.approval.ApprovalStep")
+                        .condition("approvalId", request.resourceId.substring("approval:".length)).disableAuthz().list()[0].approvalStepId,
+                    assignedUserId: state.uALT,
+                    reason: "Leaving"
+                })
+            ),
             // the approver alone does not choose who decides in their place
             self: transfer(rule.resourceId, state.uAPPROVER)
         }
-        const moved = transfer(rule.resourceId)
+        // to whom it is listed as handed over by its employer's operator
+        const listed = owned(state.uAPPROVER, state.ownerB).map(row => [row.resourceKind, row.transferable, /operator of its employer/.test(row.note)]).sort()
+        const moved = transfer(rule.resourceId) + transfer("opening:" + jobOpeningId)
         return {
             before: before.map(row => [row.resourceKind, row.transferable]).sort(),
+            listed,
             requestName: request.resourceName,
             refusals,
             moved,
@@ -734,16 +756,32 @@ feature("offboarding lists the rules and waiting requests that name a person and
             sent: Object.keys(notices(position.emplPositionId))
         }
     },
-    then({before, requestName, refusals, moved, after, alternate, sent}) {
+    then({before, listed, requestName, refusals, moved, after, alternate, sent}) {
         before ==
             [
                 ["approval", false],
                 ["approvalRule", true],
-                ["approvalRule", true]
+                ["approvalRule", true],
+                ["jobOpening", true]
+            ]
+        listed ==
+            [
+                ["approval", false, false],
+                ["approvalRule", false, true],
+                ["approvalRule", false, true],
+                ["jobOpening", false, true]
             ]
         requestName == "Position activation: position Lab assistant"
         refusals ==
-            {other: "PERMISSION_DENIED", request: "NOT_TRANSFERABLE", notOwner: "PERMISSION_DENIED", self: "PERMISSION_DENIED"}
+            {
+                other: "PERMISSION_DENIED",
+                request: "NOT_TRANSFERABLE",
+                notOwner: "PERMISSION_DENIED",
+                elsewhere: "PERMISSION_DENIED",
+                opening: "PERMISSION_DENIED",
+                step: "PERMISSION_DENIED",
+                self: "PERMISSION_DENIED"
+            }
         moved == ""
         after == 0
         alternate == 1

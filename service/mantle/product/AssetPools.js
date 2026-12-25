@@ -165,7 +165,10 @@ function storeMember(p, kind) {
         key = {assetPoolId: found.assetPoolId}
     const values = {}
     if (kind === "party") {
-        if (!p.partyId || !one("mantle.party.Party", {partyId: p.partyId})) denied("POLICY_INVALID", "Choose a party")
+        // a new member is a party the user reads; a membership there is changes and ends whoever it is of
+        const member = p.partyId && find(entity, {assetPoolId: found.assetPoolId, partyId: p.partyId}).limit(1).one()
+        if (!member && !ec.resource.script("component://mr-mantle/service/mantle/party/PartyNotes.js").reads(p.partyId))
+            denied("POLICY_INVALID", "Choose a party")
         if (!blank(p.roleTypeId) && !roles.includes(p.roleTypeId))
             denied("POLICY_INVALID", "A pool party is a vendor, a customer or either")
         key.partyId = p.partyId

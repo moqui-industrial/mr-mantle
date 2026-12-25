@@ -66,8 +66,9 @@ interviewer does there is as before: those pages decide by name who may see and 
   employment, as a contractor, is of `TIME_ENTRY_RATE` there. One that was in effect during it stays payroll's, so end it and add
   another for the contractor. Time is priced and billed with the rate that
   applies, whoever enters or bills it. Asked by a person or by REST, `get#TimeEntryAmount` answers what the worker is paid
-  (`RaprVendor`, its default) and `find#RateAmount` a person's worker rate only for who reads that person's pay (an employee's
-  `PAYROLL_VIEW` at their employer, a contractor's `TIME_ENTRY_RATE`). `get#TimeEntryRate` leaves the worker's rates out of its answer otherwise.
+  (`RaprVendor`, its default) and `find#RateAmount` and `find#TimeEntryRateAmount` a person's worker rate, also one named by their
+  employment, only for who reads that person's pay (an employee's `PAYROLL_VIEW` at their employer, a contractor's
+  `TIME_ENTRY_RATE`), and what a client pays only for who manages money (`TIME_ENTRY_RATE`). `get#TimeEntryRate` leaves the worker's rates out of its answer otherwise.
   `get#TimeEntryAmount` reads the stored entry then, not one
   given as `timeEntry`.
 - A job application is found by who sees the recruiting alone (`PEOPLE_RECRUIT_VIEW`).
@@ -349,8 +350,20 @@ to none.
 
 `create#Site` takes `ownerOrganizationId`; without it the site is the caller's active organization's, and with neither it is
 refused. A mount's new target has to be of an organization the operator is of, a mailbox is bound by who operates its
-organization's sites, and a support channel's forum route takes a site of the queue's organization only (a route that has
-another keeps it).
+organization's sites, and a support channel's forum route takes a site of the queue's organization, or of an organization above
+it (`PrtOrgRollup`) for a user who operates that one's sites (a route that has another keeps it). When a site gets another owner
+organization, the routes of its forum into the queues of organizations that are neither the new owner nor under it end, and the
+answer (`endedRouteCount`) and the site's page say how many; make new ones for its queues in Customer Service, Channels. The cases
+filed before stay the former organization's, open ones too: its agents go on with them, and answer in the forum only where they
+moderate it. In the same way the agents of a queue that takes in the forum of a site above their organization work its cases there,
+and answer in the forum only as its moderators. Who moderates a topic and does not find its case sees that there is one, without its
+name and status.
+
+A site that is not published is Not Found to everyone but its Owners and moderators, its operators, the internal staff of its
+organization and the internal members of its mailboxes, who work in them through Comms before the site is published. An
+internal person with a role in one of its Smithy groups or repositories opens the site, and in Smithy what the role is on. A site
+taken offline is the same: people from outside do not reach it, on its pages or in git, whatever their role. The staff of
+another internal organization no longer open it, so give each site its organization before its staff prepare it.
 
 The organization filters find a site and its settings the same way (`MANTLE_USER_ORG_PublicSite`, `MANTLE_ACTIVE_ORG_PublicSite`
 and those for `PublicSiteApp`, which also find a mount by the organization it serves). Load them before the new version starts:
@@ -1106,8 +1119,13 @@ What some people notice:
   Others make a label of their own organization: `create#Label` without `ownerPartyId`, or a project's, is refused to them.
 - `create#ProjectInvoiceItems`, `create#WorkerInvoiceItems` and `create#TimeEntryInvoiceItems` bill all of the time asked for,
   whether or not the user finds each item. A time entry named in `timeEntryIdList` that cannot be billed (on an invoice already, not
-  approved, of another vendor, with no rate in a line of several) is refused with its reason (`TIME_NOT_BILLED`); before, it was left
-  out.
+  approved, of another vendor, with no hours or no rate in a line of several) is refused with its reason (`TIME_NOT_BILLED`); before, it
+  was left out.
+- `get#InvoiceTimeDetail` answers all of an invoice's time, so its totals are the invoice's; an entry of a work item the user does
+  not see is "Other work", without its item, project, type of work and comment. A person who calls it has to find the invoice.
+  `wholeWork` answers every entry with its work, for the invoice as it is printed or sent, to who issues it: BOSS's printed and mailed
+  project invoice is the same whoever makes it. `get#UnbilledSummary` counts time that names another vendor than the project's in
+  `otherVendorHours`, not in `waitingHours`.
 - Called by a person, `process#TimePeriodPay`, `process#EmploymentPay` and `reopen#PayrollPeriod` ask for `PAYROLL_VIEW` and
   `PAYROLL_EDIT` with the employer in the user's People scope, and `get#EmploymentPayAmount`, `get#EmploymentPayDetail` and
   `get#TimePeriodTotalPayAmount` for `PAYROLL_VIEW` there. The scope takes a permission that reads People
@@ -1127,7 +1145,8 @@ checks, methods, production, time entries and more) are found as the work is (`r
 - projects of other organizations that they or one of their organizations are on, and the items of them they see there;
 - work they own or have a current part in, and the steps of a work order or run they are on;
 - work of no project marked for all users: of their organizations, or of none;
-- weeks of their organizations' people, their own, and those of who reports to them; a time entry by its work or its week.
+- weeks of their organizations' people, their own, and those of who reports to them; a time entry by its work or its week, and one
+  with neither when it is their own (`MUO_TimeEntry`, `MAO_TimeEntry`).
 
 What an application shows of these is still its services' to narrow. A report, a data document or a screen of your own that reads work
 directly finds less for a user limited to an organization. Read past the filters only after a check of the record
@@ -1140,7 +1159,9 @@ A user under `MANTLE_USER_ORG`, `MANTLE_ACTIVE_ORG` or `MANTLE_PRIVATE_CONTACT` 
 request (`relationship@filter-through`; `service/mantle/request/RequestScope.js`): its lines, people, messages, mail, work, records,
 pages, order lines and stock, its case profile, clocks and their events, warranty claim and decision, and the follow-up of its feedback.
 So a case in a restricted queue stays with its team in every list, and a confidential case with its people. A relation of two cases
-is found by who finds both.
+is found by who finds both. `get#OrderDisplayInfo` (`requestItemOrderList` and `requestIdSet`; by REST
+`orders/{orderId}/displayInfo`) names the requests an order's lines came from only to who finds them: not a purchase request of a
+project the user is not on.
 
 `MANTLE_USER_ORG` and `MANTLE_ACTIVE_ORG` have a rule of their own for `ServicePolicy`, `ServiceRequestType`, `ServiceRoute`,
 `ServiceAssignmentRule`, `ServiceKnowledgeSource`, `FeedbackDeliveryPolicy`, `ArticleFeedback`, `SupportAppSetting` and `SavedReply`: each is
@@ -1162,8 +1183,8 @@ orders, a contact list's members, policy and links, an audience import, a segmen
 receipts and reports, a message template's content, a deal's people, orders, work and competitors, a pipeline's stages, a forecast's
 lines, a sales policy's thresholds and approval rules, a store's promotions, feeds, approvals and themes, a review's images, and a
 proposed change of an order, which is found as its order is. The members of a mailbox are found by all, as the mailbox. The parties of a
-group of stores are its internal organization's, the one its `OrgInternal` row names; a group without such a row is found by no user
-limited to an organization.
+group of stores are its internal organization's, the one its current `OrgInternal` row names; a group without such a row is found by no
+user limited to an organization, and one that went to another organization no longer by the former one's.
 
 On a database made before, load `data/15-seed-initial/OrganizationFilters.xml` with the server stopped (Organization filters, above); until
 then the parties of a store group are found as before, and the other parts are held at once.
@@ -1290,3 +1311,24 @@ moqui load location=runtime/components/addon/mr-mantle/data/15-seed-initial/Sale
 ```
 
 Until then both datasets, and the panels and alerts that read them, answer that the dataset is not admitted. The index stays as it is.
+
+## Who hands over an approval rule of People (December 2026)
+
+A holder of `PEOPLE_APPROVAL_OWNER_CHANGE` hands over the approval rules and the job openings, and assigns the waiting steps, of the
+employers they work for; an administrator limited to no organization those of every one. `find#OwnedApprovals` lists another employer's
+rule or opening as not transferable, for an operator of that employer. The permission's description says so; to have it on a database made before, load
+`data/15-seed-initial/Access.xml` as for a new permission.
+
+## Pay records ask for the payroll right by entity too (December 2026)
+
+A user held to their organizations finds, in lists, reports, searches and by REST, these only with `PAYROLL_VIEW`, as the People pages
+show them: payroll's own records (`mantle.humanres.payroll.*`), payroll adjustments and their calculations, salaries, pay history, an
+employment's benefits with their cost, the salary of a pay change, the bands of a pay grade, and an employee's tax settings
+(`Employee`), which the person still finds of their own. `PEOPLE_HR_VIEW`, `PEOPLE_RECRUIT_VIEW`, `PEOPLE_DEVELOP_VIEW` and the edit rights find the other people's records as before. A job
+offer with pay terms, or an issued letter that holds them, is found by who reads payroll, one without by who reads people's records. An
+administrator with an organization chosen needs `PAYROLL_VIEW` too, and `PAYROLL_EDIT` alone finds none. A tax statement, the year's wage
+and tax records and their file (`PayrollDocumentServices`) are refused without `PAYROLL_VIEW`.
+
+The People and Payroll pages, an own payslip and a payroll run are as before. A report, a data document or an integration of your own
+that reads pay needs a user with `PAYROLL_VIEW`. On a database made before, with the server stopped, load
+`data/15-seed-initial/OrganizationFilters.xml` (Organization filters, above); until then these are found as before.
