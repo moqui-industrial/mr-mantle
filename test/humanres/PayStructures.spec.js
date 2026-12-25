@@ -566,6 +566,19 @@ feature("a pay group assumes no currency or divisor, is preview only, and its pe
         }
         const group = store({localizationPayeePartyId: orgB, localizationLiabilityGlAccountId: prefix + "_LEVY_A"})
         state.group = group.payrollGroupId
+        // values another system stored, which a save here would refuse: they hold up no other change and no end
+        const loose = call("create#mantle.humanres.payroll.PayrollGroup", {
+            ...fields, groupName: "Loose", firstPeriodFromDate: null, firstPeriodFromDay: "2027-01-01", fromDate: since, periodsPerYear: "12",
+            payDateOffsetDays: 99, localizationPayeePartyId: orgA, localizationLiabilityGlAccountId: prefix + "_LEVY_B", liveEnabled: "Y"
+        }).payrollGroupId
+        const looseRow = () => ec.entity.find("mantle.humanres.payroll.PayrollGroup").condition("payrollGroupId", loose).useCache(false).one()
+        const change = values => {
+            const {groups} = run(state.config, G + "find#Groups", {organizationPartyId: orgA, includeEnded: true})
+            return run(state.config, G + "store#Group", {payrollGroupId: loose,
+                expectedRevision: groups.find(row => row.payrollGroupId === loose).revision, ...values}).error
+        }
+        state.loose = [change({groupName: "Loose 2"}), code({error: change({localizationExpenseGlAccountId: prefix + "_LEVY_B"})}), change({end: true}),
+            looseRow().groupName, looseRow().thruDate != null]
         const unbound = store({groupName: "Unbound", payrollLocalizationId: ""})
         state.groups = run(state.operator, G + "find#Groups", {organizationPartyId: orgA}).groups
         state.previewPeriods = run(state.operator, G + "prepare#Periods", {
@@ -594,6 +607,7 @@ feature("a pay group assumes no currency or divisor, is preview only, and its pe
         })
     },
     then() {
+        state.loose == ["", "ACCOUNT_INVALID", "", "Loose 2", true]
         state.groupRefusals.account === "ACCOUNT_INVALID" && state.groupRefusals.payee === "PAYEE_INVALID"
         state.groupRefusals.currency === "CURRENCY_REQUIRED"
         state.groupRefusals.divisor === "DIVISOR_REQUIRED"

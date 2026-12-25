@@ -1965,46 +1965,63 @@ function storeGroup(p) {
         if ((ms(existing.thruDate) ?? Infinity) <= nowMs()) denied("GROUP_ENDED", "This pay group has ended")
     }
     const pick = field => (given(p[field]) ? p[field] : existing ? existing[field] : null)
+    // whether a value is this save's own: a stored one that stays is not checked again, so it holds up no other change and no end
+    const same = (field, value) => {
+        const before = existing[field]
+        if (field === "firstPeriodFromDay") return value === (blank(before) ? "" : calendarDateText(before))
+        if (value != null && typeof value === "object" && value.eq) return before != null && value.eq(toDecimal(before))
+        return String(value ?? "") === String(before ?? "")
+    }
+    const isNew = (field, value) => !existing || !same(field, value)
     const organizationPartyId = existing ? existing.organizationPartyId : text(p.organizationPartyId)
     if (!existing) requireEmployer(userScope, organizationPartyId)
     const groupName = text(pick("groupName"))
-    if (!groupName) denied("NAME_REQUIRED", "A pay group has a name")
+    if (!groupName && isNew("groupName", groupName)) denied("NAME_REQUIRED", "A pay group has a name")
     const currencyUomId = text(pick("currencyUomId"))
-    if (!currencyUomId) denied("CURRENCY_REQUIRED", "Choose the group's currency")
-    currencyOf(currencyUomId)
+    if (isNew("currencyUomId", currencyUomId)) {
+        if (!currencyUomId) denied("CURRENCY_REQUIRED", "Choose the group's currency")
+        currencyOf(currencyUomId)
+    }
     const timePeriodTypeId = text(pick("timePeriodTypeId"))
-    if (!timePeriodTypeId) denied("FREQUENCY_REQUIRED", "Choose the pay frequency")
-    if (!frequencies.includes(timePeriodTypeId)) denied("FREQUENCY_INVALID", timePeriodTypeId + " is not a pay frequency")
+    if (isNew("timePeriodTypeId", timePeriodTypeId)) {
+        if (!timePeriodTypeId) denied("FREQUENCY_REQUIRED", "Choose the pay frequency")
+        if (!frequencies.includes(timePeriodTypeId)) denied("FREQUENCY_INVALID", timePeriodTypeId + " is not a pay frequency")
+    }
     // the row's firstPeriodFromDay, by the parameter's name firstPeriodFromDate
     const firstPeriod = given(p.firstPeriodFromDate) ? p.firstPeriodFromDate : existing ? existing.firstPeriodFromDay : null
     const firstPeriodFromDate = blank(firstPeriod) ? "" : calendarDateText(firstPeriod)
-    if (!firstPeriodFromDate) denied("FIRST_PERIOD_REQUIRED", "Give the first day of the first period")
+    if (!firstPeriodFromDate && isNew("firstPeriodFromDay", firstPeriodFromDate)) denied("FIRST_PERIOD_REQUIRED", "Give the first day of the first period")
     const periodsPerYear = decimalOf(pick("periodsPerYear"), "DIVISOR_INVALID", "periods a year")
-    if (periodsPerYear == null) denied("DIVISOR_REQUIRED", "Give the periods a year: no divisor is assumed")
-    if (periodsPerYear.compare(0) <= 0) denied("DIVISOR_INVALID", "The periods a year are more than zero")
-    if (blank(pick("payDateOffsetDays"))) denied("PAY_DATE_REQUIRED", "Say when a period is paid: days after its last day")
-    const payDateOffsetDays = Number(pick("payDateOffsetDays"))
-    if (!Number.isInteger(payDateOffsetDays) || payDateOffsetDays < -31 || payDateOffsetDays > 62)
+    if (isNew("periodsPerYear", periodsPerYear)) {
+        if (periodsPerYear == null) denied("DIVISOR_REQUIRED", "Give the periods a year: no divisor is assumed")
+        if (periodsPerYear.compare(0) <= 0) denied("DIVISOR_INVALID", "The periods a year are more than zero")
+    }
+    const payDateOffsetDays = blank(pick("payDateOffsetDays")) ? null : Number(pick("payDateOffsetDays"))
+    const isNewPayDate = isNew("payDateOffsetDays", payDateOffsetDays)
+    if (isNewPayDate && payDateOffsetDays == null) denied("PAY_DATE_REQUIRED", "Say when a period is paid: days after its last day")
+    if (isNewPayDate && (!Number.isInteger(payDateOffsetDays) || payDateOffsetDays < -31 || payDateOffsetDays > 62))
         denied("PAY_DATE_INVALID", "A pay date is from 31 days before to 62 days after a period's last day")
     const prorationEnumId = text(pick("prorationEnumId"))
-    if (!prorations[prorationEnumId]) denied("PRORATION_REQUIRED", "Choose how a part period is prorated")
+    if (!prorations[prorationEnumId] && isNew("prorationEnumId", prorationEnumId)) denied("PRORATION_REQUIRED", "Choose how a part period is prorated")
     const timeBasisEnumId = text(pick("timeBasisEnumId"))
-    if (!timeBases[timeBasisEnumId]) denied("TIME_BASIS_REQUIRED", "Choose where the group's hours come from")
+    if (!timeBases[timeBasisEnumId] && isNew("timeBasisEnumId", timeBasisEnumId)) denied("TIME_BASIS_REQUIRED", "Choose where the group's hours come from")
     const payrollLocalizationId = text(pick("payrollLocalizationId")) || null
-    if (payrollLocalizationId && !one(LOCALIZATION, {payrollLocalizationId}))
+    const isNewLocalization = isNew("payrollLocalizationId", payrollLocalizationId)
+    if (payrollLocalizationId && isNewLocalization && !one(LOCALIZATION, {payrollLocalizationId}))
         denied("LOCALIZATION_INVALID", payrollLocalizationId + " is not a registered localization")
     const workweekTimeZone = text(pick("workweekTimeZone")) || null
-    if (workweekTimeZone && workweekTimeZone.length > 60) denied("ZONE_INVALID", "That is not a time zone")
+    if (workweekTimeZone && workweekTimeZone.length > 60 && isNew("workweekTimeZone", workweekTimeZone)) denied("ZONE_INVALID", "That is not a time zone")
     // P27: the localization binding, a payee party and the employer's accounts its amounts post to
     const localizationPayeePartyId = text(pick("localizationPayeePartyId")) || null
-    if (localizationPayeePartyId && !one("mantle.party.Party", {partyId: localizationPayeePartyId}))
-        denied("PAYEE_INVALID", localizationPayeePartyId + " is not a party")
-    if (localizationPayeePartyId && localizationPayeePartyId === organizationPartyId)
-        denied("PAYEE_INVALID", "The employer is not its own payee")
+    if (localizationPayeePartyId && isNew("localizationPayeePartyId", localizationPayeePartyId)) {
+        if (!one("mantle.party.Party", {partyId: localizationPayeePartyId}))
+            denied("PAYEE_INVALID", localizationPayeePartyId + " is not a party")
+        if (localizationPayeePartyId === organizationPartyId) denied("PAYEE_INVALID", "The employer is not its own payee")
+    }
     const localizationLiabilityGlAccountId = text(pick("localizationLiabilityGlAccountId")) || null
     const localizationExpenseGlAccountId = text(pick("localizationExpenseGlAccountId")) || null
-    for (const glAccountId of [localizationLiabilityGlAccountId, localizationExpenseGlAccountId])
-        if (glAccountId && !one("mantle.ledger.account.GlAccountOrganization", {glAccountId, organizationPartyId}))
+    for (const [field, glAccountId] of Object.entries({localizationLiabilityGlAccountId, localizationExpenseGlAccountId}))
+        if (glAccountId && isNew(field, glAccountId) && !one("mantle.ledger.account.GlAccountOrganization", {glAccountId, organizationPartyId}))
             denied("ACCOUNT_INVALID", "Account " + glAccountId + " is not one of the employer's")
     // P27: live pay only where the group's readiness allows it (a real localization covering today, Accounting's projection in
     // place): never in this build, whose one localization is the demonstration (LIVE_NOT_AVAILABLE)
@@ -2024,7 +2041,7 @@ function storeGroup(p) {
                     " of the group is open: finish or cancel it before changing how the group is calculated"
             )
     }
-    if (liveWanted) {
+    if (liveWanted && (existing?.liveEnabled !== "Y" || isNewLocalization || externalProcessing !== (existing.externalProcessing === "Y"))) {
         const localization = payrollLocalizationId ? one(LOCALIZATION, {payrollLocalizationId}) : null
         const readiness = groupReadiness({externalProcessing: externalProcessing ? "Y" : "N"}, localization, nowMs())
         if (!readiness.liveAllowed)
@@ -2062,12 +2079,7 @@ function storeGroup(p) {
     }
     const changes = {payrollGroupId: existing.payrollGroupId}
     for (const [field, value] of Object.entries(fields)) {
-        const before = existing[field]
-        const same =
-            value != null && typeof value === "object" && value.eq
-                ? before != null && value.eq(toDecimal(before))
-                : String(value ?? "") === String(before ?? "")
-        if (field === "firstPeriodFromDay" ? value !== calendarDateText(before) : !same) changes[field] = value
+        if (!same(field, value)) changes[field] = value
     }
     if (flag(p.end)) {
         const endMs = when(p.thruDate) ?? nowMs()
