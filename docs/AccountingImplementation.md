@@ -1078,7 +1078,9 @@ party (`TimePeriod.partyId`); its other parties are `BudgetParty` rows (`store#B
   the organization's rules for `AakBudget`): a holder of `BUDGET_APPROVE` who wrote none of it approves or refuses it with
   `decide#BudgetRevision`, a budget editor withdraws it there, and the budget keeps its amounts until then. A further raise
   joins the revision that waits, which is asked again with everyone's reasons (`reasonsJson`). A revision that by itself stays within
-  the total takes effect at once and ends the waiting one, whose askers get `BudgetRevisionEnded` and may ask again. Where `allowAccountingSelfApproval` is on, a user holding both permissions
+  the total takes effect at once and ends the waiting one, whose askers get `BudgetRevisionEnded` and may ask again. One
+  that takes back so much of the waiting raise that the rest is within the total takes effect with that rest and everyone's reasons
+  (`joinedWaiting`), and the notice says so. Where `allowAccountingSelfApproval` is on, a user holding both permissions
   revises at once, marked self-approved. The approvers get the `BudgetRevisionApproval` notice.
 - **Control.** `BudgetControlPolicy` rows are effective-dated with audit-logged key fields (`store#Policy`,
   `ACCOUNTING_ADMIN`, the `store#Rate` pattern): the organization, optionally a budget, an account and a stage (request,

@@ -1007,7 +1007,15 @@ feature("an editor moves amounts within the approved total; a raise waits for a 
             ).length
         }
         login(users.gl)
-        revise([{glAccountId: controlAccount, amount: 130}, {glAccountId: spreadAccount, amount: 20}], "Moved back")
+        // a raise taken back in part: what is left of it fits the total and takes effect with everyone's reasons
+        revise([{glAccountId: controlAccount, amount: 300}, {glAccountId: spreadAccount, amount: 20}], "A joined project")
+        login(users.reviser)
+        const left = revise([{glAccountId: controlAccount, amount: 130}], "Only a part")
+        const leftRevision = one("mantle.other.budget.BudgetRevision", {budgetId: id, revisionSeqId: left.revisionSeqId})
+        const notice = rows("moqui.security.user.NotificationMessage", {topic: "BudgetRevisionEnded", recordId: id})
+            .map(row => row.titleText)
+        const afterLeft = amounts()
+        login(users.gl)
         const again = revise([{glAccountId: controlAccount, amount: 150}], "A smaller project")
         login(users.raiseApprover)
         const approved = decide({approvalId: again.approvalId, decision: "approve"})
@@ -1021,9 +1029,9 @@ feature("an editor moves amounts within the approved total; a raise waits for a 
         login("john.doe")
         selfApproval("N")
         const decision = rows("mantle.approval.ApprovalDecision", {approvalId: alone.approvalId})[0]
-        return {overtaken, within, afterWithin, alone, decision, lowered, moved, afterMove, income, joined, own, older, shown, refusedRaise, afterRefusal, approved, afterApproval, revenue}
+        return {left, leftRevision, notice, afterLeft, overtaken, within, afterWithin, alone, decision, lowered, moved, afterMove, income, joined, own, older, shown, refusedRaise, afterRefusal, approved, afterApproval, revenue}
     },
-    then({overtaken, within, afterWithin, alone, decision, lowered, moved, afterMove, income, joined, own, older, shown, refusedRaise, afterRefusal, approved, afterApproval, revenue}) {
+    then({left, leftRevision, notice, afterLeft, overtaken, within, afterWithin, alone, decision, lowered, moved, afterMove, income, joined, own, older, shown, refusedRaise, afterRefusal, approved, afterApproval, revenue}) {
         lowered.revisionSeqId == "001" && moved.revisionSeqId == "002" && moved.waiting == false
         afterMove[controlAccount] == 130 && afterMove[spreadAccount] == 20
         income.waiting == true
@@ -1035,6 +1043,10 @@ feature("an editor moves amounts within the approved total; a raise waits for a 
         overtaken.waiting == true && within.waiting == false && within.endedWaiting == true
         afterWithin.amounts[controlAccount] == 120 && afterWithin.amounts[spreadAccount] == 30
         afterWithin.request == null && afterWithin.told == 1
+        left.waiting == false && left.joinedWaiting == true && left.endedWaiting == true && within.joinedWaiting == false
+        leftRevision.description == "A joined project; Only a part"
+        afterLeft[controlAccount] == 130 && afterLeft[spreadAccount] == 20
+        notice.filter(text => text.includes("took effect with what is left of yours")).length == 1
         n(shown.requestedTotal) == 760
         refusedRaise.waiting == false
         afterRefusal.waiting == false && afterRefusal.refusedReason == "Too much"

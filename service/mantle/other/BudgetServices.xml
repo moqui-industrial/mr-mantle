@@ -534,6 +534,8 @@ along with this software (see the LICENSE.md file). If not, see
             budget keeps its amounts until then; a further raise joins the revision that waits, which is then asked again with
             everyone's reasons. One within the total takes effect at once meanwhile and ends the waiting one (endedWaiting), which
             was made on other amounts: who asked for it is told (topic BudgetRevisionEnded) and may ask again.
+            One that takes back so much of the waiting raise that the rest is within the total takes effect with that rest
+            (joinedWaiting) and everyone's reasons, and who asked is told so.
             Where the organization allows self-approval, a user who may approve budgets revises at once.</description>
         <in-parameters>
             <parameter name="budgetId" required="true"/>
@@ -558,6 +560,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="budgetContentId"/>
             <parameter name="waiting" type="Boolean"/>
             <parameter name="endedWaiting" type="Boolean"><description>It ended a raise that waited.</description></parameter>
+            <parameter name="joinedWaiting" type="Boolean"><description>What was left of that raise took effect with
+                it.</description></parameter>
             <parameter name="waitingText"/>
             <parameter name="approvalId"/>
         </out-parameters>
@@ -569,6 +573,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="budgetContentId" from="revised.budgetContentId"/>
             <set field="waiting" from="!!revised.waiting"/>
             <set field="endedWaiting" from="!!revised.endedWaiting"/>
+            <set field="joinedWaiting" from="!!revised.joinedWaiting"/>
             <set field="waitingText" from="revised.waitingText"/>
             <set field="approvalId" from="revised.approvalId"/>
         </actions>
