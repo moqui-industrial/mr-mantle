@@ -381,16 +381,14 @@ function attempt(p) {
             )
     }
 }
-// A customer who placed an order cannot edit the delivery ledger. Only the internal, immediate
-// confirmation attempt records its claim and outcome for that delivery on the customer's behalf.
+// Who queues a delivery may not find it by their filters: a customer's order confirmation, a message of no organization. The
+// attempt queue#Delivery makes at once of the delivery it has just made (sendNow) writes its claim and outcome past them; any
+// other attempt is held to the caller's.
 function writeAttempt(delivery, name, parameters) {
-    if (delivery.sourceEnumId === "MdsrcSalesOrderConfirmation" && delivery.messageDeliveryId === parameters.messageDeliveryId &&
-        ["update#" + D, "create#" + ATTEMPT, "update#" + ATTEMPT].includes(name) && ec.artifactExecution.authzDisabled()) {
+    if (delivery.messageDeliveryId === parameters.messageDeliveryId && ec.artifactExecution.authzDisabled()) {
         const stack = ec.artifactExecution.getStack()
         const at = (index, name) => stack[index]?.typeEnumId === "AT_SERVICE" && stack[index].name === name
-        if (at(0, "mantle.party.MessageServices.attempt#Delivery") &&
-            at(1, "mantle.party.MessageServices.queue#Delivery") &&
-            at(2, "mantle.order.SalesOrderServices.send#OrderConfirmation"))
+        if (at(0, "mantle.party.MessageServices.attempt#Delivery") && at(1, "mantle.party.MessageServices.queue#Delivery"))
             return ec.service.sync().name(name).parameters(parameters).disableAuthz().throwOnError(true).call()
     }
     return call(name, parameters)
@@ -447,11 +445,11 @@ function prepareStep(deliveryId) {
         let bounceKey = text(delivery.bounceKey)
         if (!bounceKey) {
             bounceKey = newBounceKey()
-            call("update#" + D, {messageDeliveryId: delivery.messageDeliveryId, bounceKey})
+            writeAttempt(delivery, "update#" + D, {messageDeliveryId: delivery.messageDeliveryId, bounceKey})
         }
         const decided = profiles().forDelivery(delivery.messageSendingProfileId, delivery.messageDeliveryId, bounceKey)
         if (decided.wait) {
-            call("update#" + D, {
+            writeAttempt(delivery, "update#" + D, {
                 messageDeliveryId: delivery.messageDeliveryId,
                 nextAttemptDate: new Date(nowMs() + decided.wait.minutes * 60000),
                 lastError: decided.wait.reason
@@ -703,7 +701,7 @@ function recordSms(delivery, h, out, record, current) {
         const tomorrow = new Date(nowMs())
         tomorrow.setUTCHours(24, 1, 0, 0)
         if (current)
-            call("update#" + D, {
+            writeAttempt(delivery, "update#" + D, {
                 messageDeliveryId: delivery.messageDeliveryId,
                 statusId: h.priorStatusId,
                 attemptCount: h.attempts - 1,
@@ -712,7 +710,7 @@ function recordSms(delivery, h, out, record, current) {
                 nextAttemptDate: tomorrow,
                 lastError: error || "The day's limit of texts"
             })
-        call("delete#" + ATTEMPT, {messageDeliveryId: h.deliveryId, attemptSeqId: h.attemptSeqId})
+        writeAttempt(delivery, "delete#" + ATTEMPT, {messageDeliveryId: h.deliveryId, attemptSeqId: h.attemptSeqId})
         return {statusId: current ? h.priorStatusId : delivery.statusId}
     }
     // the person replied STOP, or the sms-consent hook says no: not consented, never a failure to retry

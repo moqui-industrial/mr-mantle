@@ -93,6 +93,33 @@ feature("one delivery per event and recipient, sent once; a transactional notice
     }
 })
 
+feature("a message of no organization is sent at once when a user held to their organizations queues it", {
+    when() {
+        const grants = ec.resource.script("component://mr-mantle/test/ServiceGrants.js")
+        const scope = ec.resource.script("component://mr-mantle/test/party/RecordScopeFixtures.js")("MDLQ", "Ledger queue")
+        const organizationPartyId = "MDLQ_ORG"
+        scope.organization(organizationPartyId, "Ledger queue")
+        scope.grants()
+        const username = scope.user("STAFF", [organizationPartyId], [], "MDLQ_USER_GRANT")
+        grants.services(username, [M + "queue#Delivery"])
+        const queued = grants.granted(username, () =>
+            queue({eventKey: "spec:notice-1", recipientPartyId: ids.buyer, toAddress: "notice@ledger.example.test", sendNow: true})
+        )
+        login("john.doe")
+        const messageDeliveryId = queued.deliveryId
+        return {
+            queued,
+            delivery: one("mantle.party.MessageDelivery", {messageDeliveryId}),
+            attempts: list("mantle.party.MessageDeliveryAttempt", {messageDeliveryId}).map(row => row.outcome)
+        }
+    },
+    then({queued, delivery, attempts}) {
+        queued.statusId == "MdsSent"
+        delivery.organizationPartyId == null && delivery.statusId == "MdsSent"
+        attempts == ["sent"]
+    }
+})
+
 feature("a marketing message is sent only with its consent, which its snapshot keeps", {
     when() {
         const marketing = {transactional: false, marketingPurposeEnumId: "PcpMarketingEmail", sendNow: true}
