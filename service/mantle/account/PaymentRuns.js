@@ -890,6 +890,33 @@ function markReturned(p) {
 // ---- Reads
 
 // A run for its screen: header, totals, capabilities and its bills with names, masked bank accounts and results.
+// The suppliers of an ACH run still to be executed whose account changed since they were last paid, for the approver's second
+// look, each with the day of that payment: it went to another account, or was made another way before this account was added.
+// Read past the user's filters: a payment they are not shown (payroll's) counts too.
+function changedBanks(run, list) {
+    const changed = {}
+    if (run.paymentInstrumentEnumId !== "PiAch" || !openRunStatuses.includes(run.statusId) || run.executeOperationKey) return changed
+    for (const {supplierPartyId, toPaymentMethodId} of list) {
+        if (!toPaymentMethodId || supplierPartyId in changed) continue
+        const last = Array.from(
+            find(P, {fromPartyId: run.organizationPartyId, toPartyId: supplierPartyId})
+                .condition("statusId", "in", ["PmntDelivered", "PmntConfirmed"])
+                .orderBy("-effectiveDate,-paymentId")
+                .limit(1)
+                .disableAuthz()
+                .list()
+        )[0]
+        const since = last?.effectiveDate
+        changed[supplierPartyId] =
+            last &&
+            (last.toPaymentMethodId
+                ? last.toPaymentMethodId !== toPaymentMethodId
+                : (lib.ms(one(M, {paymentMethodId: toPaymentMethodId})?.fromDate) ?? 0) > (lib.ms(since) ?? 0))
+                ? {lastPaidDateText: dayText(since)}
+                : null
+    }
+    return changed
+}
 function getRun(p) {
     const run = runScope(p)
     const all = items(run.paymentRunId)
@@ -947,6 +974,10 @@ function getRun(p) {
         canCancel: has("PAYABLE_EDIT") && openRunStatuses.includes(run.statusId) && !executing
     }
     const approval = approvals().runApproval(run)
+    const newBanks = changedBanks(
+        run,
+        list.filter(row => row.isSelected === "Y")
+    )
     return {
         run: Object.assign(lib.display(Object.assign(lib.map(run), approval)), {
             statusText: statusText(run.statusId),
@@ -958,6 +989,7 @@ function getRun(p) {
             selectedTotal: total(selected),
             selectedCount: selected.length,
             excludedCount: all.length - selected.length,
+            changedBankCount: Object.values(newBanks).filter(Boolean).length,
             payrollMaskedCount: maskedSelected.length,
             payrollMaskedTotal: maskedSelected.length ? total(maskedSelected) : null,
             discountTotal: selected.reduce((sum, row) => sum.add(row.discountAmount || 0), toDecimal(0)),
@@ -980,6 +1012,8 @@ function getRun(p) {
                 supplierName: names[row.supplierPartyId] || row.supplierPartyId,
                 referenceNumber: bills[row.invoiceId]?.referenceNumber || null,
                 bankText: row.toPaymentMethodId ? methods[row.toPaymentMethodId] || "" : "",
+                bankChanged: !!newBanks[row.supplierPartyId],
+                lastPaidDateText: newBanks[row.supplierPartyId]?.lastPaidDateText || null,
                 dueDateText: dayText(row.dueDate),
                 discountDateText: dayText(row.discountDate),
                 excludeText: row.excludeReasonEnumId

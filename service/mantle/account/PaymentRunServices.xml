@@ -121,7 +121,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <!-- hemp: mr-mantle:process/RunPayments -->
     <service verb="void" noun="RunApproval" allow-remote="false">
-        <description>A supplier's bank details changed (the PaymentRunBankChangeVoid SECA on update#BankAccount, keyed on the
+        <description>A supplier's bank details changed (the PaymentRunBankChangeVoid SECA on update#BankAccount and those beside it for an account added or ended, keyed on the
             supplier because Mantle moves a changed outside party's bank account to a new payment method): each open run
             paying the supplier takes the supplier's current bank account, and an approved one goes back to proposed with
             the reason, to be approved again (D26).</description>
@@ -282,7 +282,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="get" noun="Run" allow-remote="false">
         <description>A run for its screen: its header with display text, totals and counts, masked bank accounts (never a
-            full number), its bills with supplier names, due and discount dates, amounts, why each is left out and each
+            full number), whether a supplier's account changed since the supplier was last paid (bankChanged and
+            lastPaidDateText, until an ACH run is executed; the run's changedBankCount), its bills with supplier names, due and discount dates, amounts, why each is left out and each
             result, and what the user may do. Needs PAYABLE_VIEW, PAYMENT_VIEW or ACCOUNTING_VIEW in the
             organization.</description>
         <implements service="mantle.account.PaymentRunServices.define#RunParameters"/>

@@ -362,11 +362,18 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="lastUpdatedStamp" type="Timestamp"><description>The payment method's, as the form read it: a save of one changed
                 since is refused (REVISION_CHANGED). With none there is no check</description></parameter>
         </in-parameters>
+        <out-parameters>
+            <parameter name="endDateChanged" type="Boolean"><description>Whether the save changed when the method ends: a supplier's
+                approved payment runs are then proposed again (AccountingPayment.secas.xml)</description></parameter>
+        </out-parameters>
         <actions>
             <script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentMethodAccess.js').requireChange(paymentMethodId, context)</script>
             <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').asRead('mantle.account.method.PaymentMethod',
                     {paymentMethodId:paymentMethodId}, lastUpdatedStamp, 'Payment method ' + paymentMethodId)</script>
+            <entity-find-one entity-name="mantle.account.method.PaymentMethod" value-field="methodBefore" disable-authz="true"/>
             <service-call name="update#mantle.account.method.PaymentMethod" in-map="context"/>
+            <entity-find-one entity-name="mantle.account.method.PaymentMethod" value-field="methodAfter" disable-authz="true"/>
+            <set field="endDateChanged" from="String(methodBefore?.thruDate ?? '') != String(methodAfter?.thruDate ?? '')"/>
         </actions>
     </service>
     <service verb="delete" noun="PaymentMethod">
@@ -760,7 +767,10 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <actions>
             <script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentMethodAccess.js').requireChange(paymentMethodId, context, 'PmtBankAccount')</script>
+            <entity-find-one entity-name="mantle.account.method.PaymentMethod" value-field="methodBefore" disable-authz="true"/>
             <service-call name="update#mantle.account.method.PaymentMethod" in-map="context"/>
+            <entity-find-one entity-name="mantle.account.method.PaymentMethod" value-field="methodAfter" disable-authz="true"/>
+            <set field="endDateChanged" from="String(methodBefore?.thruDate ?? '') != String(methodAfter?.thruDate ?? '')"/>
             <service-call name="update#mantle.account.method.BankAccount" in-map="context"/>
         </actions>
     </service>

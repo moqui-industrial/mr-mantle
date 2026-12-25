@@ -338,7 +338,7 @@ feature("a pay date in the past and a bank account without NACHA settings are re
     }
 })
 
-feature("a supplier's bank account added or ended voids an approved run that pays it", {
+feature("a supplier's bank account added, ended or given an end date voids an approved run that pays it; the run says whose account changed since they were last paid", {
     when() {
         const billD = bill(supplierA, "40")
         const paymentRunId = approvedRun("PiAch", [billD])
@@ -353,16 +353,42 @@ feature("a supplier's bank account added or ended voids an approved run that pay
         }).paymentMethodId
         const afterAdd = one("mantle.account.payment.PaymentRun", {paymentRunId})
         const takesNew = runItem(paymentRunId, billD).toPaymentMethodId
-        login(users.runApprover)
-        runs("approve#Run", {paymentRunId, lastUpdatedStamp: stamp(paymentRunId)})
-        login("john.doe")
+        const approveAgain = () => {
+            login(users.runApprover)
+            runs("approve#Run", {paymentRunId, lastUpdatedStamp: stamp(paymentRunId)})
+            const {run, runItems} = runs("get#Run", {paymentRunId})
+            login("john.doe")
+            return [run.changedBankCount, runItems.find(row => row.invoiceId === billD).bankChanged]
+        }
+        const state = () => one("mantle.account.payment.PaymentRun", {paymentRunId}).statusId
+        const warnedNew = approveAgain()
+        const mutable = parameters =>
+            helper().call("mantle.account.PaymentMethodServices.update#PaymentMethodMutable", {paymentMethodId: newBank, ...parameters})
+        mutable({description: "New account"})
+        const described = state()
+        mutable({thruDate: ec.user.nowTimestamp})
+        const endDated = state()
+        const takesOld = runItem(paymentRunId, billD).toPaymentMethodId
+        // paid into the account since
+        ec.entity
+            .makeValue("mantle.account.payment.Payment")
+            .setAll({paymentTypeEnumId: "PtInvoicePayment", paymentInstrumentEnumId: "PiAch", statusId: "PmntDelivered", fromPartyId: f.org,
+                toPartyId: supplierA, toPaymentMethodId: takesOld, amount: 1, amountUomId: "USD", effectiveDate: ec.user.nowTimestamp})
+            .setSequencedIdPrimary()
+            .create()
+        const warnedOld = approveAgain()
         helper().call("mantle.account.PaymentMethodServices.delete#PaymentMethod", {paymentMethodId: newBank})
         const afterEnd = one("mantle.account.payment.PaymentRun", {paymentRunId})
         login(users.ap)
         runs("cancel#Run", {paymentRunId})
-        return {newBank, afterAdd, takesNew, afterEnd}
+        return {newBank, afterAdd, takesNew, warnedNew, described, endDated, takesOld, warnedOld, afterEnd}
     },
-    then({newBank, afterAdd, takesNew, afterEnd}) {
+    then({newBank, afterAdd, takesNew, warnedNew, described, endDated, takesOld, warnedOld, afterEnd}) {
+        warnedNew == [1, true]
+        described == "PrunApproved"
+        endDated == "PrunDraft"
+        takesOld != null && takesOld != newBank
+        warnedOld == [0, false]
         afterAdd.statusId == "PrunDraft"
         takesNew == newBank
         afterEnd.statusId == "PrunDraft"
