@@ -386,6 +386,53 @@ feature("a payment that the new file of an executed run leaves out goes, given t
     }
 })
 
+feature("a payment dated after the run's pay date once the file was cancelled is not in the run's new file, but in one from the bank account (executed: #isExecuted)", {
+    where: [{isExecuted: true}, {isExecuted: false}],
+    when({isExecuted}) {
+        const parties = ["STAY", "DATE"].map(suffix => prefix + "_DATED_" + suffix + Number(isExecuted))
+        parties.forEach((partyId, index) => supplier(partyId, "44469" + Number(isExecuted) + index))
+        const [stay, dated] = parties.map(partyId => bill(partyId, "35"))
+        const paymentRunId = approvedRun("PiAch", [stay, dated])
+        const operationKey = prefix + "-DATED-" + paymentRunId
+        const execute = () => runs("execute#Run", {paymentRunId, operationKey})
+        login(users.treasury)
+        if (isExecuted) execute()
+        else {
+            runs("claim#RunExecution", {paymentRunId, operationKey})
+            for (const supplierPartyId of parties) runs("pay#RunSupplier", {paymentRunId, supplierPartyId})
+            runs("write#RunFile", {paymentRunId})
+        }
+        login("john.doe")
+        const [stayId, datedId] = [stay, dated].map(invoiceId => runItem(paymentRunId, invoiceId).paymentId)
+        cancelFile(one("mantle.account.payment.PaymentRun", {paymentRunId}).paymentMethodFileId)
+        login(users.treasury)
+        const later = Number(ec.user.nowTimestamp) + 2 * 86400000
+        helper().call("mantle.account.PaymentServices.update#Payment", {paymentId: datedId, effectiveDate: later})
+        login(helper().user(f, "DATEBOTH" + Number(isExecuted), ["PAYABLE_VIEW", "PAYMENT_VIEW", "PAYMENT_EDIT", "PAYMENT_RUN_APPROVE"]))
+        const {run} = runs("get#Run", {paymentRunId})
+        const written = runs("write#NewRunFile", {paymentRunId, paymentCount: run.newFileCount, paymentTotal: run.newFileTotal})
+        login(users.treasury)
+        const inRunFile = [stayId, datedId].map(isInFile)
+        const waiting = isExecuted ? null : execute()
+        const message = runItem(paymentRunId, dated).resultMessage
+        const general = fromBank("NachaServices.generate#NachaFile", {paymentMethodId: bankId, thruDate: later + 1000})
+        const sent = isInFile(datedId)
+        login(users.treasury)
+        const finished = isExecuted ? null : execute()
+        login("john.doe")
+        return {isExecuted, datedId, run, written, inRunFile, waiting, message, general, sent, finished, item: runItem(paymentRunId, dated),
+            cash: cashOf(datedId).length}
+    },
+    then({isExecuted, datedId, run, written, inRunFile, waiting, message, general, sent, finished, item, cash}) {
+        run.newFileCount == 1 && num(run.newFileTotal) == 35 && written.paymentCount == 1 && num(written.paymentTotal) == 35
+        inRunFile == [true, false]
+        message.includes("its date is after the run's pay date") && message.includes("Put payment " + datedId + " in a file from the bank account")
+        general.fileId != null && sent && !general.text.includes("Left out")
+        isExecuted || (waiting.complete == false && finished.complete == true)
+        item.resultEnumId == "PrrPaid" && cash == 1
+    }
+})
+
 feature("a payment of a cancelled file whose supplier changed the account goes in a file from the bank account, and its run then finishes", {
     when() {
         const supplierPartyId = prefix + "_REDIRECT"
