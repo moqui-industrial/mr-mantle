@@ -1151,7 +1151,8 @@ A user under `MANTLE_USER_ORG`, `MANTLE_ACTIVE_ORG` or `MANTLE_PRIVATE_CONTACT` 
 request (`relationship@filter-through`; `service/mantle/request/RequestScope.js`): its lines, people, messages, mail, work, records,
 pages, order lines and stock, its case profile, clocks and their events, warranty claim and decision, and the follow-up of its feedback.
 So a case in a restricted queue stays with its team in every list, and a confidential case with its people. A relation of two cases
-is found by who finds both.
+is found by who finds both. An order (`get#OrderDisplayInfo`, Marble's order pages) names the requests its lines came from only to who
+finds them: not a purchase request of a project the user is not on.
 
 `MANTLE_USER_ORG` and `MANTLE_ACTIVE_ORG` have a rule of their own for `ServicePolicy`, `ServiceRequestType`, `ServiceRoute`,
 `ServiceAssignmentRule`, `ServiceKnowledgeSource`, `FeedbackDeliveryPolicy`, `ArticleFeedback`, `SupportAppSetting` and `SavedReply`: each is
