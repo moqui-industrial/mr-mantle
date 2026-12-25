@@ -628,3 +628,47 @@ feature("a party row does not show a confidential issue's task to a non-Owner: n
         plain.hiddenWithTask == [task]
     }
 })
+
+feature("a report on an Owner's post in a confidential issue is another Owner's to decide, or the site operator's when there is none", {
+    when() {
+        lib.settled(SITE, "SMC_AUTHOR")
+        const other = lib.file("SMC_AUTHOR", SITE, ids.repositoryId, "Another hole", {confidential: true})
+        lib.settled(SITE, "SMC_OWNER")
+        const postId = lib.op("SMC_OWNER", SITE, "publishPost", {
+            rootCommEventId: other.rootCommEventId,
+            body: "To be reported",
+            operationId: "smc-owner-reply"
+        }).postId
+        const flagged = lib.op("SMC_AUTHOR", SITE, "flagPost", {postId, reason: "Unkind", operationId: "smc-flag-owner"})
+        const {reviewId} = flagged
+        const owns = () => lib.op("SMC_OWNER", SITE, "getReview", {reviewId}).review
+        const decide = username => lib.op(username, SITE, "decideReview", {reviewId, decision: "dismissed", reason: "It is fine",
+            expectedRevision: Number(lib.row("mantle.forum.ForumReviewItem", {forumReviewItemId: reviewId}).revision)}).kind || null
+        const besides = owns()
+        const others = Array.from(ec.entity.find("mantle.smithy.SmithyGroupParty").condition({roleEnumId: "SmrOwner", smithyGroupId: ids.groupId})
+            .disableAuthz().list()).filter(row => row.partyId !== "SMC_OWNER")
+        for (const row of others) lib.set("mantle.smithy.SmithyGroupParty",
+            {smithyGroupId: row.smithyGroupId, partyId: row.partyId, fromDate: row.fromDate}, {thruDate: row.fromDate})
+        try {
+            return {
+                flagged, besides, alone: owns(),
+                own: decide("SMC_OWNER"),
+                moderator: decide("SMC_MOD"),
+                queued: (lib.op(lib.OPERATOR, SITE, "findReviews", {}).reviewList || []).map(row => row.reviewId).includes(reviewId),
+                operator: decide(lib.OPERATOR)
+            }
+        } finally {
+            for (const row of others) lib.set("mantle.smithy.SmithyGroupParty",
+                {smithyGroupId: row.smithyGroupId, partyId: row.partyId, fromDate: row.fromDate}, {thruDate: null})
+        }
+    },
+    then({flagged, besides, alone, own, moderator, queued, operator}) {
+        flagged.kind == null
+        besides.ownPostReason.includes("another Owner decides")
+        alone.ownPostReason.includes("the site's operator decides")
+        own == "Conflict"
+        moderator == "Unauthorized"
+        queued == true
+        operator == null
+    }
+})

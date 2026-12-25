@@ -1861,6 +1861,44 @@ function reviewStaff(siteId, r) {
         fail('Unauthorized', 'Scoped moderator access required')
     return null
 }
+const confidentialRecord = (r) => {
+    const t = reviewRecord(r)
+    return !!t && scopes().some((scope) => scope.confidential(t.rootCommEventId))
+}
+/* Whether someone beside the caller decides the review items of a post, the site's operator aside: an Owner of what its
+   record or its category is of, a moderator of the category, or the site's staff. */
+function othersModerate(r) {
+    const t = reviewRecord(r)
+    const may = (partyId) =>
+        partyId !== me() &&
+        (t
+            ? !!recordAccess(t.rootCommEventId, partyId)?.canModerate &&
+              postAccess(r.targetRecordId, partyId)
+            : !r.contactListId || !!categoryAccess(r.contactListId, partyId)?.canModerate)
+    const siteStaff = Array.from(
+        find(S + 'PublicSiteParty', { siteId: r.siteId, statusId: 'PspActive' })
+            .condition('roleEnumId', 'in', ['PsroOwner', 'PsroModerator'])
+            .limit(200)
+            .list(),
+    ).filter((row) => active(row) && !sanctioned(r.siteId, row.partyId, null, 'suspend'))
+    const listStaff = r.contactListId
+        ? Array.from(
+              find('mantle.marketing.contact.ContactListParty', {
+                  contactListId: r.contactListId,
+              })
+                  .condition('roleTypeId', 'in', ['ListOwner', 'ListModerator'])
+                  .limit(200)
+                  .list(),
+          ).filter(active)
+        : []
+    return [
+        ...siteStaff.map((row) => row.partyId),
+        ...listStaff.map((row) => row.partyId),
+        ...scopes().flatMap((scope) =>
+            scope.scopeOwners(t?.rootCommEventId || null, r.contactListId || null),
+        ),
+    ].some(may)
+}
 /* A review item on a post of a record is its moderators' who may also read that post: a staff post's item, with its
    text and its reports' evidence, is its Owners' alone. */
 const reviewReadable = (r, t) =>
@@ -2491,6 +2529,8 @@ function privateTopic(t) {
     notForRecord,
     reviewRecord,
     reviewStaff,
+    confidentialRecord,
+    othersModerate,
     removedBy,
     reviewReadable,
     recordScopes,

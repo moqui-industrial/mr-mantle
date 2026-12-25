@@ -77,6 +77,8 @@
        review is an account that asks to join. */
     const reviewView = (r, fields) => ({
         ...pick(r, fields),
+        // why the reader does not decide it (ownPostReason), said in place of the forms that would
+        ...((reason) => (reason ? { ownPost: true, ownPostReason: reason } : {}))(ownPostReason(r)),
         targetType: r.targetPartyId ? 'account' : targetKind(r),
         targetId: targetIdOf(r),
         reasonFamily: core.wordOf('reviewReason', r.reasonEnumId),
@@ -451,8 +453,34 @@
     /* Whether a post is the caller's own: another moderator decides what is reported or held of it. */
     const ownPost = (postId) =>
         isAuthor(one(E + 'CommunicationEvent', { communicationEventId: postId }))
+    /* The review items that ask about what a post says: a report, a word rule's and an appeal. */
+    const ABOUT_POST = ['FrrFlag', 'FrrRule', 'FrrAppeal']
+    /* Why the caller does not decide a review item on a post of their own, with who does, or null when they may: what is
+       reported, held by a rule or appealed is another's to decide, and while such an item waits so is every other of that
+       post; a post that only waits (their own mail that the gateway marked) they release themselves. */
+    function ownPostReason(r) {
+        if (targetKind(r) !== 'post' || !ownPost(r.targetRecordId)) return null
+        const held =
+            one(F + 'ForumPostState', { communicationEventId: r.targetRecordId })
+                ?.statusId === 'FpsPending'
+        const asked =
+            ABOUT_POST.includes(r.reasonEnumId) ||
+            find(F + 'ForumReviewItem', {
+                siteId: r.siteId,
+                ...targetOf('post', r.targetRecordId),
+            })
+                .condition('reasonEnumId', 'in', ABOUT_POST)
+                .condition('statusId', 'in', ['FriPending', 'FriClaimed'])
+                .count() > 0
+        if (held && !asked) return null
+        if (!core.othersModerate(r))
+            return "This is your own post, and nobody else moderates it here: the site's operator decides on it"
+        return core.confidentialRecord(r)
+            ? 'This is your own post: another Owner decides on it'
+            : "This is your own post: another moderator, or the site's staff, decides on it"
+    }
     /* A review item to claim or decide, locked after its site's row: the caller's right is asked first, on a read without
-       a lock, and again on the row as it is once locked. Nobody decides on a post of their own. */
+       a lock, and again on the row as it is once locked. Nobody decides what is asked of a post of their own. */
     function reviewForDecision(p) {
         requireUser()
         site(p.siteId)
@@ -464,11 +492,8 @@
             )
             if (!r) missing()
             core.reviewStaff(p.siteId, r)
-            if (targetKind(r) === 'post' && ownPost(r.targetRecordId))
-                fail(
-                    'Unauthorized',
-                    "This is your own post: another moderator, or the site's staff, decides on it",
-                )
+            const own = ownPostReason(r)
+            if (own) fail('Conflict', own)
             return r
         }
         read(false)
@@ -837,12 +862,12 @@
                 // An Owner of the scope moderates others' posts in it, and does not undo what staff removed.
                 if (st.removedByCode === 'staff' && a.scopeOwnerOnly)
                     fail(
-                        'Unauthorized',
+                        'Conflict',
                         "The site's staff removed this post: ask them to restore it",
                     )
                 if (st.statusId !== 'FpsDeleted' && ownPost(postId))
                     fail(
-                        'Unauthorized',
+                        'Conflict',
                         "This is your own post: another moderator, or the site's staff, restores it",
                     )
                 // Retention replaced its text with a tombstone: there is nothing left to restore.
@@ -2111,6 +2136,12 @@
             fail('Conflict', 'Audience changed; preview the move again')
     }
     function restructure(p, t, event, a) {
+        const root = one(F + 'ForumPostState', { communicationEventId: t.rootCommEventId })
+        if (a.scopeOwnerOnly && root?.removedByCode === 'staff')
+            fail(
+                'Conflict',
+                "The site's staff removed this topic: ask them to move, split or merge it",
+            )
         const dest = destination(p, a)
         checkAudience(p, a, dest.a)
         const destListId = dest.a.category.contactListId
