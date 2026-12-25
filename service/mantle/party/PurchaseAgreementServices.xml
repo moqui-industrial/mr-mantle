@@ -77,7 +77,8 @@ along with this software (see the LICENSE.md file). If not, see
             dates and text, and its price (a ProductPrice row of the agreement and item, purchase direction: a new price ends
             the row in effect and starts the next, so the price as of a time stays readable). An item never approved and never
             released is removed with remove; any other is ended with a thruDate. A change counts the agreement's revision
-            once, as store#PurchaseAgreement (its text once the agreement was sent or approved). Requires PURCHASE_ORDER_EDIT (PERMISSION_DENIED); refuses another
+            once, as store#PurchaseAgreement (its text once the agreement was sent or approved). An item with neither a
+            quantity nor a value cap has no limit: its agreement takes the approval steps of the highest amounts. Requires PURCHASE_ORDER_EDIT (PERMISSION_DENIED); refuses another
             organization (RECORD_UNAVAILABLE), a closed agreement (AGREEMENT_CLOSED), an item not on it (ITEM_UNAVAILABLE),
             no product, or another organization's (PRODUCT_REQUIRED), a negative or zero amount (AMOUNT_INVALID), dates out of order (DATE_INVALID), a
             cap below what the item's releases use (CAP_BELOW_RELEASED), a product change once released

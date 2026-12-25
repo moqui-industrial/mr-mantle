@@ -271,20 +271,24 @@ function countRevision(pa, reason) {
 }
 
 // ===== the approval source =====
-// The value of an agreement for its approval: each item in effect's value cap, else its quantity at the agreement's price.
+// The value of an agreement for its approval: what its releases may reach, each item in effect's value cap, else its quantity
+// at the agreement's price, with its release tolerance; and the items with neither cap, whose releases have no limit.
 function agreementValue(agreementId) {
     let total = toDecimal(0)
+    const unlimited = []
     for (const item of itemsOf(agreementId).filter(row => inEffect(row) || ms(row.fromDate) > now())) {
-        if (item.amountCap != null) total = total.add(dec(item.amountCap))
+        if (item.amountCap != null) total = total.add(withTolerance(item.amountCap, item))
+        else if (item.quantity == null) unlimited.push(item.agreementItemSeqId)
         else {
             const price = priceAt(agreementId, item.agreementItemSeqId)
-            if (price && item.quantity != null) total = total.add(dec(item.quantity).multiply(dec(price.price)))
+            if (price) total = total.add(withTolerance(item.quantity, item).multiply(dec(price.price)))
         }
     }
-    return total
+    return {total, unlimited}
 }
 // An agreement as a purchase approval source: approved as a purchase order is (§4), by the organization's purchase order
-// policy steps for its value, currency and its products' categories.
+// policy steps for its value, currency and its products' categories. One with an item of no limit takes the steps of the
+// highest amount band, and its notice names the item.
 function agreementSource(pa) {
     const agreement = pa.agreement
     const productIds = [
@@ -306,14 +310,14 @@ function agreementSource(pa) {
           ]
         : []
     const revision = revisionOf(agreement)
-    const amount = agreementValue(pa.agreementId)
-    return {
+    const {total, unlimited} = agreementValue(pa.agreementId)
+    const source = {
         sourceEntityName: AGREEMENT,
         sourceId: pa.agreementId,
         sourceTypeEnumId: "PasAgreement",
         organizationPartyId: pa.organizationPartyId,
         supplierPartyId: pa.supplierPartyId,
-        amount,
+        amount: total,
         currencyUomId: agreement.currencyUomId || null,
         facilityId: null,
         categoryIds,
@@ -324,6 +328,18 @@ function agreementSource(pa) {
         authors: () => authorsOf(agreement),
         submittedBy: userId => authorsOf(agreement).includes(userId)
     }
+    if (unlimited.length) {
+        const top = approvals().topBand(source)
+        if (top.compare(total) > 0) source.amount = top
+        source.amountText =
+            (total.isZero() ? "" : money(total, agreement.currencyUomId) + " and ") +
+            ec.resource.expand(
+                unlimited.length > 1 ? "no limit on items ${items}" : "no limit on item ${items}",
+                "",
+                {items: unlimited.join(", ")}
+            )
+    }
+    return source
 }
 // Whether the agreement waits for an approval: a draft, or an active agreement whose revision is not the approved one.
 const pending = agreement =>

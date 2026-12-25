@@ -218,6 +218,19 @@ function stepsFor(source, at = now()) {
     return {noPolicy: false, missing: false, steps}
 }
 
+// The amount a source of no limit is approved at: the lowest amount of the highest band among the rules in effect that fit it, so
+// it takes the steps the largest amounts take (zero with no band).
+function topBand(source, at = now()) {
+    let all = rulesInEffect(source.organizationPartyId, source.sourceTypeEnumId, at)
+    if (!all.length && ruleKinds[source.sourceTypeEnumId])
+        all = rulesInEffect(source.organizationPartyId, ruleKinds[source.sourceTypeEnumId], at)
+    return all
+        .filter(row => row.currencyUomId && row.currencyUomId === source.currencyUomId && factsFit(row, source))
+        .reduce((top, row) => (dec(row.fromAmount).compare(top) > 0 ? dec(row.fromAmount) : top), toDecimal(0))
+}
+// A source's amount as its approvers read it: its own wording (an agreement of no limit), else the amount.
+const amountTextOf = source => source.amountText || money(source.amount, source.currencyUomId)
+
 // ===== a source on the engine =====
 // A source's kind, the id of its record (a supplier's SupplierProfile row in effect) and its revision as the request binds it.
 const kindOf = source => source.sourceTypeEnumId
@@ -535,7 +548,7 @@ function messageOf(source) {
         organizationName: partyName(source.organizationPartyId),
         supplierPartyId: source.supplierPartyId,
         supplierName: partyName(source.supplierPartyId),
-        amountText: money(source.amount, source.currencyUomId),
+        amountText: amountTextOf(source),
         currencyUomId: source.currencyUomId
     }
     if (source.sourceEntityName === ORDER) message.orderId = source.sourceId
@@ -1013,7 +1026,7 @@ function preview(p) {
             sourceRevision: source.revision,
             organizationPartyId: source.organizationPartyId,
             organizationName: partyName(source.organizationPartyId),
-            amountText: money(source.amount, source.currencyUomId),
+            amountText: amountTextOf(source),
             currencyUomId: source.currencyUomId,
             noPolicy: state.noPolicy,
             missing: state.missing,
@@ -1021,7 +1034,7 @@ function preview(p) {
                 ? "No approval policy of " +
                   partyName(source.organizationPartyId) +
                   " covers " +
-                  money(source.amount, source.currencyUomId)
+                  amountTextOf(source)
                 : "",
             complete: state.complete,
             refused: state.refused,
@@ -1289,6 +1302,7 @@ const operations = {
     historyRows,
     refusedAtRevision,
     rulesInEffect,
+    topBand,
     notifyNewSupplier,
     reserveBudget,
     execute: (op, parameters) => {

@@ -522,6 +522,56 @@ feature("what was sent or approved is what is printed: its text, item text and s
     }
 })
 
+feature("an agreement with an item of no limit takes the steps of the highest amounts, named in its approval; a release tolerance counts", {
+    when() {
+        const POLICY = "mantle.approval.ApprovalPolicy"
+        const top = user("TOP", ["PURCHASE_APPROVE", "PURCHASE_ORDER_APPROVE", "SUPPLIER_PRICE_VIEW"])
+        const band = (fromAmount, thruAmount, approverUserId) =>
+            call("create#" + POLICY, {
+                organizationPartyId: org,
+                approvalKindEnumId: "PasOrder",
+                fromAmount,
+                thruAmount,
+                currencyUomId: "USD",
+                sequenceNum: 1,
+                approverRoleEnumId: "AprUser",
+                approverUserId,
+                fromDate: since
+            }).approvalPolicyId
+        const policyIds = [band(0, 1000, state.approver), band(1000, 5000, top)]
+        const draft = item => {
+            const agreementId = run(state.buyer, A + "store#PurchaseAgreement", {
+                organizationPartyId: org,
+                otherPartyId: supplier,
+                currencyUomId: "USD",
+                fromDate: since
+            }).agreementId
+            run(state.buyer, A + "store#AgreementItem", {agreementId, productId: product, price: 8, ...item})
+            const {preview} = run(state.buyer, P + "preview#PurchaseApproval", {agreementId})
+            return {agreementId, steps: preview.stepRows.map(row => row.approvalPolicyId), amountText: preview.amountText}
+        }
+        const unlimited = draft({})
+        const out = {
+            policyIds,
+            capped: draft({amountCap: 950}),
+            withTolerance: draft({amountCap: 950, releaseTolerancePercent: 10}),
+            byQuantity: draft({quantity: 10}),
+            unlimited,
+            low: run(state.approver, P + "decide#PurchaseApproval", {agreementId: unlimited.agreementId}).error,
+            byTop: run(top, P + "decide#PurchaseApproval", {agreementId: unlimited.agreementId})
+        }
+        for (const approvalPolicyId of policyIds) call("update#" + POLICY, {approvalPolicyId, thruDate: ec.user.nowTimestamp})
+        return out
+    },
+    then(r) {
+        r.capped.steps == [r.policyIds[0]] && r.byQuantity.steps == [r.policyIds[0]]
+        r.withTolerance.steps == [r.policyIds[1]]
+        r.unlimited.steps == [r.policyIds[1]] && r.unlimited.amountText == "no limit on item 01"
+        r.low.includes("NOT_ELIGIBLE")
+        r.byTop.error == "" && r.byTop.statusId == "AgmStActive"
+    }
+})
+
 feature("a change of the purchase order rule an agreement is approved by reroutes the agreement's waiting approval", {
     when() {
         const POLICY = "mantle.approval.ApprovalPolicy"
