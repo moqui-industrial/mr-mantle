@@ -101,7 +101,7 @@ feature("a message of no organization is sent at once when a user held to their 
         scope.organization(organizationPartyId, "Ledger queue")
         scope.grants()
         const username = scope.user("STAFF", [organizationPartyId], ["MESSAGE_DELIVERY_REVIEW"], "MDLQ_USER_GRANT")
-        grants.services(username, ["queue#Delivery", "resolve#Delivery", "requeue#Delivery"].map(name => M + name))
+        grants.services(username, ["queue#Delivery", "resolve#Delivery", "requeue#Delivery", "requeue#DeliveryStep"].map(name => M + name))
         const queued = grants.granted(username, () =>
             queue({eventKey: "spec:notice-1", recipientPartyId: ids.buyer, toAddress: "notice@ledger.example.test", sendNow: true})
         )
@@ -119,11 +119,19 @@ feature("a message of no organization is sent at once when a user held to their 
             call(M + "requeue#Delivery", {deliveryId: messageDeliveryId}).statusId
         ])
         login("john.doe")
-        // not for the runs of the features below
-        scope.system(() => call("update#mantle.party.MessageDelivery", {messageDeliveryId, statusId: "MdsFailed"}))
-        return {queued, delivery, attempts, later}
+        // one of another organization is a missing one to them; the last update is for the runs of the features below too
+        scope.system(() => {
+            scope.organization("MDLQ_OTHER", "Ledger queue other")
+            call("update#mantle.party.MessageDelivery", {messageDeliveryId, statusId: "MdsFailed", organizationPartyId: "MDLQ_OTHER"})
+        })
+        const others = grants.granted(username, () =>
+            ["requeue#Delivery", "requeue#DeliveryStep"].map(name => call(M + name, {deliveryId: messageDeliveryId}).statusId ?? null))
+        login("john.doe")
+        const kept = one("mantle.party.MessageDelivery", {messageDeliveryId}).statusId
+        return {queued, delivery, attempts, later, others, kept}
     },
-    then({queued, delivery, attempts, later}) {
+    then({queued, delivery, attempts, later, others, kept}) {
+        others == [null, null] && kept == "MdsFailed"
         later == ["MdsFailed", "MdsQueued"]
         queued.statusId == "MdsSent"
         delivery.organizationPartyId == null && delivery.statusId == "MdsSent"

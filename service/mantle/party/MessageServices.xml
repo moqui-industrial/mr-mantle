@@ -90,8 +90,9 @@
     <service verb="requeue" noun="Delivery" allow-remote="false">
         <description>A source's retry of a delivery it sent (impl-sales P10: a quote send to a recipient that failed): a failed or
             waiting delivery queued again from now, in a transaction of its own; a sent, suppressed or uncertain one is left as it
-            is (an uncertain send is reviewed, never repeated blindly). The caller attempts it once its own transaction
-            commits.</description>
+            is (an uncertain send is reviewed, never repeated blindly). A person who calls it with authorization on needs to
+            reach the delivery as its reviewer; another's is answered as a missing one (no statusId). The caller attempts it
+            once its own transaction commits.</description>
         <in-parameters><parameter name="deliveryId" required="true"/></in-parameters>
         <out-parameters>
             <parameter name="statusId"/>

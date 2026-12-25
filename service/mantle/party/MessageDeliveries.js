@@ -948,15 +948,21 @@ function resolveDelivery(p) {
 }
 // requeue#Delivery (a source's retry of what it sent, impl-sales P10: a quote send to a recipient that failed): a failed or
 // waiting delivery queued again from now, in a transaction of its own so the next attempt (each its own) sees it. A sent,
-// suppressed or uncertain one is left as it is: an uncertain send is reviewed, never repeated blindly.
+// suppressed or uncertain one is left as it is: an uncertain send is reviewed, never repeated blindly. A person who calls it with
+// authorization on reaches the delivery as its reviewer does (reviewerReaches), and has another's answered as a missing one; a
+// Mantle service or a site's page that calls it has decided who tries it again.
+const outOfReach = delivery =>
+    !!delivery && lib.personCall() && !ec.artifactExecution.authzDisabled() && !reviewerReaches(delivery)
 function requeue(p) {
+    if (outOfReach(one(D, {messageDeliveryId: p.deliveryId}))) return {statusId: null, requeued: false}
     return createApart("mantle.party.MessageServices.requeue#DeliveryStep", {deliveryId: p.deliveryId})
 }
 function requeueStep(p) {
+    if (outOfReach(one(D, {messageDeliveryId: p.deliveryId}))) return {statusId: null, requeued: false}
     const delivery = find(D, {messageDeliveryId: p.deliveryId}).forUpdate(true).one()
     if (!delivery || !["MdsFailed", "MdsRetry"].includes(delivery.statusId))
         return {statusId: delivery?.statusId || null, requeued: false}
-    // who tries it again is the caller's to decide, for a site's delivery of no organization too
+    // the caller is answered above, or decides who tries it again: the delivery may be a site's, of no organization of its own
     uncheckedCall("update#" + D, {
         messageDeliveryId: delivery.messageDeliveryId,
         statusId: "MdsQueued",
