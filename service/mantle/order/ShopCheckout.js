@@ -1135,9 +1135,11 @@ function visitorKeyHashOf(visitorKey, checkout, part) {
 // again; a change is recorded (the cart repriced, the quote applied, the checkout reviewRequired) and answered, else the
 // snapshot is bound to the frozen revision and committed with the payment and its attempt (nothing due: no payment).
 // Counts a guest order with nothing due against its requester, and then against its address on its site (record#Attempt, in a
-// transaction of its own, so a refused freeze still counts); past either limit it is refused as a rate limit.
+// transaction of its own, so a refused freeze still counts); past either limit it is refused as a rate limit. Where a registered
+// client names no visitor's address its visitors would share one count, so only the address typed is counted.
 function freeGuestLimit(checkout) {
-    externalAccess().throttle("shop-free-orders", limits.freeRequesterOrders, "Wait a few minutes before placing another order")
+    if (!ec.user.context.passRequesterShared)
+        externalAccess().throttle("shop-free-orders", limits.freeRequesterOrders, "Wait a few minutes before placing another order")
     const key = "shop-free-order:" + checkout.siteId + ":" + text(checkout.contactEmail).toLowerCase()
     const allowed = ec.service
         .sync()

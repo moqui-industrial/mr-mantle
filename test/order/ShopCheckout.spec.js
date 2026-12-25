@@ -805,10 +805,15 @@ feature("an address takes a few guest orders with nothing due on a site in an ho
             row.update()
         })
         const byRequester = submit(token, checkout("get#Checkout", {token}).result.checkout.revision)
+        // a registered client that names no visitor's address: its visitors are not counted as one
+        ec.user.context.passRequesterShared = true
+        const shared = submit(token, checkout("get#Checkout", {token}).result.checkout.revision)
+        ec.user.context.passRequesterShared = false
         system(() => counter().deleteAll())
-        return {refused, after, byRequester}
+        return {refused, after, byRequester, shared}
     },
-    then({refused, after, byRequester}) {
+    then({refused, after, byRequester, shared}) {
+        !shared.error
         refused.error.includes("RATE_LIMITED")
         byRequester.error.includes("RATE_LIMITED") && byRequester.error.includes("placing another order")
         after.statusId != "ScoCompleted" && after.statusId != "ScoPlacementPending"

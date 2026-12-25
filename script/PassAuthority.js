@@ -451,6 +451,8 @@ function run(p) {
             clientId +
             ':' +
             account().clientNetwork(String(p.visitorAddress || '').slice(0, 64))
+    // one that names none has one requester for all of its visitors
+    ec.user.context.passRequesterShared = registered && !p.visitorAddress
     let delegation = null
     if (p.delegation) {
         // A credential is only good from the deployment it was issued to.
