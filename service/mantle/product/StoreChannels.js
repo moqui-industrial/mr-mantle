@@ -1451,25 +1451,36 @@ function claimChannelImport(p) {
     })
     return {claimed: true}
 }
-// commit#ChannelImport: the staged batch, as previewed (its digest), committed with a reason: its orders received through the
-// API's connector path (receive#ChannelOrders, the batch as their parent) and each consumed in its own transaction; a
-// failing order does not stop the others. Committing again answers the batch's outcome; a commit that fails before its
-// orders are kept leaves the batch staged, and committing it again does not keep an order twice.
-function commitChannelImport(p) {
-    const s = scope()
-    const {batch, binding: b} = batchIn(s, p.systemMessageId)
+// The claim of a commit whose server stopped (record/BackgroundRuns.js) given back, so that the batch may be committed again:
+// receive#ChannelOrders keeps no order twice, and a consumed one stays consumed.
+function releaseChannelImport({systemMessageId}) {
+    const batch = find(MESSAGE, {systemMessageId}).forUpdate(true).one()
+    if (batch?.statusId === "SmsgConsuming") lib.uncheckedCall("update#" + MESSAGE, {systemMessageId, statusId: "SmsgStaged"})
+}
+// What refuses a commit at once: its batch, its digest and its reason, and whether it is committed already
+function checkChannelImport(p) {
+    const {batch, binding: b} = batchIn(scope(), p.systemMessageId)
     if (!p.digest || p.digest !== batch.contentHash)
         denied("BATCH_CHANGED", "The batch is not the one previewed; prepare it again")
-    if (batch.statusId === "SmsgConsumed")
-        return Object.assign(getChannelImport({systemMessageId: batch.systemMessageId}), {
-            alreadyApplied: true,
-            message: "Already committed"
-        })
+    if (batch.statusId === "SmsgConsumed") return {batch, b, committed: true}
     if (batch.statusId !== "SmsgStaged")
         denied("BATCH_BUSY", "Batch " + batch.systemMessageId + " is " + statusText(batch.statusId).toLowerCase())
     const reason = text(p.reason)
     if (!reason) denied("REASON_REQUIRED", "Give a reason for the import")
     if (!b.handler?.imports || !registered(b.connectorId)) denied("IMPORT_UNSUPPORTED", "The integration does not import files")
+    return {batch, b, reason}
+}
+// commit#ChannelImport: the staged batch, as previewed (its digest), committed with a reason: its orders received through the
+// API's connector path (receive#ChannelOrders, the batch as their parent) and each consumed in its own transaction; a
+// failing order does not stop the others. Committing again answers the batch's outcome; a commit that fails before its
+// orders are kept leaves the batch staged, and committing it again does not keep an order twice.
+function commitChannelImport(p) {
+    const {batch, b, reason, committed} = checkChannelImport(p)
+    if (committed)
+        return Object.assign(getChannelImport({systemMessageId: batch.systemMessageId}), {
+            alreadyApplied: true,
+            message: "Already committed"
+        })
     const id = batch.systemMessageId
     // a claim of the staged batch under its lock, in a transaction of its own (F165): of two concurrent commits only one
     // finds it staged; the other is refused as busy
@@ -1667,7 +1678,9 @@ const operations = {
     prepareChannelImport,
     getChannelImport,
     commitChannelImport,
+    checkChannelImport,
     claimChannelImport,
+    releaseChannelImport,
     connectorOptions: () => ({connectors: (scope(), connectorOptions())})
 }
 ;({

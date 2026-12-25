@@ -206,16 +206,35 @@ feature("a wave from three ready orders previews the held one as excluded and cr
         const pickerPreview = run("wpk_picker", W + "preview#ShipmentLoadsForOrders", wave)
         const outsiderPreview = run("wpk_outsider", W + "preview#ShipmentLoadsForOrders", wave)
         const operationKey = key()
-        const created = run("wpk_supervisor", W + "create#ShipmentLoadsForOrders", Object.assign({operationKey,
-            groups: JSON.stringify(preview.groups)}, wave))
-        const retry = run("wpk_supervisor", W + "create#ShipmentLoadsForOrders", Object.assign({operationKey,
-            groups: JSON.stringify(preview.groups)}, wave))
+        // as a page asks for it, in the background; the service then answers what that did
+        ec.artifactExecution.disableAuthz()
+        ec.resource
+            .script("component://mr-mantle/test/ServiceGrants.js")
+            .services("WPK_SUPERVISOR_G", [W + "create#ShipmentLoadsForOrders"])
+        const asked = run("wpk_supervisor", "mantle.record.BackgroundRunServices.start#Run", {
+            runKind: "ShipmentLoads",
+            parameters: Object.assign({operationKey, groups: JSON.stringify(preview.groups)}, wave)
+        })
+        ec.factory.waitWorkerPoolEmpty(600)
+        const {backgroundRun} = run("wpk_supervisor", "mantle.record.BackgroundRunServices.get#LatestRun", {
+            runKind: "ShipmentLoads"
+        })
+        const created = run(
+            "wpk_supervisor",
+            W + "create#ShipmentLoadsForOrders",
+            Object.assign({operationKey, groups: JSON.stringify(preview.groups)}, wave)
+        )
+        const retry = run(
+            "wpk_supervisor",
+            W + "create#ShipmentLoadsForOrders",
+            Object.assign({operationKey, groups: JSON.stringify(preview.groups)}, wave)
+        )
         state.loads = Array.from(created.workEffortIdList || [])
         const firstGroup = (created.groupResults || [])[0] || {}
         state.shipment1 = (firstGroup.added || [])[0]?.shipmentIds?.[0]
-        return {preview, pickerPreview, outsiderPreview, created, retry}
+        return {preview, pickerPreview, outsiderPreview, asked, backgroundRun, created, retry}
     },
-    then({preview, pickerPreview, outsiderPreview, created, retry}) {
+    then({preview, pickerPreview, outsiderPreview, asked, backgroundRun, created, retry}) {
         preview.error === ""
         preview.groups.length === 2
         preview.excludedRows.length === 1
@@ -225,6 +244,9 @@ feature("a wave from three ready orders previews the held one as excluded and cr
         pickerPreview.error.includes("PERMISSION_DENIED")
         outsiderPreview.error.includes("RECORD_UNAVAILABLE")
         created.error === ""
+        asked.error === "" && !backgroundRun.failed && !backgroundRun.hasProblems
+        backgroundRun.resultMessage.split("\n").length === 2 &&
+            state.loads.every(id => backgroundRun.resultMessage.includes("picklist " + id))
         n(created.picklistsCreated) === 2
         created.groupResults.length === 2
         created.groupResults.every(row => row.ok && row.workEffortId && row.added.length === 1)

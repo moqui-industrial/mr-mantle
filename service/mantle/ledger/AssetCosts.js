@@ -634,7 +634,9 @@ function post(p) {
 
 // Cost data repair: the organization's inventory assets of a product (and facility) get a new acquire cost and their
 // receipts, issues and count variances are reposted, when every posted transaction of those assets is in an open period.
-function repair(p) {
+// What refuses a repair at once, with the assets it rewrites, locked for the repair itself; previous: the answer of one done
+// with the operation key
+function checkRepair(p, lock = false) {
     const s = lib.organization(p, "admin")
     const org = s.organizationPartyId
     const why = lib.reason(p)
@@ -648,13 +650,13 @@ function repair(p) {
     if (cost == null || cost.compare(0) < 0) denied("COST_INVALID", "The acquire cost must be zero or more")
     if (p.facilityId) lib.dimensions(org, {facilityId: p.facilityId})
     const request = {productId: p.productId, facilityId: p.facilityId || null, acquireCost: String(cost), why}
-    const op = lib.lib.operation(p, "cost-data-repair", org, request)
-    const before = lib.lib.previous(op)
-    if (before) return before
-    find("mantle.party.Party", {partyId: org}).forNoKeyUpdate(true).one()
+    const op = lib.lib.operation(p, "cost-data-repair", org, request, lock)
+    const previous = lib.lib.previous(op)
+    if (previous) return {previous}
+    if (lock) find("mantle.party.Party", {partyId: org}).forNoKeyUpdate(true).one()
     let query = find(ASSET, {ownerPartyId: org, productId: p.productId, assetTypeEnumId: "AstTpInventory"})
     if (p.facilityId) query = query.condition("facilityId", p.facilityId)
-    const assets = Array.from(query.orderBy("assetId").forUpdate(true).list())
+    const assets = Array.from(query.orderBy("assetId").forUpdate(lock).list())
     if (!assets.length) denied("ASSETS_NONE", "The organization holds no inventory of this product")
     // a repair reposts receipts and issues at the new cost, and does not know the forward cost changes a revaluation or
     // a landed cost posted beside them: refused, naming those transactions, so they are reversed first
@@ -693,6 +695,11 @@ function repair(p) {
         } catch (error) {
             denied("PERIOD_CLOSED", "The product's postings of " + day + " are in a closed period: " + error.message)
         }
+    return {op, org, why, cost, assets}
+}
+function repair(p) {
+    const {previous: before, op, org, why, cost, assets} = checkRepair(p, true)
+    if (before) return before
     const currency = lib.preference(org).baseCurrencyUomId
     const now = ec.user.nowTimestamp
     for (const asset of assets) {
@@ -720,7 +727,7 @@ function repair(p) {
     return Object.assign(result, {alreadyApplied: false})
 }
 
-const operations = {sources, preview, post, repair}
+const operations = {sources, preview, post, repair, checkRepair}
 ;({
     execute: (op, p) => {
         if (!operations[op]) throw new Error("Unknown asset cost operation " + op)
