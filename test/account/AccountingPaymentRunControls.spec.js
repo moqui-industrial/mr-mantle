@@ -164,6 +164,60 @@ feature("an ACH run whose bank file fails stays approved, holds its bills from o
     }
 })
 
+feature("a run's bank file pays only into the accounts it was approved with; a payment left out is cancelled and its bill goes in another run", {
+    when() {
+        const banks = Object.fromEntries(
+            ["MOVED", "CHANGED", "KEPT"].map((name, index) => [name, supplier(prefix + "_" + name, "444200" + index)])
+        )
+        const bills = Object.fromEntries(Object.keys(banks).map(name => [name, bill(prefix + "_" + name, "60")]))
+        const paymentRunId = approvedRun("PiAch", Object.values(bills))
+        const entryDescription = value =>
+            helper().call("update#mantle.account.method.BankAccount", {paymentMethodId: bankId, nachaEntryDescription: value})
+        entryDescription("SUPPLIERS-LONG")
+        login(users.treasury)
+        const operationKey = prefix + "-BANKS-" + paymentRunId
+        const execute = () => runs("execute#Run", {paymentRunId, operationKey})
+        execute()
+        // between the payments and the file one supplier's payment is given another account, and another changes its account
+        login("john.doe")
+        entryDescription("SUPPLIERS")
+        const item = name => runItem(paymentRunId, bills[name])
+        const newBank = supplier(prefix + "_OTHER", "4442009")
+        const redirected = {paymentId: item("MOVED").paymentId, toPaymentMethodId: newBank}
+        helper().call("update#mantle.account.payment.Payment", redirected)
+        const changedBank = helper().call("mantle.account.PaymentMethodServices.update#BankAccount", {
+            paymentMethodId: banks.CHANGED,
+            accountNumber: "4442010"
+        }).paymentMethodId
+        login(users.treasury)
+        const resumed = execute()
+        login("john.doe")
+        const status = name => one("mantle.account.payment.Payment", {paymentId: item(name).paymentId}).statusId
+        const sent = [status("MOVED"), status("CHANGED"), status("KEPT")]
+        const messages = [item("MOVED").resultMessage, item("CHANGED").resultMessage]
+        const file = one("mantle.account.method.PaymentMethodFile", {paymentMethodFileId: resumed.paymentMethodFileId})
+        for (const name of ["MOVED", "CHANGED"])
+            helper().call("update#mantle.account.payment.Payment", {paymentId: item(name).paymentId, statusId: "PmntCancelled"})
+        login(users.treasury)
+        const finished = execute()
+        login("john.doe")
+        const results = [item("MOVED").resultEnumId, item("CHANGED").resultEnumId, item("KEPT").resultEnumId]
+        const again = approvedRun("PiAch", [bills.MOVED, bills.CHANGED])
+        login(users.ap)
+        runs("cancel#Run", {paymentRunId: again})
+        return {resumed, sent, messages, file, finished, results, again: [runItem(again, bills.MOVED), runItem(again, bills.CHANGED)], accounts: [banks.MOVED, changedBank]}
+    },
+    then({resumed, sent, messages, file, finished, results, again, accounts}) {
+        sent == ["PmntAuthorized", "PmntAuthorized", "PmntDelivered"]
+        messages.every(message => message.includes("Not in the bank file"))
+        Number(file.entryCount) == 1
+        resumed.complete == false && resumed.executionMessage.includes("Cancel payment")
+        finished.complete == true && finished.statusId == "PrunExecuted"
+        results == ["PrrFailed", "PrrFailed", "PrrPaid"]
+        again.every(row => row.isSelected == "Y") && again.map(row => row.toPaymentMethodId) == accounts
+    }
+})
+
 feature("a sister company whose books would refuse the payment is not paid by a run, which pays the others and says whose books refused", {
     when() {
         const {fixtures, invoice, call} = helper()

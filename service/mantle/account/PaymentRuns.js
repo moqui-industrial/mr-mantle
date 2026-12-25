@@ -500,6 +500,7 @@ function executeConfirmed(approved, op, operationKey, late, p) {
         fileError = failMessage(error)
         ec.logger.error("Payment run " + run.paymentRunId + " bank file: " + fileError)
     }
+    releaseEnded(run)
     run = find(R, {paymentRunId: run.paymentRunId}).forUpdate(true).one()
     if (run.statusId === "PrunExecuted") return Object.assign(result(run), {alreadyExecuted: true, complete: true})
     const waiting = selectedItems(run.paymentRunId).filter(row => row.paymentId && row.resultEnumId === "PrrSent")
@@ -522,6 +523,18 @@ function executeConfirmed(approved, op, operationKey, late, p) {
     const out = result(one(R, {paymentRunId: run.paymentRunId}))
     lib.complete(op, R, run.paymentRunId, out)
     return Object.assign(out, {alreadyExecuted: false, complete: true})
+}
+// A payment the run made that was cancelled before the bank had it (writeFile left it out): its bills failed in this run and are free
+// for another.
+function releaseEnded(run) {
+    for (const item of selectedItems(run.paymentRunId).filter(row => row.paymentId && row.resultEnumId === "PrrSent"))
+        if (["PmntCancelled", "PmntVoid"].includes(one(P, {paymentId: item.paymentId})?.statusId))
+            probe("update#" + RI, {
+                paymentRunId: item.paymentRunId,
+                paymentRunItemSeqId: item.paymentRunItemSeqId,
+                resultEnumId: "PrrFailed",
+                resultMessage: "Payment " + item.paymentId + " was cancelled; propose another run for the bill"
+            })
 }
 // Claim an approved run for execution, in its own transaction: the approved selection must be the run's now.
 function claim(p) {
@@ -751,20 +764,32 @@ function generateFile(p) {
     return file(run)
 }
 // Write the bank file of an executed run's payments once: NACHA for ACH, which delivers them; Positive Pay for checks when
-// the bank account has a format.
+// the bank account has a format. An ACH payment goes in it when it still pays into the account the run was approved with, and the
+// supplier has not ended that since; another is left out, its bills say so, and once it is cancelled they go in another run.
 function writeFile(p) {
     const run = runScope(p, "PAYMENT_EDIT", true)
     requireFileReader(run)
     if (!run.executeOperationKey || !["PrunApproved", "PrunExecuted"].includes(run.statusId))
         denied("RUN_NOT_EXECUTED", "Execute the run first")
-    const paymentIdList = [
-        ...new Set(
-            selectedItems(run.paymentRunId)
-                .map(row => row.paymentId)
-                .filter(Boolean)
-        )
-    ]
+    const paid = selectedItems(run.paymentRunId).filter(row => row.paymentId)
     const ach = run.paymentInstrumentEnumId === "PiAch"
+    const leftOut = new Set()
+    if (ach && !run.paymentMethodFileId)
+        for (const item of paid) {
+            const payment = find(P, {paymentId: item.paymentId}).forUpdate(true).one()
+            if (payment.statusId !== "PmntAuthorized") continue
+            if (payment.toPaymentMethodId === item.toPaymentMethodId && currentBank(run, item)) continue
+            leftOut.add(item.paymentId)
+            call("update#" + RI, {
+                paymentRunId: item.paymentRunId,
+                paymentRunItemSeqId: item.paymentRunItemSeqId,
+                resultMessage:
+                    "Not in the bank file: the supplier's bank account is not the one approved. Cancel payment " +
+                    item.paymentId +
+                    ", resume this run and propose another for the bill"
+            })
+        }
+    const paymentIdList = [...new Set(paid.map(row => row.paymentId))].filter(paymentId => !leftOut.has(paymentId))
     if (!run.paymentMethodFileId && paymentIdList.length) {
         // the file tells the bank to pay; one written before is only read
         UserSecurityChecks.assertRecentAuth()

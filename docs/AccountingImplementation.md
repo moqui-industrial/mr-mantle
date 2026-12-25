@@ -670,7 +670,9 @@ change of a bank account and the operations of payroll do, mr-moqui
   (`store#RunItem`) and paying it are refused while another run holds it (`RUN_ITEM_IN_OTHER_RUN`); a supplier that
   failed in an unfinished run releases its bills. An ACH run's bank account needs its
   NACHA fields (`BANK_ACCOUNT_NACHA_MISSING`). A check is numbered (`assign#BankAccountCheckNumber`), delivered and applied; an ACH
-  payment is authorized. A supplier that fails has its reason on its bills, and the others keep their payments.
+  payment is authorized. An ACH payment that no longer pays into the account the run was approved with, or whose account the
+  supplier ended since, is left out of the file and its bills say so; once it is cancelled, the same key finishes the run and the
+  bills go in another. A supplier that fails has its reason on its bills, and the others keep their payments.
   `generate#RunFile` then writes the bank file once in its own transaction (`write#RunFile`): `generate#NachaFile` for
   ACH, which delivers the payments, or `generate#PositivePayFile` for checks when the bank account has a format, each
   with `paymentIdList` so the file holds the run's payments only; the delivered ACH payments are applied, each on its own
