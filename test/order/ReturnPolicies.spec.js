@@ -768,15 +768,19 @@ feature("the rest of a return received in part is still expected: no other retur
                     .returnableQuantity
             ).toNumber()
         const expected = left()
+        // of an item completed as it is, no more comes
+        const {receivableOf} = ec.resource.script("component://mr-mantle/service/mantle/order/ReturnHeaders.js")
+        const receivable = [part.statusId, "ReturnCompleted"].map(statusId => receivableOf(Object.assign({}, part, {statusId})).toNumber())
         const found = run(users.agent, P + "find#ServiceReturns", {view: "manual", orderId}).returnRows
         const early = submit(2, "RrspCredit")
         const closed = run(users.authorizer, P + "close#ReturnRemainder", {returnId, reason: "Two stay out"})
         const [item] = items(returnId)
-        return {part, expected, row: found[0], early, closed, item, left: left(), later: submit(2, "RrspCredit")}
+        return {part, expected, receivable, row: found[0], early, closed, item, left: left(), later: submit(2, "RrspCredit")}
     },
-    then({part, expected, row, early, closed, item, left, later}) {
+    then({part, expected, receivable, row, early, closed, item, left, later}) {
         part.statusId == "ReturnManResp" && part.returnQuantity == 1 && part.receivedQuantity == 1
         expected == 0
+        receivable == [3, 1]
         row.authorizedQuantity == "3"
         code(early) == "QUANTITY_EXCEEDS_ELIGIBLE"
         closed.error == "" && closed.statusId == "ReturnManResp" && closed.closedItems[0].closedQuantity == "2"

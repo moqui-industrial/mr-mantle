@@ -320,9 +320,10 @@ function unrecordedReceipt(returnId, returnItemSeqId, quantity) {
     const left = accepted.subtract(toDecimal(item?.receivedQuantity ?? 0))
     return left.compare(quantity) < 0 ? left : toDecimal(quantity)
 }
-// What a return item may have received: its quantity or, while it has no response, the one it was authorized for, which a
-// receipt of a part lowered (receive#ReturnItem)
-const receivableOf = item => (item.responseDate ? null : item.authorizedQuantity) ?? item.returnQuantity
+// What a return item may have received: its quantity or, while it has no response and is not completed, the one it was
+// authorized for, which a receipt of a part lowered (receive#ReturnItem)
+const receivableOf = item =>
+    (item.responseDate || item.statusId === "ReturnCompleted" ? null : item.authorizedQuantity) ?? item.returnQuantity
 // What a return item still waits for: up to its receivable quantity while it is out, and after a receipt of a part closed it, until
 // its response or the close of the rest (ReturnPolicies.js closeRemainder)
 function awaitedOf(item) {
