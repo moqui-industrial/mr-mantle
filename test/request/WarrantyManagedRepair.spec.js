@@ -338,13 +338,9 @@ feature("completing the work tells the agent and leaves the case open; the agent
     when() {
         const {requestId, assetMaintenanceId, workEffortId} = state.charged
         const before = notices(requestId)
-        const finish = () => run(state.agent, W + "update#WarrantyWork", {
-            requestId,
-            assetMaintenanceId,
-            statusId: "AsMntCompleted",
-            outcomeEnumId: "MoutRepaired",
-            dispositionEnumId: "MdispAvailable"
-        })
+        const move = values => run(state.agent, W + "update#WarrantyWork", {requestId, assetMaintenanceId, ...values})
+        const finish = () => move({statusId: "AsMntCompleted", outcomeEnumId: "MoutRepaired", dispositionEnumId: "MdispAvailable"})
+        const cancelled = move({statusId: "AsMntCancelled", cancelReasonEnumId: "McrNotNeeded"})
         const charge = {decisionEnumId: "WdRejected", reason: "Repair at cost", chargeEstimate: "90", chargeCurrencyUomId: "USD"}
         decide(requestId, charge)
         const unagreed = finish()
@@ -360,14 +356,16 @@ feature("completing the work tells the agent and leaves the case open; the agent
             before,
             after: notices(requestId),
             unagreed,
+            cancelled,
             agentMove,
             completed,
             maintenance: one("mantle.product.maintenance.AssetMaintenance", {assetMaintenanceId}).statusId,
             caseStatus: one("mantle.request.Request", {requestId}).statusId
         }
     },
-    then({before, after, unagreed, agentMove, completed, maintenance, caseStatus}) {
-        code(unagreed) == "CONSENT_REQUIRED"
+    then({before, after, unagreed, cancelled, agentMove, completed, maintenance, caseStatus}) {
+        code(unagreed) == "CONSENT_REQUIRED" && unagreed.error.includes("in Maintenance")
+        code(cancelled) == "STATUS_INVALID" && cancelled.error.includes("in Maintenance")
         code(agentMove) == "PERMISSION_DENIED"
         completed.error == ""
         maintenance == "AsMntCompleted"

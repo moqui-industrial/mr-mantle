@@ -1195,6 +1195,8 @@ const managedSteps = {
 function updateManaged(p, maintenance, managed, blocker) {
     const root = one(WORK, {workEffortId: managed.workEffortId})
     const actions = managedSteps[p.statusId]?.[root?.statusId]
+    // a repair that has started is ended here as finished alone, while its claim allows it
+    const elsewhere = root?.statusId === "WeInProgress" ? "; end the started work in Maintenance" : ""
     if (!actions)
         denied(
             "STATUS_INVALID",
@@ -1203,9 +1205,10 @@ function updateManaged(p, maintenance, managed, blocker) {
                 " is " +
                 statusText(root?.statusId) +
                 " and cannot become " +
-                (statusText(p.statusId) || "that")
+                (statusText(p.statusId) || "that") +
+                elsewhere
         )
-    if (blocker) denied(blocker.reasonCode, blocker.message)
+    if (blocker) denied(blocker.reasonCode, blocker.message + elsewhere)
     for (const action of actions)
         call("mantle.work.MaintenanceServices.transition#MaintenanceWorkOrder", {
             workEffortId: managed.workEffortId,
