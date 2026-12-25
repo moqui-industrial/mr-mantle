@@ -136,10 +136,10 @@ function ship(key, quantity) {
     return shipmentId
 }
 // the first line of the approved order changed by the system, as an applied change of it does
-function changeFirst({orderId}, quantity) {
+function changeFirst({orderId}, quantity, itemTypeEnumId = null) {
     logout()
     ec.artifactExecution.disableAuthz()
-    call(order + "update#OrderItem", {orderId, orderItemSeqId: "01", quantity, unitAmount: 5})
+    call(order + "update#OrderItem", {orderId, orderItemSeqId: "01", quantity, unitAmount: 5, ...(itemTypeEnumId && {itemTypeEnumId})})
     login("john.doe")
     ec.artifactExecution.disableAuthz()
 }
@@ -388,18 +388,23 @@ feature("a line of boxes with an amount for each is cancelled or rejected by its
         done == ["2,20 1,10", "2,20 1,10"]
     }
 })
-feature("a line of boxes with an amount for each keeps the quantity that is packed of it, and no more", {
+feature("a line of boxes with an amount for each keeps the quantity that is packed of it, and no more, also as a charge", {
     when() {
         // two lots of two and a half boxes of four
         const key = soldIn("SHS_bx4", 2, 5, 20, {selectedAmount: 2.5})
         ship(key, 20)
-        return {kept: [2, 1].map(quantity => {
-            changeFirst(key, quantity)
+        const kept = [[2], [1], [1, "ItemMiscCharge"]].map(([quantity, itemTypeEnumId]) => {
+            changeFirst(key, quantity, itemTypeEnumId)
             return toDecimal(rows("mantle.order.OrderItem", {orderId: key.orderId})[0].quantity).toNumber()
-        })}
+        })
+        // nothing packed yet: the shipment has what is left on the line
+        const open = soldIn("SHS_bx4", 2, 5, 20, {selectedAmount: 2.5})
+        const {shipmentId} = call(service + "create#OrderPartShipment", open)
+        changeFirst(open, 1, "ItemMiscCharge")
+        return {kept, onShipment: toDecimal(lines(shipmentId)[0].quantity).toNumber()}
     },
-    then({kept}) {
-        kept == [2, 2]
+    then({kept, onShipment}) {
+        kept == [2, 2, 2] && onShipment == 10
     }
 })
 feature("a line of ten partly shipped and then invoiced whole is billed with all of its discount and charges, and only once", {

@@ -526,7 +526,7 @@ General Order Placement and eCommerce Usage
                 .requireParentPart(orderId, orderPartSeqId, parentItemSeqId || (movesPart ? orderItem.parentItemSeqId : null))</script>
 
             <!-- is this a product item? -->
-            <set field="isProductItem" from="false"/>
+            <set field="isProductItem" from="false"/><set field="wasProductItem" from="false"/>
             <if condition="productId">
                 <if condition="productId != orderItem.productId">
                     <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true"/>
@@ -540,17 +540,18 @@ General Order Placement and eCommerce Usage
                 <set field="productItemTypes" from="Array.from(productItemTypeEgms).map((it) =&gt; it.enumId)"/>
                 <!-- as the line is after the call -->
                 <set field="isProductItem" from="productItemTypes.includes(itemTypeEnumId || orderItem.itemTypeEnumId)"/>
+                <set field="wasProductItem" from="productItemTypes.includes(orderItem.itemTypeEnumId)"/>
             </if>
 
-            <if condition="isProductItem"><then>
-                <!-- logic for product items -->
+            <if condition="isProductItem || wasProductItem"><then>
+                <!-- logic for product items; one that becomes a charge still has what was shipped of it and is on its shipments -->
 
                 <!-- if requireInventory check available inventory (for store/facility, product) -->
                 <if condition="quantity != null &amp;&amp; !toDecimal(quantity).isZero()">
-                    <service-call name="mantle.order.OrderServices.check#AvailableInventory"
+                    <if condition="isProductItem"><service-call name="mantle.order.OrderServices.check#AvailableInventory"
                             in-map="{productId:productId, quantity:quantity, quantityUomId:quantityUomId || orderItem.quantityUomId,
                             selectedAmount:selectedAmount ?? orderItem.selectedAmount, orderId:orderId, orderPartSeqId:orderPartSeqId,
-                            orderItemSeqId:orderItemSeqId, requireInventory:requireInventory}"/>
+                            orderItemSeqId:orderItemSeqId, requireInventory:requireInventory}"/></if>
                     <!-- don't let quantity go below quantity issued -->
                     <entity-find entity-name="mantle.product.issuance.AssetIssuance" list="itemAssetIssuanceList" disable-authz="true">
                         <econdition field-name="orderId"/><econdition field-name="orderItemSeqId"/></entity-find>
@@ -595,7 +596,7 @@ General Order Placement and eCommerce Usage
                     <set field="priceOverrideReason" from="null"/>
                     <set field="priceOverrideUserId" from="null"/>
                     <set field="priceOverrideDate" from="null"/>
-                </then><else>
+                </then><else-if condition="isProductItem">
                     <set field="priceChanged" from="orderItem.unitAmount == null || !toDecimal(unitAmount).eq(orderItem.unitAmount)"/>
                     <if condition="priceChanged"><then>
                         <!-- a price its caller gives with its own source (a store's, a sourcing award's, a change's) keeps it;
@@ -620,7 +621,7 @@ General Order Placement and eCommerce Usage
                         <set field="priceOverrideUserId" from="orderItem.priceOverrideUserId"/>
                         <set field="priceOverrideDate" from="orderItem.priceOverrideDate"/>
                     </else></if>
-                </else></if>
+                </else-if></if>
 
                 <!-- on quantity changes adjust ShipmentItem/Source (only if some exist for 'open' shipments) -->
                 <if condition="quantity != null &amp;&amp; (orderItem.quantity == null || !toDecimal(quantity).eq(orderItem.quantity))">
