@@ -15,6 +15,8 @@ along with this software (see the LICENSE.md file). If not, see
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
 
     <service verb="create" noun="Equipment">
+        <description>A person's call (REST) needs MAINTENANCE_RESOURCE_EDIT, and an owner, a facility, a product and a parent of the
+            user's maintenance scope; Mantle's own services check theirs.</description>
         <in-parameters>
             <auto-parameters entity-name="mantle.product.asset.Asset" include="nonpk"/>
             <parameter name="assetTypeEnumId" default-value="AstTpEquipment"/>
@@ -22,6 +24,8 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters><parameter name="assetId"/></out-parameters>
         <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/product/MaintenanceResources.js')
+                    .requirePersonEquipment({ownerPartyId, facilityId, assetTypeEnumId, productId, parentAssetId})</script>
             <service-call name="create#mantle.product.asset.Asset" in-map="context" out-map="context"/>
         </actions>
     </service>

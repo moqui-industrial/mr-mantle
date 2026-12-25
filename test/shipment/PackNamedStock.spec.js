@@ -12,6 +12,7 @@ const org = "PNS_ORG",
     productId = "PNS_PART",
     kitId = "PNS_KIT",
     componentId = "PNS_BOLT",
+    pairId = "PNS_PAIR",
     packer = "PNS_PACKER",
     since = "2000-01-01T00:00:00Z"
 const ASSETS = "mantle.product.AssetServices.",
@@ -106,6 +107,29 @@ const byLine = (shipmentId, assetId) => {
     return as(SHIPMENTS + "pack#ShipmentItemSource", {shipmentItemSourceId, assetId, quantity: 1})
 }
 const byScan = (shipmentId, assetId) => as(SHIPMENTS + "pack#ShipmentProductScan", {shipmentId, scanInput: assetId, quantity: 1})
+const byIssue = (shipmentId, assetId) => as(ASSETS + "issue#Asset", {shipmentId, assetId, quantity: 1})
+const otherLine = () => ({
+    shipmentItemSourceId: one("mantle.shipment.ShipmentItemSource", {shipmentId: shipment(org, productId, shop)}).shipmentItemSourceId
+})
+const invoiceOf = fromPartyId => () =>
+    call("create#mantle.account.invoice.Invoice", {
+        ...{invoiceTypeEnumId: "InvoiceSales", statusId: "InvoiceInProcess", currencyUomId: "USD"},
+        ...{fromPartyId, toPartyId: customer, invoiceDate: ec.user.nowTimestamp}
+    })
+// what an issue of our own stock that names more comes to: the quantity issued, or why it was refused
+function issueNaming(statusId, extra) {
+    const assetId = receive(productId, org, shop, 1)
+    const shipmentId = shipment(org, productId, shop)
+    ec.artifactExecution.disableEntityEca()
+    ec.entity.find("mantle.shipment.Shipment").condition({shipmentId}).one().set("statusId", statusId).update()
+    ec.artifactExecution.enableEntityEca()
+    try {
+        as(ASSETS + "issue#Asset", {shipmentId, assetId, quantity: 1, ...extra()})
+        return String(rows("mantle.product.issuance.AssetIssuance", {shipmentId}).length)
+    } catch (error) {
+        return /\b([A-Z]+_[A-Z_]+):/.exec(error.message)?.[1] || error.message
+    }
+}
 const atWarehouse = parameters => (shipmentId, assetId) =>
     as(WAREHOUSE + "pack#ShipmentStock", {operationKey: "pns-" + ++sequence, shipmentId, quantity: 1, ...parameters(assetId)})
 
@@ -144,21 +168,25 @@ spec({
                 ownerPartyId: org,
                 assetAllowOtherOwner
             })
-        for (const id of [productId, kitId, componentId])
+        for (const id of [productId, kitId, pairId, componentId])
             call("create#mantle.product.Product", {
                 productId: id,
                 productName: id,
-                productTypeEnumId: id === kitId ? "PtPickAssembly" : "PtAsset",
+                productTypeEnumId: [kitId, pairId].includes(id) ? "PtPickAssembly" : "PtAsset",
                 assetTypeEnumId: "AstTpInventory",
                 amountUomId: "OTH_ea"
             })
-        call("create#mantle.product.ProductAssoc", {
-            productId: kitId,
-            toProductId: componentId,
-            productAssocTypeEnumId: "PatMfgBom",
-            fromDate: since,
-            quantity: 1
-        })
+        for (const [id, quantity] of [
+            [kitId, 1],
+            [pairId, 2]
+        ])
+            call("create#mantle.product.ProductAssoc", {
+                productId: id,
+                toProductId: componentId,
+                productAssocTypeEnumId: "PatMfgBom",
+                fromDate: since,
+                quantity
+            })
         call("create#moqui.security.UserGroup", {userGroupId: packer, description: "Named stock"})
         for (const userPermissionId of ["SHIPMENT_PACK", "SALES_ORDER_EDIT"])
             call("create#moqui.security.UserGroupPermission", {userGroupId: packer, userPermissionId, fromDate: since})
@@ -176,7 +204,7 @@ spec({
         grants.services(packer, [
             ...["pack#ShipmentProduct", "pack#ShipmentItemSource", "pack#ShipmentProductScan"].map(name => SHIPMENTS + name),
             ...["pack#ShipmentStock", "pack#ShipmentAssembly"].map(name => WAREHOUSE + name),
-            ...["move#AssetReservation", "reserve#AssetForOrderItem"].map(name => ASSETS + name)
+            ...["move#AssetReservation", "reserve#AssetForOrderItem", "issue#Asset"].map(name => ASSETS + name)
         ])
     },
     setup() {
@@ -195,10 +223,26 @@ feature("a pack issues the asset named for it: our own, our parent company's, an
             own: packed(org, org, shop, byProduct),
             parents: packed(org, parent, shop, byLine),
             sisters: packed(org, sister, shared, byProduct),
-            scanned: packed(org, parent, shop, byScan)
+            scanned: packed(org, parent, shop, byScan),
+            issued: packed(org, org, shop, byIssue),
+            notShared: packed(org, sister, shop, (shipmentId, assetId) => {
+                try {
+                    byIssue(shipmentId, assetId)
+                } catch (error) {
+                    if (!String(error.message).includes("OTHER_OWNER")) throw error
+                }
+            }),
+            // a line of the shipment itself, an invoice of its seller, while it is packed
+            named: [
+                ...[() => ({}), otherLine, invoiceOf(sister), invoiceOf(org)].map(extra => issueNaming("ShipInput", extra)),
+                issueNaming("ShipPacked", () => ({}))
+            ]
         }
     },
-    then({own, parents, sisters, scanned}) {
+    then({own, parents, sisters, scanned, issued, notShared, named}) {
+        named == ["1", "RECORD_UNAVAILABLE", "RECORD_UNAVAILABLE", "1", "STATUS_FLOW"]
+        issued[1] == issued[0]
+        notShared[1] == ""
         own[1] == own[0]
         parents[1] == parents[0]
         sisters[1] == sisters[0]
@@ -264,9 +308,26 @@ feature("a component named for a kit on two lines, packed for one kit at a time,
             })
             return one("mantle.product.asset.Asset", {assetId}).quantityOnHandTotal.toNumber()
         })
-        return {left, kits: rows("mantle.product.issuance.AssetIssuance", {shipmentId}).map(row => row.quantity.toNumber())}
+        // a kit of two takes both from the component named
+        const pairShipmentId = shipment(org, pairId, shop)
+        const both = receive(componentId, org, shop, 2)
+        as(WAREHOUSE + "pack#ShipmentAssembly", {
+            operationKey: "pns-" + ++sequence,
+            shipmentId: pairShipmentId,
+            productId: componentId,
+            quantity: 2,
+            assetId: both
+        })
+        const {assemblyWorkEffortId: workEffortId} = one("mantle.shipment.Shipment", {shipmentId: pairShipmentId})
+        return {
+            left,
+            kits: rows("mantle.product.issuance.AssetIssuance", {shipmentId}).map(row => row.quantity.toNumber()),
+            both,
+            pair: rows("mantle.product.issuance.AssetIssuance", {workEffortId}).map(row => [row.assetId, row.quantity.toNumber()])
+        }
     },
-    then({left, kits}) {
+    then({left, kits, both, pair}) {
+        pair == [[both, 2]]
         left == [4, 3]
         kits == [1, 1]
     }

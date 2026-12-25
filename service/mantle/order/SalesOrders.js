@@ -31,6 +31,7 @@ const orderFinds = ec.resource.script("component://mr-mantle/service/mantle/orde
 const {addressText, correctionOf, shipToOf} = orderFacts
 const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/order/SalesApprovals.js")
 const quotes = () => ec.resource.script("component://mr-mantle/service/mantle/order/SalesQuotes.js")
+const orderNotes = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderNotes.js")
 const edits = () => ec.resource.script("component://mr-mantle/service/mantle/order/SalesOrderEdits.js")
 const approvedOrders = () => ec.resource.script("component://mr-mantle/service/mantle/order/ApprovedOrders.js")
 const orderChanges = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderChanges.js")
@@ -204,6 +205,7 @@ function placeOrder(p) {
     if (!linesOf(so.order.orderId).some(item => item.itemTypeEnumId === "ItemProduct"))
         denied("LINES_REQUIRED", "Add a product line to order " + so.order.orderId + " first")
     requireSellable(so.order.orderId)
+    orderNotes().requirePricedLines(so.order.orderId)
     // follow-up 5: a draft made before its seller had a default facility ships from it once placed (reservation needs one)
     approvals().applyDefaultFacility(so.order.orderId)
     // every placement goes through place#Order (impl-sales §2)
@@ -345,6 +347,7 @@ function approveOrder(p) {
     if (order.statusId !== "OrderPlaced")
         denied("ORDER_NOT_PLACED", "Order " + order.orderId + " is " + orderText(order.statusId) + ", not waiting for approval")
     requireRevision(order, p.orderRevision)
+    orderNotes().requirePricedLines(order.orderId)
     const decidedCount = approvals().decideOrderRules(userScope, order, so.part)
     const approved = call("mantle.order.OrderServices.approve#Order", {orderId: order.orderId})
     const result = Object.assign(outcomeOf(order.orderId), {

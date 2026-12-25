@@ -782,7 +782,8 @@ feature("a price changed after the reservation is refused at the payment's start
             operationId: key()
         })
         const payment = row("mantle.account.payment.Payment", {paymentId: reservationOf(reserved.reference).paymentId})
-        return {shown, stale, paymentsAfterStale, missingKey, reshown, started, payment}
+        const [line] = rows("mantle.order.OrderItem", {orderId: payment.orderId, productId: prefix + "_SEAT_P"})
+        return {shown, stale, paymentsAfterStale, missingKey, reshown, started, payment, line}
     },
     then(r) {
         !!r.shown.priceKey && r.shown.amountDueText.includes("40")
@@ -792,6 +793,7 @@ feature("a price changed after the reservation is refused at the payment's start
         r.reshown.priceKey != r.shown.priceKey && r.reshown.amountDueText.includes("50")
         r.started.payment.paymentState == "pending"
         toDecimal(r.payment.amount).eq(toDecimal("53.00"))
+        r.line.priceSource == "product-price"
     }
 })
 

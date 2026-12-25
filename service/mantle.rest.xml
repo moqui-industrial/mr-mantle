@@ -302,7 +302,7 @@ along with this software (see the LICENSE.md file). If not, see
 
                 <id name="locationSeqId">
                     <method type="get"><entity name="mantle.facility.FacilityLocation" operation="one"/></method>
-                    <method type="patch"><entity name="mantle.facility.FacilityLocation" operation="update"/></method>
+                    <method type="patch"><service name="mantle.facility.FacilityServices.update#FacilityLocation"/></method>
                     <!-- maybe better not to go to this level of detail, in general for simple CrUD operations better to use Entity REST API:
                     <resource name="products">
                         <method type="get"><entity name="mantle.facility.ProductFacilityLocation" operation="list"/></method>
@@ -318,7 +318,7 @@ along with this software (see the LICENSE.md file). If not, see
             </resource>
             <resource name="certifications">
                 <method type="get"><entity name="mantle.facility.FacilityCertification" operation="list"/></method>
-                <method type="post"><entity name="mantle.facility.FacilityCertification" operation="create"/></method>
+                <method type="post"><service name="mantle.facility.FacilityServices.create#FacilityCertification"/></method>
                 <id name="facilityCertificationId">
                     <!-- TODO handle documentFile type org.apache.commons.fileupload2.core.FileItem; for the myriad *Content resources too -->
                     <method type="patch"><service name="mantle.facility.FacilityServices.update#FacilityCertification"/></method>

@@ -546,7 +546,15 @@ feature("a person's update#ShipmentAndRouteSegment takes the shipment's checks, 
     when() {
         const update = (username, parameters) => as(username, S + "update#ShipmentAndRouteSegment", parameters)
         ids.dest = address("14 Dest Street")
+        const type = () => update(stock, {shipmentId: SHIP, shipmentTypeEnumId: "ShpTpSalesReturn"}).error
+        const untouched = type()
+        // a receipt on it, as it is stored
+        ec.artifactExecution.disableEntityEca()
+        ec.entity.makeValue("mantle.product.receipt.AssetReceipt").setAll({assetReceiptId: SHIP, shipmentId: SHIP, organizationPartyId: org}).create()
+        ec.artifactExecution.enableEntityEca()
         return {
+            untouched,
+            type: update(stock, {shipmentId: SHIP, shipmentTypeEnumId: "ShpTpPurchase"}),
             bySeller: update(seller, {shipmentId: SHIP, destPostalContactMechId: ids.dest}),
             byOutsider: update(outsider, {shipmentId: SHIP, destPostalContactMechId: ids.dest}),
             shipped: update(stock, {shipmentId: SHIPPED, destPostalContactMechId: ids.dest}),
@@ -561,6 +569,7 @@ feature("a person's update#ShipmentAndRouteSegment takes the shipment's checks, 
         r.byOutsider.error.includes("RECORD_UNAVAILABLE")
         r.shipped.error.includes("SHIPMENT_SHIPPED") && segmentOf(SHIPPED).destPostalContactMechId == ids.old
         r.status.error.includes("STATUS_FLOW")
+        r.untouched == "" && r.type.error.includes("SHIPMENT_TYPE_FIXED")
         r.foreign.error.includes("ADDRESS_UNAVAILABLE")
         r.other.error == ""
         r.set.error == "" && segmentOf(SHIP).destPostalContactMechId == ids.dest

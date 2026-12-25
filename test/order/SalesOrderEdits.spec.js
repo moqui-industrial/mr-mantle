@@ -15,6 +15,15 @@ const releaseAs = (username, orderHoldReasonId, services = S) =>
         releaseComment: "Spec"
     })
 
+// an order, or its part, sent as the system does (send#PurchaseOrder's own work)
+function sent(key) {
+    logout()
+    ec.artifactExecution.disableAuthz()
+    call("mantle.order.OrderServices.update#OrderStatus", {...key, statusId: "OrderSent"})
+    login("john.doe")
+    ec.artifactExecution.disableAuthz()
+}
+
 spec({
     setupSpec() {
         fx.setup()
@@ -68,6 +77,9 @@ feature("the order desk edits a placed order's lines at the revision it read, an
         const keptClosed = edit("close#SalesOrderLine", orderId, {orderItemSeqId: firstId})
         const charge = edit("store#SalesOrderLine", orderId, {itemTypeEnumId: "ItemShipping", unitAmount: 3})
         const charged = n(orderOf(orderId).grandTotal)
+        // with no approval rule of the organization's orders a free line is a sales approver's
+        const sample = {productId: productB, freeLine: "Y", overrideReason: "Sample"}
+        const free = [state.desk, state.sales].map(username => code(edit("store#SalesOrderLine", orderId, sample, username)))
         const deleted = edit("delete#SalesOrderLine", orderId, {orderItemSeqId: charge.orderItemSeqId})
         const closed = edit("close#SalesOrderLine", orderId, {orderItemSeqId: secondId})
         const closedAgain = edit("close#SalesOrderLine", orderId, {orderItemSeqId: secondId})
@@ -86,6 +98,7 @@ feature("the order desk edits a placed order's lines at the revision it read, an
             keptClosed,
             charge,
             charged,
+            free,
             deleted,
             gone: itemOf(orderId, charge.orderItemSeqId || "NONE"),
             closed,
@@ -126,6 +139,7 @@ feature("the order desk edits a placed order's lines at the revision it read, an
         r.keptClosed.error === ""
         r.charge.error === ""
         r.charged === 27 + 14 + 3
+        r.free.join() === "FREE_LINE_DENIED,"
         r.deleted.error === ""
         r.gone == null
         r.closed.error === ""
@@ -138,6 +152,104 @@ feature("the order desk edits a placed order's lines at the revision it read, an
         // the timeline tells what changed; that the order's revision went up with it stays in the audit log
         r.audited > 5
         r.told.includes("statusId") && !r.told.includes("orderRevision")
+    }
+})
+
+feature("a product at no price is a sales approver's by every order service, or the desk's where an approval rule will judge it", {
+    when() {
+        const orderId = salesOrder([[productA, 4, 5]])
+        const free = {quantity: 1, unitAmount: 0, requireInventory: false}
+        const sample = {orderId, orderPartSeqId: "01", productId: productB, ...free}
+        const stored = externalId => ({
+            header: {externalId, externalRevision: "1", vendorPartyId: org, customerPartyId: customer, currencyUomId: "USD"},
+            items: [{productId: productB, itemTypeEnumId: "ItemProduct", externalItemSeqId: "1", ...free}],
+            parties: [],
+            notes: []
+        })
+        const calls = username => [
+            code(run(username, O + "create#OrderItem", sample)),
+            code(run(username, O + "add#OrderProductQuantity", sample)),
+            code(run(username, O + "update#OrderItem", {orderId, orderItemSeqId: "01", unitAmount: 0})),
+            code(run(username, "mantle.order.OrderBulkServices.store#Order", stored("SOE-" + username)))
+        ]
+        const desk = calls(state.desk)
+        const sales = calls(state.sales)
+        // a charge of a product that becomes the product's line
+        const {orderItemSeqId} = call(O + "create#OrderItem", {...sample, itemTypeEnumId: "ItemShipping"})
+        const turn = username => run(username, O + "update#OrderItem", {orderId, orderItemSeqId, itemTypeEnumId: "ItemProduct", unitAmount: 0})
+        const turned = [state.desk, state.sales].map(username => code(turn(username)))
+        // a line at no price keeps it in another change
+        const kept = run(state.desk, O + "update#OrderItem", {orderId, orderItemSeqId: "01", unitAmount: 0, quantity: 3}).error
+        // a rule of the organization's orders judges it once its approval setting is on
+        call("mantle.order.SalesApprovalServices.store#SalesApprovalPolicy", {
+            ...{organizationPartyId: org, purposeEnumId: "SapOrder", ruleTypeEnumId: "SarFreeLine"},
+            changeReason: "Samples are approved"
+        })
+        const rule = [run(state.desk, O + "create#OrderItem", sample).error]
+        const policy = {organizationPartyId: org, fromDate: since, orderApprovalRequired: "Y"}
+        const {salesPolicyId} = call("create#mantle.sales.policy.SalesPolicy", policy)
+        rule.push(run(state.desk, O + "create#OrderItem", sample).error)
+        call("update#mantle.sales.policy.SalesPolicy", {salesPolicyId, orderApprovalRequired: "N"})
+        return {desk, sales, turned, kept, rule, source: itemOf(orderId, "01").priceSource}
+    },
+    then({desk, sales, turned, kept, rule, source}) {
+        desk == Array(4).fill("FREE_LINE_DENIED")
+        sales == ["", "", "", ""]
+        turned == ["FREE_LINE_DENIED", ""]
+        kept == "" && source == "free"
+        rule[0].includes("FREE_LINE_DENIED") && rule[1] == ""
+    }
+})
+
+feature("a product with no price set is on an order at once, and placed or approved once it is priced or by a sales approver", {
+    when() {
+        call("create#mantle.product.Product", {
+            ...{productId: "SOE_NP", productName: "SOE_NP", productTypeEnumId: "PtService"},
+            ...{amountUomId: "OTH_ea", ownerPartyId: org}
+        })
+        const line = {productId: "SOE_NP", quantity: 1, requireInventory: false}
+        // an order not placed yet with the line, as the desk adds it
+        const draft = service => {
+            const {orderId, orderPartSeqId} = call(O + "create#Order", {
+                ...{vendorPartyId: org, customerPartyId: customer, currencyUomId: "USD"}
+            })
+            return [orderId, run(state.desk, O + service, {orderId, orderPartSeqId, ...line})]
+        }
+        const place = (username, orderId) => run(username, O + "place#Order", {orderId, requireInventory: false}).error
+        const [orderId, added] = draft("add#OrderProductQuantity")
+        const more = run(state.desk, O + "update#OrderItem", {orderId, orderItemSeqId: "01", quantity: 2})
+        const refused = place(state.desk, orderId)
+        const priced = run(state.desk, O + "update#OrderItem", {orderId, orderItemSeqId: "01", unitAmount: 8})
+        const placed = place(state.desk, orderId)
+        const [freeId, created] = draft("create#OrderItem")
+        const bySales = place(state.sales, freeId)
+        const approver = user("SOE_EDITS_APPROVES", ["SALES_TEAM_VIEW", "SALES_ORDER_EDIT", "ORDER_APPROVE"], org)
+        const approved = ["approve#Order", "update#OrderStatus"].map(service =>
+            code(run(approver, O + service, {orderId: freeId, statusId: "OrderApproved"}))
+        )
+        approved.push(code(run("john.doe", O + "update#OrderStatus", {orderId: freeId, statusId: "OrderApproved"})), orderOf(freeId).statusId)
+        const errors = [added, more, priced, created].map(out => out.error)
+        // of the seller's rules, once its approval setting is on, a discount rule finds nothing on such a line, a free line rule does
+        find("mantle.approval.ApprovalPolicy", {organizationPartyId: org}).updateAll({thruDate: since})
+        const [{salesPolicyId}] = rows("mantle.sales.policy.SalesPolicy", {organizationPartyId: org})
+        call("update#mantle.sales.policy.SalesPolicy", {salesPolicyId, orderApprovalRequired: "Y"})
+        const judged = [{ruleTypeEnumId: "SarDiscount", discountPercent: 10}, {ruleTypeEnumId: "SarFreeLine"}].map(rule => {
+            call("mantle.order.SalesApprovalServices.store#SalesApprovalPolicy", {
+                ...{organizationPartyId: org, purposeEnumId: "SapOrder", changeReason: "Spec"},
+                ...rule
+            })
+            return code({error: place(state.desk, draft("create#OrderItem")[0])})
+        })
+        call("update#mantle.sales.policy.SalesPolicy", {salesPolicyId, orderApprovalRequired: "N"})
+        return {errors, refused, placed, bySales, approved, judged, source: itemOf(freeId, "01").priceSource}
+    },
+    then({errors, refused, placed, bySales, approved, judged, source}) {
+        errors == ["", "", "", ""]
+        refused.includes("FREE_LINE_DENIED: Line 01 (SOE_NP) has no price")
+        placed == "" && bySales == ""
+        source == null
+        judged == ["FREE_LINE_DENIED", ""]
+        approved == ["FREE_LINE_DENIED", "FREE_LINE_DENIED", "", "OrderApproved"]
     }
 })
 
@@ -187,7 +299,7 @@ feature("a processing order takes edits; an approved one takes none, on hold too
         returnTo("OrderApproved")
         release(orderHoldReasonId)
         const after = {order: orderOf(orderId), item: itemOf(orderId, "01"), part: partOf(orderId)}
-        call(O + "update#OrderStatus", {orderId, statusId: "OrderSent"})
+        sent({orderId})
         return {
             processing,
             approved,

@@ -7,7 +7,7 @@ const S = "mantle.account.OrganizationSettlementServices.",
     ledger = "mantle.ledger.LedgerServices.",
     pay = "mantle.account.PaymentServices."
 const DAY = 86400000
-let a, b, euro
+let a, b, euro, clerk
 const due = (f, currencyUomId = "USD", extra = {}) =>
     helper().call("mantle.ledger.LedgerReportServices.run#OrganizationBalances", {
         organizationPartyId: f.org,
@@ -104,6 +104,7 @@ spec({
             baseCurrencyUomId: "EUR"
         })
         for (const f of [a, b, euro]) f.bankId = bank(f, "USD")
+        clerk = helper().user(b, "LEDGER", ["RECEIVABLE_EDIT", "RECEIVABLE_VIEW", "PAYMENT_EDIT", "PAYMENT_VIEW", "ACCOUNTING_POSTED_EDIT"])
     },
     setup() {
         login("john.doe")
@@ -171,6 +172,227 @@ feature("one net payment clears what each owes the other in both books, and its 
         matched.includes("PAYMENT_RECONCILED")
         !reversed.alreadyReversed && twice.alreadyReversed && status === "PmntVoid"
         restored[0][0].net.eq(-15) && restored[1][0].net.eq(15)
+    }
+})
+// The books, in order, with a posting of the invoice or payment that stands, one name for each such posting
+const live = key =>
+    helper().lib.rows(T, key).filter(tx => tx.isPosted === "Y" && !tx.reverseOfAcctgTransId && !tx.reversedByAcctgTransId)
+        .map(tx => tx.organizationPartyId).sort().join()
+const held = (service, parameters) => {
+    const kit = ec.resource.script("component://mr-mantle/test/ServiceGrants.js")
+    return kit.held(clerk, service, parameters).error
+}
+// takes a posting out of a company's book, as one that was never made there
+function takeOut(paymentId, acctgTransId) {
+    const {call} = helper()
+    const postings = ec.resource.script("component://mr-mantle/service/mantle/ledger/PaymentPosting.js")
+    ec.transaction.runUseOrBegin(null, "Unlink", () => postings.unlink(paymentId, acctgTransId))
+    call(ledger + "unpost#AcctgTrans", {acctgTransId})
+    call(ledger + "delete#AcctgTrans", {acctgTransId})
+}
+const change = (invoiceId, action) =>
+    held("mantle.account.InvoiceServices.change#InvoiceState", {
+        invoiceId,
+        organizationPartyId: b.org,
+        action,
+        lastUpdatedStamp: helper().lib.one("mantle.account.invoice.Invoice", {invoiceId}).lastUpdatedStamp,
+        changeReason: "Billed in error"
+    })
+const between = amount => helper().invoice(b, amount, "receivable", {toPartyId: a.org})
+feature("a user of the seller alone cancels, issues and posts again an invoice between the two and its payment, each in both books once", {
+    when() {
+        const {call, payment, lib: {rows}} = helper()
+        const both = [a.org, b.org].sort().join()
+        const invoiceId = between("30")
+        const paymentId = payment(b, "30", "receivable", {fromPartyId: a.org})
+        const before = [live({invoiceId}), live({paymentId})]
+        const cancelled = change(invoiceId, "cancelWithPayments")
+        const voided = held(pay + "cancel#PaymentAndInvoices", {paymentId})
+        const after = [live({invoiceId}), live({paymentId})]
+        // issued again, paid, and the payment with its application posted again
+        const errors = [cancelled, voided, change(invoiceId, "reinstate"), change(invoiceId, "finalize")]
+        const issued = live({invoiceId})
+        // an adjustment that changes is posted again in both books
+        const item = "mantle.account.invoice.InvoiceItem", adjustments = () => rows(T, {invoiceId, acctgTransTypeEnumId: "AttInvoiceAdjust"})
+        const {invoiceItemSeqId} = call("mantle.account.InvoiceServices.adjust#Invoice", {invoiceId, amount: 2, overrideGlAccountId: "412000000"})
+        const replaced = adjustments()
+        errors.push(held("update#" + item, {invoiceId, invoiceItemSeqId, amount: 3}))
+        const inOther = tx => tx.organizationPartyId === a.org
+        const [{acctgTransId: adjustedId, changeReason: adjustReason}] = adjustments().filter(inOther)
+        const logged = rows("moqui.entity.EntityAuditLog", {changedEntityName: T, changedFieldName: "changeReason",
+            pkPrimaryValue: replaced.find(inOther).acctgTransId}).map(row => row.oldValueText)
+        const {userId: postedFor} = rows("mantle.ledger.transaction.PostingOperation", {resultRecordId: adjustedId})[0]
+        const adjusted = {count: adjustments().length, kept: adjustments().some(tx => replaced.some(old => old.acctgTransId === tx.acctgTransId)),
+            reasons: [adjustReason, ...logged], postedFor}
+        // of nothing it is in neither book, and of an amount again in both
+        const amounts = [0, 3].map(amount => {
+            errors.push(held("update#" + item, {invoiceId, invoiceItemSeqId, amount}))
+            return adjustments().length
+        })
+        // an invoice of nothing issued by that user
+        const freeId = between("0")
+        errors.push(change(freeId, "cancelWithPayments"), change(freeId, "reinstate"), change(freeId, "finalize"))
+        const free = live({invoiceId: freeId})
+        const second = payment(b, "40", "receivable", {fromPartyId: a.org})
+        call(pay + "apply#InvoicePayment", {paymentId: second, invoiceId, organizationPartyId: b.org})
+        const ids = organizationPartyId => rows(T, {paymentId: second, organizationPartyId}).map(tx => tx.acctgTransId).sort().join()
+        const [othersBefore, ownBefore] = [a, b].map(f => ids(f.org))
+        errors.push(held("mantle.ledger.PaymentAutoPostServices.repost#PaymentAndApplications", {paymentId: second}))
+        const reposted = {others: ids(a.org) === othersBefore, own: ids(b.org) !== ownBefore}
+        // what a repost says where the book it kept agrees with the document, and once the document's day is another
+        const reposts = ["PaymentAutoPostServices.repost#PaymentAndApplications", "InvoiceAutoPostServices.repost#Invoice"]
+            .map(name => "mantle.ledger." + name)
+        const kit = ec.resource.script("component://mr-mantle/test/ServiceGrants.js")
+        kit.services(clerk, reposts)
+        const said = (service, parameters) => kit.granted(clerk, () => {
+            ec.message.clearAll()
+            ec.service.sync().name(service).parameters(parameters).call()
+            const text = [ec.message.messagesString, ec.message.errorsString].join("").split("\n").filter(line => line.includes("another amount"))
+            ec.message.clearAll()
+            return text.join()
+        })
+        const repostBoth = () => [{paymentId: second}, {invoiceId}].map((key, index) => said(reposts[index], key))
+        const agreed = repostBoth()
+        const earlier = Number(b.timestamp) - 3600000
+        for (const [entity, key, field] of [[P, {paymentId: second}, "effectiveDate"], ["mantle.account.invoice.Invoice", {invoiceId}, "invoiceDate"]])
+            ec.entity.find(entity).condition(key).disableAuthz().updateAll({[field]: earlier})
+        const told = repostBoth()
+        const [reversal] = rows(T, {invoiceId, organizationPartyId: a.org}).filter(tx => tx.reverseOfAcctgTransId)
+        return {both, before, after, errors, issued, adjusted, amounts, free, reposted, agreed, told, paid: live({paymentId: second}), reason: reversal.changeReason}
+    },
+    then({both, before, after, errors, issued, adjusted, amounts, free, reposted, agreed, told, paid, reason}) {
+        before == [both, both] && after == ["", ""]
+        errors.join("") === ""
+        amounts == [0, 2] && free === both
+        adjusted.count === 2 && !adjusted.kept && adjusted.reasons == [reason, reason] && adjusted.postedFor === clerk
+        reposted == {others: true, own: true}
+        agreed == ["", ""]
+        told.every(text => text.includes("has another amount, date or currency in the books of "))
+        issued === both && paid === [a.org, a.org, b.org, b.org].sort().join()
+        reason === "Changed by user " + clerk
+    }
+})
+// The fiscal periods of an organization, all closed or all open
+function setClosed(f, isClosed) {
+    const {call, lib} = helper()
+    for (const {timePeriodId} of lib.rows("mantle.party.time.TimePeriod", {partyId: f.org}))
+        call("update#mantle.party.time.TimePeriod", {timePeriodId, isClosed})
+}
+feature("a document in one company's book is applied, unapplied and adjusted there, and its own post completes the other", {
+    when() {
+        const {call, lib, payment} = helper()
+        const post = "mantle.ledger.PaymentAutoPostServices.post#Payment", post2 = "mantle.ledger.InvoiceAutoPostServices.post#Invoice"
+        const invoiceId = between("30"), paymentId = payment(b, "40", "receivable", {fromPartyId: a.org})
+        const errors = []
+        const side = {invoiceId, organizationPartyId: b.org, direction: "receivable"}
+        const state = () => [live({invoiceId}), live({paymentId}), lib.one("mantle.account.invoice.InvoiceOrganization", side).statusId]
+        const apply = () => errors.push(held(pay + "apply#InvoicePayment", {paymentId, invoiceId, organizationPartyId: b.org}))
+        // both were posted before the other company had its accounting settings, and its days are closed
+        for (const {acctgTransId} of [{invoiceId}, {paymentId}].flatMap(key => lib.rows(T, {...key, organizationPartyId: a.org})))
+            takeOut(paymentId, acctgTransId)
+        setClosed(a, "Y")
+        apply()
+        const applied = state()
+        const {paymentApplicationId} = lib.rows(P + "Application", {paymentId})[0]
+        errors.push(held(pay + "unapply#PaymentApplication", {paymentApplicationId}))
+        errors.push(held("mantle.account.InvoiceServices.adjust#Invoice", {invoiceId, amount: 2, overrideGlAccountId: "412000000"}))
+        const unapplied = state()
+        apply()
+        setClosed(a, "N")
+        errors.push(held(post, {paymentId}), held(post2, {invoiceId}))
+        return {errors, applied, unapplied, completed: state()}
+    },
+    then({errors, applied, unapplied, completed}) {
+        const twice = [b.org, b.org].join(), both = count => [a.org, b.org].sort().flatMap(org => Array(count).fill(org)).join()
+        errors.join("; ") === "; ; ; ; ; "
+        applied == [twice, twice, "InvoicePmtRecvd"]
+        unapplied == [twice, b.org, "InvoiceFinalized"]
+        completed == [both(3), both(2), "InvoicePmtRecvd"]
+    }
+})
+feature("a payment one of the two companies delivers is in both books with its application, and unapplied is in both as cash", {
+    when() {
+        const {call, lib, payment} = helper()
+        const errors = [], as = (service, parameters) => errors.push(held(service, parameters))
+        const promised = amount => payment(b, amount, "receivable", {fromPartyId: a.org, statusId: "PmntPromised"})
+        const applyTo = (paymentId, amount) =>
+            call("create#" + P + "Application", {paymentId, invoiceId: between(amount), amountApplied: amount, appliedDate: b.timestamp})
+                .paymentApplicationId
+        const deliver = paymentId => {
+            const {lastUpdatedStamp} = lib.one(P, {paymentId})
+            as("update#" + P, {paymentId, statusId: "PmntDelivered", lastUpdatedStamp})
+        }
+        // of more than its invoice: the application has a posting of its own
+        const part = promised("40")
+        applyTo(part, "30")
+        deliver(part)
+        // of its invoice alone, posted straight to it
+        const single = promised("30")
+        applyTo(single, "30")
+        deliver(single)
+        // the same, and unapplied by a user of the receiver, and by one of both companies
+        const [byClerk, byBoth, inOne] = ["31", "32", "33"].map(amount => {
+            const paymentId = promised(amount), paymentApplicationId = applyTo(paymentId, amount)
+            call("update#" + P, {paymentId, statusId: "PmntDelivered", lastUpdatedStamp: lib.one(P, {paymentId}).lastUpdatedStamp})
+            return {paymentId, paymentApplicationId, delivered: live({paymentId})}
+        })
+        as(pay + "unapply#PaymentApplication", {paymentApplicationId: byClerk.paymentApplicationId})
+        // in the receiver's book alone, it stays there alone
+        takeOut(inOne.paymentId, lib.rows(T, {paymentId: inOne.paymentId, organizationPartyId: a.org})[0].acctgTransId)
+        as(pay + "unapply#PaymentApplication", {paymentApplicationId: inOne.paymentApplicationId})
+        call(pay + "unapply#PaymentApplication", {paymentApplicationId: byBoth.paymentApplicationId})
+        const cash = [byClerk, byBoth, inOne].map(({paymentId}) => [live({paymentId}), lib.rows(T, {paymentId}).some(tx => tx.invoiceId)])
+        return {errors, part: live({paymentId: part}), delivered: [live({paymentId: single}), byClerk.delivered], cash}
+    },
+    then({errors, part, delivered, cash}) {
+        const both = [a.org, b.org].sort().join()
+        errors.join("") === ""
+        part === [a.org, a.org, b.org, b.org].sort().join()
+        delivered == [both, both]
+        cash == [[both, false], [both, false], [b.org, false]]
+    }
+})
+feature("a cancel reverses what the other company's book still has, and says whose book refuses it", {
+    when() {
+        const {call, lib} = helper()
+        const other = invoiceId => lib.rows(T, {invoiceId, organizationPartyId: a.org})
+        const [closed, removed, reversed, adjusted] = ["31", "32", "33", "34"].map(between)
+        const {invoiceItemSeqId} = call("mantle.account.InvoiceServices.adjust#Invoice", {invoiceId: adjusted, amount: 2,
+            overrideGlAccountId: "412000000"})
+        setClosed(a, "Y")
+        const refusal = change(closed, "cancelWithPayments")
+        // with its posting guard off the other company's ledger holds a posting for its error journal
+        const guard = postingGuardEnabled => call(ledger + "store#OrganizationSwitches", {organizationPartyId: a.org,
+            settings: {postingGuardEnabled}, changeReason: "Spec switch"})
+        guard("N")
+        const unposted = change(closed, "cancelWithPayments")
+        const reversals = other(closed).length - 1
+        const adjustment = held("update#mantle.account.invoice.InvoiceItem", {invoiceId: adjusted, invoiceItemSeqId, amount: 3})
+        guard("Y")
+        setClosed(a, "N")
+        // a lock's exception is for people: not for what is done in the other company's name
+        const lock = {accountingLockId: "DUE_LOCK", organizationPartyId: a.org, lockScope: "purchases", changeReason: "Spec lock"}
+        const exception = {...lock, accountingLockExceptionId: "DUE_LOCK_ALL", userGroupId: "ALL_USERS", fromDate: 0}
+        call("create#mantle.ledger.config.AccountingLock", {...lock, isHard: "N", lockThroughDate: ec.l10n.format(new Date(Number(b.timestamp) + DAY), "yyyy-MM-dd")})
+        call("create#mantle.ledger.config.AccountingLockException", exception)
+        const locked = change(closed, "cancelWithPayments")
+        call("delete#mantle.ledger.config.AccountingLockException", exception)
+        call("delete#mantle.ledger.config.AccountingLock", lock)
+        const kept = live({invoiceId: closed})
+        const [{acctgTransId}] = other(removed)
+        call(ledger + "unpost#AcctgTrans", {acctgTransId})
+        call(ledger + "delete#AcctgTrans", {acctgTransId})
+        call(ledger + "post#ReverseAcctgTrans", {acctgTransId: other(reversed)[0].acctgTransId})
+        const errors = [removed, reversed].map(invoiceId => change(invoiceId, "cancelWithPayments"))
+        return {refusal, locked, unposted, adjustment, reversals, kept, errors, left: [removed, reversed].map(invoiceId => [live({invoiceId}), other(invoiceId).length])}
+    },
+    then({refusal, locked, unposted, adjustment, reversals, kept, errors, left}) {
+        adjustment.includes("time period closed") && adjustment.includes("in the books of ")
+        locked.includes("SOFT_LOCK") && locked.includes("in the books of ")
+        unposted.includes("REVERSAL_NOT_POSTED") && unposted.includes("in the books of ") && reversals === 0
+        refusal.includes("PERIOD_CLOSED") && refusal.includes("in the books of ") && kept === [a.org, b.org].sort().join()
+        errors == ["", ""]
+        left == [["", 0], ["", 2]]
     }
 })
 feature("a chosen amount and a day limit what is settled, and the same days are not settled twice", {

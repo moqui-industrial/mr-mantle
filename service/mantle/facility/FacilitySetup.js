@@ -138,6 +138,8 @@ function storeLocation(p) {
         text(p.locationSeqId) || [p.areaId, p.aisleId, p.sectionId, p.levelId, p.positionId].map(v => text(v) || "").join("")
     if (!locationSeqId) denied("LOCATION_REQUIRED", "Give the location an id, or its area, aisle, section, level or position")
     const existing = find(locationEntity, {facilityId: facility.facilityId, locationSeqId}).forUpdate(true).one()
+    // a change of one location names one that is there (update#FacilityLocation)
+    if (!existing && p.isChange) denied("LOCATION_UNAVAILABLE", "Location " + locationSeqId + " is not available")
     if (existing && p.isNew)
         denied("LOCATION_EXISTS", "Location " + locationSeqId + " already exists in " + facilityLabel(facility))
     if (existing && closed(existing)) denied("LOCATION_CLOSED", "Location " + locationSeqId + " is closed; reopen it first")

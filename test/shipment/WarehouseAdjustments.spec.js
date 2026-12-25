@@ -614,9 +614,16 @@ feature("a repack refuses held and ownerless stock, shows an unknown cost as una
             quantityOnHandDiff: 1,
             availableToPromiseDiff: 1
         })
+        // a sister company's stock kept in a facility that does not share stock
+        call("create#mantle.party.Party", {partyId: "WHA_SISTER", partyTypeEnumId: "PtyOrganization"})
+        call("create#mantle.party.PartyRole", {partyId: "WHA_SISTER", roleTypeId: "OrgInternal"})
+        const sisters = receive("WHA_CASE7", 1, "BULK1", {acquireCost: null})
+        find("mantle.product.asset.Asset", {assetId: sisters}).updateAll({ownerPartyId: "WHA_SISTER"})
         ec.artifactExecution.enableAuthz()
         const heldRepack = run("wha_mover", "repack#Asset", {operationKey: key(), assetId: held, quantity: 1})
         const ownerless = run("wha_mover", "repack#Asset", {operationKey: key(), assetId: "WHA_NO_OWNER", quantity: 1})
+        const sistersRepack = run("wha_mover", "repack#Asset", {operationKey: key(), assetId: sisters, quantity: 1})
+        const previews = [held, "WHA_NO_OWNER", sisters].map(assetId => run("wha_mover", "preview#Repack", {assetId, quantity: 1}).error)
         const costPreview = run("wha_financial", "preview#Repack", {assetId: costless, quantity: 1})
         const unpacked = run("wha_mover", "repack#Asset", {operationKey: key(), assetId: sevens, quantity: 1})
         const result = unpacked.result || {}
@@ -632,11 +639,13 @@ feature("a repack refuses held and ownerless stock, shows an unknown cost as una
             ...rows("mantle.ledger.transaction.AcctgTrans", {assetIssuanceId: result.assetIssuanceId || "-"}),
             ...receipts.flatMap(row => rows("mantle.ledger.transaction.AcctgTrans", {assetReceiptId: row.assetReceiptId}))
         ].map(row => row.acctgTransId)
-        return {heldRepack, ownerless, costPreview, unpacked, receipts, received: String(received.toNumber()), trans}
+        return {heldRepack, ownerless, sistersRepack, previews, costPreview, unpacked, receipts, received: String(received.toNumber()), trans}
     },
-    then({heldRepack, ownerless, costPreview, unpacked, receipts, received, trans}) {
+    then({heldRepack, ownerless, sistersRepack, previews, costPreview, unpacked, receipts, received, trans}) {
         heldRepack.error.includes("HELD_STOCK")
         ownerless.error.includes("OWNER_REQUIRED")
+        sistersRepack.error.includes("OTHER_OWNER")
+        previews == [heldRepack.error, ownerless.error, sistersRepack.error]
         costPreview.error == "" && costPreview.preview.costIncluded === true && costPreview.preview.costAvailable === false
         costPreview.preview.unitCost === undefined
         unpacked.error == "" && unpacked.result.targetQuantity == "7"

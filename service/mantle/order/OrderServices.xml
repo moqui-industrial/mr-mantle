@@ -159,15 +159,21 @@ General Order Placement and eCommerce Usage
     </service>
 
     <service verb="update" noun="OrderHeader">
+        <description>The order's own fields. Who entered it (enteredByPartyId) stays as create#Order set it, since its approval does
+            not take them as its approver; its status, revision and totals have services of their own.</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>
             <auto-parameters entity-name="mantle.order.OrderHeader" include="nonpk"><exclude field-name="statusId"/>
+                <exclude field-name="enteredByPartyId"/>
                 <exclude field-name="orderRevision"/><exclude field-name="remainingSubTotal"/>
                 <exclude field-name="grandTotal"/><exclude field-name="holdReturnStatusId"/></auto-parameters>
         </in-parameters>
         <actions>
             <!-- a person's call: the order's organization and the edit permission of its direction (OrderNotes.js) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonEdit(orderId)</script>
+            <!-- a sales quote not yet placed is its own verbs' (SalesQuoteGuard.js) -->
+            <set field="quoteRefusal" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesQuoteGuard.js').refusalOf(orderId)"/>
+            <if condition="quoteRefusal"><return error="true" message="${quoteRefusal}"/></if>
             <!-- a person's change of an approved order waits for its revision, and of the terms of one with an approved part (ApprovedOrders.js) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/ApprovedOrders.js').requireHeaderChange(orderId, context)</script>
             <entity-find-one entity-name="mantle.order.OrderHeader" value-field="orderHeader"/>
@@ -520,7 +526,7 @@ General Order Placement and eCommerce Usage
                 .requireParentPart(orderId, orderPartSeqId, parentItemSeqId || (movesPart ? orderItem.parentItemSeqId : null))</script>
 
             <!-- is this a product item? -->
-            <set field="isProductItem" from="false"/>
+            <set field="isProductItem" from="false"/><set field="wasProductItem" from="false"/>
             <if condition="productId">
                 <if condition="productId != orderItem.productId">
                     <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true"/>
@@ -532,18 +538,20 @@ General Order Placement and eCommerce Usage
                 <entity-find entity-name="moqui.basic.EnumGroupMember" list="productItemTypeEgms" cache="true">
                     <econdition field-name="enumGroupEnumId" value="EngItemsProduct"/></entity-find>
                 <set field="productItemTypes" from="Array.from(productItemTypeEgms).map((it) =&gt; it.enumId)"/>
-                <set field="isProductItem" from="productItemTypes.includes(orderItem.itemTypeEnumId)"/>
+                <!-- as the line is after the call -->
+                <set field="isProductItem" from="productItemTypes.includes(itemTypeEnumId || orderItem.itemTypeEnumId)"/>
+                <set field="wasProductItem" from="productItemTypes.includes(orderItem.itemTypeEnumId)"/>
             </if>
 
-            <if condition="isProductItem"><then>
-                <!-- logic for product items -->
+            <if condition="isProductItem || wasProductItem"><then>
+                <!-- logic for product items; one that becomes a charge still has what was shipped of it and is on its shipments -->
 
                 <!-- if requireInventory check available inventory (for store/facility, product) -->
                 <if condition="quantity != null &amp;&amp; !toDecimal(quantity).isZero()">
-                    <service-call name="mantle.order.OrderServices.check#AvailableInventory"
+                    <if condition="isProductItem"><service-call name="mantle.order.OrderServices.check#AvailableInventory"
                             in-map="{productId:productId, quantity:quantity, quantityUomId:quantityUomId || orderItem.quantityUomId,
                             selectedAmount:selectedAmount ?? orderItem.selectedAmount, orderId:orderId, orderPartSeqId:orderPartSeqId,
-                            orderItemSeqId:orderItemSeqId, requireInventory:requireInventory}"/>
+                            orderItemSeqId:orderItemSeqId, requireInventory:requireInventory}"/></if>
                     <!-- don't let quantity go below quantity issued -->
                     <entity-find entity-name="mantle.product.issuance.AssetIssuance" list="itemAssetIssuanceList" disable-authz="true">
                         <econdition field-name="orderId"/><econdition field-name="orderItemSeqId"/></entity-find>
@@ -583,12 +591,12 @@ General Order Placement and eCommerce Usage
                     <set field="isModifiedPrice" value="N"/>
                     <!-- where the calculated price came from; an entered price's reason no longer applies -->
                     <set field="priceResolved" from="true"/>
-                    <set field="calculatedUnitAmount" from="priceMap.price"/>
-                    <set field="priceSource" from="priceMap.priceSource || (priceMap.productPriceId ? 'product-price' : null)"/>
+                    <set field="calculatedUnitAmount" from="priceMap.priceAvailable ? priceMap.price : null"/>
+                    <set field="priceSource" from="priceMap.priceAvailable ? priceMap.priceSource || 'product-price' : null"/>
                     <set field="priceOverrideReason" from="null"/>
                     <set field="priceOverrideUserId" from="null"/>
                     <set field="priceOverrideDate" from="null"/>
-                </then><else>
+                </then><else-if condition="isProductItem">
                     <set field="priceChanged" from="orderItem.unitAmount == null || !toDecimal(unitAmount).eq(orderItem.unitAmount)"/>
                     <if condition="priceChanged"><then>
                         <!-- a price its caller gives with its own source (a store's, a sourcing award's, a change's) keeps it;
@@ -613,7 +621,7 @@ General Order Placement and eCommerce Usage
                         <set field="priceOverrideUserId" from="orderItem.priceOverrideUserId"/>
                         <set field="priceOverrideDate" from="orderItem.priceOverrideDate"/>
                     </else></if>
-                </else></if>
+                </else-if></if>
 
                 <!-- on quantity changes adjust ShipmentItem/Source (only if some exist for 'open' shipments) -->
                 <if condition="quantity != null &amp;&amp; (orderItem.quantity == null || !toDecimal(quantity).eq(orderItem.quantity))">
@@ -908,6 +916,8 @@ General Order Placement and eCommerce Usage
                 <description>If true make sure inventory is available, if false don't check. If null defer to ProductStore.requireInventory setting.</description></parameter>
             <parameter name="itemTypeEnumId" default-value="ItemProduct"/>
             <parameter name="unitAmount" type="BigDecimal"/>
+            <parameter name="priceSource"><description>Where a Mantle service that gives the unitAmount has it from; a person's price
+                is an entered one, whatever this says.</description></parameter>
             <parameter name="standardCost" type="BigDecimal"/>
             <parameter name="requiredByDate" type="Timestamp"/>
             <parameter name="otherPartyProductId"/>
@@ -1438,8 +1448,10 @@ General Order Placement and eCommerce Usage
             SalesQuoteGuard.js asQuoteVerb: any other call is refused (QUOTE_VERB_REQUIRED), as is place#Order's. A person's call
             needs the order's edit permission, and takes no approval of a sales order back: approved or sent, on hold too, or in
             processing where its seller's approval setting is on, it changes by a proposed change (ORDER_APPROVED,
-            PART_NOT_EDITABLE, ORDER_NOT_EDITABLE). A purchase order goes back to Placed. A person's call to Approved is approve#Order's,
-            with its checks, and none makes an order count as approved another way (APPROVAL_REQUIRED).</description>
+            PART_NOT_EDITABLE, ORDER_NOT_EDITABLE). A person's call to Approved is approve#Order's, with its checks, and none makes an
+            order count as approved another way (APPROVAL_REQUIRED). A person gives the statuses no other service gives (Requested,
+            Being Changed and from it Open again, Processing), none past an open hold (ORDER_HOLD_OPEN); any other is refused naming its service
+            (STATUS_BY_SERVICE: propose#, place#, hold#, complete#, cancel#, reject#Order, send#PurchaseOrder).</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>
             <parameter name="orderPartSeqId"><description>With none, the order and its parts, but for those cancelled or rejected
@@ -1460,6 +1472,8 @@ General Order Placement and eCommerce Usage
                 ec.resource.script('component://mr-mantle/service/mantle/order/ApprovedOrders.js').requireStatus(orderId, orderPartSeqId, statusId, holdReturnStatusId)
             </script>
                 <if condition="statusId == 'OrderApproved'">
+                    <!-- approve#Order asks this of a person's own call alone -->
+                    <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePricedLines(orderId, orderPartSeqId)</script>
                     <service-call name="mantle.order.OrderServices.approve#Order" out-map="context"
                             in-map="Object.assign({orderId:orderId, orderPartSeqId:orderPartSeqId}, approvedDate == null ? {} : {approvedDate:approvedDate})"/>
                     <return/>
@@ -1479,6 +1493,10 @@ General Order Placement and eCommerce Usage
             <!-- a sales quote not yet placed moves only by its own verbs (SalesQuoteGuard.js; MR Upgrade round 2) -->
             <set field="quoteRefusal" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesQuoteGuard.js').refusal(orderHeader)"/>
             <if condition="quoteRefusal"><return error="true" message="${quoteRefusal}"/></if>
+            <!-- a person's call: only a status no other service gives (OrderBatch.js) -->
+            <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()"><script>
+                ec.resource.script('component://mr-mantle/service/mantle/order/OrderBatch.js').requirePersonStatus(orderId, orderPartSeqId, statusId)
+            </script></if>
             <!-- kept, as each part's update below answers its orderPartSeqId -->
             <set field="wholeOrder" from="!orderPartSeqId"/>
             <!-- a part that is over stays so, and so does one a hold of the whole order has nothing left to stop in -->
@@ -1530,7 +1548,7 @@ General Order Placement and eCommerce Usage
             on hold too, or in processing where its seller's approval setting is on, that changes by a proposed change
             (ORDER_APPROVED, PART_NOT_EDITABLE, ORDER_NOT_EDITABLE). An order with an open hold is released instead
             (ORDER_HOLD_OPEN). A person's sales order with a product that is not sold now is refused as a new line of it is
-            (PRODUCT_NOT_USABLE).</description>
+            (PRODUCT_NOT_USABLE), and one with a product line nobody priced as a free line is (FREE_LINE_DENIED).</description>
         <!-- this used to use transaction="cache" but with record locks (for asset reservation) it is unreliable, gets old data from the TX cache -->
         <implements service="mantle.order.OrderServices.change#OrderStatusInterface"/>
         <in-parameters>
@@ -1547,6 +1565,7 @@ General Order Placement and eCommerce Usage
                 ec.resource.script('component://mr-mantle/service/mantle/order/ApprovedOrders.js').requireStatus(orderId, orderPartSeqId, 'OrderPlaced')
                 ec.resource.script('component://mr-mantle/service/mantle/order/OrderBatch.js').requireNoHold(orderId, orderPartSeqId)
                 ec.resource.script('component://mr-mantle/service/mantle/order/SalesOrders.js').requirePersonSellable(orderId, orderPartSeqId)
+                ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePricedLines(orderId, orderPartSeqId)
             </script></if>
             <!-- a sales quote is placed only by its acceptance (respond#Quote; SalesQuoteGuard.js, MR Upgrade round 2) -->
             <entity-find-one entity-name="mantle.order.OrderHeader" value-field="placingHeader" disable-authz="true"/>
@@ -1662,7 +1681,8 @@ General Order Placement and eCommerce Usage
             approval (this service does not call check#OrderPreApprove). Refuses an order (or the part given) in a status the
             Default flow does not approve from (STATUS_INVALID: Open, Proposed, Being changed, Cancelled...); one approved
             already passes as before. A person's call approves an order of the user's organizations only (ORDER_UNAVAILABLE
-            otherwise, as for a missing order; PurchaseOrders.js approveScopeRefusal).</description>
+            otherwise, as for a missing order; PurchaseOrders.js approveScopeRefusal), and a sale with a product line nobody
+            priced only as a free line is approved (FREE_LINE_DENIED).</description>
         <implements service="mantle.order.OrderServices.change#OrderStatusInterface"/>
         <in-parameters>
             <parameter name="approvedDate" type="Timestamp" default="ec.user.nowTimestamp"/>
@@ -1700,7 +1720,8 @@ General Order Placement and eCommerce Usage
             <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
                 <set field="approveScope" from="ec.resource.script('component://mr-mantle/service/mantle/order/PurchaseOrders.js')
                     .approveScopeRefusal(orderId, orderPartSeqId)"/>
-                <if condition="approveScope"><return error="true" message="${approveScope}"/></if></if>
+                <if condition="approveScope"><return error="true" message="${approveScope}"/></if>
+                <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePricedLines(orderId, orderPartSeqId)</script></if>
             <set field="creditHeld" from="false"/>
             <entity-find entity-name="mantle.order.OrderHoldReason" list="openHolds" disable-authz="true">
                 <econdition field-name="orderId"/>
@@ -2096,7 +2117,7 @@ General Order Placement and eCommerce Usage
             type (ROLE_INVALID); one already in that role is answered alreadyAdded. The order's organization, as
             create#OrderNote, and the edit permission of the part's direction (PERMISSION_DENIED). On an
             approved order whose organization has its orders approved only a SalesRepresentative or SalesTeam changes
-            (ORDER_APPROVED).</description>
+            (ORDER_APPROVED). Who looks after a sale (these two roles) sees it in Sales, so they need SALES_TEAM_VIEW too.</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>
             <parameter name="orderPartSeqId" required="true"/>
@@ -2383,11 +2404,9 @@ General Order Placement and eCommerce Usage
                     <iterate list="currentAssetReceiptList" entry="currentAssetReceipt">
                         <set field="currentQuantityTotal" from="currentQuantityTotal.add(currentAssetReceipt.quantityAccepted ?? 0)"/>
                     </iterate>
-                    <!-- issuances and receipts are in the product's stock unit: the line's quantity in it (F186) -->
-                    <service-call name="mantle.order.OrderServices.get#OrderItemStockFactor" out-map="stockUnit"
-                            out-map-add-to-existing="false" in-map="{orderItem:orderItem}"/>
-                    <if condition="currentQuantityTotal.compare(toDecimal(orderItem.quantity ?? 0)
-                            .multiply(stockUnit.stockFactor)) &lt; 0">
+                    <!-- issuances and receipts are in the product's stock unit: the line's quantity in it (F186; LineUnits.js) -->
+                    <set field="units" from="ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js').of(orderItem)"/>
+                    <if condition="!units.covers(currentQuantityTotal, units.needs)">
                         <set field="isFulfilled" from="false"/>
                     </if>
                 </if>
@@ -2632,7 +2651,8 @@ General Order Placement and eCommerce Usage
             <!-- cancel or complete order parts -->
             <set field="targetStatusId" from="hasIssuedQuantity ? 'OrderCompleted' : 'OrderCancelled'"/>
             <entity-find entity-name="mantle.order.OrderPart" list="orderPartList"><econdition field-name="orderId"/></entity-find>
-            <iterate list="orderPartList" entry="orderPart">
+            <!-- but for a part cancelled or rejected before -->
+            <iterate list="ec.resource.script('component://mr-mantle/service/mantle/order/OrderFacts.js').movedParts(orderPartList)" entry="orderPart">
                 <service-call name="update#mantle.order.OrderPart" out-map="context"
                         in-map="{orderId:orderId, orderPartSeqId:orderPart.orderPartSeqId, statusId:targetStatusId}"/>
             </iterate>
@@ -2754,10 +2774,9 @@ General Order Placement and eCommerce Usage
             <iterate list="itemAssetIssuanceList" entry="itemAssetIssuance">
                 <set field="itemQuantityIssued" from="itemQuantityIssued.add(itemAssetIssuance.quantity ?? 0)"/></iterate>
             <set field="hasIssuedQuantity" from="itemQuantityIssued.compare(0) &gt; 0"/>
-            <!-- issuances and shipment sources are in the product's stock unit, the item's quantity in its own (F186) -->
-            <service-call name="mantle.order.OrderServices.get#OrderItemStockFactor" out-map="stockUnit"
-                    out-map-add-to-existing="false" in-map="{orderItem:orderItem}"/>
-            <set field="itemQuantityIssued" from="itemQuantityIssued.divide(stockUnit.stockFactor, 6, 'HALF_UP')"/>
+            <!-- issuances and shipment sources are in the product's stock unit, the item's quantity in its own (F186; LineUnits.js) -->
+            <set field="units" from="ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js').of(orderItem)"/>
+            <set field="itemQuantityIssued" from="units.ordered(itemQuantityIssued)"/>
 
             <!-- determine quantity to cancel -->
             <set field="itemQuantity" from="toDecimal(orderItem.quantity ?? 1)"/>
@@ -2780,15 +2799,16 @@ General Order Placement and eCommerce Usage
             <if condition="quantityCancelled == null || toDecimal(quantityCancelled).isZero()"><return/></if>
 
             <!-- update the OrderItem -->
+            <set field="quantityLeft" from="units.left(quantityCancelled)"/>
             <service-call name="update#mantle.order.OrderItem" in-map="{orderId:orderId,
                         orderItemSeqId:orderItem.orderItemSeqId,
-                        quantityCancelled:toDecimal(quantityCancelled).add(orderItem.quantityCancelled ?? 0),
-                        quantity:itemQuantity.subtract(quantityCancelled)}"/>
+                        quantityCancelled:itemQuantity.subtract(quantityLeft).add(orderItem.quantityCancelled ?? 0),
+                        quantity:quantityLeft}"/>
 
             <!-- adjust child items (usually discount and tax) for new quantity -->
             <!-- NOTE this is simpler than other prorating because it is only done once, then the item is either completed if partially filled or cancelled otherwise -->
             <!-- NOTE skip discounts if isPromo=Y? those will be handled by order update triggers, if enabled; maybe best to calc here and disable promo calc (are disabled by default for orders Approved, etc) -->
-            <if condition="itemQuantity.eq(quantityCancelled)"><then>
+            <if condition="quantityLeft.isZero()"><then>
                 <set field="childCancelRatio" from="toDecimal(1)"/>
             </then><else>
                 <set field="childCancelRatio" from="toDecimal(quantityCancelled).divide(itemQuantity, 6, 'HALF_EVEN')"/>
@@ -2801,8 +2821,8 @@ General Order Placement and eCommerce Usage
                     <!-- if child qty == parent qty no need to prorate, just adjust quantities to match -->
                     <service-call name="update#mantle.order.OrderItem" in-map="{orderId:orderId,
                         orderItemSeqId:childOrderItem.orderItemSeqId,
-                        quantityCancelled:toDecimal(quantityCancelled).add(childOrderItem.quantityCancelled ?? 0),
-                        quantity:itemQuantity.subtract(quantityCancelled)}"/>
+                        quantityCancelled:itemQuantity.subtract(quantityLeft).add(childOrderItem.quantityCancelled ?? 0),
+                        quantity:quantityLeft}"/>
                 </then><else>
                     <!-- quantity doesn't match, leave quantity alone and prorate unitAmount -->
                     <set field="newUnitAmount" from="toDecimal(childOrderItem.unitAmount ?? 0).subtract(ec.l10n.roundCurrency(childCancelRatio.multiply(childOrderItem.unitAmount ?? 0), orderItem.header?.currencyUomId || null))"/>
@@ -2821,7 +2841,7 @@ General Order Placement and eCommerce Usage
             </else></if>
 
             <set field="shipmentItemQuantityReducedMap" from="{}"/>
-            <set field="shipQuantityRemaining" from="toDecimal(quantityCancelled).multiply(stockUnit.stockFactor)"/>
+            <set field="shipQuantityRemaining" from="units.shipped(quantityCancelled)"/>
             <iterate list="itemShipmentItemSourceList" entry="itemShipmentItemSource">
                 <set field="shipQuantityToReduce" from="shipQuantityRemaining.compare(itemShipmentItemSource.quantityNotHandled ?? 0) &gt; 0 ?
                         toDecimal(itemShipmentItemSource.quantityNotHandled ?? 0) : shipQuantityRemaining"/>
@@ -2872,12 +2892,14 @@ General Order Placement and eCommerce Usage
                 </if>
             </iterate>
 
-            <if condition="toDecimal(quantityCancelled).eq(notIssuedQuantity)"><then>
-                <!-- if quantityCancelled == notIssuedQuantity remove all OrderItem Reservations -->
+            <!-- nothing left but what was issued: said by the quantity left, as what is cancelled of a part of a box may miss it by
+                the rounding of the unit (LineUnits.js) -->
+            <if condition="toDecimal(quantityCancelled).eq(notIssuedQuantity) || quantityLeft.compare(itemQuantityIssued) &lt;= 0"><then>
+                <!-- if nothing is left to issue remove all OrderItem Reservations -->
                 <service-call name="mantle.product.AssetServices.remove#OrderItemReservations"
                               in-map="{orderId:orderId, orderItemSeqId:orderItem.orderItemSeqId}"/>
 
-                <if condition="checkCancelPart &amp;&amp; toDecimal(quantityCancelled).eq(notIssuedQuantity)">
+                <if condition="checkCancelPart">
                     <!-- first see if all OrderItem in part have quantity 0, if so cancel order -->
                     <entity-find-count entity-name="mantle.order.OrderItem" count-field="partItemQtyOverZeroCount">
                         <econdition field-name="orderId"/>
@@ -2974,7 +2996,8 @@ General Order Placement and eCommerce Usage
             <!-- cancel or complete order parts -->
             <set field="targetStatusId" from="hasIssuedQuantity ? 'OrderCompleted' : 'OrderRejected'"/>
             <entity-find entity-name="mantle.order.OrderPart" list="orderPartList"><econdition field-name="orderId"/></entity-find>
-            <iterate list="orderPartList" entry="orderPart">
+            <!-- but for a part cancelled or rejected before -->
+            <iterate list="ec.resource.script('component://mr-mantle/service/mantle/order/OrderFacts.js').movedParts(orderPartList)" entry="orderPart">
                 <service-call name="update#mantle.order.OrderPart" out-map="context"
                         in-map="{orderId:orderId, orderPartSeqId:orderPart.orderPartSeqId, statusId:targetStatusId}"/>
             </iterate>
@@ -3027,6 +3050,9 @@ General Order Placement and eCommerce Usage
         </actions>
     </service>
     <service verb="reject" noun="OrderItem">
+        <description>Call when the vendor rejects what is left to ship of a line. With the last open line its part is Rejected, or
+            completed where lines of it were shipped, and with the last part the order; from a status the status flow does not reject
+            from (Approved, Sent, Hold) that is refused, as for reject#OrderPart: cancel#OrderItem is for those.</description>
         <in-parameters>
             <parameter name="orderId" required="true"/>
             <parameter name="orderItemSeqId" required="true"/>
@@ -3080,6 +3106,9 @@ General Order Placement and eCommerce Usage
             <iterate list="itemAssetIssuanceList" entry="itemAssetIssuance">
                 <set field="itemQuantityIssued" from="itemQuantityIssued.add(itemAssetIssuance.quantity ?? 0)"/></iterate>
             <set field="hasIssuedQuantity" from="itemQuantityIssued.compare(0) &gt; 0"/>
+            <!-- issuances and shipment sources are in the product's stock unit, the item's quantity in its own (LineUnits.js) -->
+            <set field="units" from="ec.resource.script('component://mr-mantle/service/mantle/order/LineUnits.js').of(orderItem)"/>
+            <set field="itemQuantityIssued" from="units.ordered(itemQuantityIssued)"/>
 
             <!-- determine quantity to cancel -->
             <set field="itemQuantity" from="toDecimal(orderItem.quantity ?? 1)"/>
@@ -3102,15 +3131,16 @@ General Order Placement and eCommerce Usage
             <if condition="quantityCancelled == null || toDecimal(quantityCancelled).isZero()"><return/></if>
 
             <!-- update the OrderItem -->
+            <set field="quantityLeft" from="units.left(quantityCancelled)"/>
             <service-call name="update#mantle.order.OrderItem" in-map="{orderId:orderId,
                         orderItemSeqId:orderItem.orderItemSeqId,
-                        quantityCancelled:toDecimal(quantityCancelled).add(orderItem.quantityCancelled ?? 0),
-                        quantity:itemQuantity.subtract(quantityCancelled)}"/>
+                        quantityCancelled:itemQuantity.subtract(quantityLeft).add(orderItem.quantityCancelled ?? 0),
+                        quantity:quantityLeft}"/>
 
             <!-- adjust child items (usually discount and tax) for new quantity -->
             <!-- NOTE this is simpler than other prorating because it is only done once, then the item is either completed if partially filled or cancelled otherwise -->
             <!-- NOTE skip discounts if isPromo=Y? those will be handled by order update triggers, if enabled; maybe best to calc here and disable promo calc (are disabled by default for orders Approved, etc) -->
-            <if condition="itemQuantity.eq(quantityCancelled)"><then>
+            <if condition="quantityLeft.isZero()"><then>
                 <set field="childCancelRatio" from="toDecimal(1)"/>
             </then><else>
                 <set field="childCancelRatio" from="toDecimal(quantityCancelled).divide(itemQuantity, 6, 'HALF_EVEN')"/>
@@ -3123,8 +3153,8 @@ General Order Placement and eCommerce Usage
                     <!-- if child qty == parent qty no need to prorate, just adjust quantities to match -->
                     <service-call name="update#mantle.order.OrderItem" in-map="{orderId:orderId,
                         orderItemSeqId:childOrderItem.orderItemSeqId,
-                        quantityCancelled:toDecimal(quantityCancelled).add(childOrderItem.quantityCancelled ?? 0),
-                        quantity:itemQuantity.subtract(quantityCancelled)}"/>
+                        quantityCancelled:itemQuantity.subtract(quantityLeft).add(childOrderItem.quantityCancelled ?? 0),
+                        quantity:quantityLeft}"/>
                 </then><else>
                     <!-- quantity doesn't match, leave quantity alone and prorate unitAmount -->
                     <set field="newUnitAmount" from="toDecimal(childOrderItem.unitAmount ?? 0).subtract(ec.l10n.roundCurrency(childCancelRatio.multiply(childOrderItem.unitAmount ?? 0), orderItem.header?.currencyUomId || null))"/>
@@ -3143,7 +3173,7 @@ General Order Placement and eCommerce Usage
             </else></if>
 
             <set field="shipmentItemQuantityReducedMap" from="{}"/>
-            <set field="shipQuantityRemaining" from="toDecimal(quantityCancelled)"/>
+            <set field="shipQuantityRemaining" from="units.shipped(quantityCancelled)"/>
             <iterate list="itemShipmentItemSourceList" entry="itemShipmentItemSource">
                 <set field="shipQuantityToReduce" from="shipQuantityRemaining.compare(itemShipmentItemSource.quantityNotHandled ?? 0) &gt; 0 ?
                         toDecimal(itemShipmentItemSource.quantityNotHandled ?? 0) : shipQuantityRemaining"/>
@@ -3194,13 +3224,15 @@ General Order Placement and eCommerce Usage
                 </if>
             </iterate>
 
-            <if condition="toDecimal(quantityCancelled).eq(notIssuedQuantity)"><then>
-                <!-- if quantityCancelled == notIssuedQuantity remove all OrderItem Reservations -->
+            <!-- nothing left but what was issued: said by the quantity left, as what is cancelled of a part of a box may miss it by
+                the rounding of the unit (LineUnits.js) -->
+            <if condition="toDecimal(quantityCancelled).eq(notIssuedQuantity) || quantityLeft.compare(itemQuantityIssued) &lt;= 0"><then>
+                <!-- if nothing is left to issue remove all OrderItem Reservations -->
                 <service-call name="mantle.product.AssetServices.remove#OrderItemReservations"
                         in-map="{orderId:orderId, orderItemSeqId:orderItem.orderItemSeqId}"/>
 
-                <if condition="checkCancelPart &amp;&amp; toDecimal(quantityCancelled).eq(notIssuedQuantity)">
-                    <!-- first see if all OrderItem in part have quantity 0, if so cancel order -->
+                <if condition="checkRejectedPart">
+                    <!-- first see if all OrderItem in part have quantity 0, if so reject the part -->
                     <entity-find-count entity-name="mantle.order.OrderItem" count-field="partItemQtyOverZeroCount">
                         <econdition field-name="orderId"/>
                         <econdition field-name="orderPartSeqId" from="orderItem.orderPartSeqId"/>
@@ -3209,11 +3241,11 @@ General Order Placement and eCommerce Usage
                     </entity-find-count>
                     <if condition="partItemQtyOverZeroCount == 0"><then>
                         <service-call name="update#mantle.order.OrderPart" out-map="context"
-                                in-map="{orderId:orderId, orderPartSeqId:orderItem.orderPartSeqId, statusId:'OrderCancelled'}"/>
-                        <!-- if all parts Cancelled set header Cancelled, if any Completed and all others Completed or Cancelled set header Completed -->
-                        <service-call name="mantle.order.OrderServices.checkCancelComplete#Order" in-map="{orderId:orderId}"/>
+                                in-map="{orderId:orderId, orderPartSeqId:orderItem.orderPartSeqId, statusId:'OrderRejected'}"/>
+                        <!-- if all parts Rejected set header Rejected, if any Completed and all others Completed or Rejected set header Completed -->
+                        <service-call name="mantle.order.OrderServices.checkRejectedComplete#Order" in-map="{orderId:orderId}"/>
                     </then><else>
-                        <!-- otherwise call checkComplete#OrderPart -->
+                        <!-- otherwise, with lines of it shipped, as cancel#OrderItem: call checkComplete#OrderPart -->
                         <service-call name="mantle.order.OrderServices.checkComplete#OrderPart" out-map="checkPartOut"
                                 in-map="{orderId:orderId, orderPartSeqId:orderItem.orderPartSeqId}"/>
                         <if condition="checkPartOut.statusChanged">
@@ -3225,6 +3257,8 @@ General Order Placement and eCommerce Usage
             </then><else>
                 <!-- reduce OrderItem Reservations by quantityCancelled? no need to, AssetReservation ECA rule will pick it up -->
             </else></if>
+            <!-- what the order's payments have left over now pays its unpaid invoices -->
+            <script>if (checkRejectedPart) ec.resource.script('component://mr-mantle/service/mantle/account/OrderSettlement.js').settleLater(orderId, 'Line ' + orderItemSeqId + ' of the order was rejected')</script>
         </actions>
     </service>
 

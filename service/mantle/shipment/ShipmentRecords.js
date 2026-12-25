@@ -179,7 +179,8 @@ function coversParty(shipmentId, partyId) {
 // permissions and a shipment of the user's organizations; a facility given of them too; a change of its route segment's
 // addresses or facilities (a blank given clears one: a change) only while it is unshipped, and an address of its parties or
 // facilities; no status, which its own services change (schedule, pick, pack, ship, cancel); another from or to party only
-// while unshipped (SHIPMENT_PARTY_FIXED), and no internal organization but the user's (PARTY_UNAVAILABLE). Mantle's own
+// while unshipped (SHIPMENT_PARTY_FIXED), and no internal organization but the user's (PARTY_UNAVAILABLE); another type only
+// before stock is received or issued on it (SHIPMENT_TYPE_FIXED), as the type says what its delivery records. Mantle's own
 // callers beneath pass.
 const SEGMENT_ADDRESSES = [
     "originPostalContactMechId",
@@ -210,6 +211,13 @@ function requirePersonUpdate(p) {
     const shipment = shipmentOf(p.shipmentId, false)
     if (p.statusId != null && String(p.statusId) !== shipment.statusId)
         denied("STATUS_FLOW", "Shipment " + shipment.shipmentId + "'s status changes through its own actions, not an update")
+    const {shipmentId, shipmentTypeEnumId} = shipment
+    if (
+        p.shipmentTypeEnumId != null &&
+        String(p.shipmentTypeEnumId) !== String(shipmentTypeEnumId ?? "") &&
+        ["receipt.AssetReceipt", "issuance.AssetIssuance"].some(name => rows("mantle.product." + name, {shipmentId}).length)
+    )
+        denied("SHIPMENT_TYPE_FIXED", "Shipment " + shipmentId + " has stock received or issued on it; its type stays")
     const segments = segmentsOf(shipment.shipmentId).sort((a, b) =>
         String(a.shipmentRouteSegmentSeqId).localeCompare(String(b.shipmentRouteSegmentSeqId))
     )
@@ -352,6 +360,41 @@ function requirePersonPackAsset(named) {
     if (lib.personCall())
         ec.resource.script("component://mr-mantle/service/mantle/product/StockScope.js").requirePackTakes(named)
 }
+// The statuses of a shipment a pack puts stock in (pack#ShipmentItemSource)
+const PACKABLE = ["ShipInput", "ShipScheduled", "ShipPicked"]
+// issue#Asset's check for a person's call: requirePersonPack, of a shipment that is still packed; the line named is that
+// shipment's; an order named is on it, or a sale of the user's organizations; the invoice named is the seller's or one of the
+// user's organizations; the asset named is of the user's organizations and stock its seller may take (StockScope.js requireTakes).
+function requirePersonIssue({shipmentId, shipmentItemSourceId, orderId, orderItemSeqId, invoiceId, assetId, quantity}) {
+    if (!lib.personCall()) return
+    lib.requirePersonQuantity({quantity})
+    requirePersonPack(shipmentId)
+    const {statusId} = one("mantle.shipment.Shipment", {shipmentId})
+    if (!PACKABLE.includes(statusId))
+        denied("STATUS_FLOW", "Shipment " + shipmentId + " is " + statusId + "; stock is issued to one that is still packed")
+    if (
+        !blank(shipmentItemSourceId) &&
+        one("mantle.shipment.ShipmentItemSource", {shipmentItemSourceId})?.shipmentId !== shipmentId
+    )
+        denied("RECORD_UNAVAILABLE", "Shipment line " + shipmentItemSourceId + " is not available")
+    const stockScope = ec.resource.script("component://mr-mantle/service/mantle/product/StockScope.js")
+    const userScope = stockScope.scope()
+    if (
+        !blank(orderId) &&
+        !lib.rows("mantle.shipment.ShipmentItemSource", {shipmentId, orderId}).length &&
+        !stockScope.ownerAllowed(userScope, stockScope.sellerOf({orderId, orderItemSeqId}))
+    )
+        denied("RECORD_UNAVAILABLE", "Order " + orderId + " is not available")
+    const invoice = blank(invoiceId) ? null : one("mantle.account.invoice.Invoice", {invoiceId})
+    const seller = stockScope.sellerOf({orderId, orderItemSeqId, shipmentId})
+    const billing = [invoice?.fromPartyId, invoice?.toPartyId, invoice?.overrideOrgPartyId].filter(Boolean)
+    if (!blank(invoiceId) && !billing.some(partyId => partyId === seller || stockScope.ownerAllowed(userScope, partyId)))
+        denied("RECORD_UNAVAILABLE", "Invoice " + invoiceId + " is not available")
+    if (blank(assetId)) return
+    if (!stockScope.assetAllowed(userScope, one("mantle.product.asset.Asset", {assetId})))
+        denied("RECORD_UNAVAILABLE", "Asset " + assetId + " is not available")
+    stockScope.requireTakes(assetId, [{orderId, orderItemSeqId, shipmentId}])
+}
 // unpack#ShipmentItemIssuance's check for a person's call: requirePersonPack for the shipment the issuance was packed on (an
 // issuance not found, or of no shipment, is refused as not available)
 function requirePersonPackIssuance(assetIssuanceId) {
@@ -469,6 +512,7 @@ function wasUndelivered(shipmentId) {
     requirePersonPack,
     requirePersonPackSource,
     requirePersonPackAsset,
+    requirePersonIssue,
     requirePersonPackIssuance,
     requirePersonProduce,
     requirePersonReceive,

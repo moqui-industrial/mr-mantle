@@ -136,7 +136,9 @@ along with this software (see the LICENSE.md file). If not, see
             by its owner or that sale's customer; ASSET_UNAVAILABLE), the order (a sale of the organization to the customer,
             from the serial's sale when not given; ORDER_UNAVAILABLE), the invoice (from the order line's billing when not
             given; INVOICE_UNAVAILABLE) and the agreement (a service agreement with the customer; AGREEMENT_UNAVAILABLE), each a
-            RequestRecord link. A change counts the claim's revision once and supersedes its decisions. Refuses a serial of
+            RequestRecord link; and the claim's date (claimDate), which its coverage is read at, changed only with its reason
+            (claimDateReason; REASON_REQUIRED), kept as an internal comment, and not after now (DATE_INVALID). A change counts the
+            claim's revision once and supersedes its decisions. Refuses a serial of
             another product (ASSET_PRODUCT_MISMATCH), a closed or merged case (CASE_CLOSED, CASE_MERGED), a claim revision not the
             current one (STALE_REVISION naming it) and a quantity not above zero (QUANTITY_INVALID). Requires SUPPORT_CASE_EDIT
             and a case of the user's organizations. The same operation key answers the first result.</description>
@@ -162,6 +164,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="orderId"/>
             <parameter name="invoiceId"/>
             <parameter name="agreementId"/>
+            <parameter name="claimDate" type="Timestamp"/>
+            <parameter name="claimDateReason"/>
             <parameter name="operationKey"/>
         </in-parameters>
         <out-parameters>
@@ -291,7 +295,7 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="link" noun="WarrantyWork" allow-remote="false">
         <description>Link a repair to the claim (RepairLinks, F67): a new AssetMaintenance on the claim's serial
             (mantle.product.EquipmentServices.create#AssetMaintenance, AsMntCreated, MntTpWarranty) with its WepMaintenance task
-            (taskWorkEffortId: the required work, the facility, the due date and the assignee, who works for the organization),
+            (taskWorkEffortId: the required work, a facility of the claim's organization, else FACILITY_UNAVAILABLE, the due date and the assignee, who works for the organization),
             or an open AssetMaintenance of that serial; linked to the case by RequestRecord. The asset is checked here, as
             create#AssetMaintenance checks nothing (F51): of the case's organization and its customer (ASSET_UNAVAILABLE);
             customer-owned equipment keeps its owner. Needs a current decision (NOT_DECIDED) that covers the claim, or a
@@ -323,8 +327,9 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="update" noun="WarrantyWork" allow-remote="false">
-        <description>Move a repair of the claim: in process, completed (with its result in the comments) or cancelled (before it
-            started), through the AssetMaintenance status flow, its task following (In progress, Complete, Cancelled). Its
+        <description>Move a repair of the claim: in process, completed (with its result in the comments) or cancelled, through the
+            AssetMaintenance status flow, its task following (In progress, Complete, Cancelled). It starts and finishes only while
+            the claim's decision allows it (link#WarrantyWork's refusals) and is cancelled at any time. Its
             completion tells the claim's agent (the WarrantyWorkFinished rule) and leaves the case as it is. Refuses a
             maintenance the claim does not link (MAINTENANCE_UNAVAILABLE) and a move its status does not allow
             (STATUS_INVALID). Requires SUPPORT_CASE_EDIT and a claim of the user's organizations. impl-maintenance P12: a repair

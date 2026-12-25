@@ -74,6 +74,25 @@ function requirePersonContacts(p, part = null) {
     ec.resource.script("component://mr-mantle/service/mantle/party/PartyNotes.js").readable(partyId)
     requireContacts(partyId, given, text(p.postalContactMechId) || part?.postalContactMechId)
 }
+// What a new return may name beside its parties (create#Return, and create#ReturnFromOrder with its order part, also beneath
+// submit#CustomerReturn, which passes a facility on): a facility of its vendor or customer, the part's, another of the user's
+// organizations' or, for who works on returns, one outside our organizations (a third-party warehouse); a payment method of its
+// customer; and on a customer return a credit account of the customer. None is asked of a call with no user.
+function requireOwnRecords(p, part = null) {
+    if (part ? !ec.user.userId : !lib.personCall()) return
+    const {vendorPartyId, customerPartyId} = part || p
+    const [facilityId, paymentMethodId, finAccountId] = [p.facilityId, p.paymentMethodId, p.finAccountId].map(text)
+    if (facilityId && facilityId !== part?.facilityId) {
+        const owner = one("mantle.facility.Facility", {facilityId}) ? facilityScope.facilityOrganization(facilityId) : undefined
+        const outside = owner !== undefined && !isInternal(owner) && ec.user.userAccount?.partyId !== customerPartyId
+        if (!outside && !(owner && ([vendorPartyId, customerPartyId].includes(owner) || facilityScope.owns(facilityScope.scope(), owner))))
+            denied("FACILITY_UNAVAILABLE", "Choose a warehouse of " + (isInternal(vendorPartyId) ? vendorPartyId : customerPartyId))
+    }
+    if (paymentMethodId && one("mantle.account.method.PaymentMethod", {paymentMethodId})?.ownerPartyId !== customerPartyId)
+        denied("PAYMENT_METHOD_UNAVAILABLE", "Choose a payment method of the customer")
+    if (finAccountId && one("mantle.account.financial.FinancialAccount", {finAccountId})?.ownerPartyId !== customerPartyId)
+        denied("ACCOUNT_UNAVAILABLE", "Choose a financial account of the customer")
+}
 function validate(scope, values) {
     if (values.facilityId && facilityScope.facilityOrganization(values.facilityId) !== scope.organizationPartyId)
         denied("FACILITY_UNAVAILABLE", "Choose a warehouse of " + scope.organizationPartyId)
@@ -301,6 +320,18 @@ function unrecordedReceipt(returnId, returnItemSeqId, quantity) {
     const left = accepted.subtract(toDecimal(item?.receivedQuantity ?? 0))
     return left.compare(quantity) < 0 ? left : toDecimal(quantity)
 }
+// What a return item may have received: its quantity or, while it has no response and is not completed, the one it was
+// authorized for, which a receipt of a part lowered (receive#ReturnItem)
+const receivableOf = item =>
+    (item.responseDate || item.statusId === "ReturnCompleted" ? null : item.authorizedQuantity) ?? item.returnQuantity
+// What a return item still waits for: up to its receivable quantity while it is out, and after a receipt of a part closed it, until
+// its response or the close of the rest (ReturnPolicies.js closeRemainder)
+function awaitedOf(item) {
+    const isOut = ["ReturnApproved", "ReturnShipped"].includes(item.statusId)
+    if (!isOut && !(["ReturnReceived", "ReturnManResp"].includes(item.statusId) && item.authorizedQuantity != null)) return toDecimal(0)
+    const left = toDecimal(receivableOf(item) ?? 0).subtract(toDecimal(item.receivedQuantity ?? 0))
+    return left.compare(0) > 0 ? left : toDecimal(0)
+}
 // A return item of another organization, received by a warehouse whose delivery was checked: recorded as the system, as the
 // return and the responses its receipt starts are that organization's, up to what was authorized and not yet received. What is
 // over stays in the receipt. Answers whether it was; what the services said names that organization's records, so it is logged.
@@ -308,7 +339,7 @@ function receiveForOther({returnId, returnItemSeqId, receivedQuantity}) {
     const item = find(ITEM, {returnId, returnItemSeqId}).forUpdate(true).one()
     if (!item) return false
     const about = "Return item " + returnId + ":" + returnItemSeqId + " received for its organization"
-    const left = toDecimal(item.returnQuantity ?? 0).subtract(toDecimal(item.receivedQuantity ?? 0))
+    const left = toDecimal(receivableOf(item) ?? 0).subtract(toDecimal(item.receivedQuantity ?? 0))
     const over = left.compare(receivedQuantity) < 0
     const quantity = over ? left : toDecimal(receivedQuantity)
     if (over) ec.logger.warn(`${about}: received ${receivedQuantity}, authorized and not yet received ${left}`)
@@ -334,8 +365,9 @@ function requirePersonReceived(item, receivedQuantity, onShipment) {
     if (onShipment && unrecordedReceipt(item.returnId, item.returnItemSeqId, quantity).compare(quantity) < 0)
         denied("QUANTITY_EXCEEDS_RECEIVED", "The receipts of return item " + item.returnItemSeqId + " have less than that left to record")
     const total = quantity.add(toDecimal(item.receivedQuantity ?? 0))
-    if (item.returnQuantity != null && total.compare(item.returnQuantity) > 0)
-        denied("QUANTITY_EXCEEDS_RETURNED", "Return item " + item.returnItemSeqId + " is a return of " + item.returnQuantity)
+    const receivable = receivableOf(item)
+    if (receivable != null && total.compare(receivable) > 0)
+        denied("QUANTITY_EXCEEDS_RETURNED", "Return item " + item.returnItemSeqId + " is a return of " + receivable)
 }
 
 // Who adds, changes or removes a line of an open customer return, noted as an author of it beside who entered it: an author
@@ -355,9 +387,11 @@ function requirePersonQuantity(returnQuantity, isNew = false) {
 
 // ===== a return item's price given by a person (add#OrderItemToReturn, update#ReturnItem) =====
 // At most what was billed for one of a product line (before it is billed, the line's unit amount), and for a charge line its
-// billed amount in all: what the item credits, as a settlement caps it (ReturnSettlement.js). None given is the line's own.
+// billed amount in all, less what other returns take of it: what the item credits, as a settlement caps it (ReturnSettlement.js).
+// None given is the line's own.
 // Only a line billed below zero (a discount) is returned below zero, by its price or its amount.
-// line: the order line and calculate#OrderItemReturnable's isProductItemType, invoiceQuantity (in stock units) and invoiceTotal.
+// line: the order line and calculate#OrderItemReturnable's isProductItemType, invoiceQuantity (in stock units), invoiceTotal and
+// returnedTotal (of the other returns).
 // A price is for one of the line's unit, a box of a line ordered by the box (LineUnits.js).
 function requireBilledSign(line, amount) {
     if (amount != null && toDecimal(amount).compare(0) < 0 && toDecimal(line.invoiceTotal ?? 0).compare(0) >= 0)
@@ -367,8 +401,9 @@ function priceOf(line, returnPrice, returnQuantity) {
     requireBilledSign(line, returnPrice)
     const none = returnPrice == null || toDecimal(returnPrice).isZero()
     if (!line.isProductItemType) {
-        if (!none && toDecimal(returnPrice).multiply(toDecimal(returnQuantity ?? 1)).compare(toDecimal(line.invoiceTotal ?? 0)) > 0)
-            denied("PRICE_ABOVE_BILLED", "The amount is more than was billed for this line")
+        const left = toDecimal(line.invoiceTotal ?? 0).subtract(toDecimal(line.returnedTotal ?? 0))
+        if (!none && toDecimal(returnPrice).multiply(toDecimal(returnQuantity ?? 1)).compare(left) > 0)
+            denied("PRICE_ABOVE_BILLED", "The amount is more than was billed for this line, less what other returns take of it")
         return returnPrice
     }
     const units = ec.resource.script("component://mr-mantle/service/mantle/order/LineUnits.js").of(line.orderItem)
@@ -399,7 +434,12 @@ function requirePersonPrice(item, returnPrice, returnQuantity) {
         if (repriced) denied("PRICE_ABOVE_BILLED", "A return item of no order line keeps its price")
         return
     }
-    const returnable = lib.call("mantle.order.ReturnServices.calculate#OrderItemReturnable", {orderId, orderItemSeqId})
+    const returnable = lib.call("mantle.order.ReturnServices.calculate#OrderItemReturnable", {
+        orderId,
+        orderItemSeqId,
+        exceptReturnId: item.returnId,
+        exceptReturnItemSeqId: item.returnItemSeqId
+    })
     if (!repriced && returnable.isProductItemType) return
     priceOf(Object.assign({}, returnable, {orderItem}), returnPrice ?? item.returnPrice, returnQuantity ?? item.returnQuantity)
 }
@@ -413,12 +453,15 @@ const operations = {update}
     requirePersonFromOrder,
     requirePersonQuantity,
     requirePersonContacts,
+    requireOwnRecords,
     requirePersonStatus,
     requirePersonWrite,
     requirePersonWriteOf,
     requirePersonReceiptOf,
     requirePersonReceived,
     unrecordedReceipt,
+    receivableOf,
+    awaitedOf,
     receiveForOther,
     noteLineAuthor,
     priceOf,

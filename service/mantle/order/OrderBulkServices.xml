@@ -166,7 +166,11 @@ along with this software (see the LICENSE.md file). If not, see
                     orderId: orderId || null, postalContactMechId: givenAddressId,
                     vendorPartyId: header.vendorPartyId || existingOrder?.vendorPartyId,
                     customerPartyId: header.customerPartyId || existingOrder?.customerPartyId}))
-                if (orderId) ec.resource.script('component://mr-mantle/service/mantle/order/ApprovedOrders.js').requireChange(orderId)
+                if (orderId) {
+                    ec.resource.script('component://mr-mantle/service/mantle/order/ApprovedOrders.js').requireChange(orderId)
+                    ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js')
+                        .requirePersonParties(orderId, orderPartSeqId, Array.from(parties ?? []))
+                }
                 for (const name of ['statusId', 'partTotal', 'grandTotal']) delete header[name]
                 for (const item of Array.from(items ?? []))
                     ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').requirePersonQuantity(item)
@@ -352,6 +356,8 @@ along with this software (see the LICENSE.md file). If not, see
                         ec.resource.script('component://mr-mantle/service/mantle/order/ApprovedOrders.js').requireStatus(orderPart.orderId, orderPart.orderPartSeqId, toStatusId)
                         if (toStatusId === 'OrderPlaced')
                             ec.resource.script('component://mr-mantle/service/mantle/order/OrderBatch.js').requireNoHold(orderPart.orderId, orderPart.orderPartSeqId)
+                        if (['OrderPlaced', 'OrderApproved'].includes(toStatusId))
+                            ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePricedLines(orderPart.orderId, orderPart.orderPartSeqId)
                     }</script>
                 <if condition="toStatusId == 'OrderPlaced'"><then>
                     <service-call name="mantle.order.OrderServices.place#Order"
@@ -370,6 +376,9 @@ along with this software (see the LICENSE.md file). If not, see
                     <service-call name="mantle.order.OrderServices.cancel#OrderPart"
                             in-map="{orderId:orderPart.orderId, orderPartSeqId:orderPart.orderPartSeqId}"/>
                 </else-if><else>
+                    <!-- a person's call: only a status no other service gives (OrderBatch.js) -->
+                    <script>if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())
+                        ec.resource.script('component://mr-mantle/service/mantle/order/OrderBatch.js').requirePersonStatus(orderPart.orderId, orderPart.orderPartSeqId, toStatusId)</script>
                     <service-call name="mantle.order.OrderServices.update#OrderStatus"
                             in-map="{orderId:orderPart.orderId, orderPartSeqId:orderPart.orderPartSeqId, statusId:toStatusId}"/>
                 </else></if>

@@ -149,6 +149,19 @@ function of(line, changed = null) {
             whole: (charged, price, currencyUomId) => bill(charged, charged.quantity.add(share()), price, currencyUomId)
         }
     }
+    const perOrdered = selected.isZero() ? toDecimal(1) : selected
+    const ordered = moved =>
+        converted && !selected.isZero() ? plain(inLine(moved).divide(selected, SCALE, "HALF_UP")) : inLine(moved)
+    // The ordered quantity left once so much of it is cancelled: 1.666667 boxes of three less 0.333333 are 1.333333, which says the
+    // four pieces left, where 1.333334 would leave a millionth of one to ship.
+    function left(cancelled) {
+        const all = dec(orderItem.quantity ?? 1),
+            rest = all.subtract(dec(cancelled))
+        if (!converted || rest.isZero()) return rest
+        const stockLeft = stockQuantity.subtract(stock(dec(cancelled).multiply(perOrdered)))
+        const says = value => of(line, Object.assign({}, changed, {quantity: value})).stockQuantity.eq(stockLeft)
+        return !says(rest) && says(ordered(stockLeft)) ? ordered(stockLeft) : rest
+    }
     return {
         converted,
         factor: factor ?? toDecimal(1),
@@ -159,9 +172,10 @@ function of(line, changed = null) {
         line: inLine,
         stock,
         // the ordered quantity (OrderItem.quantity, for each of which the selected amount is taken) that needs so much stock
-        ordered: moved => (converted && !selected.isZero()
-            ? plain(inLine(moved).divide(selected, SCALE, "HALF_UP"))
-            : inLine(moved)),
+        ordered,
+        // the stock a shipment takes for so much of the ordered quantity
+        shipped: value => stock(dec(value).multiply(perOrdered)),
+        left,
         // a price or cost of one of the line's unit, for one of the stock unit
         unitPrice: price => (converted && price != null ? dec(price).divide(factor, SCALE, "HALF_UP") : price),
         after,

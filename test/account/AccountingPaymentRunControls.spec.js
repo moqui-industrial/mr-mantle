@@ -164,6 +164,49 @@ feature("an ACH run whose bank file fails stays approved, holds its bills from o
     }
 })
 
+feature("a sister company whose books would refuse the payment is not paid by a run, which pays the others and says whose books refused", {
+    when() {
+        const {fixtures, invoice, call} = helper()
+        const sister = fixtures(prefix + "_SISTER")
+        call("mantle.account.PaymentMethodServices.create#BankAccount", {
+            ownerPartyId: sister.org,
+            bankName: "Sister Bank",
+            routingNumber: "011000015",
+            accountNumber: "4441003",
+            typeEnumId: "BatChecking",
+            companyNameOnAccount: sister.org
+        })
+        const refusedBill = invoice(sister, "60", "receivable", {toPartyId: f.org})
+        const books = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceOrganizations.js")
+        books.set({invoiceId: refusedBill, organizationPartyId: f.org, direction: "payable", statusId: "InvoiceApproved"})
+        const setClosed = isClosed => {
+            for (const {timePeriodId} of rows("mantle.party.time.TimePeriod", {partyId: sister.org}))
+                call("update#mantle.party.time.TimePeriod", {timePeriodId, isClosed})
+        }
+        setClosed("Y")
+        const run = (instrument, supplierPartyId, amount) => {
+            const bills = [refusedBill, bill(supplierPartyId, amount)]
+            const paymentRunId = approvedRun(instrument, bills)
+            login(users.treasury)
+            const {complete} = runs("execute#Run", {paymentRunId, operationKey: prefix + "-SIS-" + instrument + amount})
+            login("john.doe")
+            return {complete, items: bills.map(invoiceId => runItem(paymentRunId, invoiceId))}
+        }
+        const results = [run("PiAch", supplierB, "70"), run("PiCompanyCheck", supplierA, "80")]
+        // its periods open, and no account for what it is paid
+        setClosed("N")
+        for (const {paymentTypeGlAccountId} of rows("mantle.ledger.config.PaymentTypeGlAccount",
+            {organizationPartyId: sister.org, paymentTypeEnumId: "PtInvoicePayment"}))
+            call("update#mantle.ledger.config.PaymentTypeGlAccount", {paymentTypeGlAccountId, glAccountId: null})
+        results.push(run("PiAch", supplierB, "71"))
+        return {results}
+    },
+    then({results}) {
+        results.every(({complete, items: [refusal, paid]}, index) => complete && refusal.resultEnumId === "PrrFailed" &&
+            refusal.resultMessage.includes(["PERIOD_CLOSED", "PERIOD_CLOSED", "MAPPING_MISSING"][index]) && refusal.resultMessage.includes("in the books of ") && paid.resultEnumId === "PrrPaid")
+    }
+})
+
 // SEC-BOS-81: a return file names its payments by id; the run's import returns only the payments of the organization's executed
 // runs on the bank account, at the entry's amount, so an entry naming another organization's payment or a payment of the bank
 // account no run made is skipped while the run's proper entry is returned, and a file naming the run's payment at another

@@ -660,9 +660,8 @@ function create(p) {
 // (SUPPORT_CASE_EDIT) changes their own case or an unassigned one, a service manager (SUPPORT_CASE_MANAGE) any. What it covers:
 // these services (Customer Service's screens, bulk and saved replies; Commons' and Projects' moves, assignments, priority and
 // edits through mr-boss CaseGuard). The other paths are refused on a case whoever asks: update#Request a change of a case's
-// due date, resolution, status, priority or queue (guardUpdate, CASE_MANAGED), and any write of a case's Assignee row
-// outside assign (guardAssignee, the RequestParty rule). Not covered: a case's name, description or type through
-// update#Request from another path (mr-marble's EditRequest), and make#WorkItemFromRequest's accept move (Submitted to
+// date, type, due date, resolution, status, priority or queue (guardUpdate, CASE_MANAGED), and any write of a case's Assignee
+// row outside assign (guardAssignee, the RequestParty rule). Not covered: a case's name or description through update#Request from another path (mr-marble's EditRequest), and make#WorkItemFromRequest's accept move (Submitted to
 // Reviewed, written on the Request).
 function requireMine(theCase) {
     const mine = !theCase.assigneePartyId || theCase.assigneePartyId === ec.user.userAccount?.partyId
@@ -1288,25 +1287,30 @@ function checkChange(p) {
     requireMine(theCase)
     return {isCase: true}
 }
-// update#Request's guard (F64): on a case, a due date (SlaServices', P4), a resolution, a status, a priority or a queue is
+// update#Request's guard (F64): on a case, its date (a warranty claim's coverage is read at it: save#WarrantyClaim changes it with
+// a reason), a type, a due date (SlaServices', P4), a resolution, a status, a priority or a queue is
 // changed only through the case services (transition#Case, update#Case), where the case's rules apply (its workflow, the
 // agent's own or an unassigned case); any other path (update#Request: mr-marble's EditRequest, Commons' and Projects' edits
 // that do not route through CaseGuard) is refused naming the case (CASE_MANAGED); a field given blank clears it, a change as
 // any other. The case services write the Request entity
-// directly, past this guard. A name, description or type is not guarded here (CaseGuard checkChange is, for BOSS's edits).
+// directly, past this guard. A name or description is not guarded here (CaseGuard checkChange is, for BOSS's edits).
 function guardUpdate(p) {
     const f = p.fields
     if (!one(PROFILE, {requestId: p.requestId})) return {}
     const request = one(REQUEST, {requestId: p.requestId})
     const same = field => !(field in f) || String(f[field] ?? "") === String(request?.[field] ?? "")
+    // to the minute, as a form gives it back
+    const minute = value => Math.floor(Number(ms(value) || 0) / 60000)
+    const sameDate = !("requestDate" in f) || minute(request?.requestDate) === minute(f.requestDate)
     const sameDue =
         !("responseRequiredDate" in f) || Number(ms(request?.responseRequiredDate) || 0) === Number(ms(f.responseRequiredDate) || 0)
-    if (sameDue && ["requestResolutionEnumId", "statusId", "priority", "requestCategoryId"].every(same)) return {}
+    const guarded = ["requestTypeEnumId", "requestResolutionEnumId", "statusId", "priority", "requestCategoryId"]
+    if (sameDate && sameDue && guarded.every(same)) return {}
     denied(
         "CASE_MANAGED",
         "Request " +
             p.requestId +
-            " is a support case: its due date, resolution, status, priority and queue are set in Customer Service"
+            " is a support case: its date, type, due date, resolution, status, priority and queue are set in Customer Service"
     )
 }
 const operations = {

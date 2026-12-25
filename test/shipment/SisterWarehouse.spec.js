@@ -123,6 +123,12 @@ spec({
                 baseCurrencyUomId: "USD"
             })
         }
+        // the sister's postings are checked as they are made
+        call("mantle.ledger.LedgerServices.store#OrganizationSwitches", {
+            organizationPartyId: sister,
+            settings: {postingGuardEnabled: "Y"},
+            changeReason: "Spec switch"
+        })
         party(supplier, "Supplier", sister)
         party(customer, "Customer", sister)
         user("SWH_WORKER", ["STOCK_RECEIVE", "SHIPMENT_PACK", "SHIPMENT_SHIP", "SHIPMENT_VIEW"], [
@@ -136,6 +142,9 @@ spec({
             DISPLAY,
             PICK
         ])
+        // administers the warehouses of every company, and works in no other area of the sister's
+        user("SWH_ADMIN", ["SHIPMENT_PACK", "SHIPMENT_VIEW"], [SHIPMENTS + "pack#ShipmentProduct"])
+        ec.resource.script("component://mr-mantle/test/AreaGrants.js").grantArea("SWH_ADMIN", "WAREHOUSE")
         user("SWH_BOTH", ["STOCK_RECEIVE", "SHIPMENT_VIEW"], [TASKS + "receive#ShipmentStock", SHIPMENTS + "deliver#Shipment"], [org, sister])
         user("SWH_SELLER", ["SALES_ORDER_EDIT", "ORDER_APPROVE"], [ORDERS + "cancel#OrderItem"])
         for (const [facilityId, ownerPartyId] of [
@@ -254,7 +263,7 @@ feature("who works for both companies, with one chosen, receives for the other: 
     }
 })
 
-feature("our warehouse packs and ships what a sister company sold, and the sister's order is completed and billed", {
+feature("our warehouse packs and ships what a sister company sold, and the sister's books, order and invoice follow", {
     when() {
         const assetId = stock(sister, ours, 5)
         const {orderId, orderPartSeqId} = approvedOrder(sister, customer, ours, 2)
@@ -264,14 +273,14 @@ feature("our warehouse packs and ships what a sister company sold, and the siste
             originFacilityId: ours,
             createPackage: true
         })
-        const pack = () => as("SWH_WORKER", SHIPMENTS + "pack#ShipmentProduct", {shipmentId, productId, quantity: 1})
-        pack()
+        const pack = username => as(username, SHIPMENTS + "pack#ShipmentProduct", {shipmentId, productId, quantity: 1})
+        pack("SWH_ADMIN")
         const lines = Array.from(as("SWH_WORKER", DISPLAY, {shipmentId}).shipmentItemDetailList, line => ({
             productId: line.productId,
             quantity: number(line.quantity),
             packed: number(line.quantityTotal)
         }))
-        pack()
+        pack("SWH_WORKER")
         as("SWH_WORKER", SHIPMENTS + "pack#Shipment", {shipmentId})
         as("SWH_WORKER", SHIPMENTS + "ship#Shipment", {shipmentId})
         const [source] = rows("mantle.shipment.ShipmentItemSource", {shipmentId})

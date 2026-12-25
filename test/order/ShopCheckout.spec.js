@@ -775,7 +775,8 @@ feature("a promotion past its limit at the freeze is reviewRequired; nothing due
 })
 
 // SEC-PSS-06: a guest's order with nothing due mails a typed, unverified address with no payment behind it, so an address
-// takes five of them on a site in an hour; the sixth is refused as a rate limit and places nothing
+// takes five of them on a site in an hour; the sixth is refused as a rate limit and places nothing. A requester makes twenty
+// in ten minutes, whatever the addresses
 feature("an address takes a few guest orders with nothing due on a site in an hour (SEC-PSS-06)", {
     when() {
         const email = "flood@shco.example.test"
@@ -791,10 +792,30 @@ feature("an address takes a few guest orders with nothing due on a site in an ho
         checkout("set#CheckoutContact", {token, emailAddress: email, name: "Flo Flood"})
         const view = checkout("get#Checkout", {token}).result
         const refused = submit(token, view.checkout.revision)
-        return {refused, after: checkoutRow(token)}
+        const after = checkoutRow(token)
+        // another address, from a requester with twenty already
+        checkout("set#CheckoutContact", {token, emailAddress: "other-" + email, name: "Flo Flood"})
+        const requester = ec.resource.script("component://framework/service/org/moqui/public/Account.js").requesterKey()
+        const window = Math.floor(ec.user.timestampMillis(ec.user.nowTimestamp) / 600000)
+        const counter = () => ec.entity.find("moqui.server.BucketCounter")
+            .condition({bucketId: ec.user.singleUseCodeHash("shop-free-orders:" + requester + ":" + window)}).disableAuthz()
+        system(() => {
+            const row = counter().one()
+            row.set("countValue", 20)
+            row.update()
+        })
+        const byRequester = submit(token, checkout("get#Checkout", {token}).result.checkout.revision)
+        // a registered client that names no visitor's address: its visitors are not counted as one
+        ec.user.context.passRequesterShared = true
+        const shared = submit(token, checkout("get#Checkout", {token}).result.checkout.revision)
+        ec.user.context.passRequesterShared = false
+        system(() => counter().deleteAll())
+        return {refused, after, byRequester, shared}
     },
-    then({refused, after}) {
+    then({refused, after, byRequester, shared}) {
+        !shared.error
         refused.error.includes("RATE_LIMITED")
+        byRequester.error.includes("RATE_LIMITED") && byRequester.error.includes("placing another order")
         after.statusId != "ScoCompleted" && after.statusId != "ScoPlacementPending"
     }
 })

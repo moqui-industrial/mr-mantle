@@ -399,6 +399,7 @@ feature("sign-in merges the proven guest cart into the account's cart once and r
         const guest = list("mantle.order.StoreCartAccess", {orderId: state.guestOrderId})[0]
         const guestOrder = one("mantle.order.OrderHeader", {orderId: state.guestOrderId})
         const again = cart("attach#Cart", {token: state.guestToken}, "john.doe")
+        const into = one("mantle.order.StoreCartAccess", {storeCartAccessId: guest.mergedToStoreCartAccessId})
         const oldGuestToken = cart("get#Cart", {token: state.guestToken})
         // a visitor using the browser with the account's capability reaches nothing, before and after sign-out
         const beforeRelease = cart("get#Cart", {token: again.result?.token})
@@ -426,6 +427,10 @@ feature("sign-in merges the proven guest cart into the account's cart once and r
             afterRelease: cart("get#Cart", {token: again.result?.token}),
             ownOldToken: cart("get#Cart", {token: ownToken}),
             signedInAgain: cart("get#Cart", {}, "john.doe"),
+            // a line added and one brought from the guest's cart, each at the store's price
+            sources: list("mantle.order.OrderItem", {orderId: into.orderId})
+                .filter(row => row.productId)
+                .map(row => row.priceSource),
             visitorAttach: cart("attach#Cart", {token: again.result?.token})
         }
     },
@@ -445,6 +450,7 @@ feature("sign-in merges the proven guest cart into the account's cart once and r
         afterRelease,
         ownOldToken,
         signedInAgain,
+        sources,
         visitorAttach
     }) {
         own.result.cart.items.length == 1
@@ -465,7 +471,35 @@ feature("sign-in merges the proven guest cart into the account's cart once and r
         afterRelease.result.cart.empty == true
         ownOldToken.result.cart.empty == true
         signedInAgain.result.cart.items.length == 2
+        sources == ["store-price", "store-price"]
         visitorAttach.error.includes("SIGN_IN_REQUIRED")
+    }
+})
+
+feature("a guest's cart with a payment in progress is attached to the account once that is done", {
+    when() {
+        const {token} = cart("add#CartItem", {siteId: ids.euroSite, productId: ids.book, quantity: "1"}).result
+        const access = list("mantle.order.StoreCartAccess", {siteId: ids.euroSite}).find(
+            row => row.capabilityHash === ec.user.singleUseCodeHash(token)
+        )
+        const key = {storeCheckoutId: prefix + "_PENDING"}
+        const {storeCartAccessId, orderId} = access
+        system(() =>
+            make("mantle.order.StoreCheckout", {
+                ...key,
+                ...{storeCartAccessId, orderId, siteId: ids.euroSite, productStoreId: ids.euroStore},
+                statusId: "ScoPaymentPending"
+            })
+        )
+        const attach = () => cart("attach#Cart", {siteId: ids.euroSite, token}, "john.doe").result
+        const waiting = attach()
+        system(() => ec.entity.find("mantle.order.StoreCheckout").condition(key).disableAuthz().deleteAll())
+        return {waiting, done: attach()}
+    },
+    then({waiting, done}) {
+        waiting.checkoutPending == true && waiting.attached == false && waiting.token == null
+        waiting.cart.items.length == 1
+        done.attached == true && done.cart.items.length == 1
     }
 })
 

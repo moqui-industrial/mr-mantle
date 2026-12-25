@@ -156,7 +156,7 @@ feature("an approved order cancelled whole, or its one part, says nothing of the
             // a service, so its approval reserves no stock
             const {orderId, orderPartSeqId} = storelessOrder(seller, prefix + "_VISIT")
             order("create#OrderItem", {orderId, orderPartSeqId, itemTypeEnumId: "ItemShipping", quantity: "1", unitAmount: "50"})
-            for (const statusId of ["OrderPlaced", "OrderApproved"]) order("update#OrderStatus", {orderId, statusId})
+            for (const service of ["place#Order", "approve#Order"]) order(service, {orderId})
             ec.message.clearAll()
             order(service, {orderId, orderPartSeqId})
             const messages = Array.from(ec.message.messages || []).join(" | ")

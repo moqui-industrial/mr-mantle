@@ -738,6 +738,77 @@ feature("our warehouse receives a sister company's return and a part more, and t
     }
 })
 
+feature("a sister company's return comes back in two shipments, with a line of it still out: each part is recorded for it", {
+    when() {
+        const returnId = "FGW_RET_PARTS"
+        customerReturn(returnId, sister)
+        const shipmentIds = [1, 1].map(quantity => returnShipment(returnId, sister, quantity))
+        call("create#mantle.order.return.ReturnItem", {
+            returnId,
+            returnItemSeqId: "02",
+            itemTypeEnumId: "ItemProduct",
+            productId: componentId,
+            returnQuantity: 1,
+            returnPrice: 5,
+            returnResponseEnumId: "RrspCredit",
+            statusId: "ReturnApproved"
+        })
+        const parts = shipmentIds.map(shipmentId => {
+            as("FGW_FORWARDER", SHIPMENTS + "deliver#Shipment", {shipmentId})
+            const item = one("mantle.order.return.ReturnItem", {returnId, returnItemSeqId: "01"})
+            return [item.receivedQuantity, item.returnQuantity].map(number)
+        })
+        return {parts}
+    },
+    then({parts}) {
+        parts == [[1, 1], [2, 2]]
+    }
+})
+
+feature("one shipment brings returns of two companies: ours is credited as it is delivered, the sister's waits for its settlement", {
+    when() {
+        // the first by its id is of the company that settles
+        const [settled, ours] = ["FGW_RET_BOTH_1", "FGW_RET_BOTH_2"]
+        call("mantle.ledger.LedgerServices.store#OrganizationSwitches", {
+            organizationPartyId: sister,
+            settings: {returnSettlementRequired: "Y"},
+            changeReason: "Spec switch"
+        })
+        customerReturn(settled, sister)
+        customerReturn(ours, org)
+        const [shipmentId, other] = [returnShipment(settled, sister), returnShipment(ours, org)]
+        ec.artifactExecution.disableEntityEca()
+        for (const entity of ["mantle.shipment.ShipmentItemSource", "mantle.product.receipt.AssetReceipt"])
+            ec.entity.find(entity).condition({shipmentId: other}).updateAll({shipmentId})
+        ec.artifactExecution.enableEntityEca()
+        const items = () => [settled, ours].map(returnId => one("mantle.order.return.ReturnItem", {returnId}))
+        // Warehouse's receipt is for returns that all wait for their settlement
+        let refusal = ""
+        try {
+            fixture()
+            setUp("john.doe", "mantle.shipment.WarehouseTaskServices.receive#ReturnItems", {
+                shipmentId,
+                facilityId: "FGW_RETURNS",
+                itemList: [settled, ours].map(returnId => ({returnId, returnItemSeqId: "01", quantityAccepted: 1}))
+            })
+            refusal = ec.message.getErrorsString()
+        } catch (error) {
+            refusal = String(error.message)
+        }
+        ec.message.clearErrors()
+        fixture()
+        const before = items().map(item => number(item.receivedQuantity ?? 0))
+        as("FGW_FORWARDER", SHIPMENTS + "deliver#Shipment", {shipmentId})
+        return {refusal, before, items: items()}
+    },
+    then({refusal, before, items}) {
+        refusal.includes("RETURN_SETTLEMENT_OFF")
+        before == [0, 0]
+        items.map(item => number(item.receivedQuantity)) == [2, 2]
+        items.map(item => item.statusId) == ["ReturnReceived", "ReturnCompleted"]
+    }
+})
+
 feature("a receiver records a return item from its receipt, once with the delivery, and one on no shipment", {
     when() {
         const [shipped, brought] = ["FGW_RET_SHIP", "FGW_RET_HAND"]

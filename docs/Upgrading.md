@@ -276,7 +276,9 @@ the amount does not cover is in [AccountingImplementation](AccountingImplementat
 An order that a person writes with `PUT /rest/s1/mantle/orders` (`OrderBulkServices.store#Order`), new or revised, is judged by the
 seller's approval rules as one typed on the screens (the owner's decision of December 2026): the unit prices it gives are entered
 prices, so one below the discount limit makes the order wait for an approval. A price that is the calculated one, and a revised line
-that keeps its price, are judged as they were.
+that keeps its price, are judged as they were. A product at a price of zero is a free line: the call is refused
+(`FREE_LINE_DENIED`) unless the person is a sales approver (`SALES_APPROVE`) or, with the seller's approval of sales orders on, one of
+its rules judges the line.
 
 **Which calls count as a person's:** every call of the service by a signed-in user, with a password, a login key or another credential,
 whatever the client. Not a person's are the call of an account that is the `receiveUserId` of a message connection
@@ -284,6 +286,16 @@ whatever the client. Not a person's are the call of an account that is the `rece
 their prices stay the external order's and go on as before. So before upgrading look which accounts your integrations use for it: an
 account of their own that no connection names yet is named as the `receiveUserId` of its partner's connection. Name one account for
 each partner, and never the account of a person who also enters orders.
+
+## A sales order is placed once its products are priced (December 2026)
+
+A product with no price set goes on a sales order as before, at no price, and its price may be entered after it. A person's placing
+or approval of the order (Sales, the order desk, Marble, or `place#Order`, `approve#Order` and `change#OrderPartsStatus` by REST)
+then asks for it: with a product line that nobody priced it is refused (`FREE_LINE_DENIED: Line 02 (PRODUCT) has no price; ...`),
+unless the user is a sales approver (`SALES_APPROVE`) or an approval rule of the seller judges the line (a free line or price floor
+rule; a discount rule has no price to hold such a line against). Orders placed by a Mantle
+service (the store's checkout, a sales channel, EDI, a return's replacement) go on as before. The lines of a channel's and an EDI
+order now say `external` as their `priceSource`, and a return's replacement `replacement`.
 
 ## A part of a case goes to another team's queue (December 2026)
 
@@ -967,6 +979,9 @@ A person's or a REST client's own call of these older services needs a permissio
   pages, REST) changes or clears such a request's currency, facility and project by the same rule, keeps its type while it has lines
   (`REQUEST_TYPE_FIXED`), and cancels an approved one as `cancel#PurchaseRequest` does, with its demand and budget released; give
   the reason as `changeReason`.
+- `FacilityServices.update#FacilityLocation` (new), which `PATCH /rest/s1/mantle/facilities/{facilityId}/locations/{locationSeqId}`
+  calls: `FACILITY_EDIT` in the facility's organization, the location's `lastUpdatedStamp` as it was read, and a location that is
+  there (`LOCATION_UNAVAILABLE`); a new one is made with `POST`.
 - `EquipmentServices.create#AssetMaintenance` and `update#AssetMaintenance` (new, in place of the entity's own update):
   `MAINTENANCE_RESOURCE_EDIT`, and an asset of the user's maintenance scope.
 
@@ -1166,6 +1181,13 @@ rules ask for, open holds, the customer's credit) stand on every way there: `upd
 return to Approved before the approval, and a write or a new row of `OrderHeader` or `OrderPart` over the entity REST API with an approved
 status, are refused (`APPROVAL_REQUIRED`). Where the seller's or the buyer's approval setting is on, so is a move of an order not approved
 yet to Processing, which counts as approved there. Mantle's own services, the system and scripts with authorization off are not held to it.
+
+## Rejecting the last line rejects the part (December 2026)
+
+`reject#OrderItem` now reads its `checkRejectedPart` (true by default): once nothing is left open on a part, the part becomes Rejected, or
+Completed where lines of it were shipped, and the order with its last part. It left the part as it was before. A part that is
+Approved, Sent or on Hold with nothing shipped cannot become Rejected, as with `reject#OrderPart`: the call is refused, and
+`cancel#OrderItem` is the one to use.
 
 ## A holder of EXTERNAL_USER is no internal reader of a forum (December 2026)
 

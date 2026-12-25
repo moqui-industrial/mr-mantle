@@ -299,7 +299,9 @@ spec({
                 reasons: [
                     {reasonCode: "PPQ_DROP", reasonName: "Dropped", reasonCategoryEnumId: "PrcScrap"},
                     {reasonCode: "PPQ_SPILL", reasonName: "Spilled", reasonCategoryEnumId: "PrcProcessLoss"},
-                    {reasonCode: "PPQ_BIG", reasonName: "Batch ruined", reasonCategoryEnumId: "PrcScrap", approvalThreshold: 15}
+                    {reasonCode: "PPQ_BIG", reasonName: "Batch ruined", reasonCategoryEnumId: "PrcScrap", approvalThreshold: 15},
+                    {reasonCode: "PPQ_OLD", reasonName: "Old mold", reasonCategoryEnumId: "PrcScrap", approvalThreshold: 15},
+                    {reasonCode: "PPQ_TRIM", reasonName: "Trimmed", reasonCategoryEnumId: "PrcScrap"}
                 ]
             })
         ]
@@ -683,6 +685,7 @@ feature("output beyond the overproduction tolerance waits for a supervisor, then
 feature("a loss above its reason's threshold waits for a supervisor, who approves it; another is refused", {
     when() {
         const r = runningRun(10)
+        const r2 = runningRun(10)
         const big = loss("ppq_operator", r.workEffortId, {lossTypeEnumId: "PltOutputScrap", quantity: 2, reasonCode: "PPQ_BIG"})
         const small = loss("ppq_operator", r.workEffortId, {lossTypeEnumId: "PltOutputScrap", quantity: 1, reasonCode: "PPQ_BIG"})
         const pendingRead = quantities("ppq_reader", r.workEffortId)
@@ -721,8 +724,22 @@ feature("a loss above its reason's threshold waits for a supervisor, who approve
             operationKey: key(),
             productionLossId: supervisor.result?.productionLossId
         })
+        // a written reason is held to the category's threshold, with what the line lost before it with no approval
+        const written = ["first", "second"].map(
+            () => loss("ppq_operator", r2.workEffortId, {lossTypeEnumId: "PltOutputScrap", quantity: 1, reason: "Dropped"}).result
+        )
+        // so is what it lost before for a reason that has ended since, if that one had a threshold
+        const sinceEnded = ["PPQ_OLD", "PPQ_TRIM"].flatMap(reasonCode => {
+            const {workEffortId} = runningRun(10)
+            const lose = reason => loss("ppq_operator", workEffortId, {lossTypeEnumId: "PltOutputScrap", quantity: 1, ...reason}).result
+            const before = lose({reasonCode})
+            const ended = ec.entity.find("mantle.work.production.ProductionReason").condition({organizationPartyId: org, reasonCode})
+            ec.transaction.runUseOrBegin(null, "The reason did not end", () => ended.updateAll({thruDate: ec.user.nowTimestamp}))
+            return [before, lose({reason: "Dropped"})]
+        })
         return {
             r,
+            sinceEnded,
             big,
             small,
             pendingRead,
@@ -736,6 +753,7 @@ feature("a loss above its reason's threshold waits for a supervisor, who approve
             refusedApproval: approvalOf("WakProductionLoss", LOSS, bigAgain.result?.productionLossId),
             smallApproval: approvalOf("WakProductionLoss", LOSS, small.result?.productionLossId),
             read: quantities("ppq_reader", r.workEffortId),
+            written,
             found: run("ppq_reader", P + "find#ProductionLosses", {workEffortId: r.workEffortId}),
             pendingFound: run("ppq_reader", P + "find#ProductionLosses", {statusId: "PlsRefused", workEffortId: r.workEffortId}),
             outsiderFound: run("ppq_outsider", P + "find#ProductionLosses", {workEffortId: r.workEffortId})
@@ -753,6 +771,8 @@ feature("a loss above its reason's threshold waits for a supervisor, who approve
         x.refusedNoReason.error.includes("REASON_REQUIRED")
         x.refused.result.resultCode == "REFUSED"
         x.supervisor.result.statusId == "PlsPending"
+        x.written.map(result => result?.resultCode) == ["RECORDED", "APPROVAL_REQUESTED"]
+        x.sinceEnded.map(result => result?.resultCode) == ["RECORDED", "APPROVAL_REQUESTED", "RECORDED", "RECORDED"]
         x.ownApproval.error.includes("SELF_APPROVAL_DENIED")
         x.otherApproval.result.resultCode == "APPROVED"
         // each exceptional loss is an approval of the one model; one under the threshold asks none
@@ -976,6 +996,20 @@ feature("a draft's by-product is planned, estimated by quantity and received at 
             productId: "PPQ_BY",
             quantity: 2
         })
+        call("create#mantle.product.Product", {
+            productId: "PPQ_THEIRS",
+            productName: "Theirs",
+            productTypeEnumId: "PtAsset",
+            amountUomId: "OTH_ea",
+            ownerPartyId: other
+        })
+        const theirs = run("ppq_planner", P + "store#ProductionOutput", {
+            operationKey: key(),
+            workEffortId,
+            expectedRevision: revision(workEffortId),
+            productId: "PPQ_THEIRS",
+            quantity: 1
+        })
         const reader = run("ppq_reader", P + "store#ProductionOutput", {
             operationKey: key(),
             workEffortId,
@@ -1008,6 +1042,7 @@ feature("a draft's by-product is planned, estimated by quantity and received at 
         })
         return {
             added,
+            theirs,
             reader,
             primary,
             produce,
@@ -1023,6 +1058,7 @@ feature("a draft's by-product is planned, estimated by quantity and received at 
     then(x) {
         x.added.error == ""
         x.added.result.resultCode == "ADDED"
+        x.theirs.error.includes("RECORD_UNAVAILABLE")
         x.reader.error.includes("PERMISSION_DENIED")
         x.primary.error.includes("OUTPUT_PRIMARY")
         x.produce.length == 1

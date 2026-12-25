@@ -3,7 +3,7 @@
 // placed only by its acceptance and moved only by those verbs, which run their native steps (propose#Order, place#Order,
 // update#OrderStatus) inside asQuoteVerb. The generic verbs (OrderServices.update#OrderStatus, place#Order and the order batch's
 // apply#OrderBatchItem) ask refusal() and refuse a quote outside it, so a direct call cannot propose a quote without its checks or
-// place one without an acceptance. The line and part primitives (create#, update#, delete#OrderItem, update#OrderPart,
+// place one without an acceptance. The line, part and header primitives (create#, update#, delete#OrderItem, update#OrderPart, update#OrderHeader,
 // add#OrderProductQuantity), cancel# and reject#Order and #OrderPart, the promotion codes and the order changes ask refusalOf() the
 // same: a quote's lines are store#QuoteLine's and delete#QuoteLine's, its close Withdraw's and Decline's. The Sales quote modules
 // (SalesQuotes.js, SalesQuoteIssues.js, SalesQuoteRequests.js, SalesQuoteTemplates.js, SalesApprovals.js, SalesPortal.js) run each

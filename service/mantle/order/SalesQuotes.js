@@ -555,13 +555,7 @@ function priceFields(userScope, quote, productId, price, p, current) {
         const reason = text(p.overrideReason)
         if (!reason) denied("OVERRIDE_REASON_REQUIRED", "Give the reason for the entered price")
         const unitAmount = free ? toDecimal(0) : decimal(p.unitAmount, "price", true)
-        // P9: a free or zero line an approval rule will need approved is the rep's to draft; elsewhere a sales approver's
-        if (
-            unitAmount.isZero() &&
-            !userScope.capabilities.approve &&
-            !approvals().freeLineCovered(quote, {productId, calculatedUnitAmount: fields.calculatedUnitAmount})
-        )
-            denied("FREE_LINE_DENIED", "No approval rule covers a free line here; it needs a sales approver (SALES_APPROVE)")
+        if (unitAmount.isZero()) approvals().requireFreeLine(quote, {productId, calculatedUnitAmount: fields.calculatedUnitAmount})
         return Object.assign(fields, {
             unitAmount,
             isModifiedPrice: "Y",
