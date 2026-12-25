@@ -999,10 +999,12 @@ send `N` to keep it open. Load the seed data for the step's new state, `UlstSche
 (`data/10-seed/PartyAndIdentity.xml`). For a later date the job `apply_EmploymentDueAssignments` finishes it: keep it
 running. Somebody who works for another internal organization on the date keeps the account. A group membership that ended with
 the separation goes on only when the hire there gives that group; the identity operators there are told of the others. Of two
-employers' separations the last to take effect closes the account; the end of a fixed term, with no separation, does not. An
-account closed already for another reason stays closed, and the operators where the person works are told. An account restored before the date is not closed on it by itself: an identity operator is told, and decides. So are they of a step
-that fails on the date. Separations made before the upgrade, those waiting for approval too, end the group memberships only, as
-they did; disable such an account in Admin. A person hired again after their account closed needs it restored by an identity operator:
+employers' separations the last to take effect closes the account. The end of a fixed term that HR gives with the hire, kept as
+`Employment.termEndDate`, closes it too, after a notice to HR and the identity operators; an end given before the upgrade is
+none, so such an employment needs a separation. An account closed already for another reason stays closed, and the operators
+where the person works are told. An account restored before the date is not closed on it by itself: an identity operator is
+told, and decides. So are they of a step that fails on the date. Separations made before the upgrade, those waiting for
+approval too, end the group memberships only, as they did; disable such an account in Admin. A person hired again after their account closed needs it restored by an identity operator:
 the hire's account request waits for that and says so.
 
 ## A draft of release notes leaves out Restricted items (December 2026)

@@ -1780,16 +1780,19 @@ function hireEmployee(p) {
     }
     call("mantle.party.PartyServices.ensure#PartyRole", {partyId, roleTypeId: "Employee"})
     addWorkContacts(partyId, p)
+    // the end HR gives is a fixed term's, on which the account closes (Lifecycle.js scheduleTermEnds); an import's is not
+    const termEndDate = p.fixedTerm === false ? null : stamp(plan.thruMs)
     let partyRelationshipId
     if (plan.orphan) {
         partyRelationshipId = plan.orphan.partyRelationshipId
-        call("create#" + EMPLOYMENT, {partyRelationshipId})
+        call("create#" + EMPLOYMENT, {partyRelationshipId, termEndDate})
     } else
         partyRelationshipId = call("mantle.humanres.EmploymentServices.create#Employment", {
             fromPartyId: partyId,
             toPartyId: plan.organizationPartyId,
             fromDate: stamp(plan.fromMs),
-            thruDate: stamp(plan.thruMs)
+            thruDate: stamp(plan.thruMs),
+            termEndDate
         }).partyRelationshipId
     const employment = employmentOf(one(RELATIONSHIP, {partyRelationshipId}))
     const before = termsAt(employment, plan.assignmentFromMs)
