@@ -59,6 +59,8 @@ const callForShipment = (shipmentId, name, parameters) => callFor(dealsOfShipmen
 const isOthersShipment = shipmentId => areOthers(dealsOfShipment(shipmentId))
 // Whether an organization is another company's, for stock work that is done in its name alone
 const isOthers = partyId => areOthers([[partyId]], STOCK)
+// The same for stock whose movement is posted in its owner's books: another company's by the warehouse or by the books
+const isOthersStock = partyId => areOthers([[partyId]])
 // Less of a reservation, whose order and asset may each be another company's
 function reduceReservation(parameters) {
     const {orderId, assetId} = one("mantle.product.issuance.AssetReservation", {assetReservationId: parameters.assetReservationId})
@@ -138,5 +140,5 @@ const removePosting = ({acctgTransId, organizationPartyId}) =>
         call("mantle.ledger.LedgerServices.unpost#AcctgTrans", {acctgTransId})
         call("mantle.ledger.LedgerServices.delete#AcctgTrans", {acctgTransId})
     })
-;({worker, userId, reason, run, runForOther, callFor, callForOrder, callForShipment, isOthers, isOthersShipment, reduceReservation,
+;({worker, userId, reason, run, runForOther, callFor, callForOrder, callForShipment, isOthers, isOthersStock, isOthersShipment, reduceReservation,
     cancelInvoice, inBooks, inOrder, postSides, reversePosting, ownPostings, removePosting})
