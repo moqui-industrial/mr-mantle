@@ -816,14 +816,10 @@ function storeAccount(p) {
             .ipAllowedRefusal(account.userId, fields.ipAllowed)
         if (refusal) return refused(refusal.reasonCode, refusal.reason)
     }
-    const reason = text(p.reason).slice(0, 255)
-    if (reason) ec.context.putAll(Object.fromEntries(Object.keys(fields).map(name => [name + "_changeReason", reason])))
+    const changes = Object.assign({userId: account.userId, changeReason: text(p.reason) || null}, fields)
     if (account.partyId)
-        callAuthorized(
-            "mantle.party.PartyServices.update#PartyUserAccount",
-            Object.assign({userId: account.userId, partyId: account.partyId}, fields)
-        )
-    else callAuthorized("org.moqui.impl.UserServices.update#UserAccount", Object.assign({userId: account.userId}, fields))
+        callAuthorized("mantle.party.PartyServices.update#PartyUserAccount", Object.assign({partyId: account.partyId}, changes))
+    else callAuthorized("org.moqui.impl.UserServices.update#UserAccount", changes)
     return {
         applied: true,
         reasonCode: null,

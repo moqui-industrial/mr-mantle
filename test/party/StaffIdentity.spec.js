@@ -634,12 +634,15 @@ feature("an identity operator narrows the addresses their own account signs in f
         const own = as("sid.operator", () => ({first: store("10.0.*.*"), wider: store("10.*.*.*"), none: store(""), narrower: store("10.0.3.*")}))
         own.stored = addresses()
         const chief = as("sid.chief", () => store(""))
-        return {own, chief, after: addresses()}
+        const reasons = rows("moqui.entity.EntityAuditLog", {changedEntityName: "moqui.security.UserAccount", changedFieldName: "ipAllowed",
+            pkPrimaryValue: users.Operator}).map(row => row.changeReason)
+        return {own, chief, after: addresses(), reasons}
     },
-    then({own, chief, after}) {
+    then({own, chief, after, reasons}) {
         own.first.applied == true
         [own.wider, own.none].map(out => out.reasonCode) == ["OWN_ACCOUNT", "OWN_ACCOUNT"]
         own.narrower.applied == true && own.stored == "10.0.3.*"
         chief.applied == true && !after
+        reasons == ["Spec addresses", "Spec addresses", "Spec addresses"]
     }
 })
