@@ -4,6 +4,7 @@ const books = ec.resource.script("component://mr-mantle/service/mantle/account/P
 const bookSides = ec.resource.script("component://mr-mantle/service/mantle/ledger/BookSides.js")
 const {denied, call, one, rows} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const cashTypes = ["AttPayment", "AttDisbursement", "AttReceipt", "AttIncomingPayment", "AttOutgoingPayment"]
+const {unmapped} = ec.resource.script("component://mr-mantle/service/mantle/ledger/PostingGuard.js")
 const conflict = () => denied("POSTING_MISMATCH", "Payment posting evidence is ambiguous or belongs to a different book")
 const byRole = role => role === "outgoing" ? "AttOutgoingPayment" : "AttIncomingPayment"
 const out = leg => leg.legRole === "outgoing"
@@ -119,4 +120,23 @@ function reposted(payment, removed, postings) {
         tx => rows("mantle.ledger.transaction.AcctgTransEntry", {acctgTransId: tx.acctgTransId, debitCreditFlag: "D"})
             .reduce((sum, row) => sum.add((tx.originalCurrencyUomId ? row.originalCurrencyAmount : row.amount) ?? 0), toDecimal(0)))
 }
-;({reposted, movement, preference, cash, result, unlink, applications, checkReversal, checkCashReversal})
+// The books whose accounts a payment's own cash posting would not find, before it is delivered: what PostingGuard.js refuseUnmapped
+// refuses then
+function unmappedFindings(paymentId) {
+    const payment = one("mantle.account.payment.Payment", {paymentId})
+    const {accounting} = ec.resource.script("component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js")
+    const {inBooks} = ec.resource.script("component://mr-mantle/service/mantle/party/OtherCompany.js")
+    const account = (name, p) => call("mantle.ledger.PaymentAutoPostServices.get#" + name, p).glAccountId
+    return [["outgoing", "Y", payment.toPartyId], ["incoming", "N", payment.fromPartyId]].flatMap(([role, isPayable, otherPartyId]) => {
+        const book = movement(paymentId, role), organizationPartyId = book?.organizationPartyId
+        if (!preference(organizationPartyId) || accounting(organizationPartyId).postingGuardEnabled !== "Y") return []
+        const p = {organizationPartyId, otherPartyId, isPayable, asOfDate: payment.effectiveDate}
+        const {paymentTypeEnumId} = payment, glAccountId = book.overrideTypeGlAccountId
+        const isMapped = inBooks(organizationPartyId, () => [
+            account("PaymentTypeGlAccount", {...p, paymentTypeEnumId, glAccountId, isApplied: "N"}),
+            account("PaymentMethodGlAccount", {...p, paymentId})
+        ].every(Boolean))
+        return isMapped ? [] : [{...unmapped, organizationPartyId}]
+    })
+}
+;({reposted, unmappedFindings, movement, preference, cash, result, unlink, applications, checkReversal, checkCashReversal})

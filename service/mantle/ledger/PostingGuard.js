@@ -573,8 +573,8 @@ function refuse(findings, organizationPartyId) {
     throw new Error(findings[0].code + ": " + findings.map(r => r.message).join("; ") + whose(organizationPartyId))
 }
 // A document's posting for which the organization's accounts are not mapped, where its guard is on
-const refuseUnmapped = ({organizationPartyId}) =>
-    refuse([{code: "MAPPING_MISSING", message: "Financial posting requires complete organization mappings"}], organizationPartyId)
+const unmapped = {code: "MAPPING_MISSING", message: "Financial posting requires complete organization mappings"}
+const refuseUnmapped = ({organizationPartyId}) => refuse([unmapped], organizationPartyId)
 // A refused posting held unposted in its organization's error journal, with the reasons, for finance to post.
 function holdPosting(tx, pref, findings) {
     lib.call("update#" + T, {
@@ -655,6 +655,7 @@ function completed(acctgTransId) {
 ;({
     validate,
     refuseLocked,
+    unmapped,
     refuseUnmapped,
     whose,
     check,

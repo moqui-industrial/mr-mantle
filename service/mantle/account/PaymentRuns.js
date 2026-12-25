@@ -643,7 +643,8 @@ function paySupplier(p) {
 // supplier that is a company of ours, is asked as that supplier is paid: the others go on
 function requireDeliverable(run, paymentId) {
     const {partyName} = lib.entityLib
-    const findings = postingGuard().cashFindings(paymentId)
+    const {unmappedFindings} = ec.resource.script("component://mr-mantle/service/mantle/ledger/PaymentPosting.js")
+    const findings = postingGuard().cashFindings(paymentId).concat(unmappedFindings(paymentId))
     const whose = ({organizationPartyId: id}) => (id === run.organizationPartyId ? "" : " (in the books of " + partyName(id) + ")")
     if (findings.length) denied(findings[0].code, findings.map(row => row.message + whose(row)).join("; "))
 }
