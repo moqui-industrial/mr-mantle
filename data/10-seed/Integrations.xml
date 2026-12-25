@@ -39,11 +39,12 @@
             serviceName="mantle.account.GatewayConnectionServices.find#PrinterConsumers"/>
 
     <!-- store#PaymentGatewayOrganization, and get# and store#PrinterOrganization, for every signed-in user: they refuse
-        without ADMIN_CONNECTION_MANAGE (VIEW to read) and outside the organizations the caller administers, which are the organization entity filters of the authorization the call runs
-        under, as mantle.party.IdentityServices (10-seed/PartyAndIdentity.xml): an app screen's grant lends its own, this one carries
+        without ADMIN_CONNECTION_MANAGE (VIEW to read) and outside the organizations the caller administers, which are the
+        organization entity filters of the authorization the call runs under, as mantle.party.IdentityServices (10-seed/PartyAndIdentity.xml): an app screen's grant lends its own, this one carries
         MANTLE_USER_ORG where no screen grant covers the call, and ADMIN's MANTLE_ACTIVE_ORG. The adapter and consumer
         services are named in no grant: they are reached through the framework's connection services only. -->
-    <moqui.security.ArtifactGroup artifactGroupId="MantleGatewayOrganizationServices" description="Mantle payment gateway and printer organizations"/>
+    <moqui.security.ArtifactGroup artifactGroupId="MantleGatewayOrganizationServices"
+            description="Mantle payment gateway and printer organizations"/>
     <moqui.security.ArtifactGroupMember artifactGroupId="MantleGatewayOrganizationServices" artifactTypeEnumId="AT_SERVICE" inheritAuthz="Y"
             artifactName="mantle.account.GatewayConnectionServices.store#PaymentGatewayOrganization"/>
     <moqui.security.ArtifactGroupMember artifactGroupId="MantleGatewayOrganizationServices" artifactTypeEnumId="AT_SERVICE" inheritAuthz="Y"

@@ -1034,7 +1034,15 @@ function storePrinterOrganization(p) {
     return Object.assign(printerOut(map(one(PRINTER, {networkPrinterId: stored.networkPrinterId}))), {applied: true})
 }
 
-const operations = {getPrinterOrganization, storePrinterOrganization, runGatewayConnectionAdapter, storePaymentGatewayOrganization, findRemoteConsumers, findPrinterConsumers, checkLabelUrl}
+const operations = {
+    getPrinterOrganization,
+    storePrinterOrganization,
+    runGatewayConnectionAdapter,
+    storePaymentGatewayOrganization,
+    findRemoteConsumers,
+    findPrinterConsumers,
+    checkLabelUrl
+}
 ;({
     // a payment's own gateway named by a person (PaymentRuns.js requirePersonUpdate)
     paymentGatewayHidden,

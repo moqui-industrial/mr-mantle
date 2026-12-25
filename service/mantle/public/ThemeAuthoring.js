@@ -243,12 +243,6 @@ function findThemes(p) {
                   : out
     }
 }
-// import#Theme: a new theme of a store whose draft is a package's files (files: path to text, a binary asset's base64;
-// or packageFile, a .tar.gz the caller staged and scanned). Draft only: nothing is validated or published. Refused: a
-// Liquid or other engine (ENGINE_UNSUPPORTED), a .liquid, script or other file that is not a theme file
-// (FILE_KIND_REFUSED), a path outside the package (INVALID_PATH), a package over its bounds (PACKAGE_TOO_LARGE), no
-// theme.json (MANIFEST_REQUIRED). COMMERCE_THEME_EDIT and the store's scope; a package whose source files are not all those
-// of one release of a theme of the user's stores needs COMMERCE_THEME_CODE too, as any change of source does.
 // What COMMERCE_THEME_EDIT writes in a draft: templates, settings, translations and what is under assets/ (store#ThemeAsset:
 // images, fonts and stylesheets). Every other file of a package is its source.
 const editedFiles = [/^templates\/[^/]+\.json$/, /^config\/settings\.json$/, /^locales\/[^/]+\.json$/, /^assets\//]
@@ -272,6 +266,12 @@ function changedSource(s, files) {
     }
     return nearest[0]
 }
+// import#Theme: a new theme of a store whose draft is a package's files (files: path to text, a binary asset's base64;
+// or packageFile, a .tar.gz the caller staged and scanned). Draft only: nothing is validated or published. Refused: a
+// Liquid or other engine (ENGINE_UNSUPPORTED), a .liquid, script or other file that is not a theme file
+// (FILE_KIND_REFUSED), a path outside the package (INVALID_PATH), a package over its bounds (PACKAGE_TOO_LARGE), no
+// theme.json (MANIFEST_REQUIRED). COMMERCE_THEME_EDIT and the store's scope; a package whose source files are not all those
+// of one release of a theme of the user's stores needs COMMERCE_THEME_CODE too, as any change of source does.
 function importTheme(p) {
     const s = themes.scopeWith(EDIT)
     const store = stores.storeOf(s, p.productStoreId)
