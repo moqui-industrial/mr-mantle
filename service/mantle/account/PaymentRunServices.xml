@@ -121,12 +121,14 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <!-- hemp: mr-mantle:process/RunPayments -->
     <service verb="void" noun="RunApproval" allow-remote="false">
-        <description>A supplier's bank details changed (the PaymentRunBankChangeVoid SECA on update#BankAccount and those beside it for an account added or ended, keyed on the
-            supplier because Mantle moves a changed outside party's bank account to a new payment method): each open run
-            paying the supplier takes the supplier's current bank account, and an approved one goes back to proposed with
-            the reason, to be approved again (D26).</description>
+        <description>A supplier's payment method changed (the PaymentRunBankChangeVoid SECA on update#BankAccount and those beside
+            it for one added or ended, keyed on the supplier because Mantle moves a changed outside party's bank account to a new
+            payment method): each open ACH run that pays into an account ended by its pay date, or that is no longer the
+            supplier's current one, takes the current one, and an approved run goes back to proposed with the reason, to be
+            approved again (D26). A change of a card or of an account that no bill of the run pays into, and a check run, are
+            left as they are.</description>
         <in-parameters>
-            <parameter name="paymentMethodId"/>
+            <parameter name="paymentMethodId"><description>The method changed: its owner is the supplier.</description></parameter>
             <parameter name="supplierPartyId"/>
         </in-parameters>
         <out-parameters><parameter name="voidedRunIds" type="List"/></out-parameters>

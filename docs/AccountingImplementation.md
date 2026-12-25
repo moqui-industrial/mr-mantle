@@ -682,10 +682,10 @@ change of a bank account and the operations of payroll do, mr-moqui
 - A run's discount is a prompt-payment credit (`create#InvoiceCreditMemo` `promptDiscount`, above), applied to the bill
   (`apply#InvoiceToInvoice`) before the payment.
 - `void#RunApproval`: SECAs on `update#BankAccount`, `create#BankAccount` and `delete#PaymentMethod`. Mantle copies a
-  changed outside party's bank account to a new payment method, so the change is found by the supplier: when an account
-  of the supplier was ended, or an open ACH run pays it into an account that is no longer its newest current one, every
-  open run paying the supplier takes its current bank account, and an approved one goes back to proposed with the reason
-  (D26).
+  changed outside party's bank account to a new payment method, so the change is found by the supplier: an open ACH run
+  that pays the supplier into an account ended by its pay date, or that is no longer the one the run would choose (a payroll
+  payee's payroll account first), takes the current one, and an approved run goes back to proposed with the reason (D26). A card's
+  change, an account no bill of the run pays into, and a check run void nothing.
 - `import#RunReturn` (`PAYMENT_EDIT`): the bank's NACHA return file through `import#NachaReturn`, which skips a payment
   already declined. Whatever imports a return, a delivered run payment that becomes Declined has its bills marked Returned
   with the bank's reason and the run's discount credits on them cancelled (the `RunPaymentReturned` SECA,

@@ -377,13 +377,28 @@ feature("a supplier's bank account added, ended or given an end date voids an ap
             .setSequencedIdPrimary()
             .create()
         const warnedOld = approveAgain()
+        // another account's end, already past, and its corrected date change nothing; an end of the account the run pays into does
+        // once it falls on the pay date or before, though it is still to come
         helper().call("mantle.account.PaymentMethodServices.delete#PaymentMethod", {paymentMethodId: newBank})
-        const afterEnd = one("mantle.account.payment.PaymentRun", {paymentRunId})
+        const afterOther = state()
+        const endAt = days => {
+            helper().call("mantle.account.PaymentMethodServices.update#PaymentMethodMutable", {paymentMethodId: takesOld,
+                thruDate: new Date(Number(ec.user.nowTimestamp) + days * 86400000)})
+            return state()
+        }
+        const endLater = endAt(5)
+        const endToday = (() => {
+            const endOfDay = ec.l10n.parseTimestamp(today + " 23:59:59", "yyyy-MM-dd HH:mm:ss")
+            helper().call("mantle.account.PaymentMethodServices.update#PaymentMethodMutable", {paymentMethodId: takesOld, thruDate: endOfDay})
+            return state()
+        })()
+        const noBank = runItem(paymentRunId, billD).toPaymentMethodId
+        helper().call("update#mantle.account.method.PaymentMethod", {paymentMethodId: takesOld, thruDate: null})
         login(users.ap)
         runs("cancel#Run", {paymentRunId})
-        return {newBank, afterAdd, takesNew, warnedNew, described, endDated, takesOld, warnedOld, afterEnd}
+        return {newBank, afterAdd, takesNew, warnedNew, described, endDated, takesOld, warnedOld, afterOther, endLater, endToday, noBank}
     },
-    then({newBank, afterAdd, takesNew, warnedNew, described, endDated, takesOld, warnedOld, afterEnd}) {
+    then({newBank, afterAdd, takesNew, warnedNew, described, endDated, takesOld, warnedOld, afterOther, endLater, endToday, noBank}) {
         warnedNew == [1, true]
         described == "PrunApproved"
         endDated == "PrunDraft"
@@ -391,7 +406,8 @@ feature("a supplier's bank account added, ended or given an end date voids an ap
         warnedOld == [0, false]
         afterAdd.statusId == "PrunDraft"
         takesNew == newBank
-        afterEnd.statusId == "PrunDraft"
+        afterOther == "PrunApproved" && endLater == "PrunApproved"
+        endToday == "PrunDraft" && noBank == null
     }
 })
 

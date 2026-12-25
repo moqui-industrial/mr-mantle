@@ -76,18 +76,27 @@ function bankMethod(organizationPartyId, paymentMethodId, ach = false) {
     }
     return method
 }
-// A supplier's current bank account (the newest), or null. People P27 (F69): a payroll payee's (a person paid net pay or a claim a
-// pay run settled) payroll account first (purpose PmpPayroll), as payroll's own payments ask.
-function supplierBank(supplierPartyId, payroll = false) {
+// The last moment of a run's pay date in its organization's zone: an account it pays into has not ended by then.
+function payDayEnd(run) {
+    const nextDay = new Date(Date.parse(dayText(run.payDate) + "T00:00:00Z") + 86400000).toISOString().slice(0, 10)
+    return new Date(lib.ms(startOf(nextDay, run.organizationPartyId)) - 1)
+}
+const activeUntil = (method, at) => lib.policy.lib.active(method) && (at == null || lib.policy.lib.active(method, at))
+// A supplier's current bank account (the newest), or null; of a run, one that has not ended by its pay date (at). People P27
+// (F69): a payroll payee's (a person paid net pay or a claim a pay run settled) payroll account first (purpose PmpPayroll), as
+// payroll's own payments ask.
+function supplierBank(supplierPartyId, payroll = false, at = null) {
     const methods = rows(M, {ownerPartyId: supplierPartyId, paymentMethodTypeEnumId: "PmtBankAccount"})
-        .filter(row => lib.policy.lib.active(row))
+        .filter(row => activeUntil(row, at))
         .sort((a, b) => Number(b.fromDate || 0) - Number(a.fromDate || 0))
     if (payroll) methods.sort((a, b) => (b.purposeEnumId === "PmpPayroll" ? 1 : 0) - (a.purposeEnumId === "PmpPayroll" ? 1 : 0))
     return methods.find(row => one("mantle.account.method.BankAccount", {paymentMethodId: row.paymentMethodId})) || null
 }
-function currentBank(item) {
+// Whether a run's items of a payee pay a payroll payee (supplierBank): one of their bills in the run is net pay or a claim.
+const paysPayroll = (payeeRows, kinds) => payeeRows.some(row => ["PokNetPay", "PokClaim"].includes(kinds[row.invoiceId]))
+function currentBank(run, item) {
     const method = item.toPaymentMethodId && one(M, {paymentMethodId: item.toPaymentMethodId})
-    return !!method && method.ownerPartyId === item.supplierPartyId && lib.policy.lib.active(method)
+    return !!method && method.ownerPartyId === item.supplierPartyId && activeUntil(method, payDayEnd(run))
 }
 const items = (paymentRunId, conditions = {}) =>
     Array.from(find(RI, Object.assign({paymentRunId}, conditions)).orderBy("paymentRunItemSeqId").list())
@@ -224,9 +233,11 @@ function select(p) {
         if (!(bill.fromPartyId in banks))
             banks[bill.fromPartyId] = supplierBank(
                 bill.fromPartyId,
-                bills.some(
-                    row => row.fromPartyId === bill.fromPartyId && ["PokNetPay", "PokClaim"].includes(payrollKinds[row.invoiceId])
-                )
+                paysPayroll(
+                    due.filter(row => row.fromPartyId === bill.fromPartyId),
+                    payrollKinds
+                ),
+                payDayEnd(run)
             )
         const bank = banks[bill.fromPartyId]
         let excludeReasonEnumId = null,
@@ -385,9 +396,11 @@ function approve(p) {
     })
     return {statusId: "PrunApproved", approvedTotal, isSelfApproved: selfApproved ? "Y" : "N"}
 }
-// A supplier's bank details changed (the update#BankAccount SECA): every open run that pays the supplier takes the
-// supplier's current bank account, and an approved one goes back to proposed with the reason (D26). Mantle moves a
-// changed outside party's bank account to a new payment method, so the change is found by the supplier.
+// A payment method of a supplier changed (the update#BankAccount SECA and those beside it): each open ACH run that pays into an
+// account that has ended by its pay date, or that is no longer the one the run would choose now (supplierBank), takes that one, and
+// an approved run whose selected bills it changes goes back to proposed with the reason (D26). Another method's change, a card's, an
+// account no bill of the run pays into, and a check run void nothing. Mantle moves a changed outside party's bank account to a
+// new payment method, so the change is found by the supplier.
 function voidRunApproval(p) {
     const method = p.paymentMethodId && one(M, {paymentMethodId: p.paymentMethodId})
     const supplierPartyId = p.supplierPartyId || method?.ownerPartyId
@@ -396,32 +409,23 @@ function voidRunApproval(p) {
     // the supplier's bills in open runs that are not executing
     const pending = Array.from(find(RI, {supplierPartyId}).condition("paymentId", "is-null", null).list()).filter(row => {
         const run = one(R, {paymentRunId: row.paymentRunId})
-        return run && openRunStatuses.includes(run.statusId) && !run.executeOperationKey
+        return run?.paymentInstrumentEnumId === "PiAch" && openRunStatuses.includes(run.statusId) && !run.executeOperationKey
     })
-    // a change: the method given was ended, or an ACH run pays the supplier into an account that is no longer its current
-    // one (ended, or a newer one added: Mantle's copy of a changed account is a new method); an update that changed
-    // nothing voids nothing. A check run does not pay into a bank account.
-    const now = lib.ms(ec.user.nowTimestamp)
-    const newest = supplierBank(supplierPartyId)?.paymentMethodId || null
-    const changed =
-        (method?.thruDate && lib.ms(method.thruDate) <= now) ||
-        pending.some(row => row.toPaymentMethodId && (!currentBank(row) || row.toPaymentMethodId !== newest))
-    if (!changed) return {voidedRunIds: []}
+    if (!pending.length) return {voidedRunIds: []}
+    const payrollKinds = obligationKinds(pending.map(row => row.invoiceId))
     const runIds = [...new Set(pending.map(row => row.paymentRunId))].sort()
     const voidedRunIds = [],
-        bank = supplierBank(supplierPartyId),
         name = lib.partyNames([supplierPartyId])[supplierPartyId] || supplierPartyId
     for (const paymentRunId of runIds) {
         const run = find(R, {paymentRunId}).forUpdate(true).one()
         if (!run || !openRunStatuses.includes(run.statusId) || run.executeOperationKey) continue
-        if (voidApproval(run, "Bank details of " + name + " changed")) voidedRunIds.push(paymentRunId)
-        if (run.paymentInstrumentEnumId === "PiAch")
-            for (const item of pending.filter(row => row.paymentRunId === paymentRunId))
-                call("update#" + RI, {
-                    paymentRunId,
-                    paymentRunItemSeqId: item.paymentRunItemSeqId,
-                    toPaymentMethodId: bank?.paymentMethodId || null
-                })
+        const mine = pending.filter(row => row.paymentRunId === paymentRunId)
+        const toPaymentMethodId = supplierBank(supplierPartyId, paysPayroll(mine, payrollKinds), payDayEnd(run))?.paymentMethodId || null
+        const changed = mine.filter(row => (row.toPaymentMethodId || null) !== toPaymentMethodId)
+        if (changed.some(row => row.isSelected === "Y") && voidApproval(run, "Bank details of " + name + " changed"))
+            voidedRunIds.push(paymentRunId)
+        for (const item of changed)
+            call("update#" + RI, {paymentRunId, paymentRunItemSeqId: item.paymentRunItemSeqId, toPaymentMethodId})
     }
     return {voidedRunIds}
 }
@@ -591,7 +595,7 @@ function paySupplier(p) {
             terms.schedule(bill, payTime).discountAvailable.compare(item.discountAmount) < 0
         )
             denied("DISCOUNT_NOT_AVAILABLE", "The discount on bill " + item.invoiceId + " is no longer available")
-        if (ach && !currentBank(item)) denied("BANK_DETAILS_CHANGED", "The supplier's bank details changed; refresh the run")
+        if (ach && !currentBank(run, item)) denied("BANK_DETAILS_CHANGED", "The supplier's bank details changed; refresh the run")
     }
     // People P27 (F69, AC-23): payroll bills are a reader of payroll's to pay; the payment's type comes from the bills' invoice
     // type, as create#InvoicePayment takes it (a payroll invoice's PtPayrollPayment, which the projection keeps to PAYROLL_VIEW)
