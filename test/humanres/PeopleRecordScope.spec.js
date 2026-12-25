@@ -108,6 +108,7 @@ feature("an employment and what is known of a person are found by their employer
                 put(H + "ability.PartySkill", {partyId, skillTypeEnumId: prefix + "_SKILL"})
                 put(H + "employment.Employee", {partyId})
                 put(H + "employment.EmploymentSalary", {employmentSalaryId: prefix + suffix, partyRelationshipId: prefix + suffix, fromDate: 0, amount: 5000})
+                put(H + "employment.EmploymentBenefit", {employmentBenefitId: prefix + suffix, partyRelationshipId: prefix + suffix, benefitTypeId: "Health", fromDate: 0, cost: 400})
                 put(H + "employment.EmploymentChangePay", {employmentChangeId: prefix + suffix, salaryAmount: 5000})
                 // a second offer of each employer, with its pay terms
                 put(H + "recruitment.EmploymentOffer", {employmentOfferId: prefix + suffix + "_PAY", organizationPartyId: suffix === "_A" ? orgA : orgB, payAmount: 5000})
@@ -120,7 +121,8 @@ feature("an employment and what is known of a person are found by their employer
             employments: differences([H + "employment.Employment", H + "employment.EmploymentAndRelationship", H + "ability.PartyQualification"],
                 theirs, readers()),
             people: differences([H + "ability.PartySkill"], people, readers()),
-            pay: differences([H + "employment.EmploymentPayHistory", H + "employment.EmploymentSalary", H + "employment.EmploymentChangePay"],
+            pay: differences([H + "employment.EmploymentPayHistory", H + "employment.EmploymentSalary", H + "employment.EmploymentBenefit",
+                H + "employment.EmploymentChangePay"],
                 theirs, payReaders()),
             tax: differences([H + "employment.Employee"], people, payReaders()),
             // a tax statement is not one of zero for who does not find the pay, nor are the year's records and file of them made

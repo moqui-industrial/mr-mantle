@@ -1524,6 +1524,8 @@
             filterMap="ec.resource.script('component://mr-mantle/service/mantle/humanres/PeopleRecords.js').general('person', filterOrgIds, true)"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_Employment" entityName="mantle.humanres.employment.Employment"
             filterMap="ec.resource.script('component://mr-mantle/service/mantle/humanres/PeopleRecords.js').general('employment', filterOrgIds)"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_EmploymentBenefit" entityName="mantle.humanres.employment.EmploymentBenefit"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/humanres/PeopleRecords.js').pay('employment', filterOrgIds)"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_EmploymentChangePay" entityName="mantle.humanres.employment.EmploymentChangePay"
             filterMap="ec.resource.script('component://mr-mantle/service/mantle/humanres/PeopleRecords.js').pay('change', filterOrgIds)"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_EmploymentPayHistory" entityName="mantle.humanres.employment.EmploymentPayHistory"
@@ -1646,6 +1648,8 @@
             filterMap="ec.resource.script('component://mr-mantle/service/mantle/humanres/PeopleRecords.js').employers('person', [activeOrgId])"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_Employment" entityName="mantle.humanres.employment.Employment"
             filterMap="ec.resource.script('component://mr-mantle/service/mantle/humanres/PeopleRecords.js').employers('employment', [activeOrgId])"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_EmploymentBenefit" entityName="mantle.humanres.employment.EmploymentBenefit"
+            filterMap="ec.resource.script('component://mr-mantle/service/mantle/humanres/PeopleRecords.js').pay('employment', [activeOrgId])"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_EmploymentChangePay" entityName="mantle.humanres.employment.EmploymentChangePay"
             filterMap="ec.resource.script('component://mr-mantle/service/mantle/humanres/PeopleRecords.js').pay('change', [activeOrgId])"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_EmploymentPayHistory" entityName="mantle.humanres.employment.EmploymentPayHistory"

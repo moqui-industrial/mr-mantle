@@ -1237,9 +1237,9 @@ rule or opening as not transferable, for an operator of that employer. The permi
 ## Pay records ask for the payroll right by entity too (December 2026)
 
 A user held to their organizations finds, in lists, reports, searches and by REST, these only with `PAYROLL_VIEW`, as the People pages
-show them: payroll's own records (`mantle.humanres.payroll.*`), payroll adjustments and their calculations, salaries, pay history, the
-salary of a pay change, the bands of a pay grade, and an employee's tax settings (`Employee`), which the person still finds of their
-own. `PEOPLE_HR_VIEW`, `PEOPLE_RECRUIT_VIEW`, `PEOPLE_DEVELOP_VIEW` and the edit rights find the other people's records as before. A job
+show them: payroll's own records (`mantle.humanres.payroll.*`), payroll adjustments and their calculations, salaries, pay history, an
+employment's benefits with their cost, the salary of a pay change, the bands of a pay grade, and an employee's tax settings
+(`Employee`), which the person still finds of their own. `PEOPLE_HR_VIEW`, `PEOPLE_RECRUIT_VIEW`, `PEOPLE_DEVELOP_VIEW` and the edit rights find the other people's records as before. A job
 offer with pay terms, or an issued letter that holds them, is found by who reads payroll, one without by who reads people's records. An
 administrator with an organization chosen needs `PAYROLL_VIEW` too, and `PAYROLL_EDIT` alone finds none. A tax statement, the year's wage
 and tax records and their file (`PayrollDocumentServices`) are refused without `PAYROLL_VIEW`.
