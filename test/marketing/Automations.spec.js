@@ -497,6 +497,15 @@ feature("a goal met ends an enrollment; a stopped enrollment does not resume; st
             as(username, A + "enroll#Party", {marketingAutomationId: id, partyId: ids[name], evidenceText, operationKey: key})
         const byAuthor = enroll(users.author, "Kim", "k1")
         const noEvidence = enroll(users.audience, "Kim", "k1", "")
+        // a customer of the other organization alone is not this one's to enroll, or to simulate for
+        system(() => {
+            person("Oda", false)
+            run("update#mantle.party.Party", {partyId: ids.Oda, ownerPartyId: orgB})
+        })
+        const others = [
+            enroll(users.audience, "Oda", "o1"),
+            as(users.audience, A + "preview#Automation", {marketingAutomationId: id, partyId: ids.Oda})
+        ].map(out => out.refusal)
         const kim = enroll(users.audience, "Kim", "k1")
         const kimAgain = enroll(users.audience, "Kim", "k1")
         const lee = enroll(users.audience, "Lee", "l1")
@@ -554,6 +563,7 @@ feature("a goal met ends an enrollment; a stopped enrollment does not resume; st
             miaEnrollment: enrollmentOf(id, "Mia"),
             byAuthor,
             noEvidence,
+            others,
             kim,
             kimAgain,
             lee,
@@ -569,6 +579,7 @@ feature("a goal met ends an enrollment; a stopped enrollment does not resume; st
     then(r) {
         r.byAuthor.refusal.includes("PERMISSION_DENIED")
         r.noEvidence.refusal.includes("EVIDENCE_REQUIRED")
+        r.others.every(refusal => refusal.includes("RECORD_UNAVAILABLE"))
         r.kim.refusal == "" && r.kim.admitted == true
         r.kimAgain.alreadyFiled == true && r.kimAgain.automationEnrollmentId == r.kim.automationEnrollmentId
         r.lee.admitted == true
