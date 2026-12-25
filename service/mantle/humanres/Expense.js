@@ -387,6 +387,10 @@ function keepReceipt(invoiceId, source) {
             .replace(/[^A-Za-z0-9._ -]/g, "_")
             .replace(/^\.+/, "")
             .substring(0, 120) || "receipt"
+    if (source.file || source.location)
+        ec.resource
+            .script("component://mr-mantle/service/mantle/record/FileKinds.js")
+            .check(name, source.file || ec.resource.getLocationReference(source.location))
     const content = call("create#" + CONTENT, {
         recordEntityName:"mantle.account.invoice.Invoice", recordId:invoiceId,
         contentTypeEnumId: "IctReceipt",

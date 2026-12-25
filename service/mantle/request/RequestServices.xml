@@ -1006,12 +1006,14 @@ along with this software (see the LICENSE.md file). If not, see
                 if (files.length > (form.maxFiles || 5)) { fail(ec.resource.expand('At most ${count} files, please', '', {count: form.maxFiles || 5})); return }
                 const allowed = /\.(png|jpe?g|gif|webp|bmp|pdf|txt|log|csv|md|json|xml|docx?|xlsx?|pptx?|odt|ods|odp|rtf|zip|gz|eml)$/i
                 const maxBytes = (form.maxMb || 10) * 1048576
+                const kinds = ec.resource.script('component://mr-mantle/service/mantle/record/FileKinds.js')
                 const fileNames = []
                 for (const file of files) {
                     const name = String(file.getName ? file.getName() : (file.name || 'file')).split(/[\\/]/).pop()
                             .replace(/[^A-Za-z0-9._ -]/g, '_').replace(/^\.+/, '').substring(0, 120) || 'file'
                     if (!allowed.test(name)) { fail(ec.resource.expand('${name}: this kind of file is not taken', '', {name})); return }
                     if (Number(file.size || 0) > maxBytes) { fail(ec.resource.expand('${name} is larger than ${max} MB', '', {name, max: form.maxMb || 10})); return }
+                    if (!kinds.fits(name, file)) { fail(kinds.refusal(name)); return }
                     fileNames.push(name)
                 }
                 // how often: the project's form, and the address
