@@ -1068,6 +1068,12 @@ party (`TimePeriod.partyId`); its other parties are `BudgetParty` rows (`store#B
   amounts as of a revision (the latest impact of each item at or before it), or of the revision in effect at
   `asOfDate`. Each approval and revision stores its PDF (`template/other/Budget.print.html.fancy`) as immutable `RecordContent` with the revision number in `recordRevision`.
   A PDF that cannot be made is logged and the revision stands.
+  Amounts move freely within the total last approved (the last `BudgetRevision` with an `approvalId`). A revision that raises
+  that total, or the part of it on accounts other than income, waits as a `BudgetRevisionRequest` (kind `AakBudgetRevision`, by
+  the organization's rules for `AakBudget`): a holder of `BUDGET_APPROVE` who wrote none of it approves or refuses it with
+  `decide#BudgetRevision`, a budget editor withdraws it there, and the budget keeps its amounts until then. A further change
+  joins the revision that waits and is asked again. Where `allowAccountingSelfApproval` is on, a user holding both permissions
+  revises at once, marked self-approved. The approvers get the `BudgetRevisionApproval` notice.
 - **Control.** `BudgetControlPolicy` rows are effective-dated with audit-logged key fields (`store#Policy`,
   `ACCOUNTING_ADMIN`, the `store#Rate` pattern): the organization, optionally a budget, an account and a stage (request,
   purchase order, expense), the action (Ignore, Warn, Stop) and a threshold percent. Spending of an account on a day

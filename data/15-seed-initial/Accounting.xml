@@ -82,6 +82,13 @@
             receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
             titleTemplate="Over budget: ${sourceId} needs an override"/>
 
+    <!-- Sent to those who may approve a revision that raises an approved budget's total (kind AakBudgetRevision;
+        mantle.other.BudgetServices revise#Budget). It is decided on the budget. -->
+    <moqui.security.user.NotificationTopic topic="BudgetRevisionApproval" inboxEnumId="NinNotifications"
+            description="Budget revision awaiting approval" typeString="info" showAlert="Y" persistOnSend="Y"
+            receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
+            titleTemplate="Approve a revision of budget ${budgetText}"/>
+
     <!-- The bill match re-evaluation job: the matches a receipt or bill line change made stale, every five minutes; it
         names each bill's result and holds a bill whose match no longer holds up, and never releases a hold. -->
     <moqui.service.job.ServiceJob jobName="run_MatchReevaluation" description="Re-evaluate stale bill matches"

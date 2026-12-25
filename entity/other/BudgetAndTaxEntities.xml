@@ -26,7 +26,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>A budget of an organization: its period's party is the organization, and its other parties are
             BudgetParty rows. A draft's amounts are edited freely; an approved budget changes only by revise#Budget, each
             change a BudgetRevision (approval is revision 0) whose BudgetRevisionImpact rows hold the amounts it set, so the
-            budget reads as of any revision.</description>
+            budget reads as of any revision. A revision that raises the approved total waits for another person's approval
+            as a BudgetRevisionRequest.</description>
         <field name="budgetId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id" create-only="true" audit-identity="true"/>
         <field name="budgetTypeEnumId" type="id"/>
@@ -143,13 +144,19 @@ along with this software (see the LICENSE.md file). If not, see
         details) is an ApprovalContributor and does not approve it unless the organization's allowAccountingSelfApproval says
         so (plans §12 #39, fault S3). With no rule the step is one holder of BUDGET_APPROVE on the organization's staff;
         an organization's ApprovalPolicy rows of the kind may ask for more. mantle/other/Budgets.js asks and decides it;
-        BudgetServices answer#ApprovalKind is its hook. -->
+        BudgetServices answer#ApprovalKind is its hook. A revision that raises the approved total is approved the same way: kind
+        AakBudgetRevision, an Approval of its BudgetRevisionRequest, by the rules of AakBudget where the organization has none of
+        its own kind, with a notice to its approvers. -->
     <extend-entity entity-name="ApprovalKind" package="mantle.approval">
         <seed-data>
             <moqui.basic.Enumeration enumId="AakBudget" description="Budget" sequenceNum="30" enumTypeId="ApprovalKind"/>
             <mantle.approval.ApprovalKind approvalKindEnumId="AakBudget" recordEntityName="mantle.other.budget.Budget"
                     hookServiceName="mantle.other.BudgetServices.answer#ApprovalKind" decidePermissionId="BUDGET_APPROVE"
                     defaultRoleEnumId="AprPermission" selfApprovalAllowed="N" separateApprover="N"/>
+            <moqui.basic.Enumeration enumId="AakBudgetRevision" description="Budget revision" sequenceNum="31" enumTypeId="ApprovalKind"/>
+            <mantle.approval.ApprovalKind approvalKindEnumId="AakBudgetRevision" recordEntityName="mantle.other.budget.BudgetRevisionRequest"
+                    hookServiceName="mantle.other.BudgetServices.answer#ApprovalKind" topic="BudgetRevisionApproval"
+                    decidePermissionId="BUDGET_APPROVE" defaultRoleEnumId="AprPermission" selfApprovalAllowed="N" separateApprover="N"/>
         </seed-data>
     </extend-entity>
 
@@ -161,12 +168,41 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="dateRevised" type="date-time"/>
         <field name="description" type="text-medium"/>
         <field name="revisedByUserId" type="id"/>
+        <field name="approvalId" type="id" create-only="true"><description>The approval of its amounts: the draft's (revision 0)
+            or a raise's. Empty for a revision within the total last approved.</description></field>
         <relationship type="one" title="Organization" related="mantle.party.Party">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
         <relationship type="one" related="mantle.other.budget.Budget"/>
+        <relationship type="one" related="mantle.approval.Approval"/>
         <relationship type="one-nofk" title="RevisedBy" related="moqui.security.UserAccount">
             <key-map field-name="revisedByUserId" related="userId"/></relationship>
         <index name="BUDGET_REVISION_ORG"><index-field name="organizationPartyId"/><index-field name="budgetId"/></index>
+    </entity>
+
+    <!-- hemp: mr-mantle:data-statement/Budget#drq8w -->
+    <entity entity-name="BudgetRevisionRequest" package="mantle.other.budget" cache="never" generic-access="read">
+        <description>A revision of an approved budget that raises its approved total, as it waits for another person's approval
+            (an Approval of kind AakBudgetRevision): the amounts asked for and the reason. The budget keeps its amounts until
+            then. At most one of a budget waits (closedDate empty); revise#Budget and decide#BudgetRevision write it.</description>
+        <field name="budgetRevisionRequestId" type="id" is-pk="true"/>
+        <field name="budgetId" type="id" create-only="true" not-null="true"/>
+        <field name="organizationPartyId" type="id" create-only="true" audit-identity="true"/>
+        <field name="changeReason" type="text-medium" enable-audit-log="true"/>
+        <field name="linesJson" type="text-very-long" enable-audit-log="true"><description>The changes: a list of
+            {budgetItemSeqId, glAccountId, subTimePeriodId, amount}.</description></field>
+        <field name="requestedByUserId" type="id"><description>Who last changed it; each who did is an ApprovalContributor
+            and does not approve it.</description></field>
+        <field name="requestedDate" type="date-time"/>
+        <field name="closedDate" type="date-time"><description>When it was approved, refused or withdrawn.</description></field>
+        <field name="revisionSeqId" type="id"><description>The BudgetRevision it became, once approved.</description></field>
+        <relationship type="one" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one" related="mantle.other.budget.Budget"/>
+        <relationship type="one-nofk" related="mantle.other.budget.BudgetRevision">
+            <key-map field-name="budgetId"/><key-map field-name="revisionSeqId"/></relationship>
+        <relationship type="one-nofk" title="RequestedBy" related="moqui.security.UserAccount">
+            <key-map field-name="requestedByUserId" related="userId"/></relationship>
+        <index name="BUDGET_REV_REQUEST_ORG"><index-field name="organizationPartyId"/><index-field name="budgetId"/></index>
     </entity>
 
     <!-- hemp: mr-mantle:data-statement/Budget#dmfdk -->

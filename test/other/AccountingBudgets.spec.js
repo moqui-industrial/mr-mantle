@@ -297,8 +297,8 @@ feature("a revision keeps the approved numbers: the budget reads as of either re
             amountMain: 1500,
             amountPer1: firstMonthAmount + 300
         })
-        // the total and its first month, in the matrix form
-        const revised = budgets("revise#Budget", {
+        // the total and its first month, in the matrix form: more than was approved, so another person approves it
+        const asked = budgets("revise#Budget", {
             budgetId,
             glAccountId: spreadAccount,
             amountMain: 1500,
@@ -306,6 +306,10 @@ feature("a revision keeps the approved numbers: the budget reads as of either re
             changeReason: "Mid-year increase",
             lastRevisionSeqId: "000"
         })
+        const waiting = budgets("get#BudgetAmounts", {budgetId})
+        login(users.approver)
+        const revised = budgets("decide#BudgetRevision", {budgetId, approvalId: asked.approvalId, decision: "approve"})
+        login(users.gl)
         const stale = refused("mantle.other.BudgetServices.revise#Budget", {
             budgetId,
             lines: [{glAccountId: controlAccount, amount: 1100}],
@@ -327,7 +331,11 @@ feature("a revision keeps the approved numbers: the budget reads as of either re
             reader,
             unbalanced,
             noReason,
+            asked,
+            waiting: waiting.revisionRequest,
+            waitingAmount: amount(waiting, null),
             revised,
+            revision: one("mantle.other.budget.BudgetRevision", {budgetId, revisionSeqId: "001"}),
             stale,
             before: [amount(original, null), amount(original, firstMonthId)],
             after: [amount(latest, null), amount(latest, firstMonthId)],
@@ -339,14 +347,19 @@ feature("a revision keeps the approved numbers: the budget reads as of either re
             revisedTexts: Array.from(latest.revisionList || []).map(row => row.dateRevisedText)
         }
     },
-    then({reader, unbalanced, noReason, revised, stale, before, after, audit, asApproved, asRevised, contents, revisedTexts}) {
+    then({reader, unbalanced, noReason, asked, waiting, waitingAmount, revised, revision, stale, before, after, audit, asApproved, asRevised, contents, revisedTexts}) {
         revisedTexts.length == 2
         revisedTexts.every(text => /\d{4}-\d{2}-\d{2}/.test(text))
         reader.includes("PERMISSION_DENIED")
         unbalanced.includes("BUDGET_DISTRIBUTION")
         noReason.includes("CHANGE_REASON_REQUIRED")
+        asked.waiting == true && asked.revisionSeqId == null
+        waiting.waiting == true && waiting.canDecide == false && waiting.canWithdraw == true
+        n(waiting.currentTotal) == 2200 && n(waiting.requestedTotal) == 2500
+        waitingAmount == 1200
         revised.revisionSeqId == "001"
         revised.changedCount == 2
+        revision.revisedByUserId == users.gl && revision.approvalId == asked.approvalId
         stale.includes("STALE_REVISION")
         before == [1200, firstMonthAmount]
         after == [1500, firstMonthAmount + 300]
@@ -942,6 +955,76 @@ feature("a payment that approves its bill records the budget actual, and a Stop 
         within == ""
         withinBill.statusId == "InvoicePmtSent" && withinBill.payments == 1 && withinBill.actual == 5
         order.open == 0 && order.statusId == "BcConverted"
+    }
+})
+
+feature("an editor moves amounts within the approved total; a raise waits for a person who wrote none of it", {
+    when() {
+        const decide = p => budgets("decide#BudgetRevision", Object.assign({budgetId: id}, p))
+        const refusedDecision = p =>
+            refused("mantle.other.BudgetServices.decide#BudgetRevision", Object.assign({budgetId: id, decision: "approve"}, p))
+        const revise = (lines, changeReason) => budgets("revise#Budget", {budgetId: id, lines, changeReason})
+        const amounts = () =>
+            Object.fromEntries(rows("mantle.other.budget.BudgetItem", {budgetId: id}).map(row => [row.glAccountId, n(row.amount)]))
+        const revenue = "412000000"
+        login(users.gl)
+        const id = budgets("create#Budget", {timePeriodId: yearId, description: "Moved and raised"}).budgetId
+        budgets("store#BudgetItem", {budgetId: id, glAccountId: controlAccount, amount: 100})
+        budgets("store#BudgetItem", {budgetId: id, glAccountId: spreadAccount, amount: 50})
+        budgets("store#BudgetItem", {budgetId: id, glAccountId: revenue, amount: 500})
+        user("reviser", ["BUDGET_APPROVE", "BUDGET_EDIT", "ACCOUNTING_VIEW"])
+        user("raiseApprover", ["BUDGET_APPROVE", "ACCOUNTING_VIEW"])
+        login(users.raiseApprover)
+        budgets("change#BudgetState", {budgetId: id, action: "approve"})
+        // within the total: lowered and raised in two revisions
+        login(users.gl)
+        const lowered = revise([{glAccountId: spreadAccount, amount: 20}], "Less travel")
+        const moved = revise([{glAccountId: controlAccount, amount: 130}], "More supplies")
+        const afterMove = amounts()
+        // the same total with more to spend and less income is a raise
+        const income = revise([{glAccountId: controlAccount, amount: 140}, {glAccountId: revenue, amount: 490}], "Less income")
+        decide({decision: "withdraw", changeReason: "Not needed"})
+        const first = revise([{glAccountId: controlAccount, amount: 200}], "A larger project")
+        // a second change joins it, and its writer does not approve it, nor does the first approval stand for the new amounts
+        login(users.reviser)
+        const joined = revise([{glAccountId: spreadAccount, amount: 60}], "With travel")
+        const own = refusedDecision({approvalId: joined.approvalId})
+        login(users.raiseApprover)
+        const older = refusedDecision({approvalId: first.approvalId})
+        const shown = budgets("get#BudgetAmounts", {budgetId: id}).revisionRequest
+        const refusedRaise = decide({approvalId: joined.approvalId, decision: "refuse", changeReason: "Too much"})
+        const afterRefusal = budgets("get#BudgetAmounts", {budgetId: id}).revisionRequest
+        login(users.gl)
+        const again = revise([{glAccountId: controlAccount, amount: 150}], "A smaller project")
+        login(users.raiseApprover)
+        const approved = decide({approvalId: again.approvalId, decision: "approve"})
+        const afterApproval = amounts()
+        // where the organization allows it, one who may approve budgets revises at once
+        const selfApproval = value =>
+            svc("update#mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: org, allowAccountingSelfApproval: value})
+        selfApproval("Y")
+        login(users.reviser)
+        const alone = revise([{glAccountId: controlAccount, amount: 170}], "Allowed alone")
+        login("john.doe")
+        selfApproval("N")
+        const decision = rows("mantle.approval.ApprovalDecision", {approvalId: alone.approvalId})[0]
+        return {alone, decision, lowered, moved, afterMove, income, joined, own, older, shown, refusedRaise, afterRefusal, approved, afterApproval, revenue}
+    },
+    then({alone, decision, lowered, moved, afterMove, income, joined, own, older, shown, refusedRaise, afterRefusal, approved, afterApproval, revenue}) {
+        lowered.revisionSeqId == "001" && moved.revisionSeqId == "002" && moved.waiting == false
+        afterMove[controlAccount] == 130 && afterMove[spreadAccount] == 20
+        income.waiting == true
+        joined.waiting == true
+        own.includes("SELF_APPROVAL")
+        older.includes("NOT_PENDING")
+        shown.canDecide == true && shown.lines.length == 2
+        n(shown.requestedTotal) == 760
+        refusedRaise.waiting == false
+        afterRefusal.waiting == false && afterRefusal.refusedReason == "Too much"
+        approved.revisionSeqId == "003"
+        afterApproval[controlAccount] == 150 && afterApproval[spreadAccount] == 20 && afterApproval[revenue] == 500
+        alone.waiting == false && alone.revisionSeqId == "004"
+        decision.isSelfApproved == "Y"
     }
 })
 

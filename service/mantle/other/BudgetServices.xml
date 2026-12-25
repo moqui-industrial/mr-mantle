@@ -325,6 +325,11 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.other.budget.Budget" value-field="draftBudget"/>
             <if condition="draftBudget?.statusId &amp;&amp; draftBudget.statusId != 'BudgetDraft'">
                 <return error="true" message="BUDGET_NOT_DRAFT: An approved budget changes only by revise#Budget"/></if>
+            <if condition="budgetItemDetailId">
+                <entity-find-one entity-name="mantle.other.budget.BudgetItemDetail" value-field="storedDetail"/>
+                <if condition="storedDetail &amp;&amp; storedDetail.budgetId != budgetId">
+                    <return error="true" message="DETAIL_UNAVAILABLE: Detail ${budgetItemDetailId} is not of budget ${budgetId}"/></if>
+            </if>
             <if condition="amount != null"><then>
                 <service-call name="store#mantle.other.budget.BudgetItemDetail" in-map="context" out-map="context"/>
             </then><else-if condition="budgetItemDetailId">
@@ -438,7 +443,7 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="get" noun="BudgetAmounts" allow-remote="false">
         <description>A budget's items with their amounts as of a revision: the one named (revisionSeqId), else the last
             one on or before asOfDate, else the last; a draft reads its current amounts. With the budget, its revisions and
-            sub periods. Needs ACCOUNTING_VIEW or ACCOUNTING_ADMIN in the budget's organization (its period's
+            sub periods, and the revision that waits for approval or was refused (revisionRequest). Needs ACCOUNTING_VIEW or ACCOUNTING_ADMIN in the budget's organization (its period's
             party).</description>
         <in-parameters>
             <parameter name="budgetId" required="true"/>
@@ -453,6 +458,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="revisionList" type="List"/>
             <parameter name="itemList" type="List"/>
             <parameter name="subTimePeriodList" type="List"/>
+            <parameter name="revisionRequest" type="Map"><description>Its approvalId, waiting, statusText, refusedReason,
+                requestedByName, requestedDateText, changeReason, currentTotal, requestedTotal, lines, and what the user may do
+                (canDecide, canWithdraw); null for none.</description></parameter>
         </out-parameters>
         <actions>
             <set field="read" from="ec.resource.script('component://mr-mantle/service/mantle/other/Budgets.js')
@@ -495,9 +503,9 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="answer" noun="ApprovalKind" authz-action="view" allow-remote="false">
-        <description>The hook of the budget's kind of approval (ApprovalKind AakBudget; Budgets.js answerKind), which the approval
-            engine calls with authorization disabled: the budget's revision (its header's, items' and details' last change), its
-            words, and the organization's allowAccountingSelfApproval as its self-approval policy where a rule says nothing.</description>
+        <description>The hook of the budget's kinds of approval (ApprovalKind AakBudget and AakBudgetRevision; Budgets.js
+            answerKind), which the approval engine calls with authorization disabled: the budget's revision (its header's, items'
+            and details' last change; of a revision that waits, its amounts and reason), its words, and the organization's allowAccountingSelfApproval as its self-approval policy where a rule says nothing.</description>
         <implements service="mantle.approval.ApprovalServices.define#Kind"/>
         <actions>
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/other/Budgets.js').execute('answerKind', context))</script>
@@ -511,7 +519,11 @@ along with this software (see the LICENSE.md file). If not, see
             with the reason in their audit log, and the revised budget's PDF stored; earlier revisions keep their numbers.
             Refuses a budget that is not approved, a revision since lastRevisionSeqId (STALE_REVISION), a negative amount,
             an account not of the organization, a period not of the budget, sub periods that no longer add up to their
-            total, no change and no reason. Needs BUDGET_EDIT in the budget's organization.</description>
+            total, no change and no reason. Needs BUDGET_EDIT in the budget's organization. Amounts move freely within the
+            total last approved. A revision that raises it, or what the accounts other than income have of it, waits
+            (waiting, approvalId) until another person holding BUDGET_APPROVE approves it (decide#BudgetRevision), and the
+            budget keeps its amounts until then; a further change joins the revision that waits, which is then asked again.
+            Where the organization allows self-approval, a user who may approve budgets revises at once.</description>
         <in-parameters>
             <parameter name="budgetId" required="true"/>
             <parameter name="lines" type="List"><description>Maps of budgetItemSeqId or glAccountId and subTimePeriodId,
@@ -530,9 +542,12 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="lastRevisionSeqId"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="revisionSeqId"/>
+            <parameter name="revisionSeqId"><description>Empty while the revision waits.</description></parameter>
             <parameter name="changedCount" type="Integer"/>
             <parameter name="budgetContentId"/>
+            <parameter name="waiting" type="Boolean"/>
+            <parameter name="waitingText"/>
+            <parameter name="approvalId"/>
         </out-parameters>
         <actions>
             <set field="revised" from="ec.resource.script('component://mr-mantle/service/mantle/other/Budgets.js')
@@ -540,6 +555,36 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="revisionSeqId" from="revised.revisionSeqId"/>
             <set field="changedCount" from="revised.changedCount"/>
             <set field="budgetContentId" from="revised.budgetContentId"/>
+            <set field="waiting" from="!!revised.waiting"/>
+            <set field="waitingText" from="revised.waitingText"/>
+            <set field="approvalId" from="revised.approvalId"/>
+        </actions>
+    </service>
+    <!-- hemp: mr-mantle:process/ApproveBudget -->
+    <service verb="decide" noun="BudgetRevision" allow-remote="false">
+        <description>Decide the revision of an approved budget that waits because it raises the approved total: approve or refuse
+            (with a reason) it as the approval read (approvalId; one changed since is refused), by a holder of BUDGET_APPROVE in
+            the budget's organization who wrote none of it, unless the organization allows self-approval; or withdraw it (a
+            reason, BUDGET_EDIT). Approved by all who must, it is the budget's next revision, by who asked for it, with its PDF.
+            Refuses a budget with no revision waiting (REVISION_UNAVAILABLE).</description>
+        <in-parameters>
+            <parameter name="budgetId" required="true"/>
+            <parameter name="approvalId"/>
+            <parameter name="decision" required="true"><description>approve, refuse or withdraw.</description></parameter>
+            <parameter name="changeReason"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="waiting" type="Boolean"/>
+            <parameter name="statusId"><description>The approval's status.</description></parameter>
+            <parameter name="approvalId"/>
+            <parameter name="revisionSeqId"/>
+            <parameter name="changedCount" type="Integer"/>
+            <parameter name="budgetContentId"/>
+        </out-parameters>
+        <actions>
+            <set field="decided" from="ec.resource.script('component://mr-mantle/service/mantle/other/Budgets.js')
+                .execute('decideRevision', context)"/>
+            <script>ec.context.putAll(decided)</script>
         </actions>
     </service>
     <service verb="update" noun="Budget" allow-remote="false">

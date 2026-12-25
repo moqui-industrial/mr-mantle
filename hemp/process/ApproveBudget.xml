@@ -22,6 +22,7 @@ along with this software (see the LICENSE.md file). If not, see
     <link type="implements" artifact="service:mantle.other.BudgetServices.create#Budget"/>
     <link type="implements" artifact="service:mantle.other.BudgetServices.change#BudgetState"/>
     <link type="implements" artifact="service:mantle.other.BudgetServices.revise#Budget"/>
+    <link type="implements" artifact="service:mantle.other.BudgetServices.decide#BudgetRevision"/>
     <link type="code" file="service/mantle/other/Budgets.js"/>
     <trigger>Controller approves a draft budget.</trigger>
     <step id="tlmfj"><text>It has an amount for an account, and the months or quarters of each account add up to its
@@ -30,5 +31,7 @@ along with this software (see the LICENSE.md file). If not, see
     <step id="tn94e"><text>Keep its amounts as revision zero, with a printed copy.</text></step>
     <step id="t7c7s"><text>From then on its amounts change only by a revision with a reason; the numbers of earlier
         revisions stay.</text></step>
+    <step id="tr4vq"><text>Amounts move within the approved total at once; a revision that raises it waits until someone
+        else who may approve budgets approves it.</text></step>
     <step id="tht29"><text>A closed budget is not changed any more.</text></step>
 </process-outline>

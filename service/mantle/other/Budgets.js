@@ -1,14 +1,15 @@
 // Budgets and budget control (AC-14; mantle.other.BudgetServices and BudgetReportServices): a budget's amounts as of a
-// revision, approval and revision with the approved PDF, control policies as dated rows, and commitments reserved,
+// revision, approval and revision with the approved PDF (a revision that raises the approved total by a second approval), control policies as dated rows, and commitments reserved,
 // converted, released and recorded as actual against an approved budget under its policy. A budget's organization is its
 // period's party. Each refusal is denied(reason, message).
 // hemp: mr-mantle:process/ApproveBudget mr-mantle:process/ControlBudget
 const wf = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js")
 const policy = wf.policy
 const {find, one, rows, call, ms, denied, has} = wf
-const {oneWith, uncheckedCall} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {oneWith, uncheckedCall, json} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const BUDGET = "mantle.other.budget.Budget"
 const ITEM = "mantle.other.budget.BudgetItem"
+const REVISION_REQUEST = "mantle.other.budget.BudgetRevisionRequest"
 const COMMITMENT = "mantle.other.budget.BudgetCommitment"
 const POLICY = "mantle.other.budget.BudgetControlPolicy"
 const ORDER = "mantle.order.OrderHeader"
@@ -104,6 +105,11 @@ function revisionAsOf(budgetId, revisionSeqId, asOfDate) {
     }
     return all[all.length - 1]
 }
+// The revision that holds what was last approved: the approval of the draft (revision 0) or an approved raise. The total it
+// has is what the budget's editors move amounts within; null for a budget never approved here.
+function approvedRevision(all) {
+    return all.filter(row => row.approvalId).pop() || null
+}
 // The budget's items with their amounts as of a revision: each item's amount from the latest revision impact on or before
 // it, an item no revision had yet left out. A draft (no revision) reads its current amounts.
 function itemsAsOf(budgetId, revision) {
@@ -142,6 +148,7 @@ function amounts(p) {
     const revision = scope.statusId === "BudgetDraft" ? null : revisionAsOf(p.budgetId, p.revisionSeqId, p.asOfDate)
     const items = itemsAsOf(p.budgetId, revision)
     return {
+        revisionRequest: revisionRequestOf(scope),
         budget: policy.display(scope.budget),
         organizationPartyId: scope.organizationPartyId,
         revisionSeqId: revision?.revisionSeqId ?? null,
@@ -178,13 +185,15 @@ function nextRevisionSeqId(budgetId) {
     const all = revisions(budgetId)
     return String(all.length ? Number(all[all.length - 1].revisionSeqId) + 1 : 0).padStart(3, "0")
 }
-function recordRevision(budgetId, revisionSeqId, description) {
+// approvalId: the approval of its amounts (the draft's, or a raise's); empty for a revision within the approved total
+function recordRevision(budgetId, revisionSeqId, description, approvalId = null, revisedByUserId = ec.user.userId) {
     call("create#mantle.other.budget.BudgetRevision", {
         budgetId,
         revisionSeqId,
         dateRevised: ec.user.nowTimestamp,
         description,
-        revisedByUserId: ec.user.userId
+        revisedByUserId,
+        approvalId
     })
 }
 
@@ -193,6 +202,8 @@ function recordRevision(budgetId, revisionSeqId, description) {
 const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/approval/Approvals.js")
 const accountingApprovers = () => ec.resource.script("component://mr-mantle/service/mantle/account/AccountingApprovers.js")
 const KIND = "AakBudget"
+// a revision that raises the approved total: its record is the BudgetRevisionRequest, its rules are the budget's
+const REVISION_KIND = "AakBudgetRevision"
 // Who wrote a draft budget is its contributor (ApprovalContributor): its creator, and whoever changes its header, items or
 // details while it is a draft. None of them approves it unless the organization allows self-approval (plans §12 #39, fault
 // S3: not the creator alone). Written in the transaction of the change; a write refused after it rolls it back.
@@ -242,24 +253,49 @@ function revisionOf(budgetId) {
     ])
     return "v1:" + ec.resource.digestText(JSON.stringify({header, items, details}), "sha256")
 }
-// answer#ApprovalKind, the hook of AakBudget (mantle.approval.ApprovalServices.define#Kind): the revision, the words of a
-// budget, and the organization's self-approval policy (allowAccountingSelfApproval) where a rule says nothing.
+// What the approval of a raise is bound to: the amounts asked for, the reason, and the budget's last revision.
+function requestRevisionOf(row) {
+    if (!row) return "0"
+    const last = revisions(row.budgetId).pop()
+    const asked = [row.budgetId, last?.revisionSeqId ?? null, row.changeReason, row.linesJson]
+    return "v1:" + ec.resource.digestText(JSON.stringify(asked), "sha256")
+}
+// answer#ApprovalKind, the hook of AakBudget and AakBudgetRevision (mantle.approval.ApprovalServices.define#Kind): the
+// revision, the words of a budget, and the organization's self-approval policy (allowAccountingSelfApproval) where a rule says
+// nothing.
 function answerKind(p) {
-    const budgetId = p.recordId == null ? null : String(p.recordId)
+    const recordId = p.recordId == null ? null : String(p.recordId)
+    const ofRevision = p.approvalKindEnumId === REVISION_KIND
+    const asked = ofRevision && recordId ? one(REVISION_REQUEST, {budgetRevisionRequestId: recordId}) : null
+    const budgetId = ofRevision ? asked?.budgetId : recordId
     switch (p.hookOperation) {
         case "kind":
             // its approvers are accounting's users of the organization, and an all-organizations holder decides too
-            return {defaultRoleText: "Budget approver", approvers: true, holdsPermission: true}
+            return {
+                defaultRoleText: "Budget approver",
+                approvers: true,
+                holdsPermission: true,
+                ruleKindEnumId: ofRevision ? KIND : null
+            }
         case "approvers":
         case "mayDecide":
         case "holdsPermission":
             return accountingApprovers().answer(p)
         case "revision":
+            if (ofRevision) return {revision: requestRevisionOf(asked)}
             return budgetId ? {revision: revisionOf(budgetId)} : {}
         case "describe": {
             const budget = budgetId ? one(BUDGET, {budgetId}) : null
-            const label = "budget " + (budget?.description || budgetId)
-            return {label, message: {budgetId, subjectText: "a budget", budgetText: budget?.description || budgetId}}
+            const budgetText = budget?.description || budgetId
+            return {
+                label: (ofRevision ? "revision of budget " : "budget ") + budgetText,
+                message: {
+                    budgetId,
+                    organizationPartyId: budget?.organizationPartyId || null,
+                    subjectText: ofRevision ? "a revision of a budget" : "a budget",
+                    budgetText
+                }
+            }
         }
         case "facts":
             return {
@@ -313,7 +349,7 @@ function approve(p) {
     if (scope.budget.statusId !== "BudgetDraft") call("update#" + BUDGET, {budgetId: p.budgetId, statusId: "BudgetDraft"})
     call("update#" + BUDGET, {budgetId: p.budgetId, statusId: "BudgetApproved"})
     const revisionSeqId = nextRevisionSeqId(p.budgetId)
-    recordRevision(p.budgetId, revisionSeqId, p.changeReason || "Approved")
+    recordRevision(p.budgetId, revisionSeqId, p.changeReason || "Approved", approvalId)
     for (const item of items)
         call("create#mantle.other.budget.BudgetRevisionImpact", {
             budgetId: p.budgetId,
@@ -340,23 +376,15 @@ function changeState(p) {
     if (!scope.budget.statusId) call("update#" + BUDGET, {budgetId: p.budgetId, statusId: "BudgetDraft"})
     policy.audit(["statusId"], policy.reason(p))
     call("update#" + BUDGET, {budgetId: p.budgetId, statusId: transition[1]})
+    endRequest(waitingRequest(p.budgetId), "The budget was closed")
     return {statusId: transition[1]}
 }
 
-// The amount lines of a revision: an item by its id, or an account with an optional sub period of the budget (an account
-// or period the budget lacks adds an item).
-function revise(p) {
-    const scope = budgetScope(p.budgetId, "BUDGET_EDIT", true)
-    if (scope.statusId !== "BudgetApproved") denied("STATE_TRANSITION_INVALID", "Only an approved budget is revised")
-    const reason = policy.reason(p)
-    const current = revisions(p.budgetId)
-    if (p.lastRevisionSeqId != null && p.lastRevisionSeqId !== "") {
-        const last = current[current.length - 1]
-        if (!last || Number(last.revisionSeqId) !== Number(p.lastRevisionSeqId))
-            denied("STALE_REVISION", "The budget was revised since; reload before revising")
-    }
-    const periodIds = subPeriods(scope.budget).map(row => row.timePeriodId)
-    // the matrix form, as store#BudgetItemsSubPeriods takes it: an account's total and its sub period amounts by position
+// ---------- revision ----------
+
+// The lines a revision is given: its lines, and the matrix form, as store#BudgetItemsSubPeriods takes it: an account's total
+// and its sub period amounts by position.
+function linesOf(p, periodIds) {
     const lines = Array.from(p.lines || [])
     if (p.glAccountId) {
         if (p.amountMain != null && p.amountMain !== "") lines.push({glAccountId: p.glAccountId, amount: p.amountMain})
@@ -365,64 +393,264 @@ function revise(p) {
             if (amount != null && amount !== "") lines.push({glAccountId: p.glAccountId, subTimePeriodId: timePeriodId, amount})
         })
     }
-    if (!lines.length) denied("REVISION_EMPTY", "A revision changes at least one amount")
-    const items = rows(ITEM, {budgetId: p.budgetId})
-    const currency = scope.budget.currencyUomId
-    const changes = []
+    return lines
+}
+// The changes of a revision's lines: an item by its id, or an account with an optional sub period of the budget (an account or
+// period the budget lacks adds an item). Of two lines of one item the later counts; an amount the item has is no change.
+function changesOf(scope, lines, periodIds) {
+    const items = rows(ITEM, {budgetId: scope.budget.budgetId})
+    const changes = new Map()
     for (const line of lines) {
         if (line.amount == null || line.amount === "" || dec(line.amount).compare(0) < 0)
             denied("AMOUNT_INVALID", "A budget amount is zero or more")
-        const amount = ec.l10n.roundCurrency(dec(line.amount), currency)
+        const amount = ec.l10n.roundCurrency(dec(line.amount), scope.budget.currencyUomId)
         let item = line.budgetItemSeqId ? items.find(row => row.budgetItemSeqId === line.budgetItemSeqId) : null
         if (line.budgetItemSeqId && !item) denied("ITEM_UNAVAILABLE", "Budget line " + line.budgetItemSeqId + " is not available")
+        const glAccountId = item ? item.glAccountId : line.glAccountId
+        const subTimePeriodId = (item ? item.subTimePeriodId : line.subTimePeriodId) || null
         if (!item) {
-            if (!line.glAccountId) denied("ACCOUNT_REQUIRED", "Choose an account")
-            if (!policy.accountAssignment(scope.organizationPartyId, line.glAccountId))
+            if (!glAccountId) denied("ACCOUNT_REQUIRED", "Choose an account")
+            if (!policy.accountAssignment(scope.organizationPartyId, glAccountId))
                 denied("ACCOUNT_UNAVAILABLE", "Choose an account of the organization")
-            const sub = line.subTimePeriodId || null
-            if (sub && !periodIds.includes(sub)) denied("PERIOD_UNAVAILABLE", "Choose a period of the budget")
-            item = items.find(row => row.glAccountId === line.glAccountId && (row.subTimePeriodId || null) === sub)
-            if (!item) {
-                const created = call("create#" + ITEM, {
-                    budgetId: p.budgetId,
-                    glAccountId: line.glAccountId,
-                    subTimePeriodId: sub,
-                    amount,
-                    amount_changeReason: reason
-                })
-                item = one(ITEM, {budgetId: p.budgetId, budgetItemSeqId: created.budgetItemSeqId})
-                items.push(item)
-                changes.push({item, amount, added: true})
-                continue
-            }
+            if (subTimePeriodId && !periodIds.includes(subTimePeriodId))
+                denied("PERIOD_UNAVAILABLE", "Choose a period of the budget")
+            item = items.find(row => row.glAccountId === glAccountId && (row.subTimePeriodId || null) === subTimePeriodId)
         }
-        if (item.amount != null && dec(item.amount).compare(amount) === 0) continue
-        changes.push({item, amount, added: false})
+        const key = item ? "item:" + item.budgetItemSeqId : glAccountId + ":" + (subTimePeriodId || "")
+        const change = {budgetItemSeqId: item?.budgetItemSeqId || null, glAccountId, subTimePeriodId, amount}
+        if (item && item.amount != null && dec(item.amount).compare(amount) === 0) changes.delete(key)
+        else changes.set(key, change)
     }
-    if (!changes.length) denied("REVISION_EMPTY", "The revision changes no amount")
-    const revisionSeqId = nextRevisionSeqId(p.budgetId)
-    recordRevision(p.budgetId, revisionSeqId, reason)
+    return Array.from(changes.values())
+}
+// The budget's items as they are after the changes.
+function itemsAfter(budgetId, last, changes) {
+    const items = last ? itemsAsOf(budgetId, last) : []
+    for (const change of changes) {
+        const item = change.budgetItemSeqId && items.find(row => row.budgetItemSeqId === change.budgetItemSeqId)
+        if (item) item.amount = change.amount
+        else items.push(Object.assign({}, change))
+    }
+    return items
+}
+// The total of all accounts, and of those that are not income: an amount moved from income to an expense leaves the first as
+// it is and raises what may be spent.
+function totalsOf(items) {
+    const byAccount = amountsByAccount(items)
+    const accountIds = Object.keys(byAccount)
+    const incomeClasses = ["REVENUE", "INCOME"].flatMap(parentEnumId =>
+        Array.from(call("org.moqui.impl.BasicServices.find#EnumerationByParent", {parentEnumId, includeNested: true}).enumIdSet || [])
+            .concat(parentEnumId)
+    )
+    const income = new Set(
+        accountIds.length
+            ? Array.from(
+                  find("mantle.ledger.account.GlAccount")
+                      .condition("glAccountId", "in", accountIds)
+                      .condition("glAccountClassEnumId", "in", incomeClasses)
+                      .list()
+              ).map(row => row.glAccountId)
+            : []
+    )
+    const totals = {all: zero(), spending: zero()}
+    for (const [glAccountId, entry] of Object.entries(byAccount)) {
+        const amount = entry.main ?? Object.values(entry.subs).reduce((sum, value) => sum.add(value), zero())
+        totals.all = totals.all.add(amount)
+        if (!income.has(glAccountId)) totals.spending = totals.spending.add(amount)
+    }
+    return totals
+}
+// Whether the budget after a revision has more than was approved, in all or to spend.
+function raisesApproved(budgetId, all, after) {
+    const approved = approvedRevision(all)
+    const before = totalsOf(approved ? itemsAsOf(budgetId, approved) : [])
+    const now = totalsOf(after)
+    return now.all.compare(before.all) > 0 || now.spending.compare(before.spending) > 0
+}
+// Write the changes as the budget's next revision, with its PDF.
+function applyChanges(scope, changes, reason, approvalId = null, revisedByUserId = ec.user.userId) {
+    const budgetId = scope.budget.budgetId
+    const revisionSeqId = nextRevisionSeqId(budgetId)
+    recordRevision(budgetId, revisionSeqId, reason, approvalId, revisedByUserId)
     policy.audit(["amount"], reason)
     for (const change of changes) {
-        if (!change.added)
-            call("update#" + ITEM, {
-                budgetId: p.budgetId,
-                budgetItemSeqId: change.item.budgetItemSeqId,
+        let budgetItemSeqId = change.budgetItemSeqId
+        if (budgetItemSeqId)
+            call("update#" + ITEM, {budgetId, budgetItemSeqId, amount: change.amount, amount_changeReason: reason})
+        else
+            budgetItemSeqId = call("create#" + ITEM, {
+                budgetId,
+                glAccountId: change.glAccountId,
+                subTimePeriodId: change.subTimePeriodId,
                 amount: change.amount,
                 amount_changeReason: reason
-            })
+            }).budgetItemSeqId
         call("create#mantle.other.budget.BudgetRevisionImpact", {
-            budgetId: p.budgetId,
-            budgetItemSeqId: change.item.budgetItemSeqId,
+            budgetId,
+            budgetItemSeqId,
             revisionSeqId,
             revisedAmount: change.amount,
-            addDeleteFlag: change.added ? "A" : null,
+            addDeleteFlag: change.budgetItemSeqId ? null : "A",
             revisionReason: reason
         })
     }
-    requireDistribution(itemsAsOf(p.budgetId, {revisionSeqId}), currency)
-    const stored = storeDocument(scope, revisionSeqId)
-    return {revisionSeqId, changedCount: changes.length, budgetContentId: stored}
+    return {revisionSeqId, changedCount: changes.length, budgetContentId: storeDocument(scope, revisionSeqId)}
+}
+
+// The budget's revision that waits for approval, or null: one at most, which further changes join.
+const waitingRequest = budgetId => rows(REVISION_REQUEST, {budgetId}).find(row => !row.closedDate) || null
+const requestLines = row => json(row.linesJson, [])
+// A waiting revision ends without a decision of an approver (withdrawn, or the budget closed or changed within its total).
+function endRequest(waiting, reason) {
+    if (!waiting) return
+    approvals().recordChanged(REVISION_KIND, waiting.budgetRevisionRequestId, {always: true, reason})
+    call("update#" + REVISION_REQUEST, {
+        budgetRevisionRequestId: waiting.budgetRevisionRequestId,
+        closedDate: ec.user.nowTimestamp
+    })
+}
+
+// revise: BUDGET_EDIT in the budget's organization, an approved budget and a reason. Amounts moved within the approved total
+// (approvedRevision) are the next revision at once. A revision that raises it, in all or of what may be spent, waits as a
+// BudgetRevisionRequest for a holder of BUDGET_APPROVE who wrote none of it (kind AakBudgetRevision, by the budget's rules and
+// the organization's self-approval setting: where that allows it, one who may approve budgets revises at once). The budget
+// keeps its amounts until then, and a further change joins the one that waits, which is then asked again.
+function revise(p) {
+    const scope = budgetScope(p.budgetId, "BUDGET_EDIT", true)
+    if (scope.statusId !== "BudgetApproved") denied("STATE_TRANSITION_INVALID", "Only an approved budget is revised")
+    const reason = policy.reason(p)
+    const all = revisions(p.budgetId)
+    const last = all[all.length - 1] || null
+    if (p.lastRevisionSeqId != null && p.lastRevisionSeqId !== "") {
+        if (!last || Number(last.revisionSeqId) !== Number(p.lastRevisionSeqId))
+            denied("STALE_REVISION", "The budget was revised since; reload before revising")
+    }
+    const periodIds = subPeriods(scope.budget).map(row => row.timePeriodId)
+    const given = linesOf(p, periodIds)
+    if (!given.length) denied("REVISION_EMPTY", "A revision changes at least one amount")
+    const waiting = waitingRequest(p.budgetId)
+    const changes = changesOf(scope, (waiting ? requestLines(waiting) : []).concat(given), periodIds)
+    if (!changes.length)
+        denied(
+            "REVISION_EMPTY",
+            waiting ? "Nothing is left of the revision that waits; withdraw it instead" : "The revision changes no amount"
+        )
+    const after = itemsAfter(p.budgetId, last, changes)
+    requireDistribution(after, scope.budget.currencyUomId)
+    if (raisesApproved(p.budgetId, all, after)) return askRevision(scope, waiting, changes, reason)
+    endRequest(waiting, "Revised within the approved total")
+    return applyChanges(scope, changes, reason)
+}
+// Ask the approval of a revision, the waiting one with its further changes or a new one; decided at once by a caller who may.
+function askRevision(scope, waiting, changes, reason) {
+    const engine = approvals()
+    const linesJson = JSON.stringify(
+        changes.map(({budgetItemSeqId, glAccountId, subTimePeriodId, amount}) => ({
+            budgetItemSeqId,
+            glAccountId,
+            subTimePeriodId,
+            amount: String(amount)
+        }))
+    )
+    const values = {changeReason: reason, linesJson, requestedByUserId: ec.user.userId, requestedDate: ec.user.nowTimestamp}
+    let budgetRevisionRequestId = waiting?.budgetRevisionRequestId
+    if (waiting) call("update#" + REVISION_REQUEST, Object.assign({budgetRevisionRequestId}, values))
+    else
+        budgetRevisionRequestId = call(
+            "create#" + REVISION_REQUEST,
+            Object.assign({budgetId: scope.budget.budgetId, organizationPartyId: scope.organizationPartyId}, values)
+        ).budgetRevisionRequestId
+    engine.contribute(REVISION_REQUEST, budgetRevisionRequestId, {creator: !waiting})
+    const asked = engine.request({
+        approvalKindEnumId: REVISION_KIND,
+        recordId: budgetRevisionRequestId,
+        organizationPartyId: scope.organizationPartyId,
+        justification: reason
+    })
+    if (asked.canDecide)
+        return decideRevision({budgetId: scope.budget.budgetId, approvalId: asked.approvalId, decision: "approve"})
+    return {waiting: true, changedCount: changes.length, approvalId: asked.approvalId, waitingText: asked.waitingText}
+}
+// decide#BudgetRevision: approve or refuse the waiting revision (BUDGET_APPROVE; the approval the caller read, so a change since
+// is not decided unseen), or withdraw it (BUDGET_EDIT). Once complete it is the budget's next revision, by who asked for it.
+function decideRevision(p) {
+    const withdraw = p.decision === "withdraw"
+    if (!withdraw && !["approve", "refuse"].includes(p.decision)) denied("DECISION_INVALID", "Approve, refuse or withdraw")
+    const scope = budgetScope(p.budgetId, withdraw ? "BUDGET_EDIT" : "BUDGET_APPROVE", true)
+    const waiting = waitingRequest(p.budgetId)
+    if (!waiting || scope.statusId !== "BudgetApproved")
+        denied("REVISION_UNAVAILABLE", "No revision of this budget waits for approval")
+    if (withdraw) {
+        endRequest(waiting, policy.reason(p))
+        return {waiting: false, statusId: "ApvSuperseded"}
+    }
+    if (!p.approvalId) denied("APPROVAL_REQUIRED", "Open the budget and decide the revision it shows")
+    const budgetRevisionRequestId = waiting.budgetRevisionRequestId
+    const decided = approvals().decide({
+        approvalKindEnumId: REVISION_KIND,
+        approvalId: p.approvalId,
+        recordId: budgetRevisionRequestId,
+        decision: p.decision,
+        reason: p.changeReason || null
+    })
+    if (decided.statusId === "ApvPending") return {waiting: true, statusId: decided.statusId, approvalId: p.approvalId}
+    const closed = {budgetRevisionRequestId, closedDate: ec.user.nowTimestamp}
+    if (!decided.complete) {
+        call("update#" + REVISION_REQUEST, closed)
+        return {waiting: false, statusId: decided.statusId, approvalId: p.approvalId}
+    }
+    const changes = changesOf(scope, requestLines(waiting), subPeriods(scope.budget).map(row => row.timePeriodId))
+    const applied = applyChanges(scope, changes, waiting.changeReason, p.approvalId, waiting.requestedByUserId)
+    call("update#" + REVISION_REQUEST, Object.assign({revisionSeqId: applied.revisionSeqId}, closed))
+    return Object.assign({waiting: false, statusId: decided.statusId, approvalId: p.approvalId}, applied)
+}
+// The budget's revision that waits, or the last one asked for when it was refused and none was made since, for a reader: who
+// asked and why, its lines with the amounts now and asked for, the totals, and what the caller may do; null for none.
+function revisionRequestOf(scope) {
+    const budgetId = scope.budget.budgetId
+    const latest = rows(REVISION_REQUEST, {budgetId}).sort((a, b) => ms(b.requestedDate) - ms(a.requestedDate))[0]
+    if (!latest || latest.revisionSeqId) return null
+    const asked = approvals().summary(REVISION_KIND, latest.budgetRevisionRequestId, scope.organizationPartyId)
+    const all = revisions(budgetId)
+    const last = all[all.length - 1] || null
+    const waiting = !latest.closedDate
+    if (!waiting && (asked?.statusId !== "ApvRefused" || (last && ms(last.dateRevised) > ms(latest.closedDate)))) return null
+    const now = last ? itemsAsOf(budgetId, last) : []
+    const lines = requestLines(latest)
+    const accountIds = [...new Set(lines.map(line => line.glAccountId).filter(Boolean))]
+    const accounts = Object.fromEntries(
+        Array.from(
+            find("mantle.ledger.account.GlAccount")
+                .condition("glAccountId", "in", accountIds.length ? accountIds : ["_NA_"])
+                .list()
+        ).map(row => [row.glAccountId, (row.accountCode || row.glAccountId) + " " + (row.accountName || "")])
+    )
+    const periods = Object.fromEntries(subPeriods(scope.budget).map(row => [row.timePeriodId, row.periodName]))
+    const itemOf = line =>
+        now.find(row => row.glAccountId === line.glAccountId && (row.subTimePeriodId || null) === (line.subTimePeriodId || null))
+    return {
+        approvalId: asked?.approvalId || null,
+        waiting,
+        statusText: waiting ? asked?.waitingText || "Waiting for approval" : "Refused",
+        refusedReason: waiting ? "" : asked.decisions.map(row => row.reason).filter(Boolean).pop() || "",
+        requestedByName: userName(latest.requestedByUserId),
+        requestedDateText: policy.dateText(latest.requestedDate),
+        changeReason: latest.changeReason,
+        currencyUomId: scope.budget.currencyUomId,
+        currentTotal: totalsOf(now).all,
+        requestedTotal: totalsOf(itemsAfter(budgetId, last, lines)).all,
+        lines: lines.map(line => ({
+            glAccountId: line.glAccountId,
+            subTimePeriodId: line.subTimePeriodId,
+            accountText: accounts[line.glAccountId] || line.glAccountId || "",
+            periodText: line.subTimePeriodId ? periods[line.subTimePeriodId] || line.subTimePeriodId : "",
+            currentAmount: itemOf(line)?.amount ?? null,
+            amount: toDecimal(line.amount),
+            currencyUomId: scope.budget.currencyUomId
+        })),
+        canDecide: waiting && !!asked?.canDecide,
+        canWithdraw: waiting && has("BUDGET_EDIT")
+    }
 }
 
 // The budget's header: its description, comments and type, and on a draft its period, one of the same organization. Refuses
@@ -471,6 +699,10 @@ function party(p) {
     return {changed: !existing}
 }
 
+function userName(userId) {
+    const account = userId && one("moqui.security.UserAccount", {userId})
+    return account?.userFullName || account?.username || userId || ""
+}
 // The approved budget as a PDF (template/other/Budget.print.html.fancy), stored as its content for the revision. A PDF
 // that cannot be made is logged and the approval stands: the amounts are the record, and the revision reads as of itself.
 function storeDocument(scope, revisionSeqId) {
@@ -506,7 +738,9 @@ function storeDocument(scope, revisionSeqId) {
             revisionText: Number(revisionSeqId) === 0 ? "Approved" : "Revision " + Number(revisionSeqId),
             revisionReason: revision?.description || "",
             revisedText: policy.dateText(revision?.dateRevised),
-            revisedBy: ec.user.userAccount?.userFullName || ec.user.username || "",
+            revisedBy: userName(revision?.revisedByUserId),
+            // who approved it, when another person revised it
+            approvedBy: revision?.approvalId && revision.revisedByUserId !== ec.user.userId ? userName(ec.user.userId) : "",
             totalText: ec.l10n.formatCurrency(total, currency),
             lines
         })
@@ -1625,6 +1859,7 @@ const operations = {
     amounts,
     changeState,
     revise,
+    decideRevision,
     update,
     party,
     storePolicy,
