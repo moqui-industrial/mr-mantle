@@ -220,9 +220,13 @@ feature("two transactions that each issued stock of a line and then bill it do n
             .map(({orderId, orderItemSeqId, assetId}) => ({orderId, orderItemSeqId, assetId, productId, organizationPartyId: seller, quantity: 1}))
         const done = parallel(2, (threadNum, args) => ec.transaction.runRequireNew(30, "The locks failed", () => {
             ec.artifactExecution.disableAuthz()
+            const {lock} = ec.resource.script("component://mr-mantle/service/mantle/order/LineUnits.js")
+            // but for Postgres an issuance keeps the other from locking its line, so there the line is locked before the stock is
+            // issued, as the services lock it (OrderLocks.js sources)
+            if (ec.entity.getDatabaseConfName("mantle.order.OrderItem") !== "postgres") lock(args.issued)
             ec.entity.makeValue("mantle.product.issuance.AssetIssuance").setAll(args.issued[threadNum]).setSequencedIdPrimary().create()
             sleep(300)
-            ec.resource.script("component://mr-mantle/service/mantle/order/LineUnits.js").lock(args.issued)
+            lock(args.issued)
             return 1
         }), {issued}, {timeout: 30, transaction: false})
         return {issued, done}

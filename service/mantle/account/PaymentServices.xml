@@ -1470,6 +1470,11 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.resource.script('component://mr-mantle/service/mantle/account/GroupPayment.js').checkRefund(payment)
             // money its gateway took is refunded, and what it holds is released first
             ec.resource.script('component://mr-mantle/service/mantle/account/GatewaySends.js').releaseToEnd([payment])</script>
+            <!-- all are locked, and the payment is read again (OrderLocks.js) -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').finance([payment.fromPartyId, payment.toPartyId])
+            for (const invoiceId of invoiceIdSet)
+                ec.entity.find('mantle.account.invoice.Invoice').condition({invoiceId}).useCache(false).disableAuthz().forNoKeyUpdate(true).one()
+            ec.resource.script('component://mr-mantle/service/mantle/account/GatewaySends.js').lockToEnd([paymentId])</script>
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
 
             <!-- most of the work is done through SECA rules, so here we just have to set statuses -->

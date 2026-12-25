@@ -538,37 +538,54 @@ function requireMoneyBack({paymentId, refundForPaymentId}) {
                   "money was given back there, record a refund with its reference"
     )
 }
+const lockWaits = ec.resource.script("component://mr-mantle/service/mantle/ledger/LockWaits.js")
+// Refuses to end a payment its gateway has not answered, or whose money it took.
+function requireEndable(payment) {
+    requireAnswered(payment)
+    requireMoneyBack(payment)
+    if (takenThere(payment))
+        denied(
+            TAKEN_OTHER,
+            "The gateway took money for payment " + payment.paymentId + " that is not recorded here; record it first"
+        )
+}
 // Before payments end with what they were made for: each may end, which is checked before anything is sent, then what the
 // gateways hold for them is released. One that is not released stops it, with why. Each is released in a transaction of its
-// own, so that those released stay so here too when the caller's is undone; the caller has locked and changed none of them.
+// own, so that those released stay so here too when the caller's is undone; the caller has locked and changed none of them. A capture
+// under way has the payment, and may want what the caller has locked, so the release waits for it a few seconds only.
 function releaseToEnd(payments) {
     const done = []
     const stop = (reasonCode, message) =>
         denied(reasonCode, message + (done.length ? ". The gateway did release payment " + done.join(", ") + " before that" : ""))
-    for (const payment of payments) {
-        requireAnswered(payment)
-        requireMoneyBack(payment)
-        if (takenThere(payment))
-            denied(
-                TAKEN_OTHER,
-                "The gateway took money for payment " + payment.paymentId + " that is not recorded here; record it first"
-            )
-    }
-    for (const payment of payments.filter(row => standing(row) || approval(row))) {
-        const {paymentId} = payment
+    payments.forEach(requireEndable)
+    // as it is for another transaction: this one keeps a payment as it first read it
+    const look = (paymentId, check = () => null) =>
+        apart("reading", () => {
+            const now = one(P, {paymentId})
+            return {why: check(now), held: !!(standing(now) || approval(now))}
+        })
+    for (const {paymentId} of payments.filter(row => (standing(row) || approval(row)) && look(row.paymentId).held)) {
         let answer = null
         let failure = null
+        let inUse = false
         try {
-            const {paymentGatewayResponseId} = probe(SVC + "release#SinglePayment", {paymentId})
+            const {paymentGatewayResponseId} = lockWaits.apart(P, paymentId, "Error releasing payment " + paymentId, () =>
+                call(SVC + "release#SinglePayment", {paymentId})
+            )
             if (paymentGatewayResponseId) answer = one(R, {paymentGatewayResponseId})
         } catch (error) {
+            inUse = lockWaits.timedOut(error)
             ec.message.clearErrors()
             failure = String(error.message).split("\n")[0]
         }
-        const now = one(P, {paymentId})
-        const why = unknown(paymentId) && unanswered(now)
+        const {why, held} = look(paymentId, now => {
+            const open = unknown(paymentId) && unanswered(now)
+            if (!open && !inUse) requireMoneyBack(now)
+            return open
+        })
         if (why) stop(why.reasonCode, why.message)
-        if (!standing(now) && !approval(now)) {
+        if (inUse) stop(PAYMENT_BUSY, inUseText(paymentId))
+        if (!held) {
             done.push(paymentId)
             continue
         }
@@ -582,6 +599,23 @@ function releaseToEnd(payments) {
                     answer?.reasonCode ||
                     (answer ? "it gave no reason" : "it has no release here"))
         )
+    }
+}
+const PAYMENT_BUSY = "PAYMENT_BUSY"
+const inUseText = paymentId => "Payment " + paymentId + " is being changed or captured now, so nothing is cancelled. Try again in a moment"
+// The payments, released before, locked to end in this transaction, after its organizations and its invoice (OrderLocks.js), and read
+// again: one captured or approved again meanwhile does not end. A capture that has one wants the invoice, so it is not waited for
+// here but refused.
+function lockToEnd(paymentIds) {
+    for (const paymentId of [...paymentIds].sort()) {
+        const payment = lockWaits.lockSoon(P, paymentId)
+        if (!payment) denied(PAYMENT_BUSY, inUseText(paymentId))
+        requireEndable(payment)
+        if (standing(payment) || approval(payment))
+            denied(
+                "GATEWAY_APPROVAL_STANDS",
+                "The gateway approved payment " + paymentId + " again just now, so nothing is cancelled. Try again"
+            )
     }
 }
 // The new values of an update of the payment, refused while it is not answered when they change its amount, what it is paid
@@ -1746,6 +1780,7 @@ function recordOutcome(p) {
     givenBack,
     requireMoneyBack,
     releaseToEnd,
+    lockToEnd,
     requireChangeable,
     everSent,
     wasAsked,

@@ -7,7 +7,7 @@ const {S, O, since, one, rows, n, user, run, orderOf, revisionOf} = lib
 const fx = lib.fixtures("SOK")
 const {org, customer, productA, productB, state, salesOrder} = fx
 const C = "mantle.order.OrderChangeServices."
-const store = "SOK_STORE"
+const store = "SOK_STORE", newStore = "SOK_NEWSTORE"
 const totalOf = orderId => n(orderOf(orderId).grandTotal)
 // a cancel of a line proposed, approved and applied at once
 const cancelByChange = (orderId, orderItemSeqId, quantity) =>
@@ -17,14 +17,16 @@ const cancelByChange = (orderId, orderItemSeqId, quantity) =>
         lines: [{orderItemSeqId, quantity}]
     })
 // an order of the store, whose shipping is 5 for each part, with a discount of 1 once an order
-function storeOrder(lines) {
+function storeOrder(lines, productStoreId = store) {
     const {orderId} = call(O + "create#Order", {
-        ...{vendorPartyId: org, customerPartyId: customer, productStoreId: store},
+        ...{vendorPartyId: org, customerPartyId: customer, productStoreId},
         currencyUomId: "USD",
         facilityId: "SOK_FAC"
     })
+    if (productStoreId === newStore) call("update#mantle.order.OrderPart", {orderId, orderPartSeqId: "01", isNewCustomer: "Y"})
+    // the address first, by which a store's lines are taxed
+    fx.shipTo(orderId, "01", productStoreId === newStore ? state.utah : state.address)
     fx.addLines(orderId, "01", lines)
-    fx.shipTo(orderId, "01")
     call(O + "place#Order", {orderId})
     return orderId
 }
@@ -63,6 +65,25 @@ spec({
             ...{storePromotionId, parameterName: "discountAmount"},
             parameterValue: "1"
         })
+        // a store with a fifth off each of the first order's goods, and Utah's sales tax of 6 %
+        call("create#" + P + "ProductStore", {productStoreId: newStore, organizationPartyId: org, taxGatewayConfigId: "LOCAL"})
+        const fifth = call("create#" + P + "ProductStorePromotion", {
+            ...{productStoreId: newStore, itemDescription: "A fifth off", serviceRegisterId: "NewCustomerDiscount"},
+            ...{sequenceNum: 1, requireCode: "N", fromDate: since}
+        })
+        call("create#" + P + "ProductStorePromoParameter", {
+            ...{storePromotionId: fifth.storePromotionId, parameterName: "discountPercent"},
+            parameterValue: "20"
+        })
+        state.utah = call("mantle.party.ContactServices.create#PostalAddress", {
+            ...{partyId: customer, address1: "1 Tax Street", city: "Orem", postalCode: "84057"},
+            ...{stateProvinceGeoId: "USA_UT", countryGeoId: "USA", contactMechPurposeId: "PostalShippingDest"}
+        }).contactMechId
+        const T = "create#mantle.other.tax."
+        const taxAuthorityId = "SOK_TAX"
+        call(T + "TaxAuthority", {taxAuthorityId, taxAuthorityTypeEnumId: "TatState", taxAuthGeoId: "USA_UT", description: "Spec"})
+        call(T + "TaxAuthorityParty", {taxAuthorityId, partyId: org, fromDate: 0, isNexus: "Y"})
+        call(T + "TaxAuthorityRate", {taxAuthorityId, rateTypeEnumId: "TarSalesTax", taxPercentage: "6", fromDate: 0})
         ec.artifactExecution.enableAuthz()
     },
     setup() {
@@ -161,5 +182,46 @@ feature("a cancelled part of a store's order keeps no shipping, and gives its pr
         after.promotion == "02" && after.total == 18
         status == "OrderCompleted"
         change.outcome == "applied" && changed.promotion == "02" && changed.total == 18
+    }
+})
+
+feature("a line cut in part keeps the discount and the tax of what is left, whether they are worked out again or not", {
+    when() {
+        const placed = () => storeOrder([[productA, 2, 8.95]], newStore)
+        const linesOf = orderId =>
+            rows("mantle.order.OrderItem", {orderId})
+                .filter(row => n(row.quantity) !== 0)
+                .map(row => row.itemTypeEnumId.slice(4) + " " + n(row.quantity) + " " + n(ec.l10n.roundCurrency(toDecimal(row.unitAmount ?? 0), "USD")))
+                .sort()
+                .join(", ")
+        const told = orderId => ({lines: linesOf(orderId), total: totalOf(orderId)})
+        const [byChange, cancelled, rejected] = [placed(), placed(), placed()]
+        const before = told(byChange)
+        // approved: the change holds the order, so its discount and tax are worked out again
+        call(O + "approve#Order", {orderId: byChange})
+        const change = cancelByChange(byChange, "01", 1)
+        const changed = told(byChange)
+        call("mantle.shipment.ShipmentServices.ship#OrderPart", {orderId: byChange, orderPartSeqId: "01"})
+        const invoices = rows("mantle.order.OrderItemBilling", {orderId: byChange}).map(row => row.invoiceId)
+        // placed: worked out again too
+        call(O + "cancel#OrderItem", {orderId: cancelled, orderItemSeqId: "01", cancelQuantity: 1})
+        call(O + "reject#OrderItem", {orderId: rejected, orderItemSeqId: "01", cancelQuantity: 1})
+        // a part that keeps them as they are: cut as the line is
+        const kept = placed()
+        call("update#mantle.order.OrderPart", {orderId: kept, orderPartSeqId: "01", disablePromotions: "Y", disableTaxCalc: "Y"})
+        call(O + "cancel#OrderItem", {orderId: kept, orderItemSeqId: "01", cancelQuantity: 1})
+        return {
+            ...{before, change, changed, cancelled: told(cancelled), rejected: told(rejected), kept: told(kept)},
+            invoiced: n(call("mantle.account.InvoiceServices.get#InvoiceTotal", {invoiceId: invoices[0]}).invoiceTotal)
+        }
+    },
+    then({before, change, changed, cancelled, rejected, kept, invoiced}) {
+        before.lines == "Discount 2 -1.79, Product 2 8.95, SalesTax 1 0.86" && before.total == 15.18
+        change.outcome == "applied"
+        changed.lines == "Discount 1 -1.79, Product 1 8.95, SalesTax 1 0.43" && changed.total == 7.59
+        invoiced == 7.59
+        cancelled.lines == changed.lines && cancelled.total == 7.59
+        rejected.lines == changed.lines && rejected.total == 7.59
+        kept.lines == changed.lines && kept.total == 7.59
     }
 })

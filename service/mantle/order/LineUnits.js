@@ -266,6 +266,18 @@ function cutAmount(under, line, left, currencyUomId) {
     const total = money.subtract(share).abs().compare(smallest(currencyUomId).multiply(links.length || 1)) <= 0 ? money : share
     return count.eq(1) ? total : total.divide(count, AMOUNT_SCALE, "HALF_UP")
 }
+// What handle#OrderMajorChange works out anew when a line of an order part changes: its promotions, and its tax. Those of a line whose
+// quantity was cut are for what is left of it already, so they are not cut with it (cancel#OrderItem, reject#OrderItem).
+const reworkedKey = ({orderId, orderPartSeqId}) => "OrderPartReworked" + orderId + ":" + orderPartSeqId
+const reworked = {
+    watch: part => void (ec.context.sharedMap[reworkedKey(part)] = {}),
+    mark: (part, what) =>
+        void (ec.context.sharedMap[reworkedKey(part)] = {...ec.context.sharedMap[reworkedKey(part)], [what]: true}),
+    has(under) {
+        const done = ec.context.sharedMap[reworkedKey(under)] || {}
+        return ["ItemSalesTax", "ItemVatTax"].includes(under.itemTypeEnumId) ? !!done.tax : under.isPromo === "Y" && !!done.promotions
+    }
+}
 // Whether an invoice line's quantity bills the same as the billing links' (see part): they differ by less than the
 // currency's smallest amount at the line's price.
 function billsSame(quantity, share, price, currencyUomId) {
@@ -304,4 +316,4 @@ function lock(rows, {alone = false} = {}) {
     return locked
 }
 
-;({of, ofReturnItems, creditedOf, leftOf, cutAmount, billsSame, amountOf, smallest, lock})
+;({of, ofReturnItems, creditedOf, leftOf, cutAmount, reworked, billsSame, amountOf, smallest, lock})

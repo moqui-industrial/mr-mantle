@@ -139,11 +139,15 @@ function record(p) {
 function register(event, recordId) {
     ec.message.pushErrors()
     try {
-        ec.service
-            .special()
-            .name(SERVICE)
-            .parameters({event, recordId: String(recordId)})
-            .registerOnCommit()
+        // as the system: the call is checked as it is registered, and an owner whose service ran with authorization off, for a
+        // user with no grant of it, was refused. The marker is made from the stored record alone.
+        ec.artifactExecution.runAsSystem(() =>
+            ec.service
+                .special()
+                .name(SERVICE)
+                .parameters({event, recordId: String(recordId)})
+                .registerOnCommit()
+        )
     } catch (error) {
         ec.logger.error("Business event " + event + " of " + recordId + " was not registered: " + String(error.message || error))
     } finally {
