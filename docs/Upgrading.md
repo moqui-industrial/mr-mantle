@@ -1166,3 +1166,9 @@ rules ask for, open holds, the customer's credit) stand on every way there: `upd
 return to Approved before the approval, and a write or a new row of `OrderHeader` or `OrderPart` over the entity REST API with an approved
 status, are refused (`APPROVAL_REQUIRED`). Where the seller's or the buyer's approval setting is on, so is a move of an order not approved
 yet to Processing, which counts as approved there. Mantle's own services, the system and scripts with authorization off are not held to it.
+
+## A holder of EXTERNAL_USER is no internal reader of a forum (December 2026)
+
+An account that holds `EXTERNAL_USER`, a project client's for example, reads a forum as the public or its membership does, also when it
+is in other groups. Its read marks correct themselves: the forum's job of each minute turns the account's message receipts into a mark for
+each topic, 100 people at a time, and there is nothing to run.
