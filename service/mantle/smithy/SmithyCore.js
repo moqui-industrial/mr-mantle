@@ -20,6 +20,7 @@ const {
     active,
     member,
     isOperator,
+    staffOfSite,
     sanctioned,
     heldOut,
     internalParty
@@ -295,9 +296,9 @@ function remember(key, work) {
    or ended by them). Who never joined, or left by themselves, is not: a role of theirs holds. */
 const suspendedOn = (siteId, partyId, membership = member(siteId, partyId)) =>
     !!partyId && (heldOut(membership) || sanctioned(siteId, partyId, null, "suspend"))
-/* The site as an actor reads it: open when it is published, or to its owner, an operator on a page and internal staff
-   (ForumCore.site's rule); joined for an active member who is not suspended; staff for its owner, moderators and
-   operators. A suspended party reads as a signed-out visitor does. */
+/* The site as an actor reads it: open when it is published, or to its owner, an operator on a page and the staff of its
+   organization (ForumCore.site's rule, staffOfSite); joined for an active member who is not suspended; staff for its owner,
+   moderators and operators. A suspended party reads as a signed-out visitor does. */
 function siteAccess(siteId, a) {
     return remember("site|" + siteId + "|" + (a.partyId || "") + "|" + a.pages, () => {
         const site = one(S + "PublicSite", {siteId})
@@ -314,7 +315,7 @@ function siteAccess(siteId, a) {
             staff: operator || (joined && ["PsroOwner", "PsroModerator"].includes(m.roleEnumId)),
             open:
                 !!site &&
-                (site.statusId === "PsiPublished" || (joined && m.roleEnumId === "PsroOwner") || operator || internalParty(a.partyId))
+                (site.statusId === "PsiPublished" || (joined && m.roleEnumId === "PsroOwner") || operator || staffOfSite(site, a.partyId))
         }
     })
 }

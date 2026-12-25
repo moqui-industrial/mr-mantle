@@ -243,6 +243,16 @@ function joinedMember(siteId, partyId = me()) {
 const isSiteOwner = (siteId, partyId = me()) =>
     joinedMember(siteId, partyId)?.roleEnumId === 'PsroOwner'
 const Access = () => ec.resource.script('component://mr-mantle/service/mantle/Access.js')
+/* The internal organizations a party works in. */
+const organizationsOf = (partyId) =>
+    Array.from(
+        ec.service
+            .sync()
+            .name('mantle.party.PartyServices.get#PartyInternalOrgIds')
+            .parameters({ partyId })
+            .disableAuthz()
+            .call()?.userOrgIds || [],
+    )
 /* The organizations whose sites the user may operate: every one (all) for an administrator not limited to organizations,
    else those they work in, whichever is selected. */
 function administration() {
@@ -250,20 +260,7 @@ function administration() {
     if (accessMemo?.has(key)) return accessMemo.get(key)
     const partyId = me(),
         all = Access().areaAdmin('ADMIN')
-    const out = {
-        all,
-        organizationIds:
-            all || !partyId
-                ? []
-                : Array.from(
-                      ec.service
-                          .sync()
-                          .name('mantle.party.PartyServices.get#PartyInternalOrgIds')
-                          .parameters({ partyId })
-                          .disableAuthz()
-                          .call()?.userOrgIds || [],
-                  ),
-    }
+    const out = { all, organizationIds: all || !partyId ? [] : organizationsOf(partyId) }
     accessMemo?.set(key, out)
     return out
 }
@@ -289,20 +286,35 @@ function operatedSites(limit = 200) {
     if (!by.all) sites = sites.condition('ownerPartyId', 'in', by.organizationIds)
     return Array.from(sites.selectField('siteId').orderBy('siteId').limit(limit).list()).map((s) => s.siteId)
 }
+/* Whether an unpublished site (its row) is open to a party beside its owner and operators: to internal staff of the organization
+   it is of, to the administrators of every one, and to an internal member of a mailbox of the site, who uses it through
+   Comms before the site is published. */
+function staffOfSite(v, partyId = me()) {
+    if (!internalParty(partyId)) return false
+    if (v.ownerPartyId && organizationsOf(partyId).includes(v.ownerPartyId)) return true
+    if (partyId === me() && administration().all) return true
+    const lists = Array.from(
+        find('mantle.marketing.contact.ContactListParty', { partyId, statusId: 'CLPT_ACCEPTED' })
+            .conditionDate('fromDate', 'thruDate', now())
+            .selectField('contactListId')
+            .distinct(true)
+            .disableAuthz()
+            .list(),
+    ).map((row) => row.contactListId)
+    return (
+        lists.length > 0 &&
+        find(F + 'ForumCategory', { siteId: v.siteId }).condition('contactListId', 'in', lists).count() > 0
+    )
+}
 function site(id, staff = false) {
     // read without a lock first: a staff call locks the row only once the caller is found to be its owner or an operator,
     // so a refused call holds no lock on the site (SEC-PFS-105)
     let v = one(S + 'PublicSite', { siteId: id })
     if (!v) missing()
     const administrator = isSiteOwner(id) || isOperator(v)
-    // An unpublished site is Not Found, as an id of none is, before anything else is said of it. Internal staff keep using
-    // bound mailboxes through Comms before publication; category access still decides what they can read there.
-    if (
-        v.statusId !== 'PsiPublished' &&
-        !administrator &&
-        !internalParty(me())
-    )
-        missing()
+    // An unpublished site is Not Found, as an id of none is, before anything else is said of it, but for the staff of its
+    // organization; category access still decides what they can read there.
+    if (v.statusId !== 'PsiPublished' && !administrator && !staffOfSite(v)) missing()
     if (staff && !administrator)
         fail('Unauthorized', 'Site owner access required')
     if (staff) {
@@ -2442,6 +2454,7 @@ function privateTopic(t) {
     heldOut,
     isSiteOwner,
     administers,
+    administration,
     operatesSites,
     isOperator,
     operatedSites,
@@ -2497,6 +2510,7 @@ function privateTopic(t) {
     staff,
     allocateInternal,
     internalParty,
+    staffOfSite,
     internalMemberIds,
     plainText,
     clearAnswer,
