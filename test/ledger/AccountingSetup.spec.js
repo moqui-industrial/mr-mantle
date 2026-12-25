@@ -690,9 +690,13 @@ feature("a copy of another organization's preferences by finance administration 
         preference(bare, "Y")
         amount(parent, "100")
         amount(higher, "900")
-        const copied = (username, key, source) => {
+        const later = Number(ec.user.nowTimestamp) + 20 * 86400000
+        const laterAmount = key =>
+            toDecimal(policies.accounting(prefix + key, new Date(later + 1000)).paymentApprovalAmount).toNumber()
+        const copied = (username, key, source, ownPolicy) => {
             login("john.doe")
             const target = internal(key, parent)
+            if (ownPolicy) svc("create#mantle.ledger.config.AccountingPolicy", {organizationPartyId: target, ...ownPolicy})
             login(username)
             const p = {organizationPartyId: target, sourceOrganizationPartyId: source, mappingKinds: []}
             const view = setup("clone#Preferences", p)
@@ -708,10 +712,15 @@ feature("a copy of another organization's preferences by finance administration 
         return {
             fromHigher: copied(users.admin, "_CPYA", higher),
             fromBare: copied(users.admin, "_CPYB", bare),
+            later: copied(users.admin, "_CPYD", bare, {fromDate: new Date(later), paymentApprovalAmount: "700"}),
+            laterAmount: laterAmount("_CPYD"),
             byPermitted: copied(permitted, "_CPYC", higher)
         }
     },
-    then({fromHigher, fromBare, byPermitted}) {
+    then({fromHigher, fromBare, byPermitted, later, laterAmount}) {
+        // the destination's own row that starts later keeps the amount too
+        later == "100,N,allowAccountingSelfApproval+paymentApprovalAmount+paymentApprovalAmount"
+        laterAmount == 100
         fromHigher == "100,N,allowAccountingSelfApproval+paymentApprovalAmount"
         fromBare == "100,N,allowAccountingSelfApproval+paymentApprovalAmount"
         byPermitted == "900,Y,"

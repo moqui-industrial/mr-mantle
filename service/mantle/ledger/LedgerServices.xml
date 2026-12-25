@@ -76,6 +76,9 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- the amount above which a payment needs a second person, as the organization inherited it until now -->
             <set field="inheritedApprovalAmount" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js')
                     .accounting(organizationPartyId).paymentApprovalAmount"/>
+            <!-- and of its own switch rows that start later, those that would raise what it inherits then -->
+            <set field="laterRaises" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js')
+                    .laterRaises(organizationPartyId)"/>
             <service-call name="create#mantle.ledger.config.PartyAcctgPreference" in-map="Object.assign({}, partyAcctgPreference, {organizationPartyId:organizationPartyId, errorGlJournalId:errorGlJournalId})"/>
             <!-- the source's dated switches in effect (AccountingPolicy, DocumentPolicy: R42) as the organization's first, with the
                 posting guard as asked, and an inherited payment approval amount kept where the source's is higher or none, unless who
@@ -92,6 +95,7 @@ along with this software (see the LICENSE.md file). If not, see
                         values.paymentApprovalAmount = inheritedApprovalAmount
                     if (Object.keys(values).length) organizationPolicies.store(kind, organizationPartyId, values, 'Accounting setup')
                 }
+                organizationPolicies.keepLaterAmounts(laterRaises, 'Accounting setup')
             ]]></script>
             <!-- copy the source's chart assignments and account mappings the organization does not have: its own (an account
                 assigned or a mapping saved before this setup) are kept, and a new assignment starts with no posted balance. An

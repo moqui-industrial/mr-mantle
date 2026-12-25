@@ -142,6 +142,24 @@ const refuseRaise = () =>
         "APPROVAL_AMOUNT_PERMISSION",
         "ACCOUNTING_SELF_APPROVAL is required to raise or remove the amount above which a payment needs approval"
     )
+// Of an organization that is about to get a preference of its own, and be governed by its own rows from then: those starting later
+// whose amount is higher than the one it would have inherited that day, or none, each {row, amount} with the inherited one; none for
+// who may raise it. keepLaterAmounts keeps that amount on them.
+function laterRaises(organizationPartyId) {
+    if (mayRaise()) return []
+    const now = ms(ec.user.nowTimestamp)
+    return ownRows("accounting", organizationPartyId)
+        .filter(row => ms(row.fromDate) > now && (ms(row.thruDate) ?? Infinity) > ms(row.fromDate))
+        .map(row => ({row, amount: accounting(organizationPartyId, row.fromDate).paymentApprovalAmount}))
+        .filter(({row, amount}) => raises(amount, row.paymentApprovalAmount))
+}
+function keepLaterAmounts(later, changeReason) {
+    const {entity, id} = kinds.accounting
+    for (const {row, amount} of later) {
+        ec.context.putAll({paymentApprovalAmount_changeReason: changeReason, changeReason_changeReason: changeReason})
+        lib.call("update#" + entity, {[id]: row[id], paymentApprovalAmount: amount, changeReason})
+    }
+}
 // The amount given for an organization against the one in effect, its own or inherited.
 function requireApprovalAmount(organizationPartyId, amount) {
     if (amount === undefined || mayRaise()) return
@@ -278,6 +296,8 @@ function storeSwitches(organizationPartyId, settings, changeReason) {
     requireApprovalAmount,
     guardPolicy,
     raises,
+    laterRaises,
+    keepLaterAmounts,
     mayRaise,
     store,
     storeSwitches
