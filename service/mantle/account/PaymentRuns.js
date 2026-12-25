@@ -1332,6 +1332,8 @@ function personVoid(paymentId) {
 }
 // post#Payment's check for a person's call (Edit Payment's Post, REST), of a payment whose delivery did not post it: payment edit,
 // which delivers it, or the ledger's authority over a document's posting (PostingGuard.js mayPostDocument), in its organization.
+// Only a delivered or confirmed payment is posted by a person (PAYMENT_STATE_INVALID); a group payment, authorized while a part of it
+// is captured, posts its captures alone (GroupPosting.js resolve).
 // With postedEdit, what reverses the posting, the posted ledger's edit too. The rule that posts a delivered payment
 // (AccountingLedger.secas.xml) goes on.
 function personPost(payment, postedEdit = null) {
@@ -1340,7 +1342,9 @@ function personPost(payment, postedEdit = null) {
     if (!has("PAYMENT_EDIT") && !postingGuard().mayPostDocument())
         denied("PERMISSION_DENIED", "PAYMENT_EDIT or ACCOUNTING_GL_POST is required to post a payment")
     requireOrganization(payment)
-    if (postedEdit) postingGuard().requirePostedEdit(postedEdit)
+    if (postedEdit) return postingGuard().requirePostedEdit(postedEdit)
+    if (payment.isGroupPayment !== "Y" && !["PmntDelivered", "PmntConfirmed"].includes(payment.statusId))
+        denied("PAYMENT_STATE_INVALID", "Payment " + payment.paymentId + " is not delivered yet: deliver it, which posts it")
 }
 // send#PromisedPayment's check for a person's call (Edit Invoice's Send & Apply, REST), of the payment found as the user: what
 // update#Payment asks of the values given, and the status as of a payment a person makes (requirePersonPayment): money that leaves
