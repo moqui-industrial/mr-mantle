@@ -474,7 +474,7 @@ feature(
     }
 )
 
-feature("an exception: the reason the policy does not allow, approved through the topic at the message's revision", {
+feature("v5.0.0-2.3.1: an exception: the reason the policy does not allow, approved through the topic at the message's revision", {
     when() {
         // the manual-review draft of feature 1 is cancelled so its unit is free again
         run(users.agent, P + "cancel#CustomerReturn", {returnId: ids.manualReturn})
@@ -491,6 +491,10 @@ feature("an exception: the reason the policy does not allow, approved through th
             recordId: submitted.returnId,
             message: {}
         })
+        // nor does a direct decision that names none
+        const blind = ["approve", "refuse"].map(decision =>
+            run(users.manager, P + "decide#ReturnException", {returnId: submitted.returnId, decision, reason: "Spec"})
+        )
         const staleMessage = run(users.manager, P + "approve#ReturnException", {
             recordEntityName: "mantle.order.return.ReturnHeader",
             recordId: submitted.returnId,
@@ -574,6 +578,7 @@ feature("an exception: the reason the policy does not allow, approved through th
             submitted,
             blocked,
             noRevision,
+            blind,
             staleMessage,
             refuseNoReason,
             selfApproved,
@@ -591,6 +596,7 @@ feature("an exception: the reason the policy does not allow, approved through th
     },
     then(r) {
         const {submitted, blocked, noRevision, staleMessage, refuseNoReason, selfApproved, selfAllowed, approved, authorized} = r
+        r.blind.every(out => code(out) == "REVISION_REQUIRED")
         code(selfApproved) == "SELF_APPROVAL"
         code(selfAllowed) == ""
         // one approval of the exception, asked by the agent at submit and approved by them under the policy, marked

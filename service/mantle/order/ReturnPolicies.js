@@ -1114,14 +1114,14 @@ const latestException = returnId =>
             .limit(1)
             .list()
     )[0] || null
-// decide#ReturnException (RETURN_EXCEPTION_APPROVE): a manager approves or refuses the exceptions of an open return at its
-// revision; a stale revision is refused naming the current one (STALE_REVISION), and from a topic a message with no revision
-// is refused (REVISION_REQUIRED, F46). A refusal needs a reason. The engine decides who may: a holder on the organization's staff
+// decide#ReturnException (RETURN_EXCEPTION_APPROVE): a manager approves or refuses the exceptions of an open return at the
+// revision they name; a stale one is refused naming the current one (STALE_REVISION), and none is refused (REVISION_REQUIRED,
+// F46, SEC-BAP-132). A refusal needs a reason. The engine decides who may: a holder on the organization's staff
 // (in the policy's exception group when it names one), not who asked for it, entered the return or changed its lines unless the
 // organization's ServicePolicy allows it (returnExceptionSelfApproval, off by default; SEC-BAP-112: SELF_APPROVAL). An exception
 // nobody asked for is asked as the return's own (no requester) and decided at once; one approved at this revision answers
 // another approval.
-function decide(p, fromTopic = false) {
+function decide(p) {
     requirePermission("RETURN_EXCEPTION_APPROVE")
     const header = customerReturn(p.returnId, true)
     if (!openStatuses.includes(header.statusId))
@@ -1130,9 +1130,8 @@ function decide(p, fromTopic = false) {
             "Return " + header.returnId + " is " + statusText(header.statusId) + "; nothing waits on an exception"
         )
     const current = revisionOf(header.returnId)
-    if (blank(p.sourceRevision)) {
-        if (fromTopic) denied("REVISION_REQUIRED", "The approval names no revision of return " + header.returnId)
-    } else if (String(p.sourceRevision) !== current)
+    if (blank(p.sourceRevision)) denied("REVISION_REQUIRED", "The approval names no revision of return " + header.returnId)
+    if (String(p.sourceRevision) !== current)
         denied("STALE_REVISION", "Return " + header.returnId + " changed since; its current revision is " + current)
     const decision = String(p.decision || "")
     if (!["approve", "refuse"].includes(decision)) denied("DECISION_INVALID", "Approve or refuse")
@@ -1196,7 +1195,7 @@ function decide(p, fromTopic = false) {
 function decideFromTopic(p, decision) {
     if (p.recordEntityName && p.recordEntityName !== HEADER) denied("SOURCE_INVALID", "Not a return exception")
     const message = p.message || {}
-    return decide({returnId: p.recordId, sourceRevision: message.sourceRevision ?? null, decision, reason: p.reason}, true)
+    return decide({returnId: p.recordId, sourceRevision: message.sourceRevision ?? null, decision, reason: p.reason})
 }
 // The return's exception approval that holds at its current revision ({approvalId, exceptionText}), else null: the engine
 // evaluates it at the action (its revision, every requirement in force met by decisions not expired).

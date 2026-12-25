@@ -680,7 +680,8 @@ function placedBy(order, userId, partyId) {
     }).some(row => row.changedByUserId === userId)
 }
 // decide#PurchaseApproval (design ApprovalPolicies, R-PUR-14; P3's no-policy rule, P4's steps): a holder of
-// PURCHASE_APPROVE decides the step waiting of a placed order at its current revision. The steps are the order's approval
+// PURCHASE_APPROVE decides the step waiting of a placed order at the revision they reviewed, which they name and which must be
+// the current one (SEC-BAP-132). The steps are the order's approval
 // policy's for its amount (PurchaseApprovals.js), else one step by any purchase approver; the step's approver, group,
 // self-approval (the user who entered or placed it, refused unless the step or the buying policy allows it), separation from
 // an earlier step and quorum are checked. A refusal (with its reason) rejects the order (OrderPlaced to OrderRejected). An
@@ -693,7 +694,7 @@ function decide(p) {
     const po = purchaseOrder(p.orderId, true)
     const decision = String(p.decision || "approve")
     if (!["approve", "refuse"].includes(decision)) denied("DECISION_INVALID", "Approve or refuse the purchase order")
-    const request = {orderId: po.orderId, orderRevision: p.orderRevision == null ? null : Number(p.orderRevision), decision}
+    const request = {orderId: po.orderId, orderRevision: blank(p.orderRevision) ? null : Number(p.orderRevision), decision}
     const operation = blank(p.operationKey) ? null : lib.operation(p, "PurchaseApproval", po.organizationPartyId, request)
     if (operation?.old) return lib.previous(operation)
     // P9: an order held for a change whose new revision was applied waits for the approval of that revision
@@ -701,7 +702,9 @@ function decide(p) {
     if (po.order.statusId !== "OrderPlaced" && !revisionHold)
         denied("ORDER_NOT_PLACED", "Purchase order " + po.orderId + " is not waiting for approval")
     const revision = revisionOf(po.order)
-    if (p.orderRevision != null && !blank(p.orderRevision) && Number(p.orderRevision) !== revision)
+    if (blank(p.orderRevision))
+        denied("REVISION_REQUIRED", "Reload purchase order " + po.orderId + " and try again (revision " + revision + ")")
+    if (Number(p.orderRevision) !== revision)
         denied("STALE_REVISION", "Purchase order " + po.orderId + " is at revision " + revision + "; review it again")
     const reason = text(p.reason)
     if (decision === "refuse" && !reason) denied("REASON_REQUIRED", "Give the reason for refusing purchase order " + po.orderId)

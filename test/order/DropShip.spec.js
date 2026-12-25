@@ -588,6 +588,7 @@ feature(
             const mailsBefore = capture.count()
             const decided = run(state.gateApprover, "mantle.order.PurchaseServices.decide#PurchaseApproval", {
                 orderId: po?.orderId,
+                orderRevision: po?.orderRevision ?? 1,
                 operationKey: prefix + "-GATE-1"
             })
             const after = po ? statusAfterSend(po.orderId) : null

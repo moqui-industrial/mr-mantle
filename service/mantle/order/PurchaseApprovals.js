@@ -1103,8 +1103,8 @@ function submitSupplier(p) {
 function notifyNewSupplier(organizationPartyId, supplierPartyId) {
     return notify(supplierSource(organizationPartyId, supplierPartyId))
 }
-// decide#SupplierApproval: a Pending supplier's step decided at its revision; the last step's approval sets it Approved, a
-// refusal (with its reason) Rejected.
+// decide#SupplierApproval: a Pending supplier's step decided at its revision, which the approver names; the last step's
+// approval sets it Approved, a refusal (with its reason) Rejected.
 function decideSupplier(p) {
     const {organizationPartyId, supplierPartyId} = supplierOf(p, "PURCHASE_APPROVE")
     const decision = String(p.decision || "approve")
@@ -1115,7 +1115,12 @@ function decideSupplier(p) {
     const source = supplierSource(organizationPartyId, supplierPartyId)
     if (source.statusId !== "SupaPending")
         denied("NOT_PENDING", partyName(supplierPartyId) + " is not waiting for approval; submit it first")
-    if (!blank(p.sourceRevision) && Number(p.sourceRevision) !== source.revision)
+    if (blank(p.sourceRevision))
+        denied(
+            "REVISION_REQUIRED",
+            "Reload the profile of " + partyName(supplierPartyId) + " and try again (revision " + source.revision + ")"
+        )
+    if (Number(p.sourceRevision) !== source.revision)
         denied(
             "STALE_REVISION",
             partyName(supplierPartyId) + "'s profile is at revision " + source.revision + "; review it again"

@@ -148,7 +148,10 @@ feature("under a Warn budget control an order over its budget is approved with t
         })
         run(state.buyer, P + "place#PurchaseOrder", {orderId: state.orderId})
         const preview = run(state.approver, P + "preview#PurchaseApproval", {orderId: state.orderId})
-        const approved = run(state.approver, P + "decide#PurchaseApproval", {orderId: state.orderId})
+        const approved = run(state.approver, P + "decide#PurchaseApproval", {
+            orderId: state.orderId,
+            orderRevision: Number(one("mantle.order.OrderHeader", {orderId: state.orderId}).orderRevision)
+        })
         const reserved = rows("mantle.other.budget.BudgetCommitment", {recordId: state.orderId, statusId: "BcReserved"})
         return {preview, approved, reserved}
     },
