@@ -499,15 +499,21 @@ parts, order headers, order lines, returns and their items, what moves for a lin
 stock), then the organizations whose books the transaction comes to, invoices and payments; several of a kind by their ids. So
 of a pack, an invoice, a cancel, a hold and a settlement of one order at the same moment one waits for the other, and never each
 for the other. Its functions lock what a service needs before it starts: `order` (a change of an order or an invoice of all of
-it), `totals` (its parts and header, before a line is added), `shipment` (packed, shipped, received, cancelled or billed, with the orders and returns on it), `sources` (before stock is issued to them), `returnedLines` (a
+it), `withOrder` (the same around a service that locks the order too), `totals` (its parts and header, before a line is added or a shipment of it is
+made), `shipment` (packed, shipped, received, cancelled or billed, with the orders and returns on it), `sources` (before stock is issued to them), `returnedLines` (a
 return's item added or changed), `wholeReturn` (one settled, cancelled or closed), `invoice` (before it is cancelled). A finance operation locks the organization, and so
 does a posting where its postings are guarded (`postingGuardEnabled`); all of its others wait for it, so it comes late: a pack holds it
-only while it issues its invoice, with the capture of the order's card. Without the guard a pack, an invoice and a capture leave the
+only while it issues its invoice, with the capture of the order's card. Without the guard a pack, an invoice, a capture and the application of a payment leave the
 organization free. A payment whose money may be recorded has its organizations locked before it, so that the transaction that had the
 gateway take the money is not the one a deadlock ends: a capture, a refund, a sale, a look-up that finds money, an answer left to
 record and an authorization that first asks about an earlier approval (`GatewaySends.js` `organizationsFirst`), the release of what an
 ended order left, which asks first too (`OrderReleases.js`), and any other change to Delivered (the `PaymentOrganizationsFirst`
-SECA). Another authorization or release and a look-up that finds nothing keep no one waiting. An invoice with a credit that stands is not
+SECA). Another authorization or release, which may find a refusal left to record, and a look-up that finds nothing keep no one waiting.
+Work in a transaction of its own must not want what its caller has locked, as the caller waits for it. So the check of a bill's
+approval before its payment is sent (`InvoiceSettlement.js` `refusal`) does not lock the organizations the payment has
+(`EntityLib.js` `withCallersLocks`), and one that this transaction changed before, for an earlier bill, is refused as `BILL_BUSY`
+before the gateway is asked. And a person's change of an invoice locks it for no key update, as its cancel releases its payments,
+which name it. An invoice with a credit that stands is not
 cancelled (`INVOICE_CREDITED`, `cancel#Invoice`): its credit is cancelled first, and one paid out as a refund keeps its invoice.
 
 A discount, charge or tax under a line that does not have the line's quantity is billed with each part as a share of its

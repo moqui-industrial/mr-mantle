@@ -171,6 +171,34 @@ feature("an authorized payment is released at the gateway before it ends with it
     }
 })
 
+// the cancel has the invoice and its organization locked (OrderLocks.js), and the release is in a transaction of its own
+feature("an authorized payment with a refused capture left unrecorded is released with its invoice, without waiting for the cancel", {
+    when() {
+        const guard = postingGuardEnabled => call("mantle.ledger.LedgerServices.store#OrganizationSwitches",
+            {organizationPartyId: f.org, settings: {postingGuardEnabled}, changeReason: "Spec"})
+        const cancelled = postingGuardEnabled => {
+            const {invoiceId, paymentId} = paidInvoice({capture: "error"})
+            answering({capture: "decline"})
+            lib.undone(() => call(P + "capture#SinglePayment", {paymentId}))
+            answering()
+            const left = rows(lib.SEND, {paymentId}).length
+            guard(postingGuardEnabled)
+            try {
+                const out = cancelInvoice(invoiceId)
+                return [left, code(out), statusOf(invoiceId), books(paymentId), atGateway(paymentId).join()]
+            } finally {
+                guard("N")
+            }
+        }
+        return {open: cancelled("N"), guarded: cancelled("Y")}
+    },
+    then({open, guarded}) {
+        // a declined payment stays so
+        open == [1, "", "Cancelled", "Declined 60", "voided 60"]
+        guarded == open
+    }
+})
+
 feature("of two approved payments the one released stays released when the other is not, and the cancel goes on from there", {
     when() {
         const {invoiceId, paymentId} = paidInvoice({capture: "error"})

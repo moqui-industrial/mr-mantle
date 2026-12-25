@@ -2730,7 +2730,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <!-- its organizations before it (OrderLocks.js) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/account/GatewaySends.js')
-                .organizationsFirst(paymentId, 'refund')</script>
+                .organizationsFirst(paymentId, 'refund', null, refundPaymentId)</script>
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment" for-update="true"/>
             <if condition="payment == null"><return message="Payment ${paymentId} not found"/></if>
             <!-- a person's call: who may (PaymentRuns.js) -->

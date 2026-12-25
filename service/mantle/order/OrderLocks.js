@@ -40,14 +40,29 @@ const locked = query => Array.from(query.forNoKeyUpdate(true).list())
 // and its lines.
 function order(orderId) {
     if (!orderId) return null
-    for (const shipmentId of unique(rows(SOURCE, {orderId}).map(row => row.shipmentId)).sort())
-        locked(find(SHIPMENT, {shipmentId}))
-    locked(find(PART, {orderId}).orderBy("orderPartSeqId"))
-    const [header] = locked(find(ORDER, {orderId}))
+    if (ec.context.sharedMap[ORDER_LOCKED] !== orderId)
+        for (const shipmentId of unique(rows(SOURCE, {orderId}).map(row => row.shipmentId)).sort())
+            locked(find(SHIPMENT, {shipmentId}))
+    const header = totals(orderId)
     locked(find(LINE, {orderId}).orderBy("orderItemSeqId"))
-    return header || null
+    return header
 }
-// An order whose totals follow a line added or a change of a line or a part: its parts, then its header, which it answers.
+// The same for work that calls a service which locks the order too, as a rule's invoice of it does: that one does not look for its
+// shipments again. One made since is not locked, and who packs it may wait for the order's parts, which this work has.
+const ORDER_LOCKED = "OrderLockedByCaller"
+function withOrder(orderId, action) {
+    order(orderId)
+    const context = ec.context.sharedMap,
+        before = context[ORDER_LOCKED]
+    context[ORDER_LOCKED] = orderId
+    try {
+        return action()
+    } finally {
+        context[ORDER_LOCKED] = before
+    }
+}
+// An order whose totals follow a line added or a change of a line or a part, or that gets a shipment: its parts, then its header,
+// which it answers.
 function totals(orderId) {
     locked(find(PART, {orderId}).orderBy("orderPartSeqId"))
     return locked(find(ORDER, {orderId}))[0] || null
@@ -114,16 +129,19 @@ function invoice(invoiceId) {
     lineUnits().lock(rows("mantle.order.OrderItemBilling", {invoiceId}))
     returns(rows("mantle.order.return.ReturnItemBilling", {invoiceId}).map(row => row.returnId))
 }
-// The organizations among the parties, whose books what follows posts to, where the posting will lock them (postingGuardEnabled).
-function organizations(partyIds) {
+// The organizations among the parties whose books a posting locks (postingGuardEnabled).
+function guarded(partyIds) {
     const {accountingPolicy} = ec.resource.script("component://mr-mantle/service/mantle/ledger/AccountingPolicy.js")
     const ids = rowsIn("mantle.party.PartyRole", "partyId", unique(partyIds), {roleTypeId: "OrgInternal"}).map(row => row.partyId)
-    for (const partyId of unique(ids).sort())
-        if (accountingPolicy(partyId)?.postingGuardEnabled === "Y") locked(find("mantle.party.Party", {partyId}))
+    return unique(ids).sort().filter(partyId => accountingPolicy(partyId)?.postingGuardEnabled === "Y")
+}
+// The organizations among the parties, whose books what follows posts to, where the posting will lock them.
+function organizations(partyIds) {
+    for (const partyId of guarded(partyIds)) locked(find("mantle.party.Party", {partyId}))
 }
 // The organizations of a payment that is about to be taken, sent or given back, unless it has the status already.
 function payment(paymentId, statusId) {
     const found = ec.entity.find("mantle.account.payment.Payment").condition({paymentId}).useCache(false).disableAuthz().one()
     if (found && found.statusId !== statusId) organizations([found.fromPartyId, found.toPartyId])
 }
-;({order, totals, shipment, sources, returns, returnedLines, wholeReturn, invoice, organizations, payment})
+;({order, withOrder, totals, shipment, sources, returns, returnedLines, wholeReturn, invoice, guarded, organizations, payment})

@@ -74,7 +74,7 @@ function organization(organizationPartyId, permission, lock = false) {
     const {ids} = access.scope("ACCOUNTING")
     if (ids && !ids.includes(organizationPartyId))
         denied("ORGANIZATION_DENIED", "The organization is not available")
-    if (lock) find("mantle.party.Party", {partyId: organizationPartyId}).forNoKeyUpdate(true).one()
+    if (lock) entityLib.lockOrganization(organizationPartyId)
     return organizationPartyId
 }
 function invoice(p, permission = null, lock = false) {
@@ -98,7 +98,8 @@ function invoice(p, permission = null, lock = false) {
     const organizationPartyId = selected.organizationPartyId
     organization(organizationPartyId, permission, lock)
     if (lock) {
-        record = find(invoiceEntity, {invoiceId: p.invoiceId}).useCache(false).forUpdate(true).one()
+        // a payment made for it may be changed in a transaction of its own meanwhile, as a cancel releases it: that one names the invoice
+        record = find(invoiceEntity, {invoiceId: p.invoiceId}).useCache(false).forNoKeyUpdate(true).one()
         if (!record) denied("INVOICE_UNAVAILABLE", "Invoice is not available")
         selected = books.requireSide(record.invoiceId,organizationPartyId,selected.direction)
         ec.resource.script("component://mr-mantle/service/mantle/account/PayrollOrigin.js").requireInvoice(record.invoiceId)

@@ -85,17 +85,49 @@ feature("an order is cancelled while it is invoiced: the invoice is refused", {
         billed == 0
     }
 })
+// An approved order of a recurring base that invoices its orders, after the rule of its own approval, which leaves an order of no base
+function occurrence() {
+    const base = sold(), o = sold()
+    ec.factory.waitWorkerPoolEmpty(100)
+    svc("create#mantle.order.OrderRecurrence", {orderId: base.orderId, recurAutoInvoice: "Y", recurCronExpression: "0 0 0 1 * ?"})
+    svc("update#" + HEADER, {orderId: o.orderId, parentOrderId: base.orderId, recurOccurrenceDate: ec.user.nowTimestamp})
+    return o
+}
 feature("an order's approval invoices it while its shipment is packed", {
     when() {
-        const base = sold(), o = sold()
-        svc("create#mantle.order.OrderRecurrence", {orderId: base.orderId, recurAutoInvoice: "Y", recurCronExpression: "0 0 0 1 * ?"})
-        svc("update#" + HEADER, {orderId: o.orderId, parentOrderId: base.orderId, recurOccurrenceDate: ec.user.nowTimestamp})
+        const o = occurrence()
         const shipmentId = fx.picked(o, {"01": 2})
         const recurring = ["mantle.order.SalesRecurrenceServices.invoice#RecurringOrder", {orderId: o.orderId}]
         return {errors: queued([SHIPMENT, {shipmentId}], [pack(shipmentId), recurring]), billed: billed(o)}
     },
     then({errors, billed}) {
         errors == ["", ""]
+        billed == 14
+    }
+})
+// The invoice has the order's part and waits for its lines, which another has, while the shipment is made and packed
+feature("a shipment made and packed while the order's approval invoices it waits for the invoice", {
+    when() {
+        const o = occurrence()
+        const errors = parallel(3, (threadNum, {o}) => {
+            const {fixtures, S} = ec.resource.script("component://mr-mantle/test/order/ReturnFixtures.js")
+            const fx = fixtures("OLCK")
+            fx.signIn()
+            sleep(threadNum * 200)
+            try {
+                if (threadNum === 0) ec.transaction.runRequireNew(30, "Not done", () => {
+                    ec.entity.find("mantle.order.OrderItem").condition("orderId", o.orderId).forNoKeyUpdate(true).list()
+                    sleep(1200)
+                })
+                if (threadNum === 1) fx.svc("mantle.order.SalesRecurrenceServices.invoice#RecurringOrder", {orderId: o.orderId})
+                if (threadNum === 2) fx.svc(S + "pack#Shipment", {shipmentId: fx.picked(o, {"01": 2})})
+            } catch (e) { ec.message.clearErrors(); return String(e.message) }
+            return ""
+        }, {o: {...fx.partOf(o), returns: []}}, {timeout: 40, transaction: false})
+        return {errors, billed: billed(o)}
+    },
+    then({errors, billed}) {
+        errors == ["", "", ""]
         billed == 14
     }
 })
@@ -140,6 +172,21 @@ feature("two returns of a line raised at the same moment stay within what was bi
         errors[0] == ""
         errors[1].includes("more than is returnable")
         returned == 4
+    }
+})
+feature("what is left of a purchase is closed while a part of it is received: both are done", {
+    when() {
+        const o = fx.order([[0, 4, 5]], [], {buy: true})
+        const {shipmentId} = svc(S + "create#OrderPartShipment", {...fx.partOf(o), destinationFacilityId: fx.facility})
+        const receive = [S + "receive#ShipmentProduct", {shipmentId, productId: fx.product(1), quantityAccepted: 1, quantityRejected: 0, facilityId: fx.facility}]
+        const close = [O + "close#PurchaseRemainders", {orderId: o.orderId, reason: "Spec"}]
+        return {errors: queued([SHIPMENT, {shipmentId}], [receive, close]), received: rows(lib.RECEIPT, {shipmentId}).length,
+            left: num(one("mantle.order.OrderItem", {orderId: o.orderId, orderItemSeqId: "01"}).quantity)}
+    },
+    then({errors, received, left}) {
+        errors == ["", ""]
+        received == 1
+        left == 1
     }
 })
 feature("a bill is matched to an order's line while a person bills the order", {
