@@ -541,6 +541,10 @@ function storeDraftTerm(component, p) {
     for (const field of termFields) if (given(p[field])) merged[field] = p[field] === "" ? null : p[field]
     if (!draft && merged.fromDate == null) merged.fromDate = ec.user.nowTimestamp
     const checked = checkTerm(component, merged)
+    // a payee chosen now is a party the user reads; the one the term has stays
+    const partyNotes = ec.resource.script("component://mr-mantle/service/mantle/party/PartyNotes.js")
+    if (checked.payeePartyId && checked.payeePartyId !== base?.payeePartyId && !partyNotes.reads(checked.payeePartyId))
+        denied("PAYEE_INVALID", checked.payeePartyId + " is not a party")
     if (draft) {
         call("update#" + TERM, Object.assign({payrollComponentTermId: draft.payrollComponentTermId}, checked))
         drafted(TERM, draft.payrollComponentTermId)
