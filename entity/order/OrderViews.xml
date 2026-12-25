@@ -533,9 +533,9 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="OIBL"><exclude field="organizationPartyId"/><exclude field="buyerOrganizationPartyId"/></alias-all>
         <alias name="itemQuantity" entity-alias="OITM" field="quantity"/>
         <!-- for the organization filter, only compared -->
-        <alias name="joinedAssetReceiptId" entity-alias="ASTR" field="assetReceiptId" default-select="false"/>
+        <alias name="joinedAssetReceiptId" entity-alias="ASTR" field="assetReceiptId" default-select="false" is-pk="false"/>
         <alias name="receiptOrganizationPartyId" entity-alias="ASTR" field="organizationPartyId" default-select="false"/>
-        <alias name="joinedAssetIssuanceId" entity-alias="ASTI" field="assetIssuanceId" default-select="false"/>
+        <alias name="joinedAssetIssuanceId" entity-alias="ASTI" field="assetIssuanceId" default-select="false" is-pk="false"/>
         <alias name="issuanceOrganizationPartyId" entity-alias="ASTI" field="organizationPartyId" default-select="false"/>
         <alias name="receiptAssetId" entity-alias="ASTR" field="assetId"/>
         <alias name="issuanceAssetId" entity-alias="ASTI" field="assetId"/>

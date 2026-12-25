@@ -155,26 +155,39 @@ function emptyKeys(node) {
     const name = node.attribute("package") + "." + node.attribute("entity-name")
     const joins = new Map()
     const valueOf = field => (joins.has(field) ? valueOf(joins.get(field)) : field)
-    const members = Array.from(node.children("member-entity"))
-    for (const member of members)
-        for (const keyMap of Array.from(member.children("key-map"))) {
-            const field = keyMap.attribute("field-name")
-            const from = valueOf(member.attribute("join-from-alias") + "." + field)
-            const to = valueOf(member.attribute("entity-alias") + "." + (keyMap.attribute("related") || field))
-            if (from !== to) joins.set(to, from)
+    const members = new Map()
+    for (const member of node.childNodes.filter(child => ["member-entity", "member-relationship"].includes(child.name))) {
+        const [alias, from, relationship] = ["entity-alias", "join-from-alias", "relationship"].map(field => member.attribute(field))
+        const related = relationship && members.get(from).getRelationshipInfo(relationship)
+        const entity = ec.entity.getEntityDefinition(related ? related.relatedEntityName : member.attribute("entity-name"))
+        members.set(alias, entity)
+        const fields = Array.from(entity.allFieldNames)
+        const own = field => (fields.includes(field) || entity.pkFieldNames.length > 1 ? field : entity.pkFieldNames[0])
+        const keyMap = related ? Object.entries(related.keyMap) : member.children("key-map")
+            .map(map => [map.attribute("field-name"), map.attribute("related") || own(map.attribute("field-name"))])
+        for (const [field, to] of keyMap) {
+            const [left, right] = [valueOf(from + "." + field), valueOf(alias + "." + to)]
+            if (left !== right) joins.set(right, left)
         }
-    const aliases = Array.from(node.children("alias")).filter(alias => alias.attribute("entity-alias") && !alias.attribute("function"))
+    }
+    const declared = node.children("alias")
+    const aliases = declared.filter(alias => alias.attribute("entity-alias") && !alias.attribute("function"))
         .map(alias => ({name: alias.attribute("name"), unselected: alias.attribute("default-select") === "false",
             value: valueOf(alias.attribute("entity-alias") + "." + (alias.attribute("field") || alias.attribute("name")))}))
     const keys = aliases.some(alias => alias.unselected) ? Array.from(ec.entity.getEntityDefinition(name).pkFieldNames) : []
     const unselected = aliases.filter(alias => alias.unselected && keys.includes(alias.name))
     if (!unselected.length) return []
-    for (const all of Array.from(node.children("alias-all"))) {
-        const member = members.find(row => row.attribute("entity-alias") === all.attribute("entity-alias"))
-        if (!member) continue // of a member named by a relationship
-        const excluded = Array.from(all.children("exclude")).map(row => row.attribute("field"))
-        for (const field of Array.from(ec.entity.getEntityDefinition(member.attribute("entity-name")).allFieldNames))
-            if (!excluded.includes(field)) aliases.push({value: valueOf(all.attribute("entity-alias") + "." + field)})
+    // the fields of an alias-all, but for a name that is taken
+    const taken = new Set(declared.map(alias => alias.attribute("name")))
+    for (const all of node.children("alias-all")) {
+        const [alias, prefix] = [all.attribute("entity-alias"), all.attribute("prefix")]
+        const excluded = all.children("exclude").map(row => row.attribute("field"))
+        for (const field of Array.from(members.get(alias).allFieldNames)) {
+            const as = prefix ? prefix + field[0].toUpperCase() + field.slice(1) : field
+            if (excluded.includes(field) || taken.has(as)) continue
+            taken.add(as)
+            aliases.push({value: valueOf(alias + "." + field)})
+        }
     }
     return unselected.filter(alias => aliases.some(other => !other.unselected && other.value === alias.value)).map(alias => name + " " + alias.name)
 }
@@ -192,13 +205,16 @@ feature("a view has the key of its rows beside the aliases its filters compare",
         return {
             read: nodes.length,
             empty: nodes.flatMap(emptyKeys),
+            // a work effort has several facilities, so the facility is a part of the key
+            facilityKey: Array.from(ec.entity.getEntityDefinition("mantle.humanres.employment.TimeEntryFacility").pkFieldNames).sort(),
             found: found?.toWorkEffortId,
             foundKeys: found && Object.keys(found.getPrimaryKeys()).join()
         }
     },
-    then({read, empty, found, foundKeys}) {
+    then({read, empty, facilityKey, found, foundKeys}) {
         read > 300
         empty.join("\n") == ""
+        facilityKey == ["timeEntryId", "wefFacilityId"]
         found == "SPEC_VIEW_KEY_B"
         foundKeys == "workEffortAssocId"
     }

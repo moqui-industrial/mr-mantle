@@ -330,9 +330,9 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="customerClassificationId" entity-alias="TPCLS" field="partyClassificationId"/>
         <alias name="customerClassFromDate" entity-alias="TPCLS" field="fromDate"/>
         <alias name="customerClassThruDate" entity-alias="TPCLS" field="thruDate"/>
-        <alias entity-alias="SHMT" name="shmtShipmentId" field="shipmentId" default-select="false"/>
-        <alias entity-alias="SRS" name="srsShipmentId" field="shipmentId" default-select="false"/>
-        <alias entity-alias="SRS" name="srsShipmentRouteSegmentSeqId" field="shipmentRouteSegmentSeqId" default-select="false"/>
+        <alias entity-alias="SHMT" name="shmtShipmentId" field="shipmentId" default-select="false" is-pk="false"/>
+        <alias entity-alias="SRS" name="srsShipmentId" field="shipmentId" default-select="false" is-pk="false"/>
+        <alias entity-alias="SRS" name="srsShipmentRouteSegmentSeqId" field="shipmentRouteSegmentSeqId" default-select="false" is-pk="false"/>
         <alias entity-alias="TPCLS" name="tpclsPartyClassificationApplId" field="partyClassificationApplId" default-select="false"/>
     </view-entity>
 
