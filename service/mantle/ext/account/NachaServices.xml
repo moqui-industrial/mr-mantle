@@ -124,7 +124,13 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="originalPaymentList" from="Array.from(originalPaymentList).filter(row =&gt; !waitingPaymentIds.includes(row.paymentId))"/>
                 <message type="warning">Left out of the file until another person approves them: payments ${waitingPaymentIds.join(', ')}</message>
             </if>
-            <!-- nor does one whose payee's account, or whose payer's for a debit, has ended or is another party's now -->
+            <if condition="!effectiveEntryDate">
+                <!-- FUTURE: support some sort of configuration for the holidays to skip -->
+                <service-call name="mantle.work.EventServices.get#NextBusinessDay" out-map="nextDayOut"
+                        in-map="{startDate:fileDate, workEffortCategoryIds:['HolidayUsaBank']}"/>
+                <set field="effectiveEntryDate" from="nextDayOut.nextDayDate"/>
+            </if>
+            <!-- nor does one whose payee's account, or whose payer's for a debit, has ended by the entry day or is another party's now -->
             <set field="endedAccounts" from="paymentRuns.endedAccounts(originalPaymentList, paymentMethod.ownerPartyId, effectiveEntryDate)"/>
             <if condition="endedAccounts.length">
                 <script>leftOutPayments.push(...endedAccounts)</script>
@@ -178,13 +184,6 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="nachaOdfiId" from="bankAccount.nachaOdfiId || bankAccount.nachaImmedDest?.substring(0, 8) || ''"/>
             <if condition="nachaOdfiId.length &gt; 8">
                 <message error="true">NACHA Originating DFI ID (${nachaOdfiId}) on Bank Account must not be more than 8 digits</message></if>
-
-            <if condition="!effectiveEntryDate">
-                <!-- FUTURE: support some sort of configuration for the holidays to skip -->
-                <service-call name="mantle.work.EventServices.get#NextBusinessDay" out-map="nextDayOut"
-                        in-map="{startDate:fileDate, workEffortCategoryIds:['HolidayUsaBank']}"/>
-                <set field="effectiveEntryDate" from="nextDayOut.nextDayDate"/>
-            </if>
 
             <check-errors/>
 

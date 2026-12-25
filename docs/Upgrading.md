@@ -1255,7 +1255,8 @@ The ledger account a user gives to a payment method of an internal organization 
   `generate#NachaFile` called for a bank account leaves out the payments of a run that is not finished, and both it and
   `generate#PositivePayFile` (with `send#PositivePayJob`) those of a run whose bank file was cancelled, until the run's new file is written.
   `generate#NachaFile` also leaves out a payment whose payee's bank account (the payer's for a debit) has ended or is another party's:
-  give the payment the current one, and it goes in the next file.
+  give the payment the current one, and it goes in the next file. An imported `PaymentMethod` with no `ownerPartyId` is no party's, so
+  record its owner. The account of an order part's bill-to party stays good for the order's payments and their refunds.
 - `cancel#PaymentMethodFile` refuses a file that the bank has: one with a payment that is confirmed, declined or answered by the bank.
 - A changed text or signer of a purchase agreement in force is a revision that waits for approval, as a changed amount is: the
   agreement takes no release until it is approved.

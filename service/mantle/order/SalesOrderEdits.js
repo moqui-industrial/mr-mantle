@@ -845,17 +845,7 @@ function requirePhone(part, contactMechId) {
 }
 
 // ===== payments =====
-// Who may pay for a part: its customer and its bill-to party (add#OrderPartPayment).
-const payersOf = part =>
-    new Set(
-        [part.customerPartyId].concat(
-            rows("mantle.order.OrderPartParty", {
-                orderId: part.orderId,
-                orderPartSeqId: part.orderPartSeqId,
-                roleTypeId: "CustomerBillTo"
-            }).map(row => row.partyId)
-        )
-    )
+const payersOf = part => orderNotes().payersOf(part)
 function requireInstrument(paymentInstrumentEnumId) {
     if (one("moqui.basic.Enumeration", {enumId: paymentInstrumentEnumId})?.enumTypeId !== "PaymentInstrument")
         denied("INSTRUMENT_INVALID", "Choose how it is paid")

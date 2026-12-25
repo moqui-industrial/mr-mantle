@@ -101,30 +101,52 @@ function currentBank(run, item) {
     const method = item.toPaymentMethodId && one(M, {paymentMethodId: item.toPaymentMethodId})
     return !!method && method.ownerPartyId === item.supplierPartyId && activeUntil(method, payDayEnd(run))
 }
+// Whose account a payment may be debited from, or a refund paid back to: the payment's from party, and who may pay for its order part
+// (OrderNotes.js payersOf), as a parent that pays a customer's order.
+function payerIds(payment) {
+    const {orderId, orderPartSeqId} = payment
+    const parts = orderId ? rows("mantle.order.OrderPart", orderPartSeqId ? {orderId, orderPartSeqId} : {orderId}) : []
+    return [payment.fromPartyId, ...parts.flatMap(part => Array.from(orderNotes().payersOf(part)))]
+}
 // Of the payments for a bank file of an account of the organization: those whose other party's account, paid into or debited, has ended
-// by now or by the file's entry day (when it has one ahead), or is not that party's, as currentBank asks of a run's. Each with its
-// reason, and a warning says what to do. One with no such account at all is for the file to name.
-function endedAccounts(payments, organizationPartyId, entryDate = null) {
-    const at = entryDate ? payDayEnd({payDate: entryDate, organizationPartyId}) : null
-    const day = at && lib.ms(at) > lib.ms(ec.user.nowTimestamp) ? at : null
-    const left = Array.from(payments || []).flatMap(payment => {
+// by now or by the file's entry day, or is not that party's, as currentBank asks of a run's; a payer's and a refund's go by payerIds.
+// Each with its reason, and a warning says what to do. One with no such account at all is for the file to name.
+function endedAccounts(payments, organizationPartyId, entryDate) {
+    const at = payDayEnd({payDate: entryDate, organizationPartyId})
+    const day = lib.ms(at) > lib.ms(ec.user.nowTimestamp) ? at : null
+    const ownerIds = (payment, isPaid) => {
+        if (!isPaid) return payment.refundForPaymentId ? [payment.fromPartyId] : payerIds(payment)
+        const original = payment.refundForPaymentId && one(P, {paymentId: payment.refundForPaymentId})
+        return [payment.toPartyId, ...(original ? payerIds(original) : [])]
+    }
+    const left = new Map()
+    for (const payment of Array.from(payments || [])) {
         const isPaid = payment.fromPartyId === organizationPartyId
         const method = one(M, {paymentMethodId: isPaid ? payment.toPaymentMethodId : payment.paymentMethodId})
-        if (!method || (method.ownerPartyId === (isPaid ? payment.toPartyId : payment.fromPartyId) && activeUntil(method, day))) return []
+        if (!method) continue
+        const isCurrent = activeUntil(method, day)
+        if (isCurrent && ownerIds(payment, isPaid).includes(method.ownerPartyId)) continue
         const party = isPaid ? "payee" : "payer"
-        return [{paymentId: payment.paymentId, party, reason: "the " + party + "'s bank account has ended or is no longer theirs"}]
-    })
-    for (const party of ["payee", "payer"]) {
-        const ids = left.filter(row => row.party === party).map(row => row.paymentId)
-        if (ids.length)
-            ec.message.addMessage(
-                "Left out of the file, as the " + party + "'s bank account has ended or is no longer theirs: payments " + ids.join(", ") +
-                    ". Give each the " + party + "'s current account to send it in the next file",
-                "warning"
-            )
+        const hasNoOwner = isCurrent && !method.ownerPartyId
+        const reason = "the " + party + "'s bank account " + (hasNoOwner ? "has no owner on record" : "has ended or is no longer theirs")
+        const what = hasNoOwner ? "Record the owner of the account" : "Give each the " + party + "'s current account"
+        left.set(reason, {what, ids: [...(left.get(reason)?.ids || []), payment.paymentId]})
     }
-    return left.map(({paymentId, reason}) => ({paymentId, reason}))
+    for (const [reason, {what, ids}] of left)
+        ec.message.addMessage(
+            "Left out of the file, as " + reason + ": payments " + ids.join(", ") + ". " + what + " to send it in the next file",
+            "warning"
+        )
+    return [...left].flatMap(([reason, {ids}]) => ids.map(paymentId => ({paymentId, reason})))
 }
+// The day a run's ACH file is entered: its pay date, or the next business day once that has come.
+const entryDay = run =>
+    dayText(run.payDate) > today(run.organizationPartyId)
+        ? dayText(run.payDate)
+        : call("mantle.work.EventServices.get#NextBusinessDay", {
+              startDate: ec.user.nowTimestamp,
+              workEffortCategoryIds: ["HolidayUsaBank"]
+          }).nextDayDate
 const items = (paymentRunId, conditions = {}) =>
     Array.from(find(RI, Object.assign({paymentRunId}, conditions)).orderBy("paymentRunItemSeqId").list())
 const selectedItems = paymentRunId => items(paymentRunId, {isSelected: "Y"})
@@ -583,8 +605,13 @@ function releaseEnded(run, write) {
             })
     }
 }
-// Whether a payment still pays into the account the run was approved with, which the supplier has not ended since.
-const paysApproved = (run, item, payment) => payment.toPaymentMethodId === item.toPaymentMethodId && currentBank(run, item)
+// Whether a payment still pays into the account the run was approved with, which the supplier has not ended since and which does not
+// end before the file is entered.
+function paysApproved(run, item, payment) {
+    if (payment.toPaymentMethodId !== item.toPaymentMethodId || !currentBank(run, item)) return false
+    const method = one(M, {paymentMethodId: item.toPaymentMethodId})
+    return method.thruDate == null || activeUntil(method, payDayEnd({...run, payDate: entryDay(run)}))
+}
 // Whether a payment is still one that a file of the run takes, as the file services ask: from the run's bank account, by its
 // instrument, and dated by its pay date.
 const fitsRunFile = (run, payment) =>
@@ -1053,7 +1080,7 @@ function writePayments(run) {
     if (ach)
         made = generate("mantle.ext.account.NachaServices.generate#NachaFile", {
             paymentRunId: run.paymentRunId,
-            effectiveEntryDate: dayText(run.payDate) > today(run.organizationPartyId) ? dayText(run.payDate) : null
+            effectiveEntryDate: entryDay(run)
         })
     else if (bank?.posPayFormatEnumId)
         made = generate("mantle.ext.account.PositivePayServices.generate#PositivePayFile", {paymentRunId: run.paymentRunId})
