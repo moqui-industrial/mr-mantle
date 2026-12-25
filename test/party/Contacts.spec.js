@@ -466,6 +466,28 @@ feature("delete#Contact: a party a dated switch or payment term line names is di
     },
 })
 
+// a delivery names its recipient with no foreign key, as it commits apart from its caller, so the delete looks for it itself
+feature("delete#Contact: a party a message was sent to is disabled, not removed", {
+    when() {
+        at(7)
+        return as("ctc.erin", () => {
+            const written = call("mantle.party.ContactBookServices.create#PersonalContact", { firstName: "Written", lastName: "To" })
+            const was = ec.artifactExecution.disableAuthz()
+            try {
+                call("create#mantle.party.MessageDelivery", { eventKey: "CtcSpec:1", recipientPartyId: written.partyId, templateKey: "CTC_SPEC",
+                        channelEnumId: "MdcEmail", toAddress: "written.to@example.com", statusId: "MdsSent" })
+            } finally {
+                if (!was) ec.artifactExecution.enableAuthz()
+            }
+            return call("mantle.party.ContactBookServices.delete#Contact", { partyId: written.partyId })
+        })
+    },
+    then(out) {
+        out.removed == false && out.disabled == true
+        out.referencedByList == ["mantle.party.MessageDelivery.recipientPartyId"]
+    },
+})
+
 feature("delete#Contact: a directory party needs the contact admin permission, never a user's or an internal organization", {
     when() {
         at(7)

@@ -829,8 +829,8 @@ along with this software (see the LICENSE.md file). If not, see
             when the list requires confirmation (unsubscribeConfirmationRequired on the current policy) and the change is not
             confirmed (confirmed, or a verifyCode that matches a pending row's), a CLPT_UNSUBSCRIBED row for a party not on
             the list (a suppression), and records a withdrawal for the list unless its last list consent is one. A change
-            to CLPT_UNSUBS_PENDING sends the verification email (send#UnsubscribeVerifyEmail, in a transaction of its own:
-            one that is not sent is logged and the unsubscribe stays pending). comments (a reason the visitor gave) go on
+            to CLPT_UNSUBS_PENDING sends the verification email (send#UnsubscribeVerifyEmail: one that is not sent is
+            logged and the unsubscribe stays pending). comments (a reason the visitor gave) go on
             the consent rows. Nothing changes when the party is already in the state asked for.
         </description>
         <in-parameters>
@@ -969,22 +969,11 @@ along with this software (see the LICENSE.md file). If not, see
                 consentRecorded = true
             }
 
-            // the verification email of an unsubscribe that waits for its confirmation, a probe: one not sent is logged
-            if (newVerifyCode) {
-                ec.message.pushErrors()
-                try {
-                    const out = ec.service.sync().name('mantle.party.ConsentServices.send#UnsubscribeVerifyEmail').parameters({contactListId: contactListId,
-                        partyId: partyId, contactMechId: contactMechId || latest?.preferredContactMechId || null, verifyCode: newVerifyCode,
-                        baseUrl: baseUrl || null}).requireNewTransaction(true).call()
-                    if (ec.message.hasError()) ec.logger.error(`Unsubscribe verification email to party ${partyId} for list ${contactListId} not sent: ${ec.message.getErrorsString()}`)
-                    else verifyEmailSent = !!out?.sent
-                } catch (err) {
-                    ec.logger.error(`Unsubscribe verification email to party ${partyId} for list ${contactListId} not sent: ${String(err && err.message ? err.message : err).trim()}`)
-                } finally {
-                    ec.message.clearErrors()
-                    ec.message.popErrors()
-                }
-            }
+            // the verification email of an unsubscribe that waits for its confirmation: one not sent is logged. In this
+            // transaction, as its link's token names the list locked above: in another one it waits on MySQL for this one's end
+            if (newVerifyCode) verifyEmailSent = !!ec.service.sync().name('mantle.party.ConsentServices.send#UnsubscribeVerifyEmail').parameters({
+                contactListId: contactListId, partyId: partyId, contactMechId: contactMechId || latest?.preferredContactMechId || null,
+                verifyCode: newVerifyCode, baseUrl: baseUrl || null}).call()?.sent
         ]]></script></actions>
     </service>
 
@@ -997,8 +986,9 @@ along with this software (see the LICENSE.md file). If not, see
             "Confirm your unsubscribe from" the list). Its bodyParameters are verifyUrl (the unsubscribe page with a new
             token for the party on the list, valid 14 days, and the code: baseUrl/u/token?verifyCode=code), verifyCode,
             contactListId, contactListName, organizationName, partyId, fromAddress, fromName and subject; a template with
-            no body screen gets a short body with the link. With no template or no address nothing is sent (sent false,
-            logged); a template that cannot send is an error.
+            no body screen gets a short body with the link. With no template or no address nothing is sent, and a
+            template may fail to send: sent is false and the log says why, as the unsubscribe stands. The link's token is
+            made in the caller's transaction, which holds the list, and the mail goes in a transaction of its own.
         </description>
         <in-parameters>
             <parameter name="contactListId" required="true"/>
@@ -1023,7 +1013,7 @@ along with this software (see the LICENSE.md file). If not, see
             const templateId = policy?.unsubscribeVerifyEmailTemplateId || (list.verifyEmailFrom ? 'MANTLE_UNSUBSCRIBE_VERIFY' : null)
             if (!templateId) { ec.logger.warn(`List ${contactListId} requires unsubscribe confirmation but has no Unsubscribe Verify template or verifyEmailFrom; none sent to party ${partyId}`); return }
             const template = ec.entity.find('moqui.basic.email.EmailTemplate').condition('emailTemplateId', templateId).one()
-            if (template == null) { ec.message.addError(`Email template ${templateId} not found`); return }
+            if (template == null) { ec.logger.error(`Unsubscribe verification for party ${partyId} on list ${contactListId}: email template ${templateId} not found, none sent`); return }
             // the address: the given one when it is an email address of the party, else its primary email
             const emailOf = (id) => {
                 if (!id) return null
@@ -1058,13 +1048,24 @@ along with this software (see the LICENSE.md file). If not, see
                 subject: list.verifyEmailSubject || `Confirm your unsubscribe from ${listName}`}
             // a template without a body screen: a short body with the link
             const own = !template.bodyScreenLocation
-            const out = ec.service.sync().name('org.moqui.mail.EmailServices.send#EmailTemplate').parameters({emailTemplateId: template.emailTemplateId,
-                toAddresses: address.infoString, createEmailMessage: true, bodyParameters: params,
-                body: own ? `<p>Please confirm that you want to stop getting ${encode(listName)}${organizationName ? ' from ' + encode(organizationName) : ''}.</p>`
-                    + `<p><a href="${encode(verifyUrl)}">Confirm unsubscribe</a></p><p>If you did not ask for this, ignore this email and you stay subscribed.</p>` : null,
-                bodyText: own ? `Please confirm that you want to stop getting ${listName}${organizationName ? ' from ' + organizationName : ''}.\n\n`
-                    + `Confirm unsubscribe: ${verifyUrl}\n\nIf you did not ask for this, ignore this email and you stay subscribed.\n` : null}).call()
-            if (ec.message.hasError()) return
+            const failed = (text) => ec.logger.error(`Unsubscribe verification email to party ${partyId} for list ${contactListId} not sent: ${text}`)
+            let out = null
+            ec.message.pushErrors()
+            try {
+                out = ec.service.sync().name('org.moqui.mail.EmailServices.send#EmailTemplate').parameters({emailTemplateId: template.emailTemplateId,
+                    toAddresses: address.infoString, createEmailMessage: true, bodyParameters: params,
+                    body: own ? `<p>Please confirm that you want to stop getting ${encode(listName)}${organizationName ? ' from ' + encode(organizationName) : ''}.</p>`
+                        + `<p><a href="${encode(verifyUrl)}">Confirm unsubscribe</a></p><p>If you did not ask for this, ignore this email and you stay subscribed.</p>` : null,
+                    bodyText: own ? `Please confirm that you want to stop getting ${listName}${organizationName ? ' from ' + organizationName : ''}.\n\n`
+                        + `Confirm unsubscribe: ${verifyUrl}\n\nIf you did not ask for this, ignore this email and you stay subscribed.\n` : null}).requireNewTransaction(true).call()
+                if (ec.message.hasError()) { failed(ec.message.getErrorsString()); return }
+            } catch (err) {
+                failed(String(err?.message || err).trim())
+                return
+            } finally {
+                ec.message.clearErrors()
+                ec.message.popErrors()
+            }
             emailMessageId = out?.emailMessageId ?? null
             // a server with no SMTP host keeps the message unsent, with no Message-ID
             sent = !!out?.messageId

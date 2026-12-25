@@ -571,11 +571,12 @@ along with this software (see the LICENSE.md file). If not, see
       deliveries of a record are a find, and a party merge or the import sees the id that is inside eventKey</description></field>
     <field name="recordId" type="id"><description>With recordEntityName, a record pair (M3): it names a record of any registered
       entity, so it has no relationship of its own</description></field>
-    <relationship type="one" title="Recipient" related="mantle.party.Party">
+    <relationship type="one" title="MessageDeliveryState" related="moqui.basic.StatusItem"/>
+    <!-- no foreign keys: the delivery commits in a transaction of its own, before a list or an address its caller is making, and
+      while its caller may hold the party (on MySQL a foreign key's check waits for that until the lock times out) -->
+    <relationship type="one-nofk" title="Recipient" related="mantle.party.Party">
       <key-map field-name="recipientPartyId" related="partyId"/>
     </relationship>
-    <relationship type="one" title="MessageDeliveryState" related="moqui.basic.StatusItem"/>
-    <!-- no foreign keys: the delivery commits in a transaction of its own, before a list or an address its caller is making -->
     <relationship type="one-nofk" title="Consent" related="mantle.marketing.contact.ContactList">
       <key-map field-name="consentContactListId" related="contactListId"/>
     </relationship>
