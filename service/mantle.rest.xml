@@ -302,7 +302,7 @@ along with this software (see the LICENSE.md file). If not, see
 
                 <id name="locationSeqId">
                     <method type="get"><entity name="mantle.facility.FacilityLocation" operation="one"/></method>
-                    <method type="patch"><service name="mantle.facility.FacilityServices.store#FacilityLocation"/></method>
+                    <method type="patch"><service name="mantle.facility.FacilityServices.update#FacilityLocation"/></method>
                     <!-- maybe better not to go to this level of detail, in general for simple CrUD operations better to use Entity REST API:
                     <resource name="products">
                         <method type="get"><entity name="mantle.facility.ProductFacilityLocation" operation="list"/></method>

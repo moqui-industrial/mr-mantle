@@ -182,11 +182,15 @@ feature("update Facility, get FacilitiesByOwner, create FacilityLocation and Fac
         // a change over REST, at the version read
         const location = () => ec.entity.find("mantle.facility.FacilityLocation").condition({ facilityId, locationSeqId: facilityLocationSeqId }).one()
         const path = "rest/s1/mantle/facilities/" + facilityId + "/locations/" + facilityLocationSeqId
-        const patch = parameters => ec.screen.makeTest().rootScreen("component://webroot/screen/webroot.xml").render(path, parameters, "patch").status
-        const patched = [patch({ description: "Door side" }), patch({ description: "Door side", lastUpdatedStamp: Number(location().lastUpdatedStamp) })]
-        return { out, owned, notes, scanned, patched, description: location().description }
+        const patch = (parameters, at = path) =>
+            ec.screen.makeTest().rootScreen("component://webroot/screen/webroot.xml").render(at, parameters, "patch").status
+        const patched = [patch({ description: "Door side" }), patch({ description: "Door side", lastUpdatedStamp: Number(location().lastUpdatedStamp) }),
+            patch({ description: "No such place" }, path + "X")]
+        const made = ec.entity.find("mantle.facility.FacilityLocation").condition({ facilityId, locationSeqId: facilityLocationSeqId + "X" }).count()
+        return { out, owned, notes, scanned, patched, made, description: location().description }
     },
-    then({ out, owned, notes, scanned, patched, description }) {
+    then({ out, owned, notes, scanned, patched, made, description }) {
+        patched[2] >= 400 && made === 0
         patched[0] >= 400 && patched[1] === 200 && description === "Door side"
         out.facilityName == "Contact Warehouse 2"
         out.address1 == "101 Dock Rd"

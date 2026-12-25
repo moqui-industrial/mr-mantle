@@ -518,6 +518,17 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="created" from="saved.created"/>
         </actions>
     </service>
+    <service verb="update" noun="FacilityLocation" allow-remote="false">
+        <description>Change a location that is there, as store#FacilityLocation changes one: refuses one that is not
+            (LOCATION_UNAVAILABLE).</description>
+        <implements service="mantle.facility.FacilityServices.store#FacilityLocation"/>
+        <in-parameters><parameter name="locationSeqId" required="true"/></in-parameters>
+        <actions>
+            <set field="isNew" from="false"/>
+            <set field="isChange" from="true"/>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/facility/FacilitySetup.js').execute('storeLocation', context)</script>
+        </actions>
+    </service>
     <service verb="store" noun="FacilityLocationType" allow-remote="false">
         <description>The asset status that receive#Asset and move#Asset give stock put in a location of this type in one of
             the user's facilities (FACILITY_EDIT); empty for none. Audit-logged with changeReason, which is required.

@@ -967,6 +967,9 @@ A person's or a REST client's own call of these older services needs a permissio
   pages, REST) changes or clears such a request's currency, facility and project by the same rule, keeps its type while it has lines
   (`REQUEST_TYPE_FIXED`), and cancels an approved one as `cancel#PurchaseRequest` does, with its demand and budget released; give
   the reason as `changeReason`.
+- `FacilityServices.update#FacilityLocation` (new), which `PATCH /rest/s1/mantle/facilities/{facilityId}/locations/{locationSeqId}`
+  calls: `FACILITY_EDIT` in the facility's organization, the location's `lastUpdatedStamp` as it was read, and a location that is
+  there (`LOCATION_UNAVAILABLE`); a new one is made with `POST`.
 - `EquipmentServices.create#AssetMaintenance` and `update#AssetMaintenance` (new, in place of the entity's own update):
   `MAINTENANCE_RESOURCE_EDIT`, and an asset of the user's maintenance scope.
 
