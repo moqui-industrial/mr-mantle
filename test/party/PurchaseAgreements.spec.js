@@ -502,6 +502,17 @@ feature("what was sent or approved is what is printed: its text, item text and s
         out.byEarlierWriter = decide(both).error
         out.printed = run(state.buyer, A + "get#PurchaseAgreementPrint", {agreementId, asOfDate: new Date(at)}).printHtml
         out.reapproved = decide(state.approver)
+        // the history keeps the first 4000 characters of a text
+        const long = "Long ".repeat(1000)
+        change({textData: long})
+        const longRevision = decide(state.approver).agreementRevision
+        const whileLong = tick()
+        change({textData: "Ex works"})
+        decide(state.approver)
+        const printedAt = asOfDate => run(state.buyer, A + "get#PurchaseAgreementPrint", {agreementId, asOfDate}).printHtml
+        out.partly = printedAt(new Date(whileLong))
+        out.wholePdf = "Agreement-" + agreementId + "-r" + longRevision + ".pdf"
+        out.whole = printedAt(null)
         // what they wrote before the last approval was approved with it
         change({textData: "Ex works, packed"})
         out.byWriterOfApproved = decide(both)
@@ -518,6 +529,8 @@ feature("what was sent or approved is what is printed: its text, item text and s
         r.byEarlierWriter.includes("SELF_APPROVAL")
         r.printed.includes("unloaded") && r.printed.includes("Blue") && !r.printed.includes("Ex works")
         r.reapproved.error == ""
+        r.partly.includes("not whole in this print") && r.partly.includes(r.wholePdf)
+        !r.printed.includes("not whole in this print") && !r.whole.includes("not whole in this print")
         r.byWriterOfApproved.error == "" && r.byWriterOfApproved.statusId == "AgmStActive"
     }
 })

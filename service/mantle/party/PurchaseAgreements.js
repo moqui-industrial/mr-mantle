@@ -1105,17 +1105,20 @@ function decide(p) {
     if (operation) lib.complete(operation, DECISION, decided.approvalDecisionId, answer)
     return Object.assign(answer, {alreadyApplied: false})
 }
-// The approved revision's PDF, stored once as the agreement's content (AcntApprovedVersion). Answers its id.
-function storeApprovedPdf(agreementId, revision) {
-    const printed = printOf(agreementRow(agreementId), null)
-    const location = "dbresource://mantle/content/agreement/" + agreementId + "/approved/" + printed.fileName
-    const existing = files
+const approvedPdf = (agreementId, revision) =>
+    files
         .find(AGREEMENT, agreementId)
         .condition("contentTypeEnumId", "AcntApprovedVersion")
         .condition("recordRevision", String(revision))
         .condition("isImmutable", "Y")
         .limit(1)
-        .list()[0]
+        .list()[0] || null
+const pdfName = (agreementId, revision) => "Agreement-" + agreementId + "-r" + revision + ".pdf"
+// The approved revision's PDF, stored once as the agreement's content (AcntApprovedVersion). Answers its id.
+function storeApprovedPdf(agreementId, revision) {
+    const printed = printOf(agreementRow(agreementId), null)
+    const location = "dbresource://mantle/content/agreement/" + agreementId + "/approved/" + printed.fileName
+    const existing = approvedPdf(agreementId, revision)
     if (existing) {
         files.bytes(AGREEMENT, agreementId, existing.recordContentId, "approved-agreement")
         return existing.recordContentId
@@ -1153,8 +1156,11 @@ function auditRows(agreementId) {
     if (termIds.length) found.push(...Array.from(base(TERM).condition("pkPrimaryValue", "in", termIds).list()))
     return found.sort((a, b) => ms(a.changedDate) - ms(b.changedDate))
 }
-// A field's value at a time: the old value of its first change after the time, else the value now.
-function valueAt(logs, entity, primary, secondary, field, at, current) {
+// what the audit log keeps of a value: its first characters
+const auditLimit = 4000
+// A field's value at a time: the old value of its first change after the time, else the value now. cut is called for one as long as
+// the log keeps, which may be a part of it.
+function valueAt(logs, entity, primary, secondary, field, at, current, cut) {
     const change = logs.find(
         row =>
             row.changedEntityName === entity &&
@@ -1163,6 +1169,7 @@ function valueAt(logs, entity, primary, secondary, field, at, current) {
             (secondary == null || row.pkSecondaryValue === secondary) &&
             ms(row.changedDate) > at
     )
+    if (change && Array.from(String(change.oldValueText ?? "")).length >= auditLimit) cut()
     return change ? change.oldValueText : current
 }
 // When a row was created: its first logged value of one of its fields, or null (loaded as data: always there).
@@ -1235,6 +1242,8 @@ function historyOf(agreementId) {
 function agreementAt(pa, at) {
     const agreement = pa.agreement
     const nowRead = at == null
+    let isPart = false
+    const cut = () => (isPart = true)
     const when = nowRead ? now() : at
     const logs = nowRead ? [] : auditRows(pa.agreementId)
     if (!nowRead) {
@@ -1246,7 +1255,7 @@ function agreementAt(pa, at) {
             denied("AGREEMENT_NOT_YET", "Agreement " + pa.agreementId + " was not entered yet at that time")
     }
     const header = field =>
-        nowRead ? agreement[field] : valueAt(logs, AGREEMENT, pa.agreementId, null, field, when, agreement[field])
+        nowRead ? agreement[field] : valueAt(logs, AGREEMENT, pa.agreementId, null, field, when, agreement[field], cut)
     const items = []
     for (const item of itemsOf(pa.agreementId)) {
         if (!nowRead) {
@@ -1254,7 +1263,7 @@ function agreementAt(pa, at) {
             if (created != null && created > when) continue
         }
         const value = field =>
-            nowRead ? item[field] : valueAt(logs, ITEM, pa.agreementId, item.agreementItemSeqId, field, when, item[field])
+            nowRead ? item[field] : valueAt(logs, ITEM, pa.agreementId, item.agreementItemSeqId, field, when, item[field], cut)
         const row = Object.fromEntries(itemFields.map(field => [field, value(field)]))
         const price = priceAt(pa.agreementId, item.agreementItemSeqId, when)
         items.push(
@@ -1271,7 +1280,8 @@ function agreementAt(pa, at) {
             const created = createdAt(logs, TERM, term.agreementTermId, null)
             if (created != null && created > when) continue
         }
-        const value = field => (nowRead ? term[field] : valueAt(logs, TERM, term.agreementTermId, null, field, when, term[field]))
+        const value = field =>
+            nowRead ? term[field] : valueAt(logs, TERM, term.agreementTermId, null, field, when, term[field], cut)
         terms.push(
             Object.assign(Object.fromEntries(termFields.map(field => [field, value(field)])), {
                 agreementTermId: term.agreementTermId,
@@ -1280,13 +1290,15 @@ function agreementAt(pa, at) {
         )
     }
     const releases = releasesOf(pa.agreementId).filter(row => ms(row.releaseDate) <= when)
+    const textData = header("textData")
     return {
+        isPart,
         statusId: header("statusId"),
         otherPartyId: header("otherPartyId"),
         fromDate: header("fromDate"),
         thruDate: header("thruDate"),
         currencyUomId: header("currencyUomId"),
-        textData: header("textData"),
+        textData,
         revision: Number(header("agreementRevision") ?? 1),
         approvedRevision: header("approvedRevision"),
         items,
@@ -1356,6 +1368,12 @@ function printOf(pa, at) {
         currencyText: currencyUomId || "",
         templateText: pa.template ? "Template" : "",
         textData: state.textData || "",
+        isPart: state.isPart,
+        // the PDF stored of the revision approved by then has its texts whole
+        approvedPdfText:
+            state.isPart && state.approvedRevision != null && approvedPdf(pa.agreementId, state.approvedRevision)
+                ? pdfName(pa.agreementId, state.approvedRevision)
+                : "",
         signersText: signers.join(", "),
         itemRows,
         termRows,
@@ -1365,7 +1383,7 @@ function printOf(pa, at) {
         printHtml,
         agreementRevision: state.revision,
         statusId: state.statusId,
-        fileName: "Agreement-" + pa.agreementId + "-r" + state.revision + ".pdf"
+        fileName: pdfName(pa.agreementId, state.revision)
     }
 }
 // get#PurchaseAgreementPrint: the print as of a time (now when empty), with the agreement's history, for a purchasing reader.
