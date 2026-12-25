@@ -623,6 +623,7 @@ function paySupplier(p) {
         statusId: ach ? "PmntAuthorized" : "PmntPromised",
         comments: "Payment run " + run.paymentRunId
     })
+    if (ach) requireDeliverable(run, payment.paymentId)
     for (const item of list)
         call("update#" + RI, {
             paymentRunId: item.paymentRunId,
@@ -637,6 +638,14 @@ function paySupplier(p) {
         applyItems(run, payment.paymentId)
     }
     return {paymentId: payment.paymentId}
+}
+// The bank file delivers its payments together, so what would refuse the posting of one, in the organization's books or in those of a
+// supplier that is a company of ours, is asked as that supplier is paid: the others go on
+function requireDeliverable(run, paymentId) {
+    const {partyName} = lib.entityLib
+    const findings = postingGuard().cashFindings(paymentId)
+    const whose = ({organizationPartyId: id}) => (id === run.organizationPartyId ? "" : " (in the books of " + partyName(id) + ")")
+    if (findings.length) denied(findings[0].code, findings.map(row => row.message + whose(row)).join("; "))
 }
 // Apply a delivered run payment to its bills: each bill's discount first, as a prompt-payment credit on the discount
 // account, then the payment.

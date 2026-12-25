@@ -152,7 +152,7 @@ function cashFindings(paymentId, {at = null, invoiceId = null} = {}) {
         return [
             ...(switchesOf(organizationPartyId).postingGuardEnabled === "Y" ? fiscal(organizationPartyId, transactionDate, false, [], day).findings : []),
             ...postingLocks(tx, scopes(tx, []), false, day).findings
-        ]
+        ].map(finding => ({...finding, organizationPartyId}))
     })
 }
 // Whether an organization's books take nothing more of an invoice on a time's day: its fiscal period is closed, or a posting lock of
