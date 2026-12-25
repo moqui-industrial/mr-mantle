@@ -349,7 +349,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="toPaymentMethodId" from="null"/>
                 <set field="toUseInstrumentEnumId" from="paymentInstrumentEnumId"/>
                 <if condition="paymentInstrumentEnumId == 'PiAch'">
-                    <entity-find entity-name="mantle.account.method.PaymentMethod" list="toPaymentMethodList">
+                    <!-- the employee's own choices, past the user's filters: the payment is made as they asked, whoever makes it -->
+                    <entity-find entity-name="mantle.account.method.PaymentMethod" list="toPaymentMethodList" disable-authz="true">
                         <date-filter/>
                         <econdition field-name="ownerPartyId" from="invoice.fromPartyId"/>
                         <econdition field-name="purposeEnumId" value="PmpPayroll"/>
@@ -361,10 +362,10 @@ along with this software (see the LICENSE.md file). If not, see
                     <!-- if there is no bank account, fall back to a PiCompanyCheck instrument -->
                     <if condition="!toPaymentMethodId"><set field="toUseInstrumentEnumId" value="PiCompanyCheck"/></if>
                 </if>
-                <!-- get the Employee.distGroupEnumId if set, using invoice.fromPartyId -->
+                <!-- get the Employee.distGroupEnumId if set, using invoice.fromPartyId, past the user's filters too -->
                 <set field="distGroupEnumId" from="null"/>
                 <if condition="invoice.partyRelationshipId">
-                    <entity-find-one entity-name="mantle.humanres.employment.Employee" value-field="invEmployee">
+                    <entity-find-one entity-name="mantle.humanres.employment.Employee" value-field="invEmployee" disable-authz="true">
                         <field-map field-name="partyId" from="invoice.fromPartyId"/></entity-find-one>
                     <if condition="invEmployee?.distGroupEnumId">
                         <set field="distGroupEnumId" from="invEmployee.distGroupEnumId"/></if>
