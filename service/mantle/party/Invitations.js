@@ -297,13 +297,15 @@ function endedReason(row, people = null) {
         if (hire && !related(hire.partyId, "PrtEmployee").some(employment => goesOn(employment, now))) return "EMPLOYMENT_ENDED"
         if (hire) return hire.addresses.includes(text(row.emailAddress).toLowerCase()) ? null : "ADDRESS_CHANGED"
         for (const partyId of people || invitedPeople(row)) {
+            // other work that goes on keeps its invitation, whatever became of an employment
+            const others = kind === "PrtEmployee" ? [] : related(partyId, kind)
+            if (others.some(work => goesOn(work, now))) continue
             const employments = related(partyId, "PrtEmployee")
             const ended = employment =>
                 ms(employment.thruDate) >= sent || lifecycle().separatedSince(employment.partyRelationshipId, sent)
             if (employments.length && !employments.some(employment => goesOn(employment, now)) && employments.some(ended))
                 return "EMPLOYMENT_ENDED"
-            const others = kind === "PrtEmployee" ? [] : related(partyId, kind)
-            if (others.some(work => ms(work.thruDate) >= sent) && !others.some(work => goesOn(work, now))) return "WORK_ENDED"
+            if (others.some(work => ms(work.thruDate) >= sent)) return "WORK_ENDED"
         }
         return null
     })

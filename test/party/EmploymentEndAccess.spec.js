@@ -526,17 +526,34 @@ feature("an invitation of a person employed there again after a term ended is re
     }
 })
 
-feature("an invitation of a contractor whose work there ended since is neither resent nor accepted", {
+feature("an invitation of a contractor ends with that work, and not with an employment there that ended", {
     when() {
         const who = person("InvContractor", [state.orgA], null, "PrtAgent")
         inviteAs(who, "PrtAgent", "invcontractor.eend@example.com")
         const {partyRelationshipId} = one("mantle.party.PartyRelationship", {fromPartyId: who.partyId, toPartyId: state.orgA})
         call("update#mantle.party.PartyRelationship", {partyRelationshipId, thruDate: ec.user.nowTimestamp})
-        return {answer: [resend(who), accept(who, "invcontractor"), who.refusal]}
+        const stays = person("InvStays", [state.orgA])
+        const employmentId = employmentAt(stays, state.orgA)
+        call("create#mantle.party.PartyRelationship", {
+            relationshipTypeEnumId: "PrtAgent",
+            fromPartyId: stays.partyId,
+            toPartyId: state.orgA,
+            toRoleTypeId: "OrgInternal",
+            fromDate: since
+        })
+        inviteAs(stays, "PrtAgent", "invstays.eend@example.com")
+        call("update#mantle.party.PartyRelationship", {partyRelationshipId: employmentId, thruDate: ec.user.nowTimestamp})
+        const resent = resend(stays)
+        stays.token = linkOf({partyId: stays.partyId})
+        return {
+            answer: [resend(who), accept(who, "invcontractor"), who.refusal],
+            stays: [resent, accept(stays, "invstays"), isOpen(stays)].join("|")
+        }
     },
     then(out) {
         out.answer.join("|") ===
             "WORK_ENDED|WORK_ENDED|This invitation ended with your work for Ending Spec A: ask them for a new invitation"
+        out.stays === "true||true"
     }
 })
 
