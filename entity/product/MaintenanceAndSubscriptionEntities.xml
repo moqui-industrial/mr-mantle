@@ -37,12 +37,13 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="purchaseOrderId" type="id"/>
         <field name="userId" type="id" default="ec.user.userId"/>
         <field name="comments" type="text-long"/>
-        <relationship type="one" related="mantle.product.asset.Asset" filter-through="all"/>
+        <!-- the organization's by the asset or by its work: a customer's own asset is repaired under warranty -->
+        <relationship type="one" related="mantle.product.asset.Asset" filter-through="any"/>
         <relationship type="one" title="AssetMaintenance" related="moqui.basic.StatusItem"/>
         <relationship type="one" title="MaintenanceType" related="moqui.basic.Enumeration">
             <key-map field-name="maintenanceTypeEnumId"/></relationship>
         <relationship type="one" related="mantle.product.maintenance.ProductMaintenance"/>
-        <relationship type="one" title="Task" related="mantle.work.effort.WorkEffort">
+        <relationship type="one" title="Task" related="mantle.work.effort.WorkEffort" filter-through="any">
             <key-map field-name="taskWorkEffortId"/></relationship>
         <relationship type="one" title="Interval" related="moqui.basic.Uom">
             <key-map field-name="intervalUomId"/></relationship>

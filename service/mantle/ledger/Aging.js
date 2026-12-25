@@ -149,13 +149,7 @@ function overdue(openFind, organizationPartyIds, options = {}) {
             ),
             "or"
         )
-    const notCredit = cf.makeCondition(
-        [
-            cf.makeCondition("invoiceTypeEnumId", "not-equals", "InvoiceCreditMemo"),
-            cf.makeCondition("invoiceTypeEnumId", "is-null", null)
-        ],
-        "or"
-    )
+    const notCredit = balances.creditCondition(false)
     const byDueDate = cf.makeCondition([each(entry => cf.makeCondition("dueDate", "less", entry.day)), notCredit], "and")
     const later = each(entry => cf.makeCondition("dueDate", "greater-equals", entry.day))
     const lastDay = days.map(entry => entry.day).sort()[days.length - 1]

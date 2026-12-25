@@ -199,7 +199,8 @@ const openCaptures = paymentId =>
     )
 // Its money is what the gateway took, never the payment's amount, so a shared payment is not delivered before the lookup
 function requireDecided(paymentId) {
-    if (openCaptures(paymentId).length)
+    const sends = ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js")
+    if (openCaptures(paymentId).length || sends.unknown(paymentId))
         denied("GROUP_CAPTURE_PENDING", "A capture of payment " + paymentId + " has no answer yet: look up its gateway details first")
 }
 // The movements a payment has now. Its books move once, or once for each capture of a shared payment, whose own amount no

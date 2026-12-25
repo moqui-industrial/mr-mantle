@@ -22,7 +22,9 @@
             <parameter name="retry" type="Boolean" />
         </in-parameters>
     </service>
-    <service verb="prepare" noun="ProductLabels" allow-remote="false">
+    <!-- A catalog reader makes labels: preparing, rendering and printing read the catalog and write only the user's own label
+        selection (Labels.js job), so they ask for view. -->
+    <service verb="prepare" noun="ProductLabels" authz-action="view" allow-remote="false">
         <implements service="mantle.product.LabelServices.define#ProductLabelParameters"/>
         <out-parameters>
             <parameter name="operationKey" type="String" />
@@ -62,7 +64,7 @@
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/Labels.js').execute('get',context))</script>
         </actions>
     </service>
-    <service verb="render" noun="ProductLabels" allow-remote="false">
+    <service verb="render" noun="ProductLabels" authz-action="view" allow-remote="false">
         <implements service="mantle.product.LabelServices.define#ProductLabelParameters"/>
         <out-parameters>
             <parameter name="operationKey" type="String" />
@@ -94,7 +96,7 @@
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/product/Labels.js').execute('resource',context))</script>
         </actions>
     </service>
-    <service verb="print" noun="ProductLabels" allow-remote="false">
+    <service verb="print" noun="ProductLabels" authz-action="view" allow-remote="false">
         <implements service="mantle.product.LabelServices.define#ProductLabelParameters"/>
         <out-parameters>
             <parameter name="operationKey" type="String" />

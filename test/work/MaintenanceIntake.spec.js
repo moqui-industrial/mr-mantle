@@ -4,9 +4,10 @@
 // their own requests, a safe summary; two targets are refused (the report and link#RequestRecord); triage twice links one order and
 // a second report joins it; a rejected report keeps its reason; a mail to a team's plus-tag address makes one request with the
 // sender as reporter and no target left for triage; request#ProductionMaintenance twice makes one root under the policy; the
-// triage notice goes to the organization's planners; complete#RequestFromWork moves nothing for a work order (F27). Standalone:
+// triage notice goes to the organization's planners; complete#RequestFromWork moves nothing for a work order (F27); a planner whose
+// grant has the Maintenance app's entity filters makes Manufacturing's request a work order. Standalone:
 // spec-local organizations, facilities, equipment, groups and users, the services called as each user with the artifact check
-// aside (their own permission and scope checks decide).
+// aside (their own permission and scope checks decide), but for that one.
 // Run: ./moq test mr-mantle --spec MaintenanceIntake
 const prefix = "MNT_IN_SPEC"
 const orgA = prefix + "_A",
@@ -435,6 +436,35 @@ feature("a mail to the team's plus-tag address makes one request, the sender its
         namedTarget == prefix + "_PRESS"
         filed == 1
         named.created == true
+    }
+})
+
+feature("Manufacturing's request becomes one work order at triage, by a planner whose grant has the Maintenance app's filters", {
+    when() {
+        const requested = as(state.operator, "mantle.work.ProductionServices.request#ProductionMaintenance", {
+            operationKey: prefix + "-production-0",
+            assetId: prefix + "_PRESS",
+            problem: "Press guard is loose",
+            createRequest: true
+        }).result
+        // the filters find a maintenance record of no work for nobody (MA_MAINTENANCE_WorkEffort): triage has checked its equipment
+        const grants = ec.resource.script("component://mr-mantle/test/ServiceGrants.js")
+        grants.services(state.planner, [S + "triage#MaintenanceRequest"], ["MANTLE_USER_ORG", "MANTLE_MAINTENANCE"])
+        const triage = () => call(S + "triage#MaintenanceRequest", {requestId: requested.requestId, decision: "create"})
+        const adopted = grants.granted(state.planner, () => [triage(), triage()])
+        login("john.doe")
+        ec.artifactExecution.disableAuthz()
+        return {
+            adopted,
+            maintenance: one("mantle.product.maintenance.AssetMaintenance", {assetMaintenanceId: requested.assetMaintenanceId}),
+            orders: rows("mantle.work.maintenance.MaintenanceWorkOrder", {assetMaintenanceId: requested.assetMaintenanceId})
+        }
+    },
+    then({adopted, maintenance, orders}) {
+        orders.length == 1
+        orders[0].sourceEnumId == "MsrcProduction"
+        maintenance.taskWorkEffortId == orders[0].workEffortId
+        adopted.every(row => row.workEffortId == orders[0].workEffortId)
     }
 })
 

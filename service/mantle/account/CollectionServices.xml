@@ -43,17 +43,20 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- People P27 review (AC-23): a receivable from a person a pay run made, and a payment applied to one, is on a
                 statement for a reader of payroll alone (their payrollOrigin mark; get#ReceivableStatementInfo the same) -->
             <set field="payrollReader" from="ec.user.hasPermission('PAYROLL_VIEW')"/>
+            <set field="balances" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/InvoiceBalances.js')"/>
+            <set field="isCreditCondition" from="balances.creditCondition()"/>
+            <set field="notCreditCondition" from="balances.creditCondition(false)"/>
             <entity-find entity-name="mantle.account.invoice.InvoiceAndOrganization" list="openInvoiceList" distinct="true" limit="1001"
                     disable-authz="true">
                 <econdition field-name="payrollOrigin" operator="not-equals" value="Y" or-null="true" ignore="payrollReader"/>
                 <econdition field-name="organizationPartyId"/><econdition field-name="direction" value="receivable"/>
                 <econditions combine="or">
                     <econditions>
-                        <econdition field-name="invoiceTypeEnumId" value="InvoiceCreditMemo"/>
+                        <econdition-object field="isCreditCondition"/>
                         <econdition field-name="fromPartyId" operator="in" from="customerIds" ignore="customerIds == null"/>
                     </econditions>
                     <econditions>
-                        <econdition field-name="invoiceTypeEnumId" operator="not-equals" value="InvoiceCreditMemo" or-null="true"/>
+                        <econdition-object field="notCreditCondition"/>
                         <econdition field-name="toPartyId" operator="in" from="customerIds" ignore="customerIds == null"/>
                     </econditions>
                 </econditions>
@@ -62,6 +65,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="unpaidTotal" operator="not-equals" from="toDecimal(0)"/>
                 <select-field field-name="fromPartyId"/><select-field field-name="invoiceTypeEnumId"/>
                 <select-field field-name="toPartyId"/><select-field field-name="currencyUomId"/>
+                <select-field field-name="organizationPartyId"/><select-field field-name="direction"/>
             </entity-find>
             <entity-find entity-name="mantle.account.payment.Payment" list="openPaymentList" distinct="true" limit="1001"
                     disable-authz="true">
@@ -73,7 +77,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="unappliedTotal" operator="not-equals" from="toDecimal(0)"/>
                 <select-field field-name="fromPartyId"/><select-field field-name="amountUomId"/>
             </entity-find>
-            <set field="pairs" from="Array.from(openInvoiceList).map((row) => [row.invoiceTypeEnumId == 'InvoiceCreditMemo' ? row.fromPartyId : row.toPartyId, row.currencyUomId])
+            <set field="pairs" from="Array.from(openInvoiceList).map((row) => [balances.counterparty(row, false), row.currencyUomId])
                 .concat(Array.from(openPaymentList).map((row) => [row.fromPartyId, row.amountUomId]))"/>
             <!-- a customer listed with no open items has a zero statement in the organization's base currency when asked -->
             <if condition="includeZeroBalance &amp;&amp; customerIds">

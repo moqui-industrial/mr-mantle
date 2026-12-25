@@ -295,10 +295,11 @@ feature("the import makes the items, their parents, labels, release and sprints;
     },
 })
 
-feature("the same file again: the rows already imported are skipped, or updated, and their owner is told of them in one notice", {
+feature("the same file again: the rows already imported are skipped, or updated, one whose status is refused with the rest of it, and their owner is told of them in one notice", {
     when() {
         const skipped = call(`${IMPORT}.import#WorkItems`, { fileText: jiraCsv, rootWorkEffortId: "PIM" })
         const changed = jiraCsv.replace("Receipt email,Task,To Do", "Receipt email and SMS,Task,In Progress").replace("Card, then", "Card first, then")
+            .replace("Checkout flow,Epic,In Progress", "Checkout,Epic,Done")
         ec.resource.script("component://mr-mantle/test/ServiceGrants.js").workItemScreen("PIM_SCREEN")
         call("create#moqui.security.UserGroupMember", { userGroupId: "PIM_SCREEN", userId: "EX_JOHN_DOE", fromDate: "0" })
         for (const key of ["PJ-3", "PJ-5"]) call("mantle.work.WorkEffortServices.add#WorkEffortParty", { workEffortId: byKey(key).workEffortId, partyId: "EX_JOHN_DOE",
@@ -309,18 +310,22 @@ feature("the same file again: the rows already imported are skipped, or updated,
         assert(ec.factory.waitWorkerPoolEmpty(50), "The notices were not sent")
         const notices = Array.from(ec.entity.find("moqui.security.user.NotificationMessageByUser").condition({ userId: "EX_JOHN_DOE", topic: "WorkItemChanged" }).list(),
             (row) => JSON.parse(row.messageJson)).filter((row) => JSON.stringify(row).includes("Receipt email and SMS"))
-        return { notices, skipped, updated, receipt: byKey("PJ-5"), count: ec.entity.find("mantle.work.effort.WorkEffort").condition("rootWorkEffortId", "PIM")
+        return { notices, skipped, updated, epic: byKey("PJ-1"), receipt: byKey("PJ-5"), count: ec.entity.find("mantle.work.effort.WorkEffort").condition("rootWorkEffortId", "PIM")
             .condition("workEffortTypeEnumId", "WetTask").count() }
     },
-    then({ notices, skipped, updated, receipt, count }) {
-        notices.map((row) => [row.itemCount, row.itemList.map((item) => item.workEffortId).sort()]) == [[2, [byKey("PJ-3").workEffortId, receipt.workEffortId].sort()]]
+    then({ notices, skipped, updated, epic, receipt, count }) {
         skipped.createdCount == 0
         skipped.skippedCount == 4
         skipped.failedCount == 1
         updated.updatedCount == 4
+        // its sub-items are open
+        updated.warningList.filter((row) => row.key == "PJ-1").map((row) => row.warning.startsWith("Status not changed: ")) == [true]
+        epic.workEffortName == "Checkout"
+        epic.statusId == "WeInProgress"
         receipt.workEffortName == "Receipt email and SMS"
         receipt.statusId == "WeInProgress"
         count == 4
+        notices.map((row) => [row.itemCount, row.itemList.map((item) => item.workEffortId).sort()]) == [[3, [epic.workEffortId, byKey("PJ-3").workEffortId, receipt.workEffortId].sort()]]
     },
 })
 

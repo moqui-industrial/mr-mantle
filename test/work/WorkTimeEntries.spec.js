@@ -229,9 +229,24 @@ feature(
             const byItem = find("john.doe", {workEffortId: made.task1, orderByField: "hours"})
             const paged = find("john.doe", {pageNoLimit: false, pageSize: 1, pageIndex: 1})
             const text = find("john.doe", {text: "ledger"})
-            return {joe, joeAll, bob, john, billable, byItem, paged, text}
+            // an item kept to its people and the project's managers, which joe and his manager bob are not
+            const seenAs = visibilityEnumId => call("update#mantle.work.effort.WorkEffort", {workEffortId: made.task2, visibilityEnumId})
+            const was = one("mantle.work.effort.WorkEffort", {workEffortId: made.task2}).visibilityEnumId
+            seenAs("WevRestricted")
+            const look = username => {
+                const out = find(username, {withTotals: true})
+                const {itemHidden, workEffortName, comments, hours} = out.rowList.find(row => row.timeEntryId === made.joe2)
+                const {name, estimate} = out.totals.byItem.find(item => item.workEffortId === made.task2)
+                return [itemHidden, workEffortName, comments, hours, name, estimate == null, find(username, {text: "import"}).rowCount]
+            }
+            const kept = {bob: look("bob.developer"), joe: look("joe.developer"), john: look("john.doe")}
+            seenAs(was)
+            return {joe, joeAll, bob, john, billable, byItem, paged, text, kept, task2: one("mantle.work.effort.WorkEffort", {workEffortId: made.task2})}
         },
-        then({joe, joeAll, bob, john, billable, byItem, paged, text}) {
+        then({joe, joeAll, bob, john, billable, byItem, paged, text, kept, task2}) {
+            kept.bob == [true, "", "", 1, "", true, 0]
+            kept.joe == [true, "", "Import look", 1, "", true, 1]
+            kept.john == [false, task2.workEffortName, "Import look", 1, task2.workEffortName, task2.estimatedWorkTime == null, 1]
             // joe: his own, no rates even when asked
             joe.rowCount == 2 && joe.ratesShown == false && !("clientHourRate" in joe.rowList[0])
             joe.totals.hours == 4 && joe.totals.billableHours == 3 && joe.totals.nonBillableHours == 1

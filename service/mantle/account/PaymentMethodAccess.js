@@ -39,6 +39,8 @@ const financeFields = [
     "loanPaymentAmount",
     "loanPaymentPeriodUomId"
 ]
+// and the gateway of a card kept there, which its references and its agreement (CardEntries.js) are of
+const financeFieldsOf = stored => (stored.gatewayCustomerId ? financeFields.concat("paymentGatewayConfigId") : financeFields)
 // what a method is and what it replaced, never changed
 const fixedFields = ["paymentMethodTypeEnumId", "originalPaymentMethodId"]
 
@@ -118,7 +120,7 @@ function requireFields(ownerPartyId, typeEnumId, values, stored) {
     const other = fixedFields.find(name => !blank(values[name]) && plain(values[name]) !== plain(stored[name]))
     if (other) denied("PAYMENT_FIELD_RESTRICTED", other + " of a payment method is not changed")
     if (financed(ownerPartyId, typeEnumId)) return
-    const finance = financeFields.find(name => name in values && plain(values[name]) !== plain(stored[name]))
+    const finance = financeFieldsOf(stored).find(name => name in values && plain(values[name]) !== plain(stored[name]))
     if (finance) denied("PAYMENT_FIELD_RESTRICTED", "Changing " + finance + " of a payment method needs PAYMENT_EDIT")
 }
 

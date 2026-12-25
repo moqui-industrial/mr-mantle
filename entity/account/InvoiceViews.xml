@@ -955,6 +955,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="INV" name="direction"/>
         <alias entity-alias="INV" name="statusId"/>
         <alias entity-alias="INV" name="invoiceTypeEnumId"/>
+        <alias entity-alias="INV" name="fromPartyId" default-select="false"/>
+        <alias entity-alias="INV" name="toPartyId" default-select="false"/>
         <alias entity-alias="INV" name="unpaidTotal"/>
         <alias entity-alias="INV" name="dueDate"/>
         <alias entity-alias="DS" name="portionDueDate" field="dueDate"/>
@@ -972,6 +974,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="INV" name="currencyUomId"/>
         <alias entity-alias="INV" name="organizationPartyId"/>
         <alias entity-alias="INV" name="direction"/>
+        <!-- which are credits, conditions only (ledger/InvoiceBalances.js creditCondition) -->
+        <alias entity-alias="INV" name="invoiceTypeEnumId" default-select="false"/>
         <alias entity-alias="INV" name="statusId"/>
         <alias entity-alias="INV" name="dueDate"/>
         <alias entity-alias="INV" name="unpaidTotal"/>
@@ -980,13 +984,6 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="INV" name="overdueTotal" field="unpaidTotal" function="sum"/>
         <alias entity-alias="INV" name="oldestDueDate" field="dueDate" function="min"/>
         <alias entity-alias="INV" name="invoiceCount" field="invoiceId" function="count" type="number-integer"/>
-        <!-- Reversed credits are not collectible from the customer. -->
-        <entity-condition>
-            <econditions combine="or">
-                <econdition entity-alias="INV" field-name="invoiceTypeEnumId" operator="is-null"/>
-                <econdition entity-alias="INV" field-name="invoiceTypeEnumId" operator="not-equals" value="InvoiceCreditMemo"/>
-            </econditions>
-        </entity-condition>
     </view-entity>
 
     <view-entity entity-name="InvoiceOpenHoldSummary" package="mantle.account.invoice" cache="never">
@@ -1084,6 +1081,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias-all entity-alias="IO"><exclude field="lastUpdatedStamp"/></alias-all>
         <alias entity-alias="INV" name="lastUpdatedStamp"/>
         <alias-all entity-alias="INV"><exclude field="invoiceId"/><exclude field="statusId"/><exclude field="billingAccountId"/></alias-all>
+        <alias name="customFields" entity-alias="INV" default-select="false"/>
         <alias entity-alias="INV" name="sharedStatusId" field="statusId"/>
         <alias entity-alias="IO" name="financeOrganizationPartyId" field="organizationPartyId"/>
         <alias entity-alias="IO" name="financeDirection" field="direction"/>

@@ -75,7 +75,10 @@ const paymentTypes = {
             captureServiceName: ext + "AuthorizeNetServices.capture#Payment",
             releaseServiceName: ext + "AuthorizeNetServices.release#Payment",
             refundServiceName: ext + "AuthorizeNetServices.refund#Payment",
-            detailsServiceName: ext + "AuthorizeNetServices.get#PaymentGatewayDetails"
+            detailsServiceName: ext + "AuthorizeNetServices.get#PaymentGatewayDetails",
+            cardEntryServiceName: ext + "AuthorizeNetServices.prepare#CardEntry",
+            cardFindServiceName: ext + "AuthorizeNetServices.find#EnteredCards",
+            cardRemoveServiceName: ext + "AuthorizeNetServices.remove#EnteredCards"
         },
         hosts: {"apitest.authorize.net": "T", "api.authorize.net": "P"},
         address: "https://apitest.authorize.net/xml/v1/request.api",
@@ -93,7 +96,10 @@ const paymentTypes = {
             captureServiceName: ext + "PayTraceServices.capture#Payment",
             releaseServiceName: ext + "PayTraceServices.release#Payment",
             refundServiceName: ext + "PayTraceServices.refund#Payment",
-            detailsServiceName: ext + "PayTraceServices.get#PaymentGatewayDetails"
+            detailsServiceName: ext + "PayTraceServices.get#PaymentGatewayDetails",
+            // no cardEntryServiceName: an administrator turns new cards on at the connection (paymentDefinition cardEntry)
+            cardStoreServiceName: ext + "PayTraceServices.store#EnteredCard",
+            cardFindServiceName: ext + "PayTraceServices.find#EnteredCards"
         },
         hosts: {"api.sandbox.paytrace.com": "T", "api.paytrace.com": "P"},
         address: "https://api.sandbox.paytrace.com",
@@ -286,6 +292,31 @@ const paymentDefinition = {
                 label: "Lookup grace (seconds)",
                 kind: "number",
                 validate: seconds("The lookup grace", 86400)
+            },
+            {
+                name: "cardEntry",
+                column: "cardEntryServiceName",
+                label: "Staff add customers' new cards",
+                kind: "choice",
+                only: parts => parts.main.paymentGatewayTypeEnumId === "PgtPayTrace",
+                read: parts => (parts.main.cardEntryServiceName ? "Y" : "N"),
+                options: () => [
+                    {value: "N", label: ec.l10n.localize("Off")},
+                    {value: "Y", label: ec.l10n.localize("On")}
+                ],
+                // the one service it stands for, never a name that was entered
+                validate: value => {
+                    if (text(value) !== "Y") return ""
+                    if (production())
+                        throw new Error(
+                            "New cards by PayTrace cannot be turned on for a production instance yet: its script would run at BOSS's own address"
+                        )
+                    return ext + "PayTraceServices.prepare#CardEntry"
+                },
+                help:
+                    "For tests with a sandbox account only; a production instance refuses it. PayTrace's script runs at BOSS's own " +
+                    "address, so it could change what BOSS keeps in the browser and act as the user. Leave it off until PayTrace's " +
+                    "fields have a page at an address of their own. It was not checked against PayTrace's live service either"
             },
             {name: "sendEnhancedData", part: "payTrace", label: "Send level 2/3 data", kind: "flag"},
             {

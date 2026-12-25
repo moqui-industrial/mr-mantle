@@ -411,6 +411,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="shipmentRouteSegmentSeqId"/>
             <parameter name="carrierPartyIdList" type="List"><parameter name="carrierPartyId"/></parameter>
             <parameter name="getRates" type="Boolean" default="false"/>
+            <parameter name="updateAddress" type="Boolean" default="true">
+                <description>Keep on the route segment the address a carrier corrected; false for a caller that only reads.</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="shippingOptions" type="List"><parameter name="option" type="Map">
@@ -532,7 +534,7 @@ along with this software (see the LICENSE.md file). If not, see
                                     productStoreId:shipment.productStoreId, vendorPartyId:shipment.fromPartyId,
                                     currencyUomId:shipment.costUomId}"/>
                         <!-- if the dest address was validated/cleansed and new record created then update -->
-                        <if condition="bulkOut.destPostalContactMechId &amp;&amp; bulkOut.destPostalContactMechId != routeSegment.destPostalContactMechId">
+                        <if condition="updateAddress &amp;&amp; bulkOut.destPostalContactMechId &amp;&amp; bulkOut.destPostalContactMechId != routeSegment.destPostalContactMechId">
                             <set field="routeSegment.destPostalContactMechId" from="bulkOut.destPostalContactMechId"/>
                             <entity-update value-field="routeSegment"/>
                         </if>
@@ -936,8 +938,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- pre-process ShipmentItems -->
             <set field="shipmentProductList" from="[]"/>
             <iterate list="shipmentItemList" entry="shipmentItem">
-                <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true">
-                    <field-map field-name="productId" from="shipmentItem.productId"/></entity-find-one>
+                <set field="product" from="ec.resource.script('component://mr-mantle/service/mantle/product/ProductReads.js').shown(shipmentItem.productId)"/>
 
                 <!-- if product type is PtPickAssembly look up components and build info for each -->
                 <if condition="product.productTypeEnumId == 'PtPickAssembly'"><then>
@@ -958,8 +959,7 @@ along with this software (see the LICENSE.md file). If not, see
             </iterate>
 
             <iterate list="shipmentProductList" entry="shipmentProduct">
-                <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true">
-                    <field-map field-name="productId" from="shipmentProduct.productId"/></entity-find-one>
+                <set field="product" from="ec.resource.script('component://mr-mantle/service/mantle/product/ProductReads.js').shown(shipmentProduct.productId)"/>
 
                 <entity-find entity-name="mantle.shipment.ShipmentItemSource" list="sisList">
                     <econdition field-name="shipmentId"/>

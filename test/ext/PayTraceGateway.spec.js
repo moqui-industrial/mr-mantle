@@ -48,7 +48,10 @@ spec({
                 captureServiceName: capture ? T + capture : null,
                 releaseServiceName: T + "release#Payment",
                 refundServiceName: T + "refund#Payment",
-                detailsServiceName: T + "get#PaymentGatewayDetails"
+                detailsServiceName: T + "get#PaymentGatewayDetails",
+                cardEntryServiceName: T + "prepare#CardEntry",
+                cardStoreServiceName: T + "store#EnteredCard",
+                cardFindServiceName: T + "find#EnteredCards"
             })
             call("create#mantle.account.method.PaymentGatewayPayTrace", {
                 paymentGatewayConfigId: id,
@@ -434,11 +437,49 @@ feature("an answer without a response code is unknown; a capture refused while n
     }
 })
 
+feature("a capture made at PayTrace itself is recorded when it settles the payment's amount, and another amount is not", {
+    when() {
+        const authorized = (amount, transactionId) => {
+            const paymentId = cardPayment(amount)
+            reply("POST", "/v3/card/authorize/pt-protect", approved(transactionId))
+            call(P + "authorize#SinglePayment", {paymentId, paymentToken: protectToken()})
+            return paymentId
+        }
+        const taken = (amount, transactionId, settle_amount) => {
+            const paymentId = authorized(amount, transactionId)
+            readTx(transactionId, transaction(transactionId, "A", "capture", {requested_amount: amount, settle_amount}))
+            call(P + "get#SinglePaymentGatewayDetails", {paymentId})
+            return payment(paymentId)
+        }
+        // captured there for a part while ours was on its way
+        const refusedId = authorized(27, "70142")
+        readTx("70142", transaction("70142", "A", "auth_only"))
+        reply("POST", "/v3/card/batch/capture", batch("70142", failure("816", "It could not be captured.")[0], "error"), {
+            status: 422
+        })
+        readTx("70142", transaction("70142", "A", "capture", {requested_amount: 27, settle_amount: 10}))
+        const refused = call(P + "capture#SinglePayment", {paymentId: refusedId})
+        return {
+            all: taken(24, "70140", 24),
+            part: taken(25, "70141", 10),
+            refused: response(refused.paymentGatewayResponseId),
+            refusedPayment: payment(refusedId)
+        }
+    },
+    then({all, part, refused, refusedPayment}) {
+        all.statusId == "PmntDelivered"
+        part.statusId == "PmntAuthorized" && toDecimal(part.amount).eq(25)
+        refused.resultSuccess == "N" && refused.reasonCode == "816"
+        refusedPayment.statusId == "PmntAuthorized"
+    }
+})
+
 feature("a release voids the authorization, and a void PayTrace refuses as already voided is a success", {
     when() {
         const paymentId = cardPayment(24)
         reply("POST", "/v3/card/authorize/pt-protect", approved("70020"))
         call(P + "authorize#SinglePayment", {paymentId, paymentToken: protectToken()})
+        capturableList([transaction("70020", "A", "auth_only")])
         reply(
             "POST",
             "/v3/card/batch/void",
@@ -449,17 +490,18 @@ feature("a release voids the authorization, and a void PayTrace refuses as alrea
             })
         )
         const release = call(P + "release#SinglePayment", {paymentId})
-        const voidRequest = bodyOf(sent()[2])
+        const voidRequest = bodyOf(sent()[3])
         const againId = cardPayment(25)
         reply("POST", "/v3/card/authorize/pt-protect", approved("70021"))
         call(P + "authorize#SinglePayment", {paymentId: againId, paymentToken: protectToken()})
+        capturableList([])
         reply(
             "POST",
             "/v3/card/batch/void",
             batch("70021", failure("818", "The Transaction ID that you provided could not be voided.")[0], "error"),
             {status: 422}
         )
-        readTx("70021", transaction("70021", "V", "auth_only"))
+        readTx("70021", transaction("70021", "V", "auth_only"), 2)
         const already = call(P + "release#SinglePayment", {paymentId: againId})
         return {
             release: response(release.paymentGatewayResponseId),
@@ -475,6 +517,111 @@ feature("a release voids the authorization, and a void PayTrace refuses as alrea
         after.statusId == "PmntPromised" && after.paymentRefNum == null
         already.resultSuccess == "Y" && already.reasonCode == "ALREADY_VOIDED"
         againAfter.statusId == "PmntPromised"
+    }
+})
+
+feature("a card captured at PayTrace itself is not voided while its record still reads authorized: Accounting is told", {
+    when() {
+        const auth = transactionId => transaction(transactionId, "A", "auth_only")
+        const authorized = (amount, transactionId, fields = {}) => {
+            const paymentId = cardPayment(amount, "PT_SPEC", fields)
+            reply("POST", "/v3/card/authorize/pt-protect", approved(transactionId))
+            call(P + "authorize#SinglePayment", {paymentId, paymentToken: protectToken()})
+            return paymentId
+        }
+        const answered = out => {
+            const {resultSuccess, reasonCode} = response(out.paymentGatewayResponseId)
+            return [resultSuccess, reasonCode].join(" ")
+        }
+        const sends = ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js")
+        const notices = paymentId =>
+            ec.entity
+                .find("moqui.security.user.NotificationMessage")
+                .condition({topic: "PaymentFoundLate", recordId: paymentId})
+                .count()
+        const books = paymentId =>
+            [payment(paymentId).statusId, !!sends.takenThere(payment(paymentId)), notices(paymentId)].join(" ")
+        const voids = () => sent().filter(row => row.url.endsWith("/v3/card/batch/void")).length
+        const voided = transactionId =>
+            reply("POST", "/v3/card/batch/void", batch(transactionId, {response_code: 109, transaction_id: transactionId}))
+        const release = paymentId => call(P + "release#SinglePayment", {paymentId})
+
+        // a person's release, and again; then its lookup, whose record tells no more than before
+        const paymentId = authorized(28, "70150")
+        capturableList([])
+        readTx("70150", auth("70150"), 4)
+        const taken = [answered(release(paymentId)), books(paymentId)]
+        capturableList([])
+        taken.push(answered(release(paymentId)), books(paymentId))
+        ec.message.clearAll()
+        call(P + "get#SinglePaymentGatewayDetails", {paymentId})
+        const warned = ec.message.getMessagesString()
+        ec.message.clearAll()
+        taken.push(books(paymentId))
+        // listed after all, as one approved a moment ago may not be yet: it is voided, and nothing is left to settle
+        const before = voids()
+        capturableList([auth("70150")])
+        voided("70150")
+        const listed = [answered(release(paymentId)), books(paymentId), voids() - before].join(" ")
+
+        // a list or a record that cannot be read tells nothing: refused, and sent when it can
+        const unreadId = authorized(29, "70151")
+        reply("GET", "/v3/card/transactions/capturable/9999*", failure("1", "Not now"), {status: 500})
+        const unread = [answered(release(unreadId)), books(unreadId), voids()]
+        capturableList([])
+        reply("GET", "/v3/card/transaction/70151*", failure("1", "Not now"), {status: 500})
+        unread.push(answered(release(unreadId)), books(unreadId), voids())
+
+        // what a cancelled order left: asked, not voided, told once, and left to Accounting by the daily job
+        const orderId = makeOrder()
+        const leftId = authorized(30, "70152", {orderId, orderPartSeqId: "01"})
+        ec.entity.find("mantle.order.OrderHeader").condition("orderId", orderId).updateAll({statusId: "OrderCancelled"})
+        ec.entity.find("mantle.order.OrderPart").condition("orderId", orderId).updateAll({statusId: "OrderCancelled"})
+        readTx("70152", auth("70152"), 3)
+        capturableList([])
+        const left = [call(P + "release#CancelledOrderPayments", {orderId}).paymentIds.length, books(leftId)]
+        left.push(call(P + "settle#WaitingOrderPayments", {}).releasedOrderIds.includes(orderId), books(leftId), voids())
+        return {taken, warned, listed, unread, left}
+    },
+    then({taken, warned, listed, unread, left}) {
+        taken == [
+            "N ALREADY_CAPTURED",
+            "PmntAuthorized true 1",
+            "N ALREADY_CAPTURED",
+            "PmntAuthorized true 1",
+            "PmntAuthorized true 1"
+        ]
+        warned.includes("did not say how much")
+        listed == "Y 109 PmntPromised false 1 1"
+        unread == ["N DETAILS_UNAVAILABLE", "PmntAuthorized false 0", 1, "N DETAILS_UNAVAILABLE", "PmntAuthorized false 0", 1]
+        left == [0, "PmntAuthorized true 1", false, "PmntAuthorized true 1", 1]
+    }
+})
+
+feature("an authorization PayTrace voided ends its payment, also when the answer of its capture was lost", {
+    when() {
+        const authorized = (amount, transactionId) => {
+            const paymentId = cardPayment(amount)
+            reply("POST", "/v3/card/authorize/pt-protect", approved(transactionId))
+            call(P + "authorize#SinglePayment", {paymentId, paymentToken: protectToken()})
+            return paymentId
+        }
+        const voided = (paymentId, transactionId) => {
+            readTx(transactionId, transaction(transactionId, "V", "auth_only"))
+            call(P + "get#SinglePaymentGatewayDetails", {paymentId})
+            return payment(paymentId).statusId
+        }
+        const statusId = voided(authorized(26, "70022"), "70022")
+        const captureId = authorized(27, "70023")
+        readTx("70023", transaction("70023", "A", "auth_only"))
+        lost("/v3/card/batch/capture")
+        const capture = call(P + "capture#SinglePayment", {paymentId: captureId})
+        return {statusId, captured: voided(captureId, "70023"), capture: response(capture.paymentGatewayResponseId)}
+    },
+    then({statusId, captured, capture}) {
+        statusId == "PmntVoid"
+        captured == "PmntVoid"
+        capture.resultUnknown == "Y" && capture.outcomeFound == "N"
     }
 })
 
@@ -695,9 +842,23 @@ feature("a lost answer whose transaction PayTrace still holds stays open with it
         const voided = found("V")
         reply("POST", "/v3/card/authorize/pt-protect", approved("70501"))
         authorize()
-        return {held, blocked, voided, after: payment(paymentId)}
+        const after = payment(paymentId)
+        // whatever has become of the payment, the voided one is told as ended, the other not
+        const ended = ["V", "P"].map(status => {
+            readTx("70500", transaction("70500", status, "auth_only", {requested_amount: 29, invoice_number: key}))
+            const {operationEnded} = call(T + "get#PaymentGatewayDetails", {
+                paymentId,
+                paymentGatewayConfigId: after.paymentGatewayConfigId,
+                idempotencyKey: key,
+                referenceNum: "70500",
+                paymentOperationEnumId: "PgoAuthorize"
+            })
+            return operationEnded
+        })
+        return {held, blocked, voided, after, ended}
     },
-    then({held, blocked, voided, after}) {
+    then({held, blocked, voided, after, ended}) {
+        ended == [true, false]
         held == ["PmntPromised", "70500"]
         blocked == "GATEWAY_OUTCOME_UNKNOWN"
         voided[0] == "PmntDeclined"
@@ -1144,8 +1305,7 @@ feature("a payer pays in the browser with a Protect.js token and keeps the card;
         const before = sent().length
         const paid = call(T + "submit#BrowserPaymentToken", {
             paymentId: ownId,
-            hpfToken: token.hpf_token,
-            encKey: token.enc_key,
+            paymentToken: token,
             savePaymentMethod: true,
             operationId: "spec-page-0001"
         })
@@ -1153,14 +1313,14 @@ feature("a payer pays in the browser with a Protect.js token and keeps the card;
         const refused = refusal(T + "get#BrowserPaymentConfig", {paymentId: othersId})
         const refusedSubmit = refusal(T + "submit#BrowserPaymentToken", {
             paymentId: othersId,
-            hpfToken: "spec-hpf-refused",
-            encKey: "spec-enc-refused"
+            paymentToken: {hpf_token: "spec-hpf-refused", enc_key: "spec-enc-refused"}
         })
+        const untokenized = refusal(T + "submit#BrowserPaymentToken", {paymentId: othersId, paymentToken: {hpf_token: token.hpf_token}})
         tokensSent.push("spec-hpf-refused", "spec-enc-refused")
         login("john.doe")
-        return {config, rest, paid, requests, refused, refusedSubmit, sentCount: sent().length - before, other: payment(othersId)}
+        return {config, rest, paid, requests, refused, refusedSubmit, untokenized, sentCount: sent().length - before, other: payment(othersId)}
     },
-    then({config, rest, paid, requests, refused, refusedSubmit, sentCount, other}) {
+    then({config, rest, paid, requests, refused, refusedSubmit, untokenized, sentCount, other}) {
         config.clientKey == "spec-client-key-1"
         config.protectJsUrl == "https://protect.sandbox.paytrace.com/js/protect.min.js"
         config.currencyUomId == "USD"
@@ -1171,10 +1331,151 @@ feature("a payer pays in the browser with a Protect.js token and keeps the card;
         requests == "POST /v3/customer/create/pt-protect,GET /v3/customer/81002,POST /v3/card/authorize/customer/81002"
         refused.includes("PERMISSION_DENIED")
         refusedSubmit.includes("PERMISSION_DENIED")
+        untokenized.includes("TOKEN_REQUIRED")
         sentCount == 3
         other.statusId == "PmntPromised"
     }
 })
+
+feature(
+    "a card staff add in PayTrace's fields is stored under its own label; one whose answer is lost is found by it, and never sent twice",
+    {
+        when() {
+            const cards = ec.resource.script("component://mr-mantle/service/mantle/account/CardEntries.js")
+            const siteUrl = "https://boss.example.test"
+            const values = {
+                paymentGatewayConfigId: "PT_SPEC",
+                partyId: customerId,
+                organizationPartyId: vendorId,
+                keepCard: "Y",
+                postalContactMechId: addressId
+            }
+            const told = [
+                cards.availability({...values, siteUrl: "http://boss.example.test"}),
+                cards.availability({...values, siteUrl, currencyUomId: "EUR"}),
+                // its script would run at our own address
+                withConf("instance@purpose", "production", () => cards.availability({...values, siteUrl}))
+            ]
+            const open = () => cards.open({...values, siteUrl}).paymentCardEntryId
+            const S = "mantle.account.CardEntryServices."
+            const paymentCardEntryId = open()
+            const asked = sent().length
+            reply("POST", "/v3/payment-fields/token", {clientKey: "spec-client-key-3"})
+            tokensSent.push("spec-client-key-3")
+            const page = call(S + "page#CardEntry", {paymentCardEntryId, siteUrl})
+            const store = id => call(S + "store#CardEntry", {paymentCardEntryId: id, paymentToken: protectToken()})
+            reply("POST", "/v3/customer/create/pt-protect", failure("35", "Please provide a valid credit card number."), {
+                status: 422
+            })
+            const refused = store(paymentCardEntryId)
+            reply("POST", "/v3/customer/create/pt-protect", {response_code: 160, status_message: "created", customer_id: 81020})
+            reply("GET", "/v3/customer/81020", {
+                customer_id: 81020,
+                card_masked: "411111xxxxxx1111",
+                exp_month: "8",
+                exp_year: "31"
+            })
+            const done = store(paymentCardEntryId)
+            const request = bodyOf(sent().filter(row => row.url.endsWith("/create/pt-protect"))[1])
+            const card = ec.entity
+                .find("mantle.account.method.CreditCard")
+                .condition({paymentMethodId: done.paymentMethodId})
+                .one()
+                .getMap()
+            // the answer of the second is lost: its label is not found at first, then it is
+            const secondId = open()
+            const lookedFor = () => {
+                ec.entity
+                    .find("mantle.account.method.PaymentCardEntry")
+                    .condition({paymentCardEntryId: secondId})
+                    .updateAll({sentDate: new Date(Date.now() - 120000), lookupDate: null})
+                return call(S + "status#CardEntry", {paymentCardEntryId: secondId})
+            }
+            lost("/v3/customer/create/pt-protect")
+            const unknown = store(secondId)
+            const again = refusal(S + "store#CardEntry", {paymentCardEntryId: secondId, paymentToken: protectToken()})
+            const labelOf = paymentCardEntryId =>
+                ec.entity.find("mantle.account.method.PaymentCardEntry").condition({paymentCardEntryId}).one().entryLabel
+            const label = labelOf(secondId)
+            reply("POST", "/v3/customer/export", {}, {status: 500})
+            const unread = lookedFor()
+            reply("POST", "/v3/customer/export", [{customer_label: label, email: ""}])
+            reply("GET", "/v3/customer?*", [
+                {customer_id: 81021, customer_label: label + "0"},
+                {customer_id: 81022, customer_label: label}
+            ])
+            reply("GET", "/v3/customer/81022", {
+                customer_id: 81022,
+                card_masked: "xxxxxxxxxxxx4444",
+                exp_month: "10",
+                exp_year: "31"
+            })
+            const found = lookedFor()
+            const method = ec.entity
+                .find("mantle.account.method.PaymentMethod")
+                .condition({paymentMethodId: found.paymentMethodId})
+                .one()
+                ?.getMap()
+            // one that is not there ends
+            const thirdId = open()
+            lost("/v3/customer/create/pt-protect")
+            store(thirdId)
+            reply("POST", "/v3/customer/export", [])
+            ec.entity
+                .find("mantle.account.method.PaymentCardEntry")
+                .condition({paymentCardEntryId: thirdId})
+                .updateAll({sentDate: new Date(Date.now() - 120000)})
+            const job = call(S + "finish#CardEntries", {})
+            const kept = Array.from(
+                ec.entity.find("mantle.account.method.PaymentCardEntry").condition({partyId: customerId}).disableAuthz().list()
+            )
+            return {
+                told,
+                firstLabel: labelOf(paymentCardEntryId),
+                asked,
+                page,
+                refused,
+                done,
+                request,
+                card,
+                unknown,
+                again,
+                unread,
+                found,
+                method,
+                label,
+                paymentCardEntryId,
+                job,
+                creates: sent().filter(row => row.url.endsWith("/create/pt-protect")).length,
+                third: kept.find(row => row.paymentCardEntryId === thirdId).statusId,
+                leaks: tokensSent.filter(value => JSON.stringify(kept.map(row => row.getMap())).includes(value))
+            }
+        },
+        then(r) {
+            r.told.map(row => row.code).join() == "NOT_HTTPS,OTHER_CURRENCY,NOT_SET_UP"
+            r.told[2].adminText.includes("not shown on a production instance yet")
+            r.asked == 0
+            r.page.kind == "fields" && r.page.fieldsName == "paytrace"
+            r.page.fieldValues.clientKey == "spec-client-key-3"
+            r.page.fieldValues.scriptUrl == "https://protect.sandbox.paytrace.com/js/protect.min.js"
+            r.page.hosts.join() == "https://protect.sandbox.paytrace.com"
+            r.refused.state == "open" && r.refused.reasonText.includes("valid credit card number")
+            r.done.state == "done"
+            r.request.customer_label == r.firstLabel && r.firstLabel.startsWith("card-")
+            r.request.billing_address.street_address == "1 Spec Street"
+            r.card.cardNumber == "XXXX1111" && r.card.expireDate == "08/2031" && r.card.creditCardTypeEnumId == "CctVisa"
+            r.unknown.state == "unknown"
+            r.again.includes("CARD_ENTRY_OVER")
+            r.unread.state == "unknown"
+            r.found.state == "done"
+            r.method.gatewayCimId == "81022" && r.method.gatewayCustomerId == r.label
+            r.creates == 4
+            r.job.failed == 0
+            r.third == "PceEnded"
+            r.leaks.length == 0
+        }
+    }
+)
 
 // The adapter logs only fixed text and reason codes, never a request or an answer; a run's console is checked for the
 // same values by hand (plan P2 record).

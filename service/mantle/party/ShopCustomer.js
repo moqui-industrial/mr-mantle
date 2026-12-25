@@ -21,6 +21,7 @@ const catalog = () => ec.resource.script("component://mr-mantle/service/mantle/p
 const carts = () => ec.resource.script("component://mr-mantle/service/mantle/order/ShopCart.js")
 const settings = () => ec.resource.script("component://mr-mantle/service/mantle/product/StoreCheckout.js")
 const publicApps = () => ec.resource.script("component://mr-mantle/service/mantle/public/PublicApps.js")
+const cardEntries = () => ec.resource.script("component://mr-mantle/service/mantle/account/CardEntries.js")
 const {find, one, rows, call, ms} = lib
 const ownership = ec.resource.script("component://mr-mantle/service/mantle/product/StoreOwnership.js")
 const C = "mantle.order.StoreCheckout"
@@ -730,30 +731,34 @@ function recurringOrdersOf(paymentMethodId) {
         .map(order => ({orderId: order.orderId, name: order.orderName || "Recurring order " + order.orderId}))
 }
 function methodList(partyId) {
-    return Array.from(
+    const current = Array.from(
         find("mantle.account.method.PaymentMethod", {ownerPartyId: partyId})
             .condition("thruDate", "is-null", null)
             .condition("paymentMethodTypeEnumId", "PmtCreditCard")
             .orderBy("-fromDate")
-            .limit(limits.methods)
             .list()
-    ).map(method => {
-        const card = one("mantle.account.method.CreditCard", {paymentMethodId: method.paymentMethodId})
-        const gateway = method.paymentGatewayConfigId
-            ? one("mantle.account.method.PaymentGatewayConfig", {paymentGatewayConfigId: method.paymentGatewayConfigId})
-            : null
-        return {
-            paymentMethodId: method.paymentMethodId,
-            description: method.description || "Card",
-            brand: card?.creditCardTypeEnumId ? enumText(card.creditCardTypeEnumId) : "",
-            last4: lib.lastFour(card?.cardNumber),
-            expiry: card?.expireDate || "",
-            provider: gateway?.description || "",
-            // ended while a payment of it is still open: Mantle ends it once those complete (delete#PaymentMethod)
-            ending: method.thruDateSetAuto === "Y",
-            contracts: contractsOf(method.paymentMethodId)
-        }
-    })
+    )
+    // a card the customer gave staff for one order alone is not theirs to use here
+    return cardEntries()
+        .ordinary(current)
+        .slice(0, limits.methods)
+        .map(method => {
+            const card = one("mantle.account.method.CreditCard", {paymentMethodId: method.paymentMethodId})
+            const gateway = method.paymentGatewayConfigId
+                ? one("mantle.account.method.PaymentGatewayConfig", {paymentGatewayConfigId: method.paymentGatewayConfigId})
+                : null
+            return {
+                paymentMethodId: method.paymentMethodId,
+                description: method.description || "Card",
+                brand: card?.creditCardTypeEnumId ? enumText(card.creditCardTypeEnumId) : "",
+                last4: lib.lastFour(card?.cardNumber),
+                expiry: card?.expireDate || "",
+                provider: gateway?.description || "",
+                // ended while a payment of it is still open: Mantle ends it once those complete (delete#PaymentMethod)
+                ending: method.thruDateSetAuto === "Y",
+                contracts: contractsOf(method.paymentMethodId)
+            }
+        })
 }
 function getPaymentMethods(p) {
     const shop = shopOf(p)

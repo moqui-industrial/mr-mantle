@@ -81,10 +81,16 @@ function receive(returnId, productId, quantityAccepted) {
         itemList: [{returnId, returnItemSeqId: returnSeq(returnId, productId), quantityAccepted}]
     })
 }
+// signed in without a password, as just now: login() checks its hash, twice a settlement
+function signIn(username) {
+    if (ec.user.username === username) return
+    if (!ec.user.internalLoginUser(username)) throw new Error("No sign-in of " + username + ": " + ec.message.getErrorsString())
+    signedInAgo(0)
+}
 // What the line may be settled for, and its settlement for the quantity given, or for all of that.
 function settle(returnId, productId, quantity = null) {
     const lineList = [{returnItemSeqId: returnSeq(returnId, productId), quantity}]
-    login(f.users.ar)
+    signIn(f.users.ar)
     try {
         const preview = svc(R + "preview#ReturnSettlement", {returnId, lineList})
         const settled = svc(R + "settle#Return", {returnId, lineList, previewVersion: preview.previewVersion,
@@ -93,7 +99,7 @@ function settle(returnId, productId, quantity = null) {
         return {eligible: number(preview.itemRows.find(row => row.productId === productId).eligibleQuantity),
             total: number(memo.invoiceTotal), creditForInvoiceId: memo.creditForInvoiceId}
     } finally {
-        login("john.doe")
+        signIn("john.doe")
     }
 }
 
@@ -120,7 +126,7 @@ spec({
         ec.artifactExecution.disableAuthz()
     },
     cleanup() {
-        login("john.doe")
+        signIn("john.doe")
     }
 })
 
@@ -166,7 +172,7 @@ feature("a line billed on several invoices is credited over them, never more on 
     when() {
         const orderId = sale([[whole, 3, 20], [piece, 1, 10.01, prefix + "_bx2"]], 10)
         const invoiceIds = [ship(orderId, {[whole]: 1, [piece]: 1}), ship(orderId, {[whole]: 2, [piece]: 1})]
-        svc("mantle.order.OrderServices.create#OrderItem", {orderId, orderPartSeqId: "01", parentItemSeqId: itemSeq(orderId, whole),
+        svc("create#mantle.order.OrderItem", {orderId, orderPartSeqId: "01", parentItemSeqId: itemSeq(orderId, whole),
             itemTypeEnumId: "ItemMiscCharge", quantity: 1, unitAmount: 3})
         const {invoiceId} = svc("mantle.account.InvoiceServices.create#EntireOrderPartInvoice", {orderId, orderPartSeqId: "01"})
         svc("update#mantle.account.invoice.Invoice", {invoiceId, statusId: "InvoiceFinalized"})
@@ -273,7 +279,7 @@ feature("the last piece returned has its own share of a charge and a discount, w
         // four at 100.00 with a charge of 33.00 and a discount of 40.00: 98.25 each
         const last = cancelled => {
             const orderId = sale([[whole, 4, 100]], 40)
-            svc("mantle.order.OrderServices.create#OrderItem", {orderId, orderPartSeqId: "01", parentItemSeqId: itemSeq(orderId, whole),
+            svc("create#mantle.order.OrderItem", {orderId, orderPartSeqId: "01", parentItemSeqId: itemSeq(orderId, whole),
                 itemTypeEnumId: "ItemMiscCharge", quantity: 1, unitAmount: 33})
             ship(orderId, {[whole]: 4})
             const first = returned(orderId, {[whole]: 3})
@@ -348,7 +354,7 @@ feature("an item's quantity is not set to zero nor below what came back, and its
 feature("freight is returned by the amounts given for it, up to what was billed", {
     when() {
         const orderId = sale([[whole, 1, 10]])
-        const {orderItemSeqId} = svc("mantle.order.OrderServices.create#OrderItem", {orderId, orderPartSeqId: "01",
+        const {orderItemSeqId} = svc("create#mantle.order.OrderItem", {orderId, orderPartSeqId: "01",
             itemTypeEnumId: "ItemShipping", quantity: 1, unitAmount: 50})
         ship(orderId, {[whole]: 1})
         const {returnId} = svc(R + "create#ReturnFromOrder", {orderId, orderPartSeqId: "01"})

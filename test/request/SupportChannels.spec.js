@@ -271,6 +271,10 @@ spec({
         })
     },
     setup() {
+        // the specs of one run share the requester's link lookups (100 in ten minutes, ExternalAccess.js tokenCapability)
+        const requester = ec.resource.script("component://framework/service/org/moqui/public/Account.js").requesterKey()
+        const bucketId = ec.user.singleUseCodeHash("access-token:" + requester + ":" + Math.floor(Date.now() / 600000))
+        find("moqui.server.BucketCounter", {bucketId}).deleteAll()
         ec.artifactExecution.disableAuthz()
     },
     cleanup() {

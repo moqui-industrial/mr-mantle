@@ -93,7 +93,10 @@ function syncGroup(userGroupId, description, groupTypeEnumId, memberPartyIds) {
         const future = Array.from(find(entity, {userGroupId}).condition("fromDate", "greater", at).list())
         for (const userId of missing) {
             const period = identity.grantWindow(future.filter(row => row.userId === userId), Number(ms(at)))
-            if (period) call("create#" + entity, {userGroupId, userId, ...period})
+            // a group kept in step with a team is a rule's grant: nobody is asked for a recent sign-in (mr-moqui
+            // docs/security/Recent-Auth.md)
+            if (period)
+                UserSecurityChecks.recentAuthAnswered(() => call("create#" + entity, {userGroupId, userId, ...period}))
         }
     }
     return Array.from(wanted)

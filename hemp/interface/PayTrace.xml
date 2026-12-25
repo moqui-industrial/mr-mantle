@@ -32,6 +32,9 @@ along with this software (see the LICENSE.md file). If not, see
     <link type="implements" artifact="service:mantle.ext.account.gateway.PayTraceServices.send#EnhancedData"/>
     <link type="implements" artifact="service:mantle.ext.account.gateway.PayTraceServices.store#CustomerPaymentProfile"/>
     <link type="implements" artifact="service:mantle.ext.account.gateway.PayTraceServices.submit#BrowserPaymentToken"/>
+    <link type="implements" artifact="service:mantle.ext.account.gateway.PayTraceServices.prepare#CardEntry"/>
+    <link type="implements" artifact="service:mantle.ext.account.gateway.PayTraceServices.store#EnteredCard"/>
+    <link type="implements" artifact="service:mantle.ext.account.gateway.PayTraceServices.find#EnteredCards"/>
     <link type="code" file="service/mantle/ext/account/gateway/PayTrace.js"/>
     <format>PayTrace's JSON API, version 3. Its enhanced data has the customer's order number, tax, freight and
         discount and, when they add up to the amount captured, each line of the invoice.</format>
@@ -44,7 +47,8 @@ along with this software (see the LICENSE.md file). If not, see
         <link type="maps" artifact="field:mantle.account.method.PaymentGatewayResponse.idempotencyKey"/>
     </field>
     <field id="fydjl" label="hpf_token and enc_key">
-        <description>the single use token the browser got for the card</description>
+        <description>the single use token the browser got for the card, sent to Mantle as the fields of
+            paymentToken</description>
     </field>
     <field id="f7a8k" label="customer_id">
         <description>a card the customer agreed to keep, by its reference at PayTrace</description>

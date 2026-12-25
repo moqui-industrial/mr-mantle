@@ -20,7 +20,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <entity-find-one entity-name="mantle.account.method.PaymentMethod" value-field="deletedMethod"/>
             <if condition="deletedMethod?.thruDate &amp;&amp; deletedMethod.gatewayCimId &amp;&amp; deletedMethod.paymentGatewayConfigId">
-                <entity-find-one entity-name="mantle.account.method.PaymentGatewayConfig" value-field="deletedMethodGateway" cache="true">
+                <entity-find-one entity-name="mantle.account.method.PaymentGatewayConfig" value-field="deletedMethodGateway" cache="true" disable-authz="true">
                     <field-map field-name="paymentGatewayConfigId" from="deletedMethod.paymentGatewayConfigId"/>
                 </entity-find-one>
                 <if condition="deletedMethodGateway?.paymentGatewayTypeEnumId == 'PgtAuthorizeNet'">

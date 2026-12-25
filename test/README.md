@@ -16,7 +16,8 @@ moqui test mr-mantle --coverage                       # list the services no spe
 moqui test mr-mantle --keep --log-level info          # keep the scratch runtime, more on the console
 ```
 
-They run while working (the specs of what changed) and in `./moq test-apps` before a commit. Acceptance specs (a
+The specs of what changed run while working and before a commit, all of them in `./moq test-apps`, once at the end of a
+batch or work session. Acceptance specs (a
 scenario, a provider sandbox call) go in `acceptance/` beside this file (the component's `test/acceptance/`) and run with `./moq accept mr-mantle`: on a schedule, before
 a release, when asked, or after adding or changing one.
 
@@ -27,5 +28,8 @@ repository. Notes for this suite:
   their inventory and reservations when it runs after them, so newer specs receive their own stock or use DEMO_1_2.
 - A spec that needs its own books creates an organization and calls `init#PartyAccountingConfiguration` with
   `sourcePartyId: "DefaultSettings"`.
+- Most specs run with authorization off, so the organization filters hide nothing from the services they call. For a service
+  that a person calls where another organization's records come in, run the call by `held` of `ServiceGrants.js`: as the user,
+  under a grant of the service with the filters of their organizations.
 - REST output is JSON written as Java's Jackson writes it, `"key" : value`, so the Groovy originals' expected text
   holds.

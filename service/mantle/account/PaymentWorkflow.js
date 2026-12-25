@@ -7,6 +7,7 @@ const {masked} = ec.resource.script("component://mr-mantle/service/mantle/ledger
 const I = "mantle.account.invoice.Invoice",
     P = "mantle.account.payment.Payment",
     A = "mantle.account.payment.PaymentApplication"
+const balances = ec.resource.script("component://mr-mantle/service/mantle/ledger/InvoiceBalances.js")
 const kinds = ["invoice", "credit", "payment", "paymentTarget"]
 function context(p, write = false, lock = false, requireParty = true) {
     const direction = p.direction || "receivable"
@@ -76,7 +77,7 @@ function privateQuery(query) {
     return query
 }
 const invoiceStatuses = (direction, kind) => direction === "receivable"
-    ? ec.resource.script("component://mr-mantle/service/mantle/ledger/InvoiceBalances.js").issuedStatuses
+    ? balances.issuedStatuses
     : ["InvoiceApproved", "InvoicePmtSent", ...(kind === "credit" ? ["InvoiceFinalized"] : [])]
 function query(scope, kind, filters = {}) {
     const invoice = ["invoice", "credit"].includes(kind),
@@ -103,7 +104,7 @@ function query(scope, kind, filters = {}) {
     const origin = ec.resource.script("component://mr-mantle/service/mantle/account/PayrollOrigin.js")
     const originCondition = invoice ? origin.invoiceCondition() : origin.paymentCondition()
     if (originCondition) q = q.condition(originCondition)
-    if (invoice) q = q.condition("invoiceTypeEnumId", kind === "credit" ? "equals" : "not-equals", "InvoiceCreditMemo")
+    if (invoice) q = q.condition(balances.creditCondition(kind === "credit"))
     else {
         const source = scope.direction === "receivable" ? "incoming" : "outgoing"
         q = q.condition("legRole", kind === "payment" ? "equals" : "not-equals", source)
@@ -621,6 +622,8 @@ function paymentCapabilities(scope, applicationRows = [], posted = false) {
             !scope.hasPriorFinancialHistory &&
             !scope.hasGatewayInstruction
         ),
+        // whether it was sent to a gateway (page detail only)
+        sentToGateway: Boolean(scope.hasGatewayInstruction),
         // delivery numbers the check, its reference (numberedCheck)
         checkNumberedOnDelivery: numberedCheck(scope.cashDirection, r),
         canManualDeliver: Boolean(
@@ -642,6 +645,7 @@ function paymentCapabilities(scope, applicationRows = [], posted = false) {
             supported &&
             ["PmntDelivered", "PmntConfirmed"].includes(r.statusId) &&
             posted &&
+            !scope.staysPaid &&
             (!hasApplications || sideEdit) &&
             (!r.reconcileStatusId || r.reconcileStatusId === "PmtrNot")
         ),
@@ -1019,9 +1023,10 @@ function paymentDetailRead(p) {
               )
             : []
     scope.gatewayManaged = maskedMethodRows.some(row => row.gatewayManaged)
-    scope.hasGatewayInstruction = ec.resource
-        .script("component://mr-mantle/service/mantle/account/GatewaySends.js")
-        .everSent(p.paymentId)
+    const gatewaySends = ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js")
+    scope.hasGatewayInstruction = gatewaySends.everSent(p.paymentId)
+    // money a gateway took is refunded, not voided, and a payment with a refund stays with it
+    scope.staysPaid = gatewaySends.staysPaid(p.paymentId)
     scope.hasPriorFinancialHistory = apps.length > 0 || transactions.length > 0
     const visible = visibleApplications(scope, apps),
         capabilities = paymentCapabilities(scope, apps, posted),
@@ -1147,6 +1152,9 @@ function paymentDetailRead(p) {
         const actions = Array.from(gateway.actionList || [])
         out.gatewayActions = lib.policy.pick(gateway, ["paymentGatewayConfigId", "gatewayDescription", "reasonCode"])
         out.gatewayActions.openOperation = gateway.openOperation || null
+        out.gatewayActions.approvedLater = Array.from(gateway.approvedLater || [])
+        out.gatewayActions.voidedThere = gateway.voidedThere || null
+        out.gatewayActions.takenThere = gateway.takenThere || null
         out.gatewayActions.actionList = actions
         out.refundSummary = gateway.refundSummary
         Object.assign(capabilities, {

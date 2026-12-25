@@ -1216,7 +1216,8 @@ along with this software (see the LICENSE.md file). If not, see
             trusted mail gateway: Channels.js senderTrust, SEC-BAP-84) becomes a work item of the project
             (the action's value, or the plus tag's, as create#RequestFromEmail finds it): Task type, the subject its title, the
             text its description, the sender its owner and Reporter; its files and the message on the item
-            (WorkEffortCommEvent). From anyone else, or with no project, it is a request (create#RequestFromEmail). A message
+            (WorkEffortCommEvent); one that lacks a field its flow requires has a note of it, which its project's triagers are told of.
+            From anyone else, or with no project, it is a request (create#RequestFromEmail). A message
             already on a work item or request is left.
         </description>
         <in-parameters>
@@ -1259,17 +1260,26 @@ along with this software (see the LICENSE.md file). If not, see
                         .condition('partyId', account.partyId).conditionDate('fromDate', 'thruDate', null).count() > 0
                 if (!member) return asRequest()
                 const text = String(message.bodyText || StringUtilities.stripTags(String(message.body || ''), ' ')).trim()
-                const out = ec.service.sync().name('mantle.work.TaskServices.create#Task').parameters({rootWorkEffortId: project.workEffortId,
+                const fields = {rootWorkEffortId: project.workEffortId,
                     workEffortName: String(message.subject || '').trim().substring(0, 255) || ec.l10n.localize('(no subject)'), description: text.substring(0, 20000),
-                    purposeEnumId: 'WepTask', ownerPartyId: account.partyId, statusFlowId: project.statusFlowId || null}).call()
+                    purposeEnumId: 'WepTask', ownerPartyId: account.partyId}
+                workEffortId = ec.service.sync().name('mantle.work.TaskServices.create#Task').parameters(fields).call()?.workEffortId
                 if (ec.message.hasError()) return
-                workEffortId = out.workEffortId
                 ec.service.sync().name('create#mantle.work.effort.WorkEffortParty').parameters({workEffortId: workEffortId, partyId: account.partyId,
                     roleTypeId: 'Reporter', fromDate: ec.user.nowTimestamp}).call()
                 const comm = ec.service.sync().name('mantle.party.CommunicationServices.create#EmailCommunicationEvent').parameters({emailMessageId: emailMessageId,
                     contactOwnerUserIdList: [], audienceEnumId: 'RecExternal'}).disableAuthz().call()
                 if (comm?.communicationEventId) ec.service.sync().name('create#mantle.work.effort.WorkEffortCommEvent').parameters({workEffortId: workEffortId,
                     communicationEventId: comm.communicationEventId}).call()
+                // the mail is here, so the item is made without what its flow requires of one made by hand: a note tells who triages
+                const lacks = ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js').newLacks(fields)
+                if (lacks.length) {
+                    const settings = ec.service.sync().name('mantle.request.RequestServices.get#IntakeSettings').parameters({workEffortId: project.workEffortId}).call()?.settings || {}
+                    const managers = () => Array.from(ec.entity.find('mantle.work.effort.WorkEffortParty').condition('workEffortId', project.workEffortId)
+                            .condition('roleTypeId', 'in', ['ProjectManager', 'Manager']).conditionDate('fromDate', 'thruDate', null).list()).map((row) => row.partyId)
+                    ec.service.sync().name('mantle.party.CommunicationServices.log#RecordNote').parameters({recordEntityName: 'mantle.work.effort.WorkEffort', recordId: workEffortId,
+                        body: ec.resource.expand('Made from an email. ${lacks}', '', {lacks: lacks.join('; ')}), mentionPartyIds: settings.triagePartyId ? [settings.triagePartyId] : managers()}).call()
+                }
                 for (const file of ec.entity.find('moqui.basic.email.EmailMessageAttachment').condition('emailMessageId', emailMessageId).list()) {
                     if (!file.attachmentLocation || file.isInline === 'Y') continue
                     try {
@@ -1719,17 +1729,17 @@ along with this software (see the LICENSE.md file). If not, see
             const project = projectId ? ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', projectId).one() : null
             if (project == null || project.workEffortTypeEnumId !== 'WetProject') { ec.message.addError(ec.l10n.localize('Choose the project of the work item')); return }
             const purpose = purposeEnumId || ({RqtBugFix: 'WepFix', RqtNewFeature: 'WepNewFeature'}[request.requestTypeEnumId] || 'WepTask')
-            const out = ec.service.sync().name('mantle.work.TaskServices.create#Task').parameters({rootWorkEffortId: projectId,
+            const fields = {rootWorkEffortId: projectId,
                 parentWorkEffortId: parentWorkEffortId || null, milestoneWorkEffortId: milestoneWorkEffortId || null,
                 workEffortName: String(workEffortName || request.requestName || requestId).trim().substring(0, 255), purposeEnumId: purpose,
                 priority: priority ?? request.priority ?? 5, estimatedCompletionDate: estimatedCompletionDate ?? request.responseRequiredDate ?? null,
-                estimatedWorkTime: estimatedWorkTime ?? null, description: description ?? request.description ?? null, statusFlowId: project.statusFlowId || null,
-                assignToPartyId: assignToPartyId || null, requestId: requestId}).call()
+                estimatedWorkTime: estimatedWorkTime ?? null, description: description ?? request.description ?? null,
+                assignToPartyId: assignToPartyId || null, requestId: requestId}
+            const refusal = ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js').newRefusal(fields)
+            if (refusal) { ec.message.addError(refusal); return }
+            workEffortId = ec.service.sync().name('mantle.work.TaskServices.create#Task').parameters(fields).call()?.workEffortId
             if (ec.message.hasError()) return
-            workEffortId = out.workEffortId
-            const fields = {requestId: requestId}
-            if (!request.rootWorkEffortId) fields.rootWorkEffortId = projectId
-            if (Object.keys(fields).length > 1) ec.service.sync().name('mantle.request.RequestServices.update#Request').parameters(fields).call()
+            if (!request.rootWorkEffortId) ec.service.sync().name('mantle.request.RequestServices.update#Request').parameters({requestId, rootWorkEffortId: projectId}).call()
             if (ec.message.hasError()) return
             // the work item accepts the request (accept#RequestWork: a support case's move written on it)
             ec.service.sync().name('mantle.request.RequestServices.accept#RequestWork').parameters({requestId: requestId}).call()
@@ -1755,8 +1765,8 @@ along with this software (see the LICENSE.md file). If not, see
             A request follows its work (design-projects.md §6 RequestDetail Actions), when the item and the request are a project's
             and the request's project has the setting WstRequestFromWork Y, or has not set it and has the Requests module; a
             request of no project, a task with no project (Commons' tasks on a request) or a project outside Projects moves
-            nothing: when a linked work item (RequestWorkEffort, a task) starts (In Progress, In Review or
-            In Testing) an open request not yet in progress moves to In Progress; when every linked item is done (Complete or
+            nothing: when a linked work item (RequestWorkEffort, a task) starts (In Progress, or an open
+            status after it such as In Review) an open request not yet in progress moves to In Progress; when every linked item is done (Complete or
             Closed; a Cancelled one counts as neither, and at least one must be done) it moves to Completed with the resolution
             Fixed for a bug, else Completed. The followers of the request and its Reporter's and Assignee's users are told on the
             topic RequestUpdate. Run by the WorkEffort status rule of entity/Work.eecas.xml for the item whose status changed;
@@ -1772,7 +1782,9 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters><parameter name="changedList" type="List"/></out-parameters>
         <actions><script><![CDATA[
             changedList = []
-            const STARTED = ['WeInProgress', 'WeInReview', 'WeInTesting']
+            // work has started in In Progress and in the open statuses after it (In Review, one made in Projects' settings), but On Hold
+            const place = (id) => Number(String(ec.entity.find('moqui.basic.StatusItem').condition('statusId', id).useCache(true).one()?.sequenceNum ?? 0))
+            const isStarted = (id) => !!id && !['WeOnHold', 'WeCancelled'].includes(id) && place(id) >= place('WeInProgress')
             const DONE = ['WeComplete', 'WeClosed']
             const wasDisabled = ec.artifactExecution.disableAuthz()
             try {
@@ -1826,7 +1838,7 @@ along with this software (see the LICENSE.md file). If not, see
                         const live = items.filter((row) => row.statusId !== 'WeCancelled')
                         let toStatusId = null
                         if (live.length && live.every((row) => DONE.includes(row.statusId))) toStatusId = 'ReqCompleted'
-                        else if (request.statusId !== 'ReqInProgress' && items.some((row) => STARTED.includes(row.statusId) || DONE.includes(row.statusId))) toStatusId = 'ReqInProgress'
+                        else if (request.statusId !== 'ReqInProgress' && items.some((row) => isStarted(row.statusId))) toStatusId = 'ReqInProgress'
                         if (!toStatusId || toStatusId === request.statusId) continue
                         const fields = {requestId: request.requestId, statusId: toStatusId}
                         if (toStatusId === 'ReqCompleted') fields.requestResolutionEnumId = request.requestTypeEnumId === 'RqtBugFix' ? 'RrFixed' : 'RrCompleted'

@@ -1599,6 +1599,9 @@ function decideAdjustment(p) {
     const lead = leadOf(found)
     const decision = text(p.decision) || "approve"
     lockEmployment(lead.partyRelationshipId)
+    // the approval changes the pay, so it asks for a recent sign-in (mr-moqui docs/security/Recent-Auth.md, "Money"); an
+    // adjustment proposed or refused changes none
+    if (decision === "approve" && lead.statusId === "PinProposed") UserSecurityChecks.assertRecentAuth()
     const decided = call("mantle.humanres.PeopleApprovalServices.record#Decision", {
         approvalKindEnumId: KIND,
         approvalId: text(p.approvalId) || null,

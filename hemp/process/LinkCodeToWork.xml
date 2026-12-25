@@ -20,15 +20,24 @@ along with this software (see the LICENSE.md file). If not, see
     <link type="implements" artifact="service:mantle.work.GitServices.apply#CommitKeywords"/>
     <link type="implements" artifact="service:mantle.work.GitServices.link#MergeRequestItems"/>
     <link type="implements" artifact="service:mantle.work.GitServices.complete#MergeRequestItems"/>
+    <link type="implements" artifact="service:mantle.work.GitServices.get#MergeRequestEffects"/>
+    <link type="implements" artifact="service:mantle.work.GitServices.move#TaskFromCommit"/>
+    <link type="implements" artifact="service:mantle.work.GitServices.log#CommitTime"/>
     <link type="implements" artifact="seca:component://mr-mantle/service/WorkGit.secas.xml#GitMergeRequestEvent"/>
     <link type="implements" artifact="seca:component://mr-mantle/service/WorkGit.secas.xml#GitMergeRequestMerged"/>
     <trigger>Someone pushes commits or opens a merge request in a repository of a project.</trigger>
     <step id="to7te"><text>Link the commit to each task its message names, and the merge request to the tasks its
         branch, title or description name.</text></step>
+    <step id="tq7rm"><text>Log the time a pushed commit has for a task, once, as the time of whoever wrote and pushed it, if the
+        organization wants that, and tell them what it logged.</text></step>
     <step id="th5vb"><text>When a merge request is opened, move its tasks in progress to In Review, if the project
         wants that.</text></step>
-    <step id="tko3z"><text>When it is merged, or a commit with Fixes, Closes or Resolves before a task reaches the
-        main branch, complete that task.</text></step>
+    <step id="tko3z"><text>When it is merged, or a commit with one of the organization's words before a task (Fixes)
+        reaches the main branch, complete that task or give it the word's status, if whoever merged or pushed may change it and the project lets words change
+        its tasks. A commit does so once, also after a rebase. The merge request says before the merge which tasks it changes, by
+        the words of its commits too.</text></step>
     <step id="tog5k"><text>A task that is done, or that its statuses do not let complete from where it is, stays as
-        it is; old commits from before the repository was linked complete nothing.</text></step>
+        it is; old commits from before the repository was linked, and one that takes another back, complete nothing. Whoever
+        pushed or merged, and nobody else, is told what was not done and why. A push or a merge by an agent moves no task: the
+        person it works for is told what it asked.</text></step>
 </process-outline>

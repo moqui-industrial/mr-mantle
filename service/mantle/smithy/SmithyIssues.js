@@ -690,9 +690,12 @@ kit => {
                 draftId: p.draftId
             })
             const issue = one(M + "SmithyIssue", {repositoryId: r.repo.repositoryId, issueNumber: filed.issueNumber})
-            if (labelIds.length) applyLabels(r, issue, labelIds)
-            if (handles.length) applyAssignees(r, issue, handles)
-            if (p.milestoneId) applyMilestone(r, issue, p.milestoneId)
+            // a new issue is made whatever its project's field rules ask of an item
+            fieldRules().settled(issue.workEffortId, () => {
+                if (labelIds.length) applyLabels(r, issue, labelIds)
+                if (handles.length) applyAssignees(r, issue, handles)
+                if (p.milestoneId) applyMilestone(r, issue, p.milestoneId)
+            })
             return {issueNumber: filed.issueNumber, rootCommEventId: filed.rootCommEventId, state: filed.state}
         })
     }
@@ -875,11 +878,20 @@ kit => {
         name: label.description || "",
         color: label.colorName || "grey"
     })
+    const fieldRules = () => ec.resource.script("component://mr-mantle/service/mantle/work/WorkFieldRules.js")
+    // Refuses another value of a field of the issue's task, a list, than it has when the field rules of its flow do not allow it.
+    function allowField(issue, field, value, before) {
+        if (value.length === before.length && value.every(id => before.includes(id))) return
+        const refusal = fieldRules().refusalOf(issue.workEffortId, () => ({[field]: value}))
+        if (refusal) invalid(refusal)
+    }
     function applyLabels(r, issue, labelIds) {
         const known = new Set(labelRows(r).map(row => row.label.workEffortCategoryId))
         for (const labelId of labelIds) if (!known.has(labelId)) invalid("labelIds names a label this repository does not have")
         const key = {workEffortId: issue.workEffortId}
         const had = rows(WORK + "WorkEffortCategoryAppl", key, 200)
+        const before = had.map(appl => appl.workEffortCategoryId)
+        allowField(issue, "labels", before.filter(id => !known.has(id)).concat(labelIds), before)
         for (const appl of had)
             if (known.has(appl.workEffortCategoryId) && !labelIds.includes(appl.workEffortCategoryId)) appl.delete()
         for (const labelId of labelIds)
@@ -902,6 +914,7 @@ kit => {
                 .conditionDate("fromDate", "thruDate", null)
                 .list()
         )
+        allowField(issue, "assignees", partyIds, current.map(row => row.partyId))
         for (const row of current) if (!partyIds.includes(row.partyId)) update(row, {thruDate: now()})
         for (const partyId of partyIds)
             if (!current.some(row => row.partyId === partyId))
@@ -928,14 +941,7 @@ kit => {
                 workEffortId: issue.workEffortId,
                 milestoneWorkEffortId: milestoneId
             })
-        } else
-            for (const assoc of find(WORK + "WorkEffortAssoc", {
-                toWorkEffortId: issue.workEffortId,
-                workEffortAssocTypeEnumId: "WeatMilestone"
-            })
-                .conditionDate("fromDate", "thruDate", null)
-                .list())
-                update(assoc, {thruDate: now()})
+        } else call("mantle.work.TaskServices.set#TaskPlanItem", {workEffortId: issue.workEffortId, assocTypeEnumId: "WeatMilestone"})
     }
     const itemOf = issue => publicItems([issue.workEffortId], false).get(issue.workEffortId) || missing()
     methods.setIssueLabels = p => {
@@ -993,7 +999,9 @@ kit => {
                 // as it is: the task's visibility follows, the approved posts become public and a staff post stays staff
                 update(issue, {confidential: confidential ? "Y" : "N"})
                 // the task moves to the companion project, or back to the tracker's
-                moveTask(one(M + "SmithyRepository", {repositoryId: r.repo.repositoryId}, true), issue, confidential)
+                const repo = one(M + "SmithyRepository", {repositoryId: r.repo.repositoryId}, true)
+                // the project and the audience of the task follow the issue's, whatever its field rules say
+                fieldRules().settled(null, () => moveTask(repo, issue, confidential))
                 forum.audit(
                     p.siteId,
                     held.topic?.contactListId || null,
@@ -1410,10 +1418,12 @@ kit => {
                 .list()
         ).some(row => !CLIENT_ROLES.includes(row.roleTypeId))
     }
+    const commitText = ec.resource.script("component://mr-mantle/service/mantle/work/CommitText.js")
     /* find#IssueReferences (§8.4): the issues a commit message pushed to a repository names. #n is the issue n of that
        repository; <repositoryPath>#n the issue n of another repository of the site, as a link only and only one that is
        public and that the pusher may view. A reference right after Fix, Close or Resolve (any form and case, an optional
-       colon) marks its issue to complete, and only an issue of the pushed repository. At most 50 are read. */
+       colon) marks its issue to complete, and only an issue of the pushed repository; not after a word that denies it (don't
+       fix #3). At most 50 are read. */
     function issueReferences(p) {
         const repo = p.repositoryId ? one(M + "SmithyRepository", {repositoryId: p.repositoryId}) : null
         if (!repo) return {known: false, referenceList: []}
@@ -1437,7 +1447,10 @@ kit => {
             let complete = false
             if (!path || path === repo.repositoryPath) {
                 issue = one(M + "SmithyIssue", {repositoryId: repo.repositoryId, issueNumber: number})
-                complete = !!issue && closes.test(message.slice(0, match.index + match[1].length))
+                const end = match.index + match[1].length
+                const lead = message.slice(Math.max(0, end - commitText.LEAD_CHARS), end)
+                const word = issue && closes.exec(lead)
+                complete = !!word && !commitText.isDenied(lead.slice(0, word.index))
             } else {
                 const other = one(M + "SmithyRepository", {siteId: repo.siteId, repositoryPath: path})
                 const candidate =
@@ -1544,6 +1557,21 @@ kit => {
             }))
             .sort((left, right) => left.issueNumber - right.issueNumber)
     }
+    /* What merging an open merge request does (WorkCommits.js mergeEffects), for one who may merge it: {issues, otherCount}. issues are
+       those of the repository that the caller reads, {issueNumber, commitId (null for the merge request's own)}, which it closes;
+       otherCount how many other items it changes, which are shown unnamed. */
+    function mergeEffects(r, mr, a) {
+        const effects = ec.resource.script("component://mr-mantle/service/mantle/work/WorkCommits.js").mergeEffects(mr)
+        const issues = new Map()
+        const others = new Set()
+        for (const {workEffortId, statusId, commitId} of effects) {
+            const issue = one(M + "SmithyIssue", {workEffortId})
+            const isShown = issue?.repositoryId === r.repo.repositoryId && r.repo.issuesEnabled === "Y" && !!heldIssue(r, issue, a)
+            if (!isShown || statusId !== "WeComplete") others.add(workEffortId)
+            else if (!issues.has(workEffortId)) issues.set(workEffortId, {issueNumber: Number(issue.issueNumber), commitId})
+        }
+        return {issues: Array.from(issues.values()).sort((left, right) => left.issueNumber - right.issueNumber), otherCount: others.size}
+    }
     /* get#TaskIssue: the issue of a task, for Projects: nothing for a task that is no issue's, and nothing for a
        confidential issue's task when the user is no Owner of its repository by its Smithy rows (an operator sees it). */
     function taskIssue(workEffortId, userId) {
@@ -1579,6 +1607,7 @@ kit => {
         issueReferences,
         commitIssues,
         linkedIssues,
-        issueSummaries
+        issueSummaries,
+        mergeEffects
     }
 }

@@ -1210,7 +1210,9 @@
             filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_ProjectPolicy" entityName="mantle.work.effort.ProjectPolicy"
             filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
-    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_ProjectWorkItemTypeIcon" entityName="mantle.work.effort.ProjectWorkItemTypeIcon"
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_WorkCommitWord" entityName="mantle.work.effort.WorkCommitWord"
+            filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_ProjectWorkItemType" entityName="mantle.work.effort.ProjectWorkItemType"
             filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MUO_ResourceBookingPolicy" entityName="mantle.work.effort.ResourceBookingPolicy"
             filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
@@ -1351,7 +1353,9 @@
             filterMap="({organizationPartyId: activeOrgId})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_ProjectPolicy" entityName="mantle.work.effort.ProjectPolicy"
             filterMap="({organizationPartyId: activeOrgId})"/>
-    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_ProjectWorkItemTypeIcon" entityName="mantle.work.effort.ProjectWorkItemTypeIcon"
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_WorkCommitWord" entityName="mantle.work.effort.WorkCommitWord"
+            filterMap="({organizationPartyId: activeOrgId})"/>
+    <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_ProjectWorkItemType" entityName="mantle.work.effort.ProjectWorkItemType"
             filterMap="({organizationPartyId: activeOrgId})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MAO_ResourceBookingPolicy" entityName="mantle.work.effort.ResourceBookingPolicy"
             filterMap="({organizationPartyId: activeOrgId})"/>

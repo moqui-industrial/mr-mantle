@@ -7,6 +7,7 @@ const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/Enti
 const kinds = ec.resource.script("component://mr-mantle/service/mantle/order/OrderItemKinds.js")
 const lineUnits = ec.resource.script("component://mr-mantle/service/mantle/order/LineUnits.js")
 const orderGroups = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderGroups.js")
+const personPrivacy = () => ec.resource.script("component://mr-mantle/service/mantle/party/PersonPrivacy.js")
 const gatewaySends = () => ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js")
 const {find, one, rows, ms} = lib
 const {blank, enumText, statusText, rowsIn, unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
@@ -44,7 +45,8 @@ const groupBy = (list, field) => {
 // The order's rows, each kind read when it is first asked for and kept: order, parts and items (in their order), sources
 // (shipment item sources), shipments, issuances, reservations, billings, invoiceIds, returnItems, holds, payments
 // (OrderGroups.js displayPayments), lines (lineFacts of every line) and recordedLines (the ids of the lines another record names,
-// which keeps them from being deleted). With an orderItemSeqId, the rows of that line alone.
+// which keeps them from being deleted), and dropShipped (the lines a supplier's purchase order is for, DropShip.js linkedLines). With
+// an orderItemSeqId, the rows of that line alone.
 function factsOf(orderId, orderItemSeqId = null) {
     const facts = {orderId: String(orderId)}
     const key = orderItemSeqId == null ? {orderId} : {orderId, orderItemSeqId: String(orderItemSeqId)}
@@ -67,6 +69,9 @@ function factsOf(orderId, orderItemSeqId = null) {
     lazy("returnItems", () => rows("mantle.order.return.ReturnItem", key))
     lazy("holds", () => rows(HOLD, {orderId}))
     lazy("payments", () => orderGroups().displayPayments(facts.orderId))
+    lazy("dropShipped", () =>
+        ec.resource.script("component://mr-mantle/service/mantle/order/DropShip.js").linkedLines(facts.orderId)
+    )
     lazy("invoiceIds", () => unique(facts.billings.map(row => row.invoiceId)))
     lazy("shipments", () =>
         rowsIn(SHIPMENT, "shipmentId", unique(facts.sources.map(row => row.shipmentId))).sort(
@@ -98,6 +103,8 @@ function cancelledAfter(item, quantity) {
 }
 // A line with nothing left of it: all that was ordered is cancelled.
 const cancelledWhole = item => number(item.quantity) <= 0 && number(item.quantityCancelled) > 0
+// The parts of an order that are not cancelled or rejected: the first of them is the one meant when none is named.
+const liveParts = parts => parts.filter(part => !cancelledStatuses.includes(part.statusId))
 // The parts a change of the whole order's status moves with it.
 const movedParts = (parts, statusId) => {
     const left = statusId === "OrderHold" ? finishedStatuses : cancelledStatuses
@@ -328,8 +335,24 @@ function followingPayment(orderId, orderPartSeqId, partTotal) {
     const locked = find("mantle.account.payment.Payment", {paymentId}).forUpdate(true).one()
     return locked?.statusId === statusId && !gatewaySends().unanswered(locked) ? {paymentId, amount} : null
 }
+// What the issued invoices leave unpaid, and what the money taken of the payments has applied to nothing: {unpaid, unapplied}.
+const issuedUnpaid = ["InvoiceFinalized", "InvoiceSent", "InvoiceAcked"]
+function openMoney(invoices, payments) {
+    const sum = (list, field) => list.reduce((total, row) => total.add(row[field] ?? 0), toDecimal(0))
+    return {
+        unpaid: sum(
+            invoices.filter(row => issuedUnpaid.includes(row.statusId)),
+            "unpaidTotal"
+        ),
+        unapplied: sum(
+            payments.filter(row => ["PmntDelivered", "PmntConfirmed"].includes(row.statusId) && !row.refundForPaymentId),
+            "unappliedTotal"
+        )
+    }
+}
 // The order's payment state, computed (never a guessed order status): held when a Payment hold is open; paid when its invoices
-// (reads.invoices: those billing it, of its seller) are all paid or its captured payments (reads.payments) cover the total;
+// (reads.invoices: those billing it, of its seller) are all paid, or its captured payments (reads.payments) cover the total and
+// leave no invoice of it unpaid;
 // authorized when captured and authorized payments cover it; promised; no charge; else unpaid: {key, text}. reads are read only
 // when the order and its holds do not say.
 function paymentState(order, holds, reads) {
@@ -341,7 +364,8 @@ function paymentState(order, holds, reads) {
     const total = toDecimal(order.grandTotal ?? 0)
     const {captured, authorized, promised} = paymentTotals(reads.payments)
     if (total.compare(0) <= 0) return {key: "none", text: "No charge"}
-    if (captured.compare(total) >= 0) return {key: "paid", text: "Paid"}
+    if (captured.compare(total) >= 0)
+        return openMoney(live, []).unpaid.compare(0) > 0 ? {key: "unpaid", text: "Unpaid"} : {key: "paid", text: "Paid"}
     if (captured.add(authorized).compare(total) >= 0) return {key: "authorized", text: "Authorized"}
     if (promised.compare(0) > 0) return {key: "promised", text: "Promised"}
     return {key: "unpaid", text: "Unpaid"}
@@ -353,14 +377,26 @@ function invoicedState(invoices) {
     return live.every(row => row.statusId === "InvoicePmtRecvd") ? L("Paid") : L("Not paid")
 }
 
-// The current payment methods of the parties as choices, each its kind and last four digits, never a number.
-function methodOptions(partyIds) {
-    const methods = rowsIn("mantle.account.method.PaymentMethod", "ownerPartyId", partyIds).filter(row => !row.thruDate)
-    const texts = methodTexts(methods.map(row => row.paymentMethodId))
-    return methods.map(row => ({value: row.paymentMethodId, label: texts.get(row.paymentMethodId)}))
+// The current payment methods of the parties as choices for the order, each its kind, last four digits and expiry, never a number. A
+// card the customer gave for one order alone is a choice of that one only.
+function methodOptions(partyIds, orderId) {
+    const current = rowsIn("mantle.account.method.PaymentMethod", "ownerPartyId", partyIds).filter(row => !row.thruDate)
+    const orderOnly = ec.resource
+        .script("component://mr-mantle/service/mantle/account/CardEntries.js")
+        .orderOnly(current.map(row => row.paymentMethodId))
+    const methods = current.filter(row => !orderOnly.has(row.paymentMethodId) || orderOnly.get(row.paymentMethodId) === orderId)
+    const texts = methodTexts(
+        methods.map(row => row.paymentMethodId),
+        true
+    )
+    return methods.map(row => ({
+        value: row.paymentMethodId,
+        label: texts.get(row.paymentMethodId) + (orderOnly.has(row.paymentMethodId) ? ", " + L("this order only") : "")
+    }))
 }
-// Payment methods in words, by id: the card's or the method's type and, for a card, "ending" and its last four digits.
-function methodTexts(paymentMethodIds) {
+// Payment methods in words, by id: the card's or the method's type and, for a card, "ending" and its last four digits; with expiry
+// also when it expires, which tells two cards of the same number apart.
+function methodTexts(paymentMethodIds, expiry = false) {
     const ids = unique(paymentMethodIds)
     const cards = new Map(
         rowsIn("mantle.account.method.CreditCard", "paymentMethodId", ids).map(row => [row.paymentMethodId, row])
@@ -370,10 +406,8 @@ function methodTexts(paymentMethodIds) {
             const card = cards.get(method.paymentMethodId)
             const last4 = lib.lastFour(card?.cardNumber)
             const kind = enumText(card?.creditCardTypeEnumId || method.paymentMethodTypeEnumId)
-            return [
-                method.paymentMethodId,
-                [kind, last4 ? L("ending") + " " + last4 : ""].filter(Boolean).join(" ") || L("Payment method")
-            ]
+            const name = [kind, last4 ? L("ending") + " " + last4 : ""].filter(Boolean).join(" ") || L("Payment method")
+            return [method.paymentMethodId, expiry && card?.expireDate ? name + ", " + L("expires") + " " + card.expireDate : name]
         })
     )
 }
@@ -418,6 +452,14 @@ function trackingOf(shipmentIds) {
 }
 
 // ===== the ship-to =====
+// The ids of a customer's current addresses and phone numbers, as the user may see them: without the private ones of a customer who is
+// an employee (PersonPrivacy.js).
+const contactIdsOf = partyId =>
+    unique(
+        personPrivacy()
+            .shownContacts(rows("mantle.party.contact.PartyContactMech", {partyId}).filter(row => lib.active(row)))
+            .map(row => row.contactMechId)
+    )
 const geoName = geoId => (blank(geoId) ? null : one("moqui.basic.Geo", {geoId})?.geoName || geoId)
 // An address in words.
 function addressText(contactMechId) {
@@ -462,7 +504,7 @@ function shipToOf(part) {
         contactMechId,
         text: addressText(contactMechId),
         trustLevelEnumId: mech?.trustLevelEnumId || null,
-        trustText: mech?.trustLevelEnumId ? enumText(mech.trustLevelEnumId) : L("Not checked"),
+        trustText: ["", "CmtlNew"].includes(mech?.trustLevelEnumId || "") ? L("Not checked") : enumText(mech.trustLevelEnumId),
         validateMessage: mech?.validateMessage || "",
         correction: correctionOf(part)
     }
@@ -474,6 +516,7 @@ function shipToOf(part) {
     approvedStatuses,
     cancelledWhole,
     cancelledAfter,
+    liveParts,
     movedParts,
     finishedRefusal,
     standingStatus,
@@ -485,12 +528,15 @@ function shipToOf(part) {
     exceedsOrder,
     followingPayment,
     paymentState,
+    openMoney,
+    shippedStatuses,
     invoicedState,
     voidPaymentStatuses,
     methodOptions,
     methodTexts,
     shipmentsText,
     trackingOf,
+    contactIdsOf,
     addressText,
     correctionOf,
     shipToOf

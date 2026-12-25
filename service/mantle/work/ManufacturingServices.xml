@@ -697,19 +697,20 @@ along with this software (see the LICENSE.md file). If not, see
             <iterate list="produceWepList" entry="produceProd">
                 <filter-map-list list="produceBomAssocList" to-list="curBomAssocList">
                     <field-map field-name="productId" from="produceProd.productId"/></filter-map-list>
-                <set field="produceQty" from="toDecimal(0)"/>
+                <!-- the least that any component allows, in whatever order they are read: too few for one product is a zero -->
+                <set field="produceQty" from="null"/>
                 <iterate list="curBomAssocList" entry="curBomAssoc">
                     <set field="availableQty" from="componentIssuedAvailable[curBomAssoc.toProductId]"/>
                     <!-- no availableQty for any component means cannot produce product -->
-                    <if condition="availableQty == null || availableQty.isZero()"><set field="produceQty" from="toDecimal(0)"/><break/></if>
+                    <if condition="availableQty == null || availableQty.compare(0) &lt;= 0"><set field="produceQty" from="toDecimal(0)"/><break/></if>
                     <!-- scale of the component quantity, the prorated quantity is rounded down to it -->
                     <set field="compScaleText" from="toDecimal(curBomAssoc.componentQuantity ?? 1).toString()"/>
                     <set field="compScale" from="compScaleText.includes('.') ? compScaleText.length - compScaleText.indexOf('.') - 1 : 0"/>
                     <set field="proratedQty" from="availableQty.divide(curBomAssoc.componentQuantity ?? 1).setScale(compScale, 'FLOOR')"/>
-                    <if condition="produceQty.isZero() || produceQty.compare(proratedQty) &gt; 0">
+                    <if condition="produceQty == null || produceQty.compare(proratedQty) &gt; 0">
                         <set field="produceQty" from="proratedQty"/></if>
                 </iterate>
-                <if condition="!produceQty.isZero()">
+                <if condition="produceQty != null &amp;&amp; !produceQty.isZero()">
                     <if condition="produceQty.compare(produceProd.estimatedQuantity ?? 0) &gt; 0">
                         <set field="produceQty" from="toDecimal(produceProd.estimatedQuantity ?? 0)"/></if>
                     <script>assemblyCanProduceQty[produceProd.productId] = produceQty</script>

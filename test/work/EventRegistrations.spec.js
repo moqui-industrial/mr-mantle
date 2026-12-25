@@ -14,7 +14,7 @@
 // organizations, users, sites, a sending profile, a hosted test gateway, ticket products, a tax authority and events.
 // Run: ./moq test mr-mantle --spec EventRegistrations
 const lib = ec.resource.script("component://mr-mantle/test/marketing/MarketingSpecLib.js")
-const {make, row, rows, system, organization, user, as} = lib
+const {make, row, rows, signIn, system, organization, user, as} = lib
 const E = "mantle.work.EventRegistrationServices."
 const PORTAL = "mantle.marketing.MarketingPortalServices."
 const prefix = "MKRG"
@@ -51,7 +51,7 @@ function visitor(service, input) {
     } finally {
         ec.message.clearErrors()
         ec.message.popErrors()
-        login("john.doe")
+        signIn(lib.OPERATOR)
     }
 }
 const places = reservationId => rows(R, {eventReservationId: reservationId}).sort((a, b) => String(a.eventRegistrationId).localeCompare(b.eventRegistrationId))
@@ -461,6 +461,8 @@ feature("a cancellation releases its seat once and hands its refund to Accountin
             eventRegistrationOfferId: ids.paid.eventRegistrationOfferId
         })[0]
         const place = places(reservation.eventReservationId)[0]
+        // the approval's invoice and capture run after it, on a worker
+        waitFor(() => row("mantle.account.payment.Payment", {paymentId: place.paymentId}).statusId === "PmntDelivered")
         const takenBefore = ec.resource
             .script("component://mr-mantle/service/mantle/work/EventRegistrations.js")
             .seatsTaken(ids.paid.eventRegistrationOfferId)
@@ -727,7 +729,7 @@ feature("a ticket's link to the reservation goes to its buyer only, never to ano
         const [own, guest] = places(pair.eventReservationId)
         const body = place =>
             system(() => {
-                const delivery = rows("mantle.party.MessageDelivery", {eventKey: "evreg-ticket:" + place.eventRegistrationId})[0]
+                const delivery = ticketMail(place.eventRegistrationId)
                 if (!delivery) return {missing: true}
                 return ec.service
                     .sync()
@@ -998,6 +1000,9 @@ function waitFor(read, millis = 5000) {
     while (!value && Date.now() < end) value = read()
     return value
 }
+// a place's ticket mail, which a service worker queues once the place is confirmed
+const ticketMail = eventRegistrationId =>
+    waitFor(() => rows("mantle.party.MessageDelivery", {eventKey: "evreg-ticket:" + eventRegistrationId})[0])
 const captured = paymentId => waitFor(() => row(P, {paymentId}).statusId === "PmntDelivered")
 const approve = orderId =>
     system(() =>
@@ -1563,7 +1568,7 @@ feature("a verified account claims a live reservation typed with its address, an
         const before = reservationOf(reserved.reference)
         const [first, second] = places(reserved.reference)
         // the buyer's mailed ticket: its link's token, as sent
-        const delivery = rows("mantle.party.MessageDelivery", {eventKey: "evreg-ticket:" + first.eventRegistrationId})[0]
+        const delivery = ticketMail(first.eventRegistrationId)
         const mailed = system(() => ec.service.sync().name(E + "build#RegistrationDelivery").parameters({deliveryId: delivery.messageDeliveryId})
             .disableAuthz().call())
         const mailedToken = (/Registration\?token=([A-Za-z0-9_-]+)/.exec(String(mailed.bodyText)) || [])[1]

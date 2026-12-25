@@ -8,8 +8,8 @@
 // PURCHASE_ORDER_EDIT on a purchase part, the permission of the user’s own side for two internal organizations). A part's
 // ship-to (set#OrderPartAddress, validate#PostalAddress's correction; store#OrderPartAddress, Order Detail's address
 // dialogs; a person's update#OrderPart and set#OrderBillingShippingInfo, requirePartChange; mr-moqui plans/Big-Reviews1.md
-// 2.1) takes the same checks, a part still editable (editableStatusIds, get#OrderDisplayInfo's) and an address of the part's
-// parties or facility (requireAddress).
+// 2.1) takes the same checks, a part still editable (editableStatusIds, get#OrderDisplayInfo's) of an order not approved
+// (ApprovedOrders.js) and an address of the part's parties or facility (requireAddress).
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const purchaseOrders = () => ec.resource.script("component://mr-mantle/service/mantle/order/PurchaseOrders.js")
 const orderBatch = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderBatch.js")
@@ -134,9 +134,9 @@ function deleteNote(p) {
 }
 
 // A part's parties (who is billed among them) are terms of an approved order; who looks after it is not
-function requireRoleChange(orderId, roleTypeId) {
+function requireRoleChange({orderId, orderPartSeqId, roleTypeId}) {
     const approved = approvedOrders()
-    if (!approved.ASSIGNMENT_ROLES.includes(roleTypeId)) approved.requireChange(orderId)
+    if (!approved.ASSIGNMENT_ROLES.includes(roleTypeId)) approved.requireChange(orderId, orderPartSeqId)
 }
 // Another party of an order part in a role (a contact, a ship-to, an agent): an existing party and role type, once.
 function addPartParty(p) {
@@ -150,7 +150,7 @@ function addPartParty(p) {
     if (!roleTypeId || !one("mantle.party.RoleType", {roleTypeId})) denied("ROLE_INVALID", "Choose a role")
     const key = {orderId: p.orderId, orderPartSeqId: p.orderPartSeqId, partyId, roleTypeId}
     if (one(PART_PARTY, key)) return {alreadyAdded: true}
-    requireRoleChange(p.orderId, roleTypeId)
+    requireRoleChange(key)
     call("create#" + PART_PARTY, key)
     return {alreadyAdded: false}
 }
@@ -160,7 +160,7 @@ function removePartParty(p) {
     const key = {orderId: p.orderId, orderPartSeqId: p.orderPartSeqId, partyId: text(p.partyId), roleTypeId: text(p.roleTypeId)}
     if (!key.partyId || !key.roleTypeId || !one(PART_PARTY, key))
         denied("PARTY_ROLE_UNAVAILABLE", "The party is not in that role on the order part")
-    requireRoleChange(p.orderId, key.roleTypeId)
+    requireRoleChange(key)
     call("delete#" + PART_PARTY, key)
     return {}
 }
@@ -179,6 +179,16 @@ const editableStatusIds = [
     "OrderAutoReorder"
 ]
 const closed = part => !editableStatusIds.includes(part.statusId)
+// Why the ship-to of a part stays as it is, {code, message}, or null: the order is approved, on hold too (ApprovedOrders.js), or the
+// part is closed.
+const shipToRefusal = part =>
+    approvedOrders().refusalOf(part.orderId, part.orderPartSeqId) ||
+    (closed(part)
+        ? {
+              code: "PART_NOT_EDITABLE",
+              message: "Order part " + part.orderId + ":" + part.orderPartSeqId + " is " + part.statusId + "; its address stays"
+          }
+        : null)
 // The parties an order part ships to: its customer and its ship-to parties (CustomerShipTo).
 function partiesOf(parts) {
     const parties = new Set()
@@ -233,6 +243,17 @@ function requireOwnSide(p) {
     if (!scopes.owns(scopes.scope("SALES"), text(p.vendorPartyId)) && !scopes.owns(scopes.scope("PURCHASING"), text(p.customerPartyId)))
         denied("ORGANIZATION_DENIED", "Choose an organization you work for as the seller or the buyer")
 }
+// Where a person's new part ships from or is received: as update#OrderPart takes it, a facility of the user's organizations, or
+// what is there already: that of another part of the order, or one its store ships from, a store the user finds.
+function requireFacility(p, parts) {
+    const facilityId = text(p.facilityId)
+    if (!facilityId || ownFacility(facilityId) || parts.some(part => part.facilityId === facilityId)) return
+    const productStoreId = parts.length ? one(ORDER, {orderId: p.orderId})?.productStoreId : text(p.productStoreId)
+    const store = productStoreId ? lib.checkedOne("mantle.product.store.ProductStore", {productStoreId}) : null
+    const ofStore = () => rows("mantle.product.store.ProductStoreFacility", {productStoreId, facilityId}).some(row => lib.active(row))
+    if (!store || (store.inventoryFacilityId !== facilityId && !ofStore()))
+        denied("FACILITY_UNAVAILABLE", "Facility " + facilityId + " is not available")
+}
 // A person's new part (create#OrderPart, and a new order's first: create#Order): the order's other parts in the user's
 // organizations with the edit permission of their direction, and the new part's own direction's; the address and phone
 // given are of its customer, a party the user reads, or of its facility, one of the user's, or those another part of the
@@ -243,6 +264,7 @@ function requirePersonPart(p) {
     if (parts.length) inScope(p.orderId, null, true)
     else requireOwnSide(p)
     orderBatch().requireEdit(p.orderId, [p])
+    requireFacility(p, parts)
     if (blank(p.postalContactMechId) && blank(p.telecomContactMechId)) return
     if (!blank(p.customerPartyId)) partyNotes().readable(p.customerPartyId)
     const part = {
@@ -254,14 +276,17 @@ function requirePersonPart(p) {
     requireShipTo(part, p, field => !parts.some(row => row[field] === String(p[field])))
 }
 // A ship-to address on the order's parts: the part named, and each part that had replacesContactMechId (none given: each
-// with no address yet). A part named that is no longer editable is refused; one found by its old address keeps the address
-// it was sent to, and when none is left to change the call is refused (with openOnly, validate#PostalAddress's correction,
-// it changes nothing instead). The edit permission is checked on the parts changed (on every part when none matches, so a
-// non-editor is never answered quietly), then the address (requireAddress).
+// with no address yet). A part named whose ship-to stays (shipToRefusal) is refused; one found by its old address keeps the
+// address it was sent to, and when none is left to change the call is refused (with openOnly, validate#PostalAddress's
+// correction, it changes nothing instead). The edit permission is checked on the parts changed (on every part when none
+// matches, so a non-editor is never answered quietly), then the address (requireAddress). Who changes an order that waits for
+// its approval is one of those who wrote it (recordAuthor).
 function setPartAddress(p) {
     const postalContactMechId = text(p.postalContactMechId)
     if (!postalContactMechId || !one("mantle.party.contact.PostalAddress", {contactMechId: postalContactMechId}))
         denied("ADDRESS_UNAVAILABLE", "Choose a postal address")
+    inScope(p.orderId)
+    if (lib.personCall()) approvedOrders().lockOrder(p.orderId)
     const parts = inScope(p.orderId)
     const named = text(p.orderPartSeqId)
     const replaces = text(p.replacesContactMechId)
@@ -273,29 +298,29 @@ function setPartAddress(p) {
             part.orderPartSeqId === named || (replaces ? part.postalContactMechId === replaces : blank(part.postalContactMechId))
     )
     const namedPart = matched.find(part => part.orderPartSeqId === named)
-    const targets = matched.filter(part => !closed(part))
+    const refusals = new Map(matched.map(part => [part, shipToRefusal(part)]))
+    const targets = matched.filter(part => !refusals.get(part))
     orderBatch().requireEdit(p.orderId, targets.length ? targets : parts)
     requireAddress(parts, postalContactMechId, replaces)
-    if (namedPart && closed(namedPart) && !openOnly)
-        denied("PART_NOT_EDITABLE", "Order part " + p.orderId + ":" + named + " is " + namedPart.statusId + "; its address stays")
-    if (matched.length && !targets.length) {
-        if (openOnly) return {orderPartSeqIds: []}
-        denied("PART_NOT_EDITABLE", "Order " + p.orderId + " has no part still editable to send to the new address")
-    }
-    for (const part of targets)
-        if (part.postalContactMechId !== postalContactMechId)
-            call("update#" + PART, {orderId: p.orderId, orderPartSeqId: part.orderPartSeqId, postalContactMechId})
+    if (matched.length && !targets.length && openOnly) return {orderPartSeqIds: []}
+    const refused = openOnly ? null : refusals.get(namedPart) || (targets.length ? null : refusals.get(matched[0]))
+    if (refused) denied(refused.code, refused.message)
+    const moved = targets.filter(part => part.postalContactMechId !== postalContactMechId)
+    if (moved.length) approvedOrders().recordAuthor(one(ORDER, {orderId: p.orderId}), parts)
+    for (const part of moved)
+        call("update#" + PART, {orderId: p.orderId, orderPartSeqId: part.orderPartSeqId, postalContactMechId})
     return {orderPartSeqIds: targets.map(part => part.orderPartSeqId)}
 }
 // Order Detail's ship-to dialogs (store#OrderPartAddress): the order checked first (its organization, the edit permission of
-// the part's direction, a part still editable), then the address stored for the order's customer or ship-to party (only
+// the part's direction, a part whose ship-to may change), then the address stored for the order's customer or ship-to party (only
 // those; PARTY_UNAVAILABLE) through store#PartyContactInfo beneath this Mantle service, so the order's editor adds a ship-to
 // without the right to change the customer itself, and then the parts sent to it (setPartAddress).
 function storePartAddress(p) {
     const info = Object.assign({}, p.contactInfo || {})
     const named = text(p.orderPartSeqId)
     const parts = inScope(p.orderId, named, true)
-    if (parts.every(closed)) denied("PART_NOT_EDITABLE", "Order " + p.orderId + " has no part still editable")
+    const refusals = parts.map(shipToRefusal)
+    if (refusals.every(Boolean)) denied(refusals[0].code, refusals[0].message)
     const partyId = text(info.partyId) || parts[0].customerPartyId
     if (!partyId || !partiesOf(parts).has(partyId))
         denied("PARTY_UNAVAILABLE", "Party " + (partyId || "") + " is not the order's customer or ship-to party")
@@ -321,7 +346,9 @@ function storePartAddress(p) {
 // organizations only); a change of its ship-to (postalContactMechId, telecomContactMechId, facilityId) also a part still
 // editable, and an address and phone of its parties or facility (requireShipTo). The customer's own open part (a cart) is
 // theirs to set, but for its seller and customer. A payment method or account given is the customer's (requirePayer).
-// changes holds the fields given.
+// On an approved order only how a sales part is handled changes, with the fields that are no term (NOT_TERMS). changes holds
+// the fields given, null as a blank: one that says what the part has already is no change. Answers whether the part's terms stand (an approved
+// order's), so that the service works out none of them from the fields given either.
 const SHIP_TO = ["postalContactMechId", "telecomContactMechId", "facilityId"]
 // What is not a term of the order: its computed total, the customer's reference (increment#OrderRevision) and what pays for it
 const NOT_TERMS = [
@@ -434,9 +461,13 @@ function requirePartChange(orderId, orderPartSeqId, changes) {
     if (blank(orderPartSeqId)) denied("ORDER_PART_REQUIRED", "Choose the order part")
     const found = one(PART, {orderId, orderPartSeqId})
     // a field given changes the part when it differs from the stored value; a blank given clears it (the update writes it
-    // as null), so it is a change too
-    const given = Object.keys(changes).filter(name => changes[name] != null)
-    const changed = name => changes[name] != null && String(changes[name]) !== String(found?.[name] ?? "")
+    // as null), so it is a change too, and so is a null
+    const given = Object.keys(changes)
+    const stored = name =>
+        name === "carrierAndShipmentMethod"
+            ? [found?.carrierPartyId, found?.shipmentMethodEnumId].filter(Boolean).join(":")
+            : String(found?.[name] ?? "")
+    const changed = name => name in changes && String(changes[name] ?? "") !== stored(name)
     // the customer's own cart (Mantle's eCommerce verbs, an open part of the user's party): its shipping and payment only
     const partyId = ec.user.userAccount?.partyId
     if (found && partyId && found.customerPartyId === partyId && found.statusId === "OrderOpen") {
@@ -448,7 +479,7 @@ function requirePartChange(orderId, orderPartSeqId, changes) {
             )
         requireShipTo(found, changes, changed)
         requirePayer(found, changes)
-        return found
+        return false
     }
     const [part] = inScope(orderId, orderPartSeqId, true)
     if (changed("statusId"))
@@ -459,10 +490,11 @@ function requirePartChange(orderId, orderPartSeqId, changes) {
     // the total is of the part's lines (update#OrderPartTotal)
     if (!blank(changes.partTotal) && !toDecimal(changes.partTotal).eq(part.partTotal ?? 0))
         denied("TOTAL_COMPUTED", "The total of order part " + orderId + ":" + orderPartSeqId + " is computed from its lines")
-    // an approved order's parties and terms wait for its revision; its ship-to has its own check below, and how a sales part
-    // is handled is no term
-    const notTerms = [...SHIP_TO, ...NOT_TERMS, ...(purchaseOrders().isPurchasePart(part) ? [] : approvedOrders().HANDLING)]
-    if (given.some(name => changed(name) && !notTerms.includes(name))) approvedOrders().requireChange(orderId)
+    // an approved order's parties, ship-to and terms wait for its revision; how a sales part is handled is no term
+    const notTerms = [...NOT_TERMS, ...(purchaseOrders().isPurchasePart(part) ? [] : approvedOrders().HANDLING)]
+    const terms = given.filter(name => changed(name) && !notTerms.includes(name))
+    if (terms.length)
+        approvedOrders().requireChange(orderId, orderPartSeqId, terms.every(name => name === "facilityId") ? "facility" : "part")
     const next = Object.assign({}, part, {
         vendorPartyId: changed("vendorPartyId") ? text(changes.vendorPartyId) : part.vendorPartyId,
         customerPartyId: changed("customerPartyId") ? text(changes.customerPartyId) : part.customerPartyId
@@ -496,7 +528,7 @@ function requirePartChange(orderId, orderPartSeqId, changes) {
         requireShipTo(next, changes, changed, text(changes.facilityId))
     }
     requirePayer(next, changes)
-    return part
+    return !!approvedOrders().refusalOf(orderId, orderPartSeqId)
 }
 
 // validate#PostalAddress's check for a person's call with an order: the order's (its organization and edit permission);

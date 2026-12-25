@@ -70,9 +70,22 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="outcomeFound" type="text-indicator"><description>The resolved outcome: Y the provider did the operation,
             also when it has ended it since; N it has none (a retry with the operation key sends it again, with the same
             idempotency key), or refused it.</description></field>
-        <field name="lookupDate" type="date-time"><description>When a person last asked the provider for the outcome and it could
-            not tell (lookup#PaymentGatewayDetails). A day after the operation was sent, its outcome may then be recorded by
-            hand.</description></field>
+        <field name="outcomeByHand" type="text-indicator"><description>Y: the outcome is what a person recorded
+            (record#PaymentGatewayOutcome). An authorization or a refund recorded as not done, and an approval whose release was
+            recorded as done, is still asked about for a time (mantle@payment-not-done-days), and is N once the provider's own
+            answer was taken or it has ended there.</description></field>
+        <field name="approvedLaterDate" type="date-time"><description>When the provider was found to have approved an authorization
+            recorded as not done whose payment was sent again or ended since: it holds the amount beside what the payment has, until
+            it is released there.</description></field>
+        <field name="voidedThereDate" type="date-time"><description>On the approval a payment's money was taken by: when a lookup found
+            it voided at the provider, with no refund here that says why (GatewaySends.js noteVoided).</description></field>
+        <field name="takenThereDate" type="date-time"><description>On an authorization or a lost capture: when a lookup found that the
+            provider took money by it that is not recorded here, as it is another amount or the provider does not say how much
+            (GatewaySends.js takenOther).</description></field>
+        <field name="takenThereAmount" type="currency-amount"><description>What it took, when it said so.</description></field>
+        <field name="lookupDate" type="date-time"><description>When the provider was last asked for the outcome and could
+            not tell (lookup#PaymentGatewayDetails, run#PaymentGatewayLookups). A day after the operation was sent, its outcome
+            may then be recorded by hand.</description></field>
         <relationship type="one" title="Refund" related="mantle.account.payment.Payment" short-alias="refundPayment">
             <key-map field-name="refundPaymentId" related="paymentId"/>
         </relationship>

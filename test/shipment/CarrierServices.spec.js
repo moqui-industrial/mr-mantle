@@ -4,7 +4,7 @@
 // carrier integrations are separate components. New spec, no Groovy original.
 const effectiveTime = Date.now()
 const vendorId = "ORG_ZIZI_RETAIL", customerId = "JoeDist", facilityId = "ZIRET_WH", productId = "DEMO_1_2", storeId = "POPC_DEFAULT"
-let orderId, partSeqId, shipmentId, packageSeqId, segmentSeqId
+let orderId, partSeqId, shipmentId, packageSeqId, segmentSeqId, whole
 
 spec({
     stepwise: true,
@@ -33,6 +33,8 @@ feature("an order for the store with a ground shipment, and a shipment with a pa
         orderId = created.orderId; partSeqId = created.orderPartSeqId
         call("mantle.order.OrderServices.add#OrderProductQuantity", { orderId, orderPartSeqId: partSeqId, productId, quantity: 4, unitAmount: 12 })
         call("mantle.order.OrderServices.set#OrderBillingShippingInfo", { orderId, orderPartSeqId: partSeqId, shippingPostalContactMechId: "JoeDistAddr", carrierPartyId: "_NA_", shipmentMethodEnumId: "ShMthGround" })
+        // the charge is a line of the order, so it is worked out before the order is approved
+        whole = call("mantle.shipment.CarrierServices.calculate#OrderShipping", { orderId })
         call("mantle.order.OrderServices.place#Order", { orderId })
         call("mantle.order.OrderServices.approve#Order", { orderId })
         const ship = call("mantle.shipment.ShipmentServices.create#OrderPartShipment", { orderId, orderPartSeqId: partSeqId, createPackage: true })
@@ -46,14 +48,13 @@ feature("an order for the store with a ground shipment, and a shipment with a pa
 
 feature("shipping for the whole order and the bulk rates through the local gateway", {
     when() {
-        const whole = call("mantle.shipment.CarrierServices.calculate#OrderShipping", { orderId })
         const withGateway = call("mantle.shipment.CarrierServices.calculate#OrderShipping", { orderId, shippingGatewayConfigId: "NA_LOCAL", createOrderItem: false })
         const bulk = call("mantle.shipment.CarrierServices.get#OrderShippingRatesBulk", { orderId, orderPartSeqId: partSeqId,
                 carrierShipmentMethodList: [{ carrierPartyId: "_NA_", shipmentMethodEnumId: "ShMthGround" }, { carrierPartyId: "_NA_", shipmentMethodEnumId: "ShMthNextDay" }] })
         const shippingItems = Array.from(ec.entity.find("mantle.order.OrderItem").condition("orderId", orderId).condition("itemTypeEnumId", "ItemShipping").list())
-        return { whole, withGateway, bulk, shippingItems }
+        return { withGateway, bulk, shippingItems }
     },
-    then({ whole, withGateway, bulk, shippingItems }) {
+    then({ withGateway, bulk, shippingItems }) {
         whole.shippingTotal != null
         withGateway.shippingTotal != null
         bulk.shippingRateInfoList.length == 2

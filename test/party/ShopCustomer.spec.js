@@ -484,6 +484,24 @@ feature("a card is added through the gateway's hosted setup once; ending one nam
         const finished = op(ids.buyer, A + "finish#PaymentMethodSetup", {setupReference: begun.result?.setupReference})
         const again = op(ids.buyer, A + "finish#PaymentMethodSetup", {setupReference: begun.result?.setupReference})
         const method = finished.result?.methods[0]
+        // a card staff added for one order alone is not in the list
+        const listed = system(() => {
+            const {partyId} = one("moqui.security.UserAccount", {username: ids.buyer}) || {}
+            const stored = one("mantle.account.method.PaymentMethod", {paymentMethodId: method.paymentMethodId})
+            const key = call("create#mantle.account.method.PaymentCardEntry", {
+                partyId,
+                paymentGatewayConfigId: stored.paymentGatewayConfigId,
+                gatewayCustomerId: stored.gatewayCustomerId,
+                paymentMethodId: method.paymentMethodId,
+                orderId: "SPEC",
+                keepCard: "N",
+                statusId: "PceDone",
+                removedDate: new Date()
+            })
+            return key.paymentCardEntryId
+        })
+        const oneOrder = op(ids.buyer, A + "get#PaymentMethods", {}).result.methods.map(row => row.paymentMethodId)
+        system(() => call("delete#mantle.account.method.PaymentCardEntry", {paymentCardEntryId: listed}))
         // a recurring order charges the card
         system(() => {
             const order = call("mantle.order.OrderServices.create#Order", {
@@ -505,13 +523,14 @@ feature("a card is added through the gateway's hosted setup once; ending one nam
         const asked = op(ids.buyer, A + "end#PaymentMethod", {paymentMethodId: method?.paymentMethodId})
         const otherEnd = op(ids.unverified, A + "end#PaymentMethod", {paymentMethodId: method?.paymentMethodId, confirm: "true"})
         const ended = op(ids.buyer, A + "end#PaymentMethod", {paymentMethodId: method?.paymentMethodId, confirm: "true"})
-        return {begun, finished, again, method, asked, otherEnd, ended}
+        return {begun, finished, again, method, oneOrder, asked, otherEnd, ended}
     },
     then(r) {
         r.begun.result.redirectUrl.startsWith("https://" + ids.host + "/shop/PaymentMethods/return?setup=")
         r.finished.result.added == 1
         r.again.result.added == 0
         r.method.last4 == "1111"
+        !r.oneOrder.includes(r.method.paymentMethodId)
         r.asked.result.ended == false
         r.asked.result.needsConfirmation == true
         r.asked.result.contracts[0].name == "Monthly guide"

@@ -25,7 +25,7 @@
 //   method; no posting, line or timer is copied.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const posting = ec.resource.script("component://mr-mantle/service/mantle/shipment/StockPosting.js")
-const {find, one, rows, call, denied, access} = lib
+const {find, one, rows, call, uncheckedCall, denied, access} = lib
 
 const records = () => ec.resource.script("component://mr-mantle/service/mantle/work/RunRecords.js")
 const WORK = "mantle.work.effort.WorkEffort",
@@ -1049,6 +1049,13 @@ function changes(p) {
     }
 }
 
+// Gives a run made from another the custom fields of that one as they are stored, those that the user does not see too: the same limits
+// hold on the new run.
+function copyCustomFields(fromRunId, workEffortId) {
+    const {customFields} = one(WORK, {workEffortId: fromRunId})
+    if (customFields) uncheckedCall("update#" + WORK, {workEffortId, customFields})
+}
+
 // ===== split and backorder =====
 const scale = (value, ratio) => dec(value).multiply(ratio).setScale(6, "HALF_UP")
 const lineQuantity = (line, stock) => {
@@ -1278,6 +1285,7 @@ function split(p) {
         productionSourceEnumId: origin
     })
     const newId = created.workEffortId
+    copyCustomFields(run.workEffortId, newId)
     const copied = new Map()
     const copyFields = [
         "lineRoleEnumId",
@@ -1323,10 +1331,11 @@ function split(p) {
         })
     production().writeProducts(run.workEffortId, production().linesOf(run.workEffortId))
     production().writeProducts(newId, production().linesOf(newId))
-    // the demand links: the moved quantity ends the link and starts one for each run (history stays)
+    // the demand links: the moved quantity ends the link and starts one for each run (history stays), also of a requirement the
+    // planner does not see
     const now = ec.user.nowTimestamp
     for (const row of plan.supplyRows) {
-        call("update#" + SUPPLY, {requirementSupplyId: row.link.requirementSupplyId, thruDate: now})
+        uncheckedCall("update#" + SUPPLY, {requirementSupplyId: row.link.requirementSupplyId, thruDate: now})
         const base = {
             requirementId: row.link.requirementId,
             supplyTypeEnumId: row.link.supplyTypeEnumId,
@@ -1337,8 +1346,8 @@ function split(p) {
             createdByUserId: ec.user.userId
         }
         if (row.keep.compare(0) > 0)
-            call("create#" + SUPPLY, Object.assign({}, base, {workEffortId: run.workEffortId, quantity: row.keep}))
-        call("create#" + SUPPLY, Object.assign({}, base, {workEffortId: newId, quantity: row.moved}))
+            uncheckedCall("create#" + SUPPLY, Object.assign({}, base, {workEffortId: run.workEffortId, quantity: row.keep}))
+        uncheckedCall("create#" + SUPPLY, Object.assign({}, base, {workEffortId: newId, quantity: row.moved}))
     }
     const revision = bumpRevision(run)
     // the source's target change, as change#ProductionQuantity records it
@@ -1611,6 +1620,7 @@ function clone(p) {
         productionSourceRunId: run.workEffortId,
         productionSourceEnumId: "PsoClone"
     })
+    copyCustomFields(run.workEffortId, created.workEffortId)
     return posting.complete(begun.op, run.ownerPartyId, WORK, created.workEffortId, {
         resultCode: "CLONED",
         workEffortId: created.workEffortId,

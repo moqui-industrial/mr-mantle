@@ -285,6 +285,11 @@ feature("a price change and a quantity increase with a new line are applied by t
         const again = salesApply(price, {operationKey: priceKey})
         // the confirmation (P20): the change operator gets as far as the recipient check, another organization's operator and the
         // approver no further than the permission and the record
+        call("mantle.party.ContactServices.store#PartyContactInfo", {
+            partyId: one("mantle.order.OrderPart", {orderId, orderPartSeqId: "01"}).customerPartyId,
+            emailAddress: "buyer@soc.test",
+            emailContactMechPurposeId: "EmailPrimary"
+        })
         const confirm = username =>
             run(username, S + "send#OrderChangeConfirmation", {
                 requestId: price.requestId,
@@ -292,6 +297,16 @@ feature("a price change and a quantity increase with a new line are applied by t
                 operationKey: key()
             })
         const confirms = {own: confirm(state.salesChange), other: confirm(state.otherChange), approver: confirm(state.sales)}
+        // the change's own read names the customer's addresses to who may send, and to no one else who reads it
+        const addresses = username => {
+            const {change} = run(username, S + "get#OrderChange", {requestId: price.requestId})
+            return change ? [change.actions.confirm.allowed, change.confirmRecipients.length > 0].join(" ") : "none"
+        }
+        const mayConfirm = {
+            own: addresses(state.salesChange),
+            approver: addresses(state.sales),
+            other: addresses(state.otherChange)
+        }
         const priced = {
             item: itemOf(orderId, "01"),
             request: one("mantle.order.RequestAndOrderChange", {requestId: price.requestId}),
@@ -300,8 +315,9 @@ feature("a price change and a quantity increase with a new line are applied by t
             revision: revisionOfOrder(orderId)
         }
         // a quantity increase and a new line, filed by the change operator, on an order with a Credit hold
-        const orderTwo = salesOrder([["SOC_A", 4, 5]])
+        const orderTwo = salesOrder([["SOC_A", 4, 5]], {approve: false})
         call("mantle.order.OrderServices.cancel#OrderItem", {orderId: orderTwo, orderItemSeqId: "01", cancelQuantity: 2})
+        call("mantle.order.OrderServices.approve#Order", {orderId: orderTwo})
         const tooLow = run(state.salesChange, S + "save#OrderChange", {
             orderId: orderTwo,
             orderChangeKindEnumId: "OckQuantity",
@@ -321,6 +337,7 @@ feature("a price change and a quantity increase with a new line are applied by t
             desk,
             other,
             confirms,
+            mayConfirm,
             revisionBefore,
             applied,
             again,
@@ -357,6 +374,7 @@ feature("a price change and a quantity increase with a new line are applied by t
         code(r.confirms.own) === "RECIPIENT_UNCHECKED"
         code(r.confirms.other) === "RECORD_UNAVAILABLE"
         code(r.confirms.approver) === "PERMISSION_DENIED"
+        r.mayConfirm.own == "true true" && r.mayConfirm.approver == "false false" && r.mayConfirm.other == "none"
         r.priced.revision > r.revisionBefore
         code(r.tooLow) === "QUANTITY_INVALID"
         r.more.saved.error === ""
@@ -397,6 +415,9 @@ feature("a commercial change waits on an active pick, a shipped and invoiced lin
         const pickApply = salesApply(picked)
         // shipped and invoiced (finalized at ship): a price change is a credit memo's, not a change's
         const shippedOrder = salesOrder([["SOC_A", 1, 5]])
+        const shipped = approvedCommercial(state.requester, shippedOrder, "OckPrice", [
+            {orderItemSeqId: "01", proposedUnitAmount: 3}
+        ])
         const out = shipmentOf(shippedOrder)
         call("mantle.shipment.ShipmentServices.pack#ShipmentProduct", {
             shipmentId: out.shipmentId,
@@ -405,15 +426,32 @@ feature("a commercial change waits on an active pick, a shipped and invoiced lin
             quantity: 1
         })
         call("mantle.shipment.ShipmentServices.pack#Shipment", {shipmentId: out.shipmentId})
+        // packed, the order is completed: no commercial change of it is filed while its package waits to ship either
+        const packedChange = run(state.requester, S + "propose#OrderChange", {
+            orderId: shippedOrder,
+            orderChangeKindEnumId: "OckShipDate",
+            reason: "Spec",
+            lines: [{orderItemSeqId: "01", requiredByDate: "2031-03-01T00:00:00Z"}]
+        })
+        const packedStatusId = one("mantle.order.OrderHeader", {orderId: shippedOrder}).statusId
         call("mantle.shipment.ShipmentServices.ship#Shipment", {shipmentId: out.shipmentId})
-        const shipped = approvedCommercial(state.requester, shippedOrder, "OckPrice", [
-            {orderItemSeqId: "01", proposedUnitAmount: 3}
-        ])
-        const shippedApply = salesApply(shipped)
-        // a stale order: the line changed after the approval
+        shipped.preview = run(state.salesChange, S + "preview#OrderChange", {requestId: shipped.requestId}).preview
+        const shippedApply = salesApply(shipped, {previewVersion: shipped.preview?.previewVersion})
+        // the order is completed then, and takes no other
+        const completed = {
+            packed: [packedStatusId, code(packedChange)],
+            options: run(state.requester, S + "get#OrderChangeOptions", {orderId: shippedOrder}),
+            filed: run(state.requester, S + "propose#OrderChange", {
+                orderId: shippedOrder,
+                orderChangeKindEnumId: "OckPrice",
+                reason: "Spec",
+                lines: [{orderItemSeqId: "01", proposedUnitAmount: 3}]
+            })
+        }
+        // a stale order: the line changed after the approval, as another applied change does
         const staleOrder = salesOrder([["SOC_A", 2, 5]])
         const stale = approvedCommercial(state.requester, staleOrder, "OckPrice", [{orderItemSeqId: "01", proposedUnitAmount: 4}])
-        call("mantle.order.OrderServices.update#OrderItem", {
+        call("update#mantle.order.OrderItem", {
             orderId: staleOrder,
             orderItemSeqId: "01",
             quantity: 3,
@@ -454,6 +492,7 @@ feature("a commercial change waits on an active pick, a shipped and invoiced lin
             pickHolds: openHolds(picking),
             shipped,
             shippedApply,
+            completed,
             shippedItem: itemOf(shippedOrder, "01"),
             staleApply,
             expired
@@ -467,6 +506,9 @@ feature("a commercial change waits on an active pick, a shipped and invoiced lin
         r.shipped.preview.conflicts.some(row => row.code === "ALREADY_SHIPPED")
         r.shipped.preview.conflicts.some(row => row.code === "BILLING_CONFLICT")
         code(r.shippedApply) === "ALREADY_SHIPPED"
+        r.completed.options.reason.endsWith("Completed and takes no change")
+        code(r.completed.filed) === "ORDER_STATE"
+        r.completed.packed == ["OrderCompleted", "ORDER_STATE"]
         n(r.shippedItem.unitAmount) === 5
         code(r.staleApply) === "STALE_ORDER"
         code(r.expired) === "APPROVAL_EXPIRED"

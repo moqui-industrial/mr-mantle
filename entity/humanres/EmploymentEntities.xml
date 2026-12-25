@@ -89,9 +89,10 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
 
     <!-- hemp: mr-mantle:data-statement/Employment#dvv12 -->
-    <entity entity-name="Employment" package="mantle.humanres.employment" use="nontransactional">
+    <entity entity-name="Employment" package="mantle.humanres.employment" use="nontransactional" custom-fields="true">
         <description>This is a type of PartyRelationship so shares the ID with the related PartyRelationship record
-            between employee (fromPartyId) and internal organization (toPartyId) with relationshipTypeEnumId=PrtEmployee.</description>
+            between employee (fromPartyId) and internal organization (toPartyId) with relationshipTypeEnumId=PrtEmployee.
+            The custom fields of an employee are here and not on the Party, which others than the employer's HR read.</description>
         <field name="partyRelationshipId" type="id" is-pk="true"/>
         <field name="emplPositionId" type="id"/>
         <field name="terminationReasonEnumId" type="id" enable-audit-log="update"/>

@@ -17,8 +17,8 @@ along with this software (see the LICENSE.md file). If not, see
     link services on each push or mirror fetch are service/Work.gitecas.xml. Conventions, in a repository linked to a
     project:
     - a task ID of the project as a word of a commit message (PROJ-100023), or a "Task: <workEffortId>" trailer for
-      any task, links the commit; "Fixes PROJ-100023" (also Closes, Resolves) completes the task when the commit
-      reaches the default branch
+      any task, links the commit; "Fixes PROJ-100023" (a word of the organization's, CommitWords.js) gives the task the
+      word's status when the commit reaches the default branch, for one who may change it (WorkCommits.js)
     - a branch named PROJ-100023 or PROJ-100023-some-words links the branch to the task
     - a tag named <workEffortId> or <workEffortId>/<anything> (PROJ/v1.2.0, PROJ-100023/review) links the tag to that
       project, milestone or task; an annotated tag's message is read for task IDs as a commit's is; a tag named as a
@@ -273,11 +273,13 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========== Task references ========== -->
 
     <service verb="find" noun="TaskReferences">
-        <description>The tasks a text names: a word that is the ID of a task of a project linked to the repository
-            (PROJ-100023), and each Task trailer value (an ID of any task). A word right after Fix, Fixes, Fixed,
-            Close, Closes, Closed, Resolve, Resolves or Resolved (any case) marks its task to complete. At most 50
-            candidate words are read. In a repository that has a Smithy row with issues on, #12 names that repository's
-            issue 12 and marks it to complete after the same words, and path#12 another repository's public issue as a
+        <description>What a text says of tasks (CommitText.js): each word that is the ID of a task of a project linked to the
+            repository (PROJ-100023), with the status that a word before it asks for (Fixes PROJ-1, PROJ-2) and the time after it
+            (@2h), and each Task trailer value (an ID of any task). The words are those of the organization of the task's project
+            (CommitWords.js), and none where the project has them turned off (WstKeywordComplete). At most 50 IDs are read, in the first characters of
+            the text (mantle@work-commit-text-chars). In a
+            repository that has a Smithy row with issues on, #12 names that repository's issue 12 and marks it to complete after
+            Fix, Close or Resolve in any form, and path#12 another repository's public issue as a
             link only (mantle.smithy.SmithyIssueServices.find#IssueReferences, mr-pass design-smithy §8.4); the key and
             trailer rules are unchanged. The text is a commit message as written: any characters, read as text.</description>
         <in-parameters>
@@ -290,7 +292,9 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters>
             <parameter name="referenceList" type="List"><description>Maps: workEffortId, rootWorkEffortId,
-                linkSourceEnumId (WglsMessage or WglsTrailer), complete (Boolean)</description></parameter>
+                linkSourceEnumId (WglsMessage or WglsTrailer), statusId (asked for, or null), hours (or null), badTimes
+                (what has the form of a time and is none), complete (Boolean: statusId is Complete)</description></parameter>
+            <parameter name="missingIdList" type="List"><description>The IDs after such a word that no task of the projects has</description></parameter>
         </out-parameters>
         <actions>
             <if condition="projectIdList == null">
@@ -299,32 +303,16 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="projectIdList" from="projectOut.projectIdList"/>
             </if>
             <script><![CDATA[
-                const prefixes = new Set(projectIdList ?? [])
-                const keywords = /^(fix|fixes|fixed|close|closes|closed|resolve|resolves|resolved)$/i
-                const fromText = new Map()
-                const word = /[A-Za-z0-9][A-Za-z0-9_-]*/g
-                let match
-                let previous = null
-                let candidates = 0
-                while ((match = word.exec(text ?? '')) !== null && candidates < 50) {
-                    const token = match[0].replace(/[-_]+$/, '')
-                    const dash = token.indexOf('-')
-                    if (dash > 0 && prefixes.has(token.substring(0, dash))) {
-                        candidates++
-                        const complete = previous != null && keywords.test(previous)
-                        fromText.set(token, (fromText.get(token) ?? false) || complete)
-                    }
-                    previous = token
-                }
-                const fromTrailers = new Set()
-                for (const value of trailerValues ?? []) {
-                    for (const id of String(value).split(/[\s,]+/)) {
-                        if (id) fromTrailers.add(id)
-                    }
-                }
-                textIds = Array.from(fromText.keys())
-                trailerIds = Array.from(fromTrailers)
-                completeIds = Array.from(fromText.entries()).filter(([, complete]) => complete).map(([id]) => id)
+                const commits = ec.resource.script('component://mr-mantle/service/mantle/work/WorkCommits.js')
+                text = commits.textOf(text)
+                const said = ec.resource.script('component://mr-mantle/service/mantle/work/CommitText.js').read(text, projectIdList,
+                    commits.wordsByProject())
+                saidById = Object.fromEntries(said.map((item) => [item.id, item]))
+                textIds = said.map(({id}) => id)
+                trailerIds = Array.from(new Set(Array.from(trailerValues ?? []).flatMap((value) => commits.textOf(value).split(/[\s,]+/))
+                    .filter((id) => id && id.length <= 60))).slice(0, 50)
+                const asksFor = said.filter(({statusId}) => statusId).map(({id}) => id)
+                missingIdList = asksFor
             ]]></script>
             <set field="referenceList" from="[]"/>
             <if condition="textIds.length">
@@ -338,8 +326,10 @@ along with this software (see the LICENSE.md file). If not, see
                     <!-- a trailer is the explicit form, so it names the source when the text has the ID too -->
                     <script>referenceList.push({workEffortId:task.workEffortId, rootWorkEffortId:task.rootWorkEffortId,
                         linkSourceEnumId:trailerIds.includes(task.workEffortId) ? 'WglsTrailer' : 'WglsMessage',
-                        complete:completeIds.includes(task.workEffortId)})</script>
+                        statusId:saidById[task.workEffortId].statusId, hours:saidById[task.workEffortId].hours,
+                        badTimes:saidById[task.workEffortId].badTimes, complete:saidById[task.workEffortId].statusId === 'WeComplete'})</script>
                 </iterate>
+                <set field="missingIdList" from="missingIdList.filter(id => !referenceList.some(ref => ref.workEffortId == id))"/>
             </if>
             <if condition="trailerIds.length">
                 <entity-find entity-name="mantle.work.effort.WorkEffort" list="trailerTaskList">
@@ -350,7 +340,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <iterate list="trailerTaskList" entry="task">
                     <if condition="!referenceList.some(ref => ref.workEffortId == task.workEffortId)">
                         <script>referenceList.push({workEffortId:task.workEffortId, rootWorkEffortId:task.rootWorkEffortId,
-                            linkSourceEnumId:'WglsTrailer', complete:false})</script>
+                            linkSourceEnumId:'WglsTrailer', statusId:null, hours:null, badTimes:[], complete:false})</script>
                     </if>
                 </iterate>
             </if>
@@ -360,7 +350,7 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="mantle.smithy.SmithyIssueServices.find#IssueReferences" out-map="issueOut"
                     in-map="{repositoryId:repositoryId, text:text, userId:userId, keyReferenceList:referenceList,
                         projectIdList:projectIdList}"/>
-            <if condition="issueOut.known"><set field="referenceList" from="issueOut.referenceList"/></if>
+            <if condition="issueOut.known"><set field="referenceList" from="issueOut.referenceList"/><set field="missingIdList" from="[]"/></if>
         </actions>
     </service>
 
@@ -393,7 +383,8 @@ along with this software (see the LICENSE.md file). If not, see
                 // Git event processing runs under the pusher for attribution. A manual link still uses the caller's grant.
                 const write = ec.service.sync().name('create#mantle.work.effort.WorkEffortGitCommit').parameters({workEffortId:workEffortId,
                     repositoryId:repositoryId, commitId:commit.commitId, summary:(commit.summary ?? '').substring(0, 255),
-                    authorName:commit.authorName, authorEmail:commit.authorEmail, commitDate:commit.committerDate,
+                    authorName:commit.authorName, authorEmail:commit.authorEmail, authorDate:commit.authorDate,
+                    commitDate:commit.committerDate, treeId:commit.treeId,
                     refName:refName, linkSourceEnumId:linkSourceEnumId, linkedByUserId:ec.user.userId,
                     linkedDate:ec.user.nowTimestamp})
                 if (ec.artifactExecution.authzDisabled()) write.disableAuthz()
@@ -433,7 +424,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <!-- hemp: mr-mantle:process/LinkCodeToWork -->
     <service verb="link" noun="CommitReferences" allow-remote="false">
-        <description>For the commit gitECA event: link the commit to each task its message names. A commit's message,
+        <description>For the commit gitECA event: link the commit to each task its message names, and log the time it has for
+            one (PROJ-12 @2h) where the project's organization has commits log time (WorkCommits.js logTimes). A commit's message,
             summary and names are text as their author wrote them (a '&lt;' among them), never markup.</description>
         <implements service="org.moqui.GitServices.process#GitEca"/>
         <in-parameters>
@@ -466,6 +458,9 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="mantle.work.GitServices.find#TaskReferences" disable-authz="true" out-map="refOut"
                     in-map="{repositoryId:repositoryId, text:commit.message, trailerValues:trailerValues,
                         projectIdList:projectOut.projectIdList, userId:userId}"/>
+            <!-- first, as it locks each item in a transaction of its own, where this one has written nothing yet -->
+            <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkCommits.js').logTimes({repositoryId, commit, userId, source,
+                refName, refUpdates, referenceList:refOut.referenceList, linkList:projectOut.linkList})</script>
             <iterate list="refOut.referenceList" entry="reference">
                 <service-call name="mantle.work.GitServices.store#TaskCommit" disable-authz="true" in-map="{workEffortId:reference.workEffortId,
                         repositoryId:repositoryId, commit:commit, refName:refName, linkSourceEnumId:reference.linkSourceEnumId}"/>
@@ -589,7 +584,8 @@ along with this software (see the LICENSE.md file). If not, see
                     candidateIds = []
                     let end = segment.length
                     while (end > 0) {
-                        candidateIds.push(segment.substring(0, end))
+                        // an ID has at most 40 characters
+                        if (end <= 40) candidateIds.push(segment.substring(0, end))
                         end = segment.lastIndexOf('-', end - 1)
                     }
                 }
@@ -664,75 +660,76 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- hemp: mr-mantle:process/LinkCodeToWork -->
     <service verb="apply" noun="CommitKeywords" allow-remote="false">
-        <description>For a ref-update event of the default branch: complete (and resolve) each task a commit the branch
-            gained names after Fixes, Closes or Resolves. Only commits made after the repository was linked to the task's
-            project count, so the first fetch of a mirror does not complete tasks from old history; a task already
-            complete, closed or cancelled, or whose status flow has no way to Complete from where it is, is left.</description>
+        <description>For a ref-update event of the default branch: give each task that a commit the branch gained names after a
+            word (Fixes PROJ-12) the word's status (find#TaskReferences), in the name of whoever pushed: one who may change the
+            task, by a move that its status flow has for them (WorkCommits.js). Only commits made after the repository was linked to it, so the first fetch of a mirror
+            does not change tasks from old history. A commit acts once on a task, also after a rebase, an amend or a cherry-pick, and each
+            word in a transaction of its own; one that reverts another changes nothing; a task already done is left. notify#CommitCommands tells whoever pushed what was
+            not done.</description>
         <implements service="org.moqui.GitServices.process#GitEca"/>
         <actions>
             <if condition="!ec.artifactExecution.authzDisabled()">
                 <return error="true" message="Only Git events can dispatch this operation"/></if>
-            <service-call name="mantle.work.GitServices.get#RepositoryProjects" disable-authz="true" in-map="{repositoryId:repositoryId}"
-                    out-map="projectOut"/>
-            <if condition="!projectOut.projectIdList.length"><return/></if>
-            <iterate list="newCommitIds" entry="commitId">
-                <service-call name="org.moqui.git.GitServices.get#GitCommit" disable-authz="true" out-map="found"
-                        in-map="{repositoryId:repositoryId, commitId:commitId, stats:false}"/>
-                <if condition="!found.commit"><continue/></if>
-                <service-call name="mantle.work.GitServices.find#TaskReferences" disable-authz="true" out-map="refOut"
-                        in-map="{repositoryId:repositoryId, text:found.commit.message, projectIdList:projectOut.projectIdList,
-                            userId:userId}"/>
-                <!-- a sub-item or a blocker the same message names first -->
-                <set field="closeOrder" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkClosing.js')
-                        .order(refOut.referenceList.filter(reference => reference.complete).map(reference => reference.workEffortId))"/>
-                <iterate list="closeOrder" entry="closeId">
-                    <set field="reference" from="refOut.referenceList.find(reference => reference.complete &amp;&amp; reference.workEffortId == closeId)"/>
-                    <set field="link" from="projectOut.linkList.find(link => link.workEffortId == reference.rootWorkEffortId)"/>
-                    <!-- a commit time has whole seconds -->
-                    <if condition="!link || Number(found.commit.committerDate) + 999 &lt; Number(link.fromDate)"><continue/></if>
-                    <service-call name="mantle.work.GitServices.complete#TaskFromCommit" disable-authz="true"
-                            in-map="{workEffortId:reference.workEffortId, commitId:commitId}"/>
-                </iterate>
-            </iterate>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkCommits.js').applyWords({repositoryId, refName, refUpdates, newCommitIds, userId})</script>
         </actions>
     </service>
-    <service verb="complete" noun="TaskFromCommit">
-        <description>Complete and resolve a task when its status flow allows it from where it is and nothing under it or
-            blocking it is open (WorkClosing.js).</description>
+    <!-- hemp: mr-mantle:process/LinkCodeToWork -->
+    <service verb="move" noun="TaskFromCommit" authenticate="anonymous-all" allow-remote="false">
+        <description>Moves a task that a commit or a merge request names to a status by set#TaskStatus, as the signed-in user: one who may
+            change it, by a move that its status flow has for them, with nothing under it or blocking it open. For WorkCommits.js move,
+            which signs in who pushed or merged; its grant is what the services beneath need for one who holds no app.</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
-            <parameter name="commitId"/>
+            <parameter name="statusId" default-value="WeComplete"/>
+            <parameter name="repositoryId"/>
+            <parameter name="isCheck" type="Boolean" default="false"><description>Only whether they may change the task (refusal): nothing
+                moves</description></parameter>
         </in-parameters>
-        <out-parameters><parameter name="completed" type="Boolean"/></out-parameters>
+        <out-parameters>
+            <parameter name="moved" type="Boolean"/>
+            <parameter name="refusal"><description>Why not; empty for a task that is done already</description></parameter>
+        </out-parameters>
         <actions>
-            <!-- who may change it (WorkAccess.js requireTask; Mantle's own callers and Git events pass) -->
-            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireTask(workEffortId)"><return/></if>
-            <set field="completed" from="false"/>
-            <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="task"/>
-            <if condition="task == null || ['WeComplete', 'WeClosed', 'WeCancelled'].includes(task.statusId)"><return/></if>
-            <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="project">
-                <field-map field-name="workEffortId" from="task.rootWorkEffortId"/></entity-find-one>
-            <set field="statusFlowId" from="task.statusFlowId || project?.statusFlowId || 'Default'"/>
-            <entity-find entity-name="moqui.basic.StatusFlowTransition" list="transitionList">
-                <econdition field-name="statusFlowId"/><econdition field-name="statusId" from="task.statusId"/>
-                <econdition field-name="toStatusId" value="WeComplete"/></entity-find>
-            <if condition="!transitionList.length">
-                <log level="info" message="Task ${workEffortId} named by commit ${commitId} cannot go from ${task.statusId} to WeComplete"/>
-                <return/>
-            </if>
-            <set field="refusal" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkClosing.js').refusal(workEffortId, 'WeComplete')"/>
-            <if condition="refusal">
-                <log level="info" message="Commit ${commitId} does not complete task ${workEffortId}: ${refusal}"/>
-                <return/>
-            </if>
-            <script><![CDATA[
-                // The event has already checked the task, repository, pusher and status.
-                const write = ec.service.sync().name('update#mantle.work.effort.WorkEffort')
-                    .parameters({workEffortId:workEffortId, statusId:'WeComplete', resolutionEnumId:'WerCompleted'})
-                if (ec.artifactExecution.authzDisabled()) write.disableAuthz()
-                write.call()
-            ]]></script>
-            <set field="completed" from="true"/>
+            <if condition="!ec.artifactExecution.authzDisabled()">
+                <return error="true" message="Only Git events can dispatch this operation"/></if>
+            <script>const commits = ec.resource.script('component://mr-mantle/service/mantle/work/WorkCommits.js')
+                const made = isCheck ? {moved: false, refusal: commits.accessRefusal(workEffortId, repositoryId)} : commits.moveSignedIn(workEffortId, statusId, repositoryId)
+                moved = made.moved
+                refusal = made.refusal</script>
+        </actions>
+    </service>
+
+    <!-- hemp: mr-mantle:process/LinkCodeToWork -->
+    <service verb="log" noun="CommitTime" authenticate="anonymous-all" allow-remote="false">
+        <description>Logs time that a commit has for a task as the signed-in user's, who pushed it and wrote it: on a task they may
+            change, on the day it was written, by the rules of any time of theirs (check#TimeDay, check#TimeItem and
+            store#TimeEntry of mantle.work.TimeServices). For WorkCommits.js logTimes, which signs them in.</description>
+        <in-parameters>
+            <parameter name="workEffortId" required="true"/>
+            <parameter name="hours" type="BigDecimal" required="true"/>
+            <parameter name="date" type="Timestamp" required="true"/>
+            <parameter name="workTypeEnumId"/>
+            <parameter name="comments" allow-html="any"/>
+        </in-parameters>
+        <out-parameters><parameter name="timeEntryId"/><parameter name="refusal"/></out-parameters>
+        <actions>
+            <if condition="!ec.artifactExecution.authzDisabled()">
+                <return error="true" message="Only Git events can dispatch this operation"/></if>
+            <script>const made = ec.resource.script('component://mr-mantle/service/mantle/work/WorkCommits.js')
+                    .logSignedIn({workEffortId, hours, date, workTypeEnumId, comments})
+                timeEntryId = made.timeEntryId
+                refusal = made.refusal</script>
+        </actions>
+    </service>
+    <service verb="notify" noun="CommitCommands" allow-remote="false">
+        <description>For the post-receive gitECA event, after the others of the change: tells whoever pushed, alone, what the words and
+            the times in its commits did not do and why, in one notice (topic CommitCommandRefused), and the time that they logged, in
+            another (topic CommitTimeLogged; WorkCommits.js).</description>
+        <implements service="org.moqui.GitServices.process#GitEca"/>
+        <actions>
+            <if condition="!ec.artifactExecution.authzDisabled()">
+                <return error="true" message="Only Git events can dispatch this operation"/></if>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkCommits.js').tellOfChange(userId, repositoryId)</script>
         </actions>
     </service>
 
@@ -743,7 +740,7 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Link a merge request to the work items it names, in the projects its repository is linked to: the task
             its source branch is named for (as link#RefByName reads a branch: its last path segment, or the part of it before
             a '-'), and the keys in its title and description (find#TaskReferences). completeOnMerge: a Closes, Fixes or
-            Resolves keyword before the key, completeItems when given, else the project's WstMergeRequestMoves. A text link
+            Resolves keyword before the key (when the project's WstKeywordComplete lets words complete), completeItems when given, else the project's WstMergeRequestMoves. A text link
             whose key is gone from the text is removed; branch and hand-made links stay. The rule of the merge request's
             opened and updated events (handle#MergeRequestEvent), so with authorization off.</description>
         <in-parameters>
@@ -763,7 +760,8 @@ along with this software (see the LICENSE.md file). If not, see
             // the source branch's task: the last path segment, then each prefix of it that ends before a '-', longest first
             const segment = String(mr.sourceRef || '').split('/').pop()
             const candidates = []
-            for (let end = segment.length; end > 0; end = segment.lastIndexOf('-', end - 1)) candidates.push(segment.substring(0, end))
+            // an ID has at most 40 characters
+            for (let end = segment.length; end > 0; end = segment.lastIndexOf('-', end - 1)) if (end <= 40) candidates.push(segment.substring(0, end))
             if (candidates.length) {
                 const rows = Array.from(ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', 'in', candidates)
                         .condition('workEffortTypeEnumId', 'WetTask').condition('rootWorkEffortId', 'in', projectIds)
@@ -791,13 +789,17 @@ along with this software (see the LICENSE.md file). If not, see
                         .parameters({workEffortId: projectId}).disableAuthz().call()?.settings?.WstMergeRequestMoves === 'Y'
                 return moves[projectId]
             }
+            const wordsAct = ec.resource.script('component://mr-mantle/service/mantle/work/WorkCommits.js').wordsAct()
             const existing = Array.from(ec.entity.find('mantle.work.effort.WorkEffortGitMergeRequest').condition('mergeRequestId', mergeRequestId).disableAuthz().list())
             const now = ec.user.nowTimestamp
             for (const [workEffortId, link] of found) {
-                const complete = link.complete || (completeItems != null ? !!completeItems : movesOf(link.rootWorkEffortId))
+                const complete = (link.complete && wordsAct(link.rootWorkEffortId)) || (completeItems != null ? !!completeItems : movesOf(link.rootWorkEffortId))
                 const row = existing.find((one) => one.workEffortId === workEffortId)
                 if (row) {
-                    if ((row.completeOnMerge === 'Y') !== complete && row.linkSourceEnumId !== 'WglsExplicit') { row.completeOnMerge = complete ? 'Y' : 'N'; row.update() }
+                    if ((row.completeOnMerge === 'Y') !== complete && row.linkSourceEnumId !== 'WglsExplicit') {
+                        row.setFields({completeOnMerge: complete ? 'Y' : 'N', linkedByUserId: ec.user.userId || null}, true, null, null)
+                        row.update()
+                    }
                 } else {
                     ec.service.sync().name('create#mantle.work.effort.WorkEffortGitMergeRequest').parameters({workEffortId, mergeRequestId,
                         repositoryId: mr.repositoryId, linkSourceEnumId: link.source, completeOnMerge: complete ? 'Y' : 'N',
@@ -830,7 +832,11 @@ along with this software (see the LICENSE.md file). If not, see
             if (task == null || task.workEffortTypeEnumId !== 'WetTask') { ec.message.addError(ec.resource.expand('Work item ${workEffortId} not found', '', {workEffortId})); return }
             const row = ec.entity.find('mantle.work.effort.WorkEffortGitMergeRequest').condition({workEffortId, mergeRequestId}).disableAuthz().one()
             const complete = completeOnMerge === 'Y' || completeOnMerge === true ? 'Y' : 'N'
-            if (row) { row.linkSourceEnumId = 'WglsExplicit'; row.completeOnMerge = complete; row.update(); return }
+            if (row) {
+                row.setFields({linkSourceEnumId: 'WglsExplicit', completeOnMerge: complete, linkedByUserId: ec.user.userId || null}, true, null, null)
+                row.update()
+                return
+            }
             ec.service.sync().name('create#mantle.work.effort.WorkEffortGitMergeRequest').parameters({workEffortId, mergeRequestId, repositoryId: mr.repositoryId,
                 linkSourceEnumId: 'WglsExplicit', completeOnMerge: complete, linkedByUserId: ec.user.userId || null, linkedDate: ec.user.nowTimestamp}).disableAuthz().call()
         ]]></script></actions>
@@ -871,39 +877,63 @@ along with this software (see the LICENSE.md file). If not, see
             }
         ]]></script></actions>
     </service>
-    <!-- hemp: mr-mantle:process/LinkCodeToWork -->
-    <service verb="complete" noun="MergeRequestItems">
-        <description>On a merged merge request, complete (and resolve) its work items linked with completeOnMerge Y, each
-            where its status flow allows (complete#TaskFromCommit, with the merge commit); an item that does not complete is
-            logged and the others still do.</description>
+    <service verb="get" noun="MergeRequestEffects">
+        <description>What merging an open merge request does to work items that are not done, for a user who may view its repository
+            (WorkCommits.js mergeEffects): workEffortId, statusId, status, and commitId for what the words of one of its commits ask (into the
+            default branch). The rights of who merges decide then. The caller shows only the items that its user sees.</description>
         <in-parameters><parameter name="mergeRequestId" required="true"/></in-parameters>
+        <out-parameters><parameter name="effectList" type="List"/></out-parameters>
+        <actions><script><![CDATA[
+            effectList = []
+            const mr = ec.entity.find('moqui.resource.GitMergeRequest').condition('mergeRequestId', mergeRequestId).disableAuthz().one()
+            const access = mr ? ec.service.sync().name('org.moqui.git.GitServices.get#GitRepositoryAccess').parameters({repositoryId: mr.repositoryId}).call() : null
+            if (!mr || !access?.canView) { ec.message.addError(ec.resource.expand('Merge request ${mergeRequestId} not found', '', {mergeRequestId})); return }
+            effectList = ec.resource.script('component://mr-mantle/service/mantle/work/WorkCommits.js').mergeEffects(mr).map((effect) => ({...effect,
+                status: ec.entity.find('moqui.basic.StatusItem').condition('statusId', effect.statusId).useCache(true).disableAuthz().one()?.description || effect.statusId}))
+        ]]></script></actions>
+    </service>
+    <!-- hemp: mr-mantle:process/LinkCodeToWork -->
+    <service verb="complete" noun="MergeRequestItems" authenticate="anonymous-all" allow-remote="false" transaction="ignore">
+        <description>On a merged merge request, complete (and resolve) its work items linked with completeOnMerge Y, each in a
+            transaction of its own and where who merged it (its mergedByUserId), signed in here, may change it and its status flow
+            allows them (WorkCommits.js moveMerged); an item that does not complete is logged and told to them (topic
+            CommitCommandRefused), and the others still do. For a merge by a push, whose merge request nobody need have looked at, who
+            named the item there has to be one who may change it too. None does when who merged it is not known, of which its author is told, or
+            may not sign in now; for a change that no user made (a mirror's fetch) those do whose move is kept for no role.
+            handle#MergeRequestEvent has it run once the merge is committed, and nothing else may.</description>
+        <in-parameters><parameter name="mergeRequestId" required="true"/><parameter name="pass"/></in-parameters>
         <out-parameters><parameter name="completedIdList" type="List"/></out-parameters>
         <actions><script><![CDATA[
             completedIdList = []
+            const commits = ec.resource.script('component://mr-mantle/service/mantle/work/WorkCommits.js')
+            if (!commits.isEventWork(mergeRequestId, pass)) { ec.message.addError('Only Git events can dispatch this operation'); return }
             const mr = ec.entity.find('moqui.resource.GitMergeRequest').condition('mergeRequestId', mergeRequestId).disableAuthz().one()
             if (mr == null || mr.statusId !== 'GmrMerged') return
+            const refusals = []
+            const commitId = mr.mergeCommitId || mr.headCommitId
             for (const link of Array.from(ec.entity.find('mantle.work.effort.WorkEffortGitMergeRequest').condition('mergeRequestId', mergeRequestId)
                     .condition('completeOnMerge', 'Y').disableAuthz().list())) {
-                ec.message.pushErrors()
-                try {
-                    const out = ec.service.sync().name('mantle.work.GitServices.complete#TaskFromCommit').parameters({workEffortId: link.workEffortId,
-                        commitId: mr.mergeCommitId || mr.headCommitId}).disableAuthz().call()
-                    if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
-                    if (out?.completed) completedIdList.push(link.workEffortId)
-                } catch (err) {
-                    ec.logger.error(`Merge request ${mergeRequestId}: work item ${link.workEffortId} not completed: ${err && err.message ? err.message : err}`)
-                } finally { ec.message.clearErrors(); ec.message.popErrors() }
+                const {moved, refusal} = commits.moveMerged(mr, link)
+                if (moved) completedIdList.push(link.workEffortId)
+                else if (refusal) refusals.push({workEffortId: link.workEffortId, commitId, text: refusal})
             }
+            commits.tell(mr.mergedByUserId || mr.authorUserId || null, mr.repositoryId, refusals)
         ]]></script></actions>
     </service>
-    <service verb="move" noun="MergeRequestItemsToReview">
-        <description>A merge request opened or marked ready: its linked work items in progress (or approved) move to In Review
-            where their status flow has it (set#TaskStatus), when their project's WstMergeRequestMoves is Y. An item that
-            does not move is logged and the others still do.</description>
-        <in-parameters><parameter name="mergeRequestId" required="true"/></in-parameters>
+    <service verb="move" noun="MergeRequestItemsToReview" authenticate="anonymous-all" allow-remote="false" transaction="ignore">
+        <description>A merge request opened or marked ready: its linked work items in progress (or approved) move to In Review, each in
+            a transaction of its own and where the current user, who opened it, may change it and its status flow has the move for
+            them (WorkCommits.js), when its project's WstMergeRequestMoves is Y. An item that does not move is logged and the others
+            still do. None moves when who opened it is not signed in. handle#MergeRequestEvent has it run once the change is committed,
+            and nothing else may.</description>
+        <in-parameters><parameter name="mergeRequestId" required="true"/><parameter name="pass"/></in-parameters>
         <out-parameters><parameter name="movedIdList" type="List"/></out-parameters>
         <actions><script><![CDATA[
             movedIdList = []
+            const commits = ec.resource.script('component://mr-mantle/service/mantle/work/WorkCommits.js')
+            if (!commits.isEventWork(mergeRequestId, pass)) { ec.message.addError('Only Git events can dispatch this operation'); return }
+            const userId = ec.user.userId || null
+            if (!userId) return
             const moves = {}
             for (const link of Array.from(ec.entity.find('mantle.work.effort.WorkEffortGitMergeRequest').condition('mergeRequestId', mergeRequestId).disableAuthz().list())) {
                 const task = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', link.workEffortId).disableAuthz().one()
@@ -911,16 +941,9 @@ along with this software (see the LICENSE.md file). If not, see
                 if (!(task.rootWorkEffortId in moves)) moves[task.rootWorkEffortId] = ec.service.sync().name('mantle.work.ProjectServices.get#ProjectSettings')
                         .parameters({workEffortId: task.rootWorkEffortId}).disableAuthz().call()?.settings?.WstMergeRequestMoves === 'Y'
                 if (!moves[task.rootWorkEffortId]) continue
-                ec.message.pushErrors()
-                try {
-                    const flow = ec.service.sync().name('mantle.work.TaskServices.get#TaskStatusFlow').parameters({workEffortId: task.workEffortId}).disableAuthz().call()
-                    if (!Array.from(flow?.transitionList || []).some((transition) => transition.toStatusId === 'WeInReview')) continue
-                    ec.service.sync().name('mantle.work.TaskServices.set#TaskStatus').parameters({workEffortId: task.workEffortId, statusId: 'WeInReview'}).disableAuthz().call()
-                    if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
-                    movedIdList.push(task.workEffortId)
-                } catch (err) {
-                    ec.logger.error(`Merge request ${mergeRequestId}: work item ${task.workEffortId} not moved to In Review: ${err && err.message ? err.message : err}`)
-                } finally { ec.message.clearErrors(); ec.message.popErrors() }
+                const {moved, refusal} = commits.move(task.workEffortId, 'WeInReview', {userId, repositoryId: link.repositoryId})
+                if (moved) movedIdList.push(task.workEffortId)
+                else if (refusal) ec.logger.info(`Merge request ${mergeRequestId}: work item ${task.workEffortId} not moved to In Review: ${refusal}`)
             }
         ]]></script></actions>
     </service>
@@ -931,19 +954,19 @@ along with this software (see the LICENSE.md file). If not, see
             completes them (complete#MergeRequestItems); and the reviewers and the author are told (topics MergeRequestReview
             and MergeRequestUpdate, notify#MergeRequest). synchronize (a new head of the source) marks the review threads it
             changed outdated (refresh#ReviewAnchors). Each rule on its own: one that fails is logged, the others and the change
-            itself stand.</description>
+            itself stand. The work items move once the change is committed, so none of them undoes it.</description>
         <in-parameters>
             <parameter name="mergeRequestId" required="true"/>
             <parameter name="action" required="true"><description>opened, updated, ready, reviewed, synchronize, closed,
                 reopened, merged or review_requested</description></parameter>
-            <parameter name="actorUserId"><description>Who made the change; the current user when empty</description></parameter>
             <parameter name="userIdList" type="List"><description>For review_requested: the reviewers asked</description></parameter>
         </in-parameters>
         <actions><script><![CDATA[
             if (!ec.artifactExecution.authzDisabled()) { ec.message.addError('Only Git events can dispatch this operation'); return }
             const mr = ec.entity.find('moqui.resource.GitMergeRequest').condition('mergeRequestId', mergeRequestId).disableAuthz().one()
             if (mr == null) return
-            const actor = actorUserId || ec.user.userId || null
+            // a merge is of who merged it, whoever's event found it
+            const actor = action === 'merged' ? mr.mergedByUserId || null : ec.user.userId || null
             const rule = (name, run) => {
                 ec.message.pushErrors()
                 try {
@@ -954,11 +977,12 @@ along with this software (see the LICENSE.md file). If not, see
                 } finally { ec.message.clearErrors(); ec.message.popErrors() }
             }
             const call = (name, parameters) => ec.service.sync().name(name).parameters(parameters).disableAuthz().call()
+            const onCommit = (name) => ec.resource.script('component://mr-mantle/service/mantle/work/WorkCommits.js').runAfterEvent(name, mergeRequestId)
             const notify = (kind, change, userIds) => rule('the ' + kind + ' notice', () => call('mantle.work.GitServices.notify#MergeRequest',
-                    {mergeRequestId, kind, change, actorUserId: actor, userIdList: userIds || null}))
+                    {mergeRequestId, kind, change, actorUserId: actor || '_NA_', userIdList: userIds || null}))
             if (['opened', 'updated', 'ready', 'reopened'].includes(action)) rule('the work item links', () => call('mantle.work.GitServices.link#MergeRequestItems', {mergeRequestId}))
             if ((action === 'opened' || action === 'ready') && mr.statusId === 'GmrOpen') {
-                rule('the move to In Review', () => call('mantle.work.GitServices.move#MergeRequestItemsToReview', {mergeRequestId}))
+                rule('the move to In Review', () => onCommit('mantle.work.GitServices.move#MergeRequestItemsToReview'))
                 notify('review', null, null)
             }
             if (action === 'review_requested' && mr.statusId === 'GmrOpen') {
@@ -972,7 +996,7 @@ along with this software (see the LICENSE.md file). If not, see
                 if (asked.length) notify('review', null, asked)
             }
             if (action === 'merged' && mr.statusId === 'GmrMerged') {
-                rule('the work items completed', () => call('mantle.work.GitServices.complete#MergeRequestItems', {mergeRequestId}))
+                rule('the work items completed', () => onCommit('mantle.work.GitServices.complete#MergeRequestItems'))
                 notify('update', 'merged', null)
             }
             if (action === 'synchronize') {
@@ -997,7 +1021,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="mergeRequestId" required="true"/>
             <parameter name="kind" required="true"/>
             <parameter name="change"/>
-            <parameter name="actorUserId"/>
+            <parameter name="actorUserId"><description>Who made the change, _NA_ when that is not known; the current user when
+                empty</description></parameter>
             <parameter name="userIdList" type="List"/>
         </in-parameters>
         <out-parameters><parameter name="notifiedUserIdList" type="List"/></out-parameters>
@@ -1010,7 +1035,7 @@ along with this software (see the LICENSE.md file). If not, see
             if (kind === 'review') userIds = userIdList != null ? Array.from(userIdList).map(String)
                     : reviewers.filter((row) => row.statusId === 'GmrrRequested').map((row) => row.userId)
             else userIds = [mr.authorUserId].concat(reviewers.map((row) => row.userId))
-            const actor = actorUserId || ec.user.userId || null
+            const actor = actorUserId === '_NA_' ? null : actorUserId || ec.user.userId || null
             userIds = Array.from(new Set(userIds.filter((id) => id && id !== actor)))
             if (!userIds.length) return
             const account = actor ? ec.entity.find('moqui.security.UserAccount').condition('userId', actor).useCache(true).disableAuthz().one() : null

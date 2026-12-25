@@ -11,7 +11,7 @@ v1. The plan and its implementation record are [plan/payments-shipping-edi.md](.
 
 | Record | What goes there |
 | --- | --- |
-| `PaymentGatewayConfig` | `paymentGatewayTypeEnumId` `PgtPayTrace`, the service names (`mantle.ext.account.gateway.PayTraceServices.authorize#Payment`, `capture#`, `release#`, `refund#Payment`, `get#PaymentGatewayDetails`; for a sale `authorizeAndCapture#Payment` with no capture service), and `systemMessageRemoteId` |
+| `PaymentGatewayConfig` | `paymentGatewayTypeEnumId` `PgtPayTrace`, the service names (`mantle.ext.account.gateway.PayTraceServices.authorize#Payment`, `capture#`, `release#`, `refund#Payment`, `get#PaymentGatewayDetails`; for a sale `authorizeAndCapture#Payment` with no capture service), for cards kept in the vault `cardStoreServiceName` `store#EnteredCard` and `cardFindServiceName` `find#EnteredCards`, for new cards staff add also `cardEntryServiceName` `prepare#CardEntry` (below), and `systemMessageRemoteId` |
 | `SystemMessageRemote` | `sendUrl` the API base (`https://api.sandbox.paytrace.com` sandbox, `https://api.paytrace.com` production), `usageCode` `T` or `P` (it picks the Protect.js host), `username` the PayTrace API user, `password` its password. The password is an encrypted field |
 | `PaymentGatewayPayTrace` | Non-secret options: `merchantId`, `integratorId` (issued by PayTrace for the integration, sent as `X-Integrator-Id`, at most 12 characters), `currencyUomId` (the merchant account's currency; a payment in another is refused), `lookupGraceSeconds`, `sendEnhancedData`, `commodityCode` and `defaultUnitOfMeasure` for level 3 lines, `customerLabelPrefix` (for instances sharing one account) |
 
@@ -41,6 +41,9 @@ token is never logged.
   the key as `including_text`; error 180 is none found), each candidate whose description starts with the key read by id
   (`GET /v3/card/transaction/{id}`). Not found answers "not done" only once the lost request is older than
   `lookupGraceSeconds` (300 by default). A lost capture or void reads the authorization's transaction.
+  What a captured or settled one took is its `settle_amount`, which PayTrace's schema has without a description; one that is not the
+  payment's amount is not recorded ([Accounting](AccountingImplementation.md), Taken at the gateway itself). A record that still reads
+  `A`/`auth_only` does not tell.
 - **Outcomes.** Response codes 101, 112, 109, 106, 108 and 167 are successes; 102 and 103 (approved, then voided by
   PayTrace for an AVS or CSC mismatch) declines; error 35 a bad card number, 43/44 a bad expiry, 778/779/790 blocks
   (declines); other errors are refusals before acting. A capture or void refused for the transaction's state (816, 818)
@@ -52,7 +55,8 @@ token is never logged.
   one can only be voided whole, recorded as the refund (`VOID_BEFORE_SETTLEMENT`); a partial refund before settlement is
   refused (`REFUND_BEFORE_SETTLEMENT`).
 - **Vault customers.** `store#CustomerPaymentProfile` makes a vault customer from a token
-  (`/v3/customer/create/pt-protect`, `customer_label` `mantle-` and the method id); PayTrace keeps one card per vault
+  (`/v3/customer/create/pt-protect`, `customer_label` `mantle-` and the method id, or the label of the
+  payer's card entry, by which the job `finish_CardEntries` finds one whose answer was lost); PayTrace keeps one card per vault
   customer, so its `customer_id` is the method's `gatewayCimId` and the label its `gatewayCustomerId`. Deleting the method
   (`delete#PaymentMethod`) deletes the vault customer (`service/PayTrace.secas.xml`).
 - **Transaction status** (`GET /v3/card/transaction/{id}`): `A` with action exactly `auth_only` authorized; another `A`,
@@ -62,6 +66,10 @@ token is never logged.
   `A`/`auth_only`, whether it was captured is read from the capturable list (`GET
   /v3/card/transactions/capturable/{merchant_id}`, searched by its id): a lost capture, or a capture refused with 816,
   whose transaction PayTrace no longer lists is captured.
+- **Release.** A void of a captured charge gives the money back, so a release asks that list first, whoever asks for it. Only a
+  transaction that is listed, or has ended, is sent the void. One that is not listed was captured: nothing is sent
+  (`ALREADY_CAPTURED`), the payment stays authorized, and Accounting is told, as of any amount the gateway does not tell. When the
+  list or the record cannot be read nothing is sent either (`DETAILS_UNAVAILABLE`).
 
 ## Enhanced (level 2/3) data
 
@@ -104,7 +112,7 @@ typed into PayTrace's iframe, and the page posts only the `hpf_token` and `enc_k
 | Endpoint | Service |
 | --- | --- |
 | `GET /rest/s1/mantle/my/payments/{paymentId}/payTrace` | `get#BrowserPaymentConfig`: the Protect.js script address, a client key (`/v3/payment-fields/token`, valid 20 minutes), the amount |
-| `POST /rest/s1/mantle/my/payments/{paymentId}/payTrace` | `submit#BrowserPaymentToken`: `hpfToken`, `encKey`, `savePaymentMethod`, `operationId`; answers `state` (approved, pending, declined, unknown, error) |
+| `POST /rest/s1/mantle/my/payments/{paymentId}/payTrace` | `submit#BrowserPaymentToken`: `paymentToken` (`hpf_token`, `enc_key`), `savePaymentMethod`, `operationId`; answers `state` (approved, pending, declined, unknown, error) |
 
 The endpoints share the Authorize.Net ones' rules (`GatewayLib.js`): the payment decides the organization, gateway,
 amount and currency; only its payer, or a user with treasury authority over the organization paid, may use them; the
@@ -115,8 +123,29 @@ anyone else, and a declined card is not kept. A browser's "paid" is not proof of
 The lookup of a transaction PayTrace still holds decides nothing: the payment stays as it is, with the transaction's id. One
 voided before the payment was authorized makes it Declined.
 
+**A card staff add** (`CardEntries.js`, [AccountingImplementation](AccountingImplementation.md)) is typed in the same fields, in a
+window that holds nothing else, on an https address only. `store#EnteredCard` makes the vault customer under the entry's own
+label (`entryLabel`), and reads the masked card from PayTrace. When the answer is lost `find#EnteredCards` looks for
+the label: the export (`POST /v3/customer/export`) says whether there is one, and the account's customer list (`GET
+/v3/customer`, 500 at a time, 20,000 at most) has its id. A gateway is started without it, and staff read that it keeps no cards.
+
+**Do not turn it on for real cards yet.** PayTrace's script runs in a page at BOSS's own address. It could read what the
+browser stores for BOSS, change the copies of BOSS's scripts that the browser keeps, and so act as the user on other pages,
+later too. The page's content policy does not prevent that. The switch at the connection (Admin > Integrations, "Staff add
+customers' new cards") is off as shipped, and an instance whose `instance@purpose` is `production` refuses it and shows no
+fields. It waits for a page at a host name of its own, or for PayTrace's fields shown to work in a sandboxed frame.
+
+Nobody has checked the fields against PayTrace either. On a test instance, with a sandbox account:
+
+1. The fields appear, and the browser's console names no address that the window's content policy refused.
+2. A card is saved: the order's payment has it chosen, with its last four digits and expiry, and PayTrace has the customer with
+   the label.
+3. With the network cut just after Save, the card appears once, within ten minutes.
+4. A card for one order only is gone from PayTrace after its payment was captured.
+
 PayTrace has no card transaction webhooks (its `silent_post` is for Trace AR invoices); the poll job
-(`poll#PaymentGatewayDetails`) is the path for status changes after the call.
+(`poll#PaymentGatewayDetails`) is the path for status changes after the call, and the job `run_PaymentGatewayLookups` for payments
+whose answer is still owed.
 
 ## Tests
 

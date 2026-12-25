@@ -125,10 +125,10 @@ along with this software (see the LICENSE.md file). If not, see
 
     <view-entity entity-name="ProductUomDimensionAndType" package="mantle.product">
         <member-entity entity-alias="PDIM" entity-name="mantle.product.ProductUomDimension"/>
-        <member-entity entity-alias="PDT" entity-name="moqui.basic.UomDimensionType" join-from-alias="PDIM">
+        <member-entity entity-alias="PDT" entity-name="moqui.basic.UomDimensionType" join-from-alias="PDIM" join-optional="true">
             <key-map field-name="uomDimensionTypeId"/></member-entity>
-        <member-entity entity-alias="UOM" entity-name="moqui.basic.Uom" join-from-alias="PDIM">
-            <key-map field-name="uomTypeEnumId"/></member-entity>
+        <member-entity entity-alias="UOM" entity-name="moqui.basic.Uom" join-from-alias="PDIM" join-optional="true">
+            <key-map field-name="uomId"/></member-entity>
         <alias-all entity-alias="PDIM"/>
         <alias-all entity-alias="PDT"/>
         <alias-all entity-alias="UOM" prefix="uom"/>
@@ -277,6 +277,27 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="quantity" entity-alias="ASI" function="sum"/>
         <alias name="quantityCancelled" entity-alias="ASI" function="sum"/>
         <alias name="issuedDate" entity-alias="ASI" function="max"/>
+    </view-entity>
+
+    <!-- What left of an order line: issued to a shipment that was sent, or to none (a sub-select of mantle.order.OrderFindView) -->
+    <view-entity entity-name="AssetIssuanceShipped" package="mantle.product.issuance">
+        <member-entity entity-alias="ASI" entity-name="mantle.product.issuance.AssetIssuance"/>
+        <member-entity entity-alias="SHMT" entity-name="mantle.shipment.Shipment" join-from-alias="ASI" join-optional="true"
+                filter-through="ASI">
+            <key-map field-name="shipmentId"/></member-entity>
+        <alias entity-alias="ASI" name="organizationPartyId" default-select="false"/>
+        <alias name="orderId" entity-alias="ASI"/>
+        <alias name="orderItemSeqId" entity-alias="ASI"/>
+        <alias name="shippedQuantity" entity-alias="ASI" field="quantity" function="sum"/>
+        <alias entity-alias="ASI" name="asiAssetIssuanceId" field="assetIssuanceId" default-select="false"/>
+        <entity-condition>
+            <econdition entity-alias="ASI" field-name="quantity" operator="greater" value="0"/>
+            <econditions combine="or">
+                <econdition entity-alias="SHMT" field-name="statusId" operator="is-null"/>
+                <econdition entity-alias="SHMT" field-name="statusId" value="ShipShipped"/>
+                <econdition entity-alias="SHMT" field-name="statusId" value="ShipDelivered"/>
+            </econditions>
+        </entity-condition>
     </view-entity>
 
     <view-entity entity-name="AssetAndIssuance" package="mantle.product.issuance">

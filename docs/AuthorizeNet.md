@@ -13,7 +13,7 @@ implementation record are [plan/payments-shipping-edi.md](../plan/payments-shipp
 
 | Record | What goes there |
 | --- | --- |
-| `PaymentGatewayConfig` | `paymentGatewayTypeEnumId` `PgtAuthorizeNet`, the service names (`mantle.ext.account.gateway.AuthorizeNetServices.authorize#Payment`, `capture#`, `release#`, `refund#Payment`, `get#PaymentGatewayDetails`; for a sale `authorizeAndCapture#Payment` with no capture service), and `systemMessageRemoteId` |
+| `PaymentGatewayConfig` | `paymentGatewayTypeEnumId` `PgtAuthorizeNet`, the service names (`mantle.ext.account.gateway.AuthorizeNetServices.authorize#Payment`, `capture#`, `release#`, `refund#Payment`, `get#PaymentGatewayDetails`; for a sale `authorizeAndCapture#Payment` with no capture service), for new cards staff add `cardEntryServiceName` `prepare#CardEntry` and `cardFindServiceName` `find#EnteredCards`, and `systemMessageRemoteId` |
 | `SystemMessageRemote` | `sendUrl` the API endpoint (`https://apitest.authorize.net/xml/v1/request.api` sandbox, `https://api.authorize.net/xml/v1/request.api` production), `usageCode` `T` or `P` (it picks the Accept.js host), `username` the API login id, `password` the transaction key, `sharedSecret` the webhook signature key, `messageAuthEnumId` `SmatHmacSha512`, `authHeaderName` `X-ANET-Signature`. The secrets are encrypted fields |
 | `PaymentGatewayAuthorizeNet` | Non-secret options: `publicClientKey` (Accept.js), `validationMode` for new payment profiles, `duplicateWindow`, `lookupGraceSeconds` |
 
@@ -32,7 +32,8 @@ product store takes cards with it through a `ProductStorePaymentGateway`.
   recorded as unknown, and `get#PaymentGatewayDetails` looks the transaction up: by `transrefId`, then the invoice
   numbers of the unsettled transactions (those held for review, `pendingApproval`, and the others), then those of the
   batches settled since. Not found answers "not done" only once the lost request is older than `lookupGraceSeconds`
-  (300 by default, and always the duplicate window plus 60).
+  (300 by default, and always the duplicate window plus 60). What a captured transaction took is its `settleAmount`; one that is not
+  the payment's amount is not recorded ([Accounting](AccountingImplementation.md), Taken at the gateway itself).
 - **Held for review** (response code 4) is pending with its transaction id on the payment, and the payment is not
   authorized again meanwhile (`GATEWAY_OUTCOME_PENDING`); the details lookup or the fraud webhook finishes it, as an
   approved answer would (approval code, security code cleared). One declined in the review is voided there, and the payment
@@ -40,10 +41,14 @@ product store takes cards with it through a `ProductStorePaymentGateway`.
 - **Refunds** are linked (`refTransId`); unlinked credits are not used. The settlement state decides: a settled
   transaction is refunded (any amount up to what is left); a captured, unsettled one can only be voided whole, recorded as
   the refund (`VOID_BEFORE_SETTLEMENT`; the original stays Delivered with its refund applied); a partial refund before
-  settlement is refused (`REFUND_BEFORE_SETTLEMENT`) and can be sent after settlement.
+  settlement is refused (`REFUND_BEFORE_SETTLEMENT`) and can be sent after settlement. A refund of a card whose payment profile
+  was removed since, as one for a single order is, is sent with the card's last four digits in place of the profile.
 - **Profiles.** `store#CustomerPaymentProfile` makes a payment profile from a token (on the party's customer profile at
-  that gateway, made when it has none) and keeps the references on the payment method. Deleting the method
-  (`delete#PaymentMethod`) deletes its profile (`delete#CustomerPaymentProfile`, through `service/AuthorizeNet.secas.xml`).
+  that gateway, made when it has none) and keeps the references on the payment method. A card the profile has already is
+  the payment method there is, not a second one. When the answer is lost, or the payment is rolled back after the card was
+  stored, the job `finish_CardEntries` finds the card in the profile, also when the customer profile was made by the same request,
+  and keeps it for the payer who agreed to that. Deleting the method (`delete#PaymentMethod`) deletes its profile
+  (`delete#CustomerPaymentProfile`, through `service/AuthorizeNet.secas.xml`).
 
 ## Webhooks
 
@@ -52,7 +57,8 @@ Point an Authorize.Net webhook at `/rest/sm/AuthorizeNetWebhook/{systemMessageRe
 `receive#Webhook` keeps each notification once per remote (`store#ReceivedSystemMessage`), and `consume#Webhook` looks up
 the payment it is about through `get#SinglePaymentGatewayDetails`, among the payments of the gateways on that remote. The
 payload's status is not applied, so repeated, late and out-of-order events converge on the provider's state. The poll
-job (`poll#PaymentGatewayDetails`) stays the path for missed events.
+job (`poll#PaymentGatewayDetails`) stays the path for missed events, and `run_PaymentGatewayLookups` for payments whose
+answer is still owed.
 
 ## In the browser
 
@@ -62,7 +68,7 @@ form (AcceptUI): the card is typed into Authorize.Net's form, and the page posts
 | Endpoint | Service |
 | --- | --- |
 | `GET /rest/s1/mantle/my/payments/{paymentId}/authorizeNet` | `get#BrowserPaymentConfig`: API login id, public client key, the script addresses, the amount |
-| `POST /rest/s1/mantle/my/payments/{paymentId}/authorizeNet` | `submit#BrowserPaymentToken`: `dataDescriptor`, `dataValue`, `savePaymentMethod`, `operationId`; answers `state` (approved, pending, declined, unknown, error) |
+| `POST /rest/s1/mantle/my/payments/{paymentId}/authorizeNet` | `submit#BrowserPaymentToken`: `paymentToken` (Accept.js's `opaqueData`: `dataDescriptor`, `dataValue`), `savePaymentMethod`, `operationId`; answers `state` (approved, pending, declined, unknown, error) |
 
 The payment, made by the order or invoice flow, decides the organization, gateway, amount and currency; only its payer,
 or a user with treasury authority over the organization paid, may use the endpoints. `savePaymentMethod` is the payer's
@@ -83,7 +89,8 @@ the reference (a webhook with no `merchantReferenceId` is matched by the transac
 transaction's amount and `networkTransId` are kept on its details response. When nothing is found and no issued token can
 still be used (15 minutes and the lookup grace), the payment is cancelled. After an approved payment its payer asked to
 keep, `store#HostedPaymentProfile` takes the transaction's customer payment profile, or makes one from it
-(`createCustomerProfileFromTransactionRequest`).
+(`createCustomerProfileFromTransactionRequest`). A card kept here already stays the one payment method: one the payer gave
+staff for a single order becomes theirs for any order, as they asked to keep it.
 
 One page per reference (Shop P6): `get#HostedPaymentForm` searches the reference's transactions first (the unsettled
 lists) and issues no new token once one exists, paid, declined or held, so two pages open at once cannot each take a
@@ -95,16 +102,27 @@ recently completed checkout after its last form token expired: the same search a
 when there is no other approval.
 
 **Hosted profile page** (Shop P6, F40): `get#HostedProfileForm` gives a payer's frontend a form token of
-`getHostedProfilePageRequest` (the customer profile made with the party as `merchantCustomerId` when it has none) with the
+`getHostedProfilePageRequest` (the customer profile made when it has none) with the
 canonical return address; after the page, `sync#CustomerProfile` reads the profile (`getCustomerProfileRequest`, by the
 kept reference) and keeps each new payment profile as a masked card method.
 
-**Whose profile** (Shop P8, F97): a customer profile is a party's here only when a payment method of the party keeps it
-or this instance made it (recorded as a `PgoStoreCim` response, reason `CUSTOMER_PROFILE_MADE`, with the party in
-`subReference` and the merchantCustomerId in `altReference`). A profile is never found by merchantCustomerId: on a gateway
-account shared with another system, or a reloaded database reusing party ids, that would be another person's cards. When
-the gateway already has a profile under the party's id (E00039) that is not the party's here, a new one is made under a
-merchantCustomerId of its own (the party id and a random suffix). Profiles kept on methods keep working as before.
+**A card staff add** (`CardEntries.js`, [AccountingImplementation](AccountingImplementation.md)) is typed in the same page, in a
+window of its own, for a customer profile made for that entry alone, with the entry's label as its `merchantCustomerId`:
+`prepare#CardEntry` makes the profile, or finds it by the label when an answer was lost, and gives its form token, for cards alone, with the gateway's `validationMode` as the page's
+own check when that is `liveMode` or `testMode`, else `testMode` (`liveMode` checks the card with the bank and needs the billing
+address; `testMode` mails the merchant a receipt). The page sends its user back to an https address only, so without https the
+choice is closed with that reason. `find#EnteredCards` reads the entry's profile: the card's type, last four digits, expiry
+and the name on it. `remove#EnteredCards` deletes the profile. A customer with several kept cards may have several profiles;
+each payment method names its own (`gatewayCustomerId`).
+
+**Whose profile**: a customer profile is a party's here only when a payment method of the party keeps it or this instance made
+it for the party (recorded as a `PgoStoreCim` response, reason `CUSTOMER_PROFILE_MADE`, with the party in `subReference` and the
+`merchantCustomerId` in `altReference`). Each profile is made under a `merchantCustomerId` of its own, the party id and a random
+suffix, so on a gateway account shared with another system, or with a reloaded database that uses party ids again, no profile is
+another person's. When the answer to making one is lost, the response (`CUSTOMER_PROFILE_ASKED`, outcome unknown) keeps that id,
+and before the party's profiles are next used the gateway is asked for it (`getCustomerProfileRequest` by `merchantCustomerId`,
+which Authorize.Net answers for an id that only one profile has). A card stored with it is then found as any other. The profile of an entry
+(`PaymentCardEntry.gatewayCustomerId`) is never the party's: no sync reads it, and no card of the customer's goes in it.
 
 ## Tests
 

@@ -23,7 +23,8 @@ along with this software (see the LICENSE.md file). If not, see
         and labels are found by name in the project, and made when missing (createMissing). People are matched by user name,
         email or full name, else left unassigned. Each row is imported in its own transaction: a row that fails is logged and
         named with its reason, and the others are imported. The file comes as an upload (workItemFile), as text (fileText) or as
-        a resource location (fileLocation), so a large import can run later as a job on a stored file. -->
+        a resource location (fileLocation), so a large import can run later as a job on a stored file. A column that no target takes and
+        whose heading is the label or key of a custom field fills that (WorkCustomFields.js). -->
 
     <service verb="read" noun="WorkItemRows" type="script"
             location="component://mr-mantle/service/mantle/work/WorkItemImportServices/readWorkItemRows.js">
@@ -107,9 +108,11 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="plan" noun="WorkItemRows" allow-remote="false">
         <description>
             What each row of read#WorkItemRows will do in the project: action create, update or skip (an item of the project
-            with its original key in sourceReferenceId, by existingPolicy update or skip) or fail (its problems); the type and
-            priority; the status fitting the project's flow (In Review and In Testing are In Progress on the Default flow); the
-            assignee and reporter matched by user name, email or full name (one match only; else a warning and unassigned); the
+            with its original key in sourceReferenceId, or in a file of no tracker its own key, by existingPolicy update or skip)
+            or fail (its problems). A key that is both, of two items, is that of the one with the row's title; with neither
+            title the row fails. An update leaves what the row does not say, and what it says as the list's export shows it of
+            the item, which has days, hours of two digits and names. The type and priority; the status fitting the project's flow
+            (In Review and In Testing are In Progress on the Default flow); the assignee and reporter matched by user name, email or full name (one match only; else a warning and unassigned); the
             parent (a row of the file by its key or id, else an item of the project by its original key or its own key; else a
             warning and the top level); the labels and the milestone, release, component and sprint by name in the project
             (missing ones made by the import when createMissing, else a warning and left out). Lookups are cached for the rows.
@@ -120,6 +123,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="allSourceKeys" type="List"><description>The keys and ids of every row of the file (a preview plans a few rows)</description></parameter>
             <parameter name="createMissing" type="Boolean" default="true"/>
             <parameter name="existingPolicy" default-value="skip"/>
+            <parameter name="presetId"><description>read#WorkItemRows' preset: a tracker's keys are never the items' own</description></parameter>
+            <parameter name="customColumns" type="List"><description>The columns that fill a custom field (WorkCustomFields.js
+                columnsOf)</description></parameter>
         </in-parameters>
         <out-parameters><parameter name="plannedList" type="List"/></out-parameters>
         <actions><script><![CDATA[
@@ -128,22 +134,41 @@ along with this software (see the LICENSE.md file). If not, see
             const cf = ec.entity.conditionFactory
             const project = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', rootWorkEffortId).one()
             if (project == null || project.workEffortTypeEnumId !== 'WetProject') { ec.message.addError(L('Project ${workEffortId} not found', {workEffortId: rootWorkEffortId})); return }
-            const devFlow = project.statusFlowId === 'WorkEffortDevelopment'
+            const rules = ec.resource.script('component://mr-mantle/service/mantle/work/WorkRules.js')
+            // the statuses of the flow that a type of the project has
+            const flowStatuses = new Map()
+            // an open status, or In Progress for one that the flow has not, else its first
+            const openStatus = (purposeEnumId, statusId) => {
+                if (!flowStatuses.has(purposeEnumId)) flowStatuses.set(purposeEnumId, rules.statusesOf(rules.flowOf({rootWorkEffortId, purposeEnumId})))
+                const statusIds = flowStatuses.get(purposeEnumId)
+                return [statusId, 'WeInProgress'].find((id) => statusIds.includes(id)) || statusIds[0] || statusId
+            }
             // the project's items by their original keys, and their own ids
             const existingByKey = new Map()
-            const ownIds = new Set()
+            const titles = new Map()
             for (const row of ec.entity.find('mantle.work.effort.WorkEffort').condition('rootWorkEffortId', rootWorkEffortId).condition('workEffortTypeEnumId', 'WetTask')
-                    .selectField('workEffortId,sourceReferenceId').list()) {
-                ownIds.add(row.workEffortId)
+                    .selectField('workEffortId,sourceReferenceId,workEffortName').list()) {
+                titles.set(row.workEffortId, row.workEffortName)
                 if (row.sourceReferenceId) existingByKey.set(String(row.sourceReferenceId), row.workEffortId)
+            }
+            const isTracker = ['jira', 'redmine', 'github'].includes(presetId)
+            // the item that a key names, and whether it could be another: the title tells which, or none is it
+            const itemOfKey = (key, title) => {
+                const original = existingByKey.get(key) || null
+                const own = !isTracker && titles.has(key) ? key : null
+                if (!own || !original || own === original) return {id: original || own, isEither: false}
+                const titled = [own, original].filter((id) => titles.get(id) === title)
+                return {id: titled.length === 1 ? titled[0] : null, isEither: true}
             }
             const fileKeys = new Set(Array.from(allSourceKeys || []).map(String))
             for (const row of rowList) { if (row.item?.sourceKey) fileKeys.add(String(row.item.sourceKey)); if (row.item?.sourceId) fileKeys.add(String(row.item.sourceId)) }
             // the plan items by name, lower case
             const plans = {WetMilestone: new Map(), WetRelease: new Map(), WetSprint: new Map(), WetComponent: new Map()}
+            const planById = new Map()
             for (const row of ec.entity.find('mantle.work.effort.WorkEffort').condition('rootWorkEffortId', rootWorkEffortId)
                     .condition('workEffortTypeEnumId', 'in', Object.keys(plans)).selectField('workEffortId,workEffortTypeEnumId,workEffortName,statusId').list()) {
                 const name = String(row.workEffortName || row.workEffortId).toLowerCase()
+                planById.set(row.workEffortId, {type: row.workEffortTypeEnumId, name, statusId: row.statusId})
                 if (!plans[row.workEffortTypeEnumId].has(name)) plans[row.workEffortTypeEnumId].set(name, {workEffortId: row.workEffortId, statusId: row.statusId})
             }
             const labels = new Map()
@@ -181,54 +206,86 @@ along with this software (see the LICENSE.md file). If not, see
                 return found
             }
             const kindNames = {WetMilestone: 'Milestone', WetRelease: 'Release', WetSprint: 'Sprint', WetComponent: 'Component'}
-            const planOf = (type, name, warnings) => {
+            const planOf = (type, name, warnings, had = []) => {
                 if (!name) return null
+                const own = had.find((id) => planById.get(id)?.type === type && planById.get(id).name === String(name).toLowerCase())
+                if (own) return {name: name, workEffortId: own, statusId: planById.get(own).statusId, make: false, isSame: true}
                 const found = plans[type].get(String(name).toLowerCase())
                 if (found) return {name: name, workEffortId: found.workEffortId, statusId: found.statusId, make: false}
                 if (createMissing) return {name: name, workEffortId: null, statusId: null, make: true}
                 warnings.push(L('${kind} "${name}" is not in the project; left out', {kind: ec.l10n.localize(kindNames[type]), name}))
                 return null
             }
+            const customs = ec.resource.script('component://mr-mantle/service/mantle/work/WorkCustomFields.js')
+            const itemOf = (workEffortId) => ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', workEffortId).one()
+            const wordsOf = (texts) => new Set(texts.flatMap((text) => String(text || '').split(/[,;]/)).map((text) => text.trim().toLowerCase()))
+            const currentOf = (entityName, field, id) => Array.from(ec.entity.find('mantle.work.effort.' + entityName).condition(field, id).conditionDate('fromDate', 'thruDate', null).list())
+            // what the item there is has now, as its list shows it
+            const shownOf = (task) => {
+                const id = task.workEffortId
+                const reporters = currentOf('WorkEffortParty', 'workEffortId', id).filter((part) => part.roleTypeId === 'Reporter').map((part) => part.partyId)
+                const hundredths = (hours) => Math.round(Number(String(hours)) * 100)
+                return {reporters: reporters.length ? reporters : [task.ownerPartyId], planIds: currentOf('WorkEffortAssoc', 'toWorkEffortId', id).map((assoc) => assoc.workEffortId),
+                    labels: wordsOf((workLabels.onItems([task]).get(id) || []).map((label) => label.description)),
+                    isDay: (day, name) => !!day && task[name] != null && ec.l10n.format(task[name], 'yyyy-MM-dd') === day,
+                    isEstimate: (hours) => hours != null && task.estimatedWorkTime != null && hundredths(hours) === hundredths(task.estimatedWorkTime)}
+            }
             for (const row of rowList) {
                 const item = row.item || {}
-                const problems = Array.from(row.problems || [])
-                const warnings = Array.from(row.warnings || [])
                 const key = item.sourceKey || item.sourceId || null
-                const existingId = key ? existingByKey.get(String(key)) || null : null
+                const {id: existingId, isEither} = key ? itemOfKey(String(key), item.title) : {id: null}
+                // what the item there is keeps when the file does not say it
+                const existing = existingId && existingPolicy === 'update' ? itemOf(existingId) : null
+                const shown = existing ? shownOf(existing) : null
+                const purposeEnumId = (item.typeValue ? null : existing?.purposeEnumId) || item.purposeEnumId || 'WepTask'
+                const custom = customs.ofRow(Array.from(customColumns || []), row.values, purposeEnumId, existing?.customFields)
+                const problems = Array.from(row.problems || []).concat(custom.problems)
+                const warnings = Array.from(row.warnings || []).concat(custom.warnings)
+                if (isEither && existingId) warnings.push(L('${key} is the key of one item and the original key of another; taken for ${id}, which has the title', {key, id: existingId}))
+                else if (isEither) problems.push(L('${key} is the key of one item and the original key of another, and neither has this title', {key}))
                 let action = problems.length ? 'fail' : (existingId ? (existingPolicy === 'update' ? 'update' : 'skip') : 'create')
-                let statusId = item.statusId || 'WeInPlanning'
-                if (!devFlow && ['WeInReview', 'WeInTesting'].includes(statusId)) statusId = 'WeInProgress'
+                let statusId = (item.statusValue ? null : existing?.statusId) || item.statusId || 'WeInPlanning'
+                const isItsOwn = statusId === existing?.statusId && (!item.typeValue || purposeEnumId === existing.purposeEnumId)
+                if (!isItsOwn && !['WeComplete', 'WeClosed', 'WeCancelled'].includes(statusId)) statusId = openStatus(purposeEnumId, statusId)
                 const assignee = person(item.assignee)
-                if (item.assignee && !assignee) warnings.push(L('No one matches the assignee "${name}"; left unassigned', {name: item.assignee}))
+                if (item.assignee && !assignee) warnings.push(existing ? L('No one matches the assignee "${name}"; left as it is', {name: item.assignee})
+                    : L('No one matches the assignee "${name}"; left unassigned', {name: item.assignee}))
                 const reporter = person(item.reporter)
+                const isReporter = !!reporter && !!shown?.reporters.includes(reporter.partyId)
                 if (item.reporter && !reporter) warnings.push(L('No one matches the reporter "${name}"', {name: item.reporter}))
                 let parentWorkEffortId = null
                 let parentInFile = false
-                if (item.parentKey) {
-                    const parentKey = String(item.parentKey)
+                // the list's export has a parent's title after its key
+                const [parentText, parentStart, parentTitle] = /^(\S+)\s+(.*)$/.exec(item.parentKey || '') || [item.parentKey]
+                const isKey = (text) => fileKeys.has(text) || itemOfKey(text, parentTitle).id != null
+                const parentKey = !parentText || isKey(parentText) || !parentStart || !isKey(parentStart) ? parentText || null : parentStart
+                if (parentKey && (isTracker || existing?.parentWorkEffortId !== parentKey)) {
                     if (parentKey === key || parentKey === item.sourceId) warnings.push(L('An item is not its own parent; imported at the top level'))
                     else if (fileKeys.has(parentKey)) parentInFile = true
-                    else if (existingByKey.has(parentKey)) parentWorkEffortId = existingByKey.get(parentKey)
-                    else if (ownIds.has(parentKey)) parentWorkEffortId = parentKey
-                    else warnings.push(L('The parent ${parent} is not in the file or the project; imported at the top level', {parent: parentKey}))
+                    else if (itemOfKey(parentKey, parentTitle).id) parentWorkEffortId = itemOfKey(parentKey, parentTitle).id
+                    else if (titles.has(parentKey)) parentWorkEffortId = parentKey
+                    else warnings.push(existing ? L('The parent ${parent} is not in the file or the project; left as it is', {parent: parentKey}) : L('The parent ${parent} is not in the file or the project; imported at the top level', {parent: parentKey}))
                 }
                 const labelList = []
                 for (const name of item.labels || []) {
+                    if (shown?.labels.has(String(name).toLowerCase())) continue
                     const id = labels.get(String(name).toLowerCase())
                     if (id) labelList.push({name: name, labelId: id, make: false})
                     else if (createMissing) labelList.push({name: name, labelId: null, make: true})
                     else warnings.push(L('Label "${name}" is not there; left out', {name}))
                 }
                 plannedList.push({rowNumber: row.rowNumber, action: action, key: key, sourceId: item.sourceId || null, existingWorkEffortId: existingId,
-                    title: item.title || null, purposeEnumId: item.purposeEnumId || 'WepTask', statusId: statusId, priority: item.priority || 5,
-                    assigneePartyId: assignee?.partyId || null, assigneeName: assignee?.name || null, reporterPartyId: reporter?.partyId || null,
-                    reporterName: reporter?.name || null, createdDay: item.createdDay || null, startDay: item.startDay || null, dueDay: item.dueDay || null,
-                    resolvedDay: item.resolvedDay || null, estimate: item.estimate ?? null, points: item.points ?? null, description: item.description || null,
-                    parentKey: item.parentKey || null, parentWorkEffortId: parentWorkEffortId, parentInFile: parentInFile, labelList: labelList,
-                    milestone: planOf('WetMilestone', item.milestone, warnings), release: planOf('WetRelease', item.release, warnings),
-                    component: planOf('WetComponent', item.component, warnings), sprint: planOf('WetSprint', item.sprint, warnings),
+                    title: item.title || null, purposeEnumId: item.typeValue || !existing ? purposeEnumId : existing.purposeEnumId, statusId: statusId,
+                    priority: item.priorityValue || !existing ? item.priority || 5 : existing.priority,
+                    assigneePartyId: assignee?.partyId || null, assigneeName: assignee?.name || null, reporterPartyId: isReporter ? null : reporter?.partyId || null,
+                    reporterName: reporter?.name || null, createdDay: item.createdDay || null, startDay: shown?.isDay(item.startDay, 'estimatedStartDate') ? null : item.startDay || null,
+                    dueDay: shown?.isDay(item.dueDay, 'estimatedCompletionDate') ? null : item.dueDay || null,
+                    resolvedDay: item.resolvedDay || null, estimate: shown?.isEstimate(item.estimate) ? null : item.estimate ?? null, points: item.points ?? null, description: item.description || null,
+                    parentKey: parentKey, parentWorkEffortId: parentWorkEffortId, parentInFile: parentInFile, labelList: labelList,
+                    milestone: planOf('WetMilestone', item.milestone, warnings, shown?.planIds), release: planOf('WetRelease', item.release, warnings, shown?.planIds),
+                    component: planOf('WetComponent', item.component, warnings, shown?.planIds), sprint: planOf('WetSprint', item.sprint, warnings, shown?.planIds),
                     earlierSprints: Array.from(item.earlierSprints || []).map((name) => planOf('WetSprint', name, warnings)).filter((plan) => plan),
-                    problems: problems, warnings: warnings, values: row.values || {}})
+                    custom: custom.values, problems: problems, warnings: warnings, values: row.values || {}})
             }
         ]]></script></actions>
     </service>
@@ -250,11 +307,14 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="createMissing" type="Boolean" default="true"/>
             <parameter name="existingPolicy" default-value="skip"/>
             <parameter name="maxRows" type="Integer" default="50"/>
+            <parameter name="customPlace"><description>The screen whose custom fields a column may fill, by its heading: a path below the apps
+                root. None: those of any screen</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="rowCount" type="Integer"/>
             <parameter name="previewList" type="List"/>
             <parameter name="counts" type="Map"/>
+            <parameter name="customColumnList" type="List"><description>The columns that fill a custom field: {column, label}</description></parameter>
         </out-parameters>
         <actions><script><![CDATA[
             const read = ec.service.sync().name('mantle.work.WorkItemImportServices.read#WorkItemRows').parameters({workItemFile: workItemFile,
@@ -263,10 +323,13 @@ along with this software (see the LICENSE.md file). If not, see
             if (ec.message.hasError()) return
             rowCount = read.rowCount
             const rows = Array.from(read.rowList || [])
+            const customs = ec.resource.script('component://mr-mantle/service/mantle/work/WorkCustomFields.js')
+            const customColumns = customs.columnsOf(read, customPlace)
+            customColumnList = customColumns.map(({column, field}) => ({column, label: customs.labelOf(field)}))
             const keys = []
             for (const row of rows) { if (row.item?.sourceKey) keys.push(row.item.sourceKey); if (row.item?.sourceId) keys.push(row.item.sourceId) }
             const planned = Array.from(ec.service.sync().name('mantle.work.WorkItemImportServices.plan#WorkItemRows').parameters({rowList: rows,
-                rootWorkEffortId: rootWorkEffortId, allSourceKeys: keys, createMissing: createMissing, existingPolicy: existingPolicy}).call()?.plannedList || [])
+                rootWorkEffortId: rootWorkEffortId, allSourceKeys: keys, createMissing: createMissing, existingPolicy: existingPolicy, presetId: read.presetId, customColumns}).call()?.plannedList || [])
             if (ec.message.hasError()) return
             counts = {rows: rowCount, create: 0, update: 0, skip: 0, fail: 0, warned: 0}
             for (const row of planned) { counts[row.action] = (counts[row.action] || 0) + 1; if (row.warnings.length) counts.warned++ }
@@ -279,7 +342,8 @@ along with this software (see the LICENSE.md file). If not, see
             Imports the rows of a work item file into the project rootWorkEffortId (plan#WorkItemRows for what each does). First the
             missing labels, milestones, releases, components and sprints (createMissing), each on its own; then each row in its
             own transaction (import#WorkItemRow): a row that fails is logged and named in failureList with its reason and values,
-            and the rest are imported; then the parents (a row's parent from the file or the project, its own transaction each;
+            and the rest are imported. The new status of an item that was there is set after it (set#TaskStatus), in a transaction
+            of its own: one that is refused is a warning, and the row's other changes stay. Then the parents (a row's parent from the file or the project, its own transaction each;
             one refused is a warning); then the sprints this import made that the file names as earlier sprints of an item (a
             carry-over) are completed, after their items are in them. The new items go after the project's others in the
             backlog's order, in the file's order.
@@ -302,6 +366,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="existingPolicy" default-value="skip"><description>skip or update the rows already imported</description></parameter>
             <parameter name="progressUserId"/>
             <parameter name="progressKey"/>
+            <parameter name="customPlace"><description>As in preview#WorkItems</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="rowCount" type="Integer"/>
@@ -328,7 +393,8 @@ along with this software (see the LICENSE.md file). If not, see
             rowCount = read.rowCount
             const rows = Array.from(read.rowList || [])
             const planned = Array.from(ec.service.sync().name('mantle.work.WorkItemImportServices.plan#WorkItemRows').parameters({rowList: rows,
-                rootWorkEffortId: rootWorkEffortId, createMissing: createMissing, existingPolicy: existingPolicy}).call()?.plannedList || [])
+                rootWorkEffortId: rootWorkEffortId, createMissing: createMissing, existingPolicy: existingPolicy, presetId: read.presetId,
+                customColumns: ec.resource.script('component://mr-mantle/service/mantle/work/WorkCustomFields.js').columnsOf(read, customPlace)}).call()?.plannedList || [])
             if (ec.message.hasError()) return
             const errorText = (err) => String(err && err.message ? err.message : err).trim()
             // writes before the rows go in transactions of their own, so a row's transaction does not wait on this one
@@ -361,7 +427,7 @@ along with this software (see the LICENSE.md file). If not, see
             const services = {WetMilestone: 'mantle.work.ProjectServices.create#Milestone', WetRelease: 'mantle.work.ProjectServices.create#Release',
                 WetComponent: 'mantle.work.ProjectServices.create#Component'}
             const resolve = (type, plan) => {
-                if (!plan) return null
+                if (!plan || plan.isSame) return null
                 if (plan.workEffortId) return plan.workEffortId
                 if (!plan.make) return null
                 return make(type, plan.name, () => {
@@ -406,6 +472,7 @@ along with this software (see the LICENSE.md file). If not, see
             const changed = new Map(planned.filter((row) => row.action === 'update').map((row) => [String(row.existingWorkEffortId), row]))
             const closing = ec.resource.script('component://mr-mantle/service/mantle/work/WorkClosing.js').order(Array.from(changed.keys()))
             const inOrder = planned.map((row) => changed.get(String(row.existingWorkEffortId)) === row ? changed.get(closing.shift()) : row)
+            const fieldRules = ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js')
             // one notice a user for all the rows and their parents
             ec.resource.script('component://mr-mantle/service/mantle/work/WorkClosing.js').together(() => {
                 for (const row of inOrder) {
@@ -429,8 +496,16 @@ along with this software (see the LICENSE.md file). If not, see
                     }
                     if (row.action === 'create') { rank += 1000; row.sequenceNum = rank }
                     try {
-                        const out = ec.service.sync().name('mantle.work.WorkItemImportServices.import#WorkItemRow').parameters({row: row, rootWorkEffortId: rootWorkEffortId,
+                        const write = () => ec.service.sync().name('mantle.work.WorkItemImportServices.import#WorkItemRow').parameters({row: row, rootWorkEffortId: rootWorkEffortId,
                             visibilityEnumId: visibilityEnumId}).requireNewTransaction(true).call()
+                        // a new item is asked for whole: it has what its flow requires in its status, and is given what is read only there
+                        const isNew = row.action === 'create'
+                        const refusal = isNew && fieldRules.refusal({rootWorkEffortId, purposeEnumId: row.purposeEnumId, statusId: row.statusId}, {description: row.description,
+                            start: row.startDay, due: row.dueDay, estimate: row.estimate, remaining: row.estimate, points: row.points, parent: row.parentKey, milestone: row.milestoneId,
+                            release: row.releaseId, component: row.componentId, sprint: row.sprintId, labels: Array.from(row.labelIds || []), assignees: row.assigneePartyId, resolution: 'WerCompleted',
+                            ...fieldRules.customChanges(row.custom, row.purposeEnumId)})
+                        if (refusal) throw new Error(refusal)
+                        const out = isNew ? fieldRules.settled(null, write) : write()
                         if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
                         if (row.action === 'create') createdCount++
                         else updatedCount++
@@ -439,6 +514,16 @@ along with this software (see the LICENSE.md file). If not, see
                         if (row.sourceId) idByKey.set(String(row.sourceId), out.workEffortId)
                         row.workEffortId = out.workEffortId
                         resultList.push({rowNumber: row.rowNumber, key: row.key, action: row.action, workEffortId: out.workEffortId})
+                        if (out.statusChange) try {
+                            ec.service.sync().name('mantle.work.TaskServices.set#TaskStatus').parameters({workEffortId: out.workEffortId, ...out.statusChange})
+                                    .requireNewTransaction(true).call()
+                            if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
+                        } catch (err) {
+                            const error = errorText(err)
+                            ec.message.clearErrors()
+                            ec.logger.warn(`Work item import into ${rootWorkEffortId}: row ${row.rowNumber} status of ${out.workEffortId} not changed: ${error}`)
+                            warningList.push({rowNumber: row.rowNumber, key: row.key, warning: L('Status not changed: ${error}', {error})})
+                        }
                     } catch (err) {
                         const error = errorText(err)
                         ec.message.clearErrors()
@@ -460,8 +545,9 @@ along with this software (see the LICENSE.md file). If not, see
                     try {
                         const current = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', row.workEffortId).one()
                         if (current.parentWorkEffortId === parentId) continue
-                        ec.service.sync().name('mantle.work.TaskServices.move#Task').parameters({workEffortId: row.workEffortId, parentWorkEffortId: parentId})
+                        const move = () => ec.service.sync().name('mantle.work.TaskServices.move#Task').parameters({workEffortId: row.workEffortId, parentWorkEffortId: parentId})
                                 .requireNewTransaction(true).call()
+                        row.action === 'create' ? fieldRules.settled(row.workEffortId, move) : move()
                         if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
                     } catch (err) {
                         const error = errorText(err)
@@ -496,8 +582,8 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="import" noun="WorkItemRow" allow-remote="false">
         <description>One row of import#WorkItems, which runs it in its own transaction: the work item made (create#Task, its
-            original key in sourceReferenceId, the reporter a Reporter party) or updated (the fields of the file; the status through
-            set#TaskStatus, a move the flow refuses a warning), then its assignee, labels, plan items and sprint: an open sprint by
+            original key in sourceReferenceId, the reporter a Reporter party) or updated (the fields that the file changes; its new status
+            is left to the caller, in statusChange), then its assignee, labels, plan items and sprint: an open sprint by
             set#TaskSprint, a complete one, and the earlier sprints it was carried over from, by their membership rows written
             directly (ended for the earlier ones).</description>
         <in-parameters>
@@ -505,14 +591,19 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="rootWorkEffortId" required="true"/>
             <parameter name="visibilityEnumId" default-value="WevWorkGroup"/>
         </in-parameters>
-        <out-parameters><parameter name="workEffortId"/><parameter name="warningList" type="List"/></out-parameters>
+        <out-parameters>
+            <parameter name="workEffortId"/>
+            <parameter name="statusChange" type="Map"><description>The statusId and resolutionEnumId to set on an item that was there</description></parameter>
+            <parameter name="warningList" type="List"/>
+        </out-parameters>
         <actions><script><![CDATA[
-            warningList = []
+            warningList = []; statusChange = null
+            const fieldRules = ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js')
             const L = (text, values) => ec.resource.expand(ec.l10n.localize(text), '', values || {})
             const stamp = (day, time) => day ? ec.l10n.parseTimestamp(day + ' ' + (time || '00:00:00.000'), 'yyyy-MM-dd HH:mm:ss.SSS') : null
             const done = ['WeComplete', 'WeClosed'].includes(row.statusId)
             const resolution = done ? 'WerCompleted' : (row.statusId === 'WeCancelled' ? 'WerWontComplete' : 'WerUnresolved')
-            const fields = {workEffortName: String(row.title).substring(0, 255), purposeEnumId: row.purposeEnumId, priority: Number(row.priority) || 5,
+            const fields = {workEffortName: String(row.title).substring(0, 255), purposeEnumId: row.purposeEnumId, priority: row.priority == null ? null : Number(row.priority),
                 description: row.description || null, estimatedStartDate: stamp(row.startDay), estimatedCompletionDate: stamp(row.dueDay),
                 estimatedWorkTime: row.estimate ?? null, estimatedPoints: row.points ?? null}
             if (row.action === 'update') {
@@ -521,15 +612,15 @@ along with this software (see the LICENSE.md file). If not, see
                 if (current == null) { ec.message.addError(L('Work item ${id} not found', {id: workEffortId})); return }
                 const changes = {workEffortId: workEffortId}
                 for (const [name, value] of Object.entries(fields)) if (value != null) changes[name] = value
+                const refusal = fieldRules.updateRefusal(workEffortId, (name) => name === 'customFields' ? row.custom : changes[name])
+                if (refusal) { ec.message.addError(refusal); return }
                 ec.service.sync().name('update#mantle.work.effort.WorkEffort').parameters(changes).call()
                 if (ec.message.hasError()) return
                 if (current.statusId !== row.statusId) {
-                    ec.message.pushErrors()
-                    try {
-                        ec.service.sync().name('mantle.work.TaskServices.set#TaskStatus').parameters({workEffortId: workEffortId, statusId: row.statusId,
-                            resolutionEnumId: resolution}).call()
-                        if (ec.message.hasError()) warningList.push(L('Status not changed: ${error}', {error: ec.message.getErrorsString()}))
-                    } finally { ec.message.clearErrors(); ec.message.popErrors() }
+                    // the type of the file may have given the item another flow: a status is one that the flow it had goes to as well
+                    const refusal = ec.resource.script('component://mr-mantle/service/mantle/work/WorkRules.js').refusal(current, {purposeEnumId: fields.purposeEnumId, statusId: row.statusId})
+                    if (refusal) warningList.push(L('Status not changed: ${error}', {error: refusal}))
+                    else statusChange = {statusId: row.statusId, resolutionEnumId: resolution}
                 }
             } else {
                 const created = ec.service.sync().name('mantle.work.TaskServices.create#Task').parameters(Object.assign({}, fields, {rootWorkEffortId: rootWorkEffortId,
@@ -539,15 +630,24 @@ along with this software (see the LICENSE.md file). If not, see
                 if (ec.message.hasError()) return
                 workEffortId = created.workEffortId
             }
+            // its custom fields: a new item has the defaults of the others
+            if (Object.keys(row.custom || {}).length) fieldRules.settled(workEffortId, () =>
+                ec.resource.script('component://mr-mantle/service/mantle/work/WorkCustomFields.js').storeRow(workEffortId, row.custom))
+            if (ec.message.hasError()) return
             const party = (partyId, roleTypeId, fromDay) => {
                 const there = ec.entity.find('mantle.work.effort.WorkEffortParty').condition('workEffortId', workEffortId).condition('partyId', partyId)
                         .condition('roleTypeId', roleTypeId).conditionDate('fromDate', 'thruDate', null).count()
                 if (there) return
+                const refusal = fieldRules.assigneeRefusal(workEffortId, roleTypeId, (ids) => ids.concat(partyId))
+                if (refusal) { ec.message.addError(refusal); return }
                 ec.service.sync().name('create#mantle.work.effort.WorkEffortParty').parameters({workEffortId: workEffortId, partyId: partyId, roleTypeId: roleTypeId,
                     fromDate: stamp(fromDay) || ec.user.nowTimestamp, statusId: 'WeptAssigned'}).call()
             }
             if (row.assigneePartyId) party(row.assigneePartyId, 'Assignee', null)
-            if (row.reporterPartyId) party(row.reporterPartyId, 'Reporter', row.createdDay)
+            const roleRefusal = row.action === 'update' && row.reporterPartyId ? ec.resource.script('component://mr-mantle/service/mantle/work/WorkRules.js')
+                    .roleRefusal(ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', workEffortId).one(), 'Reporter') : null
+            if (roleRefusal) warningList.push(L('Reporter not set: ${error}', {error: roleRefusal}))
+            else if (row.reporterPartyId) party(row.reporterPartyId, 'Reporter', row.createdDay)
             if (ec.message.hasError()) return
             for (const labelId of row.labelIds || []) ec.service.sync().name('mantle.work.TaskServices.add#TaskLabel').parameters({workEffortId: workEffortId, workEffortCategoryId: labelId}).call()
             if (ec.message.hasError()) return
@@ -564,6 +664,8 @@ along with this software (see the LICENSE.md file). If not, see
                 const there = ec.entity.find('mantle.work.effort.WorkEffortAssoc').condition('workEffortId', sprintId).condition('toWorkEffortId', workEffortId)
                         .condition('workEffortAssocTypeEnumId', 'WeatSprint').count()
                 if (there) return
+                const refusal = ended ? null : fieldRules.refusalOf(workEffortId, () => ({sprint: sprintId}))
+                if (refusal) { ec.message.addError(refusal); return }
                 const sprint = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', sprintId).one()
                 const from = sprint?.estimatedStartDate || ec.user.nowTimestamp
                 ec.service.sync().name('create#mantle.work.effort.WorkEffortAssoc').parameters({workEffortId: sprintId, toWorkEffortId: workEffortId,

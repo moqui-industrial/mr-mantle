@@ -1,6 +1,8 @@
 // The seller is proved by invoice billing, never by a caller's order or organization parameters.
 // hemp: mr-mantle:process/InvoiceShipment
-const {access, call, denied, errorsError, rows, find, one} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {access, call, denied, errorsError, rows, find, one, map} = ec.resource.script(
+    "component://mr-mantle/service/mantle/ledger/EntityLib.js"
+)
 const orders = ec.resource.script("component://mr-mantle/service/mantle/order/OrderGroups.js")
 const {openStatuses} = ec.resource.script("component://mr-mantle/service/mantle/ledger/InvoiceBalances.js")
 const PAY = "mantle.account.payment.Payment"
@@ -47,8 +49,7 @@ function shipmentPosting(tx) {
     if (payment?.isGroupPayment !== "Y") return false
     let source
     const {paymentId, paymentApplicationId, paymentGatewayResponseId} = tx
-    if (working({step: "post", paymentId, paymentApplicationId}))
-        source = one(PAY + "Application", {paymentApplicationId})
+    if (working({step: "post", paymentId, paymentApplicationId})) source = one(PAY + "Application", {paymentApplicationId})
     else if (working({step: "post", paymentId, paymentGatewayResponseId}))
         source = one("mantle.account.method.PaymentGatewayResponse", {paymentGatewayResponseId})
     if (
@@ -161,12 +162,23 @@ function write(step, name, row, parameters) {
     if (ec.message.hasError()) throw errorsError()
     return out
 }
-const apply = row => write("apply", "create#" + PAY + "Application", row, row).paymentApplicationId
-const unapply = row =>
+// Applied to the invoice a person took it off, a payment is the order's to settle as any other again (OrderSettlement.js); applied to
+// another, what is left of it stays off.
+function apply(row) {
+    const {paymentApplicationId} = write("apply", "create#" + PAY + "Application", row, row)
+    const {paymentId, invoiceId} = row
+    const offs = paymentId && invoiceId ? rows(PAY + "Application", {paymentId, invoiceId}).filter(r => r.takenOffByUserId) : []
+    for (const off of offs)
+        call("update#" + PAY + "Application", {paymentApplicationId: off.paymentApplicationId, takenOffByUserId: null})
+    return paymentApplicationId
+}
+// byHand: a person took it off
+const unapply = (row, byHand = false) =>
     write("unapply", "update#" + PAY + "Application", row, {
         paymentApplicationId: row.paymentApplicationId,
         amountApplied: toDecimal(0),
-        amountOriginallyApplied: row.amountApplied
+        amountOriginallyApplied: row.amountApplied,
+        ...(byHand ? {takenOffByUserId: ec.user.userId} : {})
     })
 // A payment detail page may display only the orders the reader can already open.
 function billings(payment) {
@@ -188,57 +200,103 @@ function billings(payment) {
         .list()
 }
 // The seller settles the invoice it issues for an order part from the order's payments, made or authorized before it.
+// What the order's payments have left over then goes to its other unpaid invoices (OrderSettlement.js).
 function applyIssue({orderId, orderPartSeqId, invoiceId}) {
-    ec.resource
-        .script("component://mr-mantle/service/mantle/account/InvoiceSettlement.js")
-        .issuing(invoiceId, () => call(service + "apply#OrderPaymentsToInvoice", {orderId, orderPartSeqId, invoiceId}))
+    issuing(invoiceId, () => call(service + "apply#OrderPaymentsToInvoice", {orderId, orderPartSeqId, invoiceId}))
+    settlement().settleLater(orderId, "Invoice " + invoiceId + " was issued")
+}
+const issuing = (invoiceId, action) =>
+    ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceSettlement.js").issuing(invoiceId, action)
+const settlement = () => ec.resource.script("component://mr-mantle/service/mantle/account/OrderSettlement.js")
+// After an invoice was issued, cancelled or no longer disputed. The services that issue one themselves settle it (issue); one a person
+// issues from a draft is settled as theirs, but for a shared payment, which asks payment edit for all of its sellers.
+function invoiceChanged(invoiceId, issued) {
+    const orderId = settlement().orderOf(invoiceId)
+    if (!orderId || working({step: "issue", invoiceId})) return
+    if (issued)
+        for (const orderPartSeqId of settlement().saleParts(orderId, invoiceId))
+            issuing(invoiceId, () => applyOrder(orderId, orderPartSeqId, invoiceId, {}, true))
+    const {statusId} = one("mantle.account.invoice.Invoice", {invoiceId})
+    const change = issued ? " was issued" : statusId === "InvoiceCancelled" ? " was cancelled" : " is no longer disputed"
+    settlement().settleLater(orderId, "Invoice " + invoiceId + change)
+}
+// The change of an invoice's status by a service that settles it next
+const issue = (invoiceId, action) => within({step: "issue", invoiceId}, action)
+// A shipment's invoice issued, for its applyShipment next
+function finalize(invoiceId) {
+    const {reason} = ec.resource.script("component://mr-mantle/service/mantle/party/OtherCompany.js")
+    const values = {invoiceId, statusId: "InvoiceFinalized", statusId_changeReason: reason()}
+    issue(invoiceId, () => call("update#mantle.account.invoice.Invoice", values))
 }
 // The shipment's own invoice takes the order part's payments. A shared one then crosses the shipper's organization.
 function applyShipment({shipmentId, orderId, orderPartSeqId, invoiceId}) {
     within({step: "ship", shipmentId, invoiceId}, () => applyIssue({orderId, orderPartSeqId, invoiceId}))
 }
-// Whether applying a payment would ask a gateway for its money (capture#SinglePayment's gateway).
-const charges = p =>
-    p.statusId === "PmntAuthorized" ||
-    (p.statusId === "PmntPromised" &&
-        !!(
-            p.paymentGatewayConfigId ||
-            p.paymentInstrumentEnumId === "PiFinancialAccount" ||
-            (p.paymentMethodId &&
-                one("mantle.account.method.PaymentMethod", {paymentMethodId: p.paymentMethodId})?.paymentGatewayConfigId)
-        ))
+// The payments an invoice of an order part takes, in the order they are asked: of a customer's invoice those OrderSettlement.js offers and
+// the group's shared ones, else the part's own. most is what one may give at most; what waits is not used, nor charged elsewhere.
+function offersFor(orderId, orderPartSeqId, invoiceId, {shared = true, lock = false} = {}) {
+    const own = orders.payments(orderId, orderPartSeqId, {lock}).filter(p => shared || p.isGroupPayment !== "Y")
+    const offers = settlement().offers(orderId, orderPartSeqId, invoiceId)
+    if (!offers) return own.sort((a, b) => Number(taken(b)) - Number(taken(a)))
+    const direct = offers.map(({payment, amount, ownPart, waits, asks}) =>
+        Object.assign(map(payment), {most: amount, ownPart, waits, asks})
+    )
+    const first = p => p.ownPart || p.waits || taken(p)
+    return [...direct.filter(first), ...own.filter(p => p.isGroupPayment === "Y"), ...direct.filter(p => !first(p))]
+}
 // side names the side the payments are made in, for an invoice between two internal organizations. What its approval refuses is
-// found before any gateway is asked and before the documents are locked (InvoiceSettlement.js).
-function applyOrder(orderId, orderPartSeqId, invoiceId, side = {}) {
+// found before any gateway is asked and before the documents are locked (InvoiceSettlement.js). ofIssue: as the invoice is issued by who
+// may issue it, whose own work this is; a group's payments are not asked then.
+function applyOrder(orderId, orderPartSeqId, invoiceId, side = {}, ofIssue = false) {
+    const shared = !ofIssue
     // a person's call (REST): who may change each payment; a shared one asks payment edit for all of its sellers (authority)
     const runs = ec.resource.script("component://mr-mantle/service/mantle/account/PaymentRuns.js")
-    if (runs.personal())
+    if (!ofIssue && runs.personal())
         runs.personPayments(
-            ...orders.payments(orderId, orderPartSeqId).filter(p => p.isGroupPayment !== "Y").map(p => p.paymentId)
+            ...offersFor(orderId, orderPartSeqId, invoiceId)
+                .filter(p => p.isGroupPayment !== "Y")
+                .map(p => p.paymentId)
         )
-    const settlement = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceSettlement.js")
-    if (settlement.incoming({invoiceId, ...side})) return {}
-    const apply = () => applyOffers(orderId, orderPartSeqId, invoiceId, side)
-    return orders.payments(orderId, orderPartSeqId).some(charges) ? settlement.checked({invoiceId, ...side}, apply) : apply()
+    const invoices = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceSettlement.js")
+    if (invoices.incoming({invoiceId, ...side})) return {}
+    const apply = () => applyOffers(orderId, orderPartSeqId, invoiceId, side, shared)
+    const asks = offersFor(orderId, orderPartSeqId, invoiceId, {shared}).some(isCharged)
+    return asks ? invoices.checked({invoiceId, ...side}, apply) : apply()
 }
-function applyOffers(orderId, orderPartSeqId, invoiceId, side) {
+function applyOffers(orderId, orderPartSeqId, invoiceId, side, shared) {
     const result = {}
-    const settlement = ec.resource.script("component://mr-mantle/service/mantle/account/PaymentSettlement.js")
-    const offers = orders.payments(orderId, orderPartSeqId)
+    const applications = ec.resource.script("component://mr-mantle/service/mantle/account/PaymentSettlement.js")
+    const {dateFor} = settlement()
+    let offers = offersFor(orderId, orderPartSeqId, invoiceId, {shared})
     if (!offers.length) return result
-    if (offers.some(p => p.isGroupPayment === "Y"))
-        settlement.execute("lockApplication", {paymentIds: offers.map(p => p.paymentId), invoiceIds: [invoiceId]})
-    const captures = ec.resource.script("component://mr-mantle/service/mantle/account/GroupCapture.js")
-    let remaining = toDecimal(call("mantle.account.InvoiceServices.get#InvoiceTotal", {invoiceId}).unpaidTotal)
+    // a draft sale takes no payment yet, so nothing is charged for it: its issue settles it (invoiceChanged)
     const invoice = one("mantle.account.invoice.Invoice", {invoiceId})
+    if (invoice.invoiceTypeEnumId === "InvoiceSales" && invoice.statusId === "InvoiceInProcess") return result
+    if (offers.some(p => p.isGroupPayment === "Y")) {
+        applications.execute("lockApplication", {paymentIds: offers.map(p => p.paymentId), invoiceIds: [invoiceId]})
+        offers = offersFor(orderId, orderPartSeqId, invoiceId, {lock: true})
+    }
+    const captures = ec.resource.script("component://mr-mantle/service/mantle/account/GroupCapture.js")
+    let remaining = unpaidOf(invoiceId)
     const shipmentId = works().find(matches({step: "ship", invoiceId}))?.shipmentId
     // all of them before the first is charged; a shared payment proves its sellers below
     if (remaining.compare(0) > 0) {
         const {requireApplicable} = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceSettlement.js")
         for (const p of offers)
-            if (p.isGroupPayment !== "Y" && p.paymentTypeEnumId === "PtInvoicePayment" && charges(p)) requireApplicable(p.paymentId, invoiceId)
+            if (p.isGroupPayment !== "Y" && p.paymentTypeEnumId === "PtInvoicePayment" && isCharged(p))
+                requireApplicable(p.paymentId, invoiceId)
     }
-    for (const offer of orders.payments(orderId, orderPartSeqId, {lock: true})) {
+    // a gateway that answers with an error, or not at all, is asked for nothing more of this invoice
+    let failed = false
+    // what waits covers this much of it: that is charged to no other payment
+    let covered = toDecimal(0)
+    const uncovered = () => remaining.subtract(covered)
+    const wait = (text, amount) => {
+        covered = covered.add(amount)
+        ec.logger.warn(text)
+        ec.message.addMessage(text, "warning")
+    }
+    for (const offer of offers) {
         if (remaining.compare(0) <= 0) break
         if (offer.paymentTypeEnumId !== "PtInvoicePayment") continue
         const paymentId = offer.paymentId
@@ -250,31 +308,108 @@ function applyOffers(orderId, orderPartSeqId, invoiceId, side) {
             amount = min(amount, offer.applicableAmount)
             if (amount.compare(0) <= 0) continue
             if (["PmntPromised", "PmntAuthorized"].includes(offer.statusId)) {
-                settlement.execute("checkApplication", {paymentId, invoiceId, amount, appliedDate: ec.user.nowTimestamp})
-                const capture = settle(() =>
-                    captures.captureGroup({orderId, orderPartSeqId, paymentId, invoiceId, amount})
-                )
+                amount = min(amount, uncovered())
+                if (amount.compare(0) <= 0) continue
+                applications.execute("checkApplication", {paymentId, invoiceId, amount, appliedDate: ec.user.nowTimestamp})
+                const capture = settle(() => captures.captureGroup({orderId, orderPartSeqId, paymentId, invoiceId, amount}))
                 if (capture.held) break
                 amount = min(amount, capture.availableAmount)
             } else if (!captures.applicable(paymentId)) {
-                const waiting = "PAYMENT_UNPOSTED: Payment " + paymentId + " waits: its posting is in the error journal. Post it, " +
-                    "then apply it to invoice " + invoiceId
-                ec.logger.warn(waiting)
-                ec.message.addMessage(waiting, "warning")
+                wait(
+                    "PAYMENT_UNPOSTED: Payment " +
+                        paymentId +
+                        " waits: its posting is in the error journal. Post it, " +
+                        "then apply it to invoice " +
+                        invoiceId,
+                    amount
+                )
                 continue
             }
         } else {
-            amount = min(amount, call(service + "get#PaymentTotals", {paymentId}).unappliedTotal)
-            if (amount.compare(0) <= 0) continue
-            if (["PmntPromised", "PmntAuthorized"].includes(offer.statusId))
+            amount = min(amount, offer.most ?? unappliedOf(paymentId))
+            if (amount.compare(0) <= 0 || (failed && !taken(offer))) continue
+            if (!offer.waits && !taken(offer) && uncovered().compare(0) <= 0) continue
+            if (["PmntPromised", "PmntAuthorized"].includes(offer.statusId) && (!offer.waits || offer.asks)) {
                 call(service + "capture#SinglePayment", {paymentId, amount: offer.amount, ...side})
-            if (!["PmntDelivered", "PmntConfirmed"].includes(one(PAY, {paymentId}).statusId)) continue
+                failed = !isTaken(paymentId) && inError(paymentId)
+            }
+            if (offer.waits && !(offer.asks && isTaken(paymentId))) {
+                wait(offer.waits, amount)
+                continue
+            }
+            if (!isTaken(paymentId)) continue
+            // the delivery of a payment made for this invoice has applied it already
+            const before = remaining
+            remaining = unpaidOf(invoiceId)
+            amount = min(remaining, amount.subtract(before.subtract(remaining)))
         }
-        if (amount.compare(0) <= 0) continue
-        const applied = settle(() => call(service + "apply#InvoicePayment", {paymentId, invoiceId, amount, ...side}))
+        if (amount.compare(0) <= 0) {
+            const [own, another] = rows(PAY + "Application", {paymentId, invoiceId})
+            if (own && !another) result[paymentId] = own.paymentApplicationId
+            continue
+        }
+        const appliedDate = offer.most && dateFor(one(PAY, {paymentId}), invoice)
+        const applied = settle(() =>
+            call(service + "apply#InvoicePayment", {paymentId, invoiceId, amount, ...side, ...(appliedDate ? {appliedDate} : {})})
+        )
         if (applied.paymentApplicationId) result[paymentId] = applied.paymentApplicationId
-        remaining = remaining.subtract(applied.amountApplied ?? 0)
+        remaining = unpaidOf(invoiceId)
     }
     return result
 }
-;({within, application, apply, unapply, applyIssue, applyShipment, applyOrder, guardApplication, shipmentPosting, checkRefund, undo, billings})
+const taken = p => ["PmntDelivered", "PmntConfirmed"].includes(p.statusId)
+const isTaken = paymentId => taken(one(PAY, {paymentId}))
+const unpaidOf = invoiceId => toDecimal(call("mantle.account.InvoiceServices.get#InvoiceTotal", {invoiceId}).unpaidTotal)
+const unappliedOf = paymentId => toDecimal(call(service + "get#PaymentTotals", {paymentId}).unappliedTotal)
+
+// Whether a payment is charged as the invoice takes it
+const isCharged = p => (!p.waits || p.asks) && settlement().charges(p)
+// Whether a payment's gateway answered last with an error, or not at all, its answer lost with the record of it too
+function inError(paymentId) {
+    const {unknown} = ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js")
+    if (unknown(paymentId)) return true
+    const [last] = Array.from(
+        find("mantle.account.method.PaymentGatewayResponse", {paymentId}).orderBy("-paymentGatewayResponseId").limit(1).list()
+    )
+    return last?.resultError === "Y" || last?.resultUnknown === "Y"
+}
+// What issuing a draft of a sales order charges, as invoiceChanged will: [{paymentId, paymentMethodId, amount}], each payment whole.
+function issueCharges(invoiceId) {
+    const orderId = settlement().orderOf(invoiceId)
+    const found = []
+    let remaining = orderId ? unpaidOf(invoiceId) : toDecimal(0)
+    const asked = new Set()
+    for (const orderPartSeqId of orderId ? settlement().saleParts(orderId, invoiceId) : [])
+        for (const p of offersFor(orderId, orderPartSeqId, invoiceId, {shared: false})) {
+            if (remaining.compare(0) <= 0) return found
+            if (asked.has(p.paymentId) || p.paymentTypeEnumId !== "PtInvoicePayment") continue
+            asked.add(p.paymentId)
+            if (!p.waits && isCharged(p))
+                found.push({
+                    paymentId: p.paymentId,
+                    paymentMethodId: p.paymentMethodId,
+                    amount: p.amount,
+                    amountUomId: p.amountUomId
+                })
+            remaining = remaining.subtract(min(remaining, p.most ?? unappliedOf(p.paymentId)))
+        }
+    return found
+}
+;({
+    within,
+    application,
+    apply,
+    unapply,
+    applyIssue,
+    applyShipment,
+    applyOrder,
+    issue,
+    finalize,
+    invoiceChanged,
+    issueCharges,
+    guardApplication,
+    shipmentPosting,
+    checkRefund,
+    undo,
+    billings
+})

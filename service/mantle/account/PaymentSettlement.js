@@ -829,6 +829,16 @@ function checkApplication(p) {
         refuseOwnMoney()
     // the hold guard: nothing is applied to a bill on hold
     for (const invoice of invoices) lib.requireNotHeld(invoice.invoiceId)
+    // a credit that is being refunded is applied for the rest only
+    if (invoices.length > 1)
+        for (const {invoiceId, currencyUomId} of invoices) {
+            const refunding = lib.refunding(invoiceId)
+            if (refunding.compare(0) > 0 && amount.add(refunding).compare(lib.totals({invoiceId}).unpaidTotal) > 0)
+                denied(
+                    "REFUND_PENDING",
+                    ec.l10n.formatCurrency(refunding, currencyUomId) + " of credit " + invoiceId + " is being refunded; apply no more than the rest"
+                )
+        }
     // The book day: as reviewed, else the day the posting would take from its source, else the applied date's day in the
     // organization's zone (the payment's internal organization, else the invoice's).
     const bookDay = p.accountingDate

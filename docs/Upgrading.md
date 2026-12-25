@@ -4,6 +4,44 @@ The table check adds new tables and columns on start, but never changes a primar
 `docs/Run-Deploy.md`, Upgrading). A Mantle entity whose key changed needs its table rebuilt once on a database made
 before the change. A new database needs nothing.
 
+## A work item's status goes along its own flow (December 2026)
+
+A status of a work item (a task of a project or of none, not a production run's, a work order's or a shipment's) changes only by a move that
+its own status flow has: its `statusFlowId`, else that of its type in its project (`WorkTypeFlow`), else its project's, else Default. Before, `update#Task`, `update#WorkEffort`, REST and a
+write of the entity took a move that any flow had, so an item of the Development flow could go from In Planning to Complete.
+
+- A write by a user is refused with `STATUS_FLOW` and the message `set#TaskStatus` gives. A data load with no user passes.
+- `get#TaskStatusFlow` answers only the moves the user may make: one kept for a permission is left out for who does not hold it. From a status
+  that the flow does not have, or an open one that no move leaves, it answers the open statuses of the flow, but those that a kept move
+  leads to, where it answered none; `update#Task` and `set#TaskStatus` make each of them.
+- An integration that sends a status an item may not go to gets a 400. Move the item step by step, or give the project a flow with the move.
+- A flow with a `WorkFlow` row is the projects' own (WorkEffortDevelopment is). Other work (a project itself, a run, a work order) does not make a
+  move that only such flows have, unless its record names the flow. Other flows of your own open their moves to it as before.
+- A move with rows in `WorkFlowMoveRole` is made by a holder of one of the roles on the project or the item, by the project's managers and by an
+  administrator of Projects. The commit keyword and merge requests have the rights of who pushed, merged or opened.
+- A word in a commit (`Fixes PROJ-12`) completes an item only for who pushed it and may change the item: a member of one project
+  of a shared repository no longer completes another project's. `WstKeywordComplete` N, on the project or its organization, now turns the words off, in
+  merge requests too. A commit acts once on an item, also after a rebase, and a revert not at all. Who pushed is told of what was not done on
+  the topic `CommitCommandRefused`, and of the time that a push logged on `CommitTimeLogged`. `move#TaskFromCommit` takes the place of `complete#TaskFromCommit`, and only git events call it.
+- `Fixes PROJ-12, PROJ-13` completes both items; only the first was. A word counts right before the item, not across a full stop. An organization
+  may have words and statuses of its own (`WorkCommitWord`); without them the nine forms of Fix, Close and Resolve complete an item as before.
+- A person gives a project (`statusFlowId`), a type of it (`store#ProjectTypeFlows`) or an item a flow that projects take: Default or one with
+  a `WorkFlow` row that has not ended; an item's is given by a manager of its project. Marble shows a project's own status along Default, and
+  its flow as that of its tasks.
+- A person makes a task (`create#Task`, `create#SimpleTask`) in one of the first statuses of its flow (`StatusFlowItem.isInitial`), or in any open
+  one when none is marked: a task is not made Complete by REST or a form any more. One given no status gets the flow's first.
+- A flow with a `WorkFlow` row may have rules of fields (`WorkFieldRule`, but for the roles of `WorkFieldRuleRole`; `WorkFieldRules.js`): a field, a custom
+  one too, is required or read only in a status and for a type. No flow has any until one is added in Projects › Settings › Workflows. A write by a user
+  that they refuse gets a 400 with the field's name from `update#Task`, `set#TaskStatus`, `create#Task`, `clone#WorkEffort`, the services of a task's
+  people, labels and plan items, and `FIELD_RULE` from the entity. A service of your own that writes a value it works out runs the write in `settled`.
+- Where the flow an item has, or would get, keeps a move for a role or has rules of fields, only a manager of the project changes its type, its project or its own
+  flow once work on it has begun (`STATUS_FLOW`), and only a manager makes someone its reporter or owner when that is the role, or one that a rule leaves out. An
+  import leaves such a row and names it.
+- `clone#WorkEffort` starts a task's copy in the first status of its flow when none is given, and a person gives it a first one.
+- A task made from a request or an email has no flow of its own any more: it follows its type's or its project's.
+- Who makes a restricted or confidential task of a project (`create#Task`), or one whose flow keeps a move for the reporter, is its
+  reporter.
+
 ## Organization filters: people, pay and rates (December 2026)
 
 A user held to their organizations finds, in lists, reports, searches and by REST, people's records (employment and its pay, leave,
@@ -831,9 +869,13 @@ A person's call of `OrderServices`, `OrderBulkServices.store#Order` and `Promoti
 permission of the order's direction in an organization of theirs (`service/mantle/order/OrderNotes.js`): `SALES_ORDER_EDIT` where
 it sells, `PURCHASE_ORDER_EDIT` where it buys. Stock reserved for a line and a part's shipment go with a warehouse permission
 too. A customer's own call changes the shipping and payment of their cart only; a shop changes its lines through `ShopCart.js`. An
-approved order's lines, parties and terms wait for its revision where the organization has orders approved
-(`ApprovedOrders.js`), and `calculatedUnitAmount` and `priceSource` of a line are the server's. So the user of a REST client
-that enters or changes orders needs that permission and an organization of theirs as the seller or buyer; the status and totals it
+approved sales order, or an approved part of one, changes by a proposed change; an approved purchase order's lines, parties and
+terms wait for its revision where its buyer has orders approved (`ApprovedOrders.js`). Once a part of a sales order is approved, the
+order's currency, store, billing account, purpose, organizations and who entered it stay too. A line under another line
+(`parentItemSeqId`) is in that line's part. A person invoices no cancelled or rejected sale by `create#EntireOrderPartInvoice`, and
+one not approved only where its seller's approval setting is off. A line's `calculatedUnitAmount` and
+`priceSource` are the server's. So the user of a REST client that enters or changes orders needs that permission and an
+organization of theirs as the seller or buyer; the status and totals it
 sends are dropped, and a new order starts open.
 
 Where a sales approval rule on a discount is in effect, a line with an entered price of a product that has no calculated price waits
@@ -892,6 +934,7 @@ A person's or a REST client's own call of these older services needs a permissio
   `set#PaymentRefundFor`, `assign#BankAccountCheckNumber`, `send#PromisedPayment` and `void#Payment`: `PAYMENT_EDIT` in the
   payment's organization (an order's payment not yet authorized: the order's edit permission). `apply#InvoicePayment` takes the
   edit permission of the invoice's side too, as a settlement does. A posted payment is voided with `ACCOUNTING_POSTED_EDIT` too.
+  One whose money a gateway took is refunded, not voided, by any of the services that end a payment (`GATEWAY_MONEY_TAKEN`).
   A payroll payment or invoice is not available there, nor changed by `update#Payment`, without `PAYROLL_VIEW`.
 - `send#PromisedPayment` delivers a receipt; for a payment from the organization it is a system administrator's. Others deliver
   one by `change#PaymentState` and apply it then (`apply#Settlement`, `apply#InvoicePayment`). One made for a bill
@@ -975,6 +1018,29 @@ zero issues nothing; leave the quantity out for all that is available.
 `get#FullCalendarData` of EventServices and TaskServices fills two places in `titleGString` and `urlGString`,
 `${workEffort.workEffortName}` and `${workEffort.workEffortId}`, each with the other one or a quoted text after `||` for when it is
 empty. A caller that gave another expression there puts its titles together from the answer instead.
+
+## A change of an approved order passes the order rules (December 2026)
+
+A seller with approval rules for sales orders (purpose "Sales order approval") has a proposed change of an approved order decided
+by them: a new line, a new price or a higher quantity that meets the discount, floor or free line rule, and a higher total at or
+above an amount rule's. The rule's approver decides (`SALES_ORDER_APPROVE` or `ORDER_APPROVE`, in the rule's group), and who
+wrote the change only where the rule allows self-approval; `SALES_APPROVE` alone no longer does. `propose#OrderChange` with
+`applyNow` answers `waiting` with the rules it meets. When the shipping and tax worked out at the apply take the total over an
+amount rule, `apply#OrderChange` refuses it (`NOT_APPROVED`), changes nothing and has the rule's approver asked. The apply runs in
+a transaction of its own: a caller commits the proposal and its approval before it applies. The table check adds
+`OrderChangeRequest.foundTotal` and `OrderChangeRequestItem.orderItemSeqId`. A change that meets none, and a seller without such rules, are as before. A change approved before the upgrade and not
+applied yet is approved again when it meets a rule.
+
+## A charge is added to an approved order by a change (December 2026)
+
+An order change has a kind more, `OckCharge` with the line action `OclCharge`: shipping, a fee or another charge above zero. Load
+the seed data for the two (`entity/request/SupportEntities.xml`); the table check adds `OrderChangeRequestItem.itemTypeEnumId`.
+
+## An order's payment pays all of its parts (December 2026)
+
+When an invoice of a part of a sales order takes the order's payments (`apply#OrderPaymentsToInvoice`), what the payments of its
+other parts have left over beyond those parts' own need pays it too, after its own; an authorized one is captured once, whole. The
+limit of uses in one order of a store's promotion (`useLimitPerOrder`) is of all its parts together.
 
 ## Weeks and tasks name their organization (December 2026)
 
@@ -1079,3 +1145,11 @@ The overview of consents (`find#Consents`) names the memberships of the user's o
 entities directly finds less for a user limited to an organization, and nothing of a list, segment, campaign, deal or delivery that names
 no organization. A person's own membership of a list is still theirs to end, and an unsubscribe link still works, whatever the
 list's organization.
+
+## An order is approved by its approval alone (December 2026)
+
+A person's call that gives an order the status Approved runs `approve#Order`, whose checks (the approver's permission, the decisions the
+rules ask for, open holds, the customer's credit) stand on every way there: `update#OrderStatus` calls it; a hold told to
+return to Approved before the approval, and a write or a new row of `OrderHeader` or `OrderPart` over the entity REST API with an approved
+status, are refused (`APPROVAL_REQUIRED`). Where the seller's or the buyer's approval setting is on, so is a move of an order not approved
+yet to Processing, which counts as approved there. Mantle's own services, the system and scripts with authorization off are not held to it.

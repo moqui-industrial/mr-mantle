@@ -292,7 +292,13 @@ function render(p) {
         const printHtml = html(g.request, result),
             pdf = ec.resource.xslFoTransform(printHtml, null, null, "application/pdf"),
             location = "dbresource://mantle/labels/" + lib().batchPath(p.operationKey) + "/labels.pdf"
-        ec.resource.getLocationReference(location).putBytes(pdf)
+        // the file of the user's own selection, which job() checked: a reader's view of the catalog writes no resource
+        const unchecked = ec.artifactExecution.disableAuthz()
+        try {
+            ec.resource.getLocationReference(location).putBytes(pdf)
+        } finally {
+            if (!unchecked) ec.artifactExecution.enableAuthz()
+        }
         call("update#" + J, {
             operationKey: p.operationKey,
             stateCode: "rendered",

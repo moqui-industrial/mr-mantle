@@ -36,6 +36,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="partyId" default="(!timeEntryId &amp;&amp; !partyId)?ec.user.userAccount.partyId:null"/>
             <parameter name="rateTypeEnumId"><description>Default RatpStandard for a new entry; an edit that names none keeps the
                 entry's</description></parameter>
+            <parameter name="comments" allow-html="any"><description>Text, a commit's subject too (a '&lt;' among it), and never markup: what
+                shows it escapes it</description></parameter>
             <!-- If specified, add these to the calculated/provided rate -->
             <parameter name="vendorHourRateIncrement" type="BigDecimal"/>
             <parameter name="vendorPieceRateIncrement" type="BigDecimal"/>
@@ -448,6 +450,9 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="workEffortId">
                 <!-- WorkEffort specific: handle remainingWorkTime -->
                 <if condition="remainingWorkTime != null"><then>
+                    <set field="refusal" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js')
+                            .updateRefusal(workEffortId, name =&gt; name == 'remainingWorkTime' ? remainingWorkTime : undefined)"/>
+                    <if condition="refusal"><script>ec.message.addError(refusal)</script><return/></if>
                     <service-call name="update#mantle.work.effort.WorkEffort" disable-authz="true"
                             in-map="{workEffortId:workEffortId, remainingWorkTime:remainingWorkTime}"/>
                 </then><else-if condition="hours != null &amp;&amp; !toDecimal(hours).isZero() &amp;&amp; !entryHasHours">
@@ -456,7 +461,9 @@ along with this software (see the LICENSE.md file). If not, see
                     <if condition="task?.remainingWorkTime != null &amp;&amp; !toDecimal(task.remainingWorkTime).isZero()">
                         <set field="newRemainingWorkTime" from="toDecimal(task.remainingWorkTime).subtract(hours)"/>
                         <set field="task.remainingWorkTime" from="newRemainingWorkTime.compare(0) &lt; 0 ? toDecimal(0) : newRemainingWorkTime"/>
-                        <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkRows.js').save(task)</script>
+                        <!-- worked out from the time, so no field rule of the item holds it (WorkFieldRules.js) -->
+                        <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js').settled(workEffortId, () =&gt;
+                            ec.resource.script('component://mr-mantle/service/mantle/work/WorkRows.js').save(task))</script>
                     </if>
                 </else-if></if>
             </if>
@@ -608,6 +615,56 @@ along with this software (see the LICENSE.md file). If not, see
             ec.message.addError(ec.resource.expand('PERMISSION_DENIED: You may not record the time of ${partyId}', '', {partyId: partyId}))
         ]]></script></actions>
     </service>
+    <service verb="check" noun="TimeDay" allow-remote="false">
+        <description>Whether the user may change a person's entries on a day (the week's timesheet access canEdit; a future day
+            only when the policy allows it). An error otherwise.</description>
+        <in-parameters>
+            <parameter name="partyId" required="true"/>
+            <parameter name="day" required="true"/>
+        </in-parameters>
+        <out-parameters><parameter name="policy" type="Map"/><parameter name="isOwner" type="Boolean"/></out-parameters>
+        <actions><script><![CDATA[
+            const L = (text) => ec.l10n.localize(text)
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(String(day))) { ec.message.addError(L('A day is yyyy-MM-dd')); return }
+            const sheet = ec.service.sync().name('mantle.work.TimesheetServices.get#PartyTimesheet').parameters({partyId: partyId, date: day, make: false}).call() || {}
+            const access = ec.service.sync().name('mantle.work.TimesheetServices.get#TimesheetAccess').parameters(sheet.timesheetId
+                    ? {timesheetId: sheet.timesheetId} : {partyId: partyId, date: day}).call() || {}
+            policy = access.policy || {}
+            isOwner = !!access.isOwner
+            if (!access.canView) { ec.message.addError(L('This week is not available')); return }
+            if (!access.canEdit) {
+                ec.message.addError(access.locked ? L('This week is submitted: return or reopen it to change its time') : L('You may not change this week'))
+                return
+            }
+            const today = ec.l10n.format(ec.user.nowTimestamp, 'yyyy-MM-dd')
+            if (policy.future === false && String(day) > today) ec.message.addError(L('Time is not logged on future days'))
+        ]]></script></actions>
+    </service>
+    <service verb="check" noun="TimeItem" allow-remote="false">
+        <description>Whether the user may log their own time on a work item: a task they may update in the app
+            (mantle.work.TaskServices.get#TaskAccess), or a project they are on (or see, with TIMESHEET_APPROVE as
+            a Projects manager or ADMIN holds it). An error otherwise, in the same words for one that is missing and one the
+            user may not see.</description>
+        <in-parameters>
+            <parameter name="workEffortId" required="true"/>
+            <parameter name="app" default-value="projects"><description>commons or projects (get#TaskAccess)</description></parameter>
+        </in-parameters>
+        <out-parameters><parameter name="workEffort" type="Map"/></out-parameters>
+        <actions><script><![CDATA[
+            const item = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', workEffortId).disableAuthz().one()
+            const vis = item?.workEffortTypeEnumId === 'WetProject'
+                    ? ec.service.sync().name('mantle.work.ProjectServices.get#VisibleProjectInfo').call() || {} : null
+            if (vis && (vis.allProjects || Array.from(vis.visibleProjectIds || []).includes(workEffortId))) {
+                if (vis.allProjects || Array.from(vis.memberProjectIds || []).includes(workEffortId) || ec.user.hasPermission('TIMESHEET_APPROVE'))
+                    workEffort = item.getMap()
+                else ec.message.addError(ec.resource.expand('You are not on project ${workEffortId}', '', {workEffortId}))
+                return
+            }
+            // a task; one that is missing or hidden, and what is no task, is refused in the same words
+            ec.service.sync().name('mantle.work.TaskServices.get#TaskAccess').parameters({workEffortId: workEffortId, need: 'update', app: app}).call()
+            if (!ec.message.hasError()) workEffort = item.getMap()
+        ]]></script></actions>
+    </service>
     <service verb="check" noun="TimeEntryTimesheet" allow-remote="false">
         <description>The timesheet of a time entry being stored (store#TimeEntry, create#TimeEntryClockIn): the given timesheetId, else
             the person's timesheet of the week of fromDate (mantle.work.TimesheetServices.get#PartyTimesheet, made when there is none;
@@ -625,7 +682,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="breakHours" type="BigDecimal"/>
             <parameter name="workEffortId"/>
             <parameter name="workTypeEnumId"/>
-            <parameter name="comments"/>
+            <parameter name="comments" allow-html="any"/>
             <parameter name="pieceCount" type="BigDecimal"/>
         </in-parameters>
         <out-parameters><parameter name="timesheetId"/></out-parameters>
@@ -1836,6 +1893,10 @@ along with this software (see the LICENSE.md file). If not, see
             breakHours, pieceCount, partyId, workEffortId, clientPartyId, facilityId, workTypeEnumId, emplPositionClassId,
             rateTypeEnumId, hasModifiedRates, comments, invoiceId, vendorInvoiceId (with - for descending; default -fromDate).
 
+            Of time on a Restricted or Confidential item that the user is not on, in a project they do not manage, the hours count
+            and the rest of the row stays, without what the item is: itemHidden, no workEffortName, and comments only of the user's
+            own time; text finds none of it, and byItem has its id alone.
+
             A row: {timeEntryId, partyId, personName, workEffortId, workEffortName, workEffortTypeEnumId, rootWorkEffortId,
             projectName, fromDate and thruDate (millis), running, hours, breakHours, workTypeEnumId, workTypeLabel, rateTypeEnumId,
             billable, comments, clientPartyId, timesheetId, sheetStatusId (In-Process when none), returned, locked (its week
@@ -1964,7 +2025,18 @@ along with this software (see the LICENSE.md file). If not, see
                 if (workerInvoiced === 'N') conds.push(cf.makeCondition('vendorInvoiceId', 'is-null', null))
                 if (fromDate != null) conds.push(cf.makeCondition('fromDate', 'greater-equals', new Date(toMillis(fromDate))))
                 if (thruDate != null) conds.push(cf.makeCondition('fromDate', 'less-than', new Date(toMillis(thruDate))))
-                if (text && String(text).trim()) conds.push(cf.makeCondition('comments', 'like', '%' + String(text).trim() + '%', false, true))
+                // an item kept to its people and its project's managers is not told of here either (get#VisibleProjectInfo)
+                const kept = ['WevRestricted', 'WevConfidential']
+                const [ownItems, managedProjects] = [vis.restrictedItemIds, vis.managedProjectIds].map((ids) => Array.from(ids || []))
+                const itemHidden = (row) => !vis.allProjects && kept.includes(row.visibilityEnumId) && !managedProjects.includes(row.rootWorkEffortId)
+                    && !ownItems.includes(row.workEffortId)
+                if (text && String(text).trim()) {
+                    conds.push(cf.makeCondition('comments', 'like', '%' + String(text).trim() + '%', false, true))
+                    if (!vis.allProjects) conds.push(cf.makeCondition([cf.makeCondition('partyId', 'equals', me),
+                        cf.makeCondition('visibilityEnumId', 'is-null', null), cf.makeCondition('visibilityEnumId', 'not-in', kept),
+                        managedProjects.length && cf.makeCondition('rootWorkEffortId', 'in', managedProjects),
+                        ownItems.length && cf.makeCondition('workEffortId', 'in', ownItems)].filter((part) => part), 'or'))
+                }
                 if (timeEntryIds != null) {
                     const ids = Array.from(timeEntryIds).map(String).filter((id) => id)
                     conds.push(ids.length ? cf.makeCondition('timeEntryId', 'in', ids) : cf.makeCondition('timeEntryId', 'equals', '_NA_'))
@@ -2057,10 +2129,10 @@ along with this software (see the LICENSE.md file). If not, see
                     const root = isProject ? row.workEffortId : (row.rootWorkEffortId || null)
                     const hours = num(row.hours) ?? 0
                     const out = {timeEntryId: row.timeEntryId, partyId: row.partyId, personName: nameOf(row.partyId), workEffortId: row.workEffortId || null,
-                        workEffortName: row.workEffortName || '', workEffortTypeEnumId: row.workEffortTypeEnumId || null, rootWorkEffortId: root,
+                        itemHidden: itemHidden(row), workEffortName: itemHidden(row) ? '' : row.workEffortName || '', workEffortTypeEnumId: row.workEffortTypeEnumId || null, rootWorkEffortId: root,
                         projectName: projectName(root), fromDate: toMillis(row.fromDate), thruDate: toMillis(row.thruDate), running: row.thruDate == null && row.fromDate != null,
                         hours: hours, breakHours: num(row.breakHours), workTypeEnumId: row.workTypeEnumId || null, workTypeLabel: row.workTypeEnumId ? (typeLabels[row.workTypeEnumId] || row.workTypeEnumId) : '',
-                        rateTypeEnumId: row.rateTypeEnumId || null, billable: row.rateTypeEnumId !== 'RatpNoCharge', comments: row.comments || '', clientPartyId: row.clientPartyId || null,
+                        rateTypeEnumId: row.rateTypeEnumId || null, billable: row.rateTypeEnumId !== 'RatpNoCharge', comments: itemHidden(row) && row.partyId !== me ? '' : row.comments || '', clientPartyId: row.clientPartyId || null,
                         timesheetId: row.timesheetId || null, sheetStatusId: status, returned: status === 'TmshInProcess' && !!sheet?.comments,
                         locked: (status === 'TmshCompleted' || status === 'TmshApproved') && lockOf(row.partyId),
                         invoiceId: row.invoiceId || null, vendorInvoiceId: row.vendorInvoiceId || null, invoiced: !!(row.invoiceId || row.vendorInvoiceId)}
@@ -2079,6 +2151,7 @@ along with this software (see the LICENSE.md file). If not, see
                 if (withTotals) {
                     let all = findOf().selectField('timeEntryId').selectField('partyId').selectField('hours').selectField('rateTypeEnumId').selectField('workTypeEnumId')
                             .selectField('workEffortId').selectField('workEffortName').selectField('estimatedWorkTime').selectField('fromDate').selectField('thruDate')
+                            .selectField('rootWorkEffortId').selectField('visibilityEnumId')
                     if (ratesShown) all = all.selectField('clientHourRate').selectField('vendorHourRate').selectField('rateAmountId').selectField('vendorRateAmountId')
                     const rows = Array.from(all.limit(20000).list())
                     const sum = {hours: 0, billableHours: 0, nonBillableHours: 0, entryCount: rows.length, clientAmount: ratesShown ? 0 : null, vendorAmount: ratesShown ? 0 : null}
@@ -2095,8 +2168,9 @@ along with this software (see the LICENSE.md file). If not, see
                         const type = byType[typeKey] || (byType[typeKey] = {workTypeEnumId: row.workTypeEnumId || null, label: row.workTypeEnumId ? (typeLabels[row.workTypeEnumId] || row.workTypeEnumId) : L('No work type'), hours: 0})
                         type.hours += hours
                         const itemKey = row.workEffortId || ''
-                        const item = byItem[itemKey] || (byItem[itemKey] = {workEffortId: row.workEffortId || null, name: row.workEffortName || (row.workEffortId ? row.workEffortId : L('No work item')),
-                            estimate: num(row.estimatedWorkTime), hours: 0})
+                        const item = byItem[itemKey] || (byItem[itemKey] = {workEffortId: row.workEffortId || null, itemHidden: itemHidden(row),
+                            name: !row.workEffortId ? L('No work item') : itemHidden(row) ? '' : row.workEffortName || row.workEffortId,
+                            estimate: itemHidden(row) ? null : num(row.estimatedWorkTime), hours: 0})
                         item.hours += hours
                         if (ratesShown) {
                             const clientRate = rateOf(row.clientHourRate, row.rateAmountId)

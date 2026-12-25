@@ -138,6 +138,7 @@ feature("each gateway call gets an idempotency key bound to its operation; a key
         // without an operation key each call is its own operation, with a key of its own
         const unkeyedId = cardPayment(20)
         const first = call(P + "authorize#SinglePayment", {paymentId: unkeyedId, paymentGatewayConfigId: "TEST_APPROVE"})
+        call(P + "release#SinglePayment", {paymentId: unkeyedId})
         const second = call(P + "authorize#SinglePayment", {paymentId: unkeyedId, paymentGatewayConfigId: "TEST_APPROVE"})
         return {
             auth: response(auth.paymentGatewayResponseId),

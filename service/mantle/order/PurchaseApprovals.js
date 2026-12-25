@@ -346,12 +346,12 @@ function progress(source) {
 const stages = state => [...new Set(state.steps.map(step => step.sequenceNum))].sort((a, b) => a - b)
 const stepText = (state, step) =>
     state.noPolicy
-        ? "one approval"
-        : "step " +
-          (stages(state).indexOf(step.sequenceNum) + 1) +
-          " of " +
-          stages(state).length +
-          (quorumOf(step) > 1 ? ", " + quorumOf(step) + " approvers" : "")
+        ? ec.l10n.localize("one approval")
+        : ec.resource.expand(
+              quorumOf(step) > 1 ? "step ${number} of ${count}, ${quorum} approvers" : "step ${number} of ${count}",
+              "",
+              {number: stages(state).indexOf(step.sequenceNum) + 1, count: stages(state).length, quorum: quorumOf(step)}
+          )
 // Why the user may not decide the current step of a source, or null: the approver the step names, its group, the source's
 // author without self-approval (the step's setting, else the buying policy's), a second approval of the same step and,
 // where the step separates its approver, a user who decided another step of the revision. The engine checks the rest (its

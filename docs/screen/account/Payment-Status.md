@@ -45,7 +45,8 @@ The payment was cancelled before funds were sent.
 
 #### Void
 
-The payment was voided before funds were transferred.
+The payment was voided before funds were transferred. A payment whose money a payment gateway took is refunded, not voided: take
+it off its invoice, then refund it.
 
 #### Declined
 

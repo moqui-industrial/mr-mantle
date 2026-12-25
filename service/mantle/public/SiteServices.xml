@@ -240,6 +240,22 @@
       <script>result = ec.resource.script("component://mr-mantle/service/mantle/forum/Forum.js").execute("getSiteInfo", input || {})</script>
     </actions>
   </service>
+  <service verb="get" noun="AccountSite" authenticate="anonymous-all" allow-remote="false">
+    <description>The name and account pages of the site whose customer an account's user is, for the notices the framework
+      sends them (user-facade/account-notices@site-service, set in MoquiConf.xml); nothing for one who signs in to this
+      server's own applications.</description>
+    <in-parameters>
+      <parameter name="userId" required="true"/>
+    </in-parameters>
+    <out-parameters>
+      <parameter name="siteName"/>
+      <parameter name="accountUrl"/>
+      <parameter name="resetUrl"/>
+    </out-parameters>
+    <actions>
+      <script>ec.context.putAll(ec.resource.script("component://mr-mantle/service/mantle/public/PublicApps.js").accountSite(userId) || {})</script>
+    </actions>
+  </service>
   <!-- hemp: mr-mantle:process/PublishSitePages -->
   <service verb="publish" noun="SitePage" authenticate="anonymous-all" allow-remote="false">
     <in-parameters>

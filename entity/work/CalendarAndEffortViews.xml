@@ -316,6 +316,88 @@ along with this software (see the LICENSE.md file). If not, see
         </entity-condition>
     </view-entity>
 
+    <view-entity entity-name="WorkItemAssignee" package="mantle.work.effort">
+        <description>One current assignee of each work effort that has any: of several the first by id.</description>
+        <member-entity entity-alias="WEP" entity-name="mantle.work.effort.WorkEffortParty"/>
+        <alias name="workEffortId" entity-alias="WEP"/>
+        <alias name="assigneePartyId" entity-alias="WEP" field="partyId" function="min"/>
+        <entity-condition><date-filter entity-alias="WEP"/><econdition entity-alias="WEP" field-name="roleTypeId" value="Assignee"/>
+            <econdition entity-alias="WEP" field-name="statusId" operator="not-in" value="WeptDeclined,WeptUnassigned" or-null="true"/></entity-condition>
+    </view-entity>
+    <view-entity entity-name="WorkItemFindView" package="mantle.work.effort">
+        <description>A work item with its current assignee, milestone, release, sprint and component, one row an item: of several
+            assignees assigneePartyId is the first by id. A find reads only the members whose fields it names, and a member
+            that is null is one the item does not have. WorkItemTotalsView sums the same items: the two have the same
+            conditions.</description>
+        <member-entity entity-alias="WEFF" entity-name="mantle.work.effort.WorkEffort"/>
+        <member-entity entity-alias="ASGN" entity-name="mantle.work.effort.WorkItemAssignee" join-from-alias="WEFF" join-optional="true" sub-select="non-lateral">
+            <key-map field-name="workEffortId"/></member-entity>
+        <member-entity entity-alias="MLST" entity-name="mantle.work.effort.WorkEffortAssoc" join-from-alias="WEFF" join-optional="true">
+            <key-map field-name="workEffortId" related="toWorkEffortId"/>
+            <entity-condition><date-filter/><econdition field-name="workEffortAssocTypeEnumId" value="WeatMilestone"/></entity-condition>
+        </member-entity>
+        <member-entity entity-alias="RLSE" entity-name="mantle.work.effort.WorkEffortAssoc" join-from-alias="WEFF" join-optional="true">
+            <key-map field-name="workEffortId" related="toWorkEffortId"/>
+            <entity-condition><date-filter/><econdition field-name="workEffortAssocTypeEnumId" value="WeatRelease"/></entity-condition>
+        </member-entity>
+        <member-entity entity-alias="SPRT" entity-name="mantle.work.effort.WorkEffortAssoc" join-from-alias="WEFF" join-optional="true">
+            <key-map field-name="workEffortId" related="toWorkEffortId"/>
+            <entity-condition><date-filter/><econdition field-name="workEffortAssocTypeEnumId" value="WeatSprint"/></entity-condition>
+        </member-entity>
+        <member-entity entity-alias="CMPN" entity-name="mantle.work.effort.WorkEffortAssoc" join-from-alias="WEFF" join-optional="true">
+            <key-map field-name="workEffortId" related="toWorkEffortId"/>
+            <entity-condition><date-filter/><econdition field-name="workEffortAssocTypeEnumId" value="WeatComponent"/></entity-condition>
+        </member-entity>
+        <alias-all entity-alias="WEFF"/>
+        <alias name="lastUpdatedStamp" entity-alias="WEFF"/>
+        <alias name="customFields" entity-alias="WEFF" default-select="false"/>
+        <!-- an expression, so that a condition on it is applied to the item and not inside the sub-select -->
+        <alias name="assigneePartyId" type="id"><complex-alias><complex-alias-field entity-alias="ASGN" field="assigneePartyId"/></complex-alias></alias>
+        <alias name="milestoneId" entity-alias="MLST" field="workEffortId"/>
+        <alias name="releaseId" entity-alias="RLSE" field="workEffortId"/>
+        <alias name="sprintId" entity-alias="SPRT" field="workEffortId"/>
+        <alias name="componentId" entity-alias="CMPN" field="workEffortId"/>
+        <!-- how much of its own estimate is done, 100 for one that is complete; null with no estimate -->
+        <alias name="percentWorked" type="number-decimal"><complex-alias expression="CASE WHEN WEFF.STATUS_ID IN ('WeComplete', 'WeClosed') THEN 100 WHEN WEFF.ESTIMATED_WORK_TIME &gt; 0 THEN ROUND(GREATEST(0, LEAST(1, 1 - COALESCE(WEFF.REMAINING_WORK_TIME, WEFF.ESTIMATED_WORK_TIME) / WEFF.ESTIMATED_WORK_TIME)) * 100, 0) END"/></alias>
+    </view-entity>
+    <view-entity entity-name="WorkItemTotalsView" package="mantle.work.effort">
+        <description>The number and the hours of the items of a WorkItemFindView find, by the fields selected.</description>
+        <member-entity entity-alias="WEFF" entity-name="mantle.work.effort.WorkEffort"/>
+        <member-entity entity-alias="ASGN" entity-name="mantle.work.effort.WorkItemAssignee" join-from-alias="WEFF" join-optional="true" sub-select="non-lateral">
+            <key-map field-name="workEffortId"/></member-entity>
+        <member-entity entity-alias="MLST" entity-name="mantle.work.effort.WorkEffortAssoc" join-from-alias="WEFF" join-optional="true">
+            <key-map field-name="workEffortId" related="toWorkEffortId"/>
+            <entity-condition><date-filter/><econdition field-name="workEffortAssocTypeEnumId" value="WeatMilestone"/></entity-condition>
+        </member-entity>
+        <member-entity entity-alias="RLSE" entity-name="mantle.work.effort.WorkEffortAssoc" join-from-alias="WEFF" join-optional="true">
+            <key-map field-name="workEffortId" related="toWorkEffortId"/>
+            <entity-condition><date-filter/><econdition field-name="workEffortAssocTypeEnumId" value="WeatRelease"/></entity-condition>
+        </member-entity>
+        <member-entity entity-alias="SPRT" entity-name="mantle.work.effort.WorkEffortAssoc" join-from-alias="WEFF" join-optional="true">
+            <key-map field-name="workEffortId" related="toWorkEffortId"/>
+            <entity-condition><date-filter/><econdition field-name="workEffortAssocTypeEnumId" value="WeatSprint"/></entity-condition>
+        </member-entity>
+        <member-entity entity-alias="CMPN" entity-name="mantle.work.effort.WorkEffortAssoc" join-from-alias="WEFF" join-optional="true">
+            <key-map field-name="workEffortId" related="toWorkEffortId"/>
+            <entity-condition><date-filter/><econdition field-name="workEffortAssocTypeEnumId" value="WeatComponent"/></entity-condition>
+        </member-entity>
+        <alias-all entity-alias="WEFF"/>
+        <alias name="lastUpdatedStamp" entity-alias="WEFF"/>
+        <alias name="customFields" entity-alias="WEFF" default-select="false"/>
+        <!-- an expression, so that a condition on it is applied to the item and not inside the sub-select -->
+        <alias name="assigneePartyId" type="id"><complex-alias><complex-alias-field entity-alias="ASGN" field="assigneePartyId"/></complex-alias></alias>
+        <alias name="milestoneId" entity-alias="MLST" field="workEffortId"/>
+        <alias name="releaseId" entity-alias="RLSE" field="workEffortId"/>
+        <alias name="sprintId" entity-alias="SPRT" field="workEffortId"/>
+        <alias name="componentId" entity-alias="CMPN" field="workEffortId"/>
+        <!-- how much of its own estimate is done, 100 for one that is complete; null with no estimate -->
+        <alias name="percentWorked" type="number-decimal"><complex-alias expression="CASE WHEN WEFF.STATUS_ID IN ('WeComplete', 'WeClosed') THEN 100 WHEN WEFF.ESTIMATED_WORK_TIME &gt; 0 THEN ROUND(GREATEST(0, LEAST(1, 1 - COALESCE(WEFF.REMAINING_WORK_TIME, WEFF.ESTIMATED_WORK_TIME) / WEFF.ESTIMATED_WORK_TIME)) * 100, 0) END"/></alias>
+        <alias name="itemCount" entity-alias="WEFF" field="workEffortId" function="count"/>
+        <alias name="estimatedSum" entity-alias="WEFF" field="estimatedWorkTime" function="sum"/>
+        <alias name="remainingSum" entity-alias="WEFF" field="remainingWorkTime" function="sum"/>
+        <alias name="actualSum" entity-alias="WEFF" field="actualWorkTime" function="sum"/>
+    </view-entity>
+
     <view-entity entity-name="WorkEffortPartyAsset" package="mantle.work.effort">
         <member-entity entity-alias="WEFF" entity-name="mantle.work.effort.WorkEffort"/>
         <member-entity entity-alias="WEP" entity-name="mantle.work.effort.WorkEffortParty" join-from-alias="WEFF" join-optional="true">
@@ -557,6 +639,15 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="WEFFPTY" name="weffptyPartyId" field="partyId" default-select="false" is-pk="false"/>
         <alias entity-alias="WEFAPTY" name="wefaptyOwnerPartyId" field="ownerPartyId" default-select="false"/>
         <alias entity-alias="WEFAPTY" name="wefaptyPartyId" field="partyId" default-select="false" is-pk="false"/>
+        <alias entity-alias="PRODC" name="prodcOwnerPartyId" field="ownerPartyId" default-select="false"/>
+        <alias entity-alias="PRODP" name="prodpOwnerPartyId" field="ownerPartyId" default-select="false"/>
+        <alias entity-alias="WEFAORG" name="wefaorgPartyId" field="partyId" default-select="false"/>
+        <alias entity-alias="WEFAPER" name="wefaperPartyId" field="partyId" default-select="false"/>
+        <alias entity-alias="WEFA" name="wefaWorkEffortId" field="workEffortId" default-select="false"/>
+        <alias entity-alias="WEFFORG" name="wefforgPartyId" field="partyId" default-select="false"/>
+        <alias entity-alias="WEFFPER" name="weffperPartyId" field="partyId" default-select="false"/>
+        <alias entity-alias="WEPC" name="wepcWorkEffortProductId" field="workEffortProductId" default-select="false"/>
+        <alias entity-alias="WEPP" name="weppWorkEffortProductId" field="workEffortProductId" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="WorkEffortProductMeasurementAndType" package="mantle.work.effort">
@@ -610,6 +701,9 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="TASK" name="actualCost" function="sum"/>
         <alias entity-alias="TASK" name="actualClientCost" function="sum"/>
         <alias entity-alias="TASK" name="totalClientCostAllowed" function="sum"/>
+        <alias entity-alias="WEA" name="weaWorkEffortAssocId" field="workEffortAssocId" default-select="false"/>
+        <alias entity-alias="TASK" name="taskOwnerPartyId" field="ownerPartyId" default-select="false"/>
+        <alias entity-alias="TASK" name="taskWorkEffortTypeEnumId" field="workEffortTypeEnumId" default-select="false"/>
     </view-entity>
 
     <view-entity entity-name="ParentWorkEffortSummary" package="mantle.work.effort">
@@ -628,5 +722,90 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="WEF" name="actualCost" function="sum"/>
         <alias entity-alias="WEF" name="actualClientCost" function="sum"/>
         <alias entity-alias="WEF" name="totalClientCostAllowed" function="sum"/>
+        <alias entity-alias="WEF" name="wefOwnerPartyId" field="ownerPartyId" default-select="false"/>
+        <alias entity-alias="WEF" name="wefWorkEffortTypeEnumId" field="workEffortTypeEnumId" default-select="false"/>
+    </view-entity>
+    <!-- The rows of the audit log about work efforts, their people and their links, comments and commits, each with the work
+        effort it is about (item, and toItem for a link's other end): the activity of a project reads the newest of them for
+        the items that the user sees (ProjectActivity.js) in one find. -->
+    <view-entity entity-name="WorkEffortChange" package="mantle.work.effort">
+        <member-entity entity-alias="AUD" entity-name="moqui.entity.EntityAuditLog"/>
+        <member-entity entity-alias="WEF" entity-name="mantle.work.effort.WorkEffort" join-from-alias="AUD">
+            <key-map field-name="pkPrimaryValue" related="workEffortId"/></member-entity>
+        <alias-all entity-alias="AUD"/>
+        <alias entity-alias="WEF" name="itemWorkEffortId" field="workEffortId"/>
+        <alias entity-alias="WEF" name="itemRootWorkEffortId" field="rootWorkEffortId"/>
+        <alias entity-alias="WEF" name="itemVisibilityEnumId" field="visibilityEnumId"/>
+        <alias entity-alias="WEF" name="itemWorkEffortTypeEnumId" field="workEffortTypeEnumId"/>
+        <alias entity-alias="WEF" name="wefOrganizationPartyId" field="organizationPartyId" default-select="false"/>
+        <alias entity-alias="WEF" name="wefOwnerPartyId" field="ownerPartyId" default-select="false"/>
+    </view-entity>
+    <view-entity entity-name="WorkEffortPartyChange" package="mantle.work.effort">
+        <member-entity entity-alias="AUD" entity-name="moqui.entity.EntityAuditLog"/>
+        <member-entity entity-alias="WEP" entity-name="mantle.work.effort.WorkEffortParty" join-from-alias="AUD">
+            <key-map field-name="pkPrimaryValue" related="workEffortPartyId"/></member-entity>
+        <member-entity entity-alias="WEF" entity-name="mantle.work.effort.WorkEffort" join-from-alias="WEP">
+            <key-map field-name="workEffortId"/></member-entity>
+        <alias-all entity-alias="AUD"/>
+        <alias entity-alias="WEF" name="itemWorkEffortId" field="workEffortId"/>
+        <alias entity-alias="WEF" name="itemRootWorkEffortId" field="rootWorkEffortId"/>
+        <alias entity-alias="WEF" name="itemVisibilityEnumId" field="visibilityEnumId"/>
+        <alias entity-alias="WEF" name="itemWorkEffortTypeEnumId" field="workEffortTypeEnumId"/>
+        <alias entity-alias="WEF" name="wefOrganizationPartyId" field="organizationPartyId" default-select="false"/>
+        <alias entity-alias="WEF" name="wefOwnerPartyId" field="ownerPartyId" default-select="false"/>
+        <alias entity-alias="WEP" name="wepWorkEffortPartyId" field="workEffortPartyId" default-select="false"/>
+    </view-entity>
+    <view-entity entity-name="WorkEffortAssocChange" package="mantle.work.effort">
+        <member-entity entity-alias="AUD" entity-name="moqui.entity.EntityAuditLog"/>
+        <member-entity entity-alias="WEA" entity-name="mantle.work.effort.WorkEffortAssoc" join-from-alias="AUD">
+            <key-map field-name="pkPrimaryValue" related="workEffortAssocId"/></member-entity>
+        <member-entity entity-alias="WEF" entity-name="mantle.work.effort.WorkEffort" join-from-alias="WEA">
+            <key-map field-name="workEffortId"/></member-entity>
+        <member-entity entity-alias="TWEF" entity-name="mantle.work.effort.WorkEffort" join-from-alias="WEA">
+            <key-map field-name="toWorkEffortId" related="workEffortId"/></member-entity>
+        <alias-all entity-alias="AUD"/>
+        <alias entity-alias="WEF" name="itemWorkEffortId" field="workEffortId"/>
+        <alias entity-alias="WEF" name="itemRootWorkEffortId" field="rootWorkEffortId"/>
+        <alias entity-alias="WEF" name="itemVisibilityEnumId" field="visibilityEnumId"/>
+        <alias entity-alias="WEF" name="itemWorkEffortTypeEnumId" field="workEffortTypeEnumId"/>
+        <alias entity-alias="TWEF" name="toItemWorkEffortId" field="workEffortId"/>
+        <alias entity-alias="TWEF" name="toItemRootWorkEffortId" field="rootWorkEffortId"/>
+        <alias entity-alias="TWEF" name="toItemVisibilityEnumId" field="visibilityEnumId"/>
+        <alias entity-alias="TWEF" name="toItemWorkEffortTypeEnumId" field="workEffortTypeEnumId"/>
+        <alias entity-alias="TWEF" name="twefOrganizationPartyId" field="organizationPartyId" default-select="false"/>
+        <alias entity-alias="TWEF" name="twefOwnerPartyId" field="ownerPartyId" default-select="false"/>
+        <alias entity-alias="WEA" name="weaWorkEffortAssocId" field="workEffortAssocId" default-select="false"/>
+        <alias entity-alias="WEF" name="wefOrganizationPartyId" field="organizationPartyId" default-select="false"/>
+        <alias entity-alias="WEF" name="wefOwnerPartyId" field="ownerPartyId" default-select="false"/>
+    </view-entity>
+    <view-entity entity-name="WorkEffortItemCommEvent" package="mantle.work.effort">
+        <member-entity entity-alias="WECE" entity-name="mantle.work.effort.WorkEffortCommEvent"/>
+        <member-entity entity-alias="CEV" entity-name="mantle.party.communication.CommunicationEvent" join-from-alias="WECE">
+            <key-map field-name="communicationEventId"/></member-entity>
+        <member-entity entity-alias="WEF" entity-name="mantle.work.effort.WorkEffort" join-from-alias="WECE">
+            <key-map field-name="workEffortId"/></member-entity>
+        <alias-all entity-alias="CEV"/>
+        <alias entity-alias="WEF" name="itemWorkEffortId" field="workEffortId"/>
+        <alias entity-alias="WEF" name="itemWorkEffortName" field="workEffortName"/>
+        <alias entity-alias="WEF" name="itemRootWorkEffortId" field="rootWorkEffortId"/>
+        <alias entity-alias="WEF" name="itemVisibilityEnumId" field="visibilityEnumId"/>
+        <alias entity-alias="WEF" name="itemWorkEffortTypeEnumId" field="workEffortTypeEnumId"/>
+        <alias entity-alias="WECE" name="weceCommunicationEventId" field="communicationEventId" default-select="false"/>
+        <alias entity-alias="WECE" name="weceWorkEffortId" field="workEffortId" default-select="false"/>
+        <alias entity-alias="WEF" name="wefOrganizationPartyId" field="organizationPartyId" default-select="false"/>
+        <alias entity-alias="WEF" name="wefOwnerPartyId" field="ownerPartyId" default-select="false"/>
+    </view-entity>
+    <view-entity entity-name="WorkEffortItemGitCommit" package="mantle.work.effort">
+        <member-entity entity-alias="WEGC" entity-name="mantle.work.effort.WorkEffortGitCommit"/>
+        <member-entity entity-alias="WEF" entity-name="mantle.work.effort.WorkEffort" join-from-alias="WEGC">
+            <key-map field-name="workEffortId"/></member-entity>
+        <alias-all entity-alias="WEGC"/>
+        <alias entity-alias="WEF" name="itemWorkEffortId" field="workEffortId"/>
+        <alias entity-alias="WEF" name="itemWorkEffortName" field="workEffortName"/>
+        <alias entity-alias="WEF" name="itemRootWorkEffortId" field="rootWorkEffortId"/>
+        <alias entity-alias="WEF" name="itemVisibilityEnumId" field="visibilityEnumId"/>
+        <alias entity-alias="WEF" name="itemWorkEffortTypeEnumId" field="workEffortTypeEnumId"/>
+        <alias entity-alias="WEF" name="wefOrganizationPartyId" field="organizationPartyId" default-select="false"/>
+        <alias entity-alias="WEF" name="wefOwnerPartyId" field="ownerPartyId" default-select="false"/>
     </view-entity>
 </entities>

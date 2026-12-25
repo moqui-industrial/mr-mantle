@@ -1,7 +1,7 @@
-// The fixtures of the specs of a sales order's edits (SalesOrderEdits, SalesOrderPayments, SalesOrderParts), under the prefix each
-// gives: an organization that keeps its books, with a warehouse and two products at 7.00, 100 of each in stock (the first also
-// priced in another unit); two customers with addresses and a card; and the users who edit, propose, approve and read its orders,
-// or belong to another organization.
+// The fixtures of the specs of a sales order's edits and record (SalesOrderEdits, SalesOrderPayments, SalesOrderParts,
+// SalesOrderRecords), under the prefix each gives: an organization that keeps its books, with a warehouse and two products at 7.00,
+// 100 of each in stock (the first also priced in another unit); two customers with addresses and a card; and the users who edit,
+// propose, approve and read its orders, or belong to another organization.
 const S = "mantle.order.SalesOrderServices.",
     O = "mantle.order.OrderServices."
 const since = "2000-01-01T00:00:00Z"
@@ -11,9 +11,15 @@ const rows = (entity, conditions) => Array.from(find(entity, conditions).list())
 const n = value => (value == null ? 0 : Number(String(value)))
 const code = out => (/([A-Z][A-Z0-9_]+):/.exec(out.error || "") || [])[1] || (out.error ? "ERROR" : "")
 
+// signed in without a password, as just now: login() checks its hash twice a call here, and the specs make a hundred calls
+function signIn(username) {
+    if (ec.user.username === username) return
+    if (!ec.user.internalLoginUser(username)) throw new Error("No sign-in of " + username + ": " + ec.message.getErrorsString())
+    signedInAgo(0)
+}
 // a call as a user, in its own transaction so a refusal rolls back only itself: its result with its error text
 function run(username, service, parameters) {
-    login(username)
+    signIn(username)
     ec.artifactExecution.disableAuthz()
     ec.message.pushErrors()
     try {
@@ -24,7 +30,7 @@ function run(username, service, parameters) {
     } finally {
         ec.message.clearErrors()
         ec.message.popErrors()
-        login("john.doe")
+        signIn("john.doe")
         ec.artifactExecution.disableAuthz()
     }
 }
@@ -65,6 +71,52 @@ const reserved = (orderId, orderItemSeqId) =>
 const hold = (orderId, orderPartSeqId = null) =>
     call(O + "hold#Order", {orderId, orderPartSeqId, holdTypeEnumId: "OhtManual", holdComment: "Spec"}).orderHoldReasonId
 const release = orderHoldReasonId => call(O + "release#OrderHold", {orderHoldReasonId, releaseComment: "Spec"})
+
+// Two calls at the same moment, each {username, service, parameters} in a transaction of its own: their error texts, "" for none. A
+// third thread holds the order's row until both wait, the second begun once the first does, so who holds what when the row is let
+// go is the same in every run. Each marks its connection by an advisory lock, as other work on the order may wait for the row too.
+const race = (orderId, calls) =>
+    parallel(
+        3,
+        (index, {orderId, calls}) => {
+            const mark = 20711
+            const count = text => Number(ec.entity.runSqlStatement("transactional", text, 1).records[0][0])
+            const marked = (thread, extra = "") =>
+                count(
+                    "SELECT count(*) FROM pg_locks m JOIN pg_database d ON d.oid = m.database WHERE m.locktype = 'advisory' AND " +
+                        `m.classid = ${mark} AND m.objid = ${thread} AND m.granted AND d.datname = current_database() ${extra}`
+                ) > 0
+            const waits = thread => marked(thread, "AND EXISTS (SELECT 1 FROM pg_locks w WHERE w.pid = m.pid AND NOT w.granted)")
+            const until = test => {
+                for (let waited = 0; !test(); waited += 10) {
+                    if (waited > 10000) throw new Error("The other calls did not come to wait")
+                    sleep(10)
+                }
+            }
+            const holding = 2
+            const {username, service, parameters} = calls[index] || {username: "john.doe"}
+            login(username)
+            ec.artifactExecution.disableAuthz()
+            if (index < holding) until(() => marked(holding) && (index === 0 || waits(0)))
+            let told = ""
+            try {
+                ec.transaction.runRequireNew(60, "Error in a race", () => {
+                    if (index === holding) ec.entity.find("mantle.order.OrderHeader").condition({orderId}).forUpdate(true).one()
+                    count(`SELECT 1 FROM (SELECT pg_advisory_xact_lock(${mark}, ${index})) l`)
+                    if (index === holding) until(() => waits(0) && waits(1))
+                    else ec.service.sync().name(service).parameters(parameters).call()
+                    if (ec.message.hasError()) told = ec.message.getErrorsString()
+                })
+            } catch (error) {
+                told = told || String(error.message || error)
+            } finally {
+                ec.message.clearErrors()
+            }
+            return told
+        },
+        {orderId, calls},
+        {transaction: false}
+    )
 
 function fixtures(prefix) {
     const org = prefix + "_ORG",
@@ -256,4 +308,25 @@ function fixtures(prefix) {
     }
 }
 
-;({S, O, since, find, one, rows, n, code, user, run, orderOf, partOf, itemOf, revisionOf, reserved, hold, release, fixtures})
+;({
+    S,
+    O,
+    since,
+    find,
+    one,
+    rows,
+    n,
+    code,
+    party,
+    user,
+    run,
+    orderOf,
+    partOf,
+    itemOf,
+    revisionOf,
+    reserved,
+    hold,
+    release,
+    race,
+    fixtures
+})

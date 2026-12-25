@@ -19,6 +19,7 @@ const gateways = {
     PHD_HELD_NO_LOOKUP: ["alwaysPending", null],
     PHD_LOST: ["alwaysConflict", "alwaysPending#PaymentDetails"],
     PHD_LOST_BROKEN: ["alwaysConflict", "missing#PaymentDetails"],
+    PHD_REVIEW: ["alwaysPending", null],
     PHD_APPROVED: ["alwaysApprove", null],
     PHD_DECLINED: ["alwaysDecline", null]
 }
@@ -113,19 +114,17 @@ feature("a payment held for its gateway's review is looked up by a person or the
             cancel: code(run("john.doe", P + "update#Payment", {paymentId: order.paymentId, statusId: "PmntCancelled"}))
         }
         const cancelled = edit("cancel#SalesOrder", order.orderId, {reason: "Spec"}, state.sales).error
-        const after = {cancelled, payment: now(order), alert: alertsOf(order)}
-        const looked = lookup(order)
         call(P + "poll#PaymentGatewayDetails", {statusIds: ["PmntAuthorized"]})
+        // the gateway is asked after the cancel, and this one has no release (OrderReleases.js)
+        ec.factory.waitWorkerPoolEmpty(1000)
         return {
             before,
-            after,
-            looked,
-            found: [now(order), alertsOf(order)],
+            cancelled: [cancelled, now(order), alertsOf(order)],
             polled: now(polled),
             page: [now(page), alertsOf(page)]
         }
     },
-    then({before, after, looked, found, polled, page}) {
+    then({before, cancelled, polled, page}) {
         before ==
             {
                 actions: "lookup GATEWAY_OUTCOME_PENDING",
@@ -133,9 +132,7 @@ feature("a payment held for its gateway's review is looked up by a person or the
                 reader: "paymentHeld",
                 cancel: "GATEWAY_OUTCOME_PENDING"
             }
-        after == {cancelled: "", payment: "PmntPromised 20", alert: "paymentHeld lookup"}
-        looked.error === ""
-        found == ["PmntAuthorized 20", "paymentLeft"]
+        cancelled == ["", "PmntAuthorized 20", "paymentLeft"]
         polled === "PmntAuthorized 20"
         // a customer's open payment page has a job of its own
         page == ["PmntPromised 20", ""]
@@ -170,6 +167,55 @@ feature("only a decision of the gateway ends its review: a lookup that finds it 
         errors == ["", ""]
         recorded == ["PmntAuthorized 20", "TEST-PENDING", "PmntDeclined 20"]
         later === "authorized"
+    }
+})
+
+feature("approved after a person recorded it as not done: the job takes it, or shows what to release when it was sent again", {
+    when() {
+        const [waits, again, longAgo] = ["PHD_REVIEW", "PHD_REVIEW", "PHD_REVIEW"].map(paidOrder)
+        for (const order of [waits, again, longAgo]) record(order, {outcome: "notDone"})
+        const story = answers(waits, {reasonCode: "RECORDED_BY_HAND"})[0]?.reasonMessage
+        authorize(again, "TEST_APPROVE")
+        const details = noun =>
+            call("update#mantle.account.method.PaymentGatewayConfig", {
+                paymentGatewayConfigId: "PHD_REVIEW",
+                detailsServiceName: T + noun
+            })
+        const noLookup = actions(waits)
+        details("alwaysApprove#PaymentDetails")
+        find(ANSWER, {paymentId: longAgo.paymentId, paymentOperationEnumId: "PgoAuthorize"}).updateAll({
+            outcomeResolvedDate: new Date(Date.now() - 31 * 24 * hour)
+        })
+        const offered = [waits, longAgo].map(actions)
+        for (const order of [waits, again, longAgo]) sentBefore(order, 1)
+        const job = () => Array.from(call(P + "run#PaymentGatewayLookups").paymentIds)
+        const askedOf = ids => [waits, again, longAgo].map(({paymentId}) => ids.includes(paymentId))
+        const asked = [job(), job()].map(askedOf)
+        const shown = order => [now(order), paymentOf(order.paymentId).paymentRefNum.slice(0, 5), sent(order), alertsOf(order)]
+        const after = [...[waits, again].map(shown), now(longAgo)]
+        const {alerts} = run(state.finance, "mantle.order.OrderRecordServices.get#OrderRecord", {orderId: again.orderId})
+        const reference = alerts.find(alert => alert.key === "paymentApprovedLater")?.text.includes("TEST-")
+        // released there
+        details("notFound#PaymentDetails")
+        const errors = [lookup(again).error, alertsOf(again)]
+        return {story, noLookup, offered, asked, after, reference, errors}
+    },
+    then(r) {
+        r.story === "phd_finance: Seen at the gateway"
+        r.noLookup === "authorize "
+        r.offered == ["authorize,lookup ", "authorize "]
+        // the second run is too soon to ask again
+        r.asked == [
+            [true, true, false],
+            [false, false, false]
+        ]
+        r.after == [
+            ["PmntAuthorized 20", "TEST-", 1, ""],
+            ["PmntAuthorized 20", "TEST", 2, "paymentApprovedLater lookup"],
+            "PmntDeclined 20"
+        ]
+        r.reference
+        r.errors == ["", ""]
     }
 })
 

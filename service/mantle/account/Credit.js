@@ -15,7 +15,8 @@ const orderFacts = () => ec.resource.script("component://mr-mantle/service/mantl
 const I = lib.invoiceEntity
 const aging = () => ec.resource.script("component://mr-mantle/service/mantle/ledger/Aging.js")
 const HOLD = "mantle.order.OrderHoldReason"
-const OPEN_INVOICE_STATUSES = ec.resource.script("component://mr-mantle/service/mantle/ledger/InvoiceBalances.js").openStatuses
+const balances = ec.resource.script("component://mr-mantle/service/mantle/ledger/InvoiceBalances.js")
+const OPEN_INVOICE_STATUSES = balances.openStatuses
 const OPEN_ORDER_STATUSES = ["OrderPlaced", "OrderProcessing", "OrderApproved", "OrderHold", "OrderSent"]
 const cf = () => ec.entity.conditionFactory
 const today = organizationPartyId => lib.entityLib.todayOf(organizationPartyId)
@@ -52,7 +53,11 @@ function exposure(organizationPartyId, customerPartyId, currencyUomId, overdue =
         "mantle.account.invoice.CollectionOverdueSummary",
         {organizationPartyId, direction: "receivable", toPartyId: customerPartyId, currencyUomId},
         "overdueTotal",
-        query => query.condition("statusId", "in", OPEN_INVOICE_STATUSES).condition("unpaidTotal", "greater", toDecimal(0))
+        query =>
+            query
+                .condition(balances.creditCondition(false))
+                .condition("statusId", "in", OPEN_INVOICE_STATUSES)
+                .condition("unpaidTotal", "greater", toDecimal(0))
     )
     const parts = {vendorPartyId: organizationPartyId, customerPartyId, currencyUomId}
     const openParts = query => query.condition("partStatusId", "in", OPEN_ORDER_STATUSES)
@@ -234,6 +239,9 @@ function evaluatePart(p, header, part, multiPart) {
         currencyUomId: policy.currencyUomId || header.currencyUomId
     }
     const currencyUomId = base.currencyUomId
+    // a deciding check of a limit waits for the customer's others: of two orders at once, neither seen by the other yet, the
+    // second counts the first (a preview locks nothing)
+    if (p.placeHold && policy.creditLimit != null) find("mantle.party.Party", {partyId: customerPartyId}).forNoKeyUpdate(true).one()
     const numbers = exposure(organizationPartyId, customerPartyId, currencyUomId, policy.overdueDaysLimit != null)
     // a part not yet counted as open (an approval of an order in another state) adds its own total
     if (!OPEN_ORDER_STATUSES.includes(part.statusId) && header.currencyUomId === currencyUomId)
