@@ -614,9 +614,10 @@ function paysApproved(run, item, payment) {
 }
 // Whether a payment is still one that a file of the run takes, as the file services ask: from the run's bank account, by its
 // instrument, and dated by its pay date.
+const isOfRunBank = (run, payment) =>
+    payment.paymentMethodId === run.paymentMethodId && payment.paymentInstrumentEnumId === run.paymentInstrumentEnumId
 const fitsRunFile = (run, payment) =>
-    payment.paymentMethodId === run.paymentMethodId &&
-    payment.paymentInstrumentEnumId === run.paymentInstrumentEnumId &&
+    isOfRunBank(run, payment) &&
     payment.effectiveDate != null &&
     lib.ms(payment.effectiveDate) <= lib.ms(payDayEnd(run))
 const FILE = "mantle.account.method.PaymentMethodFile"
@@ -736,23 +737,32 @@ function unfinishedRunPaymentIds(payments, paymentRunId = null) {
     })
     return [...new Set(held.map(row => row.paymentId))].sort()
 }
-// The payments given without those that the new file of a run's cancelled one would hold (newFilePayments), of any run but the one named:
-// an approver ended that file, so only the run writes them another (writeNewFile). A warning names each such run and its payments.
-function withoutCancelledFiles(payments, paymentRunId = null) {
+// The payments given, which are in no file, without those that the new file of a run's cancelled one would hold (newFilePayments), of any
+// run but the one named: an approver ended that file, so only the run writes them another (writeNewFile). Those that no file of the run
+// takes any more go in one that an approver makes, so a job (isJob) leaves out every payment of a run whose file was cancelled, also once
+// the run has its new one: it was sent, so it stands in the books. A warning names each such run and its payments.
+function withoutCancelledFiles(payments, paymentRunId = null, isJob = false) {
     const paymentIds = Array.from(payments || [], row => row.paymentId)
     if (!paymentIds.length) return payments
     const items = Array.from(find(RI, {isSelected: "Y"}).condition("paymentId", "in", paymentIds).list())
     const held = []
     for (const runId of [...new Set(items.map(row => row.paymentRunId))].sort()) {
         const run = runId === paymentRunId ? null : one(R, {paymentRunId: runId})
-        const ids = run ? newFilePayments(run).map(payment => payment.paymentId).filter(paymentId => paymentIds.includes(paymentId)) : []
-        if (!ids.length) continue
-        held.push(...ids)
-        ec.message.addMessage(
-            "Left out of the file, as the bank file of payment run " + runId + " was cancelled: payments " + ids.join(", ") +
-                ". Write a new bank file on that run to send them",
-            "warning"
-        )
+        if (!run) continue
+        const ids = newFilePayments(run).map(payment => payment.paymentId).filter(paymentId => paymentIds.includes(paymentId))
+        const wasStopped = paymentId => !!cancelledText(run) || !!lifecycle().notSentReason(paymentId)
+        const others = isJob && run.paymentMethodFileId
+            ? [...new Set(items.filter(row => row.paymentRunId === runId).map(row => row.paymentId))]
+                  .filter(paymentId => !ids.includes(paymentId) && wasStopped(paymentId)).sort()
+            : []
+        const says = "Left out of the file, as the bank file of payment run " + runId + " was cancelled: payments "
+        if (ids.length) ec.message.addMessage(says + ids.join(", ") + ". Write a new bank file on that run to send them", "warning")
+        if (others.length)
+            ec.message.addMessage(
+                says + others.join(", ") + ". Someone who approves payment runs sends them in a file made on the bank account's page",
+                "warning"
+            )
+        held.push(...ids, ...others)
     }
     return held.length ? Array.from(payments).filter(row => !held.includes(row.paymentId)) : payments
 }
@@ -996,10 +1006,12 @@ function generateFile(p) {
 // Say on the bills of a payment why it is left out of the bank file, and what to do.
 function leaveOut(run, paymentId, reason, next) {
     // one of a cancelled file is posted: it is not released, and goes in a file from the bank account, with the account it is given
+    const put = {
+        [DATED_LATER]: "Put payment " + paymentId + " in a file from the bank account once its date has come",
+        [OTHER_METHOD]: "Put payment " + paymentId + " in a file from the bank account"
+    }
     const then = lifecycle().notSentReason(paymentId)
-        ? (reason === NOT_THE_RUNS
-              ? "Put payment " + paymentId
-              : "Give payment " + paymentId + " the supplier's current account and put it") + " in a file from the bank account"
+        ? put[reason] || "Give payment " + paymentId + " the supplier's current account and put it in a file from the bank account"
         : next
     for (const item of selectedItems(run.paymentRunId).filter(row => row.paymentId === paymentId))
         call("update#" + RI, {
@@ -1009,7 +1021,8 @@ function leaveOut(run, paymentId, reason, next) {
         })
 }
 const releaseThem = "Release the payments left out, resume this run and propose another for the bill"
-const NOT_THE_RUNS = "its date is after the run's pay date, or its bank account or method is another"
+const DATED_LATER = "its date is after the run's pay date"
+const OTHER_METHOD = "its bank account or method is not the run's"
 // Leave out the ACH payments that no longer pay into the account the run was approved with, or that no file of the run takes any more
 // (fitsRunFile); answers their ids.
 function leaveOutChanged(run) {
@@ -1019,7 +1032,8 @@ function leaveOutChanged(run) {
         const payment = find(P, {paymentId: item.paymentId}).forUpdate(true).one()
         if (payment.statusId !== "PmntAuthorized" || inFile(item.paymentId)) continue
         if (!paysApproved(run, item, payment)) reasons.set(item.paymentId, "the supplier's bank account is not the one approved")
-        else if (!fitsRunFile(run, payment) && !reasons.has(item.paymentId)) reasons.set(item.paymentId, NOT_THE_RUNS)
+        else if (!fitsRunFile(run, payment) && !reasons.has(item.paymentId))
+            reasons.set(item.paymentId, isOfRunBank(run, payment) ? DATED_LATER : OTHER_METHOD)
     }
     for (const [paymentId, reason] of reasons) leaveOut(run, paymentId, reason, releaseThem)
     return [...reasons.keys()]

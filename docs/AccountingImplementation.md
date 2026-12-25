@@ -708,7 +708,8 @@ change of a bank account and the operations of payroll do, mr-moqui
   Asking for the file then writes nothing and says who cancelled it and when (`cancelledText`), and the execution is not resumed
   (`BANK_FILE_CANCELLED`) until `write#NewRunFile` wrote another (`PAYMENT_EDIT` and `PAYMENT_RUN_APPROVE`, a recent sign-in); delivering
   the payments again posts nothing more. A NACHA or Positive Pay file made from the bank account, by a person or a job, leaves the
-  payments of that new file out too, with a warning that names the run (`withoutCancelledFiles`). Any NACHA file leaves out a payment
+  payments of that new file out too, with a warning that names the run (`withoutCancelledFiles`); a job leaves out every payment of a run
+  whose file was cancelled, as an approver sends those that the run's new file does not take. Any NACHA file leaves out a payment
   whose payee's account, or whose payer's for a debit, has ended by the entry day or is another party's (`endedAccounts`); an order's
   payment is debited from, and its refund paid to, whoever may pay for the order's part (`OrderNotes.js` `payersOf`). A bank's return of one meanwhile
   reverses and unapplies it as it does a delivered one, but a gateway's refusal of a payment it was asked about reverses nothing. A

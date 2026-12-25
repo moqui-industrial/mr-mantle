@@ -110,7 +110,8 @@ along with this software (see the LICENSE.md file). If not, see
                 file of its own payments, as it was approved -->
             <set field="paymentRuns" from="ec.resource.script('component://mr-mantle/service/mantle/account/PaymentRuns.js')"/>
             <set field="callingRunId" from="ec.artifactExecution.authzDisabled() ? paymentRunId : null"/>
-            <set field="originalPaymentList" from="paymentRuns.withoutCancelledFiles(originalPaymentList, callingRunId)"/>
+            <set field="originalPaymentList" from="paymentRuns.withoutCancelledFiles(originalPaymentList, callingRunId,
+                    ec.artifactExecution.authzDisabled())"/>
             <set field="runPaymentIds" from="paymentRuns.unfinishedRunPaymentIds(originalPaymentList, callingRunId)"/>
             <if condition="runPaymentIds.length">
                 <set field="originalPaymentList" from="Array.from(originalPaymentList).filter(row =&gt; !runPaymentIds.includes(row.paymentId))"/>
