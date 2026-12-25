@@ -211,7 +211,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="end" noun="RelatedContact" allow-remote="false">
         <description>A person's contact relationship to a customer or supplier ended, or was given an end (the entity ECA
             ContactEndsAccess): their access to its records on the public pages ends at the same time, as end#Contact ends it,
-            unless another contact, employee or representative relationship of theirs to it goes on. Access of an account whose
+            unless another contact, employee or representative relationship of theirs to it goes on, and an invitation of theirs
+            to it that is not used yet is revoked, whether or not they have access. Access of an account whose
             email address another of its contacts has too (a shared mailbox) stays, for end#Contact. A relationship set back in
             effect gives no access again: the contact is invited again.</description>
         <in-parameters>
