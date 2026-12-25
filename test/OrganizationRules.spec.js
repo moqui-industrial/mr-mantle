@@ -142,9 +142,45 @@ feature("a view with a party has aliases of the party's owner and of its id", {
 })
 
 // An alias of a joined member's key that a filter compares is no part of the view's key, so a row is found by the key alone.
+// The key aliases of a view that are not selected and whose value, by its joins, a selected one has: a row found by the view would
+// have an empty key field. They say is-pk="false". Read from the view files, as a definition does not tell its joins.
+const viewNodes = (location = null) => {
+    if (!location) return ["mr-mantle", "mr-marble", "mr-boss"].flatMap(name => viewNodes("component://" + name + "/entity"))
+    const found = ec.resource.getLocationReference(location)
+    if (!found?.exists) return []
+    if (found.isDirectory()) return Array.from(found.directoryEntries).flatMap(entry => viewNodes(entry.location))
+    return location.endsWith(".xml") ? Array.from(MNode.parse(location)?.children("view-entity") || []) : []
+}
+function emptyKeys(node) {
+    const name = node.attribute("package") + "." + node.attribute("entity-name")
+    const joins = new Map()
+    const valueOf = field => (joins.has(field) ? valueOf(joins.get(field)) : field)
+    const members = Array.from(node.children("member-entity"))
+    for (const member of members)
+        for (const keyMap of Array.from(member.children("key-map"))) {
+            const field = keyMap.attribute("field-name")
+            const from = valueOf(member.attribute("join-from-alias") + "." + field)
+            const to = valueOf(member.attribute("entity-alias") + "." + (keyMap.attribute("related") || field))
+            if (from !== to) joins.set(to, from)
+        }
+    const aliases = Array.from(node.children("alias")).filter(alias => alias.attribute("entity-alias") && !alias.attribute("function"))
+        .map(alias => ({name: alias.attribute("name"), unselected: alias.attribute("default-select") === "false",
+            value: valueOf(alias.attribute("entity-alias") + "." + (alias.attribute("field") || alias.attribute("name")))}))
+    const keys = aliases.some(alias => alias.unselected) ? Array.from(ec.entity.getEntityDefinition(name).pkFieldNames) : []
+    const unselected = aliases.filter(alias => alias.unselected && keys.includes(alias.name))
+    if (!unselected.length) return []
+    for (const all of Array.from(node.children("alias-all"))) {
+        const member = members.find(row => row.attribute("entity-alias") === all.attribute("entity-alias"))
+        if (!member) continue // of a member named by a relationship
+        const excluded = Array.from(all.children("exclude")).map(row => row.attribute("field"))
+        for (const field of Array.from(ec.entity.getEntityDefinition(member.attribute("entity-name")).allFieldNames))
+            if (!excluded.includes(field)) aliases.push({value: valueOf(all.attribute("entity-alias") + "." + field)})
+    }
+    return unselected.filter(alias => aliases.some(other => !other.unselected && other.value === alias.value)).map(alias => name + " " + alias.name)
+}
 feature("a view has the key of its rows beside the aliases its filters compare", {
     when() {
-        const keyOf = name => Array.from(ec.entity.getEntityDefinition(name).pkFieldNames).join()
+        const nodes = viewNodes()
         const [assocId, workEffortId, toWorkEffortId] = ["SPEC_VIEW_KEY", "SPEC_VIEW_KEY_A", "SPEC_VIEW_KEY_B"]
         const make = (entity, values) => ec.service.sync().name("create#" + entity).parameters(values).disableAuthz().call()
         for (const id of [workEffortId, toWorkEffortId])
@@ -154,14 +190,15 @@ feature("a view has the key of its rows beside the aliases its filters compare",
         const view = "mantle.work.effort.WorkEffortAssocAndTo"
         const found = ec.entity.find(view).condition({workEffortAssocId: assocId}).disableAuthz().one()
         return {
-            keys: ["product.issuance.AssetIssuanceDetail", "order.OrderItemAndPart", "work.time.TimeEntryAndWorkEffort", "shipment.ShipmentAndItemSource"]
-                .map(name => keyOf("mantle." + name)),
+            read: nodes.length,
+            empty: nodes.flatMap(emptyKeys),
             found: found?.toWorkEffortId,
             foundKeys: found && Object.keys(found.getPrimaryKeys()).join()
         }
     },
-    then({keys, found, foundKeys}) {
-        keys == ["assetIssuanceId", "orderId,orderItemSeqId", "timeEntryId", "shipmentItemSourceId"]
+    then({read, empty, found, foundKeys}) {
+        read > 300
+        empty.join("\n") == ""
         found == "SPEC_VIEW_KEY_B"
         foundKeys == "workEffortAssocId"
     }

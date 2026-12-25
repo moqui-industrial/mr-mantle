@@ -466,7 +466,7 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="OITM" entity-name="mantle.order.OrderItem"/>
         <member-entity entity-alias="PITM" entity-name="mantle.order.OrderItem" join-from-alias="OITM">
             <key-map field-name="orderId"/><key-map field-name="parentItemSeqId" related="orderItemSeqId"/></member-entity>
-        <alias entity-alias="PITM" name="pitmOrderId" field="orderId" default-select="false"/>
+        <alias entity-alias="PITM" name="pitmOrderId" field="orderId" default-select="false" is-pk="false"/>
         <alias entity-alias="OITM" name="oitmOrganizationPartyId" field="organizationPartyId" default-select="false"/>
         <alias entity-alias="OITM" name="oitmBuyerOrganizationPartyId" field="buyerOrganizationPartyId" default-select="false"/>
         <alias entity-alias="OITM" name="oitmOrderItemSeqId" field="orderItemSeqId" default-select="false"/>

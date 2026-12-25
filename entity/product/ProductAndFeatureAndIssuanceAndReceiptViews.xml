@@ -378,7 +378,7 @@ along with this software (see the LICENSE.md file). If not, see
                 filter-through="AST">
             <key-map field-name="originFacilityId"/></member-entity>
         <member-entity entity-alias="PTY" entity-name="mantle.party.Party" join-from-alias="OFAC" join-optional="true">
-            <key-map field-name="ownerPartyId"/></member-entity>
+            <key-map field-name="ownerPartyId" related="partyId"/></member-entity>
         <member-entity entity-alias="ORG" entity-name="mantle.party.Organization" join-from-alias="PTY" join-optional="true">
             <key-map field-name="partyId"/></member-entity>
         <member-entity entity-alias="PER" entity-name="mantle.party.Person" join-from-alias="PTY" join-optional="true">

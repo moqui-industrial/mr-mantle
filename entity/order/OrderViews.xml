@@ -60,7 +60,7 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="OITM" name="oitmOrganizationPartyId" field="organizationPartyId" default-select="false"/>
         <alias entity-alias="OITM" name="oitmBuyerOrganizationPartyId" field="buyerOrganizationPartyId" default-select="false"/>
         <alias entity-alias="OITM" name="oitmOrderItemSeqId" field="orderItemSeqId" default-select="false"/>
-        <alias entity-alias="OPRT" name="oprtOrderId" field="orderId" default-select="false"/>
+        <alias entity-alias="OPRT" name="oprtOrderId" field="orderId" default-select="false" is-pk="false"/>
         <alias entity-alias="OPRT" name="oprtOrganizationPartyId" field="organizationPartyId" default-select="false"/>
         <alias entity-alias="OPRT" name="oprtBuyerOrganizationPartyId" field="buyerOrganizationPartyId" default-select="false"/>
         <alias entity-alias="OITM" name="orderId"/>
@@ -233,13 +233,13 @@ along with this software (see the LICENSE.md file). If not, see
         <alias name="vendorPartyId" entity-alias="OPRT"/>
         <alias name="customerPartyId" entity-alias="OPRT"/>
         <alias name="organizationPartyId" entity-alias="ORHD"/>
-        <alias entity-alias="CUST" name="custPartyId" field="partyId" default-select="false"/>
+        <alias entity-alias="CUST" name="custPartyId" field="partyId" default-select="false" is-pk="false"/>
         <alias name="customerOwnerPartyId" entity-alias="CUST" field="ownerPartyId"/>
         <alias name="customerPrivateOwnerUserId" entity-alias="CUST" field="privateOwnerUserId"/>
         <alias name="customerDisabled" entity-alias="CUST" field="disabled"/>
         <alias name="customerRoleTypeId" entity-alias="CSTRL" field="roleTypeId"/>
         <alias name="customerInternalRoleTypeId" entity-alias="CINTL" field="roleTypeId"/>
-        <alias entity-alias="ORHD" name="orhdOrderId" field="orderId" default-select="false"/>
+        <alias entity-alias="ORHD" name="orhdOrderId" field="orderId" default-select="false" is-pk="false"/>
     </view-entity>
 
     <view-entity entity-name="OrderPartFindView" package="mantle.order">
@@ -290,7 +290,7 @@ along with this software (see the LICENSE.md file). If not, see
         <member-relationship entity-alias="PADR" join-from-alias="OPRT" relationship="postalAddress"/>
 
         <alias entity-alias="OPRT" name="oprtOrderId" field="orderId" default-select="false" is-pk="false"/>
-        <alias entity-alias="OITM" name="oitmOrderId" field="orderId" default-select="false"/>
+        <alias entity-alias="OITM" name="oitmOrderId" field="orderId" default-select="false" is-pk="false"/>
         <alias entity-alias="OPRT" name="oprtOrganizationPartyId" field="organizationPartyId" default-select="false"/>
         <alias entity-alias="OPRT" name="oprtBuyerOrganizationPartyId" field="buyerOrganizationPartyId" default-select="false"/>
         <alias entity-alias="ORHD" name="orhdOrganizationPartyId" field="organizationPartyId" default-select="false"/>
@@ -611,7 +611,7 @@ along with this software (see the LICENSE.md file). If not, see
         <!-- for the organization filter, only compared -->
         <alias entity-alias="OHDR" name="ohdrOrganizationPartyId" field="organizationPartyId" default-select="false"/>
         <alias entity-alias="OHDR" name="ohdrBuyerOrganizationPartyId" field="buyerOrganizationPartyId" default-select="false"/>
-        <alias entity-alias="OHDR" name="ohdrOrderId" field="orderId" default-select="false"/>
+        <alias entity-alias="OHDR" name="ohdrOrderId" field="orderId" default-select="false" is-pk="false"/>
     </view-entity>
 
     <view-entity entity-name="OrderItemSalesSummary" package="mantle.order">
@@ -629,13 +629,13 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="orderId"/><key-map field-name="orderItemSeqId"/>
         </member-entity>
 
-        <alias entity-alias="OPRT" name="oprtOrderId" field="orderId" default-select="false"/>
+        <alias entity-alias="OPRT" name="oprtOrderId" field="orderId" default-select="false" is-pk="false"/>
         <alias entity-alias="OITM" name="oitmOrganizationPartyId" field="organizationPartyId" default-select="false"/>
         <alias entity-alias="OITM" name="oitmBuyerOrganizationPartyId" field="buyerOrganizationPartyId" default-select="false"/>
         <alias entity-alias="OITM" name="oitmOrderItemSeqId" field="orderItemSeqId" default-select="false"/>
         <alias entity-alias="OHDR" name="ohdrOrganizationPartyId" field="organizationPartyId" default-select="false"/>
         <alias entity-alias="OHDR" name="ohdrBuyerOrganizationPartyId" field="buyerOrganizationPartyId" default-select="false"/>
-        <alias entity-alias="OHDR" name="ohdrOrderId" field="orderId" default-select="false"/>
+        <alias entity-alias="OHDR" name="ohdrOrderId" field="orderId" default-select="false" is-pk="false"/>
         <alias entity-alias="OPRT" name="oprtOrganizationPartyId" field="organizationPartyId" default-select="false"/>
         <alias entity-alias="OPRT" name="oprtBuyerOrganizationPartyId" field="buyerOrganizationPartyId" default-select="false"/>
         <alias name="issuedQuantity" entity-alias="ASIC" field="quantity" function="sum"/>
