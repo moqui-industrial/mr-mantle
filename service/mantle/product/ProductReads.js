@@ -2,6 +2,7 @@
 // holds is found past them, since a sister company's product may be on our order, shipment or return.
 // - named(productId): of a call that names a product. A person's own call finds it as they do; a Mantle service beneath has found its
 //   document's line first (EntityLib.personCall, asked in the service's own actions).
+// - stocked(productId, facilityId): of a call that names one for a facility it has checked: as named, or one the facility holds stock of.
 // - held(productId, isHeld): of a call that names one a document may hold: past the filters when it does, else as they are.
 // - shown(productId): what a page tells of a product that a document found under the filters holds.
 // - bringing(productId, action): runs a service's call of create#OrderItem (or add#OrderProductQuantity) for the product of a document it
@@ -15,6 +16,10 @@ const BROUGHT = "OrderProductBrought"
 const read = (productId, past) => (productId ? (past ? find : checkedFind)(PRODUCT, {productId}).useCache(true).one() : null)
 const named = productId => read(productId, !personCall())
 const held = (productId, isHeld) => read(productId, isHeld)
+const inStock = (productId, facilityId) =>
+    find("mantle.product.asset.Asset", {productId, facilityId}).condition("quantityOnHandTotal", "greater", 0).count() > 0
+const stocked = (productId, facilityId) =>
+    named(productId) || held(productId, !!productId && !!facilityId && inStock(productId, facilityId))
 // The product of a document's line as a page shows it: its record where the user finds it, else what names it on the document.
 const SHOWN = ["productId", "pseudoId", "productName", "productTypeEnumId", "amountUomId"]
 const shown = productId => read(productId, false) || pick(read(productId, true) || {productId}, SHOWN)
@@ -59,4 +64,4 @@ function partNeed(productId, partId, quantity, above = []) {
         return need.add(toProductId === partId ? wanted : partNeed(toProductId, partId, wanted, above.concat(productId)))
     }, toDecimal(0))
 }
-;({named, held, shown, bringing, brought, variantsOf, replacing, partNeed})
+;({named, stocked, held, shown, bringing, brought, variantsOf, replacing, partNeed})

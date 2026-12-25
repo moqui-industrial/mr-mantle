@@ -23,6 +23,8 @@ const SHIPMENTS = "mantle.shipment.ShipmentServices.",
     CORRECT = "mantle.product.AssetServices.update#AssetAndReceipt",
     MOVE = "mantle.product.AssetServices.move#AssetReservation",
     RETURNS = "mantle.order.ReturnServices.",
+    SCAN = "mantle.product.ProductServices.find#ProductByIdValue",
+    REQUESTS = "mantle.request.RequestServices.",
     PICK = "mantle.shipment.ShipmentInfoServices.get#ShipmentPickPackInfo"
 const grants = ec.resource.script("component://mr-mantle/test/ServiceGrants.js")
 const rows = (entity, conditions) => Array.from(ec.entity.find(entity).condition(conditions).disableAuthz().list())
@@ -152,6 +154,8 @@ spec({
                 TASKS + "receive#ShipmentStock",
                 CORRECT,
                 MOVE,
+                SCAN,
+                REQUESTS + "add#InventoryRequestItem",
                 SHIPMENTS + "cancel#Shipment",
                 SHIPMENTS + "deliver#Shipment"
             ])
@@ -320,6 +324,50 @@ feature("who received a sister company's stock corrects the quantity in its name
         reasons == ["Changed by user SWH_COUNTER"]
         owners == [sister]
         cancelled == [0, 0] && statusId == "ShipCancelled"
+    }
+})
+
+feature("a sister company's own product is found by what is scanned of its shipment, and named where our warehouse has stock of it", {
+    allowMessageErrors: true,
+    when() {
+        const [own, elsewhere] = ["SWH_OWN", "SWH_ELSEWHERE"]
+        for (const id of [own, elsewhere])
+            call("create#mantle.product.Product", {
+                productId: id,
+                pseudoId: id + "_CODE",
+                productName: "Sister's " + id,
+                productTypeEnumId: "PtAsset",
+                assetTypeEnumId: "AstTpInventory",
+                amountUomId: "OTH_ea",
+                ownerPartyId: sister
+            })
+        call("create#mantle.product.ProductIdentification", {productId: own, productIdTypeEnumId: "PidtUpca", idValue: "012345678905"})
+        const {orderId, orderPartSeqId} = approvedOrder(supplier, sister, ours, 2, null, own)
+        const {shipmentId} = call(SHIPMENTS + "create#OrderPartShipment", {orderId, orderPartSeqId, destinationFacilityId: ours})
+        const scan = (idValue, of = {shipmentId}) => as("SWH_COUNTER", SCAN, {idValue, ...of}).productId || null
+        const values = [own + "_CODE", "012345678905", own]
+        const scanned = values.map(value => scan(value))
+        const loose = values.map(value => scan(value, {}))
+        const notOnIt = [elsewhere + "_CODE", elsewhere].map(value => scan(value))
+        fixture()
+        const {requestId} = call(REQUESTS + "create#Request", {requestTypeEnumId: "RqtInventory", requestName: "Sister's part", facilityId: ours})
+        const ask = () => {
+            try {
+                return as("SWH_COUNTER", REQUESTS + "add#InventoryRequestItem", {requestId, productId: own, quantity: 1}).requestItemSeqId
+            } catch (problem) {
+                return String(problem.message)
+            }
+        }
+        const without = ask()
+        fixture()
+        stock(sister, ours, 1, null, own)
+        return {own, scanned, loose, notOnIt, without, item: ask()}
+    },
+    then({own, scanned, loose, notOnIt, without, item}) {
+        scanned == [own, own, own]
+        loose == [null, null, null] && notOnIt == [null, null]
+        without.includes("PRODUCT_REQUIRED")
+        item == "01"
     }
 })
 

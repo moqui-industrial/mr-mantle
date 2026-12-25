@@ -669,8 +669,12 @@ function createInspection(userScope, given, gate = null) {
     const facility = facilityId ? one(FACILITY, {facilityId}) : null
     if (!facility || !facilityScope.owns(userScope, facility.ownerPartyId))
         denied("RECORD_UNAVAILABLE", "Facility " + (facilityId || "") + " is not available")
+    // the product of the stock or the receipt; a typed one is one the user finds, or that the facility holds stock of
     const productId = asset?.productId || receipt?.productId || text(p.productId)
-    if (!productId || !one("mantle.product.Product", {productId})) denied("PRODUCT_REQUIRED", "Give the product inspected")
+    const products = ec.resource.script("component://mr-mantle/service/mantle/product/ProductReads.js")
+    const product =
+        asset?.productId || receipt?.productId ? products.held(productId, true) : products.stocked(productId, facility.facilityId)
+    if (!product) denied("PRODUCT_REQUIRED", "Give the product inspected")
     const quantity = blank(p.quantity)
         ? receipt
             ? dec(receipt.quantityAccepted)

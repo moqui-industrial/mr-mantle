@@ -745,7 +745,10 @@ function saveItem(p, nested = false) {
         // goods with no order line (unreferenced): a product of the organization and a reason; authorization then needs an
         // exception a manager approves
         const productId = existing?.productId || text(p.productId)
-        if (!productId || !one("mantle.product.Product", {productId})) denied("PRODUCT_REQUIRED", "Give the product returned")
+        // a typed one is one the user finds; the line's own stays
+        const products = ec.resource.script("component://mr-mantle/service/mantle/product/ProductReads.js")
+        const product = existing?.productId ? products.held(productId, true) : products.named(productId)
+        if (!product) denied("PRODUCT_REQUIRED", "Give the product returned")
         if (quantity == null || quantity.compare(0) <= 0) denied("QUANTITY_INVALID", "Give a quantity above zero")
         if (blank(p.description) && !existing) denied("EVIDENCE_REQUIRED", "Describe the goods and how the customer owns them")
         if (existing) {
