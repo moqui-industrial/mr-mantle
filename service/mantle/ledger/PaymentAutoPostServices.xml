@@ -889,8 +889,8 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="repost" noun="PaymentAndApplications">
         <description>For use when Payment and PaymentApplications and their Accounting Transactions get out of whack.
-            Deletes existing and posts new, in the books of both organizations when it is between two of our own. A person's own
-            call needs ACCOUNTING_POSTED_EDIT and what post#Payment asks.</description>
+            Deletes existing and posts new, in the books the user works in when it is between two of our own: the other's stands, or is
+            completed where it has none (OtherCompany.js ownPostings). A person's own call needs ACCOUNTING_POSTED_EDIT and what post#Payment asks.</description>
         <in-parameters><parameter name="paymentId" required="true"/></in-parameters>
         <actions>
             <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/PostingGuard.js').requirePostedEdit('Re-posting a payment')</script>
@@ -918,7 +918,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- unpost and delete existing -->
             <set field="posting" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/PaymentPosting.js')"/>
             <set field="otherCompany" from="ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js')"/>
-            <iterate list="otherCompany.inOrder(existingTransList)" entry="acctgTrans">
+            <iterate list="otherCompany.inOrder(otherCompany.ownPostings(existingTransList))" entry="acctgTrans">
                 <script>otherCompany.inBooks(acctgTrans.organizationPartyId,
                         () => posting.unlink(paymentId, acctgTrans.acctgTransId))
                     otherCompany.removePosting(acctgTrans)</script>

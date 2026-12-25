@@ -138,12 +138,14 @@ their tx-commit SECAs send a PaymentValidation notice (`send#PaymentValidationNo
 along `StatusFlowTransition`, so the Payment SECAs post, void, unapply and clear. `preview#PaymentUnapply`,
 `get#PaymentUnapplyPreview` and `unapply#ReviewedPayment` unapply chosen applications through
 `unapply#PaymentApplication`. `revert#PaymentPost` and `revert#PaymentApplicationPost` take a `reversalDate`.
-A document between two companies of ours is posted, reversed and posted again in the books of both, whichever of them the user works
+A document between two companies of ours is posted and reversed in the books of both, whichever of them the user works
 for: the other company's side by the system in its name, for that user (`party/OtherCompany.js` `inBooks`, `postSides`), where the
 other company's period and locks hold and a refusal names it; a reversal that does not post there refuses the change whole, also with
 the other company's posting guard off. A document that is in one of the two books only, since the other company
 got its accounting settings later, is applied, adjusted and unapplied in that book; a person's own `post#Invoice` or `post#Payment`
-completes the other with all that belongs to it (`ledger/BookSides.js`).
+completes the other with all that belongs to it (`ledger/BookSides.js`). A repost makes the postings again in the books the user works in
+and keeps the other's; an adjustment whose amount changes is posted again in both. A transaction made or taken out in the other company's
+books keeps "Changed by user ..." in its `changeReason`, and its `PostingOperation` names that user.
 `PaymentLifecycleEvent` keeps each change's reference and reason for History.
 
 **Documents.** `issue#PaymentDocuments` issues a delivered payment's receipt (`PctReceipt`), detail

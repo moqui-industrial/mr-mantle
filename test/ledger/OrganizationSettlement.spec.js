@@ -193,7 +193,7 @@ const change = (invoiceId, action) =>
 const between = amount => helper().invoice(b, amount, "receivable", {toPartyId: a.org})
 feature("a user of the seller alone cancels, issues and posts again an invoice between the two and its payment, each in both books once", {
     when() {
-        const {call, payment} = helper()
+        const {call, payment, lib: {rows}} = helper()
         const both = [a.org, b.org].sort().join()
         const invoiceId = between("30")
         const paymentId = payment(b, "30", "receivable", {fromPartyId: a.org})
@@ -204,16 +204,32 @@ feature("a user of the seller alone cancels, issues and posts again an invoice b
         // issued again, paid, and the payment with its application posted again
         const errors = [cancelled, voided, change(invoiceId, "reinstate"), change(invoiceId, "finalize")]
         const issued = live({invoiceId})
+        // an adjustment that changes is posted again in both books
+        const item = "mantle.account.invoice.InvoiceItem", adjustments = () => rows(T, {invoiceId, acctgTransTypeEnumId: "AttInvoiceAdjust"})
+        const {invoiceItemSeqId} = call("mantle.account.InvoiceServices.adjust#Invoice", {invoiceId, amount: 2, overrideGlAccountId: "412000000"})
+        const replaced = adjustments()
+        errors.push(held("update#" + item, {invoiceId, invoiceItemSeqId, amount: 3}))
+        const inOther = tx => tx.organizationPartyId === a.org
+        const [{acctgTransId: adjustedId, changeReason: adjustReason}] = adjustments().filter(inOther)
+        const logged = rows("moqui.entity.EntityAuditLog", {changedEntityName: T, changedFieldName: "changeReason",
+            pkPrimaryValue: replaced.find(inOther).acctgTransId}).map(row => row.oldValueText)
+        const {userId: postedFor} = rows("mantle.ledger.transaction.PostingOperation", {resultRecordId: adjustedId})[0]
+        const adjusted = {count: adjustments().length, kept: adjustments().some(tx => replaced.some(old => old.acctgTransId === tx.acctgTransId)),
+            reasons: [adjustReason, ...logged], postedFor}
         const second = payment(b, "40", "receivable", {fromPartyId: a.org})
         call(pay + "apply#InvoicePayment", {paymentId: second, invoiceId, organizationPartyId: b.org})
+        const ids = organizationPartyId => rows(T, {paymentId: second, organizationPartyId}).map(tx => tx.acctgTransId).sort().join()
+        const [othersBefore, ownBefore] = [a, b].map(f => ids(f.org))
         errors.push(held("mantle.ledger.PaymentAutoPostServices.repost#PaymentAndApplications", {paymentId: second}))
-        const {rows} = helper().lib
+        const reposted = {others: ids(a.org) === othersBefore, own: ids(b.org) !== ownBefore}
         const [reversal] = rows(T, {invoiceId, organizationPartyId: a.org}).filter(tx => tx.reverseOfAcctgTransId)
-        return {both, before, after, errors, issued, paid: live({paymentId: second}), reason: reversal.changeReason}
+        return {both, before, after, errors, issued, adjusted, reposted, paid: live({paymentId: second}), reason: reversal.changeReason}
     },
-    then({both, before, after, errors, issued, paid, reason}) {
+    then({both, before, after, errors, issued, adjusted, reposted, paid, reason}) {
         before == [both, both] && after == ["", ""]
-        errors.join("; ") === "; ; ; ; "
+        errors.join("; ") === "; ; ; ; ; "
+        adjusted.count === 2 && !adjusted.kept && adjusted.reasons == [reason, reason] && adjusted.postedFor === clerk
+        reposted == {others: true, own: true}
         issued === both && paid === [a.org, a.org, b.org, b.org].sort().join()
         reason === "Changed by user " + clerk
     }

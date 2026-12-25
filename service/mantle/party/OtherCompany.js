@@ -121,11 +121,16 @@ const reversePosting = ({acctgTransId, organizationPartyId}, reversalDate = null
         }
         return made
     })
-// A document's posting taken out before it is posted again
+// The postings of a document that its repost takes out and makes again: those in the books the user works in. What stands in another
+// company's book is kept, as each book is made from the document alone.
+const ownPostings = transactions => Array.from(transactions).filter(tx => !areOthers([[tx.organizationPartyId]], BOOKS))
+// A document's posting taken out before it is posted again; in another company's books, where an amount of the document changed or its
+// cash is unapplied, the log of the transaction keeps who that was for, as the new one does (LedgerServices.xml create#AcctgTrans)
 const removePosting = ({acctgTransId, organizationPartyId}) =>
     inBooks(organizationPartyId, () => {
+        if (reason()) call("update#mantle.ledger.transaction.AcctgTrans", {acctgTransId, changeReason: reason()})
         call("mantle.ledger.LedgerServices.unpost#AcctgTrans", {acctgTransId})
         call("mantle.ledger.LedgerServices.delete#AcctgTrans", {acctgTransId})
     })
 ;({worker, userId, reason, run, callFor, callForOrder, callForShipment, isOthers, isOthersShipment, reduceReservation, cancelInvoice,
-    inBooks, inOrder, postSides, reversePosting, removePosting})
+    inBooks, inOrder, postSides, reversePosting, ownPostings, removePosting})

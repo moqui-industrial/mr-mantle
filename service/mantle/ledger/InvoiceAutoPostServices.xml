@@ -802,8 +802,8 @@ along with this software (see the LICENSE.md file). If not, see
 
     <service verb="repost" noun="Invoice" transaction="cache">
         <description>For use when Invoice and its Accounting Transactions get out of whack.
-            Delete existing and post a new one (possibly multiple if it has adjustment items), in the books of both organizations
-            when it is between two of our own. A person's own call needs ACCOUNTING_POSTED_EDIT and what post#Invoice asks.</description>
+            Delete existing and post a new one (possibly multiple if it has adjustment items), in the books the user works in when it
+            is between two of our own: the other's stands, or is completed where it has none (OtherCompany.js ownPostings). A person's own call needs ACCOUNTING_POSTED_EDIT and what post#Invoice asks.</description>
         <in-parameters><parameter name="invoiceId" required="true"/></in-parameters>
         <actions>
             <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/PostingGuard.js').requirePostedEdit('Re-posting an invoice')</script>
@@ -827,7 +827,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!existingTransList?.length"><log level="warn" message="In repost#Invoice ${invoiceId} no existing AcctgTrans records found"/></if>
             <!-- unpost and delete existing -->
             <set field="otherCompany" from="ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js')"/>
-            <iterate list="otherCompany.inOrder(existingTransList)" entry="acctgTrans">
+            <iterate list="otherCompany.inOrder(otherCompany.ownPostings(existingTransList))" entry="acctgTrans">
                 <script>otherCompany.removePosting(acctgTrans)</script>
             </iterate>
 
@@ -837,8 +837,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="repost" noun="InvoiceAdjustment">
         <description>For use when Invoice Adjustment and its Accounting Transactions get out of whack. Delete existing and post a new
-            one, in the books of both organizations when it is between two of our own. A person's own call needs what post#Invoice
-            asks.</description>
+            one: when it is between two of our own in the books of both where the item changed (the rule that calls this), else in the
+            books the user works in. A person's own call needs what post#Invoice asks.</description>
         <in-parameters>
             <parameter name="invoiceId" required="true"/>
             <parameter name="invoiceItemSeqId" required="true"/>
@@ -866,8 +866,9 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="(existingTransList?.length > 0)"><then>
                 <!-- unpost and delete existing, each transaction once -->
                 <set field="otherCompany" from="ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js')"/>
+                <set field="itemChanged" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').ruleBeneath()"/>
                 <set field="postings" from="Array.from(new Map(Array.from(existingTransList, trans =&gt; [trans.acctgTransId, trans])).values())"/>
-                <iterate list="otherCompany.inOrder(postings)" entry="acctgTrans">
+                <iterate list="otherCompany.inOrder(itemChanged ? postings : otherCompany.ownPostings(postings))" entry="acctgTrans">
                     <script>otherCompany.removePosting(acctgTrans)</script>
                 </iterate>
             </then><else>

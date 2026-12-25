@@ -483,6 +483,9 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="amountUomId" from="partyAcctgPreference?.baseCurrencyUomId || 'USD'"/>
             </if>
             <set field="isPosted" value="N"/>
+            <!-- one in another company's books says which user it is for -->
+            <if condition="!changeReason">
+                <set field="changeReason" from="ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js').reason()"/></if>
             <service-call name="create#mantle.ledger.transaction.AcctgTrans" in-map="context" out-map="context"/>
         </actions>
     </service>

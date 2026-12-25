@@ -633,7 +633,8 @@ function completed(acctgTransId) {
             operationKey,
             operationType: "LedgerPost",
             organizationPartyId: tx.organizationPartyId,
-            userId: ec.user.userId,
+            // of a posting in another company's books, the user it is for
+            userId: ec.resource.script("component://mr-mantle/service/mantle/party/OtherCompany.js").userId(),
             submittedDate: ec.user.nowTimestamp,
             requestHash: hash({
                 acctgTransId,
