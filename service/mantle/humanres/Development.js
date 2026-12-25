@@ -216,7 +216,7 @@ function qualificationRow(row, found, names, personNames, at) {
         title: row.title || "",
         issuerName: row.issuerName || "",
         // a restricted type's reference: the person's and HR's alone
-        referenceNumber: level === "full" || !restricted ? row.referenceNumber || "" : null,
+        referenceNumber: level === "full" || !restricted ? lib.readableText(row.referenceNumber) || "" : null,
         submittedDateText: dateText(row.submittedDate),
         verifiedDateText: dateText(row.verifiedDate),
         decisionReason: row.decisionReason || "",
@@ -429,12 +429,16 @@ function storeQualification(p) {
         )
             denied("RENEWAL_INVALID", "A renewal renews an earlier qualification of the same person and kind")
     }
+    // a number that could not be decrypted stays as stored until another is entered, or none: its form sends back what it was shown
+    const numberStays =
+        lib.isPlaceholder(existing?.referenceNumber) &&
+        (!given(p.referenceNumber) || text(p.referenceNumber) === lib.readableText(existing.referenceNumber))
     const values = {
         partyId,
         qualificationTypeEnumId: typeId,
         title: value("title", existing?.title),
         issuerName: value("issuerName", existing?.issuerName),
-        referenceNumber: value("referenceNumber", existing?.referenceNumber),
+        ...(numberStays ? {} : {referenceNumber: value("referenceNumber", existing?.referenceNumber)}),
         fromDate,
         thruDate,
         renewsQualificationId: renewsId,

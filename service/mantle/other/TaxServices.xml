@@ -422,7 +422,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="taxAuthorityPartyId" from="registration?.taxAuthorityPartyId || null"/>
                 <set field="registrationFields" from="{isNexus:isNexus || registration?.isNexus || 'N',
                         partyTaxId:'partyTaxId' in context ? taxIds.given(partyTaxId, registration?.partyTaxId,
-                            Object.assign({taxAuthorityId:taxAuthorityId}, authorityFields)) : registration?.partyTaxId || null}"/>
+                            Object.assign({taxAuthorityId:taxAuthorityId}, authorityFields)) : taxIds.kept(registration?.partyTaxId)}"/>
                 <set field="registrationChanged" from="!registration ||
                         registration.isNexus !== registrationFields.isNexus ||
                         (registration.partyTaxId || null) !== registrationFields.partyTaxId"/>

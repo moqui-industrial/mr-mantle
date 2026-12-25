@@ -1,20 +1,28 @@
 // The number a party is registered under with a tax authority (TaxAuthorityParty.partyTaxId, encrypted): what of it is answered, and what
 // is taken when it is saved. Every service that reads or saves one goes through here; the whole number leaves the server only by
 // mantle.other.TaxServices.get#TaxRegistrationNumber.
-const {denied, masked} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {denied, masked, isPlaceholder} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 
 // Registrations as a list answers them, the number masked
 const listed = rows => Array.from(rows).map(row => Object.assign({}, row.getMap(), {partyTaxId: masked(row.partyTaxId)}))
 
 // The number to store for what a form sent: a form shows the stored one masked, so its masked form sent back is the stored one and
-// any other masked text is refused; empty clears it. A new number has the authority's format.
+// any other masked text is refused; empty clears it. A new number has the authority's format. A stored one that could not be
+// decrypted is not written again (kept).
 function given(value, stored, taxAuthority) {
     const number = String(value ?? "").trim()
     if (!number) return null
-    if (stored && (number === masked(stored) || number === stored)) return stored
+    if (stored && (number === masked(stored) || number === stored)) return kept(stored)
     if (number.includes("•")) denied("TAX_ID_MASKED", "Enter the whole tax ID, not its masked form")
     checkFormat(number, taxAuthority)
     return number
+}
+
+// The stored number, where a save writes it again
+function kept(stored) {
+    if (isPlaceholder(stored))
+        denied("TAX_ID_UNREADABLE", "The stored tax ID could not be decrypted: enter the whole tax ID again, or leave it empty")
+    return stored || null
 }
 
 const wholePattern = pattern => "^(?:" + pattern + ")$"
@@ -50,4 +58,4 @@ function checkPattern(pattern) {
         denied("TAX_ID_PATTERN_INVALID", "The registration format is not a regular expression that can be read")
     }
 }
-;({masked, listed, given, checkPattern})
+;({masked, listed, given, kept, checkPattern})
