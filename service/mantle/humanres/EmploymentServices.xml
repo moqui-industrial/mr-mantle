@@ -26,7 +26,7 @@ along with this software (see the LICENSE.md file). If not, see
             rate the user may not read or set. For time entries (entryList of {key, partyId, date}: the entry's id, its person
             and its date, fromDate else thruDate) the worker counts as an employee when employed on the entry's date or now, so
             an employee's past pay stays hidden after the employment ends: employeeKeys, hiddenKeys and lockedKeys; ownKeys are
-            those of an employee who is the caller, whose pay another payroll editor sets whatever the caller holds (SEC-BOS-114). An entry is its
+            those of an employee who is the caller, whose pay another payroll editor sets whatever the caller holds. An entry is its
             employers' on its date, and today's only when there was none. A rate itself is such an entry with period true, its
             date and thruDate those it is in effect between (open when empty): the pay of who is employed in that time or now, so a
             rate of an employment stays payroll's when it ends and one that begins later, as a contractor, is not

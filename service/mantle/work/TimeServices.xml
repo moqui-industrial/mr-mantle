@@ -384,7 +384,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <script><![CDATA[
                     // a rate is modified when it is given and either the entry was already modified or the rate differs from the stored one
                     const rateModified = (rate, stored) => rate != null && !toDecimal(rate).isZero() &&
-                        (timeEntry?.hasModifiedRates || stored == null || toDecimal(rate).compare(stored) !== 0)
+                        (timeEntry?.hasModifiedRates === 'Y' || stored == null || toDecimal(rate).compare(stored) !== 0)
                     anyRateModified = rateModified(clientHourRate, timeEntry?.clientHourRate) ||
                         rateModified(vendorHourRate, timeEntry?.vendorHourRate) ||
                         rateModified(clientPieceRate, timeEntry?.clientPieceRate) ||
