@@ -455,6 +455,25 @@ feature(
     }
 )
 
+feature("one sender domain, with its subdomains, has at most half of what a list holds in a day, and the receipt says so", {
+    when() {
+        const to = "dev@" + LISTS
+        const route = lib.row("mantle.forum.ForumMailRoute", {address: to})
+        for (let n = 0; n < 100; n++)
+            lib.make("mantle.forum.ForumHeldMail", {siteId: SITE, forumMailRouteId: route.forumMailRouteId, statusId: "FhmHeld",
+                senderAddress: "n" + n + (n % 2 ? "@many.test" : "@mail" + n + ".many.test"), createdDate: ec.user.nowTimestamp})
+        const kept = [mail("last@new.many.test", to, "One more", "MLS-DAY-ONE"), mail("first@other.test", to, "Another", "MLS-DAY-TWO")]
+        ec.entity.find("mantle.forum.ForumHeldMail").condition({siteId: SITE}).condition("senderAddress", "like", "%many.test")
+            .disableAuthz().deleteAll()
+        return {kept}
+    },
+    then({kept}) {
+        kept[0].result == "held" && kept[0].heldId == null
+        kept[0].reason.includes("the day is full for many.test")
+        kept[1].result == "held" && kept[1].heldId != null
+    }
+})
+
 feature("mail the gateway marked as spam is held for review: not posted, not dropped, and its sender is not answered", {
     when() {
         const to = "dev@" + LISTS

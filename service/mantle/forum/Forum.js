@@ -5889,8 +5889,8 @@ function processInbound(ctx) {
                   })
                 : null
         return {
-            ...record('held', 'Sender is not a verified account address'),
-            ...(kept ? { heldId: kept.heldId, notice: kept.notice } : {}),
+            ...record('held', kept?.refused || 'Sender is not a verified account address'),
+            ...(kept?.heldId ? { heldId: kept.heldId, notice: kept.notice } : {}),
         }
     }
     if (!authenticated)

@@ -1140,23 +1140,40 @@
     const HELD_DAYS = 30
     const HELD_PER_ADDRESS = 20
     const HELD_PER_ROUTE_DAY = 200
+    // one sender domain, with its subdomains, takes at most half of a route's day
+    const HELD_PER_DOMAIN_DAY = 100
+    /* The part of an address's domain that its subdomains share: its last two labels. */
+    const senderDomain = address => address.split("@").pop().split(".").slice(-2).join(".")
     /* Whether mail to a route from an address that is no account's is kept for its sender to claim: a report address,
        and a list's address. */
     const holds = route =>
         core.isReport(route) ||
         (!!route.contactListId && one(F + "ForumCategory", {contactListId: route.contactListId})?.modeEnumId === "FcmList")
     /* Keeps a message for its sender to claim, files its review item and answers the sender, once a day an address:
-       {heldId, notice}; null when the sender has as many waiting as one may, or the address took its day's count. m: siteId, route, sender, senderName,
-       subject, html, messageId, unaddressed (the message does not name the list). */
+       {heldId, notice}; {refused}, the reason, when the sender has as many waiting as one may, or the address or the
+       sender's domain took its day's count. m: siteId, route, sender, senderName, subject, html, messageId, unaddressed
+       (the message does not name the list). */
     function hold(m) {
         const {siteId, route} = m
         const waiting = find(HELD, {senderAddress: m.sender, statusId: "FhmHeld"}).count()
-        if (waiting >= HELD_PER_ADDRESS) return null
+        if (waiting >= HELD_PER_ADDRESS)
+            return {refused: "Not kept: " + HELD_PER_ADDRESS + " messages of this sender, who has no verified account address, wait already"}
         // and an address takes no more a day than its moderators could read, whoever sends
-        const today = find(HELD, {forumMailRouteId: route.forumMailRouteId})
-            .condition("createdDate", "greater-equals", stamp(millis(now()) - 86400000))
-            .count()
-        if (today >= HELD_PER_ROUTE_DAY) return null
+        const today = () =>
+            find(HELD, {forumMailRouteId: route.forumMailRouteId})
+                .condition("createdDate", "greater-equals", stamp(millis(now()) - 86400000))
+        if (today().count() >= HELD_PER_ROUTE_DAY)
+            return {refused: "Not kept: the day is full, " + HELD_PER_ROUTE_DAY + " messages are held for this address"}
+        const domain = senderDomain(m.sender)
+        const {conditionFactory} = ec.entity
+        const ofDomain = today().condition(
+            conditionFactory.makeCondition(
+                ["%@", "%."].map(before => conditionFactory.makeCondition("senderAddress", "like", before + domain)),
+                "or"
+            )
+        )
+        if (ofDomain.count() >= HELD_PER_DOMAIN_DAY)
+            return {refused: "Not kept: the day is full for " + domain + ", " + HELD_PER_DOMAIN_DAY + " of its messages are held for this address"}
         const issue = core.isReport(route)
         const contactListId = (issue ? core.scopeAnswer("heldScope", route) : null) || route.contactListId || null
         const heldId = seqId(HELD)
