@@ -66,8 +66,9 @@ interviewer does there is as before: those pages decide by name who may see and 
   employment, as a contractor, is of `TIME_ENTRY_RATE` there. One that was in effect during it stays payroll's, so end it and add
   another for the contractor. Time is priced and billed with the rate that
   applies, whoever enters or bills it. Asked by a person or by REST, `get#TimeEntryAmount` answers what the worker is paid
-  (`RaprVendor`, its default) and `find#RateAmount` a person's worker rate only for who reads that person's pay (an employee's
-  `PAYROLL_VIEW` at their employer, a contractor's `TIME_ENTRY_RATE`). `get#TimeEntryRate` leaves the worker's rates out of its answer otherwise.
+  (`RaprVendor`, its default) and `find#RateAmount` and `find#TimeEntryRateAmount` a person's worker rate, also one named by their
+  employment, only for who reads that person's pay (an employee's `PAYROLL_VIEW` at their employer, a contractor's
+  `TIME_ENTRY_RATE`), and what a client pays only for who manages money (`TIME_ENTRY_RATE`). `get#TimeEntryRate` leaves the worker's rates out of its answer otherwise.
   `get#TimeEntryAmount` reads the stored entry then, not one
   given as `timeEntry`.
 - A job application is found by who sees the recruiting alone (`PEOPLE_RECRUIT_VIEW`).

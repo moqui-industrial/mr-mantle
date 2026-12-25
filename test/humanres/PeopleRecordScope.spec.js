@@ -45,7 +45,7 @@ spec({
             organization(orgB, "People record scope B")
             grants()
             for (const [kind, orgs, permissions] of [["hr", [orgA], ["PEOPLE_HR_VIEW"]], ["other", [orgB], ["PEOPLE_HR_VIEW"]],
-                ["payroll", [orgA, orgB], ["PAYROLL_VIEW"]], ["money", [orgA, orgB], ["TIME_ENTRY_RATE"]], ["both", [orgA], ["TIME_ENTRY_RATE", "PAYROLL_VIEW"]],
+                ["payroll", [orgA, orgB], ["PAYROLL_VIEW"]], ["money", [orgA, orgB], ["TIME_ENTRY_RATE"]], ["billing", [orgB], ["TIME_ENTRY_RATE"]], ["both", [orgA], ["TIME_ENTRY_RATE", "PAYROLL_VIEW"]],
                 ["colleague", [orgA], []], ["handler", [orgA], ["PEOPLE_CASE_HANDLE"]]])
                 users[kind] = user(kind, orgs, permissions, prefix + "_USER_GRANT")
             users.admin = user("admin", [orgA, orgB], ["PEOPLE_HR_VIEW"], prefix + "_ADMIN_GRANT")
@@ -237,12 +237,28 @@ feature("a rate is found in its organization, with its project's, and one of nei
             put("mantle.work.time.TimeEntry", {timeEntryId: prefix + "_A", partyId: person("_A"), workEffortId: prefix + "_A", hours: 2,
                 fromDate: 0, rateAmountId: prefix + "_A_P", vendorRateAmountId: prefix + "_PAY_A"})
         })
-        const entryAmount = ratePurposeEnumId => String(Number(String(call("mantle.work.TimeServices.get#TimeEntryAmount",
+        const T = "mantle.work.TimeServices."
+        const entryAmount = ratePurposeEnumId => String(Number(String(call(T + "get#TimeEntryAmount",
             {timeEntryId: prefix + "_A", ratePurposeEnumId}).amountTotal)))
+        const told = answer => {
+            try {
+                return answer()
+            } catch (e) {
+                ec.message.clearErrors()
+                return "not told"
+            }
+        }
+        const workerRate = {ratePurposeEnumId: "RaprVendor", rateTypeEnumId: "RatpStandard", rateCurrencyUomId: "USD"}
         return {
             found,
             // what the time is billed at, and what its worker is paid for it
-            billed: as(users.colleague, null, () => entryAmount("RaprClient")),
+            billed: [users.money, users.colleague].map(username => as(username, null, () => told(() => entryAmount("RaprClient")))).join("/"),
+            // the rate of a worker named by their employment, and of the worker of a time entry
+            worker: [users.payroll, users.money].map(username => as(username, null, () => [
+                () => call(T + "find#RateAmount", {...workerRate, partyRelationshipId: prefix + "_B"}).rateAmountId,
+                () => call(T + "find#TimeEntryRateAmount", {...workerRate, timeEntry: ec.entity.find("mantle.work.time.TimeEntry")
+                    .condition("timeEntryId", prefix + "_A").disableAuthz().one()}).rateAmountId
+            ].map(told).join())).join("/"),
             paid: as(users.payroll, null, () => entryAmount("RaprVendor")),
             // an employee's pay by payroll at their employer, also when they have left, and a contractor's by who manages money
             pay: [users.payroll, users.money, users.both, users.colleague].map(username => as(username, null, () =>
@@ -255,17 +271,18 @@ feature("a rate is found in its organization, with its project's, and one of nei
                 const may = call("mantle.work.ProjectBillingServices.check#RateAccess", {need: "none"})
                 return readable(rates, may).map(found => found.rateAmountId).join()
             })).join("/"),
-            // one of B alone enters time on A's project: the project's rate applies
-            priced: as(users.other, null, () => call("mantle.work.TimeServices.find#RateAmount", {ratePurposeEnumId: "RaprClient",
+            // one of B alone asks for time on A's project: the project's rate applies
+            priced: as(users.billing, null, () => call(T + "find#RateAmount", {ratePurposeEnumId: "RaprClient",
                 rateTypeEnumId: "RatpStandard", rateCurrencyUomId: "USD", workEffortId: prefix + "_A"}).rateAmountId)
         }
     },
-    then({found, pay, leaver, priced, billed, paid}) {
+    then({found, pay, leaver, priced, billed, worker, paid}) {
         found.join("\n") == ""
         pay == "HRS_PAY_A,HRS_PAY_B/HRS_PAY_C/HRS_PAY_A,HRS_PAY_C/"
         leaver == "then/since"
         priced == "HRS_A_P"
-        billed == "180"
+        billed == "180/not told"
+        worker == "HRS_PAY_B,HRS_PAY_A/not told,not told"
         paid == "80"
     }
 })
