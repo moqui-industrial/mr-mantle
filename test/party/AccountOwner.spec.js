@@ -78,7 +78,7 @@ feature("a user without ADMIN_IDENTITY_MANAGE changes their own account and no o
         mine.middleName == "Own"
         byUserId.includes("That account is not yours")
         byPartyId.includes("That account is not yours")
-        mixed.includes("That account is not yours")
+        mixed.includes("That account is not the party's")
         theirs.middleName == null
         theirAccount.emailAddress == "spec.accown.other@example.com"
     }
@@ -87,10 +87,12 @@ feature("a user without ADMIN_IDENTITY_MANAGE changes their own account and no o
 feature("an account administrator changes another user's account", {
     when() {
         login("john.doe")
-        const error = update({userId: OTHER, middleName: "ByAdmin"})
-        return {error, theirs: person(OTHER)}
+        const mixed = update({userId: PLAIN, partyId: OTHER, middleName: "Mixed"})
+        const error = update({userId: OTHER, partyId: OTHER, middleName: "ByAdmin"})
+        return {mixed, error, theirs: person(OTHER)}
     },
-    then({error, theirs}) {
+    then({mixed, error, theirs}) {
+        mixed.includes("That account is not the party's")
         error == ""
         theirs.middleName == "ByAdmin"
     }
