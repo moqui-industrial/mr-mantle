@@ -135,18 +135,28 @@ feature("a payment to a sister company that names its bank account is a bank pay
         }
         write("update#mantle.account.method.PaymentMethod", {paymentMethodId: sister.methodId, paymentGatewayConfigId: GATEWAY})
         const payment = pay()
-        const enabled = {organizationPartyId: ours.org, paymentGatewayConfigId: GATEWAY, fromDate: 0, disabled: "N"}
-        write("create#mantle.account.method.PaymentGatewayOrganization", enabled)
+        const binding = {organizationPartyId: ours.org, paymentGatewayConfigId: GATEWAY, fromDate: 0}
+        write("create#mantle.account.method.PaymentGatewayOrganization", {...binding, disabled: "N"})
+        const shared = pay()
+        write("update#mantle.account.method.PaymentGatewayOrganization", {...binding, disabled: "Y"})
+        const disabled = pay()
+        // one that nobody is bound to, then one that a store of ours takes payments through
+        const LOOSE = "PSG_LOOSE"
+        write("create#mantle.account.method.PaymentGatewayConfig", {paymentGatewayConfigId: LOOSE, paymentGatewayTypeEnumId: "PgtTest", description: "Nobody's"})
+        write("update#mantle.account.method.PaymentMethod", {paymentMethodId: sister.methodId, paymentGatewayConfigId: LOOSE})
+        const loose = pay()
+        write("create#mantle.product.store.ProductStore", {productStoreId: "PSG_STORE", storeName: "Payer's store", organizationPartyId: ours.org})
+        write("create#mantle.product.store.ProductStorePaymentGateway",
+            {productStoreId: "PSG_STORE", paymentInstrumentEnumId: "PiCreditCard", paymentGatewayConfigId: LOOSE})
         return {
             payment,
-            shared: pay(),
+            gateways: [payment, shared, disabled, loose, pay()].map(row => row.paymentGatewayConfigId),
             kind: one("moqui.basic.Enumeration", {enumId: payment.paymentInstrumentEnumId}).relatedEnumId,
             account: one("mantle.account.method.PaymentMethod", {paymentMethodId: sister.methodId}).paymentMethodTypeEnumId
         }
     },
-    then({payment, shared, kind, account}) {
-        payment.paymentGatewayConfigId == null
-        shared.paymentGatewayConfigId == GATEWAY
+    then({payment, gateways, kind, account}) {
+        gateways == [null, GATEWAY, null, null, "PSG_LOOSE"]
         payment.toPartyId == sister.org && payment.toPaymentMethodId == sister.methodId
         kind == account
     }

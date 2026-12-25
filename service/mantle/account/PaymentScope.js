@@ -1,7 +1,7 @@
 // A refund or credit application has one audience even if it contributes to two balances.
 // Resolve the source before storing any caller-supplied scope. Detached gateway records
 // have no document audience and are available only to the gateway operation itself.
-const {find, denied} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {find, denied, active} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const fields = source => ({
     scopeFromPartyId: source?.fromPartyId || null,
     scopeToPartyId: source?.toPartyId || null,
@@ -76,4 +76,16 @@ function othersGateways(organizationIds) {
     const mine = new Set(uses.filter(use => own.has(use.organizationPartyId)).map(use => use.paymentGatewayConfigId))
     return Array.from(new Set(uses.map(use => use.paymentGatewayConfigId))).filter(id => id && !mine.has(id)).sort()
 }
-;({copy, refresh, book, check, othersGateways})
+// Whether a payment of the organization may go through a gateway: by its own binding, current and not disabled, or, with none, by a
+// store of it that takes payments through the gateway. One nobody is bound to is no organization's.
+function usesGateway(organizationPartyId, paymentGatewayConfigId) {
+    const all = (entity, conditions) => Array.from(find(entity, conditions).useCache(false).list())
+    const own = all("mantle.account.method.PaymentGatewayOrganization", {organizationPartyId, paymentGatewayConfigId})
+    if (own.length) return own.some(row => row.disabled !== "Y" && active(row))
+    const stores = all("mantle.product.store.ProductStorePaymentGateway", {paymentGatewayConfigId}).map(row => row.productStoreId)
+    return (
+        stores.length > 0 &&
+        find("mantle.product.store.ProductStore", {organizationPartyId}).condition("productStoreId", "in", stores).count() > 0
+    )
+}
+;({copy, refresh, book, check, othersGateways, usesGateway})
