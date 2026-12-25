@@ -276,7 +276,9 @@ the amount does not cover is in [AccountingImplementation](AccountingImplementat
 An order that a person writes with `PUT /rest/s1/mantle/orders` (`OrderBulkServices.store#Order`), new or revised, is judged by the
 seller's approval rules as one typed on the screens (the owner's decision of December 2026): the unit prices it gives are entered
 prices, so one below the discount limit makes the order wait for an approval. A price that is the calculated one, and a revised line
-that keeps its price, are judged as they were.
+that keeps its price, are judged as they were. A product at a price of zero is a free line: the call is refused
+(`FREE_LINE_DENIED`) unless the person is a sales approver (`SALES_APPROVE`) or, with the seller's approval of sales orders on, one of
+its rules judges the line.
 
 **Which calls count as a person's:** every call of the service by a signed-in user, with a password, a login key or another credential,
 whatever the client. Not a person's are the call of an account that is the `receiveUserId` of a message connection
