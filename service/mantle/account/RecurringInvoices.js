@@ -88,8 +88,15 @@ function store(p) {
     }
     const organizationPartyId = existing ? existing.organizationPartyId : p.organizationPartyId
     const templateInvoiceId = p.templateInvoiceId || existing?.templateInvoiceId
+    // a stored schedule's side is its own, whatever template is named: its permission first, then a template of its side and party
+    const receivable = existing
+        ? one(lib.invoiceEntity, {invoiceId: existing.templateInvoiceId})?.fromPartyId === organizationPartyId
+        : null
+    if (existing) lib.organization(organizationPartyId, receivable ? "RECEIVABLE_EDIT" : "PAYABLE_EDIT")
     const scope = templateScope(organizationPartyId, templateInvoiceId)
     lib.organization(organizationPartyId, scope.editPermission)
+    if (existing && (scope.receivable !== receivable || scope.partyId !== existing.partyId))
+        denied("TEMPLATE_PARTY", "Choose a template of the schedule's own customer or supplier; for another, end this schedule and add one")
     const party = one("mantle.party.Party", {partyId: scope.partyId})
     if (party?.privateOwnerUserId && party.privateOwnerUserId !== ec.user.userId)
         denied("TEMPLATE_UNAVAILABLE", "Choose an invoice of the organization as the template")

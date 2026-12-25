@@ -97,6 +97,39 @@ feature("AR schedules a monthly invoice from a template; AP and an empty templat
     }
 })
 
+feature("a schedule is changed by its own side's editor, and keeps its side and party whatever template is named", {
+    when() {
+        login("john.doe")
+        const bill = svc("create#mantle.account.invoice.Invoice", {
+            invoiceTypeEnumId: "InvoiceSales",
+            fromPartyId: f.customer,
+            toPartyId: f.org,
+            currencyUomId: "USD",
+            statusId: "InvoiceIncoming",
+            invoiceDate: ec.user.nowTimestamp
+        }).invoiceId
+        const store = "mantle.account.RecurringInvoiceServices.store#Schedule"
+        const status = () => one("mantle.account.invoice.InvoiceSchedule", {invoiceScheduleId: scheduleId}).statusId
+        const otherSide = refused(store, {invoiceScheduleId: scheduleId, templateInvoiceId: bill})
+        login(f.users.ap)
+        const byPayables = refused(store, {invoiceScheduleId: scheduleId, templateInvoiceId: bill, statusId: "IschPaused"})
+        const after = status()
+        login(f.users.ar)
+        recurring("store#Schedule", {invoiceScheduleId: scheduleId, statusId: "IschPaused"})
+        const paused = status()
+        recurring("store#Schedule", {invoiceScheduleId: scheduleId, statusId: "IschActive"})
+        const template = one("mantle.account.invoice.InvoiceSchedule", {invoiceScheduleId: scheduleId}).templateInvoiceId
+        const another = helper().draft(f, "1600").invoiceId
+        for (const templateInvoiceId of [another, template]) recurring("store#Schedule", {invoiceScheduleId: scheduleId, templateInvoiceId})
+        return {otherSide, byPayables, after, paused, final: status()}
+    },
+    then({otherSide, byPayables, after, paused, final}) {
+        otherSide.includes("TEMPLATE_PARTY")
+        byPayables.includes("PERMISSION_DENIED")
+        after == "IschActive" && paused == "IschPaused" && final == "IschActive"
+    }
+})
+
 feature("a period previews its draft, and generating it twice makes one draft", {
     when() {
         login(f.users.ar)
