@@ -292,7 +292,8 @@ each partner, and never the account of a person who also enters orders.
 A product with no price set goes on a sales order as before, at no price, and its price may be entered after it. A person's placing
 or approval of the order (Sales, the order desk, Marble, or `place#Order`, `approve#Order` and `change#OrderPartsStatus` by REST)
 then asks for it: with a product line that nobody priced it is refused (`FREE_LINE_DENIED: Line 02 (PRODUCT) has no price; ...`),
-unless the user is a sales approver (`SALES_APPROVE`) or an approval rule of the seller judges the line. Orders placed by a Mantle
+unless the user is a sales approver (`SALES_APPROVE`) or an approval rule of the seller judges the line (a free line or price floor
+rule; a discount rule has no price to hold such a line against). Orders placed by a Mantle
 service (the store's checkout, a sales channel, EDI, a return's replacement) go on as before. The lines of a channel's and an EDI
 order now say `external` as their `priceSource`, and a return's replacement `replacement`.
 

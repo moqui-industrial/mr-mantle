@@ -439,7 +439,8 @@ function requireFreeLine(orderId, orderPartSeqId, candidate) {
         .requireFreeLine({order: one(ORDER, {orderId}), organizationPartyId: part.vendorPartyId}, candidate)
 }
 // For a person's place or approval of an order or a part of it: a product line of a sale that nobody priced (no price or zero, and
-// no source: the resolver found none for it) is a free line, judged as one entered is (requireFreeLine). It is asked here and not
+// no source: the resolver found none for it) is a free line, judged as one entered is (requireFreeLine), as it is stored: a discount
+// rule finds nothing on a line with no price source and no calculated price, so it covers none. It is asked here and not
 // when the line is added, as its price may be entered after it.
 function requirePricedLines(orderId, orderPartSeqId = null) {
     const types = productTypes()
@@ -447,7 +448,7 @@ function requirePricedLines(orderId, orderPartSeqId = null) {
         .filter(line => line.productId && types.includes(line.itemTypeEnumId) && blank(line.priceSource))
         .filter(line => !toDecimal(line.quantity ?? 1).isZero() && toDecimal(line.unitAmount ?? 0).isZero())
     for (const {orderItemSeqId, orderPartSeqId: partSeqId, productId} of lines)
-        requireFreeLine(orderId, partSeqId, {orderItemSeqId, productId, calculatedUnitAmount: null, unpriced: true})
+        requireFreeLine(orderId, partSeqId, {orderItemSeqId, productId, calculatedUnitAmount: null, priceSource: null, unpriced: true})
 }
 // Whether the prices a call of store#Order gives (REST, PUT orders) are a person's entered ones: any signed-in user's own call, but
 // for a partner's integration account, the receiveUserId of a message connection, whose prices are the external order's.

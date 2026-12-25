@@ -225,13 +225,26 @@ feature("a product with no price set is on an order at once, and placed or appro
         const bySales = place(state.sales, freeId)
         const approved = [state.approver, "john.doe"].map(name => code(run(name, O + "approve#Order", {orderId: freeId})))
         const errors = [added, more, priced, created].map(out => out.error)
-        return {errors, refused, placed, bySales, approved, source: itemOf(freeId, "01").priceSource}
+        // of the seller's rules, once its approval setting is on, a discount rule finds nothing on such a line, a free line rule does
+        find("mantle.approval.ApprovalPolicy", {organizationPartyId: org}).updateAll({thruDate: since})
+        const [{salesPolicyId}] = rows("mantle.sales.policy.SalesPolicy", {organizationPartyId: org})
+        call("update#mantle.sales.policy.SalesPolicy", {salesPolicyId, orderApprovalRequired: "Y"})
+        const judged = [{ruleTypeEnumId: "SarDiscount", discountPercent: 10}, {ruleTypeEnumId: "SarFreeLine"}].map(rule => {
+            call("mantle.order.SalesApprovalServices.store#SalesApprovalPolicy", {
+                ...{organizationPartyId: org, purposeEnumId: "SapOrder", changeReason: "Spec"},
+                ...rule
+            })
+            return code({error: place(state.desk, draft("create#OrderItem")[0])})
+        })
+        call("update#mantle.sales.policy.SalesPolicy", {salesPolicyId, orderApprovalRequired: "N"})
+        return {errors, refused, placed, bySales, approved, judged, source: itemOf(freeId, "01").priceSource}
     },
-    then({errors, refused, placed, bySales, approved, source}) {
+    then({errors, refused, placed, bySales, approved, judged, source}) {
         errors == ["", "", "", ""]
         refused.includes("FREE_LINE_DENIED: Line 01 (SOE_NP) has no price")
         placed == "" && bySales == ""
         source == null
+        judged == ["FREE_LINE_DENIED", ""]
         approved == ["FREE_LINE_DENIED", ""]
     }
 })
