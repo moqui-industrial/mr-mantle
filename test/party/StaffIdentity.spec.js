@@ -625,3 +625,21 @@ feature("an account's notes follow the organization filters, and with none named
         noFilter == false
     }
 })
+
+feature("an identity operator narrows the addresses their own account signs in from, and another widens them", {
+    when() {
+        const addresses = () => rows("moqui.security.UserAccount", {userId: users.Operator})[0].ipAllowed
+        const store = ipAllowed => result(S + "store#Account", {userId: users.Operator, ipAllowed, reason: "Spec addresses",
+            expectedRevision: result(S + "get#Account", {userId: users.Operator}).account.revision})
+        const own = as("sid.operator", () => ({first: store("10.0.*.*"), wider: store("10.*.*.*"), none: store(""), narrower: store("10.0.3.*")}))
+        own.stored = addresses()
+        const chief = as("sid.chief", () => store(""))
+        return {own, chief, after: addresses()}
+    },
+    then({own, chief, after}) {
+        own.first.applied == true
+        [own.wider, own.none].map(out => out.reasonCode) == ["OWN_ACCOUNT", "OWN_ACCOUNT"]
+        own.narrower.applied == true && own.stored == "10.0.3.*"
+        chief.applied == true && !after
+    }
+})
