@@ -1179,8 +1179,8 @@ function storeStoreGroup(p) {
             denied("PARTY_UNAVAILABLE", "Party " + p.partyId + " does not work for the group's organization")
         if (
             s.storeLimit &&
-            !rows(S + "ProductStoreGroupMember", {productStoreGroupId: group.productStoreGroupId}).some(row =>
-                s.storeLimit.includes(row.productStoreId)
+            !rows(S + "ProductStoreGroupMember", {productStoreGroupId: group.productStoreGroupId}).some(
+                row => active(row) && s.storeLimit.includes(row.productStoreId)
             )
         )
             denied("STORE_LIMITED", "Add one of your stores to the group first")

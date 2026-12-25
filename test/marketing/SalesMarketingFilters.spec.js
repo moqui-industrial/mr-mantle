@@ -268,28 +268,41 @@ feature("the parties of a group of stores are found by the organization that has
         }
         const GROUP = "mantle.product.store.ProductStoreGroupParty"
         clear(() => {
-            make("mantle.product.store.ProductStoreGroup", {productStoreGroupId: "SMG_MOVED", description: "Moved"})
+            make("mantle.product.store.ProductStoreGroup", {productStoreGroupId: "SMF_MOVED", description: "Moved"})
             for (const fields of [
                 {partyId: orgs.A, roleTypeId: "OrgInternal", fromDate: since, thruDate: "2020-01-01T00:00:00Z"},
                 {partyId: orgs.B, roleTypeId: "OrgInternal", fromDate: "2020-01-01T00:00:00Z"},
                 {partyId: "SMF_CUS", roleTypeId: "Customer", fromDate: since}
             ])
-                make(GROUP, {productStoreGroupId: "SMG_MOVED", ...fields})
+                make(GROUP, {productStoreGroupId: "SMF_MOVED", ...fields})
         })
         const finds = username =>
             grants.granted(username, () => {
                 ec.artifactExecution.push(artifact, "AT_OTHER", "AUTHZA_VIEW", true)
                 try {
-                    return ec.entity.find(GROUP).condition({productStoreGroupId: "SMG_MOVED", partyId: "SMF_CUS"}).count()
+                    return ec.entity.find(GROUP).condition({productStoreGroupId: "SMF_MOVED", partyId: "SMF_CUS"}).count()
                 } finally {
                     ec.artifactExecution.pop()
                 }
             })
-        return {former: finds("SMF_ANN"), present: finds("SMF_BOB")}
+        // and with an organization selected
+        const selected = organizationPartyId => {
+            login("SMF_DUO")
+            ec.user.setPreference("ACTIVE_ORGANIZATION", organizationPartyId)
+            try {
+                return finds("SMF_DUO")
+            } finally {
+                login("SMF_DUO")
+                ec.user.setPreference("ACTIVE_ORGANIZATION", null)
+                login("john.doe")
+            }
+        }
+        return {former: finds("SMF_ANN"), present: finds("SMF_BOB"), selected: [selected(orgs.A), selected(orgs.B)]}
     },
-    then({former, present}) {
+    then({former, present, selected}) {
         former == 0
         present == 1
+        selected == [0, 1]
     }
 })
 

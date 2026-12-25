@@ -618,11 +618,15 @@ feature(
             const emptyId = run(users.manager, A + "store#StoreGroup", {organizationPartyId: orgA, description: "No store yet"}).productStoreGroupId
             const limitedParty = () => run(users.limited, A + "store#StoreGroup", {productStoreGroupId: emptyId, partyId: prefix + "_CLERK"})
             const unstored = limitedParty()
-            run(users.manager, A + "store#StoreGroup", {productStoreGroupId: emptyId, memberStoreId: ids.store})
+            const inEmpty = {productStoreGroupId: emptyId, memberStoreId: ids.store}
+            const {productStoreGroupMemberId} = run(users.manager, A + "store#StoreGroup", inEmpty)
             const stored = limitedParty()
+            // the store's membership has ended
+            const ended = run(users.manager, A + "store#StoreGroup", {...inEmpty, productStoreGroupMemberId, end: true})
+            const past = limitedParty()
             const other = run(users.other, A + "find#StoreGroups", {})
             const byGroup = run(users.reader, A + "find#Stores", {productStoreGroupId: groupId})
-            return {group, member, second, foreign, party, badType, read, limitedRead, limitedEdit, unstored, stored, other, byGroup, groupId}
+            return {group, member, second, foreign, party, badType, read, limitedRead, limitedEdit, unstored, stored, ended, past, other, byGroup, groupId}
         },
         then(r) {
             r.group.created == true
@@ -643,6 +647,7 @@ feature(
             code(r.limitedEdit) == "RECORD_UNAVAILABLE"
             code(r.unstored) == "STORE_LIMITED" && r.unstored.error.includes("one of your stores")
             r.stored.error == ""
+            r.ended.error == "" && code(r.past) == "STORE_LIMITED"
             !r.other.groups.some(row => row.productStoreGroupId == r.groupId)
             r.byGroup.stores.map(row => row.productStoreId).sort() == [ids.store, ids.second].sort()
         }
