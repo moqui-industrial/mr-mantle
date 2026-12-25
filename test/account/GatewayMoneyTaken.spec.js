@@ -333,6 +333,24 @@ feature("money taken by a capture that a wait for its invoice ended is found by 
     }
 })
 
+feature("a payment made by hand is cancelled with its invoice, and the invoice's card is released with it", {
+    when() {
+        const {invoiceId, paymentId: card} = paidInvoice({capture: "error"})
+        const paymentId = settlement.payment(f, "5", "receivable", {forInvoiceId: invoiceId, statusId: "PmntPromised"})
+        const out = run(finance, P + "cancel#PaymentWithInvoices", {
+            organizationPartyId: f.org,
+            paymentId,
+            lastUpdatedStamp: stampOf(lib.PAYMENT, {paymentId}),
+            changeReason: "Billed in error"
+        })
+        return {refused: code(out), end: [statusOf(invoiceId), books(paymentId), books(card), atGateway(card).join()]}
+    },
+    then({refused, end}) {
+        refused == ""
+        end == ["Cancelled", "Cancelled 5", "Cancelled 60", "voided 60"]
+    }
+})
+
 feature("of two approved payments the one released stays released when the other is not, and the cancel goes on from there", {
     when() {
         const {invoiceId, paymentId} = paidInvoice({capture: "error"})

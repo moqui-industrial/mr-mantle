@@ -46,6 +46,8 @@ const CHECKED = "PaymentChargeChecked"
 // - LOCKED: the organizations that a payment's transaction has locked for it, with nothing changed in their books yet; BUSY: the
 //   payment whose organizations its transaction may have changed before (organizationsFree)
 const LOCKED = "PaymentOrganizationsLocked", BUSY = "PaymentOrganizationsBusy"
+// - ASKED: {paymentId, invoiceId, version, refused} of a trial made before the payment's organizations were locked
+const ASKED = "PaymentBillAsked"
 const guard = ec.resource.script("component://mr-mantle/service/mantle/ledger/PostingGuard.js")
 const TAKEN = guard.TAKEN_PAYMENT
 const doing = (key, id) => ec.context.sharedMap[key] === id
@@ -133,27 +135,37 @@ function busy(invoiceId) {
 // and locked here, in the order of their ids.
 function organizationsFree(paymentId, organizationPartyIds) {
     const ids = organizationPartyIds.join(" ")
+    // where the trial's postings could not name an organization this transaction has, the trial comes first
+    const first = lockWaits.lockStopsChildren(PARTY)
     // asked already for this payment, as by a capture that authorizes first
-    if (!ids || doing(LOCKED, ids) || doing(BUSY, paymentId)) return
+    const asked = doing(LOCKED, ids) && (!first || ec.context.sharedMap[ASKED]?.paymentId === paymentId)
+    if (!ids || asked || doing(BUSY, paymentId)) return
     ec.context.sharedMap[BUSY] = null
+    ec.context.sharedMap[ASKED] = null
     const invoiceId = billOf(paymentId)
-    if (!invoiceId || doing(BILL, invoiceId) || !organizations.forInvoice(invoiceId).some(awaitsApproval)) return
-    const own = organizationPartyIds.some(partyId => {
-        if (!lockWaits.free(PARTY, partyId) && lockWaits.lockNow(PARTY, partyId)) return true
+    const book = invoiceId && !doing(BILL, invoiceId) && organizations.forInvoice(invoiceId).find(awaitsApproval)
+    if (!book) return
+    const has = partyId => !lockWaits.free(PARTY, partyId) && !!lockWaits.lockNow(PARTY, partyId)
+    let own = first && organizationPartyIds.some(has)
+    if (first && !own)
+        ec.context.sharedMap[ASKED] = {paymentId, invoiceId, version: versionOf(book, invoiceId), refused: refusal(book, invoiceId, [])}
+    own = own || organizationPartyIds.some(partyId => {
+        if (!first && has(partyId)) return true
         lockOrganization(partyId)
         return false
     })
     ec.context.sharedMap[LOCKED] = own ? null : ids
     ec.context.sharedMap[BUSY] = own ? paymentId : null
 }
+function versionOf(book, invoiceId) {
+    const row = one("mantle.account.invoice.Invoice", {invoiceId})
+    return row && JSON.stringify([row.statusId, Number(row.lastUpdatedStamp),
+        organizations.side(invoiceId, book.organizationPartyId, "payable")?.statusId])
+}
 function refusal(book, invoiceId, locked) {
-    const version = () => {
-        const row = one("mantle.account.invoice.Invoice", {invoiceId})
-        return row && JSON.stringify([row.statusId, Number(row.lastUpdatedStamp),
-            organizations.side(invoiceId, book.organizationPartyId, "payable")?.statusId])
-    }
+    const version = () => versionOf(book, invoiceId)
     const current = version()
-    return lockWaits.tried(INVOICE, "Checked the approval of bill " + invoiceId, () => {
+    return lockWaits.tried(INVOICE, invoiceId, "Checked the approval of bill " + invoiceId, () => {
         try {
             if (version() !== current)
                 denied("APPROVAL_REQUIRED", "Bill " + invoiceId + " is not approved: it was just changed, so approve it before it is paid")
@@ -260,8 +272,13 @@ function requireChargeable(p) {
         throw busy(book.invoiceId)
     }
     const locked = (p.paymentId && ec.context.sharedMap[LOCKED]) || ""
-    const refused = refusal(book, book.invoiceId, locked.split(" "))
-    if (refused) throw refused
+    const asked = p.paymentId && ec.context.sharedMap[ASKED]
+    const known = !!asked && asked.paymentId === p.paymentId && asked.invoiceId === book.invoiceId && asked.version === versionOf(book, book.invoiceId)
+    const refused = known ? asked.refused : refusal(book, book.invoiceId, locked.split(" "))
+    if (!refused) return
+    // the next try asks again
+    ec.context.sharedMap[ASKED] = null
+    throw refused
 }
 // A payment's own cash posting: its book day, open and not locked in each organization whose cash moves, and a user who works
 // there, as the posting would ask after the charge. at is the time of a payment not made yet (a refund).

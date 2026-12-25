@@ -564,7 +564,7 @@ function releaseToEnd(payments) {
         let failure = null
         let inUse = false
         try {
-            const {paymentGatewayResponseId} = lockWaits.apart(P, "Error releasing payment " + paymentId, () =>
+            const {paymentGatewayResponseId} = lockWaits.apart(P, paymentId, "Error releasing payment " + paymentId, () =>
                 call(SVC + "release#SinglePayment", {paymentId})
             )
             if (paymentGatewayResponseId) answer = one(R, {paymentGatewayResponseId})
