@@ -826,8 +826,9 @@ along with this software (see the LICENSE.md file). If not, see
             </entity-find>
             <if condition="!existingTransList?.length"><log level="warn" message="In repost#Invoice ${invoiceId} no existing AcctgTrans records found"/></if>
             <!-- unpost and delete existing -->
-            <iterate list="existingTransList" entry="acctgTrans">
-                <script>ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js').removePosting(acctgTrans)</script>
+            <set field="otherCompany" from="ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js')"/>
+            <iterate list="otherCompany.inOrder(existingTransList)" entry="acctgTrans">
+                <script>otherCompany.removePosting(acctgTrans)</script>
             </iterate>
 
             <!-- now post the Invoice again -->
@@ -864,9 +865,10 @@ along with this software (see the LICENSE.md file). If not, see
             </entity-find>
             <if condition="(existingTransList?.length > 0)"><then>
                 <!-- unpost and delete existing, each transaction once -->
-                <iterate list="Array.from(new Map(Array.from(existingTransList, trans =&gt; [trans.acctgTransId, trans])).values())"
-                        entry="acctgTrans">
-                    <script>ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js').removePosting(acctgTrans)</script>
+                <set field="otherCompany" from="ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js')"/>
+                <set field="postings" from="Array.from(new Map(Array.from(existingTransList, trans =&gt; [trans.acctgTransId, trans])).values())"/>
+                <iterate list="otherCompany.inOrder(postings)" entry="acctgTrans">
+                    <script>otherCompany.removePosting(acctgTrans)</script>
                 </iterate>
             </then><else>
                 <log level="warn" message="In repost#InvoiceAdjustment ${invoiceId}:${invoiceItemSeqId} no existing AcctgTrans records found"/>
@@ -933,9 +935,9 @@ context.repostResults = repostResults
                 <econdition field-name="acctgTransTypeEnumId" operator="in" from="allInvoiceTxTypes"/>
             </entity-find>
             <if condition="(acctgTransList?.length > 0)"><then>
-                <iterate list="acctgTransList" entry="acctgTrans">
-                    <set field="revOut" from="ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js')
-                            .reversePosting(acctgTrans)"/>
+                <set field="otherCompany" from="ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js')"/>
+                <iterate list="otherCompany.inOrder(acctgTransList)" entry="acctgTrans">
+                    <set field="revOut" from="otherCompany.reversePosting(acctgTrans)"/>
                     <if condition="revOut.acctgTransId">
                         <message>Created reverse transaction ${revOut.acctgTransId} from tx ${acctgTrans.acctgTransId} for invoice ${invoiceId}</message></if>
                 </iterate>

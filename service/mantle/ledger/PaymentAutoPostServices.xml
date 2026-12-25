@@ -320,7 +320,7 @@ along with this software (see the LICENSE.md file). If not, see
             </entity-find>
             <if condition="(acctgTransList?.length > 0)"><then>
                 <script>posting.checkCashReversal(paymentId, acctgTransList)</script>
-                <iterate list="acctgTransList" entry="acctgTrans">
+                <iterate list="otherCompany.inOrder(acctgTransList)" entry="acctgTrans">
                     <if condition="acctgTrans.isPosted != 'Y'">
                         <script>otherCompany.inBooks(acctgTrans.organizationPartyId,
                             () => posting.unlink(paymentId, acctgTrans.acctgTransId))</script>
@@ -849,7 +849,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- A two-book application has two originals. Reverse every live original in this transaction. -->
             <if condition="acctgTransList.length">
                 <script>posting.checkReversal(paymentApplication, acctgTransList)</script>
-                <iterate list="acctgTransList" entry="original">
+                <iterate list="otherCompany.inOrder(acctgTransList)" entry="original">
                     <script>otherCompany.reversePosting(original, reversalDate)</script>
                 </iterate>
             </if>
@@ -871,12 +871,13 @@ along with this software (see the LICENSE.md file). If not, see
                     <script><![CDATA[
                         const {paymentId} = paymentApplication
                         const standing = posting.cash(paymentId, directCash)
-                        for (const cash of Array.from(directCash)) {
+                        const postings = otherCompany.inOrder(directCash)
+                        for (const cash of postings) {
                             otherCompany.inBooks(cash.organizationPartyId,
                                 () => posting.unlink(paymentId, cash.acctgTransId))
                             otherCompany.removePosting(cash)
                         }
-                        for (const cash of Array.from(directCash))
+                        for (const cash of postings)
                             otherCompany.inBooks(cash.organizationPartyId, () =>
                                 ec.service.sync().name('mantle.ledger.PaymentAutoPostServices.post#Payment')
                                     .parameters({paymentId, bookSide: standing.from === cash.acctgTransId ? 'from' : 'to'}).call())
@@ -917,7 +918,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- unpost and delete existing -->
             <set field="posting" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/PaymentPosting.js')"/>
             <set field="otherCompany" from="ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js')"/>
-            <iterate list="existingTransList" entry="acctgTrans">
+            <iterate list="otherCompany.inOrder(existingTransList)" entry="acctgTrans">
                 <script>otherCompany.inBooks(acctgTrans.organizationPartyId,
                         () => posting.unlink(paymentId, acctgTrans.acctgTransId))
                     otherCompany.removePosting(acctgTrans)</script>

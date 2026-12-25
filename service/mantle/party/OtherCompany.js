@@ -82,10 +82,21 @@ function inBooks(organizationPartyId, work) {
         return work()
     }, BOOKS)
 }
+// Both organizations of a document are locked before the first book of the two is changed, in one order whoever works on it
+// (OrganizationSettlements.js), as each posting locks its own. inOrder: transactions of a document, locked so, in that order.
+const lockBooks = organizationPartyIds =>
+    ec.resource.script("component://mr-mantle/service/mantle/account/OrganizationSettlements.js").lockOrganizations(...organizationPartyIds)
+function inOrder(transactions) {
+    const organizationPartyIds = [...new Set(Array.from(transactions, tx => tx.organizationPartyId))].sort()
+    if (organizationPartyIds.length > 1) lockBooks(organizationPartyIds)
+    return organizationPartyIds.flatMap(partyId => Array.from(transactions).filter(tx => tx.organizationPartyId === partyId))
+}
 // The posting of a document whose two books, from and to, are not both the user's: the service once for each side that waits
 // (bookSide), each in its company's name. Null when the service posts both itself.
 function postSides(name, parameters, books, waiting) {
-    if (!books.from || !books.to || !areOthers([[books.from], [books.to]], BOOKS)) return null
+    if (!books.from || !books.to) return null
+    if (waiting.from && waiting.to && books.from !== books.to) lockBooks([books.from, books.to])
+    if (!areOthers([[books.from], [books.to]], BOOKS)) return null
     const posted = {}
     for (const bookSide of ["from", "to"])
         if (waiting[bookSide]) posted[bookSide] = inBooks(books[bookSide], () => call(name, {...parameters, bookSide}))
@@ -117,4 +128,4 @@ const removePosting = ({acctgTransId, organizationPartyId}) =>
         call("mantle.ledger.LedgerServices.delete#AcctgTrans", {acctgTransId})
     })
 ;({worker, userId, reason, run, callFor, callForOrder, callForShipment, isOthers, isOthersShipment, reduceReservation, cancelInvoice,
-    inBooks, postSides, reversePosting, removePosting})
+    inBooks, inOrder, postSides, reversePosting, removePosting})

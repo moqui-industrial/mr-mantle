@@ -180,8 +180,8 @@ function postApplication(app) {
         })
     }
     // each seller's posting is in its own books, whichever of them the user works for
-    const {inBooks} = ec.resource.script("component://mr-mantle/service/mantle/party/OtherCompany.js")
-    for (const side of pending) inBooks(side.org, () => postSide(side))
+    const {inBooks, inOrder} = ec.resource.script("component://mr-mantle/service/mantle/party/OtherCompany.js")
+    for (const side of inOrder(pending.map(side => ({...side, organizationPartyId: side.org})))) inBooks(side.org, () => postSide(side))
     if (app.acctgTransResultEnumId !== "AtrSuccess") app.set("acctgTransResultEnumId", "AtrSuccess").update()
 }
 ;({captured, postCapture, resolve, postApplication, checkReversal})
