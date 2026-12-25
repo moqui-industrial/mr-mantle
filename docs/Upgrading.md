@@ -1194,3 +1194,15 @@ Approved, Sent or on Hold with nothing shipped cannot become Rejected, as with `
 An account that holds `EXTERNAL_USER`, a project client's for example, reads a forum as the public or its membership does, also when it
 is in other groups. Its read marks correct themselves: the forum's job of each minute turns the account's message receipts into a mark for
 each topic, 100 people at a time, and there is nothing to run.
+
+## The service clock datasets go by the case's queue (December 2026)
+
+BOSS's datasets of cases' clocks (`boss-service-clocks`, `boss-service-breaches`) take their rows from `get#ClockRowFilter`: the viewer's
+organizations without a restricted queue whose team the viewer is not on. A new database needs nothing. On a database made before, with
+the server stopped, load the initial file with their scope policy (`MantleCaseClocks`) again:
+
+```sh
+moqui load location=runtime/components/addon/mr-mantle/data/15-seed-initial/SalesDocumentsAndReports.xml
+```
+
+Until then both datasets, and the panels and alerts that read them, answer that the dataset is not admitted. The index stays as it is.
