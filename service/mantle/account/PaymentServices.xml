@@ -548,10 +548,11 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!paymentInstrumentEnumId &amp;&amp; finAccountId">
                 <set field="paymentInstrumentEnumId" value="PiFinancialAccount"/></if>
 
+            <!-- the payment's own methods, checked against its parties by who names them: a sister company's bank account too -->
             <if condition="paymentMethodId">
-                <entity-find-one entity-name="mantle.account.method.PaymentMethod" value-field="paymentMethod"/></if>
+                <entity-find-one entity-name="mantle.account.method.PaymentMethod" value-field="paymentMethod" disable-authz="true"/></if>
             <if condition="toPaymentMethodId">
-                <entity-find-one entity-name="mantle.account.method.PaymentMethod" value-field="toPaymentMethod">
+                <entity-find-one entity-name="mantle.account.method.PaymentMethod" value-field="toPaymentMethod" disable-authz="true">
                     <field-map field-name="paymentMethodId" from="toPaymentMethodId"/></entity-find-one>
             </if>
 

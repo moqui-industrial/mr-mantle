@@ -1,5 +1,5 @@
 // A payment of the user's organization goes on at the gateway it has, also when that is now one of a sister company's alone, which
-// the organization filters hide from the user (PaymentServices.xml).
+// the organization filters hide from the user, and one to a sister company is made as the bank account it names (PaymentServices.xml).
 // Standalone: spec-local organizations, gateways, users and payments. Run: ./moq test mr-mantle --spec PaymentSisterGateway
 const helper = () => ec.resource.script("component://mr-mantle/test/account/AccountingPaymentLifecycleFixtures.js")
 const grants = ec.resource.script("component://mr-mantle/test/ServiceGrants.js")
@@ -40,7 +40,13 @@ spec({
         h.call("create#moqui.security.UserGroupMember", {userGroupId: "PSG_G", userId, fromDate: 0})
         grants.services(
             "PSG_G",
-            ["authorize#SinglePayment", "capture#SinglePayment", "release#SinglePayment", "cancel#PaymentAndInvoices"].map(name => P + name)
+            [
+                "create#Payment",
+                "authorize#SinglePayment",
+                "capture#SinglePayment",
+                "release#SinglePayment",
+                "cancel#PaymentAndInvoices"
+            ].map(name => P + name)
         )
     },
     cleanupSpec() {
@@ -105,5 +111,33 @@ feature("a payment whose gateway only a sister company uses is authorized, captu
         r.capture == ["", "PmntDelivered"]
         r.release[0] == "" && r.release[1] != "PmntAuthorized"
         r.cancel[0] == "" && ["PmntVoid", "PmntCancelled"].includes(r.cancel[1])
+    }
+})
+feature("a payment to a sister company that names its bank account is a bank payment, not a check", {
+    when() {
+        const paymentId = grants.granted(
+            ours.users.treasury,
+            () =>
+                call(P + "create#Payment", {
+                    fromPartyId: ours.org,
+                    toPartyId: sister.org,
+                    toPaymentMethodId: sister.methodId,
+                    amount: "25",
+                    amountUomId: "USD"
+                }).paymentId
+        )
+        login("john.doe")
+        ec.artifactExecution.disableAuthz()
+        const {one} = helper().lib
+        const payment = one("mantle.account.payment.Payment", {paymentId})
+        return {
+            payment,
+            kind: one("moqui.basic.Enumeration", {enumId: payment.paymentInstrumentEnumId}).relatedEnumId,
+            account: one("mantle.account.method.PaymentMethod", {paymentMethodId: sister.methodId}).paymentMethodTypeEnumId
+        }
+    },
+    then({payment, kind, account}) {
+        payment.toPartyId == sister.org && payment.toPaymentMethodId == sister.methodId
+        kind == account
     }
 })
