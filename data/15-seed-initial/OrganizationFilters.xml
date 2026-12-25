@@ -260,7 +260,8 @@
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_BankReconciliation" entityName="mantle.account.method.BankReconciliation"
             filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
     <!-- A payment method is held as its owner is, a party every organization may deal with; another internal organization's own
-        bank accounts and cards are that organization's -->
+        bank accounts and cards are that organization's. A method with no owner is found only
+        by who works in every internal organization: with another one to leave out, not-in finds no empty owner -->
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_PaymentMethod" someRecordsOnly="Y" entityName="mantle.account.method.PaymentMethod"
             filterMap="({ownerPartyId: ec.resource.script('component://mr-mantle/service/mantle/OrganizationScope.js').others(filterOrgIds), _comp: 'not-in'})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_USER_ORG" entityFilterId="MANTLE_USER_ORG_PaymentGateway" entityName="mantle.account.method.PaymentGatewayConfig"
@@ -796,7 +797,8 @@
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_BankReconciliation" entityName="mantle.account.method.BankReconciliation"
             filterMap="({organizationPartyId: activeOrgId})"/>
     <!-- A payment method is held as its owner is, a party every organization may deal with; another internal organization's own
-        bank accounts and cards are that organization's -->
+        bank accounts and cards are that organization's. A method with no owner is found only
+        while the active organization is the only internal one: with another to leave out, not-in finds no empty owner -->
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_PaymentMethod" someRecordsOnly="Y" entityName="mantle.account.method.PaymentMethod"
             filterMap="({ownerPartyId: ec.resource.script('component://mr-mantle/service/mantle/OrganizationScope.js').others([activeOrgId]), _comp: 'not-in'})"/>
     <moqui.security.EntityFilter entityFilterSetId="MANTLE_ACTIVE_ORG" entityFilterId="MANTLE_ACTIVE_ORG_PaymentGateway" entityName="mantle.account.method.PaymentGatewayConfig"
