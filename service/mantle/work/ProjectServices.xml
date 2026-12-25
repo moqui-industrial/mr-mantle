@@ -220,7 +220,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
                 <if condition="ec.message.hasError()"><return/></if>
             </if>
-            <entity-find entity-name="mantle.work.effort.WorkEffort" list="tasksList">
+            <!-- its work and time past the user's filters: the dates hold for all of it, and the refusals name none -->
+            <entity-find entity-name="mantle.work.effort.WorkEffort" list="tasksList" disable-authz="true">
                 <econdition field-name="rootWorkEffortId" from="workEffortId"/>
             </entity-find>
             <if condition="estimatedStartDate != null &amp;&amp; estimatedCompletionDate != null &amp;&amp;
@@ -236,7 +237,7 @@ along with this software (see the LICENSE.md file). If not, see
                 </if>
             </iterate>
             <if condition="!tasksList?.length">
-                <entity-find entity-name="mantle.work.time.TimeEntry" list="timeEntryList">
+                <entity-find entity-name="mantle.work.time.TimeEntry" list="timeEntryList" disable-authz="true">
                     <econdition field-name="workEffortId"/>
                 </entity-find>
                 <iterate list="timeEntryList" entry="timeEntry">
