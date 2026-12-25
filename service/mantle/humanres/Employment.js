@@ -608,9 +608,20 @@ function applyDueAssignments(p) {
     const lifecycle = ec.resource.script("component://mr-mantle/service/mantle/party/Lifecycle.js")
     const terms = lifecycle.scheduleTermEnds(only)
     const accounts = lifecycle.closeDueAccounts(only)
+    // the open invitations of an employment that has ended give no account any more
+    try {
+        ec.transaction.runRequireNew(null, "Error ending the invitations of ended employments", () =>
+            invitations().endOfEmployments(only)
+        )
+    } catch (error) {
+        ec.logger.error("The invitations of ended employments were not ended: " + error.message)
+        failedList.push({message: String(error.message)})
+        ec.message.clearErrors()
+    }
     failedList.push(...terms.failedList, ...accounts.failedList)
     return {applied, rerouted, accountsClosed: accounts.closed, termEnds: terms.scheduled, failed: failedList.length, failedList}
 }
+const invitations = () => ec.resource.script("component://mr-mantle/service/mantle/party/Invitations.js")
 const rerouteKinds = ["EckSeparation", "EckManager", "EckTransfer", "EckReorganization"]
 function rerouteDueChanges(failedList) {
     const due = Array.from(
@@ -1148,6 +1159,8 @@ function applyChange(change) {
     if (kind !== "EckSchedule") supersedeWaiting(change.partyRelationshipId, change.employmentChangeId, kind)
     if (kind === "EckSeparation" || before.managerPartyId !== (change.managerPartyId || null))
         approvals().reroute(employment.organizationPartyId)
+    // the invitations of a person with no account yet, whatever the date: whoever still needs one until then is invited again
+    if (kind === "EckSeparation") invitations().endOfSeparated(change.partyId, employment.organizationPartyId)
     // P21 (the user's call of Nov 12, 2026): a leaver's confidential cases there go back to the employer's intake handlers, once
     // the separation is in effect (a later one by the daily job on its date, below)
     if (kind === "EckSeparation" && at <= nowMs()) cases().rerouteCases(employment.organizationPartyId, [change.partyId])

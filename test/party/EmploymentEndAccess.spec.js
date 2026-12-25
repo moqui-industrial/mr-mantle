@@ -1,0 +1,373 @@
+// The account of a person whose employment ends (mantle.party.IdentityServices, mantle.humanres.PeopleServices): a fixed term's end
+// closes it, told ahead to HR and the operators, unless the person is hired on, works elsewhere after a merge, or the employment is
+// ended in Admin; an invitation to an account is sent and accepted only while the employment goes on, and an account made from one
+// has the end that is set already. Standalone, with UserProvisioning's people (EmploymentAccessFixtures).
+// Run: ./moq test mr-mantle --spec EmploymentEndAccess
+const prefix = "EEND_SPEC"
+const {
+    S,
+    P,
+    since,
+    setup,
+    day,
+    state,
+    as,
+    rows,
+    one,
+    organization,
+    person,
+    member,
+    change,
+    leaver,
+    employmentAt,
+    leaves,
+    endAccess,
+    hireAt,
+    endOf,
+    runDueJob,
+    openAccount,
+    fixedTerm,
+    setTerm,
+    operationsOf,
+    operationOf,
+    termSteps,
+    toldOf
+} = ec.resource.script("component://mr-mantle/test/party/EmploymentAccessFixtures.js")({
+    prefix,
+    tag: "eend",
+    title: "Ending Spec"
+})
+
+spec({
+    setupSpec() {
+        setup()
+    },
+    cleanupSpec() {
+        ec.message.clearErrors()
+        ec.artifactExecution.disableAuthz()
+        login("john.doe")
+    }
+})
+
+feature("a fixed term's end closes the account as a separation does, told to HR and the operator days ahead, unless the person is hired on", {
+    when() {
+        const now = ec.user.timestampMillis(ec.user.nowTimestamp)
+        const date = now + 5 * day
+        const fixed = key => fixedTerm(key, date)
+        // one hired for the term, a contractor before
+        ec.resource.script("component://mr-mantle/test/ServiceGrants.js").grantEmployment(prefix + "_HR", ["PEOPLE_HR_VIEW", "PEOPLE_HR_EDIT"])
+        const ends = person("TermEnds", [state.orgA], "eend.termends", "PrtAgent")
+        ec.entity
+            .find("mantle.party.PartyRelationship")
+            .condition({fromPartyId: ends.partyId, toPartyId: state.orgA})
+            .updateAll({thruDate: ec.user.nowTimestamp})
+        const hired = as(state.hr.username, P + "hire#Employee", {
+            partyId: ends.partyId,
+            workEmail: "termends.eend@example.com",
+            organizationPartyId: state.orgA,
+            fromDate: now,
+            thruDate: date
+        })
+        if (hired.error) throw new Error(hired.error)
+        member(prefix + "_STAFF", ends.userId)
+        call("create#moqui.security.UserAppPassword", {
+            appPasswordId: prefix + "_APP_TermEnds",
+            userId: ends.userId,
+            name: "Phone mail",
+            passwordHash: "eend-TermEnds",
+            createdDate: ec.user.nowTimestamp
+        })
+        call("create#moqui.security.UserSshKey", {
+            sshKeyId: prefix + "_SSH_TermEnds",
+            userId: ends.userId,
+            fingerprint: "SHA256:eendTermEnds",
+            publicKey: "ssh-ed25519 AAAA eend",
+            fromDate: ec.user.nowTimestamp
+        })
+        const renewed = fixed("TermRenewed")
+        const extended = fixed("TermExtended")
+        const separated = fixed("TermSeparated")
+        const contractor = fixed("TermAgent")
+        call("create#mantle.party.PartyRelationship", {
+            relationshipTypeEnumId: "PrtAgent",
+            fromPartyId: contractor.partyId,
+            toPartyId: state.orgA,
+            toRoleTypeId: "OrgInternal",
+            fromDate: since
+        })
+        const everyone = [ends, renewed, extended, separated, contractor]
+        const out = {set: runDueJob(everyone).termEnds, again: runDueJob(everyone).termEnds}
+        out.first = operationsOf(ends)
+        const operationId = operationOf(ends)
+        const hrNotices = rows("moqui.security.user.NotificationMessageUser", {userId: state.hr.userId})
+            .map(row => one("moqui.security.user.NotificationMessage", {notificationMessageId: row.notificationMessageId}))
+            .filter(message => message?.topic === "PeopleTermEnding" && JSON.parse(message.messageJson).partyId === ends.partyId)
+        out.told = [toldOf(operationId).length, hrNotices.length, hrNotices[0]?.titleText]
+        out.dayText = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js").dateText(date)
+        // before the date one is hired again, one's term is made longer and one is separated, keeping the account
+        hireAt(renewed, state.orgA, date)
+        setTerm(extended, now + 90 * day)
+        change(separated.partyId, state.orgA, "EckSeparation", state.hr.userId, {effectiveDate: date, closeAccount: "N"})
+        out.closed = runDueJob(everyone, date).accountsClosed
+        out.after = everyone.map(who => operationsOf(who).join(";"))
+        out.accounts = everyone.map((who, index) =>
+            openAccount(who, ["TermEnds", "TermRenewed", "TermExtended", "TermSeparated", "TermAgent"][index])
+        )
+        // HR makes the term longer once it has closed the account: it stays closed, and the operator is told, once
+        call("mantle.humanres.EmploymentServices.update#Employment", {partyRelationshipId: hired.partyRelationshipId, thruDate: now + 90 * day})
+        runDueJob([ends], date)
+        runDueJob([ends], date)
+        out.longer = [operationsOf(ends).join(";"), openAccount(ends, "TermEnds"), toldOf(operationId).slice(1).join()]
+        return out
+    },
+    then(out) {
+        const all = termSteps
+        out.set === 4 && out.again === 0
+        out.first.join() === "Scheduled " + all("Scheduled")
+        out.told.join("|") ===
+            "1|1|Fixed term ends " + out.dayText + ", and the account closes unless they are hired on: TermEnds Provision (Ending Spec A)"
+        out.closed === 1
+        out.after.join("|") ===
+            ["Completed " + all("Done"), "Completed " + all("Skipped"), "Withdrawn " + all("Skipped"), "Withdrawn " + all("Skipped"), ""].join("|")
+        out.accounts.join("|") === ["disabled  "].concat(Array(4).fill("enabled app ssh")).join("|")
+        out.longer.join("|") ===
+            "Withdrawn " + all("Done") + "|disabled  |An account that is closed, of a person who works again Ending Spec A"
+    }
+})
+
+feature("only a term HR set closes an account by itself, and only one the job may close, after a notice; a separation asked for decides first", {
+    when() {
+        const now = ec.user.timestampMillis(ec.user.nowTimestamp)
+        const date = now + 5 * day
+        const out = {}
+        // an operator ends one membership in Admin and removes another person from the organization
+        const inAdmin = leaver("EndedInAdmin", null, "Y")
+        const membership = one("mantle.party.PartyRelationship", {partyRelationshipId: inAdmin.employmentId})
+        const ended = as(state.operator.username, S + "store#OrganizationMembership", {
+            partyRelationshipId: inAdmin.employmentId,
+            expectedRevision: String(ec.user.timestampMillis(membership.lastUpdatedStamp)),
+            thruDate: date
+        })
+        const removed = leaver("Removed", null, "Y")
+        const removal = as(state.operator.username, S + "start#Lifecycle", {
+            userId: removed.userId,
+            kind: "removeOrganization",
+            organizationPartyId: state.orgA,
+            effectiveDate: date,
+            reason: "Moves on"
+        })
+        out.ended = [ended.error, ended.applied, removal.error, removal.applied]
+        // an administrator's account, a term that had ended before the job saw it, one long over, and one whose separation is asked for
+        const held = fixedTerm("TermHeld", date)
+        const administrator = person("TermAdmin", [state.orgA], "eend.termadmin")
+        for (const who of [held, administrator]) member("ADMIN", who.userId)
+        const late = fixedTerm("TermLate", now - day)
+        const old = fixedTerm("TermOld", now - 100 * day)
+        const asked = fixedTerm("TermAsked", date)
+        const separation = change(asked.partyId, state.orgA, "EckSeparation", state.hr.userId, {
+            effectiveDate: date,
+            closeAccount: "N",
+            statusId: "EchRequested"
+        })
+        const everyone = [inAdmin, removed, held, late, old, asked]
+        const keys = ["EndedInAdmin", "Removed", "TermHeld", "TermLate", "TermOld", "TermAsked"]
+        out.set = runDueJob(everyone).termEnds
+        out.late = [operationsOf(late).join(), toldOf(operationOf(late)).length]
+        out.closed = runDueJob(everyone, date).accountsClosed
+        out.accounts = everyone.map((who, index) => openAccount(who, keys[index]))
+        out.held = [
+            operationsOf(held).join(),
+            one("mantle.party.UserLifecycleOperationStep", {
+                userLifecycleOperationId: operationOf(held),
+                stepKind: "disableAccount"
+            }).reasonCode,
+            toldOf(operationOf(held)).length,
+            toldOf(operationOf(held), administrator.userId).join()
+        ]
+        out.none = operationsOf(old).length
+        out.waits = operationsOf(asked).join()
+        // an employer with no HR editor or operator of its own: HR of the organization above it is told, and the members of ADMIN
+        const branch = organization("BRANCH", "Ending Spec Branch")
+        call("create#mantle.party.PartyRelationship", {
+            relationshipTypeEnumId: "PrtOrgRollup",
+            fromPartyId: branch,
+            toPartyId: state.orgA,
+            fromDate: since
+        })
+        const alone = organization("ALONE", "Ending Spec Alone")
+        const [ofBranch, ofAlone] = [branch, alone].map((organizationPartyId, index) => {
+            const who = person("TermBranch" + index, [organizationPartyId], "eend.termbranch" + index)
+            who.employmentId = employmentAt(who, organizationPartyId)
+            setTerm(who, date)
+            return who
+        })
+        runDueJob([ofBranch, ofAlone])
+        out.above = [
+            rows("moqui.security.user.NotificationMessageUser", {userId: state.hr.userId})
+                .map(row => one("moqui.security.user.NotificationMessage", {notificationMessageId: row.notificationMessageId}))
+                .filter(message => message?.topic === "PeopleTermEnding" && JSON.parse(message.messageJson).partyId === ofBranch.partyId).length,
+            toldOf(operationOf(ofAlone), administrator.userId).length
+        ]
+        // a step that goes on failing, here as the account has no end date, waits for the operator after two weeks, told once
+        const failing = fixedTerm("TermFails", date)
+        runDueJob([failing])
+        const step = kind => ({userLifecycleOperationId: operationOf(failing), stepKind: kind})
+        const STEP = "mantle.party.UserLifecycleOperationStep"
+        ec.entity.find(STEP).condition(step("endDate")).disableAuthz().deleteAll()
+        ec.entity.find(STEP).condition(step("revokeAccess")).updateAll({attemptCount: 12})
+        out.failing = [1, 2, 3].map(run => {
+            runDueJob([failing], date)
+            const {statusId, attemptCount} = one(STEP, step("revokeAccess"))
+            // open again for the next day's try, with the memberships still to end
+            if (run === 1) {
+                call("update#moqui.security.UserAccount", {userId: failing.userId, disabled: "N"})
+                ec.entity.find(STEP).condition(step("endMemberships")).updateAll({statusId: "UlstScheduled"})
+            }
+            return statusId + " " + attemptCount
+        })
+        out.failingTold = toldOf(operationOf(failing)).filter(notice => notice.startsWith("Access to end")).length
+        // refused: the term closes the account after all
+        call("update#mantle.humanres.employment.EmploymentChange", {employmentChangeId: separation, statusId: "EchRefused"})
+        out.refused = [runDueJob([asked], date).accountsClosed, openAccount(asked, "TermAsked")]
+        return out
+    },
+    then(out) {
+        out.ended.join("|") === "|true||true"
+        out.set === 3
+        out.late.join("|") === "Attention " + termSteps("Waiting(operator)") + "|1"
+        out.closed === 0
+        out.accounts.every(text => text === "enabled app ssh")
+        out.held.join("|") === "Attention " + termSteps("Failed") + "|IDENTITY_PRIVILEGED|1|Access to end Ending Spec A"
+        out.none === 0
+        out.waits === "Scheduled " + termSteps("Scheduled")
+        out.above.join() === "1,1"
+        out.failing.join() === "UlstFailed 13,UlstWaiting 14,UlstWaiting 14"
+        out.failingTold === 2
+        out.refused.join("|") === "1|disabled  "
+    }
+})
+
+// ===== a hire with no account, and the invitation to one =====
+// a person hired by A with an account asked for by the user; the operator's request sends the invitation
+function invited(key, {fromDate = since, by = state.operator, employment = null} = {}) {
+    const who = employment || person(key, [])
+    if (!employment) hireAt(who, state.orgA, fromDate)
+    const open = rows("mantle.party.PartyRelationship", {fromPartyId: who.partyId, toPartyId: state.orgA, thruDate: null})[0]
+    who.employmentId = open.partyRelationshipId
+    const hireId = change(who.partyId, state.orgA, "EckHire", by.userId, {
+        partyRelationshipId: who.employmentId,
+        effectiveDate: fromDate,
+        accessRequested: "Y",
+        accessEmailAddress: key.toLowerCase() + ".eend@example.com"
+    })
+    who.provisionId = as(by.username, S + "request#Provisioning", {employmentChangeId: hireId, bundleGroupIdList: [prefix + "_STAFF"]}, true)
+        .operationId
+    who.token = linkOf({operationKey: "people-invite-" + who.provisionId})
+    return who
+}
+// the link of an invitation the operator sent, shown to them as the instance sends no mail
+function linkOf(conditions) {
+    const invitation = one("mantle.party.UserInvitation", conditions)
+    if (!invitation) return ""
+    const shown = as(state.operator.username, S + "reveal#InvitationLink", {invitationId: invitation.userInvitationId})
+    return String(shown.acceptUrl || "").split("/i/")[1] || ""
+}
+// the link opened by its holder, who makes an account; the refusal, or "" with who.userId
+function accept(who, username) {
+    logout()
+    ec.artifactExecution.enableAuthz()
+    try {
+        const out = ec.service.sync().name(S + "accept#Invitation")
+            .parameters({
+                token: who.token,
+                username: "eend." + username,
+                userFullName: username + " Provision",
+                newPassword: "Lantern-quartz-41!",
+                newPasswordVerify: "Lantern-quartz-41!"
+            })
+            .requireNewTransaction(true).call() || {}
+        who.userId = out.userId || null
+        who.refusal = out.reason || ""
+        return out.reasonCode || (ec.message.hasError() ? ec.message.getErrorsString() : "")
+    } finally {
+        ec.message.clearErrors()
+        ec.artifactExecution.disableAuthz()
+        login("john.doe")
+    }
+}
+const inviteState = who => one("mantle.party.UserInvitation", {operationKey: "people-invite-" + who.provisionId})?.statusId
+const inviteStep = who => one("mantle.party.UserLifecycleOperationStep", {userLifecycleOperationId: who.provisionId, stepKind: "invite"})
+const employments = who =>
+    rows("mantle.party.PartyRelationship", {fromPartyId: who.partyId, toPartyId: state.orgA, relationshipTypeEnumId: "PrtEmployee"}).length
+const isOpen = who => one("moqui.security.UserAccount", {userId: who.userId}).disabled !== "Y"
+const openGroups = (who, at) =>
+    rows("moqui.security.UserGroupMember", {userId: who.userId})
+        .filter(row => row.thruDate == null || ec.user.timestampMillis(row.thruDate) > at).length
+
+feature("an invitation to an account goes with the employment: after its end none is sent or accepted, and one accepted before gives an account that closes on the date", {
+    when() {
+        const now = ec.user.timestampMillis(ec.user.nowTimestamp)
+        const date = now + 5 * day
+        const out = {}
+        // the invitation still waits for an operator as the person leaves
+        const waiting = invited("InvWaiting", {by: state.hr})
+        leaves(waiting, state.orgA, now, "Y")
+        const step = inviteStep(waiting)
+        as(state.operator.username, S + "retry#LifecycleStep", {operationId: waiting.provisionId, stepSeqId: step.stepSeqId})
+        out.waiting = [step.statusId, inviteStep(waiting).statusId, inviteStep(waiting).reason, inviteState(waiting) || ""]
+        // sent, and the person leaves: it gives no account, and the daily job ends it
+        const mailed = invited("InvMailed")
+        const other = person("InvOther", [state.orgA])
+        other.employmentId = employmentAt(other, state.orgA)
+        as(state.operator.username, S + "invite#User", {
+            emailAddress: "invother.eend@example.com",
+            partyId: other.partyId,
+            organizationPartyId: state.orgA,
+            relationshipTypeEnumId: "PrtAgent",
+            bundleGroupIdList: [prefix + "_STAFF"]
+        }, true)
+        other.token = linkOf({partyId: other.partyId})
+        for (const who of [mailed, other]) leaves(who, state.orgA, ec.user.timestampMillis(ec.user.nowTimestamp), "Y")
+        out.mailed = [accept(mailed, "invmailed"), accept(other, "invother"), mailed.refusal, inviteState(mailed)]
+        out.accounts = rows("moqui.security.UserAccount", {partyId: mailed.partyId}).length + rows("moqui.security.UserAccount", {partyId: other.partyId}).length
+        runDueJob([mailed, other])
+        out.ended = [inviteState(mailed), one("mantle.party.UserInvitation", {partyId: other.partyId}).statusId, inviteStep(mailed).reasonCode]
+        // hired again: a new invitation makes the account, and no other employment
+        const back = {partyId: mailed.partyId}
+        hireAt(back, state.orgA, now + 60000)
+        invited("InvMailed", {employment: back, fromDate: now + 60000})
+        out.back = [accept(back, "invback"), isOpen(back), employments(back)]
+        // accepted as the separation is set for later, and before a fixed term's end
+        const notice = invited("InvNotice")
+        const separation = leaves(notice, state.orgA, date, "Y")
+        out.notice = [accept(notice, "invnotice"), endOf(notice) === date, openGroups(notice, now), openGroups(notice, date)]
+        const again = endAccess(separation)
+        out.recorded = [again.retried, operationsOf(notice).length, operationsOf(notice)[0]]
+        const term = invited("InvTerm")
+        setTerm(term, date)
+        out.term = [accept(term, "invterm"), operationsOf(term).join()]
+        out.closed = runDueJob([notice, term], date).accountsClosed
+        out.open = [isOpen(notice), isOpen(term), openGroups(notice, date + 1), openGroups(term, date + 3600000)]
+        // an address that is not the hire's any more
+        const moved = invited("InvMoved")
+        ec.entity.find("mantle.party.contact.PartyContactMech").condition("partyId", moved.partyId).updateAll({thruDate: ec.user.nowTimestamp})
+        out.moved = accept(moved, "invmoved")
+        return out
+    },
+    then(out) {
+        out.waiting[0] === "UlstWaiting" && out.waiting[1] === "UlstFailed" && out.waiting[3] === ""
+        out.waiting[2] === "The person is not employed by Ending Spec A any more: nothing is given. Hire them again to give them access"
+        out.mailed.join("|") ===
+            "EMPLOYMENT_ENDED|EMPLOYMENT_ENDED|This invitation ended with your employment at Ending Spec A: ask them for a new invitation|UinvPending"
+        out.accounts === 0
+        out.ended.join() === "UinvRevoked,UinvRevoked,INVITATION_ENDED"
+        out.back.join("|") === "|true|2"
+        out.notice.join("|") === "|true|1|0"
+        out.recorded.join("|") ===
+            "true|1|Scheduled endRelationships:Done,endDate:Done,endMemberships:Done,revokeAccess:Scheduled,disableAccount:Scheduled"
+        out.term.join("|") === "|Scheduled " + termSteps("Scheduled")
+        out.closed === 2
+        out.open.join() === "false,false,0,0"
+        out.moved === "ADDRESS_CHANGED"
+    }
+})

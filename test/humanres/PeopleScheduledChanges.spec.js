@@ -373,6 +373,16 @@ feature("a separation on the date a fixed term ends is recorded, with the accoun
                 managerPartyId: state.mgr
             })
             if (hired.error) throw new Error(hired.error)
+            // an invitation sent before the account was made
+            hired.userInvitationId = call("create#mantle.party.UserInvitation", {
+                emailAddress: firstName.toLowerCase() + "@sched.example",
+                partyId: hired.partyId,
+                organizationPartyId: orgA,
+                relationshipTypeEnumId: "PrtEmployee",
+                statusId: "UinvPending",
+                sentDate: ec.user.nowTimestamp,
+                expireDate: ec.user.timestampMillis(ec.user.nowTimestamp) + 20 * day
+            }).userInvitationId
             const userId = prefix + "_U_" + firstName.toUpperCase()
             call("create#moqui.security.UserAccount", {userId, username: userId, partyId: hired.partyId})
             return Object.assign(hired, {userId})
@@ -390,6 +400,8 @@ feature("a separation on the date a fixed term ends is recorded, with the accoun
         out.later = code(change(kept.partyRelationshipId, {changeKind: "separation", effectiveDate: dayText(6), reason: "Late"}))
         const separations = [kept, back].map(separate)
         out.applied = separations.map(row => row.error + row.applied).join()
+        const invitationOf = who => one("mantle.party.UserInvitation", {userInvitationId: who.userInvitationId}).statusId
+        out.invitations = [kept, back].map(invitationOf).join()
         const lines = who =>
             rows("mantle.party.PartyRelationship", {relationshipTypeEnumId: "PrtManager", toPartyId: who.partyId}).map(
                 row => row.thruDate == null
@@ -400,6 +412,7 @@ feature("a separation on the date a fixed term ends is recorded, with the accoun
             reason: "The term closes the account after all"
         })
         out.withdrawn = [withdrawn.error, withdrawn.statusId, lines(back).join()]
+        out.stillEnded = invitationOf(back)
         out.ends = [kept, back].map(who => ms(relationship(who).thruDate) === end).join()
         ec.user.setEffectiveTime(end - day)
         try {
@@ -418,6 +431,8 @@ feature("a separation on the date a fixed term ends is recorded, with the accoun
         out.applied === "true,true"
         out.line === "false"
         out.withdrawn.join("|") === "|EchWithdrawn|true"
+        out.invitations === "UinvRevoked,UinvRevoked"
+        out.stillEnded === "UinvRevoked"
         out.ends === "true,true"
         out.closed === "false,true"
     }
