@@ -261,7 +261,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script><![CDATA[
                 if (useErrorJournal && !ec.resource.script('component://mr-mantle/service/mantle/ledger/PostingGuard.js').takenPayment(fromAcctgTrans || toAcctgTrans) &&
                         ((fromPartyAcctgPreference && fromPostingGuard) || (toPartyAcctgPreference && toPostingGuard)))
-                    throw new Error('MAPPING_MISSING: Financial posting requires complete organization mappings')
+                    ec.resource.script('component://mr-mantle/service/mantle/ledger/PostingGuard.js').refuseUnmapped(fromAcctgTrans || toAcctgTrans)
             ]]></script>
             <if condition="useErrorJournal"><then>
                 <!-- put in the error journal for the org -->
@@ -809,7 +809,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script><![CDATA[
                 if (useErrorJournal && !ec.resource.script('component://mr-mantle/service/mantle/ledger/PostingGuard.js').takenPayment(fromAcctgTrans || toAcctgTrans) &&
                         ((fromPartyAcctgPreference && fromPostingGuard) || (toPartyAcctgPreference && toPostingGuard)))
-                    throw new Error('MAPPING_MISSING: Financial posting requires complete organization mappings')
+                    ec.resource.script('component://mr-mantle/service/mantle/ledger/PostingGuard.js').refuseUnmapped(fromAcctgTrans || toAcctgTrans)
             ]]></script>
             <if condition="useErrorJournal"><then>
                 <!-- put in the error journal for the org -->

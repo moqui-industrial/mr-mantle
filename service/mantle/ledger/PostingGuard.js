@@ -565,11 +565,16 @@ function lockFindings(p) {
     return postingLocks(tx, scopes(tx, rows(E, {acctgTransId: tx.acctgTransId})), true, calendarDay(tx, {}, true)).findings
 }
 // A posting in the name of another company than the user's says whose books refuse it (OtherCompany.js inBooks).
-function refuse(findings, organizationPartyId) {
+function whose(organizationPartyId) {
     const others = ec.resource.script("component://mr-mantle/service/mantle/party/OtherCompany.js").worker()
-    const whose = others ? " (in the books of " + lib.lib.partyName(organizationPartyId) + ")" : ""
-    throw new Error(findings[0].code + ": " + findings.map(r => r.message).join("; ") + whose)
+    return others ? " (in the books of " + lib.lib.partyName(organizationPartyId) + ")" : ""
 }
+function refuse(findings, organizationPartyId) {
+    throw new Error(findings[0].code + ": " + findings.map(r => r.message).join("; ") + whose(organizationPartyId))
+}
+// A document's posting for which the organization's accounts are not mapped, where its guard is on
+const refuseUnmapped = ({organizationPartyId}) =>
+    refuse([{code: "MAPPING_MISSING", message: "Financial posting requires complete organization mappings"}], organizationPartyId)
 // A refused posting held unposted in its organization's error journal, with the reasons, for finance to post.
 function holdPosting(tx, pref, findings) {
     lib.call("update#" + T, {
@@ -650,6 +655,8 @@ function completed(acctgTransId) {
 ;({
     validate,
     refuseLocked,
+    refuseUnmapped,
+    whose,
     check,
     requirePostedEdit,
     requirePersonPost,

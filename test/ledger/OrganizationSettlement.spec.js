@@ -280,7 +280,9 @@ feature("a cancel reverses what the other company's book still has, and says who
     when() {
         const {call, lib} = helper()
         const other = invoiceId => lib.rows(T, {invoiceId, organizationPartyId: a.org})
-        const [closed, removed, reversed] = ["31", "32", "33"].map(between)
+        const [closed, removed, reversed, adjusted] = ["31", "32", "33", "34"].map(between)
+        const {invoiceItemSeqId} = call("mantle.account.InvoiceServices.adjust#Invoice", {invoiceId: adjusted, amount: 2,
+            overrideGlAccountId: "412000000"})
         setClosed(a, "Y")
         const refusal = change(closed, "cancelWithPayments")
         // with its posting guard off the other company's ledger holds a posting for its error journal
@@ -289,6 +291,7 @@ feature("a cancel reverses what the other company's book still has, and says who
         guard("N")
         const unposted = change(closed, "cancelWithPayments")
         const reversals = other(closed).length - 1
+        const adjustment = held("update#mantle.account.invoice.InvoiceItem", {invoiceId: adjusted, invoiceItemSeqId, amount: 3})
         guard("Y")
         setClosed(a, "N")
         // a lock's exception is for people: not for what is done in the other company's name
@@ -305,9 +308,10 @@ feature("a cancel reverses what the other company's book still has, and says who
         call(ledger + "delete#AcctgTrans", {acctgTransId})
         call(ledger + "post#ReverseAcctgTrans", {acctgTransId: other(reversed)[0].acctgTransId})
         const errors = [removed, reversed].map(invoiceId => change(invoiceId, "cancelWithPayments"))
-        return {refusal, locked, unposted, reversals, kept, errors, left: [removed, reversed].map(invoiceId => [live({invoiceId}), other(invoiceId).length])}
+        return {refusal, locked, unposted, adjustment, reversals, kept, errors, left: [removed, reversed].map(invoiceId => [live({invoiceId}), other(invoiceId).length])}
     },
-    then({refusal, locked, unposted, reversals, kept, errors, left}) {
+    then({refusal, locked, unposted, adjustment, reversals, kept, errors, left}) {
+        adjustment.includes("time period closed") && adjustment.includes("in the books of ")
         locked.includes("SOFT_LOCK") && locked.includes("in the books of ")
         unposted.includes("REVERSAL_NOT_POSTED") && unposted.includes("in the books of ") && reversals === 0
         refusal.includes("PERIOD_CLOSED") && refusal.includes("in the books of ") && kept === [a.org, b.org].sort().join()
