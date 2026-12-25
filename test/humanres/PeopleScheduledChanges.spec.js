@@ -615,3 +615,49 @@ feature(
         }
     }
 )
+
+feature("a separation that waits as the person is merged into another is asked for again, for the person they are now", {
+    when() {
+        const hired = run(state.hr, P + "hire#Employee", {
+            organizationPartyId: orgA,
+            firstName: "Ida",
+            lastName: "Sched",
+            workEmail: "ida@sched.example",
+            confirmNewPerson: true,
+            fromDate: dayText(-30),
+            departmentPartyId: state.office,
+            managerPartyId: state.mgr
+        })
+        if (hired.error) throw new Error(hired.error)
+        const {userInvitationId} = call("create#mantle.party.UserInvitation", {
+            emailAddress: "ida@sched.example",
+            partyId: hired.partyId,
+            organizationPartyId: orgA,
+            relationshipTypeEnumId: "PrtEmployee",
+            statusId: "UinvPending",
+            sentDate: ec.user.nowTimestamp,
+            expireDate: ec.user.timestampMillis(ec.user.nowTimestamp) + 20 * day
+        })
+        const separation = {changeKind: "separation", effectiveDate: dayText(5), reason: "Leaves"}
+        const waiting = change(hired.partyRelationshipId, separation)
+        const kept = person("IDA_KEPT")
+        call("mantle.party.DuplicateServices.merge#Parties", {toPartyId: kept, fromPartyId: hired.partyId})
+        // the merge changed what the approval is of
+        const stale = run(state.uMgr, P + "decide#EmploymentChange", {employmentChangeId: waiting.employmentChangeId})
+        const asked = applied(hired.partyRelationshipId, separation)
+        return {
+            waited: !waiting.applied && !waiting.error,
+            stale: code(stale),
+            applied: asked.error + asked.applied,
+            ofKept: one("mantle.humanres.employment.EmploymentChange", {employmentChangeId: asked.employmentChangeId}).partyId === kept,
+            invitation: one("mantle.party.UserInvitation", {userInvitationId}).statusId
+        }
+    },
+    then(out) {
+        out.waited === true
+        out.stale === "SOURCE_CHANGED"
+        out.applied === "true"
+        out.ofKept === true
+        out.invitation === "UinvRevoked"
+    }
+})

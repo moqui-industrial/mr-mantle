@@ -1040,6 +1040,11 @@ function peopleChange(p, kinds) {
     if (!allowed) denied("RECORD_UNAVAILABLE", "Employment change " + id + " is not available")
     return change
 }
+// The person of a change as the employment has them now: a merge moves the employment, and the change keeps whom it was made for
+function personOf({partyRelationshipId, partyId}) {
+    const employment = partyRelationshipId ? one(RELATIONSHIP, {partyRelationshipId}) : null
+    return employment?.fromPartyId || partyId
+}
 function hrEditorOf(organizationPartyId) {
     if (!ec.user.hasPermission("PEOPLE_HR_EDIT") || !ec.user.hasPermission("PEOPLE_HR_VIEW")) return false
     const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
@@ -1465,13 +1470,14 @@ function requestProvisioning(p) {
             return refused("GRANT_NOT_YOURS", (bundle.description || groupId) + " is not yours to give")
     }
     const org = change.organizationPartyId
-    const account = one(ACCOUNT, {partyId: change.partyId})
+    const partyId = personOf(change)
+    const account = one(ACCOUNT, {partyId})
     const runNow = canOperate(org) && account?.userId !== ec.user.userId
     const reasonText = text(p.reason).slice(0, 255) || "Hired"
     const operation = recordWrite(() =>
         newOperation({
             userId: account?.userId || null,
-            partyId: change.partyId,
+            partyId,
             kindEnumId: "UlkProvision",
             organizationPartyId: org,
             effectiveDate: change.effectiveDate,
@@ -1510,7 +1516,7 @@ function requestProvisioning(p) {
         attemptCount: 0,
         reason: account ? "Has an account" : "Sent with the invitation"
     })
-    const noAddress = account ? null : invitationAddress(change, change.partyId).problem
+    const noAddress = account ? null : invitationAddress(change, partyId).problem
     let accountOutcome
     // a person hired again whose account closed with a separation: an operator restores it
     if (account && closedAt(account, ms(change.effectiveDate)))
@@ -1543,7 +1549,7 @@ function requestProvisioning(p) {
     const statusId = recordWrite(() => refreshStatus(operationId))
     recordWrite(() => recordOnChange(change, operationId))
     notifyOperators(operationId, "provision")
-    ec.logger.info("Provisioning " + operationId + " of " + partyName(change.partyId) + " (" + statusId + ") for a People hire")
+    ec.logger.info("Provisioning " + operationId + " of " + partyName(partyId) + " (" + statusId + ") for a People hire")
     return {applied: true, reasonCode: null, reason: null, operationId, statusId, retried: false}
 }
 // The internal organizations the person works for at the date other than the one, by any membership relationship.
@@ -1580,7 +1586,7 @@ const accessEndKey = change => "people-access-end-" + change.employmentChangeId
 // request#AccessEnd: a separation applied.
 function requestAccessEnd(p) {
     const change = peopleChange(p, ["EckSeparation"])
-    const account = one(ACCOUNT, {partyId: change.partyId})
+    const account = one(ACCOUNT, {partyId: personOf(change)})
     if (!account) return refused("NO_ACCOUNT", "The person has no account: there is no access to end")
     const operationKey = text(p.operationKey).slice(0, 255) || accessEndKey(change)
     const earlier = earlierAnswer(change, operationKey)
@@ -1601,7 +1607,7 @@ function endAccess(change, account, {operationKey, runNow, held, reason, request
     const operation = recordWrite(() =>
         newOperation({
             userId: account.userId,
-            partyId: change.partyId,
+            partyId: account.partyId,
             kindEnumId: "UlkOrgRemoval",
             organizationPartyId: org,
             effectiveDate: change.effectiveDate,
@@ -1632,7 +1638,7 @@ function endAccess(change, account, {operationKey, runNow, held, reason, request
             )
         )
     // the employer's other relationships of the person (the employment itself ended with the separation), not one that has them back
-    const others = relationshipsTo(change.partyId, org, at).filter(row => !beginsFrom(row, at))
+    const others = relationshipsTo(account.partyId, org, at).filter(row => !beginsFrom(row, at))
     record(
         "endRelationships",
         others.length

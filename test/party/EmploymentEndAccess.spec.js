@@ -372,7 +372,7 @@ feature("an invitation to an account goes with the employment: after its end non
     }
 })
 
-feature("a term's end that is set follows the person into a merge, and a person who works elsewhere keeps the account", {
+feature("an end that is set follows the person into a merge, and a person who works elsewhere keeps the account", {
     when() {
         const date = ec.user.timestampMillis(ec.user.nowTimestamp) + 5 * day
         const merged = fixedTerm("TermMerged", date)
@@ -380,12 +380,36 @@ feature("a term's end that is set follows the person into a merge, and a person 
         runDueJob([merged])
         call("mantle.party.DuplicateServices.merge#Parties", {toPartyId: kept.partyId, fromPartyId: merged.partyId})
         const moved = one("mantle.party.UserLifecycleOperation", {userId: merged.userId}).partyId === kept.partyId
-        return {moved, closed: runDueJob([{partyId: kept.partyId}], date).accountsClosed, open: isOpen(merged)}
+        // a separation's too, whose access end was asked for before the merge or is after it
+        const separated = [true, false].map((before, index) => {
+            const who = leaver("SepMerged" + index, date, "Y")
+            const into = person("SepMergedInto" + index, [state.orgB])
+            if (before) endAccess(who.changeId)
+            call("mantle.party.DuplicateServices.merge#Parties", {toPartyId: into.partyId, fromPartyId: who.partyId})
+            if (!before) endAccess(who.changeId)
+            return {userId: who.userId, partyId: into.partyId}
+        })
+        // merged into one who works nowhere else, and asked for then: the account's access ends
+        const leaves = leaver("SepMergedAway", date, "Y")
+        const alone = person("SepMergedAlone", [])
+        call("mantle.party.DuplicateServices.merge#Parties", {toPartyId: alone.partyId, fromPartyId: leaves.partyId})
+        endAccess(leaves.changeId)
+        const closed = runDueJob([kept, ...separated], date).accountsClosed
+        runDueJob([alone], date)
+        return {
+            moved,
+            closed,
+            open: isOpen(merged),
+            separated: separated.map(who => isOpen(who) && endOf(who) == null && operationsOf(who).length === 1).join(),
+            alone: isOpen(leaves)
+        }
     },
     then(out) {
         out.moved === true
         out.closed === 0
         out.open === true
+        out.separated === "true,true"
+        out.alone === false
     }
 })
 

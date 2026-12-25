@@ -643,7 +643,7 @@ function rerouteDueChanges(failedList) {
             .condition("statusId", "EchApplied")
             .condition("reroutedDate", "is-null", null)
             .condition("effectiveDate", "less-equals", ec.user.nowTimestamp)
-            .selectField("employmentChangeId,organizationPartyId,partyId,changeKindEnumId")
+            .selectField("employmentChangeId,organizationPartyId,partyRelationshipId,changeKindEnumId")
             .list()
     )
     const byOrganization = new Map()
@@ -664,7 +664,8 @@ function rerouteDueChanges(failedList) {
                     due
                         .filter(row => row.organizationPartyId === organizationPartyId)
                         .filter(row => row.changeKindEnumId === "EckSeparation")
-                        .map(row => row.partyId)
+                        .map(row => one(RELATIONSHIP, {partyRelationshipId: row.partyRelationshipId})?.fromPartyId)
+                        .filter(Boolean)
                 )
                 for (const employmentChangeId of changeIds)
                     call("update#" + CHANGE, {employmentChangeId, reroutedDate: ec.user.nowTimestamp})
@@ -1174,10 +1175,10 @@ function applyChange(change) {
     if (kind === "EckSeparation" || before.managerPartyId !== (change.managerPartyId || null))
         approvals().reroute(employment.organizationPartyId)
     // the invitations of a person with no account yet, whatever the date: whoever still needs one until then is invited again
-    if (kind === "EckSeparation") invitations().endOfSeparated(change.partyId, employment.organizationPartyId)
+    if (kind === "EckSeparation") invitations().endOfSeparated(employment.partyId, employment.organizationPartyId)
     // P21 (the user's call of Nov 12, 2026): a leaver's confidential cases there go back to the employer's intake handlers, once
     // the separation is in effect (a later one by the daily job on its date, below)
-    if (kind === "EckSeparation" && at <= nowMs()) cases().rerouteCases(employment.organizationPartyId, [change.partyId])
+    if (kind === "EckSeparation" && at <= nowMs()) cases().rerouteCases(employment.organizationPartyId, [employment.partyId])
     // routed again from its date: now for a change in effect, else by the daily job on the date (F134)
     if (at <= nowMs())
         call("update#" + CHANGE, {employmentChangeId: change.employmentChangeId, reroutedDate: ec.user.nowTimestamp})
