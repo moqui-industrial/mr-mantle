@@ -1120,6 +1120,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <parameter name="emailAddress"><text-email/></parameter>
             <parameter name="username"/>
+            <parameter name="changeReason"><description>Why, for the audit log of the account's fields changed</description></parameter>
         </in-parameters>
         <actions>
             <if condition="!userId">
