@@ -114,6 +114,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="contentTypeEnumId" type="id"/>
         <field name="contentLocation" type="text-long"/>
         <field name="contentHash" type="text-medium" enable-audit-log="update"><description>SHA-256 of the raw file, lowercase hex.</description></field>
+        <field name="contentSize" type="number-integer"><description>The bytes of the file, for what its user may keep
+            (mantle@record-bytes-per-user).</description></field>
         <field name="contentUseId" type="id"/>
         <field name="importedEvidenceStatus" type="text-short"><description>Missing, unverified, mismatch or verified in
             lowercase. Empty for files created here. Only the verification of an unverified file changes it, to verified
@@ -147,6 +149,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="RECORD_CONTENT_RECORD"><index-field name="recordEntityName"/><index-field name="recordId"/></index>
         <index name="RECORD_CONTENT_ORG"><index-field name="organizationPartyId"/></index>
         <index name="RECORD_CONTENT_USE"><index-field name="contentUseId"/></index>
+        <index name="RECORD_CONTENT_USER"><index-field name="userId"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Record audience" enumTypeId="RecordAudience"/>
             <moqui.basic.Enumeration enumId="RecInternal" description="Internal" enumTypeId="RecordAudience"/>
@@ -157,6 +160,16 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration enumId="RecPrivate" description="Private" enumTypeId="PrivateNoteAudience"/>
         </seed-data>
     </entity>
+
+    <view-entity entity-name="RecordContentUserTotal" package="mantle.record">
+        <description>The files a user has on records and their bytes (record/RecordContent.js).</description>
+        <member-entity entity-alias="RC" entity-name="mantle.record.RecordContent"/>
+        <alias name="userId" entity-alias="RC"/>
+        <alias name="fromDate" entity-alias="RC"/>
+        <alias name="thruDate" entity-alias="RC"/>
+        <alias name="fileCount" entity-alias="RC" field="recordContentId" function="count"/>
+        <alias name="byteTotal" entity-alias="RC" field="contentSize" function="sum"/>
+    </view-entity>
 
     <!-- Evidence retention (R38) and the verification of imported evidence (R43): plans/archive/Data-Model-Review.md M1,
         plans/archive/data-model-review/Party.md "The content hash"; service/mantle/record/Evidence.js -->

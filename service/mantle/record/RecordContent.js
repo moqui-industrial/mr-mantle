@@ -207,8 +207,27 @@ function write(row, file) {
     } finally {
         stream.close()
     }
-    return {contentLocation: location, contentHash: ec.resource.digest(location, "sha256")}
+    const contentSize = ec.resource.getLocationReference(location).getSize()
+    return {contentLocation: location, contentHash: ec.resource.digest(location, "sha256"), contentSize}
 }
+// Refuse a person's file past what one user may keep on records (mantle@record-files-per-user, @record-bytes-per-user), or with
+// `kept`, its row, one that replaces a file of theirs: an uploaded file, or a text a person's call gives. What the server
+// makes or copies itself is not asked.
+function checkRoom(userId, size, kept = null) {
+    if (!userId) return
+    const use = () => {
+        const total = available(ec.entity.find(CONTENT + "UserTotal").condition({userId}))
+            .selectFields(["fileCount", "byteTotal"])
+            .disableAuthz()
+            .list()[0]
+        return {files: Number(total?.fileCount || 0), bytes: Number(String(total?.byteTotal ?? 0))}
+    }
+    const more = Number(size || 0) - Number(kept?.contentSize || 0)
+    const limits = ec.resource.script("component://mr-mantle/service/mantle/other/Limits.js")
+    if (limits.noRoom("record-files-per-user", "record-bytes-per-user", more, use, kept ? 0 : 1))
+        denied("FILES_LIMIT", "You have as many files as one user may keep here: remove some first")
+}
+const sizeOf = file => file.size ?? file.getSize?.() ?? 0
 // A text given as a file, by the malware scan: an uploaded one was scanned as it arrived, and bytes are the server's copy
 // of a record's file (move).
 function checkText(fields) {
@@ -221,6 +240,9 @@ function create(recordEntityName, recordId, fields = {}) {
     checkText(fields)
     const recordContentId = ec.entity.sequencedIdPrimary(CONTENT, 0, 50)
     const row = {...metadata(fields), recordEntityName, recordId, recordContentId}
+    const owner = row.userId || ec.user.userId
+    if (fields.contentFile) checkRoom(owner, sizeOf(fields.contentFile))
+    else if (fields.contentText != null && lib.personCall()) checkRoom(owner, String(fields.contentText).length)
     if (fields.contentFile) Object.assign(row, write(row, fields.contentFile))
     else if (fields.contentText != null || fields.contentBytes != null) {
         row.contentLocation = pathFor(recordEntityName, recordId, recordContentId, fields.fileName || "content.txt")
@@ -228,13 +250,18 @@ function create(recordEntityName, recordId, fields = {}) {
         if (fields.contentBytes != null) ref.putBytes(fields.contentBytes)
         else ref.putText(String(fields.contentText))
         row.contentHash = workingHash(row)
-    } else if (row.contentLocation) row.contentHash = workingHash(row)
+        row.contentSize = ref.getSize()
+    } else if (row.contentLocation) {
+        row.contentHash = workingHash(row)
+        if (row.contentHash) row.contentSize = ec.resource.getLocationReference(row.contentLocation).getSize()
+    }
     writeRow("create", recordEntityName, recordId, row)
     return recordContentId
 }
 function update(recordEntityName, recordId, recordContentId, fields = {}) {
     const row = mutable(recordEntityName, recordId, recordContentId)
     const patch = metadata(fields)
+    if (fields.contentFile) checkRoom(row.userId, sizeOf(fields.contentFile), row)
     if (fields.contentFile) Object.assign(patch, write(row, fields.contentFile))
     else if (patch.contentLocation) patch.contentHash = workingHash({...row.getMap(), ...patch})
     writeRow("update", recordEntityName, recordId, {recordContentId, ...patch})
@@ -245,6 +272,7 @@ function end(recordEntityName, recordId, recordContentId, thruDate = ec.user.now
 }
 function save(recordEntityName, recordId, recordContentId, contentFile) {
     const row = mutable(recordEntityName, recordId, recordContentId)
+    checkRoom(row.userId, sizeOf(contentFile), row)
     const patch = write(row, contentFile)
     writeRow("update", recordEntityName, recordId, {recordContentId, ...patch})
     return patch.contentLocation
@@ -253,6 +281,7 @@ function save(recordEntityName, recordId, recordContentId, contentFile) {
 function rehash(recordEntityName, recordId, recordContentId) {
     const row = mutable(recordEntityName, recordId, recordContentId)
     row.contentHash = workingHash(row) || unavailable()
+    row.contentSize = ec.resource.getLocationReference(row.contentLocation).getSize()
     writeValue("update", row)
 }
 // A file ended by its removal, of a row read locked, once its bytes are back where they were.

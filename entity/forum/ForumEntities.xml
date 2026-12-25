@@ -575,6 +575,9 @@ along with this software (see the LICENSE.md file). If not, see
     <index name="FORUM_ATTACH_DRAFT">
       <index-field name="forumDraftId"/>
     </index>
+    <index name="FORUM_ATTACH_OWNER">
+      <index-field name="ownerPartyId"/>
+    </index>
     <relationship type="one" title="ForumAttachmentScan" related="moqui.basic.StatusItem">
       <key-map field-name="statusId"/>
     </relationship>
@@ -582,6 +585,13 @@ along with this software (see the LICENSE.md file). If not, see
         <key-map field-name="ownerPartyId" related="partyId"/></relationship>
     <relationship type="one-nofk" related="mantle.forum.ForumDraft"/>
   </entity>
+  <view-entity entity-name="ForumAttachmentOwnerTotal" package="mantle.forum">
+    <description>The files a member has in posts, or waiting for one, and their bytes (forum/Forum.js stageAttachment).</description>
+    <member-entity entity-alias="ATT" entity-name="mantle.forum.ForumAttachment"/>
+    <alias name="ownerPartyId" entity-alias="ATT"/>
+    <alias name="fileCount" entity-alias="ATT" field="forumAttachmentId" function="count"/>
+    <alias name="byteTotal" entity-alias="ATT" field="byteSize" function="sum"/>
+  </view-entity>
 
   <!-- hemp: mr-mantle:data-statement/Moderation#dv88m -->
   <entity entity-name="ForumReviewItem" package="mantle.forum">

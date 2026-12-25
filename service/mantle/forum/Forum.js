@@ -2956,6 +2956,21 @@ methods.stageAttachment = (p) => {
             'Tarpit',
             'limitReached: Too many files waiting to be posted; post or remove some first',
         )
+    // what a member may keep in all (mantle@forum-files-per-member, @forum-bytes-per-member)
+    const kept = () => {
+        const total = ec.entity
+            .find(F + 'ForumAttachmentOwnerTotal')
+            .condition({ ownerPartyId: partyId })
+            .selectFields(['fileCount', 'byteTotal'])
+            .list()[0]
+        return { files: Number(total?.fileCount || 0), bytes: Number(String(total?.byteTotal ?? 0)) }
+    }
+    const limits = ec.resource.script('component://mr-mantle/service/mantle/other/Limits.js')
+    if (limits.noRoom('forum-files-per-member', 'forum-bytes-per-member', Number(file.size), kept))
+        fail(
+            'Tarpit',
+            'limitReached: You have as many files here as one member may keep; delete a post with files first',
+        )
     // the member's row is locked for the count: in the caller's transaction, or one of its own when called outside one
     const counted = ec.transaction.runUseOrBegin(null, 'Error counting an upload', () =>
         core.takeDaily(p.siteId, partyId, 'uploads', 1),
