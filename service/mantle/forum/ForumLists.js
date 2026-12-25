@@ -1142,11 +1142,12 @@
     const HELD_PER_ROUTE_DAY = 200
     // one sender domain, with its subdomains, takes at most half of a route's day
     const HELD_PER_DOMAIN_DAY = 100
-    /* The part of an address's domain that its subdomains share: its last two labels, or three when those are a country's code
-       under which names are registered a level lower (co.uk, com.au), told by a second label of two or three letters. */
+    /* The labels under a country's code that names are registered below (co.uk, com.au, or.jp, gob.mx). */
+    const REGISTRY = /^(ac|co|com|edu|go|gob|gouv|gov|govt|ltd|mil|ne|net|nom|or|org|plc|sch)\.[a-z]{2}$/
+    /* The part of an address's domain that its subdomains share: its last two labels, or three below such a registry. */
     const senderDomain = address => {
         const labels = address.split("@").pop().split(".")
-        return labels.slice(/^[a-z]{2,3}\.[a-z]{2}$/.test(labels.slice(-2).join(".")) ? -3 : -2).join(".")
+        return labels.slice(REGISTRY.test(labels.slice(-2).join(".")) ? -3 : -2).join(".")
     }
     /* A mailbox is one address, whatever +tag a message of it is sent with. */
     const untagged = address => address.replace(/\+[^@]*@/, "@")
