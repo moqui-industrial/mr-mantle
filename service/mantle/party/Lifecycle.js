@@ -1888,7 +1888,8 @@ function closedByTerm({userLifecycleOperationId, userId}) {
         rows(STEP, {userLifecycleOperationId, stepKind: "disableAccount", statusId: "UlstDone"}).length > 0
     )
 }
-// The steps not done are skipped. The operators where the person works again are told of an account that closed with the term.
+// The steps not done are skipped. The operators where the person works again are told of an account that closed with the term; HR
+// and the employer's operators of one that stays open after an employment which ends in another way, by an End in Admin.
 function withdrawTermEnd(operation, why) {
     const {userLifecycleOperationId, userId} = operation
     const works = closedByTerm(operation) ? worksFor(operation) : []
@@ -1905,6 +1906,17 @@ function withdrawTermEnd(operation, why) {
             actionText: "An account that is closed, of a person who works again",
             accountUserId: userId
         })
+    const partyRelationshipId = separatedEmployment(operation)
+    const employment = one(RELATIONSHIP, {partyRelationshipId})
+    const account = one(ACCOUNT, {userId})
+    if (employment?.thruDate == null || termEndOf(employment) != null || separated(partyRelationshipId)) return
+    if (!account || closedAt(account, null) || worksFor({...operation, effectiveDate: employment.thruDate}).length) return
+    const noticeText =
+        "Employment ends " +
+        lib.dateText(employment.thruDate) +
+        " without a separation, and the account stays open until an identity operator closes it"
+    tellOperators(operation, operation.organizationPartyId, {kind: "termEnd", actionText: noticeText})
+    tellHrEditors(operation, partyRelationshipId, noticeText)
 }
 // The employer's HR editors told of a fixed term that ends, never the person: those among its staff, else those who administer it
 // from another organization, as a parent's. A failure is logged and the operation stays.
@@ -2000,6 +2012,14 @@ function separatedEmployment(operation) {
 }
 function closeDueAccount(operation) {
     const operationId = operation.userLifecycleOperationId
+    // the term as it is now, whatever the job saw of it before
+    if (isTermEnd(operation)) {
+        const employment = one(RELATIONSHIP, {partyRelationshipId: separatedEmployment(operation)})
+        if (termEndOf(employment) !== ms(operation.effectiveDate)) {
+            withdrawTermEnd(operation, "The term's end moved")
+            return false
+        }
+    }
     const steps = rows(STEP, {userLifecycleOperationId: operationId}).sort((a, b) => a.stepSeqId.localeCompare(b.stepSeqId))
     const due = steps.filter(step => step.statusId === "UlstScheduled" || failedOnDate(operation, step))
     const endDate = steps.find(step => step.stepKind === "endDate")

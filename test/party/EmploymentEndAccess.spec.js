@@ -388,3 +388,30 @@ feature("a term's end that is set follows the person into a merge, and a person 
         out.open === true
     }
 })
+
+feature("an employment ended in Admin before its term keeps the account open, told once to HR and the operators", {
+    when() {
+        const date = ec.user.timestampMillis(ec.user.nowTimestamp) + 5 * day
+        const who = fixedTerm("TermInAdmin", date)
+        runDueJob([who])
+        call("update#mantle.party.PartyRelationship", {partyRelationshipId: who.employmentId, thruDate: date - 2 * day})
+        for (const run of [1, 2]) runDueJob([who])
+        return {
+            closed: runDueJob([who], date).accountsClosed,
+            open: isOpen(who),
+            operation: operationsOf(who).join(),
+            told: toldOf(operationOf(who)).filter(notice => notice.includes("without a separation")).length,
+            toldHr: rows("moqui.security.user.NotificationMessageUser", {userId: state.hr.userId})
+                .map(row => one("moqui.security.user.NotificationMessage", {notificationMessageId: row.notificationMessageId}))
+                .filter(message => message?.topic === "PeopleTermEnding")
+                .map(message => JSON.parse(message.messageJson))
+                .filter(message => message.partyId === who.partyId && message.noticeText.includes("without a separation")).length
+        }
+    },
+    then(out) {
+        out.closed === 0
+        out.open === true
+        out.operation === "Withdrawn " + termSteps("Skipped")
+        out.told === 1 && out.toldHr === 1
+    }
+})
