@@ -173,8 +173,9 @@ feature("a run's bank file pays only into the accounts it was approved with; tre
         const account = (suffix, permissions) => h.user(f, (payroll ? "PR" : "SU") + suffix, permissions)
         const changedBank = supplier(name("CHANGED"), "444200" + Number(payroll))
         supplier(name("KEPT"), "444210" + Number(payroll))
+        const misrouted = supplier(name("ROUTED"), "444230" + Number(payroll))
         const extra = payroll ? {invoiceTypeEnumId: "InvoicePayroll", payrollOrigin: "Y"} : {}
-        const [changed, kept] = ["CHANGED", "KEPT"].map(suffix => bill(name(suffix), "60", extra))
+        const [changed, kept, routed] = ["CHANGED", "KEPT", "ROUTED"].map(suffix => bill(name(suffix), "60", extra))
         const usual = {...users}
         const treasury = payroll ? account("TREA", ["PAYABLE_VIEW", "PAYMENT_VIEW", "PAYMENT_EDIT", "PAYROLL_VIEW"]) : users.treasury
         if (payroll) {
@@ -182,17 +183,18 @@ feature("a run's bank file pays only into the accounts it was approved with; tre
             users.runApprover = account("APP", ["PAYABLE_VIEW", "PAYMENT_RUN_APPROVE", "PAYROLL_VIEW"])
         }
         try {
-            const paymentRunId = approvedRun("PiAch", [changed, kept])
+            const paymentRunId = approvedRun("PiAch", [changed, kept, routed])
             login(treasury)
             const operationKey = prefix + "-LEFT-" + paymentRunId
             runs("claim#RunExecution", {paymentRunId, operationKey})
-            for (const suffix of ["CHANGED", "KEPT"]) runs("pay#RunSupplier", {paymentRunId, supplierPartyId: name(suffix)})
+            for (const suffix of ["CHANGED", "KEPT", "ROUTED"]) runs("pay#RunSupplier", {paymentRunId, supplierPartyId: name(suffix)})
             // the supplier's account changes between the payment and the file
             login("john.doe")
             const newBank = h.call("mantle.account.PaymentMethodServices.update#BankAccount", {
                 paymentMethodId: changedBank,
                 accountNumber: "444220" + Number(payroll)
             }).paymentMethodId
+            h.call("update#mantle.account.method.BankAccount", {paymentMethodId: misrouted, routingNumber: "1100"})
             const direct = () => {
                 h.call("mantle.ext.account.NachaServices.generate#NachaFile", {paymentMethodId: bankId})
                 return rows("mantle.account.payment.PaymentLeg", {paymentId: runItem(paymentRunId, changed).paymentId})
@@ -203,7 +205,8 @@ feature("a run's bank file pays only into the accounts it was approved with; tre
             const execute = () => runs("execute#Run", {paymentRunId, operationKey})
             const resumed = execute()
             const before = runs("get#Run", {paymentRunId})
-            const message = runItem(paymentRunId, changed).resultMessage
+            const messages = [changed, routed].map(invoiceId => runItem(paymentRunId, invoiceId).resultMessage)
+            const file = one("mantle.account.method.PaymentMethodFile", {paymentMethodFileId: resumed.paymentMethodFileId})
             login("john.doe")
             taken.push(direct())
             login(users.runApprover)
@@ -213,32 +216,46 @@ feature("a run's bank file pays only into the accounts it was approved with; tre
             login(treasury)
             const released = runs("release#LeftOutPayments", {paymentRunId})
             const twice = refused("release#LeftOutPayments", {paymentRunId})
+            // the file is cancelled before the bank had it: the run writes another, and what was posted is not posted again
+            const keptId = runItem(paymentRunId, kept).paymentId
+            const postings = () => rows("mantle.ledger.transaction.AcctgTrans", {paymentId: keptId}).map(row => row.acctgTransId).sort()
+            const posted = postings()
+            login(users.runApprover)
+            h.call("mantle.account.PaymentMethodServices.cancel#PaymentMethodFile", {paymentMethodFileId: resumed.paymentMethodFileId})
+            login(treasury)
+            const cancelled = [runs("get#RunFile", {paymentRunId}).paymentMethodFileId, refused("release#LeftOutPayments", {paymentRunId})]
             const finished = execute()
+            const newFile = one("mantle.account.method.PaymentMethodFile", {paymentMethodFileId: finished.paymentMethodFileId})
+            const reposted = postings()
+            const keptPayment = one("mantle.account.payment.Payment", {paymentId: keptId})
             const after = runs("get#Run", {paymentRunId})
             login("john.doe")
             const [ended, sent] = [changed, kept].map(invoiceId => runItem(paymentRunId, invoiceId))
             const payment = one("mantle.account.payment.Payment", {paymentId: ended.paymentId})
             const events = rows("mantle.account.payment.PaymentLifecycleEvent", {paymentId: ended.paymentId})
-            const file = one("mantle.account.method.PaymentMethodFile", {paymentMethodFileId: resumed.paymentMethodFileId})
             const again = approvedRun("PiAch", [changed])
             login(users.ap)
             runs("cancel#Run", {paymentRunId: again})
-            return {payroll, taken, resumed, before, message, byApprover, byTreasury, released, twice, finished, after, ended, sent, payment, events,
+            return {payroll, taken, resumed, before, messages, posted, cancelled, newFile, reposted, keptPayment, byApprover, byTreasury, released, twice, finished, after, ended, sent, payment, events,
                 file, again: runItem(again, changed), newBank}
         } finally {
             Object.assign(users, usual)
         }
     },
-    then({payroll, taken, resumed, before, message, byApprover, byTreasury, released, twice, finished, after, ended, sent, payment, events, file, again, newBank}) {
+    then({payroll, taken, resumed, before, messages, posted, cancelled, newFile, reposted, keptPayment, byApprover, byTreasury, released, twice, finished, after, ended, sent, payment, events, file, again, newBank}) {
         taken == [false, false]
-        resumed.complete == false && resumed.leftOutCount == 1 && resumed.executionMessage.includes("release the payments left out")
+        resumed.complete == false && resumed.leftOutCount == 2 && resumed.executionMessage.includes("release the payments left out")
         !resumed.executionMessage.includes("not yet applied")
-        before.capabilities.canReleaseLeftOut == true && before.run.leftOutCount == 1
-        message.includes("Not in the bank file")
+        before.capabilities.canReleaseLeftOut == true && before.run.leftOutCount == 2
+        messages[0].includes("Not in the bank file: the supplier's bank account") && messages[1].includes("Not in the bank file: Routing Number")
+        messages.every(message => message.includes("Release the payments left out"))
+        cancelled[0] == null && cancelled[1].includes("NOTHING_LEFT_OUT")
+        newFile.paymentMethodFileId != file.paymentMethodFileId && Number(newFile.entryCount) == 1 && newFile.isCancelled != "Y"
+        posted.length > 0 && reposted == posted && keptPayment.statusId == "PmntDelivered"
         Number(file.entryCount) == 1
         byApprover.includes("PERMISSION_DENIED")
         byTreasury.includes(payroll ? "PAYROLL_VIEW_REQUIRED" : "")
-        released.releasedPaymentIds == [ended.paymentId] && twice.includes("NOTHING_LEFT_OUT")
+        released.releasedPaymentIds.length == 2 && released.releasedPaymentIds.includes(ended.paymentId) && twice.includes("NOTHING_LEFT_OUT")
         payment.statusId == "PmntCancelled" && payment.paymentTypeEnumId == (payroll ? "PtPayrollPayment" : payment.paymentTypeEnumId)
         events.length == 1 && events[0].action == "cancel" && events[0].beforeStatusId == "PmntAuthorized"
         finished.complete == true && finished.statusId == "PrunExecuted" && after.capabilities.canReleaseLeftOut == false
@@ -809,9 +826,29 @@ feature("above the amount a run's payment goes by the run's approval; one change
         login(users.treasury)
         h.call("update#mantle.account.payment.Payment", {paymentId, statusId: "PmntDelivered"})
         login("john.doe")
-        return {executed, delivered, open, approved, after: payment().statusId}
+        const after = payment().statusId
+        // one raised above what the run was approved for waits for its own approval, and its bill says so
+        const supplierD = prefix + "_SUP_RAISED"
+        supplier(supplierD, "4441005")
+        const billD = bill(supplierD, "90")
+        const raisedRun = approvedRun("PiAch", [billD])
+        const operationKey = prefix + "-RAISED-" + raisedRun
+        login(users.treasury)
+        runs("claim#RunExecution", {paymentRunId: raisedRun, operationKey})
+        runs("pay#RunSupplier", {paymentRunId: raisedRun, supplierPartyId: supplierD})
+        login("john.doe")
+        h.call("update#mantle.account.payment.Payment", {paymentId: runItem(raisedRun, billD).paymentId, amount: "95"})
+        login(users.treasury)
+        const raised = runs("execute#Run", {paymentRunId: raisedRun, operationKey})
+        const waits = runItem(raisedRun, billD).resultMessage
+        const released = runs("release#LeftOutPayments", {paymentRunId: raisedRun}).releasedPaymentIds.length
+        const done = runs("execute#Run", {paymentRunId: raisedRun, operationKey})
+        login("john.doe")
+        return {executed, delivered, open, approved, after, raised, waits, released, done}
     },
-    then({executed, delivered, open, approved, after}) {
+    then({executed, delivered, open, approved, after, raised, waits, released, done}) {
+        raised.complete == false && raised.leftOutCount == 1 && waits.includes("waits for another person's approval")
+        released == 1 && done.complete == true
         executed.complete == true && delivered == "PmntDelivered"
         open.statusId == "PmntAuthorized" && open.approval == null
         approved.complete == true && approved.isSelfApproved == "N"

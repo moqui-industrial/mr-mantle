@@ -815,6 +815,16 @@ function changeState(p) {
     })
     return completeReview(p, claimed, result)
 }
+// Why a payment is not one that nothing has sent, as a refusal's code and text, or null: a gateway has it, or it stands in the books or
+// pays something.
+function notSentReason(paymentId) {
+    if (gatewaySends().everSent(paymentId))
+        return ["GATEWAY_PAYMENT_MANAGED", "Existing provider instructions require the gateway workflow"]
+    const posted = find(TX, {paymentId, reversedByAcctgTransId: null, reverseOfAcctgTransId: null}).limit(1).one()
+    if (posted || paymentApplications([paymentId]).some(row => toDecimal(row.amountApplied || 0).compare(0) > 0))
+        return ["PAYMENT_ALREADY_FINANCIAL", "The payment already has cash or application evidence"]
+    return null
+}
 // Cancel an authorized payment that nothing has sent: in no gateway, with no posting and nothing applied. For the service that made
 // it (a payment run its bank file left out), which checks who may and holds what it is part of.
 function cancelAuthorized({paymentId, organizationPartyId, reason}) {
@@ -822,13 +832,8 @@ function cancelAuthorized({paymentId, organizationPartyId, reason}) {
     const before = record?.statusId
     if (before !== "PmntAuthorized" || !statusPath(before, actionStatus.cancel))
         denied("PAYMENT_STATE_INVALID", "Only an authorized payment is cancelled here")
-    if (gatewaySends().everSent(paymentId))
-        denied("GATEWAY_PAYMENT_MANAGED", "Existing provider instructions require the gateway workflow")
-    if (
-        find(TX, {paymentId}).limit(1).one() ||
-        paymentApplications([paymentId]).some(row => toDecimal(row.amountApplied || 0).compare(0) > 0)
-    )
-        denied("PAYMENT_ALREADY_FINANCIAL", "The payment already has cash or application evidence")
+    const sent = notSentReason(paymentId)
+    if (sent) denied(...sent)
     updatePayment(paymentId, {statusId: actionStatus.cancel, statusId_changeReason: reason})
     event({organizationPartyId, record: one(P, {paymentId})}, "cancel", before, {operationKey: null}, {reason})
 }
@@ -1332,5 +1337,6 @@ function execute(op, context) {
     selectedEvidence,
     evidenceOptions,
     event,
+    notSentReason,
     cancelAuthorized
 })

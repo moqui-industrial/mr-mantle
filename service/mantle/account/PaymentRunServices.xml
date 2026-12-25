@@ -219,8 +219,9 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="generate" noun="RunFile" allow-remote="false">
         <description>The executed run's bank file: the one written before, else a new one of the run's payments only, NACHA
             (generate#NachaFile) for ACH, which delivers them, or Positive Pay (generate#PositivePayFile) for checks when the
-            bank account has a format; then the ACH payments delivered are applied. Asking again gives the same file. Needs
-            PAYMENT_EDIT.</description>
+            bank account has a format; then the ACH payments delivered are applied. Asking again gives the same file; one
+            that was cancelled is written anew, with the payments that are open again, which keep their posting and what they
+            pay. Needs PAYMENT_EDIT.</description>
         <implements service="mantle.account.PaymentRunServices.define#RunParameters"/>
         <out-parameters>
             <parameter name="paymentMethodFileId"/>

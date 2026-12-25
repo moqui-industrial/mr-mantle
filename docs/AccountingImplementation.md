@@ -671,12 +671,14 @@ change of a bank account and the operations of payroll do, mr-moqui
   failed in an unfinished run releases its bills. An ACH run's bank account needs its
   NACHA fields (`BANK_ACCOUNT_NACHA_MISSING`). A check is numbered (`assign#BankAccountCheckNumber`), delivered and applied; an ACH
   payment is authorized. An ACH payment that no longer pays into the account the run was approved with, or whose account the
-  supplier ended since, is left out of the file and its bills say so; once it is cancelled, the same key finishes the run and the
-  bills go in another. A supplier that fails has its reason on its bills, and the others keep their payments.
+  supplier ended since, is left out of the file and its bills say so, as is one that waits for a second person's approval or that the
+  file cannot carry; `release#LeftOutPayments` (`PAYMENT_EDIT`) cancels them, the same key finishes the run and the bills go in another. A supplier that fails has its reason on its bills, and the others keep their payments.
   `generate#RunFile` then writes the bank file once in its own transaction (`write#RunFile`): `generate#NachaFile` for
   ACH, which delivers the payments, or `generate#PositivePayFile` for checks when the bank account has a format, each
   with `paymentIdList` so the file holds the run's payments only; the delivered ACH payments are applied, each on its own
-  (`apply#RunPayment`). Asking again (`generate#RunFile`, `get#RunFile`) gives the same file. A file with a payroll-origin
+  (`apply#RunPayment`). Asking again (`generate#RunFile`, `get#RunFile`) gives the same file. After
+  `cancel#PaymentMethodFile` the run has none: its payments are authorized again and keep their posting and applications, `generate#RunFile`
+  or the resumed execution writes another file with them, and delivering them again posts nothing more. A file with a payroll-origin
   payment is read and sent with `PAYROLL_VIEW` (`PayrollOrigin.js` `requireFile`), the run's or the bank account's
   (`get#PaymentMethodFileText`, `produce#PaymentMethodFileSystemMessage`); one a user makes from the bank account holds the
   payments they read. A run never locks its
