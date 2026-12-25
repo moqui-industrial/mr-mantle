@@ -174,6 +174,10 @@ feature("a product at no price is a sales approver's by every order service, or 
         ]
         const desk = calls(state.desk)
         const sales = calls(state.sales)
+        // a charge of a product that becomes the product's line
+        const {orderItemSeqId} = call(O + "create#OrderItem", {...sample, itemTypeEnumId: "ItemShipping"})
+        const turn = username => run(username, O + "update#OrderItem", {orderId, orderItemSeqId, itemTypeEnumId: "ItemProduct", unitAmount: 0})
+        const turned = [state.desk, state.sales].map(username => code(turn(username)))
         // a line at no price keeps it in another change
         const kept = run(state.desk, O + "update#OrderItem", {orderId, orderItemSeqId: "01", unitAmount: 0, quantity: 3}).error
         // a rule of the organization's orders judges it once its approval setting is on
@@ -186,11 +190,12 @@ feature("a product at no price is a sales approver's by every order service, or 
         const {salesPolicyId} = call("create#mantle.sales.policy.SalesPolicy", policy)
         rule.push(run(state.desk, O + "create#OrderItem", sample).error)
         call("update#mantle.sales.policy.SalesPolicy", {salesPolicyId, orderApprovalRequired: "N"})
-        return {desk, sales, kept, rule, source: itemOf(orderId, "01").priceSource}
+        return {desk, sales, turned, kept, rule, source: itemOf(orderId, "01").priceSource}
     },
-    then({desk, sales, kept, rule, source}) {
+    then({desk, sales, turned, kept, rule, source}) {
         desk == Array(4).fill("FREE_LINE_DENIED")
         sales == ["", "", "", ""]
+        turned == ["FREE_LINE_DENIED", ""]
         kept == "" && source == "free"
         rule[0].includes("FREE_LINE_DENIED") && rule[1] == ""
     }

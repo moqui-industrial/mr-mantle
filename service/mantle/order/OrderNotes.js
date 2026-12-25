@@ -395,6 +395,8 @@ const CART_FIELDS = [
     "finAccountId"
 ]
 const isInternal = partyId => !!partyId && !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
+// the item types of product lines
+const productTypes = () => rows("moqui.basic.EnumGroupMember", {enumGroupEnumId: "EngItemsProduct"}).map(row => row.enumId)
 // What the sales approval rules read of a line a person prices (SalesApprovals.js), for create# and update#OrderItem and
 // add#OrderProductQuantity: the calculated price it replaces, that it was entered, by whom and when; never the caller's word
 // for them. A price the resolver gave (priceResolved, no parameter of these services) and one that stays keep their own. item: the
@@ -402,7 +404,9 @@ const isInternal = partyId => !!partyId && !!one("mantle.party.PartyRole", {part
 function personPrice(p, item, isProductItem) {
     if (p.priceResolved) return {}
     const kept = {calculatedUnitAmount: item?.calculatedUnitAmount ?? null, priceSource: item?.priceSource ?? null}
-    const same = item && (p.unitAmount == null || (item.unitAmount != null && toDecimal(p.unitAmount).eq(toDecimal(item.unitAmount))))
+    // a charge that becomes a product line has a price of its own
+    const becomesProduct = item && isProductItem && !productTypes().includes(item.itemTypeEnumId)
+    const same = item && !becomesProduct && (p.unitAmount == null || (item.unitAmount != null && toDecimal(p.unitAmount).eq(toDecimal(item.unitAmount))))
     if (p.unitAmount == null || (same && (blank(p.productId) || p.productId === item.productId))) return kept
     const entered = {
         priceSource: toDecimal(p.unitAmount).isZero() && isProductItem ? "free" : "manual",
@@ -438,7 +442,7 @@ function requireFreeLine(orderId, orderPartSeqId, candidate) {
 // no source: the resolver found none for it) is a free line, judged as one entered is (requireFreeLine). It is asked here and not
 // when the line is added, as its price may be entered after it.
 function requirePricedLines(orderId, orderPartSeqId = null) {
-    const types = rows("moqui.basic.EnumGroupMember", {enumGroupEnumId: "EngItemsProduct"}).map(row => row.enumId)
+    const types = productTypes()
     const lines = rows("mantle.order.OrderItem", blank(orderPartSeqId) ? {orderId} : {orderId, orderPartSeqId})
         .filter(line => line.productId && types.includes(line.itemTypeEnumId) && blank(line.priceSource))
         .filter(line => !toDecimal(line.quantity ?? 1).isZero() && toDecimal(line.unitAmount ?? 0).isZero())

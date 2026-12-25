@@ -538,7 +538,8 @@ General Order Placement and eCommerce Usage
                 <entity-find entity-name="moqui.basic.EnumGroupMember" list="productItemTypeEgms" cache="true">
                     <econdition field-name="enumGroupEnumId" value="EngItemsProduct"/></entity-find>
                 <set field="productItemTypes" from="Array.from(productItemTypeEgms).map((it) =&gt; it.enumId)"/>
-                <set field="isProductItem" from="productItemTypes.includes(orderItem.itemTypeEnumId)"/>
+                <!-- as the line is after the call -->
+                <set field="isProductItem" from="productItemTypes.includes(itemTypeEnumId || orderItem.itemTypeEnumId)"/>
             </if>
 
             <if condition="isProductItem"><then>
