@@ -376,6 +376,8 @@ function storeMapping(p) {
                         glAccountId: values[field]
                     })
                     if (!account || account.disallowPosting === "Y") throw new Error("Choose a posting account")
+                    // as store#Assignment: an account assigned already goes on, one of another organization alone is not taken
+                    lib.requireAssignableAccount(s, values[field])
                 } else lib.account(s.organizationPartyId, values[field])
             }
         }
