@@ -353,12 +353,12 @@ along with this software (see the LICENSE.md file). If not, see
              -->
 
             <!-- an employee's pay (the vendor rates of the time of a person employed on the entry's date or now, as stored or as
-                given) is set or changed only with PAYROLL_EDIT: a vendor rate given that differs from the stored one is refused; one
-                left empty (a screen that does not show it) stays as stored -->
+                given) is set or changed only with PAYROLL_EDIT, and the caller's own by another payroll editor: a vendor rate given
+                that differs from the stored one is refused; one left empty (a screen that does not show it) stays as stored -->
             <service-call name="mantle.humanres.EmploymentServices.get#PayRateAccess" out-map="payAccess" disable-authz="true"
                     in-map="{entryList:[{key:'stored', partyId:timeEntry?.partyId, date:(timeEntry?.fromDate ?? timeEntry?.thruDate)},
                         {key:'given', partyId:(partyId || timeEntry?.partyId), date:(fromDate ?? thruDate)}].filter((entry) => entry.partyId)}"/>
-            <if condition="payAccess.lockedKeys?.length">
+            <if condition="payAccess.lockedKeys?.length || payAccess.ownKeys?.length">
                 <script><![CDATA[
                     const given = (value) => value != null && String(value) !== ''
                     const rateDiffers = (rate, stored) => given(rate) && (stored == null || toDecimal(rate).compare(toDecimal(stored)) !== 0)
@@ -372,6 +372,8 @@ along with this software (see the LICENSE.md file). If not, see
                     vendorRateAmountId = timeEntry?.vendorRateAmountId ?? null
                     vendorPieceRateAmountId = timeEntry?.vendorPieceRateAmountId ?? null
                 ]]></script>
+                <if condition="payRateRefused &amp;&amp; !payAccess.lockedKeys?.length">
+                    <return error="true" message="SELF_APPROVAL: Your own pay rate is set by another payroll editor"/></if>
                 <if condition="payRateRefused">
                     <return error="true" message="The worker rate of an employee's time is their pay: only payroll (PAYROLL_EDIT) sets it"/></if>
             </if>
