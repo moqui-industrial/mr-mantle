@@ -2711,7 +2711,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- hemp: mr-mantle:process/RunSprint -->
     <service verb="start" noun="Sprint">
         <description>Begins a planned sprint (In Planning, or Approved): In Progress from now (actualStartDate), with new dates or
-            goal when given. Refused while another sprint of the project is in progress, naming it, unless the project allows
+            goal when given. Refused while another sprint of the project is in progress, naming one the user sees, unless the project allows
             several (WstSeveralSprints Y, for teams sharing a project). The items in the sprint now are its commitment.</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
@@ -2735,8 +2735,12 @@ along with this software (see the LICENSE.md file). If not, see
                 const active = Array.from(ec.entity.find('mantle.work.effort.WorkEffort').condition('rootWorkEffortId', sprint.rootWorkEffortId)
                         .condition('workEffortTypeEnumId', 'WetSprint').condition('statusId', 'WeInProgress').condition('workEffortId', 'not-equals', workEffortId).disableAuthz().list())
                 if (active.length) {
+                    // by name those the user sees
+                    const seen = ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').seenWork(active.map((row) => row.workEffortId))
+                    const named = active.filter((row) => seen.has(row.workEffortId)).map((row) => row.workEffortName || row.workEffortId)
+                    if (named.length < active.length) named.push(ec.l10n.localize('Another sprint'))
                     ec.message.addError(ec.resource.expand('${names} is in progress: complete it first, or let the project run several sprints at once', '',
-                        {names: active.map((row) => row.workEffortName || row.workEffortId).join(', ')}))
+                        {names: named.join(', ')}))
                     return
                 }
             }
