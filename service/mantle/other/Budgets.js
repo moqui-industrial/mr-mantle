@@ -106,12 +106,13 @@ function revisionAsOf(budgetId, revisionSeqId, asOfDate) {
     return all[all.length - 1]
 }
 // The revision that holds what was last approved: the approval of the draft (revision 0) or an approved raise. The total it
-// has is what the budget's editors move amounts within; null for a budget never approved here.
+// has is what the budget's editors move amounts within. Of a budget approved with no approval of its own (by data or an import)
+// it is the last revision in effect; null, its current amounts, when it has none.
 function approvedRevision(all) {
-    return all.filter(row => row.approvalId).pop() || null
+    return all.filter(row => row.approvalId).pop() || all[all.length - 1] || null
 }
 // The budget's items with their amounts as of a revision: each item's amount from the latest revision impact on or before
-// it, an item no revision had yet left out. A draft (no revision) reads its current amounts.
+// it, an item no revision had yet left out. With no revision (a draft, or a budget approved by data) they are its current amounts.
 function itemsAsOf(budgetId, revision) {
     const items = rows(ITEM, {budgetId})
     if (!revision) return items.map(row => Object.assign(policy.lib.map(row), {amount: row.amount}))
@@ -126,21 +127,37 @@ function itemsAsOf(budgetId, revision) {
         .filter(row => latest[row.budgetItemSeqId])
         .map(row => Object.assign(policy.lib.map(row), {amount: latest[row.budgetItemSeqId].revisedAmount}))
 }
-// For each account and sub period the amount as of the revision: {glAccountId: {main, subs: {timePeriodId: amount}}}.
+// For each account and sub period the amount as of the revision: {glAccountId: {main, subs: {timePeriodId: amount}}}. Of a budget
+// that has several items of one account and period (store#BudgetItem makes no second one), their sum.
 function amountsByAccount(items) {
     const out = {}
     for (const item of items) {
         if (!item.glAccountId) continue
-        const entry = (out[item.glAccountId] ??= {main: null, mainItemSeqId: null, subs: {}, subItems: {}})
-        if (item.subTimePeriodId) {
-            entry.subs[item.subTimePeriodId] = dec(item.amount)
-            entry.subItems[item.subTimePeriodId] = item.budgetItemSeqId
-        } else {
-            entry.main = dec(item.amount)
-            entry.mainItemSeqId = item.budgetItemSeqId
-        }
+        const entry = (out[item.glAccountId] ??= {main: null, subs: {}})
+        if (item.subTimePeriodId)
+            entry.subs[item.subTimePeriodId] = (entry.subs[item.subTimePeriodId] ?? zero()).add(dec(item.amount))
+        else entry.main = (entry.main ?? zero()).add(dec(item.amount))
     }
     return out
+}
+// store#BudgetItem, after its write: an item that is new or moved (before: the item as it was, if any) is the budget's only one
+// of its account and sub period, so an account's amount is one line. The budget is locked, so of two added at once one is refused.
+function requireOneLine(p) {
+    find(BUDGET, {budgetId: p.budgetId}).forUpdate(true).one()
+    const item = one(ITEM, {budgetId: p.budgetId, budgetItemSeqId: p.budgetItemSeqId})
+    const same = row => row.glAccountId === item.glAccountId && (row.subTimePeriodId || null) === (item.subTimePeriodId || null)
+    if (!item?.glAccountId || (p.before && same(p.before))) return
+    const other = rows(ITEM, {budgetId: p.budgetId}).find(row => row.budgetItemSeqId !== item.budgetItemSeqId && same(row))
+    if (!other) return
+    const account = one("mantle.ledger.account.GlAccount", {glAccountId: item.glAccountId})
+    denied(
+        "BUDGET_LINE_EXISTS",
+        "The budget already has a line for account " +
+            (account?.accountCode || item.glAccountId) +
+            (item.subTimePeriodId ? " in this period" : "") +
+            "; change the amount of line " +
+            other.budgetItemSeqId
+    )
 }
 
 function amounts(p) {
@@ -396,7 +413,9 @@ function linesOf(p, periodIds) {
     return lines
 }
 // The changes of a revision's lines: an item by its id, or an account with an optional sub period of the budget (an account or
-// period the budget lacks adds an item). Of two lines of one item the later counts; an amount the item has is no change.
+// period the budget lacks adds an item). An account's amount is its whole amount: of a budget with several items of it, the first
+// takes it and the others go to zero, each a change of its own. Of two lines of one item the later counts; an amount the item has
+// is no change.
 function changesOf(scope, lines, periodIds) {
     const items = rows(ITEM, {budgetId: scope.budget.budgetId})
     const changes = new Map()
@@ -404,7 +423,7 @@ function changesOf(scope, lines, periodIds) {
         if (line.amount == null || line.amount === "" || dec(line.amount).compare(0) < 0)
             denied("AMOUNT_INVALID", "A budget amount is zero or more")
         const amount = ec.l10n.roundCurrency(dec(line.amount), scope.budget.currencyUomId)
-        let item = line.budgetItemSeqId ? items.find(row => row.budgetItemSeqId === line.budgetItemSeqId) : null
+        const item = line.budgetItemSeqId ? items.find(row => row.budgetItemSeqId === line.budgetItemSeqId) : null
         if (line.budgetItemSeqId && !item) denied("ITEM_UNAVAILABLE", "Budget line " + line.budgetItemSeqId + " is not available")
         const glAccountId = item ? item.glAccountId : line.glAccountId
         const subTimePeriodId = (item ? item.subTimePeriodId : line.subTimePeriodId) || null
@@ -414,18 +433,22 @@ function changesOf(scope, lines, periodIds) {
                 denied("ACCOUNT_UNAVAILABLE", "Choose an account of the organization")
             if (subTimePeriodId && !periodIds.includes(subTimePeriodId))
                 denied("PERIOD_UNAVAILABLE", "Choose a period of the budget")
-            item = items.find(row => row.glAccountId === glAccountId && (row.subTimePeriodId || null) === subTimePeriodId)
         }
-        const key = item ? "item:" + item.budgetItemSeqId : glAccountId + ":" + (subTimePeriodId || "")
-        const change = {budgetItemSeqId: item?.budgetItemSeqId || null, glAccountId, subTimePeriodId, amount}
-        if (item && item.amount != null && dec(item.amount).compare(amount) === 0) changes.delete(key)
-        else changes.set(key, change)
+        const targets = item
+            ? [item]
+            : items.filter(row => row.glAccountId === glAccountId && (row.subTimePeriodId || null) === subTimePeriodId)
+        for (const [index, target] of (targets.length ? targets : [null]).entries()) {
+            const key = target ? "item:" + target.budgetItemSeqId : glAccountId + ":" + (subTimePeriodId || "")
+            const value = index ? zero() : amount
+            if (target && target.amount != null && dec(target.amount).compare(value) === 0) changes.delete(key)
+            else changes.set(key, {budgetItemSeqId: target?.budgetItemSeqId || null, glAccountId, subTimePeriodId, amount: value})
+        }
     }
     return Array.from(changes.values())
 }
 // The budget's items as they are after the changes.
 function itemsAfter(budgetId, last, changes) {
-    const items = last ? itemsAsOf(budgetId, last) : []
+    const items = itemsAsOf(budgetId, last)
     for (const change of changes) {
         const item = change.budgetItemSeqId && items.find(row => row.budgetItemSeqId === change.budgetItemSeqId)
         if (item) item.amount = change.amount
@@ -462,16 +485,30 @@ function totalsOf(items) {
 }
 // Whether the budget after a revision has more than was approved, in all or to spend.
 function raisesApproved(budgetId, all, after) {
-    const approved = approvedRevision(all)
-    const before = totalsOf(approved ? itemsAsOf(budgetId, approved) : [])
+    const before = totalsOf(itemsAsOf(budgetId, approvedRevision(all)))
     const now = totalsOf(after)
     return now.all.compare(before.all) > 0 || now.spending.compare(before.spending) > 0
 }
-// Write the changes as the budget's next revision, with its PDF.
+// Write the changes as the budget's next revision, with its PDF. The first revision of a budget approved without one records the
+// amounts it leaves as they are too: a revision is read by what is recorded of it and of those before.
 function applyChanges(scope, changes, reason, approvalId = null, revisedByUserId = ec.user.userId) {
     const budgetId = scope.budget.budgetId
     const revisionSeqId = nextRevisionSeqId(budgetId)
+    const kept = revisions(budgetId).length
+        ? []
+        : rows(ITEM, {budgetId}).filter(
+              row => row.glAccountId && row.amount != null && !changes.some(change => change.budgetItemSeqId === row.budgetItemSeqId)
+          )
     recordRevision(budgetId, revisionSeqId, reason, approvalId, revisedByUserId)
+    for (const item of kept)
+        call("create#mantle.other.budget.BudgetRevisionImpact", {
+            budgetId,
+            budgetItemSeqId: item.budgetItemSeqId,
+            revisionSeqId,
+            revisedAmount: item.amount,
+            addDeleteFlag: "A",
+            revisionReason: reason
+        })
     policy.audit(["amount"], reason)
     for (const change of changes) {
         let budgetItemSeqId = change.budgetItemSeqId
@@ -615,7 +652,7 @@ function revisionRequestOf(scope) {
     const last = all[all.length - 1] || null
     const waiting = !latest.closedDate
     if (!waiting && (asked?.statusId !== "ApvRefused" || (last && ms(last.dateRevised) > ms(latest.closedDate)))) return null
-    const now = last ? itemsAsOf(budgetId, last) : []
+    const now = itemsAsOf(budgetId, last)
     const lines = requestLines(latest)
     const accountIds = [...new Set(lines.map(line => line.glAccountId).filter(Boolean))]
     const accounts = Object.fromEntries(
@@ -627,6 +664,7 @@ function revisionRequestOf(scope) {
     )
     const periods = Object.fromEntries(subPeriods(scope.budget).map(row => [row.timePeriodId, row.periodName]))
     const itemOf = line =>
+        now.find(row => line.budgetItemSeqId && row.budgetItemSeqId === line.budgetItemSeqId) ||
         now.find(row => row.glAccountId === line.glAccountId && (row.subTimePeriodId || null) === (line.subTimePeriodId || null))
     return {
         approvalId: asked?.approvalId || null,
@@ -727,7 +765,7 @@ function storeDocument(scope, revisionSeqId) {
                 sort: (accounts[item.glAccountId] || "") + (item.subTimePeriodId ? "1" + item.subTimePeriodId : "0")
             }))
             .sort((a, b) => a.sort.localeCompare(b.sort))
-        const total = items.filter(item => !item.subTimePeriodId).reduce((sum, item) => sum.add(dec(item.amount)), zero())
+        const total = totalsOf(items).all
         const revision = one("mantle.other.budget.BudgetRevision", {budgetId, revisionSeqId})
         const html = ec.resource.template("component://mr-mantle/template/other/Budget.print.html.fancy", {
             budgetId,
@@ -859,7 +897,8 @@ function policyFor(organizationPartyId, budgetId, glAccountId, stageEnumId, date
 // ---------- spending against a budget ----------
 
 // The approved budget line an account's spending on a day counts against: the sub period item that holds the day, else
-// the account's item for the budget's whole period. Of several approved budgets the first made.
+// the account's item for the budget's whole period; its amount is the account's, of several items of one period their sum. Of
+// several approved budgets the first made.
 function budgetLine(organizationPartyId, glAccountId, bookDay) {
     const periodIds = rows("mantle.party.time.TimePeriod", {partyId: organizationPartyId})
         .filter(row => policy.calendarDateText(row.fromDate) <= bookDay && policy.calendarDateText(row.thruDate) >= bookDay)
@@ -893,10 +932,11 @@ function budgetLine(organizationPartyId, glAccountId, bookDay) {
             .filter(row => revised[row.budgetItemSeqId]?.revisedAmount != null)
             .map(row => Object.assign(policy.lib.map(row), {amount: revised[row.budgetItemSeqId].revisedAmount}))
         if (!items.length) continue
+        const {main: mainAmount, subs: subAmounts} = amountsByAccount(items)[glAccountId]
         for (const item of items.filter(row => row.subTimePeriodId)) {
             const sub = one("mantle.party.time.TimePeriod", {timePeriodId: item.subTimePeriodId})
             if (sub && policy.calendarDateText(sub.fromDate) <= bookDay && policy.calendarDateText(sub.thruDate) >= bookDay)
-                return {budget, item, period: sub, amount: dec(item.amount)}
+                return {budget, item, period: sub, amount: subAmounts[item.subTimePeriodId]}
         }
         const main = items.find(row => !row.subTimePeriodId)
         if (main)
@@ -904,7 +944,7 @@ function budgetLine(organizationPartyId, glAccountId, bookDay) {
                 budget,
                 item: main,
                 period: one("mantle.party.time.TimePeriod", {timePeriodId: budget.timePeriodId}),
-                amount: dec(main.amount)
+                amount: mainAmount
             }
     }
     return null
@@ -1875,6 +1915,7 @@ const operations = {
         if (p.budgetId) contribute(p.budgetId)
         return {organizationPartyId}
     },
+    requireOneLine,
     contributeCreator: p => contribute(p.budgetId, true),
     answerKind,
     check,

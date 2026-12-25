@@ -1028,6 +1028,60 @@ feature("an editor moves amounts within the approved total; a raise waits for a 
     }
 })
 
+feature("a budget with two lines of an account counts both; one approved by data has the amounts it had as approved", {
+    when() {
+        const ITEM = "mantle.other.budget.BudgetItem"
+        const amounts = budgetId => rows(ITEM, {budgetId}).map(row => row.glAccountId + ":" + n(row.amount)).sort()
+        login(users.gl)
+        const id = budgets("create#Budget", {timePeriodId: yearId, description: "Doubled"}).budgetId
+        const line = {budgetId: id, glAccountId: controlAccount, amount: 100}
+        const first = budgets("store#BudgetItem", line).budgetItemSeqId
+        const second = refused("mantle.other.BudgetServices.store#BudgetItem", line)
+        const moved = budgets("store#BudgetItem", {budgetId: id, glAccountId: spreadAccount, amount: 40}).budgetItemSeqId
+        const onto = refused("mantle.other.BudgetServices.store#BudgetItem", {...line, budgetItemSeqId: moved})
+        // a second line of the account from data, still changed by its own id
+        login("john.doe")
+        const doubled = svc("create#" + ITEM, line).budgetItemSeqId
+        login(users.gl)
+        budgets("store#BudgetItem", {...line, budgetItemSeqId: doubled, amount: 60})
+        login(users.approver)
+        budgets("change#BudgetState", {budgetId: id, action: "approve"})
+        login(users.gl)
+        const revise = (budgetId, line, changeReason) => budgets("revise#Budget", {budgetId, lines: [line], changeReason})
+        const raised = revise(id, {budgetItemSeqId: first, amount: 130}, "The first line only")
+        const {currentTotal, requestedTotal} = budgets("get#BudgetAmounts", {budgetId: id}).revisionRequest
+        // the account's amount is its whole amount
+        const whole = revise(id, {glAccountId: controlAccount, amount: 150}, "One line")
+        // approved by data, with no revision
+        login("john.doe")
+        const imported = svc("create#mantle.other.budget.Budget", {
+            organizationPartyId: org,
+            timePeriodId: yearId,
+            currencyUomId: "USD",
+            statusId: "BudgetApproved"
+        }).budgetId
+        for (const [glAccountId, amount] of [[controlAccount, 500], [spreadAccount, 300]])
+            svc("create#" + ITEM, {budgetId: imported, glAccountId, amount})
+        login(users.gl)
+        const within = revise(imported, {glAccountId: controlAccount, amount: 450}, "Less")
+        const shown = budgets("get#BudgetAmounts", {budgetId: imported})
+        const above = revise(imported, {glAccountId: spreadAccount, amount: 360}, "More than it had last")
+        login("john.doe")
+        svc("update#mantle.other.budget.Budget", {budgetId: imported, statusId: "BudgetClosed"})
+        budgets("change#BudgetState", {budgetId: id, action: "close", changeReason: "Done"})
+        return {second, onto, raised, currentTotal, requestedTotal, whole, after: amounts(id), within, shown: Array.from(shown.itemList), above}
+    },
+    then({second, onto, raised, currentTotal, requestedTotal, whole, after, within, shown, above}) {
+        second.includes("BUDGET_LINE_EXISTS") && onto.includes("BUDGET_LINE_EXISTS")
+        raised.waiting == true && n(currentTotal) == 200 && n(requestedTotal) == 230
+        whole.waiting == false && whole.changedCount == 2
+        after.join() == [controlAccount + ":0", controlAccount + ":150", spreadAccount + ":40"].sort().join()
+        within.waiting == false && within.revisionSeqId == "000"
+        shown.map(row => n(row.amount)).sort().join() == "300,450"
+        above.waiting == true
+    }
+})
+
 feature("an organization's rule asking two budget approvers keeps the draft waiting until a second one decides", {
     when() {
         login("john.doe")

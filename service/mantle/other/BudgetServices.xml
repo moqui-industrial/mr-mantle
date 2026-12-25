@@ -138,6 +138,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
 
     <service verb="store" noun="BudgetItem">
+        <description>Add or change a line of a draft budget, or remove it (no amount). A budget has one line of an account and sub
+            period: a new or moved line of one it has is refused (BUDGET_LINE_EXISTS).</description>
         <in-parameters>
             <parameter name="budgetId" required="true"/>
             <parameter name="budgetItemSeqId"/>
@@ -154,7 +156,12 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="budgetItemSeqId"><script>ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').asRead('mantle.other.budget.BudgetItem',
                     {budgetId:budgetId, budgetItemSeqId:budgetItemSeqId}, lastUpdatedStamp, 'Budget item ' + budgetItemSeqId)</script></if>
             <if condition="amount != null"><then>
+                <entity-find-one entity-name="mantle.other.budget.BudgetItem" value-field="itemBefore">
+                    <field-map field-name="budgetId"/><field-map field-name="budgetItemSeqId" from="budgetItemSeqId || '_NA_'"/></entity-find-one>
+                <set field="itemBefore" from="itemBefore?.getMap() ?? null"/>
                 <service-call name="store#mantle.other.budget.BudgetItem" in-map="context" out-map="context"/>
+                <script>ec.resource.script('component://mr-mantle/service/mantle/other/Budgets.js').execute('requireOneLine',
+                        {budgetId:budgetId, budgetItemSeqId:budgetItemSeqId, before:itemBefore})</script>
             </then><else-if condition="budgetItemSeqId">
                 <service-call name="delete#mantle.other.budget.BudgetItem" in-map="context" out-map="context"/>
             </else-if></if>
@@ -514,7 +521,8 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- hemp: mr-mantle:process/ApproveBudget -->
     <service verb="revise" noun="Budget" allow-remote="false">
         <description>Revise an approved budget: each line sets an item's amount (by budgetItemSeqId, or by glAccountId
-            and an optional sub period of the budget, which adds the item when the budget lacks it). The revision is its
+            and an optional sub period of the budget, which adds the item when the budget lacks it; of a budget with several items of
+            one, the first takes the amount and the others go to zero). The revision is its
             time: a BudgetRevision with the reason and a BudgetRevisionImpact per changed item, the item amounts changed
             with the reason in their audit log, and the revised budget's PDF stored; earlier revisions keep their numbers.
             Refuses a budget that is not approved, a revision since lastRevisionSeqId (STALE_REVISION), a negative amount,
