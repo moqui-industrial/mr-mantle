@@ -417,8 +417,14 @@ function storeRisk(p) {
         denied("RISK_INVALID", "Choose the risk's category")
     if (blank(data.description)) denied("RISK_INVALID", "Describe the risk and its evidence")
     if (data.thruDate != null && ms(data.thruDate) <= ms(data.fromDate)) denied("RISK_INVALID", "A risk ends after it starts")
-    if (data.ownerPartyId && !one("mantle.party.Party", {partyId: data.ownerPartyId}))
-        denied("RISK_INVALID", "Choose the risk's owner")
+    if (
+        data.ownerPartyId &&
+        data.ownerPartyId !== existing?.ownerPartyId &&
+        !ec.resource
+            .script("component://mr-mantle/service/mantle/party/PartyReach.js")
+            .takesPart(data.ownerPartyId, [organizationPartyId, supplierPartyId])
+    )
+        denied("RISK_INVALID", "Choose the risk's owner: a person of the organization or of the supplier")
     if (data.supplierScorecardId) {
         const scorecard = one(SCORECARD, {supplierScorecardId: data.supplierScorecardId})
         if (!scorecard || scorecard.organizationPartyId !== organizationPartyId || scorecard.supplierPartyId !== supplierPartyId)

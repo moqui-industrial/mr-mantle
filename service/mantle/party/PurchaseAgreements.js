@@ -117,6 +117,10 @@ function requirePermission(...permissions) {
         denied("PERMISSION_DENIED", permissions.join(" or ") + " is required")
 }
 const isInternal = partyId => !!partyId && !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
+function requireCurrency(uomId) {
+    if (one("moqui.basic.Uom", {uomId})?.uomTypeEnumId !== "UT_CURRENCY_MEASURE") denied("CURRENCY_INVALID", "Choose a currency")
+    return String(uomId)
+}
 function requireOrganization(organizationPartyId) {
     if (
         !organizationPartyId ||
@@ -331,7 +335,7 @@ function store(p) {
     if (given(p, "currencyUomId") && !blank(p.currencyUomId) && p.currencyUomId !== pa.agreement.currencyUomId) {
         if (releasesOf(pa.agreementId).length)
             denied("CURRENCY_CHANGE_RELEASED", "Agreement " + pa.agreementId + " has releases; its currency stays")
-        changes.currencyUomId = String(p.currencyUomId)
+        changes.currencyUomId = requireCurrency(p.currencyUomId)
     }
     for (const field of ["fromDate", "thruDate"])
         if (given(p, field)) {
@@ -375,7 +379,7 @@ function create(p, reason) {
     const thru = dateOf(p.thruDate, "end date")
     if (from != null && thru != null && thru <= from) denied("DATE_INVALID", "The agreement ends after it starts")
     const currencyUomId =
-        text(p.currencyUomId) ||
+        (blank(p.currencyUomId) ? null : requireCurrency(text(p.currencyUomId))) ||
         template?.agreement.currencyUomId ||
         policy.effective(organizationPartyId).policy.currencyUomId ||
         null
@@ -507,22 +511,38 @@ function storeTerms(pa, terms, reason) {
     }
     return changed
 }
-// The signers and other parties (AgreementParty): each added, or removed with remove.
+// The signers and other parties (AgreementParty): each added, or removed with remove. One added is the organization, the supplier
+// or one of their people (PartyReach.js takesPart), as the screen's choices are.
 function storeParties(pa, parties) {
+    const {takesPart} = ec.resource.script("component://mr-mantle/service/mantle/party/PartyReach.js")
     for (const row of parties) {
         const partyId = text(row.partyId),
             roleTypeId = text(row.roleTypeId) || "AgreementSigner"
-        if (!partyId || !one("mantle.party.Party", {partyId})) denied("PARTY_REQUIRED", "Choose the signer")
+        if (!partyId) denied("PARTY_REQUIRED", "Choose the signer")
         if (!one("mantle.party.RoleType", {roleTypeId})) denied("ROLE_INVALID", "Choose the party's role")
         const key = {agreementId: pa.agreementId, partyId, roleTypeId}
         const existing = one(PARTY, key)
         if (row.remove === true || row.remove === "true" || row.remove === "Y") {
             if (existing) call("delete#" + PARTY, key)
-        } else if (!existing) call("create#" + PARTY, key)
+        } else if (!existing) {
+            if (!takesPart(partyId, [pa.organizationPartyId, pa.supplierPartyId]))
+                denied("PARTY_INVALID", "Choose the organization, the supplier, or one of their people; a new contact is added to the supplier first")
+            call("create#" + PARTY, key)
+        }
     }
 }
 
 // ===== store#AgreementItem =====
+// A product an item may name: a shared one, the agreement's organization's, or another's the user buys for.
+function requireProduct(pa, productId) {
+    const product = one("mantle.product.Product", {productId})
+    const owner = product?.ownerPartyId
+    if (
+        !product ||
+        (owner && owner !== "_NA_" && owner !== pa.organizationPartyId && !facilityScope.owns(facilityScope.scope("PURCHASING"), owner))
+    )
+        denied("PRODUCT_REQUIRED", "Choose a product of " + partyName(pa.organizationPartyId) + "'s catalogue")
+}
 function storeItem(p) {
     requirePermission("PURCHASE_ORDER_EDIT")
     const pa = purchaseAgreement(p.agreementId, true)
@@ -530,7 +550,6 @@ function storeItem(p) {
     const reason = text(p.changeReason)
     const values = {}
     if (given(p, "productId") && !blank(p.productId)) {
-        if (!one("mantle.product.Product", {productId: p.productId})) denied("PRODUCT_REQUIRED", "Choose a product")
         values.productId = String(p.productId)
     }
     if (given(p, "quantity")) values.quantity = blank(p.quantity) ? null : decimal(p.quantity, "quantity", false)
@@ -555,6 +574,7 @@ function storeItem(p) {
             p.lastUpdatedStamp,
             "Item " + item.agreementItemSeqId + " of agreement " + pa.agreementId
         )
+    if (values.productId && values.productId !== item?.productId) requireProduct(pa, values.productId)
     // an item never approved and never released is removed; any other is ended with a through date
     if (item && (p.remove === true || p.remove === "true" || p.remove === "Y")) {
         if (pa.agreement.approvedRevision != null || releasesOf(pa.agreementId, item.agreementItemSeqId).length)

@@ -51,7 +51,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="terms" type="List"><description>Each term: agreementTermId (a change), termTypeEnumId,
                 settlementTermId, termText, termNumber, agreementItemSeqId, fromDate, thruDate, remove</description></parameter>
             <parameter name="parties" type="List"><description>Each signer or other party: partyId, roleTypeId (default
-                AgreementSigner), remove</description></parameter>
+                AgreementSigner), remove; one added is the organization, the supplier or one of their people
+                (PARTY_INVALID)</description></parameter>
             <parameter name="changeReason"/>
             <parameter name="lastUpdatedStamp" type="Timestamp"><description>The agreement's, as the form read it: a save of one changed
                 since is refused (REVISION_CHANGED). With none there is no check</description></parameter>
@@ -76,7 +77,7 @@ along with this software (see the LICENSE.md file). If not, see
             released is removed with remove; any other is ended with a thruDate. A change counts the agreement's revision
             once, as store#PurchaseAgreement. Requires PURCHASE_ORDER_EDIT (PERMISSION_DENIED); refuses another
             organization (RECORD_UNAVAILABLE), a closed agreement (AGREEMENT_CLOSED), an item not on it (ITEM_UNAVAILABLE),
-            no product (PRODUCT_REQUIRED), a negative or zero amount (AMOUNT_INVALID), dates out of order (DATE_INVALID), a
+            no product, or another organization's (PRODUCT_REQUIRED), a negative or zero amount (AMOUNT_INVALID), dates out of order (DATE_INVALID), a
             cap below what the item's releases use (CAP_BELOW_RELEASED), a product change once released
             (PRODUCT_CHANGE_RELEASED) and the removal of an approved or released item (ITEM_APPROVED).</description>
         <in-parameters>

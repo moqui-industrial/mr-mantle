@@ -159,6 +159,17 @@ feature(
                 isTemplate: "Y"
             })
             run(state.buyer, A + "store#AgreementItem", {agreementId: template.agreementId, productId: product, price: 7})
+            // its signers are the two parties and their people, its products the organization's or shared, its currency a currency
+            const change = fields =>
+                run(state.buyer, A + "store#PurchaseAgreement", {agreementId: template.agreementId, ...fields}).error
+            const otherProduct = product + "_OTHER"
+            call("create#mantle.product.Product", {productId: otherProduct, productName: otherProduct, ownerPartyId: otherOrg})
+            const choices = {
+                signers: [state.approver, supplier, state.other].map(partyId => change({parties: [{partyId}]})),
+                currency: change({currencyUomId: "OTH_ea"}),
+                product: run(state.buyer, A + "store#AgreementItem", {agreementId: template.agreementId, productId: otherProduct})
+                    .error
+            }
             const templateDecided = run(state.approver, P + "decide#PurchaseApproval", {agreementId: template.agreementId})
             const templateRelease = run(state.buyer, A + "release#PurchaseAgreement", {
                 agreementId: template.agreementId,
@@ -193,6 +204,7 @@ feature(
                 drive,
                 templateDecided,
                 templateRelease,
+                choices,
                 copiedItems: rows("mantle.party.agreement.AgreementItem", {agreementId: fromTemplate.agreementId}),
                 copiedPrices: rows("mantle.product.ProductPrice", {agreementId: fromTemplate.agreementId}),
                 copy: agreementOf(fromTemplate.agreementId),
@@ -216,6 +228,9 @@ feature(
             r.drive.recordVisible == true
             r.templateDecided.error.includes("TEMPLATE_NO_APPROVAL")
             r.templateRelease.error.includes("TEMPLATE_NO_RELEASE")
+            r.choices.signers[0] == "" && r.choices.signers[1] == "" && r.choices.signers[2].includes("PARTY_INVALID")
+            r.choices.currency.includes("CURRENCY_INVALID")
+            r.choices.product.includes("PRODUCT_REQUIRED") && !r.choices.product.includes("_OTHER")
             r.copy.statusId == "AgmStDraft"
             r.copy.isTemplate == "N"
             r.copy.customFields.pagIncoterm == "DAP"
