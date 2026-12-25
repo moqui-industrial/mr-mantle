@@ -918,7 +918,8 @@ function withdrawSeparation(change, employment, reason) {
         ).filter(row => ms(row.thruDate) === at && (ms(row.fromDate) ?? -Infinity) < at))
             call("update#" + RELATIONSHIP, {
                 partyRelationshipId: row.partyRelationshipId,
-                thruDate: null,
+                // to a fixed term's end, as the employment does
+                thruDate: stamp(priorMs),
                 thruDate_changeReason: why
             })
     // the reports: their manager changes made by the separation withdrawn, and a line it ended (a report with no assignment) on

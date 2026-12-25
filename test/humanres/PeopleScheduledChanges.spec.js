@@ -148,6 +148,7 @@ spec({
             }).partyId
         state.stores = unit("Stores")
         state.office = unit("Office")
+        state.team = unit("Team")
         const classId = run(state.hr, "mantle.humanres.PositionServices.store#JobClass", {
             title: "Sched clerk"
         }).emplPositionClassId
@@ -373,7 +374,14 @@ feature("a separation on the date a fixed term ends is recorded, with the accoun
                 managerPartyId: state.mgr
             })
             if (hired.error) throw new Error(hired.error)
-            // an invitation sent before the account was made
+            // a team's membership to the term's end, and an invitation sent before the account was made
+            call("create#mantle.party.PartyRelationship", {
+                relationshipTypeEnumId: "PrtMember",
+                fromPartyId: hired.partyId,
+                toPartyId: state.team,
+                fromDate: ec.user.timestampMillis(ec.user.nowTimestamp) - 30 * day,
+                thruDate: one("mantle.party.PartyRelationship", {partyRelationshipId: hired.partyRelationshipId}).thruDate
+            })
             hired.userInvitationId = call("create#mantle.party.UserInvitation", {
                 emailAddress: firstName.toLowerCase() + "@sched.example",
                 partyId: hired.partyId,
@@ -413,6 +421,8 @@ feature("a separation on the date a fixed term ends is recorded, with the accoun
         })
         out.withdrawn = [withdrawn.error, withdrawn.statusId, lines(back).join()]
         out.stillEnded = invitationOf(back)
+        out.memberships = rows("mantle.party.PartyRelationship", {relationshipTypeEnumId: "PrtMember", fromPartyId: back.partyId})
+            .map(row => ms(row.thruDate) === end).join()
         out.ends = [kept, back].map(who => ms(relationship(who).thruDate) === end).join()
         ec.user.setEffectiveTime(end - day)
         try {
@@ -433,6 +443,7 @@ feature("a separation on the date a fixed term ends is recorded, with the accoun
         out.withdrawn.join("|") === "|EchWithdrawn|true"
         out.invitations === "UinvRevoked,UinvRevoked"
         out.stillEnded === "UinvRevoked"
+        out.memberships === "true,true"
         out.ends === "true,true"
         out.closed === "false,true"
     }
