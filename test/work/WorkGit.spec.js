@@ -275,6 +275,11 @@ feature("a pushed commit logs the time it has for an item once, for its author a
         const after = entries()
         const loggedNotices = Array.from(ec.entity.find("moqui.security.user.NotificationMessageByUser").condition({ topic: "CommitTimeLogged", userId: cara.userId }).useCache(false).list(),
             (row) => JSON.parse(row.messageJson)).map(({ hours, summary, weekDate }) => [hours, summary, weekDate])
+        // Cara's day, not the administrator's: their time zones may differ
+        login(cara.username, password)
+        const day = ec.l10n.format(new Date(at), "yyyy-MM-dd")
+        login("john.doe")
+        ec.artifactExecution.disableAuthz()
         // a subject is text; another commit of the same second, which neither says nor holds the same, is another commit
         push(`${item} @1h Vec<String> & a < b`)
         push(`${item} @2h other work`, { authorDate: new Date(at + made * 1000) })
@@ -285,7 +290,7 @@ feature("a pushed commit logs the time it has for an item once, for its author a
         push(`${item} @2h`)
         const locked = entries()
         conventions({})
-        return { item, off, logged, after, more, loggedNotices, day: ec.l10n.format(ec.user.nowTimestamp, "yyyy-MM-dd"), locked: locked.length, told: toldOf(cara.userId).flat() }
+        return { item, off, logged, after, more, loggedNotices, day, locked: locked.length, told: toldOf(cara.userId).flat() }
     },
     then({ item, off, logged, after, more, loggedNotices, day, locked, told }) {
         off == []
