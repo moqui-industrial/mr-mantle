@@ -122,6 +122,7 @@ kit => {
                 branchRuleId: rule.branchRuleId,
                 refPattern: rule.refPattern,
                 ...Object.fromEntries(RULE_FLAGS.map(name => [name, yes(rule[name])])),
+                excludePusherApprovals: yes(rule.excludePusherApprovals),
                 requiredApprovals: Number(rule.requiredApprovals || 0),
                 requiredStatusContexts: Array.from(rule.requiredStatusContexts || []),
                 allowedMergeMethods: Array.from(rule.allowedMergeMethods || []).map(method => MERGE_METHODS[method] || method)
@@ -149,6 +150,8 @@ kit => {
                 repositoryId: p.repositoryId,
                 refPattern: text(p.refPattern).trim(),
                 ...Object.fromEntries(RULE_FLAGS.map(name => [name, flag(p[name]) ? "Y" : "N"])),
+                // not named, a rule keeps what it has
+                excludePusherApprovals: p.excludePusherApprovals == null ? null : flag(p.excludePusherApprovals) ? "Y" : "N",
                 requiredApprovals,
                 requiredStatusContexts: words(p.requiredStatusContexts).join(",") || null,
                 allowedMergeMethods: methodIds.join(",") || null,

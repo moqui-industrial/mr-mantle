@@ -1344,6 +1344,7 @@ const FLAGS = [
     "allowDelete",
     "requireMergeRequest",
     "dismissStaleApprovals",
+    "excludePusherApprovals",
     "active",
     "bot",
     "confidential",
