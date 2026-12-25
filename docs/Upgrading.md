@@ -1229,9 +1229,9 @@ Until then both datasets, and the panels and alerts that read them, answer that 
 
 ## Who hands over an approval rule of People (December 2026)
 
-A holder of `PEOPLE_APPROVAL_OWNER_CHANGE` hands over the approval rules, and assigns the waiting steps, of the employers they work for;
-an administrator limited to no organization those of every one. `find#OwnedApprovals` lists another employer's rule as not transferable,
-for an operator of that employer. The permission's description says so; to have it on a database made before, load
+A holder of `PEOPLE_APPROVAL_OWNER_CHANGE` hands over the approval rules and the job openings, and assigns the waiting steps, of the
+employers they work for; an administrator limited to no organization those of every one. `find#OwnedApprovals` lists another employer's
+rule or opening as not transferable, for an operator of that employer. The permission's description says so; to have it on a database made before, load
 `data/15-seed-initial/Access.xml` as for a new permission.
 
 ## Pay records ask for the payroll right by entity too (December 2026)

@@ -851,6 +851,8 @@ function run(op, p) {
     reroute,
     waitingFor,
     waitingForPage,
+    // Recruiting.js: an opening is handed over as a rule is
+    handsOver,
     peopleKinds,
     openRequestCount,
     previewRoute

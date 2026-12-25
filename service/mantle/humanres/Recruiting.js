@@ -29,6 +29,8 @@
 // hemp: mr-mantle:process/TakeApplications
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
+// loaded when asked for: Approvals.js asks this one for the openings a person owns
+const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/Approvals.js")
 const forms = () => ec.resource.script("component://mr-mantle/service/mantle/party/FormDefinitions.js")
 // the interview's room and equipment bookings kept right when it moves or is cancelled (impl-maintenance F356)
 const bookings = () => ec.resource.script("component://mr-mantle/service/mantle/work/ResourceBookingDecisions.js")
@@ -1789,6 +1791,11 @@ function ownedOpenings(partyId) {
         find(OPENING).condition("ownerPartyId", partyId).condition("statusId", "in", ["JoDraft", "JoOpen"]).limit(listCap).list()
     )
     const organizations = people.organizationNames(unique(owned.map(row => row.organizationPartyId)))
+    // to an operator, whether they hand it over (transferOpening)
+    const operates = lib.access.has("PEOPLE_APPROVAL_OWNER_CHANGE")
+    const userScope = operates && owned.length ? people.scopeOf() : null
+    const elsewhere = row =>
+        operates && !approvals().handsOver(row.organizationPartyId) && !recruitEdits(userScope, row.organizationPartyId)
     return owned.map(row => ({
         resourceId: "opening:" + row.jobOpeningId,
         resourceName:
@@ -1797,22 +1804,22 @@ function ownedOpenings(partyId) {
             " of " +
             (organizations[row.organizationPartyId] || row.organizationPartyId),
         resourceKind: "jobOpening",
-        transferable: true,
-        note: "Recruiting owner"
+        transferable: !elsewhere(row),
+        note: elsewhere(row) ? "Handed over by an operator of its employer" : "Recruiting owner"
     }))
 }
 // An opening's recruiting owner handed from one person to another (the audit log keeps the change with its reason): with
-// PEOPLE_APPROVAL_OWNER_CHANGE (the offboarding operator) or as a recruiter who changes the employer's openings. Refused: an
+// PEOPLE_APPROVAL_OWNER_CHANGE at its employer (the offboarding operator; Approvals.js handsOver) or as a recruiter who changes the employer's openings. Refused: an
 // opening that is not the person's draft or open one (RECORD_UNAVAILABLE), a new owner with no enabled account and person
 // (OWNER_INVALID) or who does not work for the employer (NOT_EMPLOYED).
 function transferOpening(p) {
     const opening = blank(p.jobOpeningId) ? null : one(OPENING, {jobOpeningId: text(p.jobOpeningId)})
     if (!opening || !p.fromPartyId || opening.ownerPartyId !== p.fromPartyId || !["JoDraft", "JoOpen"].includes(opening.statusId))
         unavailable("Opening", p.jobOpeningId)
-    if (!lib.access.has("PEOPLE_APPROVAL_OWNER_CHANGE") && !recruitEdits(people.scopeOf(), opening.organizationPartyId))
+    if (!approvals().handsOver(opening.organizationPartyId) && !recruitEdits(people.scopeOf(), opening.organizationPartyId))
         denied(
             "PERMISSION_DENIED",
-            "Handing over an opening needs PEOPLE_APPROVAL_OWNER_CHANGE, or PEOPLE_RECRUIT_EDIT of its employer"
+            "Handing over an opening needs PEOPLE_APPROVAL_OWNER_CHANGE and to work for its employer, or PEOPLE_RECRUIT_EDIT of its employer"
         )
     const to = p.toUserId ? one("moqui.security.UserAccount", {userId: text(p.toUserId)}) : null
     if (!enabledAccount(to) || !to.partyId) denied("OWNER_INVALID", "The new owner needs an enabled account with a person")
