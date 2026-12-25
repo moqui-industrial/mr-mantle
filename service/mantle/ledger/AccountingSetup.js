@@ -589,9 +589,11 @@ function clone(p) {
                 for (const [field, entity] of [
                     ["productId", "mantle.product.Product"],
                     ["productCategoryId", "mantle.product.category.ProductCategory"]
-                ])
-                    if (values[field] && !owners.includes(one(entity, {[field]: values[field]})?.ownerPartyId))
+                ]) {
+                    const mapped = values[field] && one(entity, {[field]: values[field]})
+                    if (values[field] && !(mapped && owners.includes(mapped.ownerPartyId || "_NA_")))
                         throw new Error("Mapping record is outside the destination organization")
+                }
             } catch (error) {
                 conflicts.push({
                     kind,
