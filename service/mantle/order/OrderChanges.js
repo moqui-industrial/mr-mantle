@@ -128,30 +128,14 @@ const amountRead = ch =>
     (!!ch && sales().seesOrder(ch.so.orderId))
 
 // ===== the order =====
-// Warehouse's one lock order (F294) is the shipment, then the order parts and header: a pick locks its shipment and never
-// the order, and a pack or reopen locks the shipment before the order. So the order's lock is taken after its shipments,
-// in id order, and its parts (as hold#Order and release#OrderHold take them): a pick, pack or reopen of the order then
-// either commits before the checks (which see it: STOCK_CHANGED) or waits for the change, and apply's own reopen and hold
-// never wait on a shipment or a part while holding the order.
-function lockShipmentsOf(orderId) {
-    const shipmentIds = [
-        ...new Set(
-            rows(SOURCE, {orderId})
-                .map(row => row.shipmentId)
-                .filter(Boolean)
-        )
-    ].sort()
-    for (const shipmentId of shipmentIds) find(SHIPMENT, {shipmentId}).forUpdate(true).one()
-    find(PART, {orderId}).orderBy("orderPartSeqId").forUpdate(true).list()
-}
+const orderLocks = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderLocks.js")
 // A sales order: every part sold by an internal organization to an outside party. Scoped, one of the user's organizations
 // sells it; a missing order, a purchase order and another organization's are refused alike (RECORD_UNAVAILABLE).
 const orderUnavailable = orderId => denied("RECORD_UNAVAILABLE", "Order " + (orderId || "") + " is not available")
 function orderOf(orderId, options = {}) {
     const unavailable = () => orderUnavailable(orderId)
     if (blank(orderId)) unavailable()
-    if (options.lock) lockShipmentsOf(orderId)
-    const order = options.lock ? find(ORDER, {orderId}).forUpdate(true).one() : one(ORDER, {orderId})
+    const order = options.lock ? orderLocks().order(orderId) : one(ORDER, {orderId})
     const parts = order ? rows(PART, {orderId}) : []
     if (!parts.length || !parts.every(part => isInternal(part.vendorPartyId) && !isInternal(part.customerPartyId))) unavailable()
     if (options.scoped !== false) {
@@ -2035,7 +2019,6 @@ const operations = {
     // the kinds an order's page offers to propose (OrderRecords.js)
     proposals,
     // a direct edit takes the same locks in the same order (SalesOrderEdits.js)
-    lockShipmentsOf,
     // whether the user decides, or decided, a change by the seller's order rules, for the link to it
     isApprover: requestId =>
         unfiltered(() => {

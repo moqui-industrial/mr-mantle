@@ -65,8 +65,13 @@ function splitEdit(p) {
 }
 // A person's link of an invoice's lines to an order or a shipment, or its end (apply# and unapply#InvoiceItem...; Marble): the edit
 // permission of the invoice's side in an organization the user works in, whatever its status, since a bill is linked once entered.
+// lines: the order lines whose links change, locked before the organization and the invoice (OrderLocks.js).
 function linkEdit(p) {
-    if (lib.entityLib.personCall()) lib.writeInvoice({invoiceId: p.invoiceId, organizationPartyId: p.organizationPartyId || null})
+    const request = {invoiceId: p.invoiceId, organizationPartyId: p.organizationPartyId || null}
+    const person = lib.entityLib.personCall()
+    if (person) lib.writeInvoice(request, false)
+    ec.resource.script("component://mr-mantle/service/mantle/order/LineUnits.js").lock(p.lines || [])
+    if (person) lib.writeInvoice(request)
     return {}
 }
 // post#Invoice as a person calls it (Edit Invoice's Post, REST), for an issued invoice or approved bill whose posting did not
@@ -133,22 +138,6 @@ function requestedState(p) {
     changeState({invoiceId, organizationPartyId: scope.organizationPartyId, action: "finalize", sourceVersion: lib.fingerprint(scope.record)})
     return {}
 }
-// Before a person's call bills a shipment: locks the organizations of its orders, as each finance operation does before it
-// locks an invoice or an order line. requestedState locks them too, but once the lines are locked and billed, when a match of
-// one of them (apply#InvoiceMatch) may have the organization and wait for the line.
-function lockBilled({shipmentId}) {
-    if (!lib.entityLib.personCall()) return {}
-    const partyIds = new Set()
-    for (const orderId of new Set(rows("mantle.shipment.ShipmentItemSource", {shipmentId}).map(row => row.orderId))) {
-        if (!orderId) continue
-        for (const {vendorPartyId, customerPartyId} of rows("mantle.order.OrderPart", {orderId})) partyIds.add(vendorPartyId).add(customerPartyId)
-        for (const {partyId} of rows("mantle.order.OrderPartParty", {orderId, roleTypeId: "CustomerBillTo"})) partyIds.add(partyId)
-    }
-    for (const partyId of [...partyIds].filter(id => id && one("mantle.party.PartyRole", {partyId: id, roleTypeId: "OrgInternal"})).sort())
-        find("mantle.party.Party", {partyId}).forNoKeyUpdate(true).one()
-    return {}
-}
-
 // adjust#Invoice as a person calls it (Edit Invoice's Adjust, REST): amount and quantity of an adjustment line of an issued
 // invoice or approved bill. The side's edit permission in an organization the user works in; a type of the adjustment group;
 // a named account active in the organization. A reduction clears a balance as a write-off does (SEC-BOS-127): INVOICE_APPROVE,
@@ -671,6 +660,12 @@ function requirePosting(scope) {
 function changeState(p) {
     const action = p.action || stateActions[p.statusId]
     if (!transitions[action]) denied("STATE_ACTION_INVALID", "Choose an invoice action")
+    // what it billed and credited is free again (cancel#Invoice)
+    if (["cancel", "cancelWithPayments"].includes(action)) {
+        lib.writeInvoice(p, false)
+        ec.resource.script("component://mr-mantle/service/mantle/order/OrderLocks.js").invoice(p.invoiceId)
+        lib.requireNoCredit(p.invoiceId)
+    }
     const scope = action === "approve" ? lib.invoice(p, "INVOICE_APPROVE", true) : lib.writeInvoice(p)
     const record = scope.record
     const request = {
@@ -1228,7 +1223,6 @@ const operations = {
     serviceKept,
     application,
     requestedState,
-    lockBilled,
     adjustment,
     adjustmentChange,
     // whether an invoice is a draft with no posting that stands (get#InvoiceBasicInfo's invoiceEditable)

@@ -19,6 +19,10 @@ along with this software (see the LICENSE.md file). If not, see
             run-on-error="false" get-entire-entity="true" get-original-value="true">
         <actions><service-call name="mantle.order.OrderServices.handle#OrderItemChange" disable-authz="true" in-map="context"/></actions>
     </eeca>
+    <!-- a line added holds its part and its order by its keys, so they are locked before it (OrderLocks.js) -->
+    <eeca id="OrderItemAddLocks" entity="mantle.order.OrderItem" on-create="true" run-before="true">
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').totals(orderId)</script></actions>
+    </eeca>
     <!-- a promotion's, shipping or tax line that is worked out again is held by no request that names it -->
     <eeca id="OrderItemReleased" entity="mantle.order.OrderItem" on-delete="true" run-before="true" get-entire-entity="true">
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderChangeRecords.js').releaseLine(entityValue)</script></actions>

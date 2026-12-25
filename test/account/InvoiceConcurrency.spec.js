@@ -232,8 +232,8 @@ feature("two transactions that each issued stock of a line and then bill it do n
         done == [1, 1]
     }
 })
-// a finance operation (a match of a bill, a settlement) locks the organization and then the line
-feature("a person bills a shipment, sold or bought, while a finance operation has its organization and wants its line", {
+// a finance operation (a match of a bill) locks the line and then the organization, as a billing comes to it (OrderLocks.js)
+feature("a person bills a shipment, sold or bought, while a finance operation has its line and wants its organization", {
     when() {
         const sale = sold(),
             purchase = call(order + "create#Order", {vendorPartyId: "ZiddlemanInc", customerPartyId: seller, facilityId})
@@ -251,9 +251,9 @@ feature("a person bills a shipment, sold or bought, while a finance operation ha
                         call(args.name, {shipmentId: args.shipmentId})
                         return 1
                     }
-                    ec.entity.find("mantle.party.Party").condition("partyId", args.seller).forNoKeyUpdate(true).one()
-                    sleep(700)
                     ec.resource.script("component://mr-mantle/service/mantle/order/LineUnits.js").lock([{orderId: args.orderId, orderItemSeqId: "01"}])
+                    sleep(700)
+                    ec.entity.find("mantle.party.Party").condition("partyId", args.seller).forNoKeyUpdate(true).one()
                     return 1
                 })
             } catch (e) { ec.message.clearErrors(); return String(e.message) }

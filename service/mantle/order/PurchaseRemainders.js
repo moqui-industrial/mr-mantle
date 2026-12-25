@@ -46,10 +46,10 @@ function receivedOf(orderId, orderItemSeqId) {
     return {accepted, rejected, total: accepted.add(rejected)}
 }
 // A purchase order of one of the user's organizations (its customer is an internal organization in scope), locked.
-// The parts are locked before the header, as Mantle's completion updates them (complete#OrderPart, then the header).
+// Its shipments are locked first, as a receipt of one locks them (OrderLocks.js).
 function purchaseOrder(orderId, userScope) {
-    const parts = orderId ? Array.from(find(PART, {orderId}).orderBy("orderPartSeqId").forUpdate(true).list()) : []
-    const order = orderId ? find(ORDER, {orderId}).forUpdate(true).one() : null
+    const order = ec.resource.script("component://mr-mantle/service/mantle/order/OrderLocks.js").order(orderId)
+    const parts = order ? Array.from(find(PART, {orderId}).orderBy("orderPartSeqId").useCache(false).list()) : []
     const buying = parts.filter(part => one("mantle.party.PartyRole", {partyId: part.customerPartyId, roleTypeId: "OrgInternal"}))
     if (!order || !parts.length || buying.length !== parts.length)
         denied("NOT_PURCHASE", "Order " + (orderId || "") + " is not a purchase order")

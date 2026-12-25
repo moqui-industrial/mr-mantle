@@ -400,8 +400,8 @@ function readBill(p) {
 // create#InvoiceFromSource: the bill of a purchase order part (or the invoice of a sales order part) on the ordered basis
 // (create#EntireOrderPartInvoice) or, for a purchase, the received basis (create#PurchaseShipmentInvoices with
 // acceptedOnly), each delivered receipt once. The order's payments are marked for the invoice, so they apply when it is
-// approved. A second invoice of the same source is refused and the first named; a retry with the same operationKey
-// answers the first result.
+// approved. What was added to the order since an invoice is billed by another; with nothing left it is refused and the last one
+// named. A retry with the same operationKey answers the first result.
 function sourceOf(p) {
     const part = one("mantle.order.OrderPart", {orderId: p.orderId, orderPartSeqId: p.orderPartSeqId || "01"})
     const header = part && one("mantle.order.OrderHeader", {orderId: p.orderId})
@@ -413,8 +413,9 @@ function sourceOf(p) {
         denied("ORGANIZATION_DENIED", "The order belongs to another organization")
     return {part, header, payable, organizationPartyId}
 }
+// Its organization is locked once the invoice is made, after the order (OrderLocks.js).
 const requireSource = source =>
-    lib.organization(source.organizationPartyId, source.payable ? "PAYABLE_EDIT" : "RECEIVABLE_EDIT", true)
+    lib.organization(source.organizationPartyId, source.payable ? "PAYABLE_EDIT" : "RECEIVABLE_EDIT")
 const approvedSaleStatuses = ["OrderApproved", "OrderSent", "OrderCompleted"]
 // A sale is invoiced by its part, as the order page offers it (OrderRecords.js) and Warehouse ships it: a part approved before the
 // others is, an order in processing nobody has approved is not. A purchase is billed by its order.
@@ -430,10 +431,8 @@ function invoiceFromSource(p) {
     supplier(source.payable ? source.part.vendorPartyId : source.part.customerPartyId)
     return invoiceSource(p, source)
 }
-// An order's shipments and parts, locked before its header and lines (LineUnits.js) as Warehouse takes them: an invoice and a pack of
-// the order at the same moment wait for each other.
-const lockShipmentsOf = orderId =>
-    ec.resource.script("component://mr-mantle/service/mantle/order/OrderChanges.js").lockShipmentsOf(orderId)
+// The order, locked: an invoice and a pack of it at the same moment wait for each other.
+const lockOrder = orderId => ec.resource.script("component://mr-mantle/service/mantle/order/OrderLocks.js").order(orderId)
 // Why a person does not invoice this sales part directly, or null: one cancelled or rejected never, and where its seller's approval
 // setting is on one not approved. With the setting off a part may be invoiced before it is approved. Order Detail asks it too.
 function saleInvoiceRefusal(part) {
@@ -450,7 +449,7 @@ function orderPartRequest(p) {
     if (!lib.entityLib.personCall()) return {}
     requireSource(sourceOf(p))
     if (p.partialOrderItemList?.length) denied("SOURCE_LINES_INVALID", "An order is invoiced on its own lines")
-    lockShipmentsOf(p.orderId)
+    lockOrder(p.orderId)
     // read under the lock: a cancel at the same moment is seen
     const source = sourceOf(p)
     const refused = source.payable ? requireApprovedOrder(source) : saleInvoiceRefusal(source.part)
@@ -468,8 +467,7 @@ function fulfillmentInvoice(p) {
 }
 function invoiceSource(p, {part, payable, organizationPartyId}) {
     // of two people who invoice the part at the same moment the second waits here, and is told the first one's invoice
-    lockShipmentsOf(p.orderId)
-    const header = find("mantle.order.OrderHeader", {orderId: p.orderId}).forUpdate(true).one()
+    const header = lockOrder(p.orderId)
     requireApprovedOrder({
         part: one("mantle.order.OrderPart", {orderId: p.orderId, orderPartSeqId: part.orderPartSeqId}),
         header,
@@ -514,14 +512,17 @@ function invoiceSource(p, {part, payable, organizationPartyId}) {
         (partial ? ":" + itemSeqIds.join(",") : "")
     let invoiceIdList = []
     if (basis === "ordered") {
-        const earlier = Array.from(
-            find(I, {workflowSourceKey: sourceKey(null)})
-                .condition("statusId", "not-equals", "InvoiceCancelled")
-                .list()
-        )[0]
-        if (earlier) denied("SOURCE_ALREADY_INVOICED", "This source is already invoiced as " + earlier.invoiceId)
-        if (!unbilledItems(header, part.orderPartSeqId, partial))
+        // what was added to the order after an invoice of it is billed by another one
+        if (!unbilledItems(header, part.orderPartSeqId, partial)) {
+            const [earlier] = Array.from(
+                find(I, {workflowSourceKey: sourceKey(null)})
+                    .condition("statusId", "not-equals", "InvoiceCancelled")
+                    .orderBy("-invoiceId")
+                    .list()
+            )
+            if (earlier) denied("SOURCE_ALREADY_INVOICED", "This source is already invoiced as " + earlier.invoiceId)
             denied("NOTHING_TO_BILL", "Every line of this order is already invoiced")
+        }
         const invoiceId = call(
             "mantle.account.InvoiceServices.create#EntireOrderPartInvoice",
             Object.assign(

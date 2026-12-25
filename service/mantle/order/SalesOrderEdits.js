@@ -21,7 +21,6 @@ const salesAccess = ec.resource.script("component://mr-mantle/service/mantle/sal
 const orderFacts = ec.resource.script("component://mr-mantle/service/mantle/order/OrderFacts.js")
 const {taxTypes} = ec.resource.script("component://mr-mantle/service/mantle/order/OrderItemKinds.js")
 const salesOrders = ec.resource.script("component://mr-mantle/service/mantle/order/SalesOrders.js")
-const changes = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderChanges.js")
 const orderChangeRules = () => ec.resource.script("component://mr-mantle/service/mantle/order/SalesOrderChanges.js")
 const quotes = () => ec.resource.script("component://mr-mantle/service/mantle/order/SalesQuotes.js")
 const salesApprovals = () => ec.resource.script("component://mr-mantle/service/mantle/order/SalesApprovals.js")
@@ -352,8 +351,7 @@ function open(p, refusalOf = orderRefusal) {
     const userScope = salesAccess.scope()
     const {order: seen, organizationPartyId} = salesAccess.requireEditableOrder(userScope, text(p.orderId))
     const orderId = seen.orderId
-    changes().lockShipmentsOf(orderId)
-    const order = find(ORDER, {orderId}).forUpdate(true).one()
+    const order = ec.resource.script("component://mr-mantle/service/mantle/order/OrderLocks.js").order(orderId)
     salesOrders.requireRevision(order, p.orderRevision)
     const facts = orderFacts.factsOf(orderId)
     refuse(refusalOf(facts))
