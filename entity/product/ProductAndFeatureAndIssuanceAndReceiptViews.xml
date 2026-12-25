@@ -355,7 +355,8 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="ASI" entity-name="mantle.product.issuance.AssetIssuance"/>
         <member-entity entity-alias="AST" entity-name="mantle.product.asset.Asset" join-from-alias="ASI">
             <key-map field-name="assetId"/></member-entity>
-        <member-entity entity-alias="PROD" entity-name="mantle.product.Product" join-from-alias="AST">
+        <member-entity entity-alias="PROD" entity-name="mantle.product.Product" join-from-alias="AST"
+                filter-through="AST">
             <key-map field-name="productId"/></member-entity>
         <alias entity-alias="PROD" name="productOwnerPartyId" field="ownerPartyId"/>
         <alias-all entity-alias="ASI"><exclude field="productId"/><exclude field="facilityId"/></alias-all>
@@ -370,7 +371,8 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="ASI" entity-name="mantle.product.issuance.AssetIssuance"/>
         <member-entity entity-alias="AST" entity-name="mantle.product.asset.Asset" join-from-alias="ASI">
             <key-map field-name="assetId"/></member-entity>
-        <member-entity entity-alias="PROD" entity-name="mantle.product.Product" join-from-alias="AST">
+        <member-entity entity-alias="PROD" entity-name="mantle.product.Product" join-from-alias="AST"
+                filter-through="AST">
             <key-map field-name="productId"/></member-entity>
         <member-entity entity-alias="OFAC" entity-name="mantle.facility.Facility" join-from-alias="AST" join-optional="true"
                 filter-through="AST">
@@ -401,7 +403,8 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="ASI" entity-name="mantle.product.issuance.AssetIssuance"/>
         <member-entity entity-alias="AST" entity-name="mantle.product.asset.Asset" join-from-alias="ASI">
             <key-map field-name="assetId"/></member-entity>
-        <member-entity entity-alias="PROD" entity-name="mantle.product.Product" join-from-alias="AST">
+        <member-entity entity-alias="PROD" entity-name="mantle.product.Product" join-from-alias="AST"
+                filter-through="AST">
             <key-map field-name="productId"/></member-entity>
         <member-entity entity-alias="OITM" entity-name="mantle.order.OrderItem" join-from-alias="ASI" join-optional="true">
             <key-map field-name="orderId"/><key-map field-name="orderItemSeqId"/></member-entity>
@@ -434,7 +437,8 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="ASI" entity-name="mantle.product.issuance.AssetIssuance"/>
         <member-entity entity-alias="AST" entity-name="mantle.product.asset.Asset" join-from-alias="ASI">
             <key-map field-name="assetId"/></member-entity>
-        <member-entity entity-alias="PROD" entity-name="mantle.product.Product" join-from-alias="AST">
+        <member-entity entity-alias="PROD" entity-name="mantle.product.Product" join-from-alias="AST"
+                filter-through="AST">
             <key-map field-name="productId"/></member-entity>
         <member-entity entity-alias="OFAC" entity-name="mantle.facility.Facility" join-from-alias="AST" join-optional="true"
                 filter-through="AST">
@@ -583,7 +587,8 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="ASR" entity-name="mantle.product.receipt.AssetReceipt"/>
         <member-entity entity-alias="AST" entity-name="mantle.product.asset.Asset" join-from-alias="ASR">
             <key-map field-name="assetId"/></member-entity>
-        <member-entity entity-alias="PROD" entity-name="mantle.product.Product" join-from-alias="ASR">
+        <member-entity entity-alias="PROD" entity-name="mantle.product.Product" join-from-alias="ASR"
+                filter-through="AST">
             <key-map field-name="productId"/></member-entity>
         <alias entity-alias="PROD" name="productOwnerPartyId" field="ownerPartyId"/>
         <alias-all entity-alias="ASR"><exclude field="productId"/></alias-all>
@@ -598,7 +603,8 @@ along with this software (see the LICENSE.md file). If not, see
         <member-entity entity-alias="ASR" entity-name="mantle.product.receipt.AssetReceipt"/>
         <member-entity entity-alias="AST" entity-name="mantle.product.asset.Asset" join-from-alias="ASR">
             <key-map field-name="assetId"/></member-entity>
-        <member-entity entity-alias="PROD" entity-name="mantle.product.Product" join-from-alias="ASR">
+        <member-entity entity-alias="PROD" entity-name="mantle.product.Product" join-from-alias="ASR"
+                filter-through="AST">
             <key-map field-name="productId"/></member-entity>
         <alias entity-alias="PROD" name="productOwnerPartyId" field="ownerPartyId" default-select="false"/>
         <alias-all entity-alias="ASR"><exclude field="productId"/><exclude field="quantityAccepted"/>
