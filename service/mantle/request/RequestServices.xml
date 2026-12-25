@@ -876,7 +876,8 @@ along with this software (see the LICENSE.md file). If not, see
             routeName before anything of the page runs). A token that is not a project's open form is not valid, so the route
             answers its "not found" page. routeContext has what the form shows and nothing internal: projectName, the request
             types offered ({enumId, label}), whether files are taken and their limits, and the CAPTCHA's site key when the
-            CAPTCHA is on. Read only; the submit checks the token again.
+            CAPTCHA is on, and shown, the signed time the page sends back with the form (RequestFormTime.js; null unless
+            mantle@request-form-min-seconds asks for one). Read only; the submit checks the token again.
         </description>
         <in-parameters>
             <parameter name="token" required="true"/>
@@ -901,7 +902,7 @@ along with this software (see the LICENSE.md file). If not, see
                 valid = true
                 routeContext = {projectName: project.workEffortName || '', typeList: Array.from(settings.offeredTypes || []).map((id) => ({enumId: id, label: label(id)})),
                     defaultType: settings.defaultType || null, filesAllowed: form.files === 'Y', maxFiles: form.maxFiles || 5, maxMb: form.maxMb || 10,
-                    captchaSiteKey: siteKey}
+                    captchaSiteKey: siteKey, shown: ec.resource.script('component://mr-mantle/service/mantle/request/RequestFormTime.js').shown(String(token).trim())}
             } finally { if (!wasDisabled) ec.artifactExecution.enableAuthz() }
         ]]></script></actions>
     </service>
@@ -915,8 +916,9 @@ along with this software (see the LICENSE.md file). If not, see
             most 20000), a type the project offers, an organization (kept as a note), at most maxFiles files of at most maxMb
             each, of the kinds a request may hold (pictures, PDF, text, office documents and archives; never html, svg or
             scripts), their names cleaned. A filled honeypot field (website) is taken as a robot: answered as received,
-            nothing made. Too many requests from the form of the project in the last hour (30), or from the same address (5),
-            are refused for now. With the CAPTCHA on, the token from the visitor's browser is verified
+            nothing made. One sent sooner after it was shown than mantle@request-form-min-seconds (off as shipped;
+            RequestFormTime.js) is asked to wait and send again. Too many requests from the form of the project in the last
+            hour (30), or from the same address (5), are refused for now. With the CAPTCHA on, the token from the visitor's browser is verified
             (create#ContactRequestReCaptcha). The requester is found by email and first name, or made (create#ContactRequest:
             Reporter and Customer); the request is Submitted in the project on channel Web (ScWeb), its sender marked not verified
             (senderVerified N, SEC-BOS-103) as a queue form's is, its files are RequestContent,
@@ -944,6 +946,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="requestName"/>
             <parameter name="description"/>
             <parameter name="website"><description>The honeypot: empty from a person</description></parameter>
+            <parameter name="shown"><description>The signed time the form was shown at, as check#IntakeToken gave it</description></parameter>
             <parameter name="reCaptchaToken"/>
             <parameter name="fileList" type="List"><description>Uploaded files (FileItem)</description></parameter>
             <parameter name="checkOnly" type="Boolean"><description>Only the checks: the form, the honeypot, the fields and
@@ -974,6 +977,12 @@ along with this software (see the LICENSE.md file). If not, see
                 if (website != null && String(website).trim() !== '') {
                     ec.logger.warn(`Public request form of ${formName}: the honeypot was filled, nothing made`)
                     received = true
+                    return
+                }
+                // a site's form is timed by the site (mr-pass FormTime.js)
+                const wait = organizationPartyId ? 0 : ec.resource.script('component://mr-mantle/service/mantle/request/RequestFormTime.js').left(String(token).trim(), shown)
+                if (wait > 0) {
+                    fail(ec.resource.expand('This was sent sooner than a form is filled in. Wait ${seconds} seconds, then press Send again.', '', {seconds: wait}))
                     return
                 }
                 const settings = queueForm ? queueForm.settings : ec.service.sync().name('mantle.request.RequestServices.get#IntakeSettings').parameters({workEffortId: project.workEffortId})
