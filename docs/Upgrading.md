@@ -285,6 +285,15 @@ their prices stay the external order's and go on as before. So before upgrading 
 account of their own that no connection names yet is named as the `receiveUserId` of its partner's connection. Name one account for
 each partner, and never the account of a person who also enters orders.
 
+## A sales order is placed once its products are priced (December 2026)
+
+A product with no price set goes on a sales order as before, at no price, and its price may be entered after it. A person's placing
+or approval of the order (Sales, the order desk, Marble, or `place#Order`, `approve#Order` and `change#OrderPartsStatus` by REST)
+then asks for it: with a product line that nobody priced it is refused (`FREE_LINE_DENIED: Line 02 (PRODUCT) has no price; ...`),
+unless the user is a sales approver (`SALES_APPROVE`) or an approval rule of the seller judges the line. Orders placed by a Mantle
+service (the store's checkout, a sales channel, EDI, a return's replacement) go on as before. The lines of a channel's and an EDI
+order now say `external` as their `priceSource`, and a return's replacement `replacement`.
+
 ## A part of a case goes to another team's queue (December 2026)
 
 An agent who may split a case (`split#Case`), or follow one up (`create#FollowUpCase`, which takes a `requestCategoryId` now), may put

@@ -1273,7 +1273,7 @@ along with this software (see the LICENSE.md file). If not, see
 
                     <script>ec.resource.script('component://mr-mantle/service/mantle/product/ProductReads.js').replacing(returnItem, () =&gt;
                         ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').call('mantle.order.OrderServices.add#OrderProductQuantity',
-                            {orderId:replaceOrderId, productId:(returnItem.replacementProductId || returnItem.productId), quantity:itemQuantity, unitAmount:0}))</script>
+                            {orderId:replaceOrderId, productId:(returnItem.replacementProductId || returnItem.productId), quantity:itemQuantity, unitAmount:0, priceSource:'replacement'}))</script>
 
                     <set field="returnItem.replacementOrderId" from="replaceOrderId"/>
                     <set field="returnItem.responseDate" from="responseDate"/>

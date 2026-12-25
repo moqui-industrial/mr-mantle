@@ -271,6 +271,7 @@ function applyPurchaseOrder(p) {
             quantityUomId: line.quantityUomId,
             unitAmount: line.unitPrice,
             isModifiedPrice: "N",
+            priceSource: "external",
             externalItemSeqId: line.lineId,
             otherPartyProductId: line.buyerId,
             requireInventory: false

@@ -1057,9 +1057,19 @@ function freeLineCovered(quote, candidate) {
     return rules.some(rule => rule.ruleTypeEnumId !== "SarAmount" && !!lineFinding(rule, item, context))
 }
 // P9: a free line an approval it will need covers is the user's to enter; elsewhere a sales approver's. One rule for store#QuoteLine,
-// store#SalesOrderLine and the older order services (OrderNotes.js personPrice).
+// store#SalesOrderLine and the older order services (OrderNotes.js personPrice), and for a line nobody priced (unpriced) at the
+// order's placing and approval (OrderNotes.js requirePricedLines).
 function requireFreeLine(quote, candidate) {
     if (salesAccess.scope().capabilities.approve || freeLineCovered(quote, candidate)) return
+    if (candidate.unpriced)
+        denied(
+            "FREE_LINE_DENIED",
+            "Line " +
+                candidate.orderItemSeqId +
+                " (" +
+                candidate.productId +
+                ") has no price; enter its price, or a sales approver (SALES_APPROVE) places or approves the order with it free"
+        )
     denied("FREE_LINE_DENIED", "No approval rule covers a free line here; it needs a sales approver (SALES_APPROVE)")
 }
 // get#Quote's approval summary of a quote the caller sees.

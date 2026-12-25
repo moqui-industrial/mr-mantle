@@ -589,8 +589,8 @@ General Order Placement and eCommerce Usage
                     <set field="isModifiedPrice" value="N"/>
                     <!-- where the calculated price came from; an entered price's reason no longer applies -->
                     <set field="priceResolved" from="true"/>
-                    <set field="calculatedUnitAmount" from="priceMap.price"/>
-                    <set field="priceSource" from="priceMap.priceSource || (priceMap.productPriceId ? 'product-price' : null)"/>
+                    <set field="calculatedUnitAmount" from="priceMap.priceAvailable ? priceMap.price : null"/>
+                    <set field="priceSource" from="priceMap.priceAvailable ? priceMap.priceSource || 'product-price' : null"/>
                     <set field="priceOverrideReason" from="null"/>
                     <set field="priceOverrideUserId" from="null"/>
                     <set field="priceOverrideDate" from="null"/>
@@ -914,6 +914,8 @@ General Order Placement and eCommerce Usage
                 <description>If true make sure inventory is available, if false don't check. If null defer to ProductStore.requireInventory setting.</description></parameter>
             <parameter name="itemTypeEnumId" default-value="ItemProduct"/>
             <parameter name="unitAmount" type="BigDecimal"/>
+            <parameter name="priceSource"><description>Where a Mantle service that gives the unitAmount has it from; a person's price
+                is an entered one, whatever this says.</description></parameter>
             <parameter name="standardCost" type="BigDecimal"/>
             <parameter name="requiredByDate" type="Timestamp"/>
             <parameter name="otherPartyProductId"/>
@@ -1542,7 +1544,7 @@ General Order Placement and eCommerce Usage
             on hold too, or in processing where its seller's approval setting is on, that changes by a proposed change
             (ORDER_APPROVED, PART_NOT_EDITABLE, ORDER_NOT_EDITABLE). An order with an open hold is released instead
             (ORDER_HOLD_OPEN). A person's sales order with a product that is not sold now is refused as a new line of it is
-            (PRODUCT_NOT_USABLE).</description>
+            (PRODUCT_NOT_USABLE), and one with a product line nobody priced as a free line is (FREE_LINE_DENIED).</description>
         <!-- this used to use transaction="cache" but with record locks (for asset reservation) it is unreliable, gets old data from the TX cache -->
         <implements service="mantle.order.OrderServices.change#OrderStatusInterface"/>
         <in-parameters>
@@ -1559,6 +1561,7 @@ General Order Placement and eCommerce Usage
                 ec.resource.script('component://mr-mantle/service/mantle/order/ApprovedOrders.js').requireStatus(orderId, orderPartSeqId, 'OrderPlaced')
                 ec.resource.script('component://mr-mantle/service/mantle/order/OrderBatch.js').requireNoHold(orderId, orderPartSeqId)
                 ec.resource.script('component://mr-mantle/service/mantle/order/SalesOrders.js').requirePersonSellable(orderId, orderPartSeqId)
+                ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePricedLines(orderId, orderPartSeqId)
             </script></if>
             <!-- a sales quote is placed only by its acceptance (respond#Quote; SalesQuoteGuard.js, MR Upgrade round 2) -->
             <entity-find-one entity-name="mantle.order.OrderHeader" value-field="placingHeader" disable-authz="true"/>
@@ -1674,7 +1677,8 @@ General Order Placement and eCommerce Usage
             approval (this service does not call check#OrderPreApprove). Refuses an order (or the part given) in a status the
             Default flow does not approve from (STATUS_INVALID: Open, Proposed, Being changed, Cancelled...); one approved
             already passes as before. A person's call approves an order of the user's organizations only (ORDER_UNAVAILABLE
-            otherwise, as for a missing order; PurchaseOrders.js approveScopeRefusal).</description>
+            otherwise, as for a missing order; PurchaseOrders.js approveScopeRefusal), and a sale with a product line nobody
+            priced only as a free line is approved (FREE_LINE_DENIED).</description>
         <implements service="mantle.order.OrderServices.change#OrderStatusInterface"/>
         <in-parameters>
             <parameter name="approvedDate" type="Timestamp" default="ec.user.nowTimestamp"/>
@@ -1712,7 +1716,8 @@ General Order Placement and eCommerce Usage
             <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
                 <set field="approveScope" from="ec.resource.script('component://mr-mantle/service/mantle/order/PurchaseOrders.js')
                     .approveScopeRefusal(orderId, orderPartSeqId)"/>
-                <if condition="approveScope"><return error="true" message="${approveScope}"/></if></if>
+                <if condition="approveScope"><return error="true" message="${approveScope}"/></if>
+                <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePricedLines(orderId, orderPartSeqId)</script></if>
             <set field="creditHeld" from="false"/>
             <entity-find entity-name="mantle.order.OrderHoldReason" list="openHolds" disable-authz="true">
                 <econdition field-name="orderId"/>

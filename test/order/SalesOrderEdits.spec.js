@@ -196,6 +196,41 @@ feature("a product at no price is a sales approver's by every order service, or 
     }
 })
 
+feature("a product with no price set is on an order at once, and placed or approved once it is priced or by a sales approver", {
+    when() {
+        call("create#mantle.product.Product", {
+            ...{productId: "SOE_NP", productName: "SOE_NP", productTypeEnumId: "PtService"},
+            ...{amountUomId: "OTH_ea", ownerPartyId: org}
+        })
+        const line = {productId: "SOE_NP", quantity: 1, requireInventory: false}
+        // an order not placed yet with the line, as the desk adds it
+        const draft = service => {
+            const {orderId, orderPartSeqId} = call(O + "create#Order", {
+                ...{vendorPartyId: org, customerPartyId: customer, currencyUomId: "USD"}
+            })
+            return [orderId, run(state.desk, O + service, {orderId, orderPartSeqId, ...line})]
+        }
+        const place = (username, orderId) => run(username, O + "place#Order", {orderId, requireInventory: false}).error
+        const [orderId, added] = draft("add#OrderProductQuantity")
+        const more = run(state.desk, O + "update#OrderItem", {orderId, orderItemSeqId: "01", quantity: 2})
+        const refused = place(state.desk, orderId)
+        const priced = run(state.desk, O + "update#OrderItem", {orderId, orderItemSeqId: "01", unitAmount: 8})
+        const placed = place(state.desk, orderId)
+        const [freeId, created] = draft("create#OrderItem")
+        const bySales = place(state.sales, freeId)
+        const approved = [state.approver, "john.doe"].map(name => code(run(name, O + "approve#Order", {orderId: freeId})))
+        const errors = [added, more, priced, created].map(out => out.error)
+        return {errors, refused, placed, bySales, approved, source: itemOf(freeId, "01").priceSource}
+    },
+    then({errors, refused, placed, bySales, approved, source}) {
+        errors == ["", "", "", ""]
+        refused.includes("FREE_LINE_DENIED: Line 01 (SOE_NP) has no price")
+        placed == "" && bySales == ""
+        source == null
+        approved == ["FREE_LINE_DENIED", ""]
+    }
+})
+
 feature("a processing order takes edits; an approved one takes none, on hold too, and changes only by a proposal", {
     when() {
         const orderId = salesOrder([[productA, 2, 5]])

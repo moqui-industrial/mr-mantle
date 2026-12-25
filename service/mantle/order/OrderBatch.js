@@ -90,6 +90,7 @@ function requirePersonStatus(orderId, orderPartSeqId, statusId) {
     if (owner) denied("STATUS_BY_SERVICE", "An order gets this status by " + owner)
     requireNoHold(orderId, orderPartSeqId)
 }
+const orderNotes = () => ec.resource.script("component://mr-mantle/service/mantle/order/OrderNotes.js")
 const approvedOrders = () => ec.resource.script("component://mr-mantle/service/mantle/order/ApprovedOrders.js")
 // The hold types a user places (hold#Order checks each one's permission): a Credit hold is the credit policy's and a Payment
 // hold the payment reconciliation's (CreditServices, ShopCheckoutServices), never a person's through the batch, whose
@@ -127,6 +128,7 @@ const operations = {
                     ? {outcome: "held", message: plainText(out.creditWarning) || "held for credit"}
                     : {outcome: "approved", message: plainText(out.creditWarning) || ""}
             }
+            orderNotes().requirePricedLines(orderId, orderPartSeqId)
             const out = call(SERVICES + "approve#Order", {orderId, orderPartSeqId})
             return out.creditHeld
                 ? {outcome: "held", message: plainText(out.creditWarning) || "held for credit"}
@@ -160,6 +162,7 @@ const operations = {
                 return {outcome: "placed", message: out.supplierResult === "Warn" ? plainText(out.supplierMessage) : ""}
             }
             ec.resource.script("component://mr-mantle/service/mantle/order/Awards.js").requirePlaceable(orderId)
+            orderNotes().requirePricedLines(orderId, orderPartSeqId)
             call(SERVICES + "place#Order", {orderId, orderPartSeqId, requireInventory: false})
             return {outcome: "placed"}
         }
