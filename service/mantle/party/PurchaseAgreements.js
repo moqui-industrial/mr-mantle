@@ -8,7 +8,11 @@
 // - A change of a key field counts the agreement's revision once (agreementRevision, audit-logged with the fields, so the
 //   history and the print as of a time read them back), supersedes the decisions of earlier revisions and, for an active or
 //   submitted agreement, sends the new revision to its approvers: a changed active agreement takes no release until its new
-//   revision is approved.
+//   revision is approved. The wording a supplier reads beside them (the agreement's and an item's text, and the signers) counts
+//   too once the agreement was sent or approved; while it is still being drafted it changes freely. The description is the
+//   organization's own name of it and never counts.
+// - Who wrote any of it since the last approved revision is a contributor (Approvals.js contribute), who does not decide it
+//   unless self-approval is allowed.
 // - submit#PurchaseAgreement and decide (decide#PurchaseApproval with agreementId): approved as a purchase order is (§4), on
 //   PurchaseOrderApproval with the agreement as source and the steps of the organization's purchase order policy for the
 //   agreement's value; the last step activates a draft, sets the approved revision and stores the agreement's PDF as
@@ -63,7 +67,9 @@ const fieldLabels = {
     settlementTermId: "Payment term",
     termText: "Text",
     termNumber: "Value",
-    price: "Price"
+    price: "Price",
+    textData: "Agreement text",
+    itemText: "Item text"
 }
 const dateFields = ["fromDate", "thruDate"]
 const {
@@ -176,7 +182,15 @@ function withReason(fields, reason, write) {
         if (reason) for (const key of keys) delete globalThis[key]
     }
 }
-const allFields = ["statusId", "agreementRevision", "approvedRevision", "price"].concat(headerFields, itemFields, termFields)
+const wordingFields = ["textData", "itemText"]
+const allFields = ["statusId", "agreementRevision", "approvedRevision", "price"].concat(
+    headerFields,
+    itemFields,
+    termFields,
+    wordingFields
+)
+// Whether a text differs from the one stored, whatever line ends a form sent it with.
+const textDiffers = (value, stored) => (text(value) ?? "").replace(/\r\n/g, "\n") !== (stored ?? "").replace(/\r\n/g, "\n")
 
 // ===== items, terms and prices =====
 const itemsOf = agreementId =>
@@ -223,22 +237,24 @@ function endPrices(agreementId, agreementItemSeqId) {
 }
 
 // ===== the revision =====
-// The users who wrote a revision: who moved the count to it (or created the agreement, for the first).
-function revisionAuthors(agreementId, revision) {
-    return rows("moqui.entity.EntityAuditLog", {
-        changedEntityName: AGREEMENT,
-        changedFieldName: "agreementRevision",
-        pkPrimaryValue: agreementId
-    })
-        .filter(row => Number(row.newValueText) === revision)
-        .map(row => row.changedByUserId)
-}
+const engine = () => ec.resource.script("component://mr-mantle/service/mantle/approval/Approvals.js")
+// The caller made or changed the agreement: a contributor of what waits for approval.
+const wrote = (agreementId, options = {}) => engine().contribute(AGREEMENT, agreementId, options)
+// The users who wrote what waits for approval: everyone who made or changed the agreement since its last approval.
+const authorsOf = agreement =>
+    engine().contributorsOf(AGREEMENT, agreement.agreementId, agreement.approvedRevision == null ? null : agreement.approvedDate)
 const noticed = agreementId =>
     find("moqui.security.user.NotificationMessage", {
         topic: "PurchaseOrderApproval",
         recordEntityName: AGREEMENT,
         recordId: agreementId
     }).count() > 0
+// Whether the agreement was sent for approval or approved: its wording counts a revision from then on.
+const sent = agreement =>
+    agreement.statusId === "AgmStActive" ||
+    agreement.approvedRevision != null ||
+    find("mantle.approval.Approval", {approvalKindEnumId: "PasAgreement", recordId: agreement.agreementId}).count() > 0 ||
+    noticed(agreement.agreementId)
 // A key-field change: the revision counted once, the earlier revision's request superseded (an approval of it voided), and an
 // active agreement (its change needs approval) or one sent for approval sent to its approvers at the new revision.
 function countRevision(pa, reason) {
@@ -305,8 +321,8 @@ function agreementSource(pa) {
         statusId: agreement.statusId,
         label: "purchase agreement " + pa.agreementId,
         sourceText: "purchase agreement " + pa.agreementId,
-        authors: () => revisionAuthors(pa.agreementId, revision),
-        submittedBy: userId => revisionAuthors(pa.agreementId, revision).includes(userId)
+        authors: () => authorsOf(agreement),
+        submittedBy: userId => authorsOf(agreement).includes(userId)
     }
 }
 // Whether the agreement waits for an approval: a draft, or an active agreement whose revision is not the approved one.
@@ -346,16 +362,20 @@ function store(p) {
     const thru = Object.hasOwn(changes, "thruDate") ? changes.thruDate : ms(pa.agreement.thruDate)
     if (from != null && thru != null && thru <= from) denied("DATE_INVALID", "The agreement ends after it starts")
     const plain = {}
-    for (const field of ["description", "textData"]) if (given(p, field)) plain[field] = text(p[field])
+    if (given(p, "description")) plain.description = text(p.description)
+    const reworded = given(p, "textData") && textDiffers(p.textData, pa.agreement.textData)
+    if (reworded) plain.textData = text(p.textData)
     if (given(p, "agreementDate")) plain.agreementDate = dateOf(p.agreementDate, "agreement date")
     let revised = Object.keys(changes).length > 0
     if (revised || Object.keys(plain).length)
-        withReason(Object.keys(changes), reason, () =>
+        withReason(Object.keys(changes).concat(reworded ? ["textData"] : []), reason, () =>
             call("update#" + AGREEMENT, Object.assign({agreementId: pa.agreementId}, plain, changes))
         )
     if (Array.isArray(p.terms) && p.terms.length) revised = storeTerms(pa, p.terms, reason) || revised
-    if (Array.isArray(p.parties) && p.parties.length) storeParties(pa, p.parties)
-    const revision = revised ? countRevision(pa, reason) : revisionOf(pa.agreement)
+    const signersText = Array.isArray(p.parties) && p.parties.length ? storeParties(pa, p.parties) : ""
+    if (revised || reworded || signersText) wrote(pa.agreementId)
+    if ((reworded || signersText) && sent(pa.agreement)) revised = true
+    const revision = revised ? countRevision(pa, reason || signersText || null) : revisionOf(pa.agreement)
     return result(pa.agreementId, {agreementRevision: revision, revised})
 }
 function result(agreementId, extra = {}) {
@@ -406,6 +426,7 @@ function create(p, reason) {
         })
     )
     const pa = purchaseAgreement(created.agreementId)
+    wrote(pa.agreementId, {creator: true})
     if (template) {
         for (const item of itemsOf(template.agreementId).filter(row => row.thruDate == null || ms(row.thruDate) > now())) {
             const copied = call("create#" + ITEM, {
@@ -512,9 +533,10 @@ function storeTerms(pa, terms, reason) {
     return changed
 }
 // The signers and other parties (AgreementParty): each added, or removed with remove. One added is the organization, the supplier
-// or one of their people (PartyReach.js takesPart), as the screen's choices are.
+// or one of their people (PartyReach.js takesPart), as the screen's choices are. Answers what changed as text, empty for nothing.
 function storeParties(pa, parties) {
     const {takesPart} = ec.resource.script("component://mr-mantle/service/mantle/party/PartyReach.js")
+    const changed = []
     for (const row of parties) {
         const partyId = text(row.partyId),
             roleTypeId = text(row.roleTypeId) || "AgreementSigner"
@@ -523,13 +545,18 @@ function storeParties(pa, parties) {
         const key = {agreementId: pa.agreementId, partyId, roleTypeId}
         const existing = one(PARTY, key)
         if (row.remove === true || row.remove === "true" || row.remove === "Y") {
-            if (existing) call("delete#" + PARTY, key)
+            if (existing) {
+                call("delete#" + PARTY, key)
+                changed.push(partyName(partyId) + " removed")
+            }
         } else if (!existing) {
             if (!takesPart(partyId, [pa.organizationPartyId, pa.supplierPartyId]))
                 denied("PARTY_INVALID", "Choose the organization, the supplier, or one of their people; a new contact is added to the supplier first")
             call("create#" + PARTY, key)
+            changed.push(partyName(partyId) + " added")
         }
     }
+    return changed.length ? "Signers: " + changed.join(", ") : ""
 }
 
 // ===== store#AgreementItem =====
@@ -584,6 +611,7 @@ function storeItem(p) {
         for (const row of rows(TERM, {agreementId: pa.agreementId, agreementItemSeqId: item.agreementItemSeqId}))
             call("delete#" + TERM, {agreementTermId: row.agreementTermId})
         call("delete#" + ITEM, {agreementId: pa.agreementId, agreementItemSeqId: item.agreementItemSeqId})
+        wrote(pa.agreementId)
         const revision = countRevision(pa, reason)
         return {
             agreementId: pa.agreementId,
@@ -616,6 +644,7 @@ function storeItem(p) {
             )
     }
     let revised = false
+    let reworded = false
     if (!item) {
         const created = withReason(itemFields, reason, () =>
             call(
@@ -640,7 +669,9 @@ function storeItem(p) {
                     ? value !== ms(item[field])
                     : ["quantity", "amountCap", "releaseTolerancePercent"].includes(field)
                       ? (value == null) !== (item[field] == null) || (value != null && value.compare(dec(item[field])) !== 0)
-                      : (value ?? null) !== (item[field] ?? null)
+                      : field === "itemText"
+                        ? textDiffers(value, item[field])
+                        : (value ?? null) !== (item[field] ?? null)
             )
         )
         if (Object.keys(diff).length) {
@@ -650,12 +681,15 @@ function storeItem(p) {
                     Object.assign({agreementId: pa.agreementId, agreementItemSeqId: item.agreementItemSeqId}, diff)
                 )
             )
-            revised = revised || Object.keys(diff).some(field => itemFields.includes(field))
+            revised = Object.keys(diff).some(field => itemFields.includes(field))
+            reworded = Object.hasOwn(diff, "itemText")
             item = one(ITEM, {agreementId: pa.agreementId, agreementItemSeqId: item.agreementItemSeqId})
         }
     }
     if (price != null && storePrice(pa, item, price)) revised = true
     if (item.thruDate != null && ms(item.thruDate) <= now()) endPrices(pa.agreementId, item.agreementItemSeqId)
+    if (revised || reworded) wrote(pa.agreementId)
+    if (reworded && sent(pa.agreement)) revised = true
     const revision = revised ? countRevision(pa, reason) : revisionOf(pa.agreement)
     return {agreementId: pa.agreementId, agreementItemSeqId: item.agreementItemSeqId, agreementRevision: revision, revised}
 }
@@ -1210,7 +1244,7 @@ function agreementAt(pa, at) {
         items.push(
             Object.assign(row, {
                 agreementItemSeqId: item.agreementItemSeqId,
-                itemText: item.itemText,
+                itemText: value("itemText"),
                 price: price?.price ?? null
             })
         )
@@ -1236,6 +1270,7 @@ function agreementAt(pa, at) {
         fromDate: header("fromDate"),
         thruDate: header("thruDate"),
         currencyUomId: header("currencyUomId"),
+        textData: header("textData"),
         revision: Number(header("agreementRevision") ?? 1),
         approvedRevision: header("approvedRevision"),
         items,
@@ -1304,7 +1339,7 @@ function printOf(pa, at) {
         ].join(" – "),
         currencyText: currencyUomId || "",
         templateText: pa.template ? "Template" : "",
-        textData: agreement.textData || "",
+        textData: state.textData || "",
         signersText: signers.join(", "),
         itemRows,
         termRows,

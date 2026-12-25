@@ -463,6 +463,65 @@ feature(
     }
 )
 
+feature("what was sent or approved is what is printed: its text, item text and signers count a revision; who wrote since the approval does not decide", {
+    when() {
+        const both = user("BOTH", ["PURCHASE_ORDER_EDIT", "PURCHASE_APPROVE", "PURCHASE_ORDER_APPROVE", "SUPPLIER_PRICE_VIEW"])
+        const created = run(state.buyer, A + "store#PurchaseAgreement", {
+            organizationPartyId: org,
+            otherPartyId: supplier,
+            currencyUomId: "USD",
+            fromDate: since
+        })
+        const agreementId = created.agreementId
+        const change = (fields, by = state.buyer) => run(by, A + "store#PurchaseAgreement", {agreementId, ...fields})
+        const changeItem = (fields, by = state.buyer) =>
+            run(by, A + "store#AgreementItem", {agreementId, agreementItemSeqId: "01", ...fields})
+        const decide = by => run(by, P + "decide#PurchaseApproval", {agreementId})
+        run(state.buyer, A + "store#AgreementItem", {agreementId, productId: product, quantity: 10, amountCap: 100, price: 8})
+        const out = {
+            // drafted freely: no revision before it is sent
+            drafted: [
+                change({textData: "Delivered at place"}, both),
+                changeItem({itemText: "Blue"}),
+                change({parties: [{partyId: supplier}]})
+            ].map(row => row.error || row.revised)
+        }
+        out.sent = run(state.buyer, A + "submit#PurchaseAgreement", {agreementId})
+        out.byDraftWriter = decide(both).error
+        out.betweenSteps = change({textData: "Delivered at place, unloaded"})
+        out.approved = decide(state.approver)
+        out.unchanged = change({textData: "Delivered at place, unloaded", description: "Widgets 2027"})
+        const at = tick()
+        out.counted = [
+            change({textData: "Ex works"}, both),
+            changeItem({itemText: "Green"}),
+            change({parties: [{partyId: state.approver}]}),
+            change({parties: [{partyId: state.approver}]})
+        ].map(row => row.error || row.revised)
+        out.pending = agreementOf(agreementId)
+        out.byEarlierWriter = decide(both).error
+        out.printed = run(state.buyer, A + "get#PurchaseAgreementPrint", {agreementId, asOfDate: new Date(at)}).printHtml
+        out.reapproved = decide(state.approver)
+        // what they wrote before the last approval was approved with it
+        change({textData: "Ex works, packed"})
+        out.byWriterOfApproved = decide(both)
+        return out
+    },
+    then(r) {
+        r.drafted == [false, false, false]
+        r.sent.error == "" && r.byDraftWriter.includes("SELF_APPROVAL")
+        r.betweenSteps.revised && r.betweenSteps.agreementRevision == r.sent.agreementRevision + 1
+        r.approved.error == "" && r.approved.agreementRevision == r.betweenSteps.agreementRevision
+        r.unchanged.error == "" && !r.unchanged.revised
+        r.counted == [true, true, true, false]
+        Number(r.pending.agreementRevision) == Number(r.pending.approvedRevision) + 3
+        r.byEarlierWriter.includes("SELF_APPROVAL")
+        r.printed.includes("unloaded") && r.printed.includes("Blue") && !r.printed.includes("Ex works")
+        r.reapproved.error == ""
+        r.byWriterOfApproved.error == "" && r.byWriterOfApproved.statusId == "AgmStActive"
+    }
+})
+
 feature("a change of the purchase order rule an agreement is approved by reroutes the agreement's waiting approval", {
     when() {
         const POLICY = "mantle.approval.ApprovalPolicy"

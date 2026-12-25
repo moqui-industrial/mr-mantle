@@ -29,7 +29,9 @@ along with this software (see the LICENSE.md file). If not, see
             remove); or statusId to close (an active or expired one) or cancel it (a draft or active one, with a reason). A
             change of the supplier, dates, currency or a term counts the revision once with changeReason in the audit log,
             supersedes the earlier revisions' decisions and sends an active or submitted agreement to its approvers at the
-            new revision. Requires PURCHASE_ORDER_EDIT (PERMISSION_DENIED); refuses another organization (RECORD_UNAVAILABLE),
+            new revision; a change of the text or the signers does so too once the agreement was sent for approval or
+            approved, the description never. Who changed it since its last approval does not decide it unless the policy
+            allows self-approval. Requires PURCHASE_ORDER_EDIT (PERMISSION_DENIED); refuses another organization (RECORD_UNAVAILABLE),
             a supplier it may not buy from (SUPPLIER_UNAVAILABLE), a template that is not one or another organization's
             (TEMPLATE_INVALID), no currency (CURRENCY_REQUIRED), dates out of order (DATE_INVALID), a change of a closed,
             expired or cancelled agreement (AGREEMENT_CLOSED), a supplier or currency change once released
@@ -75,7 +77,7 @@ along with this software (see the LICENSE.md file). If not, see
             dates and text, and its price (a ProductPrice row of the agreement and item, purchase direction: a new price ends
             the row in effect and starts the next, so the price as of a time stays readable). An item never approved and never
             released is removed with remove; any other is ended with a thruDate. A change counts the agreement's revision
-            once, as store#PurchaseAgreement. Requires PURCHASE_ORDER_EDIT (PERMISSION_DENIED); refuses another
+            once, as store#PurchaseAgreement (its text once the agreement was sent or approved). Requires PURCHASE_ORDER_EDIT (PERMISSION_DENIED); refuses another
             organization (RECORD_UNAVAILABLE), a closed agreement (AGREEMENT_CLOSED), an item not on it (ITEM_UNAVAILABLE),
             no product, or another organization's (PRODUCT_REQUIRED), a negative or zero amount (AMOUNT_INVALID), dates out of order (DATE_INVALID), a
             cap below what the item's releases use (CAP_BELOW_RELEASED), a product change once released
