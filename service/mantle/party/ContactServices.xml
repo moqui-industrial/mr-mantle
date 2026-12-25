@@ -893,11 +893,15 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="get" noun="PostalAddressGeoIdSet">
+        <description>The county, state or province, country and postal code geos of a postal address. A person's call is answered
+            of an address of a party or facility they read (PartyContacts.js showsAddress), as an unknown one, empty, of any other.</description>
         <in-parameters><parameter name="contactMechId"/></in-parameters>
         <out-parameters><parameter name="geoIdSet" type="Set"><parameter name="geoId"/></parameter></out-parameters>
         <actions>
-            <entity-find-one entity-name="mantle.party.contact.PostalAddress" value-field="postalAddress"/>
             <set field="geoIdSet" from="[]"/>
+            <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall() &amp;&amp;
+                    !ec.resource.script('component://mr-mantle/service/mantle/party/PartyContacts.js').showsAddress(contactMechId)"><return/></if>
+            <entity-find-one entity-name="mantle.party.contact.PostalAddress" value-field="postalAddress"/>
             <script>
                 for (const geoId of [postalAddress?.countyGeoId, postalAddress?.stateProvinceGeoId, postalAddress?.countryGeoId, postalAddress?.postalCodeGeoId]) {
                     if (geoId &amp;&amp; !geoIdSet.includes(geoId)) geoIdSet.push(geoId)
