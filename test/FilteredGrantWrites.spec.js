@@ -767,7 +767,8 @@ feature("a sister company's return comes back in two shipments, with a line of i
 
 feature("one shipment brings returns of two companies: ours is credited as it is delivered, the sister's waits for its settlement", {
     when() {
-        const [settled, ours] = ["FGW_RET_SETTLED", "FGW_RET_OURS"]
+        // the first by its id is of the company that settles
+        const [settled, ours] = ["FGW_RET_BOTH_1", "FGW_RET_BOTH_2"]
         call("mantle.ledger.LedgerServices.store#OrganizationSwitches", {
             organizationPartyId: sister,
             settings: {returnSettlementRequired: "Y"},
@@ -780,10 +781,29 @@ feature("one shipment brings returns of two companies: ours is credited as it is
         for (const entity of ["mantle.shipment.ShipmentItemSource", "mantle.product.receipt.AssetReceipt"])
             ec.entity.find(entity).condition({shipmentId: other}).updateAll({shipmentId})
         ec.artifactExecution.enableEntityEca()
+        const items = () => [settled, ours].map(returnId => one("mantle.order.return.ReturnItem", {returnId}))
+        // Warehouse's receipt is for returns that all wait for their settlement
+        let refusal = ""
+        try {
+            fixture()
+            setUp("john.doe", "mantle.shipment.WarehouseTaskServices.receive#ReturnItems", {
+                shipmentId,
+                facilityId: "FGW_RETURNS",
+                itemList: [settled, ours].map(returnId => ({returnId, returnItemSeqId: "01", quantityAccepted: 1}))
+            })
+            refusal = ec.message.getErrorsString()
+        } catch (error) {
+            refusal = String(error.message)
+        }
+        ec.message.clearErrors()
+        fixture()
+        const before = items().map(item => number(item.receivedQuantity ?? 0))
         as("FGW_FORWARDER", SHIPMENTS + "deliver#Shipment", {shipmentId})
-        return {items: [settled, ours].map(returnId => one("mantle.order.return.ReturnItem", {returnId}))}
+        return {refusal, before, items: items()}
     },
-    then({items}) {
+    then({refusal, before, items}) {
+        refusal.includes("RETURN_SETTLEMENT_OFF")
+        before == [0, 0]
         items.map(item => number(item.receivedQuantity)) == [2, 2]
         items.map(item => item.statusId) == ["ReturnReceived", "ReturnCompleted"]
     }
