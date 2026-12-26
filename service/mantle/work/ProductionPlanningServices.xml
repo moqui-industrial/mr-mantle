@@ -138,8 +138,8 @@ along with this software (see the LICENSE.md file). If not, see
             ProductionSchedule Move, Operations' Reschedule). action:
             - preview (default; PRODUCTION_SCHEDULE or PRODUCTION_SUPERVISE): writes nothing; answers where it is and where it
               would go (facilityId, the operation's by default; startDate, its own by default; endDate, else its standard hours
-              over the center's work hours from the start), its hours, the refusals and conflicts, its revisions and whether
-              the user may apply it, must override or may ask for an override;
+              over the center's work hours from the start; none without a center and dates), its hours, the refusals and
+              conflicts, its revisions and whether the user may apply it, must override or may ask for an override;
             - apply (PRODUCTION_SCHEDULE): with the operation and its run locked, rechecks it all and writes the operation's
               center and dates, a ProductionScheduleChange and the run's people's notice. Refused, never overridden: the
               operation or center not available (RECORD_UNAVAILABLE, CENTER_UNAVAILABLE), no center given for an operation that

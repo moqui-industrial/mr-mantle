@@ -353,6 +353,8 @@ function targetOf(ctx, operation, run, p) {
             const current = time.intervalOf(operation, hours)
             thruMs = current ? fromMs + (current[1] - current[0]) : null
         }
+        // no center and no dates: no end yet, and the checks ask for the center (CENTER_REQUIRED)
+        if (thruMs == null && !facilityId) return {facilityId, fromMs, thruMs, hours, endComputed}
         if (thruMs == null)
             denied("END_REQUIRED", "Give the end: the hours of operation " + operation.workEffortId + " do not read")
         endComputed = true
@@ -383,11 +385,11 @@ function previewAnswer(ctx, userScope, operation, run, target) {
         fromStartText: current ? wall(current[0]) : "",
         fromEndText: current ? wall(current[1]) : "",
         facilityId: target.facilityId,
-        facilityName: checked.center?.facilityName || target.facilityId,
+        facilityName: checked.center?.facilityName || target.facilityId || "",
         startDate: new Date(target.fromMs),
-        endDate: new Date(target.thruMs),
+        endDate: target.thruMs == null ? null : new Date(target.thruMs),
         startText: wall(target.fromMs),
-        endText: wall(target.thruMs),
+        endText: target.thruMs == null ? "" : wall(target.thruMs),
         endComputed: target.endComputed,
         hours: hoursText(target.hours),
         refusals: checked.refusals,

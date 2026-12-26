@@ -727,14 +727,23 @@ feature("an operation whose release names no work center has none until a schedu
         const test = releasedOperations(runId)[1].workEffortId
         const preview = extra => schedule("ps12_scheduler", test, {action: "preview", startDate: at(4, "06:00"), ...extra})
         const none = preview({})
+        // the same without dates, which give it no end either
+        const unscheduled = schedule("ps12_scheduler", test, {action: "unschedule", reason: "Spec"})
+        const undated = preview({})
         const chosen = schedule("ps12_scheduler", test, {action: "apply", facilityId: line2, startDate: at(4, "06:00")})
         // an amendment to that release keeps the choice
         const amendment = run("ps12_planner", P + "preview#ProductionAmendment", {workEffortId: runId})
-        return {planned, none, chosen, amendment, other: preview({facilityId: line1}), center: operation(test).workCenterFacilityId}
+        const other = preview({facilityId: line1})
+        return {planned, none, unscheduled, undated, chosen, amendment, other, center: operation(test).workCenterFacilityId}
     },
-    then({planned, none, chosen, amendment, other, center}) {
+    then({planned, none, unscheduled, undated, chosen, amendment, other, center}) {
         planned.operationRows.map(row => row.workCenterFacilityId) == [line1, null]
         codes(none.result.refusals) == ["CENTER_REQUIRED"]
+        none.result.facilityName == ""
+        unscheduled.error == ""
+        undated.error == ""
+        codes(undated.result.refusals) == ["CENTER_REQUIRED"]
+        undated.result.endText == ""
         chosen.error == ""
         center == line2
         amendment.reasonCode == "NO_CHANGE"
