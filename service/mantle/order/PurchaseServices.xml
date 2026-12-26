@@ -473,11 +473,11 @@ along with this software (see the LICENSE.md file). If not, see
         <description>The approval of a source explained, writing nothing (design ApprovalPreview): a purchase order (orderId),
             a supplier of an organization (supplierPartyId), or an amount of an organization and source type (with currency,
             facility and category). Its revision, amount, the steps the approval policy selects (or the no-policy rule's
-            one), each with its approver, quorum, who approved it at the revision, who may approve it, separation,
-            self-approval, expiry and state (Done, Waiting, Next); a missing policy (rows in effect, none covering the
-            amount); whether the user may decide the step waiting, or why not; and for a purchase order the budget's decision
-            of its lines at the PO stage (check#Budget by account: OK, WARN, STOP, NONE), withheld (WITHHELD) from a user who
-            is not a purchase approver or finance reader. Requires PURCHASE_APPROVE, PURCHASE_POLICY_EDIT or
+            one), each with its approver, quorum, who approved it at the revision, who may approve it and whether the
+            user is one of them (callerDecides), separation, self-approval, expiry and state (Done, Waiting, Next); a
+            missing policy (rows in effect, none covering the amount); whether the user may decide the step waiting, or why
+            not; and for a purchase order the budget's decision of its lines at the PO stage (check#Budget by account: OK,
+            WARN, STOP, NONE), withheld (WITHHELD) from a user who is not a purchase approver or finance reader. Requires PURCHASE_APPROVE, PURCHASE_POLICY_EDIT or
             PURCHASE_ORDER_EDIT (PERMISSION_DENIED); refuses an organization, order or supplier outside the user's
             (RECORD_UNAVAILABLE, SUPPLIER_UNAVAILABLE).</description>
         <in-parameters>

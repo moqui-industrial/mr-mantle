@@ -290,8 +290,9 @@ function votesOf(approvalId) {
     return {votes, decisions}
 }
 // A source's approval at its revision: each step in force (its rule's approver, group, quorum, self-approval, separation and
-// expiry) with the users whose approval counts (not expired), done when they reach its quorum; the current step (the first
-// not done); complete when the request is approved; refused when it was refused at the revision; the missing policy and the
+// expiry) with the users whose approval counts (not expired), done when they reach its quorum, and whether the caller is one
+// of those who may decide it (callerDecides: one decision counts for each step of a sequence they may); the current step
+// (the first not done); complete when the request is approved; refused when it was refused at the revision; the missing policy and the
 // no-policy rule. Read from the engine: the request at the revision, else the route it would take; an amount with no record
 // from the rules themselves (stepsFor).
 function progress(source) {
@@ -299,7 +300,7 @@ function progress(source) {
     if (!recordId) {
         const plan = stepsFor(source)
         const steps = plan.steps.map(step =>
-            Object.assign({}, step, {userIds: [], done: false, eligibleCount: null, approverNames: ""})
+            Object.assign({}, step, {userIds: [], done: false, eligibleCount: null, approverNames: "", callerDecides: false})
         )
         return {
             noPolicy: plan.noPolicy,
@@ -323,6 +324,7 @@ function progress(source) {
               currencyUomId: source.currencyUomId || null
           })
     const {votes, decisions} = votesOf(approval?.approvalId)
+    const callerPartyId = ec.user.userAccount?.partyId || null
     const steps = Array.from(summary.steps || []).map(step => {
         const rule = step.approvalPolicyId ? one(POLICY, {approvalPolicyId: step.approvalPolicyId}) : null
         const userIds = step.approvalStepId ? unique(votes[step.approvalStepId] || []) : []
@@ -341,7 +343,8 @@ function progress(source) {
             userIds,
             done: !!step.done,
             approverNames: step.approverNames || "",
-            eligibleCount: step.done ? null : Array.from(step.approverPartyIds || []).length
+            eligibleCount: step.done ? null : Array.from(step.approverPartyIds || []).length,
+            callerDecides: !step.done && Array.from(step.approverPartyIds || []).includes(callerPartyId)
         }
     })
     const statusId = approval ? summary.statusId : null
@@ -997,6 +1000,7 @@ function stepRows(source, state) {
             approvedByText: step.userIds.map(userName).join(", "),
             eligibleText: eligible ? eligible.map(user => userName(user.userId)).join(", ") : step.approverNames,
             eligibleCount: eligible ? eligible.length : step.eligibleCount,
+            callerDecides: step.callerDecides,
             separateApprover: step.separateApprover === "Y",
             selfApprovalText:
                 step.selfApprovalAllowed === "Y"
