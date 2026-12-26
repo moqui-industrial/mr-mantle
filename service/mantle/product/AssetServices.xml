@@ -930,28 +930,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="quantityRemaining" from="toDecimal(quantityRemaining).subtract(existingRes.quantity)"/>
             </iterate>
 
-            <!-- if nothing to reserve or un-reserve return now -->
+            <!-- nothing more to reserve; a line that holds more than it needs now keeps it, unless resetReservations took it all back -->
             <if condition="toDecimal(quantityRemaining).compare(0) &lt;= 0"><return/></if>
-
-            <!-- handle too much reserved -->
-            <if condition="toDecimal(quantityRemaining).compare(0) &lt; 0">
-                <set field="quantityToDeduct" from="toDecimal(quantityRemaining).negate()"/>
-                <iterate list="existingResList" entry="existingRes">
-                    <service-call name="mantle.product.AssetServices.reduce#AssetReservation" disable-authz="true" out-map="reduceArOut" out-map-add-to-existing="false"
-                            in-map="{assetReservationId:existingRes.assetReservationId, quantityToDeduct:quantityToDeduct, reserveIncreasedAsset:true}"/>
-                    <set field="quantityToDeduct" from="toDecimal(quantityToDeduct).subtract(reduceArOut.quantityDeducted)"/>
-                    <if condition="toDecimal(quantityToDeduct).isZero()"><break/></if>
-                </iterate>
-
-                <if condition="!toDecimal(quantityToDeduct).isZero()">
-                    <return error="true" message="Unable to remove reservations for ${quantityToDeduct} out of ${toDecimal(quantityRemaining).negate()} attempted, not enough quantity reserved and not issued"/>
-                    <else><return/></else>
-                </if>
-            </if>
-            <if condition="toDecimal(quantityRemaining).compare(0) &lt; 0">
-                <log level="error" message="Quantity to reserve ${quantityRemaining} is less than zero; order item ${orderId}:${orderItemSeqId}, quantity ${orderItem.quantity}; existingResList: ${existingResList}"/>
-                <return error="true" message="Quantity to reserve ${quantityRemaining} is less than zero"/>
-            </if>
 
             <!-- no store passed? find it from OrderHeader -->
             <if condition="productStore == null">

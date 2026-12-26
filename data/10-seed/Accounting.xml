@@ -225,9 +225,8 @@
 
     <!-- Fixed asset books (mantle.ledger.AssetBookServices): the book event types, the transaction types of a book posting and
         depreciation as a kind of period run (PeriodRunServices). -->
-    <!-- the cost types are defined in InventoryAndQuality.xml and the close checks above -->
+    <!-- the cost types are defined in InventoryAndQuality.xml, the close checks and the type PeriodRunKind above -->
     <moqui.basic.EnumerationType enumTypeId="AssetBookEventType" description="Asset book event type"/>
-    <moqui.basic.EnumerationType enumTypeId="PeriodRunKind" description="Period run kind"/>
     <moqui.basic.Enumeration enumId="AbeCapitalize" enumTypeId="AssetBookEventType" description="Capitalized"/>
     <moqui.basic.Enumeration enumId="AbeAdjust" enumTypeId="AssetBookEventType" description="Book adjusted"/>
     <moqui.basic.Enumeration enumId="AbeDispose" enumTypeId="AssetBookEventType" description="Disposed"/>
