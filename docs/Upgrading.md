@@ -36,8 +36,8 @@ one, any of the organization's: **Reschedule** on the work order's Operations, o
 - **A release that waits for approval** is refused when it is approved, where an operation has neither. The request goes on
   waiting. The approver tells the engineer, who gives the operation a work center or the mark in its form (**Edit standards**; the lanes
   do not move while a release waits). That ends the request, and the engineer asks for the release again.
-- **An amendment** to a release with the mark takes away the work center that the order's operation had, and its preview says so. One
-  to a release that says neither leaves the work center that a scheduler chose. Work that is started or done keeps its own.
+- **An amendment** to a release that has the mark, from one that had not, takes away the work center that the order's operation had, and
+  its preview says so. Any other leaves the work center that a scheduler chose. Work that is started or done keeps its own.
 - **An import** (`import#RoutingCsv`) takes the mark in a new column, `workCenterNotNeeded` (`Y` or `N`).
 
 ## The tenant subscription services are gone (December 2026)

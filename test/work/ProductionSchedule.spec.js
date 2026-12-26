@@ -753,14 +753,18 @@ feature("an operation whose release names no work center has none until a schedu
                     changeReason: "Spec"
                 })
             )
-        stage("", "Y")
-        as("ps12_method", () =>
-            methods().release(R + "release#RoutingDraft", {
-                workEffortId: state.routeId,
-                expectedRevision: call(R + "get#RoutingDetail", {workEffortId: state.routeId}).expectedRevision,
-                changeReason: "Spec"
-            })
-        )
+        // the release that says of the test that it needs none
+        const release = () => {
+            stage("", "Y")
+            as("ps12_method", () =>
+                methods().release(R + "release#RoutingDraft", {
+                    workEffortId: state.routeId,
+                    expectedRevision: call(R + "get#RoutingDetail", {workEffortId: state.routeId}).expectedRevision,
+                    changeReason: "Spec"
+                })
+            )
+        }
+        release()
         stage(line3)
         const runId = draftRun()
         const planned = run("ps12_planner", P + "get#ProductionOperations", {workEffortId: runId})
@@ -772,23 +776,31 @@ feature("an operation whose release names no work center has none until a schedu
         const undated = preview({})
         const chosen = schedule("ps12_scheduler", test, {action: "apply", facilityId: line2, startDate: at(4, "06:00")})
         const other = preview({facilityId: line1})
-        // an amendment to that release takes the choice away and tells it; one to a release that says neither keeps it
-        const amend = () => run("ps12_planner", P + "preview#ProductionAmendment", {workEffortId: runId})
-        const amendment = amend()
+        // an amendment keeps what a scheduler chose, but to the first release that says the operation needs none, which tells it
+        const amend = workEffortId => run("ps12_planner", P + "preview#ProductionAmendment", {workEffortId})
+        const same = amend(runId)
         olderRelease()
+        const older = amend(runId)
+        const olderRunId = draftRun()
+        const olderTest = releasedOperations(olderRunId)[1].workEffortId
+        const olderChosen = schedule("ps12_scheduler", olderTest, {action: "apply", facilityId: line2, startDate: at(4, "08:00")})
+        release()
+        const amendment = amend(olderRunId)
         return {
             planned,
             none,
             unscheduled,
             undated,
             chosen,
+            same,
+            older,
+            olderChosen,
             amendment,
-            older: amend(),
             other,
             center: operation(test).workCenterFacilityId
         }
     },
-    then({planned, none, unscheduled, undated, chosen, amendment, older, other, center}) {
+    then({planned, none, unscheduled, undated, chosen, same, older, olderChosen, amendment, other, center}) {
         planned.operationRows.map(row => row.workCenterFacilityId) == [line1, null]
         planned.operationRows.map(row => row.workCenterNotNeeded) == [false, true]
         codes(none.result.refusals) == ["CENTER_REQUIRED"]
@@ -802,8 +814,11 @@ feature("an operation whose release names no work center has none until a schedu
         amendment.operationRows.map(row => row.change) == ["unchanged", "changed"]
         amendment.operationRows[1].workCenterFacilityId == null
         codes(amendment.findings) == ["CENTER_NOT_NEEDED"]
+        same.reasonCode == "NO_CHANGE"
+        same.operationRows[1].workCenterFacilityId == line2
         older.reasonCode == "NO_CHANGE"
         older.operationRows[1].workCenterFacilityId == line2
+        olderChosen.error == ""
         other.result.refusals.length == 0
     }
 })

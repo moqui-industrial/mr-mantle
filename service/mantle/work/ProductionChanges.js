@@ -480,11 +480,22 @@ function amendmentPlan(run, methodDate) {
     const executed = new Map(children.map(op => [op.workEffortId, operationExecuted(run, op)]))
     const operationRows = []
     const byRoutingOp = new Map()
+    // whether the release that the run has now says of a routing operation that it needs no work center
+    let standards = null
+    const neededNone = routingOperationWorkEffortId => {
+        standards ??= ec.resource
+            .script("component://mr-mantle/service/mantle/work/RoutingStandards.js")
+            .forRouting(run.productionRoutingId, run.productionMethodDate || run.productionReleaseDate)
+        return standards.some(
+            row => row.routingOperationWorkEffortId === routingOperationWorkEffortId && row.workCenterNotNeeded === "Y"
+        )
+    }
     for (const op of plan.operations) {
         const child = children.find(row => row.routingOperationWorkEffortId === op.workEffortId)
-        // a release that says the operation needs no center takes it away, which is told; one that says neither (from before
-        // December 2026) leaves the one that was chosen, and so does work started or done
-        const chosen = !op.workCenterNotNeeded || executed.get(child?.workEffortId)
+        // a release that says the operation needs no center takes it away, which is told. One that says neither (from before
+        // December 2026) leaves the one that was chosen, and so does one where the run's release said it already: a scheduler
+        // chose it knowing that. Work started or done keeps its own.
+        const chosen = !op.workCenterNotNeeded || executed.get(child?.workEffortId) || neededNone(op.workEffortId)
         const workCenterFacilityId = op.workCenterFacilityId || (chosen && child?.workCenterFacilityId) || null
         if (child?.workCenterFacilityId && !workCenterFacilityId)
             findings.push({
