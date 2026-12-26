@@ -262,7 +262,7 @@ function cancelEvent(p) {
             let still = true,
                 done = [],
                 row = null,
-                authorized = false
+                held = false
             try {
                 ec.transaction.runRequireNew(null, "Registration " + eventRegistrationId + " cancel", () => {
                     places().lockOffer(offerId)
@@ -278,14 +278,14 @@ function cancelEvent(p) {
                     )
                     if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
                     row = one(REGISTRATION, {eventRegistrationId})
-                    authorized = payments().paymentOf(row)?.statusId === "PmntAuthorized"
+                    held = payments().isHeld(payments().paymentOf(row))
                 })
                 // counted once its transaction has ended
                 cancelledCount += done.length
                 if (done.length && row.refundStatusId === "ErfRequested") {
                     refunds.push(eventRegistrationId)
-                    // of nothing only what was authorized comes back: it is released whole
-                    if (percent > 0 || authorized) refundCount++
+                    // of nothing only what is held comes back: it is released whole
+                    if (percent > 0 || held) refundCount++
                 }
             } catch (error) {
                 ec.message.clearErrors()

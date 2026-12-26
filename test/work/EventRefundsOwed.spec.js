@@ -1,8 +1,9 @@
 // What is still owed of the refunds of cancelled registrations (EventRegistrationRefunds.js, GatewaySends.js refundOutcome): a lost refund
 // that its provider turns out to have declined is owed again, and one that Accounting made by hand is not, whatever became of the tries;
 // a refund by hand counts once, for the place it was made for, and one that is not made yet ends none; two places of one payment never
-// take one answer, and together they get no more than is left of it; those left to Accounting hide none of the others. Nothing is sent:
-// test gateways, and the messages stay in the queue. Standalone (EventFixtures.js).
+// take one answer, and together they get no more than is left of it; those left to Accounting hide none of the others; an approval that
+// stands after a declined capture is released, or refunded once it is taken. Nothing is sent: test gateways, and the messages stay in
+// the queue. Standalone (EventFixtures.js).
 // Run: ./moq test mr-mantle --spec EventRefundsOwed
 const {rows, system} = ec.resource.script("component://mr-mantle/test/marketing/MarketingSpecLib.js")
 const {fixtures, must, waitFor, refunds, actions} = ec.resource.script("component://mr-mantle/test/work/EventFixtures.js")
@@ -60,6 +61,7 @@ spec({
             ids.told = fx.eventFor("TOLD", 9)
             ids.once = fx.eventFor("ONCE", 12)
             ids.pair = fx.eventFor("PAIR", 9)
+            ids.approved = fx.eventFor("APPROVED", 9)
             ids.held = fx.eventFor("HELD", 9)
         })
     },
@@ -267,3 +269,67 @@ feature("refunds left to Accounting do not hide the ones after them; an approval
         refundsMade(r.authorized).length == 0
     }
 })
+
+feature(
+    "an approval that stands after a declined capture is released with its last place, or refunded once it is taken; one taken never released",
+    {
+        when() {
+            const {offerId} = ids.approved
+            const capture = (entered, service) => {
+                gatewayBy({captureServiceName: service})
+                system(() => call(PAYMENTS + "capture#SinglePayment", {paymentId: paymentOf(entered).paymentId}))
+            }
+            const released = entered =>
+                rows("mantle.account.method.PaymentGatewayResponse", {
+                    operationKey: "evreg-release-" + paymentOf(entered).paymentId
+                }).length
+            // one place cancelled before the capture is declined and one after it, the third kept
+            const three = authorizedOnly(offerId, 3)
+            const waiting = three.registrationIds.slice(0, 2)
+            cancel([waiting[0]])
+            capture(three, "alwaysDecline#PaymentCapture")
+            cancel([waiting[1]])
+            const handOver = () =>
+                system(() => {
+                    for (const registrationId of waiting) call(E + "refund#RegistrationPayment", {registrationId})
+                })
+            handOver()
+            const held = {
+                status: paymentOf(three).statusId,
+                states: refunds(waiting),
+                text: must(manager(E + "get#Registration", {registrationId: waiting[1]})).registration.refundText
+            }
+            // Accounting authorizes it again, a second approval, and takes it
+            gatewayBy({authorizeServiceName: "alwaysApprove#PaymentAuthorization"})
+            system(() => {
+                const {paymentId} = paymentOf(three)
+                call("update#mantle.account.method.PaymentGatewayConfig", {
+                    paymentGatewayConfigId: fx.gateway,
+                    detailsServiceName: null
+                })
+                call(PAYMENTS + "authorize#SinglePayment", {paymentId})
+            })
+            gatewayBy({
+                authorizeServiceName: "hostedAuthorize#PaymentAuthorization",
+                detailsServiceName: "alwaysPending#PaymentDetails"
+            })
+            capture(three, "alwaysApprove#PaymentCapture")
+            handOver()
+            settled(waiting)
+            const last = authorizedOnly(offerId, 1)
+            capture(last, "alwaysDecline#PaymentCapture")
+            cancel(last.registrationIds)
+            settled(last.registrationIds)
+            gatewayBy({captureServiceName: "alwaysApprove#PaymentCapture"})
+            return {three, waiting, held, last, releases: [three, last].map(released)}
+        },
+        then(r) {
+            r.held.status == "PmntDeclined" && r.held.states == "ErfRequested,ErfRequested" && r.held.text == "Refund requested"
+            paymentOf(r.three).statusId == "PmntDelivered" && refunds(r.waiting) == "ErfRefunded,ErfRefunded"
+            amounts(r.three) == "Delivered 40,Delivered 40"
+            r.releases.join() == "0,1"
+            refunds(r.last.registrationIds) == "ErfRefunded" && refundsMade(r.last).length == 0
+            reasons(idOf(r.last)).includes("The payment's authorization was released")
+        }
+    }
+)

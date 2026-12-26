@@ -203,9 +203,10 @@ function stateOf(payment, open, place) {
     const done = place.tries.find(attempt => attempt.outcome === "done")
     if (done) return {state: "done", because: "refunded", amount: dec(done.amount), refundPaymentId: done.refundPaymentId}
     if (!takenStatuses.includes(payment.statusId)) {
-        // a declined capture leaves the approval standing; an authorization that is released holds nothing any more
-        const holds = payment.statusId === "PmntAuthorized" || gatewaySends().standing(payment)
-        return holds ? {state: "accounting", amount: place.due} : {state: "done", because: "released", amount: place.decided}
+        // an authorization that is released holds nothing any more
+        return payments().isHeld(payment)
+            ? {state: "accounting", amount: place.due}
+            : {state: "done", because: "released", amount: place.decided}
     }
     const isDue = place.due.compare(zero) > 0
     const onItsWay = open || place.waits || place.tries.some(attempt => dec(attempt.counted).compare(zero) > 0)

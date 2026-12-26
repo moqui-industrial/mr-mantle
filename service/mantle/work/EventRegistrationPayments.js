@@ -52,7 +52,8 @@ const RESERVATION = "mantle.work.registration.EventReservation"
 const WORK_EFFORT = "mantle.work.effort.WorkEffort"
 const P = "mantle.account.payment.Payment"
 const R = "mantle.account.method.PaymentGatewayResponse"
-const approvedStatuses = ["PmntAuthorized", "PmntDelivered", "PmntConfirmed"]
+const takenStatuses = ["PmntDelivered", "PmntConfirmed"]
+const approvedStatuses = ["PmntAuthorized", ...takenStatuses]
 const placedStatuses = ["OrderPlaced", "OrderProcessing", "OrderApproved", "OrderSent", "OrderCompleted", "OrderHold"]
 const addressPurposes = ["PostalShippingOrigin", "PostalPrimary", "PostalBilling", "PostalAddress"]
 const limits = {lookupEveryMs: 2000, placementTries: 5, batch: 200}
@@ -91,6 +92,9 @@ function step(label, work) {
 const paymentOf = row => (row?.paymentId ? one(P, {paymentId: row.paymentId}) : null)
 // Whether a place's payment was received (authorized or taken).
 const paidFor = row => approvedStatuses.includes(paymentOf(row)?.statusId)
+// Whether a payment's money is only held at its gateway: it is authorized, or its approval still stands after a declined capture. That
+// is released, or taken yet. Never true of one that was taken (GatewaySends.js standing).
+const isHeld = payment => !!payment && (payment.statusId === "PmntAuthorized" || !!gatewaySends().standing(payment))
 // A place's share of its order: its line and that line's tax, or zero for a free place. A line whose quantity a cancellation of the
 // order took to zero counts what was billed of it (follow-up 1: an invoiced order's last place).
 function shareOf(row) {
@@ -605,10 +609,10 @@ const refundAfterCommit = eventRegistrationId =>
         .name("mantle.work.EventRegistrationServices.refund#RegistrationPayment")
         .parameters({registrationId: eventRegistrationId})
         .registerOnCommit()
-// A cancelled paid place's refund handed to the payment services: an authorization released once none of its places is left (all
-// of them refunded together), a taken payment refunded by what is due of the place's share (EventRegistrationRefunds.js), but not while
-// that hangs on another refund that is not made yet; each with an operation key of the registration and its try, so a repeat asks the
-// provider nothing new. Its result kept on the place.
+// A cancelled paid place's refund handed to the payment services: a payment that is only held released once none of its places is left
+// (all of them refunded together; until then they wait, and are refunded if it is taken after all), a taken payment refunded by what is
+// due of the place's share (EventRegistrationRefunds.js), but not while that hangs on another refund that is not made yet; each with an
+// operation key of the registration and its try, so a repeat asks the provider nothing new. Its result kept on the place.
 function refundPayment(p) {
     const eventRegistrationId = text(p.registrationId)
     const row = eventRegistrationId ? one(REGISTRATION, {eventRegistrationId}) : null
@@ -624,14 +628,15 @@ function refundPayment(p) {
         }
         return {refundStatusId: one(REGISTRATION, {eventRegistrationId}).refundStatusId}
     }
-    if (!payment || !approvedStatuses.includes(payment.statusId)) return setRefund([row], "ErfNone", {}, "Nothing was taken")
+    const taken = takenStatuses.includes(payment?.statusId)
+    if (!taken && !isHeld(payment)) return setRefund([row], "ErfNone", {}, "Nothing was taken")
     const {paymentId, amountUomId} = payment
     const ofPayment = rows(REGISTRATION, {paymentId})
     const success = responseId => {
         const response = responseId ? one(R, {paymentGatewayResponseId: responseId}) : null
         return response?.resultSuccess === "Y"
     }
-    if (payment.statusId === "PmntAuthorized") {
+    if (!taken) {
         if (ofPayment.some(other => other.statusId !== "EvrCancelled")) return {refundStatusId: "ErfRequested", waiting: true}
         const requested = ofPayment.filter(other => other.refundStatusId === "ErfRequested")
         let out
@@ -880,6 +885,7 @@ function reconcile(p) {
 
 ;({
     paidFor,
+    isHeld,
     paymentOf,
     paymentText,
     shareOf,

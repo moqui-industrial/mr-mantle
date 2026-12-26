@@ -26,6 +26,10 @@ An answer kept from a send that was not recorded (`PaymentGatewaySend`) is now t
 has the same operation key. An integration that asks `refund#SinglePayment` again for such a refund has to use its first key. Without one
 it goes by the amount, as before. Authorize.Net's HTTP 408 is now an answer that is not known, and is looked up.
 
+A place that is cancelled while the capture of its payment was declined, but its approval stands, now asks for its refund: the approval is
+released with the last place, or the place is refunded once the payment is captured. One cancelled so before the upgrade stays as it is,
+with no refund or "Nothing to refund": where its payment was captured since, refund it by hand.
+
 ## The registrations of a cancelled event (December 2026)
 
 `cancel#EventOccurrence` still changes no registration. In a cancelled event, or a cancelled date of a recurring one,
