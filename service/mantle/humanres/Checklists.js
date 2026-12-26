@@ -783,9 +783,7 @@ function exitInterviewOf(run, workEffortId, isParty, hr) {
     let answers = []
     if (answered && (isParty || hr)) {
         const response = one("moqui.screen.form.FormResponse", {formResponseId: invitation.formResponseId})
-        const responseMap = {}
-        for (const answer of rows("moqui.screen.form.FormResponseAnswer", {formResponseId: invitation.formResponseId}))
-            responseMap[answer.fieldName] = answer.valueText
+        const responseMap = forms().answerMapOf(invitation.formResponseId)
         answers = response ? forms().answersOf(invitation.formId, response.responseDate, responseMap) : []
     }
     return {

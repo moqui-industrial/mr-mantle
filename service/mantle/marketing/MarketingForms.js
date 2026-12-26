@@ -427,10 +427,7 @@ function respondentText(userScope, submission) {
     return userScope.capabilities.audienceRead ? partyName(submission.partyId) : L("A respondent")
 }
 // A response's answers keyed by field (its FormResponseAnswer rows).
-const answerMapOf = formResponseId =>
-    Object.fromEntries(
-        rows("moqui.screen.form.FormResponseAnswer", {formResponseId}).map(answer => [answer.fieldName, answer.valueText])
-    )
+const answerMapOf = formResponseId => forms().answerMapOf(formResponseId)
 // The form as of a date, cached per run of a summary by the rows in effect (a version), so each response reads its own questions.
 function versionedForm(formId) {
     const definitions = forms()

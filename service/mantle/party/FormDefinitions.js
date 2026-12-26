@@ -267,6 +267,14 @@ function customerProjection(fields) {
         )
 }
 
+// A response's answers by field, a restricted field's too, which is kept encrypted in a field of its own (DbForms.js answerText).
+const answerMapOf = formResponseId =>
+    Object.fromEntries(
+        rows("moqui.screen.form.FormResponseAnswer", {formResponseId}).map(answer => [
+            answer.fieldName,
+            answer.valueText ?? answer.restrictedText
+        ])
+    )
 // ===== values =====
 // Submitted values against the form as of a date for an audience (internal: every field; customer: the customer-visible
 // fields, and a value for another field is refused): which fields show and which are required, by the framework's
@@ -1081,6 +1089,7 @@ const operations = {createForm, saveField, saveCondition, endPart, publishForm, 
     formAt,
     customerProjection,
     checkValues,
+    answerMapOf,
     answersOf,
     problemsOf,
     typeText,

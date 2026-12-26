@@ -839,9 +839,7 @@ function scorecardRows(invitationRows, access, partyId) {
         let answers = []
         if (row.formResponseId) {
             const response = one("moqui.screen.form.FormResponse", {formResponseId: row.formResponseId})
-            const responseMap = {}
-            for (const answer of rows("moqui.screen.form.FormResponseAnswer", {formResponseId: row.formResponseId}))
-                responseMap[answer.fieldName] = answer.valueText
+            const responseMap = forms().answerMapOf(row.formResponseId)
             answers = response ? forms().answersOf(row.formId, response.responseDate, responseMap) : []
         }
         return {

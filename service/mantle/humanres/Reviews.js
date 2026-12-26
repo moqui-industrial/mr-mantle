@@ -882,9 +882,7 @@ function findReviews(p) {
 function answersOfStep(step) {
     if (!step.formResponseId) return []
     const response = one("moqui.screen.form.FormResponse", {formResponseId: step.formResponseId})
-    const responseMap = {}
-    for (const answer of rows("moqui.screen.form.FormResponseAnswer", {formResponseId: step.formResponseId}))
-        responseMap[answer.fieldName] = answer.valueText
+    const responseMap = forms().answerMapOf(step.formResponseId)
     return response ? forms().answersOf(step.formId, response.responseDate, responseMap) : []
 }
 function stepLine(step, review, access, template, names, ratings, userScope) {

@@ -225,3 +225,19 @@ feature("a People form takes no publication and its invitations no link; a case 
         r.genericCreate == "PURPOSE_UNAVAILABLE"
     }
 })
+
+feature("the answer to a restricted field, kept encrypted in a field of its own, is read as any other", {
+    when() {
+        const formResponseId = prefix + "_RESTRICTED"
+        ec.entity.makeValue("moqui.screen.form.FormResponse").setAll({formResponseId}).create()
+        for (const [fieldName, valueText, restrictedText] of [["color", "blue", null], ["taxNumber", null, "123-45-6789"], ["left", null, null]])
+            ec.entity
+                .makeValue("moqui.screen.form.FormResponseAnswer")
+                .setAll({formResponseAnswerId: formResponseId + fieldName, formResponseId, fieldName, valueText, restrictedText})
+                .create()
+        return {answers: ec.resource.script("component://mr-mantle/service/mantle/party/FormDefinitions.js").answerMapOf(formResponseId)}
+    },
+    then({answers}) {
+        [answers.color, answers.taxNumber, answers.left] == ["blue", "123-45-6789", null]
+    }
+})
