@@ -207,19 +207,25 @@ feature("each account of a leaver has its own hand-over to a third organization,
         calendar(who, "First C", third.orgC)
         calendar(second, "Second C", third.orgC)
         const theirs = () => [who, second].map(account => operationsAt(account, third.orgC).map(things).join("|")).join()
-        // the owner cannot be asked for them at first, and the next day the lookup fails
+        // the owner cannot be asked for them at first, the next day the lookup fails, and the day after its answer is lost
         withOwners("find#UnansweredThird", () => endAccess(who.changeId, state.hr.username))
         out.unanswered = theirs()
         withOwners("find#BrokenThird", () => runDueJob([who]))
         out.broken = theirs()
+        withOwners("find#LostThird", () => runDueJob([who]))
+        out.lost = theirs()
         runDueJob([who])
         runDueJob([who])
         out.made = theirs()
+        const operations = [who, second].flatMap(account => operationsAt(account, third.orgC))
+        out.told = operations.map(id => toldOf(id, third.operator.userId).length).join()
         return out
     },
     then(out) {
         out.unanswered === ","
         out.broken === ","
+        out.lost === ","
         out.made === "First C:Waiting,Second C:Waiting"
+        out.told === "1,1"
     }
 })

@@ -2688,8 +2688,9 @@ function handOverOfTerm(partyRelationshipId) {
     return looks.reduce((count, look) => count + look.addedCount, 0)
 }
 // The hand-over of a third organization's things that this account of a leaver has, from the day they are found on: it names neither
-// the employer nor the separation it comes from. One that waits already is looked at on its own (readDueResources).
-function handOverTo({userId, partyId, userLifecycleOperationId}, organizationPartyId) {
+// the employer nor the separation it comes from. One that waits already is looked at on its own (readDueResources), and with none made
+// the leaver's own operation has the organization asked again the next day (bringUpTo).
+function handOverTo({userId, partyId}, organizationPartyId) {
     const waits = personOperations({userId, partyId}).some(
         row =>
             isHandOver(row) &&
@@ -2699,24 +2700,13 @@ function handOverTo({userId, partyId, userLifecycleOperationId}, organizationPar
             rows(STEP, {userLifecycleOperationId: row.userLifecycleOperationId}).some(isOpen)
     )
     if (waits) return 0
-    // while none is made, the leaver's own operation alone finds the organization: it is looked at again the next day. In a
-    // transaction of its own, as a lookup that failed undoes this one
-    const askAgain = () =>
-        ec.transaction.runRequireNew(null, "Error keeping lifecycle operation " + userLifecycleOperationId + " due", () => {
-            keepOnOperation(userLifecycleOperationId, {resourcesReadDate: null})
-            ec.logger.warn(
-                "What " + userId + " has of " + organizationPartyId + " could not all be looked up: asked again the next day"
-            )
-        })
     const effectiveDate = iso(nowMs())
-    let made
-    try {
-        made = startHandOver({...handOver, userId, partyId, organizationPartyId, effectiveDate, reason: "The person leaves"})
-    } catch (error) {
-        askAgain()
-        throw error
-    }
-    if (!made.addedCount && made.unanswered.length) askAgain()
+    const reason = "The person leaves"
+    const made = startHandOver({...handOver, userId, partyId, organizationPartyId, effectiveDate, reason})
+    if (!made.addedCount && made.unanswered.length)
+        ec.logger.warn(
+            "What " + userId + " has of " + organizationPartyId + " could not all be looked up: asked again the next day"
+        )
     return made.addedCount
 }
 // The steps of the operation for what was found: how many things wait that did not before
@@ -2785,7 +2775,11 @@ function bringUpTo(operation, found, atRecording = false) {
     const failing = lookup?.statusId === "UlstFailed" && (!dateCome || ms(lookup.lastAttemptDate) >= date)
     const tries = unanswered.length ? (failing ? Number(lookup.attemptCount || 0) : 0) + 1 : 0
     settleLookup(operationId, seq + 1, lookup, unanswered, tries)
-    keepOnOperation(operationId, {resourcesReadDate: ec.user.nowTimestamp})
+    // a third organization's operators are told once the person has left, by an operation of their own, looked up after this one. While
+    // it owns something of the leaver no day of the look is kept here, so that the daily job has it asked again: a look that fails, or
+    // that a stop of the server loses, tells nobody
+    const asked = dateCome && date > readsFrom() ? thirdIds : []
+    keepOnOperation(operationId, {resourcesReadDate: asked.length ? null : ec.user.nowTimestamp})
     refreshStatus(operationId)
     if (dateCome) runPausesOf(operationId, new Set())
     const tell = actionText => tellOperators(operation, org, {kind: "handOver", actionText}, !operation.waitsForUserIds)
@@ -2793,9 +2787,7 @@ function bringUpTo(operation, found, atRecording = false) {
     if (addedCount && !(atRecording && operation.waitsForUserIds)) tell("Things of a leaver to hand on")
     // and of what could not be looked up when it first fails once the date has come, and when the daily job tries it no more
     if (dateCome && [1, MOST_TRIES].includes(tries)) tell("What a leaver owns could not be looked up")
-    // a third organization's operators are told once the person has left, by an operation of their own
-    if (dateCome && date > readsFrom())
-        for (const organizationPartyId of thirdIds) handOverOnCommit(operationId, organizationPartyId)
+    for (const organizationPartyId of asked) handOverOnCommit(operationId, organizationPartyId)
     return addedCount
 }
 // the step of what could not be looked up, which is there only when something could not

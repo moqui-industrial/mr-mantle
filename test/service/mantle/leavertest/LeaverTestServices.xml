@@ -61,6 +61,14 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/test/service/mantle/leavertest/ButThird.js')
             .find({userId, askUserIds}, 'find#NotThere'))</script></actions>
     </service>
+    <service verb="find" noun="LostThird" authenticate="anonymous-all" allow-remote="false">
+        <description>The same with an answer for it that is lost: a row that the database refuses at the commit undoes what was made of
+            it, as a stop of the server would.</description>
+        <implements service="mantle.party.IdentityServices.define#LeaverResources"/>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/test/service/mantle/leavertest/ButThird.js')
+            .find({userId, askUserIds}, 'find#LeaverResources', () => ec.service.sync().name('create#mantle.work.calendar.CalendarShare')
+                .parameters({calendarId: 'NO_SUCH_CALENDAR'}).disableAuthz().call()))</script></actions>
+    </service>
     <service verb="pause" noun="Calendars" allow-remote="false">
         <description>Nothing of a calendar runs: what the pause says of who asked is kept as the description of those userId's person owns.</description>
         <implements service="org.moqui.admin.IdentityServices.define#OwnedResourcePause"/>

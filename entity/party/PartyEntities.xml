@@ -456,7 +456,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="waitsForUserIds" type="text-long"><description>The users who were told that its steps wait for them (the
             IdentityOperatorRequest topic), separated by commas: the People record of a separation names them.</description></field>
         <field name="resourcesReadDate" type="date-time"><description>When what the person owns was last looked up for the
-            operation of a separation or a fixed term's end (read#LeaverResources); before its date it is looked up again on it.</description></field>
+            operation of a separation or a fixed term's end (read#LeaverResources); before its date it is looked up again on it. Empty
+            while another organization of the instance owns something of who left: it is looked up again each day.</description></field>
         <relationship type="one" related="moqui.security.UserAccount"/>
         <relationship type="one" related="mantle.party.Party" short-alias="organization">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
