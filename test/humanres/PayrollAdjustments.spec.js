@@ -196,9 +196,16 @@ feature("employment and wage-and-tax info for the tax year", {
                 timePeriodTypeId: "FiscalYear" }).timePeriodList[0].timePeriodId
         const info = call("mantle.humanres.PayrollDocumentServices.get#EmploymentInfo", { timePeriodId: yearId, partyRelationshipId: relId })
         const wage = call("mantle.humanres.PayrollDocumentServices.get#EmploymentWageAndTaxInfo", { timePeriodId: yearId, partyRelationshipId: relId })
-        return { info, wage }
+        // a line of several units is withheld as the net pay counts it, its quantity times its amount; taken back for the forms below
+        const social = ec.entity.find("mantle.humanres.employment.EmploymentPayDetail").condition("taxAuthorityId", "UsaIrs").disableAuthz().list()
+            .find(row => n(row.amount) == -310)
+        const units = ec.entity.makeValue("mantle.humanres.employment.EmploymentPayDetail").setAll({ ...social.getMap(), quantity: 3, amount: -10 })
+                .set("employmentPayDetailId", "SPEC_PAY_UNITS").create()
+        const withUnits = call("mantle.humanres.PayrollDocumentServices.get#EmploymentWageAndTaxInfo", { timePeriodId: yearId, partyRelationshipId: relId })
+        units.delete()
+        return { info, wage, withUnits }
     },
-    then({ info, wage }) {
+    then({ info, wage, withUnits }) {
         info.employeeFirstName == "Tess"
         info.employeeSsn == "123-45-6789"
         info.employerName == "Payroll Tax Org"
@@ -210,6 +217,7 @@ feature("employment and wage-and-tax info for the tax year", {
         n(wage.socialTaxablePayAmount) == 5000
         // the test adjustments name the federal authority; the social tax withheld is the employee share
         n(wage.wageAndTaxInfoByTaxAuthorityId["UsaIrs"].socialTaxWithheldAmount) == 310
+        n(withUnits.wageAndTaxInfoByTaxAuthorityId["UsaIrs"].socialTaxWithheldAmount) == 340
         wage.federalTaxAuthorityIdList.includes("UsaIrs")
     },
 })

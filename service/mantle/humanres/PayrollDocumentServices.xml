@@ -168,12 +168,14 @@ along with this software (see the LICENSE.md file). If not, see
                     <script>wageAndTaxInfoByTaxAuthorityId[taxAuthorityId] = wageAndTaxInfo</script>
                 </if>
                 <script>
+                    // the line's quantity times its amount, as net pay and the authority's invoice count it
+                    const lineAmount = ec.l10n.roundCurrency(toDecimal(payDetail.quantity ?? 1).multiply(payDetail.amount ?? 0), currencyUomId)
                     if (payrollAdjustment.isTax === 'Y') {
-                        wageAndTaxInfo.incomeTaxWithheldAmount = toDecimal(wageAndTaxInfo.incomeTaxWithheldAmount ?? 0).subtract(payDetail.amount ?? 0)
+                        wageAndTaxInfo.incomeTaxWithheldAmount = toDecimal(wageAndTaxInfo.incomeTaxWithheldAmount ?? 0).subtract(lineAmount)
                     } else if (payrollAdjustment.isSocialTax === 'Y') {
-                        wageAndTaxInfo.socialTaxWithheldAmount = toDecimal(wageAndTaxInfo.socialTaxWithheldAmount ?? 0).subtract(payDetail.amount ?? 0)
+                        wageAndTaxInfo.socialTaxWithheldAmount = toDecimal(wageAndTaxInfo.socialTaxWithheldAmount ?? 0).subtract(lineAmount)
                     } else if (payrollAdjustment.isMedicalTax === 'Y') {
-                        wageAndTaxInfo.medicalTaxWithheldAmount = toDecimal(wageAndTaxInfo.medicalTaxWithheldAmount ?? 0).subtract(payDetail.amount ?? 0)
+                        wageAndTaxInfo.medicalTaxWithheldAmount = toDecimal(wageAndTaxInfo.medicalTaxWithheldAmount ?? 0).subtract(lineAmount)
                     }
                     wageAndTaxInfoByTaxAuthorityId[taxAuthorityId] = wageAndTaxInfo
                 </script>
