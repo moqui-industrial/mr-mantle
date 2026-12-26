@@ -100,7 +100,7 @@ const kinds = {
                 expand("${cancelled} registrations cancelled", {cancelled: out.cancelledCount}),
                 out.refundCount ? expand("${refunds} refunds handed to Accounting", {refunds: out.refundCount}) : null,
                 out.refundFailedCount
-                    ? expand("${count} refunds failed: their registrations are cancelled, and Accounting finishes the refunds", {
+                    ? expand("${count} refunds not confirmed: their registrations are cancelled, and the page says which refunds can be sent again", {
                           count: out.refundFailedCount
                       })
                     : null,

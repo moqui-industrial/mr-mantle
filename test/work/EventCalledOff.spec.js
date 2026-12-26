@@ -2,201 +2,60 @@
 // EventRegistrationsCalledOff.js): cancelling an event in the calendar changes no registration; an events manager of its organization
 // then cancels every open one and refunds what was paid in full, whatever the terms give, or by the part named; one that fails is named
 // and the rest go on, and a second run takes only it, with no second refund or message; a payment that arrives after it is refunded, or
-// leaves its place open for the step to be run again; of a recurring event only the cancelled dates count; a date that had begun when it
+// leaves its place open for the step to be run again; of a recurring event only the cancelled dates count, one cancelled with an earlier
+// date and those that follow too, while one split off into a series of its own waits for a person; a date that had begun when it
 // was cancelled is taken only when it is named, also asked for when nothing else is left, and who was checked in to it by no such step,
 // while who was checked in ahead to a date cancelled in time is cancelled as the others are; a refund that fails is told; an event restored
 // brings no registration back and says so. Nothing is sent: the messages are asserted in the queue. Standalone: a spec-local organization, users,
-// site, sending profile, test gateway, tax authority, tickets and events.
+// site, sending profile, test gateway, tickets and events (EventFixtures.js).
 // Run: ./moq test mr-mantle --spec EventCalledOff
-const lib = ec.resource.script("component://mr-mantle/test/marketing/MarketingSpecLib.js")
-const {make, row, rows, signIn, system, organization, user, as} = lib
-const E = "mantle.work.EventRegistrationServices."
-const EVENTS = "mantle.work.EventServices."
-const R = "mantle.work.registration.EventRegistration"
-const PAYMENT = "mantle.account.payment.Payment"
-const T = "mantle.account.PaymentTestServices."
-const capture = ec.factory.getTool("MailCapture")
+const {make, row, rows, system, signIn, user, as} = ec.resource.script("component://mr-mantle/test/marketing/MarketingSpecLib.js")
+const {fixtures, must, waitFor, states, refunds, total, dayMs} = ec.resource.script(
+    "component://mr-mantle/test/work/EventFixtures.js"
+)
 const prefix = "MKCO"
-const org = prefix + "_ORG",
-    otherOrg = prefix + "_ORG_B",
-    site = prefix + "_SITE",
-    gateway = prefix + "_HOSTED",
-    seat = prefix + "_SEAT"
-const dayMs = 86400000
-// a whole minute, some days ahead
-const start = Math.floor(Date.now() / 60000) * 60000 + 5 * dayMs
-const users = {}
+const {
+    org,
+    otherOrg,
+    start,
+    users,
+    setup,
+    eventFor,
+    manager,
+    enter,
+    startPayment,
+    paymentArrives,
+    paymentOf,
+    paid,
+    refundsMade,
+    refundBy,
+    checkIn,
+    moveDays,
+    cancelInCalendar,
+    restoreInCalendar,
+    step
+} = fixtures(prefix)
+const E = "mantle.work.EventRegistrationServices."
+const R = "mantle.work.registration.EventRegistration"
+const capture = ec.factory.getTool("MailCapture")
 const ids = {}
-let keys = 0
 const code = out => (/([A-Z][A-Z0-9_]+)/.exec(out.refusal || "") || [])[1] || ""
-const states = registrationIds => registrationIds.map(id => row(R, {eventRegistrationId: id}).statusId).join()
-const refunds = registrationIds => registrationIds.map(id => row(R, {eventRegistrationId: id}).refundStatusId).join()
-
-// an event with a published offer for each occurrence start: a paid ticket (T0) and a free one (T1)
-function eventFor(key, seats, {starts = [start], rrule = null, offer = {}} = {}) {
-    const workEffortId = prefix + "_EV_" + key
-    make("mantle.work.effort.WorkEffort", {
-        workEffortId,
-        workEffortTypeEnumId: "WetEvent",
-        workEffortName: "Spec event " + key,
-        statusId: "WeInPlanning",
-        ownerPartyId: users.organizer,
-        estimatedStartDate: new Date(starts[0]),
-        estimatedCompletionDate: new Date(starts[0] + 2 * 3600000)
-    })
-    if (rrule) make("mantle.work.effort.WorkEffortRecurrence", {workEffortId, rrule, timeZone: "UTC"})
-    make("mantle.work.registration.RegistrationEvent", {workEffortId, organizationPartyId: org, createdDate: new Date()})
-    const offers = starts.map((occurrence, index) => {
-        const eventRegistrationOfferId = prefix + "_OF_" + key + index
-        make(
-            "mantle.work.registration.EventRegistrationOffer",
-            Object.assign(
-                {
-                    eventRegistrationOfferId,
-                    workEffortId,
-                    occurrenceStart: new Date(occurrence),
-                    occurrenceEnd: new Date(occurrence + 2 * 3600000),
-                    organizationPartyId: org,
-                    statusId: "EroPublished",
-                    publicTitle: "Spec offer " + key + index,
-                    timeZone: "UTC",
-                    siteId: site,
-                    totalSeats: seats,
-                    holdMinutes: 15,
-                    waitlistEnabled: "Y",
-                    questionScopeEnumId: "ErqAttendee",
-                    offerRevision: 1,
-                    termsRevision: 0,
-                    publishedDate: new Date()
-                },
-                offer
-            )
-        )
-        ;[{priceSourceEnumId: "EtpProduct", productId: seat}, {priceSourceEnumId: "EtpFree"}].forEach((ticket, number) =>
-            make(
-                "mantle.work.registration.EventTicketType",
-                Object.assign(
-                    {
-                        eventTicketTypeId: eventRegistrationOfferId + "_T" + number,
-                        eventRegistrationOfferId,
-                        ticketName: "Ticket " + number,
-                        sequenceNum: number,
-                        fromDate: new Date(Date.now() - dayMs)
-                    },
-                    ticket
-                )
-            )
-        )
-        return eventRegistrationOfferId
-    })
-    return {workEffortId, offers, offerId: offers[0]}
-}
-const manager = (service, parameters) => as(users.manager, service, parameters)
-function must(out) {
-    if (out.refusal) throw new Error(out.refusal)
-    return out
-}
-// places entered by staff and completed: a free ticket's are confirmed, a paid one's wait for the payment; {reservationId, registrationIds}
-function enter(eventRegistrationOfferId, ticket, quantity, completed = true) {
-    const name = "Guest " + ++keys
-    const made = must(
-        manager(E + "reserve#Registration", {
-            eventRegistrationOfferId,
-            ticketTypeId: eventRegistrationOfferId + "_T" + ticket,
-            quantity,
-            buyerName: name,
-            buyerEmail: "guest" + keys + "@mkco.example.test",
-            requestKey: prefix + "key" + keys + "x" + Math.floor(Math.random() * 1e9)
-        })
-    )
-    if (completed && made.state === "held")
-        must(
-            manager(E + "complete#Registration", {
-                reservationId: made.reservationId,
-                attendees: Array.from({length: quantity}, (_, index) => ({name: name + "-" + index})),
-                acceptTerms: true
-            })
-        )
-    return {reservationId: made.reservationId, registrationIds: Array.from(made.registrationIds)}
-}
-const startPayment = entered => must(manager(E + "start#RegistrationPayment", {reservationId: entered.reservationId}))
-// the provider says a payment is still out, until it is made to say that it arrived
-const provider = service =>
-    call("update#mantle.account.method.PaymentGatewayConfig", {paymentGatewayConfigId: gateway, detailsServiceName: T + service})
-const paymentArrives = entered =>
-    system(() => {
-        provider("alwaysApprove#PaymentDetails")
-        call(E + "refresh#RegistrationPayment", {reservationId: entered.reservationId})
-        provider("alwaysPending#PaymentDetails")
-    })
-const paymentOf = entered =>
-    row(PAYMENT, {
-        paymentId: row("mantle.work.registration.EventReservation", {eventReservationId: entered.reservationId}).paymentId
-    })
-// paid, confirmed by the order's approval, and the payment taken by its invoice
-function paid(eventRegistrationOfferId, quantity) {
-    const entered = enter(eventRegistrationOfferId, 0, quantity)
-    startPayment(entered)
-    paymentArrives(entered)
-    waitFor(() => paymentOf(entered).statusId === "PmntDelivered")
-    return entered
-}
-const cancelInCalendar = (workEffortId, parameters = {}) =>
-    must(as(users.organizer, EVENTS + "cancel#EventOccurrence", {workEffortId, ...parameters}))
-const restoreInCalendar = (workEffortId, instanceStart) =>
-    must(as(users.organizer, EVENTS + "restore#EventOccurrence", {workEffortId, instanceStart}))
-const step = (workEffortId, parameters = {}) =>
-    manager(E + "cancel#EventRegistrations", {workEffortId, reason: "The hall is closed", ...parameters})
-function waitFor(read, millis = 5000) {
-    const end = Date.now() + millis
-    let value = read()
-    while (!value && Date.now() < end) {
-        sleep(20)
-        value = read()
-    }
-    return value
-}
 const calledOff = workEffortId => Array.from(must(manager(E + "find#CalledOffRegistrations", {workEffortId})).calledOffList)
-const refundsMade = entered => rows(PAYMENT, {refundForPaymentId: paymentOf(entered).paymentId})
 const messages = eventRegistrationId =>
     rows("mantle.party.MessageDelivery", {eventKey: "evreg-cancelled:" + eventRegistrationId + ":EvrCancelled"}).length
 const setOrder = (entered, statusId) =>
     system(() => call("update#mantle.order.OrderHeader", {orderId: paymentOf(entered).orderId, statusId}))
 const WORK_EFFORT = "mantle.work.effort.WorkEffort"
-const OFFER = "mantle.work.registration.EventRegistrationOffer"
-// an event and its dates moved by some days, as time that passes would
-const moveDays = (event, days) =>
-    system(() => {
-        const moved = value => new Date(Number(value) + days * dayMs)
-        const {estimatedStartDate, estimatedCompletionDate} = row(WORK_EFFORT, {workEffortId: event.workEffortId})
-        call("update#" + WORK_EFFORT, {
-            workEffortId: event.workEffortId,
-            estimatedStartDate: moved(estimatedStartDate),
-            estimatedCompletionDate: moved(estimatedCompletionDate)
-        })
-        for (const eventRegistrationOfferId of event.offers) {
-            const {occurrenceStart, occurrenceEnd} = row(OFFER, {eventRegistrationOfferId})
-            call("update#" + OFFER, {
-                eventRegistrationOfferId,
-                occurrenceStart: moved(occurrenceStart),
-                occurrenceEnd: moved(occurrenceEnd)
-            })
-        }
-    })
-const checkIn = (eventRegistrationId, eventRegistrationOfferId) =>
-    system(() =>
-        make("mantle.work.registration.EventAttendance", {
-            eventRegistrationId,
-            eventRegistrationOfferId,
-            organizationPartyId: org,
-            methodEnumId: "EamCode",
-            checkInDate: new Date()
-        })
-    )
 const atHome = workEffortId =>
     Array.from(must(manager("mantle.marketing.MarketingWorkspaceServices.get#Attention", {})).rows).filter(
         found => found.recordId === workEffortId
     )
+// a date as its organizer's calendar names it, in their own zone, and one of an all day series
+const day = index => {
+    signIn(users.organizer)
+    return ec.l10n.format(new Date(start + index * 7 * dayMs), "yyyy-MM-dd HH:mm")
+}
+const dayOnly = index => new Date(start + index * 7 * dayMs).toISOString().slice(0, 10)
 // the subject and the text of a cancelled place's message, as they are built for it
 const messageOf = eventRegistrationId => {
     const {messageDeliveryId} = rows("mantle.party.MessageDelivery", {
@@ -205,105 +64,11 @@ const messageOf = eventRegistrationId => {
     const built = system(() => call(E + "build#RegistrationDelivery", {deliveryId: messageDeliveryId}))
     return built.subject + "|" + built.bodyText
 }
-const total = list => list.reduce((sum, item) => sum.add(toDecimal(item.amount)), toDecimal(0))
-
 spec({
     setupSpec() {
         capture.enable()
         system(() => {
-            organization(org, "Called off")
-            organization(otherOrg, "Called off B")
-            make("mantle.ledger.config.PartyAcctgPreference", {organizationPartyId: org, baseCurrencyUomId: "USD"})
-            call("mantle.ledger.LedgerServices.store#OrganizationSwitches", {
-                organizationPartyId: org,
-                settings: {taxGatewayConfigId: "LOCAL"},
-                changeReason: "Spec gateway"
-            })
-            call("mantle.party.ContactServices.store#PartyContactInfo", {
-                partyId: org,
-                postalContactMechPurposeId: "PostalShippingOrigin",
-                address1: "1 Event St",
-                city: "Orem",
-                stateProvinceGeoId: "USA_UT",
-                postalCode: "84057",
-                countryGeoId: "USA"
-            })
-            make("moqui.basic.email.EmailServer", {
-                emailServerId: prefix + "_RELAY",
-                smtpHost: "relay.mkco.example.test",
-                smtpPort: "9"
-            })
-            make("mantle.public.PublicSite", {
-                siteId: site,
-                ownerPartyId: org,
-                name: "Called off site",
-                statusId: "PsiPublished",
-                registrationModeEnumId: "PrmClosed",
-                locale: "en",
-                timeZone: "UTC",
-                policyRevision: 1,
-                generation: 1
-            })
-            make("mantle.public.PublicSiteHost", {hostname: "mkco.example.test", siteId: site, canonical: "Y"})
-            make("mantle.public.PublicSiteApp", {
-                siteId: site,
-                appMountId: "marketing",
-                appCode: "marketing",
-                pathPrefix: "/marketing",
-                disabled: "N",
-                targetId: org
-            })
-            make("moqui.basic.email.EmailAccount", {
-                emailAccountId: site + "_BOUNCES",
-                accountKindEnumId: "EakHosted",
-                emailAddress: "bounces@bounce.mkco.example.test",
-                statusId: "EasActive"
-            })
-            make("mantle.party.MessageSendingProfile", {
-                messageSendingProfileId: site + "_PROFILE",
-                organizationPartyId: org,
-                profileName: "Notices",
-                channelEnumId: "MdcEmail",
-                emailServerId: prefix + "_RELAY",
-                fromAddress: "events@mkco.example.test",
-                purposeEnumId: "MtpTransactional",
-                trackingPolicyEnumId: "MtrNone",
-                bounceDomain: "bounce.mkco.example.test",
-                fromDate: new Date(Date.now() - dayMs)
-            })
-            make("mantle.account.method.PaymentGatewayConfig", {
-                paymentGatewayConfigId: gateway,
-                paymentGatewayTypeEnumId: "PgtTest",
-                description: "Called off test gateway",
-                authorizeServiceName: T + "hostedAuthorize#PaymentAuthorization",
-                captureServiceName: T + "alwaysApprove#PaymentCapture",
-                releaseServiceName: T + "alwaysApprove#PaymentRelease",
-                refundServiceName: T + "alwaysApprove#PaymentRefund",
-                detailsServiceName: T + "alwaysPending#PaymentDetails"
-            })
-            make("mantle.account.method.PaymentGatewayOrganization", {
-                organizationPartyId: org,
-                paymentGatewayConfigId: gateway,
-                fromDate: 0,
-                disabled: "N"
-            })
-            make("mantle.product.Product", {
-                productId: seat,
-                productName: "Spec seat",
-                productTypeEnumId: "PtService",
-                ownerPartyId: org
-            })
-            make("mantle.product.ProductPrice", {
-                productId: seat,
-                pricePurposeEnumId: "PppPurchase",
-                priceTypeEnumId: "PptCurrent",
-                fromDate: 0,
-                minQuantity: 1,
-                price: "40.00",
-                priceUomId: "USD"
-            })
-            // who edits the event in the calendar has no right in Marketing
-            users.organizer = user(prefix, "organizer", [org], [])
+            setup("Called off")
             // terms by which a buyer who cancels now gets nothing back
             ids.whole = eventFor("WHOLE", 4, {offer: {cancelDeadlineHours: 240, refundPercent: 50, lateCancelAllowed: "N"}})
             ids.late = eventFor("LATE", 5)
@@ -311,6 +76,30 @@ spec({
             ids.series = eventFor("SERIES", 5, {
                 starts: [0, 7, 14, 21].map(days => start + days * dayMs),
                 rrule: "FREQ=WEEKLY;COUNT=6"
+            })
+            ids.rest = eventFor("REST", 5, {
+                starts: [0, 7, 14].map(days => start + days * dayMs),
+                rrule: "FREQ=WEEKLY;COUNT=6",
+                offer: {refundPercent: 50}
+            })
+            // the organization's own event, which its organizer edits by their calendar: only such a one can be split
+            call("update#" + WORK_EFFORT, {workEffortId: ids.rest.workEffortId, ownerPartyId: org})
+            make("mantle.work.calendar.Calendar", {
+                calendarId: prefix + "_CAL",
+                calendarName: "Events",
+                ownerPartyId: users.organizer
+            })
+            make("mantle.work.calendar.CalendarWorkEffort", {calendarId: prefix + "_CAL", workEffortId: ids.rest.workEffortId})
+            ids.allDay = eventFor("ALLDAY", 5, {
+                starts: [0, 1].map(index => Date.parse(dayOnly(index) + "T00:00:00Z")),
+                rrule: "FREQ=WEEKLY;COUNT=6",
+                offer: {refundPercent: 50}
+            })
+            call("update#" + WORK_EFFORT, {
+                workEffortId: ids.allDay.workEffortId,
+                allDayStart: dayOnly(0),
+                estimatedStartDate: null,
+                estimatedCompletionDate: null
             })
             ids.held = eventFor("HELD", 5, {
                 starts: [0, 7, 14].map(days => start + days * dayMs),
@@ -333,7 +122,6 @@ spec({
                     estimatedCompletionDate: null
                 })
             }
-            users.manager = user(prefix, "manager", [org], ["MARKETING_VIEW", "MARKETING_EVENT_MANAGE"])
             // the step runs in the background as who asks for it, by their own grants
             ec.resource
                 .script("component://mr-mantle/test/ServiceGrants.js")
@@ -475,16 +263,11 @@ feature(
 )
 
 feature(
-    "of a recurring event only the cancelled dates count; a date after the series' end only when named; a restore brings none back",
+    "of a recurring event only the cancelled dates count, with those that follow them; a restore brings no registration back",
     {
         when() {
             const {workEffortId, offers} = ids.series
             const entered = offers.map(offerId => enter(offerId, 1, 1).registrationIds[0])
-            // a date as its organizer's calendar names it, in their own zone
-            const day = index => {
-                signIn(users.organizer)
-                return ec.l10n.format(new Date(start + index * 7 * dayMs), "yyyy-MM-dd HH:mm")
-            }
             cancelInCalendar(workEffortId, {scope: "this", instanceStart: day(1)})
             // no ticket is sent for the date alone that is cancelled
             must(manager(E + "change#Registrations", {action: "notify", registrationIds: [entered[1]]}))
@@ -502,8 +285,6 @@ feature(
             const live = step(workEffortId, {eventRegistrationOfferId: offers[0]})
             const certain = step(workEffortId)
             const afterCertain = states(entered)
-            const named = step(workEffortId, {eventRegistrationOfferId: offers[3]})
-            const afterNamed = states(entered)
             const restored = restoreInCalendar(workEffortId, day(1))
             // a date nobody's registration was cancelled with says nothing of them
             cancelInCalendar(workEffortId, {scope: "this", instanceStart: day(2)})
@@ -515,8 +296,6 @@ feature(
                 live,
                 certain,
                 afterCertain,
-                named,
-                afterNamed,
                 restored,
                 untouched,
                 waiting,
@@ -525,16 +304,78 @@ feature(
         },
         then(r) {
             r.ticket.statusId == "MdsSuppressed" && r.ticket.lastError == "The event is cancelled"
-            r.kinds.join() == "occurrence1,ended1"
+            r.kinds.join() == "occurrence1,occurrence1"
             code(r.live) == "EVENT_NOT_CANCELLED"
-            r.certain.cancelledCount == 1
-            r.afterCertain == "EvrConfirmed,EvrCancelled,EvrConfirmed,EvrConfirmed"
-            r.named.cancelledCount == 1
-            r.afterNamed == "EvrConfirmed,EvrCancelled,EvrConfirmed,EvrCancelled"
+            r.certain.cancelledCount == 2
+            r.afterCertain == "EvrConfirmed,EvrCancelled,EvrConfirmed,EvrCancelled"
             r.restored.message.includes("stay cancelled")
             !r.untouched.message.includes("stay cancelled")
             r.waiting == 1
-            r.afterRestore == r.afterNamed
+            r.afterRestore == r.afterCertain
+        }
+    }
+)
+
+feature(
+    "a date cancelled with the ones that follow is refunded in full; one split off goes by its terms until a person names it",
+    {
+        when() {
+            const {workEffortId, offers} = ids.rest
+            const [cancelled, split] = [offers[1], offers[2]].map(offerId => paid(offerId, 1).registrationIds[0])
+            const named = enter(offers[2], 1, 1).registrationIds[0]
+            const series = () => row("mantle.work.effort.WorkEffortRecurrence", {workEffortId})
+            // the same of an all day series: from its second date, then from its first, which cancels all of it
+            const allDay = () => {
+                const event = ids.allDay
+                const {registrationIds} = paid(event.offers[1], 1)
+                cancelInCalendar(event.workEffortId, {scope: "following", instanceStart: dayOnly(1)})
+                const kinds = calledOff(event.workEffortId).map(date => date.kind + " " + date.certain)
+                const {calledOff: isOff, termsRefundPercent} = must(
+                    manager(E + "get#Registration", {registrationId: registrationIds[0]})
+                )
+                cancelInCalendar(event.workEffortId, {scope: "following", instanceStart: dayOnly(0)})
+                const {statusId} = row(WORK_EFFORT, {workEffortId: event.workEffortId})
+                return [...kinds, isOff, toNumber(termsRefundPercent), statusId]
+            }
+            const organizer = (service, parameters) =>
+                must(as(users.organizer, "mantle.work.EventServices." + service, parameters))
+            organizer("update#EventOccurrence", {
+                workEffortId,
+                scope: "following",
+                instanceStart: day(2),
+                workEffortName: "Spec event of its own"
+            })
+            cancelInCalendar(workEffortId, {scope: "following", instanceStart: day(1)})
+            const found = calledOff(workEffortId)
+            const read = [cancelled, split].map(registrationId => must(manager(E + "get#Registration", {registrationId})))
+            must(
+                manager(E + "change#Registrations", {
+                    action: "cancel",
+                    registrationIds: [cancelled, split],
+                    reason: "Asked by phone"
+                })
+            )
+            waitFor(() => refunds([cancelled, split]) === "ErfRefunded,ErfRefunded")
+            const certain = step(workEffortId)
+            const byName = step(workEffortId, {eventRegistrationOfferId: offers[2]})
+            // extended, then ended there again by a change of its repeat: nothing says that the date was cancelled
+            const ended = series().rrule
+            const kindOfFirst = () => calledOff(workEffortId).find(date => date.eventRegistrationOfferId === offers[1])?.kind
+            organizer("store#EventRecurrence", {workEffortId, rrule: "FREQ=WEEKLY;COUNT=6", timeZone: "UTC"})
+            const extended = [kindOfFirst(), series().cancelledRule]
+            organizer("store#EventRecurrence", {workEffortId, rrule: ended, timeZone: "UTC"})
+            return {found, read, cancelled, split, certain, byName, named, extended, again: kindOfFirst(), allDay: allDay()}
+        },
+        then(r) {
+            r.found.map(date => date.kind + " " + date.certain).join() == "occurrence true,ended false"
+            r.read.map(out => [out.calledOff, toNumber(out.termsRefundPercent), out.termsWhy].join(" ")).join() ==
+                "true 100 ,false 50 ended"
+            const back = id =>
+                row("mantle.account.payment.Payment", {paymentId: row(R, {eventRegistrationId: id}).refundPaymentId}).amount
+            toNumber(back(r.cancelled)) == 40 && toNumber(back(r.split)) == 20
+            code(r.certain) == "DATE_REQUIRED" && r.byName.cancelledCount == 1 && states([r.named]) == "EvrCancelled"
+            r.extended.every(value => !value) && r.again == "ended"
+            r.allDay.join() == "occurrence true,true,100,WeCancelled"
         }
     }
 )
@@ -734,13 +575,6 @@ feature(
             paymentArrives(entered)
             waitFor(() => paymentOf(entered).statusId === "PmntDelivered")
             const confirmed = states(entered.registrationIds)
-            const refundBy = service =>
-                system(() =>
-                    call("update#mantle.account.method.PaymentGatewayConfig", {
-                        paymentGatewayConfigId: gateway,
-                        refundServiceName: T + service
-                    })
-                )
             refundBy("alwaysDecline#PaymentRefund")
             must(
                 manager("mantle.record.BackgroundRunServices.start#Run", {
@@ -761,7 +595,7 @@ feature(
         then(r) {
             r.confirmed == "EvrConfirmed"
             r.run.hasProblems
-            r.run.resultMessage.includes("1 registrations cancelled") && r.run.resultMessage.includes("1 refunds failed")
+            r.run.resultMessage.includes("1 registrations cancelled") && r.run.resultMessage.includes("1 refunds not confirmed")
             states(r.entered.registrationIds) == "EvrCancelled" && refunds(r.entered.registrationIds) == "ErfFailed"
             r.found.openCount == 0 && r.found.refundFailedCount == 1
             // it is Accounting's to finish: not asked for again

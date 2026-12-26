@@ -24,6 +24,8 @@ const millisOf = (value) => {
 function isAllDay(workEffort) {
     return workEffort != null && millisOf(workEffort.actualStartDate || workEffort.estimatedStartDate) == null && workEffort.allDayStart != null
 }
+// The day (yyyy-MM-dd) of a date field (allDayStart), which a script reads as its millis or its text.
+const dayText = (value) => ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js").calendarDateText(value)
 // The day (yyyy-MM-dd) of an all-day series' stored key.
 function keyDay(stored) {
     const millis = millisOf(stored)
@@ -67,5 +69,24 @@ function changedAt(seriesWorkEffortId, start, allDay) {
     return Array.from(instances.disableAuthz().list())
             .find((link) => startOf(link.recurrenceDate, allDay) === millis) ?? null
 }
+// Whether a rule gives the series the instance of a stored key: its EXDATE and RDATE values are not looked at. False when it cannot be
+// expanded.
+function ruleGives(rrule, series, stored, timeZone) {
+    const allDay = isAllDay(series)
+    // the days of an all-day series are looked at in UTC, where each has a midnight: a change of the clock may skip it in the user's zone
+    const start = keyMillis(stored, allDay)
+    const first = allDay
+            ? Date.parse(dayText(series.allDayStart) + "T00:00:00Z")
+            : millisOf(series.actualStartDate || series.estimatedStartDate)
+    if (!rrule || start == null || first == null || ec.factory.getToolFactory("ICalendar") == null) return false
+    try {
+        const zone = allDay ? "UTC" : timeZone || ec.user.timeZone || null
+        return Array.from(ec.factory.getTool("ICalendar").expand(String(rrule), first, zone, [], [], start - DAY_MS, start + DAY_MS) || [])
+                .some((instance) => millisOf(instance) === start)
+    } catch (error) {
+        ec.logger.error("The rule " + rrule + " of series " + series.workEffortId + " is not expanded: " + error.message)
+        return false
+    }
+}
 
-;({isAllDay, keyDay, storedKey, startOf, keyMillis, feedKeyMillis, changedAt})
+;({isAllDay, keyDay, storedKey, startOf, keyMillis, feedKeyMillis, changedAt, ruleGives})

@@ -46,6 +46,33 @@ one, any of the organization's: **Reschedule** on the work order's Operations, o
 names one of them (`initServiceName`, `revokeAccessServiceName`, `restoreAccessServiceName`, `destroyServiceName`) needs a
 service of your own, or none.
 
+## Refunds of cancelled registrations (December 2026)
+
+Once an event, or a date of a series, is called off before it began, a buyer may cancel online at any time and gets all of it back,
+whatever the terms say. `cancel#Registration` and `change#Registrations` do the same when no `refundPercent` is named; an integration
+that relies on the terms there has to name the percentage. A full refund is now what was paid less what was refunded of the payment
+before: until now it was refused as more than is left, and waited for Accounting.
+
+A refund that its provider declined for certain, or that was never sent, can be sent again (`send#RefundsAgain`), for a holder of
+`MARKETING_EVENT_MANAGE`. `EventRegistration.refundTry` and `PaymentGatewayResponse.notSent` are new, and empty for what was before.
+So a refund that failed before the upgrade can be sent again only if the provider's answer says that it was declined; the others stay
+with Accounting, until Accounting refunds them by hand. Load the seed data for the new action `EraRefundAgain` and the new words of
+`ErfFailed` ("Refund not confirmed").
+
+A date of a series is called off for certain also when it was cancelled in the calendar with "this and following". The calendar keeps that
+now (`WorkEffortRecurrence.cancelledRule` and `ruleBeforeCancel`, both new), until the rule of the series is changed again. A series that
+was ended before the upgrade has none, so its later dates stay as they were: the terms count, and `cancel#EventRegistrations` takes such
+a date only when it is named. Where they were cancelled, name each date there, or enter 100 as the refund.
+
+An answer kept from a send that was not recorded (`PaymentGatewaySend`) is now the answer to a refund of a part of a payment only when it
+has the same operation key. An integration that asks `refund#SinglePayment` again for such a refund has to use its first key. Without one
+it goes by the amount, as before. Authorize.Net's HTTP 408 is now an answer that is not known, and is looked up.
+
+A place that is cancelled while the capture of its payment was declined now asks for its refund: the approval is released with the last
+place, or the place is refunded once the payment is captured. If the approval has expired, the place waits until Accounting has authorized
+and captured the payment again or released it, or the last place is cancelled. One cancelled so before the upgrade stays as it is, with no
+refund or "Nothing to refund": where its payment was captured since, refund it by hand.
+
 ## The registrations of a cancelled event (December 2026)
 
 `cancel#EventOccurrence` still changes no registration. In a cancelled event, or a cancelled date of a recurring one,

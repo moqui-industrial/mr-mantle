@@ -4,9 +4,10 @@
 // - Cancelling an event in the calendar changes no registration and starts no refund: whoever edits a calendar may do it. What is left
 //   is shown to the events managers of its organization (MARKETING_EVENT_MANAGE), on the event's registrations, Marketing's home and
 //   Today, and one of them cancels the registrations.
-// - An offer is one occurrence's, so of a recurring event only the cancelled dates count (EventRegistrations.js calledOff). A date
-//   after the end of its series may have been cancelled with the dates that follow, or moved to a series of its own; the calendar
-//   does not say which, so it is shown apart and cancelled only when a person names its offer.
+// - An offer is one occurrence's, so of a recurring event only the cancelled dates count (EventRegistrations.js calledOff), those
+//   cancelled with an earlier date "and the following" too. A date after the end of its series for another reason, or of one ended so
+//   before the calendar kept that, may have been cancelled or moved to a series of its own; the calendar does not say which, so it is
+//   shown apart and cancelled only when a person names its offer.
 // - A date that had begun when it was called off (the start of its first day, of one that lasts several; in the event's zone, of an all
 //   day one) may have been held, in whole or in part: it too is cancelled only when its offer is named, and Home and Today do not ask
 //   for it. It goes by when it was called off, not by now: a date cancelled in time is certain whenever the step is run (dateOf, the
@@ -103,7 +104,7 @@ function heldSince(entityName, fieldName, row, holds, history) {
 }
 // How the calendar called an offer's date off, null when it takes place: {kind, began, certain, kindText}.
 // - kind: what EventRegistrations.js calledOff says, but a date after the end of a series that is itself cancelled stays "ended", as it
-//   may take place in a series of its own.
+//   may take place in a series of its own, unless it was cancelled with the dates that follow.
 // - began: it had begun when it was called off, by whichever came first (the series, the date alone, the series' end).
 // history keeps the changes already read, for several offers of an event.
 function dateOf(workEffort, offer, history = new Map()) {
@@ -113,7 +114,7 @@ function dateOf(workEffort, offer, history = new Map()) {
     const changed = date?.changed() ?? null
     const takenOut = !!date?.takenOut(date.recurrence.exdates)
     const ended = !changed && !takenOut && !!date?.endsBefore(date.recurrence.rrule)
-    if (ended) kind = "ended"
+    if (ended && !date.cancelledWithFollowing()) kind = "ended"
     const zone = setup().zoneOf(workEffort, offer)
     const startOf = effort =>
         ms(effort.actualStartDate || effort.estimatedStartDate) ??
@@ -261,7 +262,7 @@ function cancelEvent(p) {
             let still = true,
                 done = [],
                 row = null,
-                authorized = false
+                held = false
             try {
                 ec.transaction.runRequireNew(null, "Registration " + eventRegistrationId + " cancel", () => {
                     places().lockOffer(offerId)
@@ -277,14 +278,14 @@ function cancelEvent(p) {
                     )
                     if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
                     row = one(REGISTRATION, {eventRegistrationId})
-                    authorized = payments().paymentOf(row)?.statusId === "PmntAuthorized"
+                    held = payments().isHeld(payments().paymentOf(row))
                 })
                 // counted once its transaction has ended
                 cancelledCount += done.length
                 if (done.length && row.refundStatusId === "ErfRequested") {
                     refunds.push(eventRegistrationId)
-                    // of nothing only what was authorized comes back: it is released whole
-                    if (percent > 0 || authorized) refundCount++
+                    // of nothing only what is held comes back: it is released whole
+                    if (percent > 0 || held) refundCount++
                 }
             } catch (error) {
                 ec.message.clearErrors()
@@ -352,6 +353,13 @@ const apart = work => {
 ;({
     waiting: organizationPartyIds => apart(() => waiting(organizationPartyIds)),
     keptCancelled: (workEffortId, startMs) => apart(() => keptCancelled(workEffortId, startMs)),
+    // whether an offer's date was called off for certain before it began ("certain"), so whoever cancels a place of it gets the whole
+    // price back, or why the terms apply to one that is called off or may be: it "began" before, or its series "ended"; null when it
+    // takes place (EventRegistrationPlaces.js cancelTermsOf)
+    howCalledOff(offer) {
+        const date = apart(() => dateOf(one(WORK_EFFORT, {workEffortId: offer.workEffortId}), offer))
+        return date && (date.certain ? "certain" : date.kind === "ended" ? "ended" : "began")
+    },
     // whether an offer's date was called off before it began, for the message of a place cancelled with it
     notHeld: offer => apart(() => dateOf(one(WORK_EFFORT, {workEffortId: offer.workEffortId}), offer)?.began === false),
     // each operation checks the caller's permission and the event's organization, and reads and writes with artifact authorization off

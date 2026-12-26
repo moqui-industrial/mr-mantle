@@ -64,6 +64,9 @@ along with this software (see the LICENSE.md file). If not, see
             did the operation (the answer was lost after the request may have been sent). Neither approved nor declined;
             the payment's next gateway mutation is refused until a details lookup resolves it
             (outcomeResolvedDate).</description></field>
+        <field name="notSent" type="text-indicator"><description>Y: the adapter refused the operation before it sent anything (its
+            settings, or what the provider's record of the payment says), so for certain the provider did nothing. Not told of a
+            response from before this field.</description></field>
         <field name="outcomeResolvedDate" type="date-time"><description>When a details lookup
             (get#SinglePaymentGatewayDetails), or a person (record#PaymentGatewayOutcome), told the outcome of an unknown
             response or of an authorization the provider still had to decide.</description></field>

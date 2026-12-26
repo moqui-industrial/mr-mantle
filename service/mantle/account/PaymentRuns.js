@@ -1503,14 +1503,19 @@ function requirePersonEdit(payment) {
     return false
 }
 const unsent = payment => ["PmntProposed", "PmntPromised"].includes(payment.statusId)
-// What the refunds of a payment take of it (except one of them): every one but a cancelled, void or declined one, a pending one too.
-// One with no amount above zero returns nothing, so it takes nothing and makes no room for another. One its gateway may have made
-// and that has no payment of its own yet counts too (GatewaySends.js).
+// The refunds that take of a payment: every one but a cancelled, void or declined one, a pending one too. One with no amount above zero
+// returns nothing, so it takes nothing and makes no room for another.
+const liveRefunds = paymentId =>
+    Array.from(
+        find(P, {refundForPaymentId: paymentId})
+            .condition("statusId", "not-in", ["PmntCancelled", "PmntVoid", "PmntDeclined"])
+            .condition("amount", "greater", toDecimal(0))
+            .list()
+    )
+// What they take of it (except one of them). One its gateway may have made and that has no payment of its own yet counts too
+// (GatewaySends.js).
 function refundTotal(paymentId, exceptPaymentId = null) {
-    const query = find(P, {refundForPaymentId: paymentId})
-        .condition("statusId", "not-in", ["PmntCancelled", "PmntVoid", "PmntDeclined"])
-        .condition("amount", "greater", toDecimal(0))
-    return Array.from(query.list())
+    return liveRefunds(paymentId)
         .filter(row => row.paymentId !== exceptPaymentId)
         .reduce(
             (total, row) => total.add(row.amount),
@@ -1723,6 +1728,6 @@ function personRefund(payment) {
     payrollOrigin().requirePayment(payment)
     requireOrganization(payment)
 }
-;({execute: run, version, supplierBank, unfinishedRunPaymentIds, withoutCancelledFiles, endedAccounts, requireMethods, refundTotal,
+;({execute: run, version, supplierBank, unfinishedRunPaymentIds, withoutCancelledFiles, endedAccounts, requireMethods, liveRefunds, refundTotal,
     requirePersonUpdate, requirePersonPayment, personAuthorize, personGateway, personRefund, personal, personPayments, personApply,
     personPost, personVoid, personSend})

@@ -1005,6 +1005,14 @@ along with this software (see the LICENSE.md file). If not, see
         <!-- hemp: mr-mantle:data-statement/Calendar#d18g5 -->
         <!-- audited: when a date left the rule says whether it had begun by then (EventRegistrationsCalledOff.js) -->
         <field name="rrule" type="text-long" enable-audit-log="update"/>
+        <!-- hemp: mr-mantle:data-statement/Calendar#d4kwt -->
+        <field name="cancelledRule" type="text-long"><description>The rrule that cancelling an instance "and the following" left
+            (cancel#EventOccurrence). While rrule is this one, the dates that ruleBeforeCancel gives and it does not are cancelled for
+            certain. Empty when the series ends for another reason: it was split or moved into a new one, or its repeat was changed. Any
+            other change of rrule clears both (RecurrenceCancel.eecas.xml).</description></field>
+        <!-- hemp: mr-mantle:data-statement/Calendar#d4kwt -->
+        <field name="ruleBeforeCancel" type="text-long"><description>The rrule before that cancel, or before the first of several in a
+            row</description></field>
         <field name="exdates" type="text-very-long" enable-audit-log="true"/>
         <field name="rdates" type="text-very-long"/>
         <field name="timeZone" type="text-short"/>

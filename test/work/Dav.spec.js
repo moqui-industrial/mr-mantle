@@ -111,21 +111,31 @@ feature("discovery: the principal names the calendar and address book homes, the
     },
 })
 
-feature("a calendar query returns the event as a calendar object: no METHOD, the series by its name", {
+feature("a calendar query returns the event as a calendar object: no METHOD, the series by its name; an all day event in its days only", {
     when() {
         const found = report(`/dav/calendars/dv.ana/${s.calendarId}/`, QUERY_EVENTS)
         const data = unescapeXml(between(found.body, "<C:calendar-data>", "</C:calendar-data>") || "")
         const outside = report(`/dav/calendars/dv.ana/${s.calendarId}/`, QUERY_EVENTS.replace("20270601T000000Z", "20280101T000000Z")
                 .replace("20270701T000000Z", "20280201T000000Z"))
-        return { found, data, outside }
+        login("dv.ana", "Lantern-quartz-41!")
+        let trip
+        try {
+            trip = call("mantle.work.EventServices.create#Event", { workEffortName: "Trip", calendarId: s.calendarId, statusId: "WeApproved",
+                    allDayStart: "2027-09-10", allDayEnd: "2027-09-12" }).workEffortId
+        } finally { login("john.doe") }
+        const tripIn = (first, next) => report(`/dav/calendars/dv.ana/${s.calendarId}/`, QUERY_EVENTS.replace("20270601T000000Z", first + "T000000Z")
+                .replace("20270701T000000Z", next + "T000000Z")).body.includes(`${trip}.ics`)
+        const days = [["20270905", "20270910"], ["20270905", "20270911"], ["20270912", "20270913"], ["20270914", "20270920"]].map(([first, next]) => tripIn(first, next))
+        return { found, data, outside, days }
     },
-    then({ found, data, outside }) {
+    then({ found, data, outside, days }) {
         found.status == 207
         found.body.includes(`/dav/calendars/dv.ana/${s.calendarId}/${s.eventId}.ics`)
         data.includes("BEGIN:VEVENT")
         data.includes("SUMMARY:Planning review")
         !data.includes("METHOD:")
         !outside.body.includes(`${s.eventId}.ics`)
+        days.join() == "false,true,true,false"
     },
 })
 
