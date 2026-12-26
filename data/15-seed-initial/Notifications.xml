@@ -3,11 +3,10 @@
 <entity-facade-xml type="seed-initial">
     <!-- ========== Notifications - Business Event ========== -->
 
-    <!-- Notification: High Priority Order -->
+    <!-- Notification: High Priority Order. No link template: the order's page belongs to the app. -->
     <moqui.security.user.NotificationTopic topic="OrderHighPriority" description="Order - High Priority" typeString="danger"
             showAlert="Y" alertNoAutoHide="Y" persistOnSend="Y" receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
-            titleTemplate="High Priority Order ${orderId}:${orderPartSeqId} - Priority ${priority}"
-            linkTemplate="/vapps/PopcAdmin/Order/OrderDetail?orderId=${orderId}"/>
+            titleTemplate="High Priority Order ${orderId}:${orderPartSeqId} - Priority ${priority}"/>
 
     <!-- Notification: a receipt exception (mantle.shipment.WarehouseTaskServices: rejected units, a remainder closed or
         backordered), to the receiving organization's users holding STOCK_POLICY_MANAGE. No link template: the receipt's
