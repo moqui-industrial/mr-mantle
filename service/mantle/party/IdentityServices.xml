@@ -737,9 +737,16 @@ along with this software (see the LICENSE.md file). If not, see
             theirs. A person who works on for another internal organization keeps all but the employer's own things; one the
             employer has back keeps everything. An owner that could not be asked is a failed step, tried again, and told when it
             fails once the date has come. The identity operators are told of what waits; People shows the HR editor its kinds
-            alone.</description>
+            alone. With partyRelationshipId in place of operationId, the hand-over of a fixed term that ended while the person works
+            on for another internal organization: an operation of the employer's own things alone (UlkHandOver), made when some
+            wait, which changes nothing of the account, its access or the other organization. With operationId and
+            organizationPartyId, the hand-over of that third organization's own things of the operation's leaver, which this
+            service asks for itself once they have left every internal organization: its operators are told once, and read nothing
+            of the employer.</description>
         <in-parameters>
-            <parameter name="operationId" required="true"/>
+            <parameter name="operationId"/>
+            <parameter name="partyRelationshipId"/>
+            <parameter name="organizationPartyId"/>
             <parameter name="atRecording" type="Boolean" default="false"><description>The operation has just been made: who was
                 told then that the access waits for them is not told of the things too</description></parameter>
         </in-parameters>
@@ -754,7 +761,7 @@ along with this software (see the LICENSE.md file). If not, see
             organization the thing belongs to. One that only the owner's staff may move (movedByStaff of the lookup) is a step too.
             answeredList, each {participantKey, resourceIdList}: every thing an owner named, with a step or without; a waiting thing
             that its owner names no more is no longer the person's. unansweredList, each {participantKey, title} that could not be
-            asked.</description>
+            asked. otherOrganizationIdList: the organizations of the things that were found and that the one asked may not hand on.</description>
         <in-parameters>
             <parameter name="userId" required="true"/>
             <parameter name="askUserIds" type="List"/>
@@ -763,6 +770,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="participantSteps" type="List"/>
             <parameter name="answeredList" type="List"/>
             <parameter name="unansweredList" type="List"/>
+            <parameter name="otherOrganizationIdList" type="List"/>
         </out-parameters>
     </service>
 

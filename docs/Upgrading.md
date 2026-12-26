@@ -541,6 +541,14 @@ Rules that change what some people can do from the day of the upgrade. No data h
   recorded before the upgrade is looked up by the next run of the daily job `apply_EmploymentDueAssignments`, and its
   operation goes back to Needs attention when something waits, which its operators are told. Schedules and alerts of the
   person pause then too, once their access is ended.
+- A new kind of lifecycle operation, the hand-over (`UlkHandOver`), lists one organization's own things of a person and changes
+  nothing of the account. The daily job makes one for a fixed term that ended while the person works on for another internal
+  organization, and one for a third organization that owns something of a person who left all of them; that organization's
+  identity operators are told once. The first run after the upgrade looks at the terms and separations of the last 90 days, and
+  makes an operation and a notice only where something waits; of older ones nothing is made. `Employment.resourcesReadDate`
+  (new) says when a term was looked at. The employee's HR reads the kinds of what waits beside the employment
+  (`resourcesWaitText` of `get#Employee360`). An app's own `mantle@leaver-resources-service` answers the new
+  `otherOrganizationIdList`; without it no third organization is told of what the one asked may not hand on.
 - A calendar handed to a new owner (`transfer#CalendarOwner`) loses its publish link. The new owner makes a new one.
 - The publish links of a person's calendars end when the person's account is closed for good: disabled, or past its end date
   (`service/mantle/work/CalendarLinks.js`). Those of accounts closed before the upgrade open nothing from then on. A lock after

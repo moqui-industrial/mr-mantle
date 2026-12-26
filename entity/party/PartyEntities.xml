@@ -436,8 +436,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="userLifecycleOperationId" type="id" is-pk="true"/>
         <field name="userId" type="id"><description>The account the operation is about.</description></field>
         <field name="partyId" type="id"/>
-        <field name="kindEnumId" type="id"><description>UlkDisable, UlkOrgRemoval, UlkRestore, or UlkProvision (a People hire's
-            provisioning, request#Provisioning: userId empty until the person has an account).</description></field>
+        <field name="kindEnumId" type="id"><description>UlkDisable, UlkOrgRemoval, UlkRestore, UlkProvision (a People hire's
+            provisioning, request#Provisioning: userId empty until the person has an account), or UlkHandOver (one organization's
+            own things of a person, handed on with no change of the account, read#LeaverResources).</description></field>
         <field name="isGlobal" type="text-indicator"><description>Y for an account-wide operation (disable, restore), N for one
             organization's removal.</description></field>
         <field name="organizationPartyId" type="id"/>
