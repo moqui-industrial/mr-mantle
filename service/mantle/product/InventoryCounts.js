@@ -1519,7 +1519,8 @@ function dueOf(facility, throughDay, todayDay) {
             )
         }
     }
-    // the open counts of a location mark it (a count already planned or running there)
+    // the open counts of a location mark it (a count already planned or running there), and those of a product at the whole facility,
+    // by itself or with its category or class, mark the product
     const openCounts = Array.from(
         find(PIC, {facilityId: facility.facilityId})
             .condition("countModeEnumId", "is-not-null", null)
@@ -1528,6 +1529,7 @@ function dueOf(facility, throughDay, todayDay) {
             .list()
     )
     const openAt = new Map()
+    const openOf = new Map()
     for (const count of openCounts) {
         if (count.scopeLocationSeqId) openAt.set(count.scopeLocationSeqId, count.physicalInventoryId)
         if (count.statusId !== "PIInPlanning")
@@ -1537,10 +1539,18 @@ function dueOf(facility, throughDay, todayDay) {
                 .list())
                 if (line.locationSeqId && !openAt.has(line.locationSeqId))
                     openAt.set(line.locationSeqId, count.physicalInventoryId)
+        if (count.scopeLocationSeqId || count.scopeLocationTypeEnumId || count.scopeAreaId || count.scopeLotId) continue
+        if (count.scopeProductId) openOf.set(count.scopeProductId, count.physicalInventoryId)
+        else if (count.statusId !== "PIInPlanning" && (count.scopeProductCategoryId || count.scopeAbcClassEnumId))
+            for (const line of find(LINE, {physicalInventoryId: count.physicalInventoryId})
+                .selectField("productId")
+                .distinct(true)
+                .list())
+                if (!openOf.has(line.productId)) openOf.set(line.productId, count.physicalInventoryId)
     }
     const due = [...items.values()].map(item =>
         Object.assign(item, {
-            openPhysicalInventoryId: item.locationSeqId ? openAt.get(item.locationSeqId) || null : null,
+            openPhysicalInventoryId: (item.locationSeqId ? openAt.get(item.locationSeqId) : openOf.get(item.productId)) || null,
             overdue: item.nextDate < todayDay
         })
     )

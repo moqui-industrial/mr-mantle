@@ -753,3 +753,42 @@ feature(
         }
     }
 )
+
+feature("a product that comes due names its open count, but not one of a single location", {
+    when() {
+        const facilityId = "WCN_CLASS"
+        ec.artifactExecution.disableAuthz()
+        call("create#mantle.facility.Facility", {facilityId, facilityTypeEnumId: "FcTpWarehouse", ownerPartyId: org})
+        call("create#mantle.facility.ProductFacility", {productId: "WCN_BOLT", facilityId, abcClassEnumId: "AbcA"})
+        location("P1", "FltBulk", null, facilityId)
+        receive("WCN_BOLT", 4, "P1", facilityId)
+        ec.artifactExecution.enableAuthz()
+        const schedule = as("wcn_manager", () =>
+            invoke("mantle.facility.WarehousePolicyServices.store#CountSchedule", {
+                organizationPartyId: org,
+                changeReason: "Class A",
+                facilityId,
+                abcClassEnumId: "AbcA",
+                scheduleKindEnumId: "CskPeriodic",
+                frequencyDays: 7
+            })
+        )
+        const open = () =>
+            run("wcn_counter", "find#DueCounts", {facilityId})
+                .dueRows.filter(row => row.itemType === "product" && row.productId === "WCN_BOLT")
+                .map(row => row.openPhysicalInventoryId)
+        const plan = scope => run("wcn_counter", "create#Count", {facilityId, scopeProductId: "WCN_BOLT", ...scope}).physicalInventoryId
+        const before = open()
+        plan({scopeLocationSeqId: "P1"})
+        const ofLocation = open()
+        const planned = plan({})
+        return {schedule, before, ofLocation, planned, after: open()}
+    },
+    then({schedule, before, ofLocation, planned, after}) {
+        schedule.error == ""
+        before == [null]
+        ofLocation == [null]
+        !!planned
+        after == [planned]
+    }
+})
