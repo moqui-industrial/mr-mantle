@@ -1849,7 +1849,8 @@ along with this software (see the LICENSE.md file). If not, see
             GATEWAY_TAKEN_OTHER) until a capture of that amount records it (GatewaySends.js settleTaken). A send whose transaction did
             not end well (PaymentGatewaySend, GatewaySends.js) counts as an unknown outcome, unless the provider's answer to it
             is kept: that is recorded and taken first, and one the provider did is the answer of the same operation asked for
-            now, for the same amount and refund (replay true; an approval whatever its amount). Reviewed actions are refused before this
+            now, for the same amount and refund (replay true; an approval whatever its amount). A refund of a part, or a capture of a
+            shared payment, asked for with another key is another one, which is sent. Reviewed actions are refused before this
             (get#PaymentGatewayActions offers only the lookup).</description>
         <in-parameters>
             <parameter name="paymentId" required="true"/>
@@ -1902,7 +1903,8 @@ along with this software (see the LICENSE.md file). If not, see
                     <return/>
                 </if>
             </if>
-            <set field="lateAnswer" from="gatewaySends.repeated(lateAnswers, {operation, amount, refundPaymentId})"/>
+            <set field="lateAnswer" from="gatewaySends.repeated(lateAnswers, {operation, operationKey, amount, refundPaymentId},
+                lockedPayment)"/>
             <if condition="lateAnswer">
                 <set field="replay" from="true"/>
                 <set field="paymentGatewayResponse" from="lateAnswer"/>

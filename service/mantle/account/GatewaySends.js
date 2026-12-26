@@ -60,8 +60,6 @@ const operations = {
 }
 const refusals = ["resultDeclined", "resultError", "resultNsf", "resultBadExpire", "resultBadCardNumber"]
 const results = ["resultSuccess", ...refusals]
-// The refusals that say the gateway did nothing; an error (resultError) may come from after it did.
-const declines = ["resultDeclined", "resultNsf", "resultBadExpire", "resultBadCardNumber"]
 // What a send keeps of its answer beside the results.
 const told = ["referenceNum", "altReference", "approvalCode", "reasonCode", "authorizationExpiresDate"]
 const flagged = (row, names) => names.some(name => row[name] === "Y")
@@ -357,19 +355,31 @@ const approved = paymentId =>
     !unknownAnswers(paymentId).length
 // Whether the gateway did what the response is of: what a lookup or a person told since goes before its answer.
 const did = row => (row.outcomeFound ? row.outcomeFound === "Y" : row.resultSuccess === "Y")
-// Each refund of the payment asked of its gateway, the newest first: {operationKey, amount, refundPaymentId, counted (what it takes of
-// the payment in PaymentRuns.js refundTotal), outcome, notSent, message}. The outcome is done; notDone, only where that is certain: the
-// gateway declined it, it was never sent, or a lookup found that the gateway has none of it; else unknown, also when a person recorded
-// it as not done, as the gateway may still tell otherwise (notDone).
+// What became of a refund that its gateway answered: done; notDone, only where that is certain; else unknown. The first that holds, each
+// surer than those after it:
+// 1. its refund payment is delivered or confirmed: the money went back, whoever told it;
+// 2. a person recorded that it was not made: unknown while the gateway may still tell otherwise, then not done;
+// 3. a lookup found that the gateway has none of it: not done;
+// 4. its refund payment is declined, which its gateway said at once, later or to a lookup, which then finds the refund (outcomeFound Y)
+//    and no money moved: not done;
+// 5. the answer is a refusal, an error too, or it was never sent (authorize#Payment: not done, may be sent again): not done;
+// 6. it has a refund payment still: that is promised (pending, under review, or its settlement failed), or a person ended it, which says
+//    nothing of the gateway: unknown;
+// 7. with no refund payment only the answer tells: done, or its outcome is not known.
+function refundOutcome(row, refund) {
+    if (paidStatuses.includes(refund?.statusId)) return "done"
+    if (row.outcomeByHand === "Y" && row.outcomeFound !== "Y") return mayStillTell(row) ? "unknown" : "notDone"
+    if (row.outcomeFound === "N" || refund?.statusId === "PmntDeclined") return "notDone"
+    if (row.resultUnknown !== "Y" && (row.notSent === "Y" || flagged(row, refusals))) return "notDone"
+    return !refund && did(row) ? "done" : "unknown"
+}
+// Each refund of the payment asked of its gateway, the newest first: {operationKey, amount, askedDate, refundPaymentId, counted (what it
+// takes of the payment in PaymentRuns.js refundTotal), outcome (refundOutcome), notSent, message}.
 function refundsAsked(paymentId) {
-    const outcomeOf = (row, refund) => {
-        if (did(row) || ["PmntDelivered", "PmntConfirmed"].includes(refund?.statusId)) return "done"
-        if (row.resultUnknown === "Y") return row.outcomeFound === "N" && row.outcomeByHand !== "Y" ? "notDone" : "unknown"
-        return row.notSent === "Y" || flagged(row, declines) ? "notDone" : "unknown"
-    }
     const seen = (row, refund, outcome) => ({
         operationKey: row.operationKey,
         amount: row.amount,
+        askedDate: row.sentDate || row.transactionDate,
         refundPaymentId: refund?.paymentId || null,
         counted: refund && !["PmntCancelled", "PmntVoid", "PmntDeclined"].includes(refund.statusId) ? refund.amount : 0,
         outcome,
@@ -391,7 +401,7 @@ function refundsAsked(paymentId) {
         .filter(isRefund)
         .map(row => {
             const refund = paymentOf(row)
-            return seen(row, refund, outcomeOf(row, refund))
+            return seen(row, refund, refundOutcome(row, refund))
         })
     return [...sent, ...answered]
 }
@@ -1107,14 +1117,24 @@ function locked(paymentId, taken = false) {
     return find(P, {paymentId}).forUpdate(true).one()
 }
 // Which of the answers recordLost has just taken is the answer to the operation asked for now, or null: the last the gateway did, of the
-// same amount and refund payment where one is asked (an approval is the answer whatever its amount).
-function repeated(answers, {operation, amount, refundPaymentId}) {
+// same amount and refund payment where one is asked. What a payment has only once is the answer whatever its key (an approval, of any
+// amount too, a release, the capture, a refund of all of it), as a person asks again with a new key. Else it has the key asked for, so two
+// refunds of the same amount (two places of one payment), or two captures of a shared payment, do not both take one answer; a refund that
+// names its refund payment is that one, and one asked for with no key goes by its amount.
+function repeated(answers, {operation, operationKey, amount, refundPaymentId}, payment = null) {
     const authorizes = operation === "authorize"
     const enumIds = authorizes ? authorizations : [operations[operation]?.enumId()]
+    const equal = (a, b) => toDecimal(a).compare(b) === 0
+    const once = row =>
+        operation === "release" ||
+        (operation === "capture" && payment?.isGroupPayment !== "Y") ||
+        (operation === "refund" && row.amount != null && equal(row.amount, payment?.amount ?? 0))
     const same = row =>
         authorizes ||
-        ((amount == null || row.amount == null || toDecimal(amount).compare(row.amount) === 0) &&
-            (!refundPaymentId || refundPaymentId === row.refundPaymentId))
+        ((amount == null || row.amount == null || equal(amount, row.amount)) &&
+            (refundPaymentId
+                ? refundPaymentId === row.refundPaymentId
+                : !operationKey || operationKey === row.operationKey || once(row)))
     return (
         answers.filter(row => row.resultSuccess === "Y" && enumIds.includes(row.paymentOperationEnumId) && same(row)).pop() || null
     )
@@ -1191,11 +1211,13 @@ function noteLookup(paymentId) {
     }
 }
 // ===== found after a person recorded otherwise =====
+// Whether what a person recorded is still in the time in which its gateway is asked about it.
+const inTime = ({outcomeResolvedDate}) =>
+    ms(outcomeResolvedDate) > ms(ec.user.nowTimestamp) - daysOf("payment-not-done-days")
 // What a person recorded of the payment, or of the refund it is, that its gateway may still tell otherwise for a time
 // (mantle@payment-not-done-days), the newest first: the authorizations and refunds recorded as not done, and the approvals
 // whose release was recorded as done.
 function notDone({paymentId}) {
-    const since = ms(ec.user.nowTimestamp) - daysOf("payment-not-done-days")
     return Array.from(
         ofPayment(find(R, {outcomeByHand: "Y", outcomeFound: "N"}), paymentId)
             .condition("paymentOperationEnumId", "in", [...authorizations, "PgoRefund"])
@@ -1203,8 +1225,10 @@ function notDone({paymentId}) {
             .orderBy("-transactionDate")
             .orderBy("-paymentGatewayResponseId")
             .list()
-    ).filter(row => ms(row.outcomeResolvedDate) > since)
+    ).filter(inTime)
 }
+// Whether the gateway of something recorded as not done may still tell otherwise: while it is asked, or once it said that it did it.
+const mayStillTell = row => !!row.approvedLaterDate || (inTime(row) && !!lookupGateway(row.paymentGatewayConfigId))
 // Those the gateway was found to have done when nothing here could take it: an approval to be released there, or a refund.
 const approvedLater = payment => notDone(payment).filter(row => row.approvedLaterDate)
 // The gateway a lookup can ask, or null.

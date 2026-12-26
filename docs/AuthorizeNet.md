@@ -28,12 +28,13 @@ product store takes cards with it through a `ProductStorePaymentGateway`.
   `gatewayCimId`). A method with neither is refused (`NO_PAYMENT_PROFILE`). Requests and answers are not logged; a
   response keeps the transaction id, codes and AVS/CVV results, and a method only the masked card.
 - **Operation identity.** Authorize.Net has no idempotency key. The first 20 characters of Mantle's idempotency key go in
-  `refId` and `order.invoiceNumber`. A lost answer (timeout, reset, unreadable answer, or the duplicate refusal 11) is
-  recorded as unknown, and `get#PaymentGatewayDetails` looks the transaction up: by `transrefId`, then the invoice
-  numbers of the unsettled transactions (those held for review, `pendingApproval`, and the others), then those of the
-  batches settled since. Not found answers "not done" only once the lost request is older than `lookupGraceSeconds`
-  (300 by default, and always the duplicate window plus 60). What a captured transaction took is its `settleAmount`; one that is not
-  the payment's amount is not recorded ([Accounting](AccountingImplementation.md), Taken at the gateway itself).
+  `refId` and `order.invoiceNumber`. A lost answer (timeout, reset, 408, a 5xx, an unreadable answer, or the duplicate
+  refusal 11) is recorded as unknown, and `get#PaymentGatewayDetails` looks the transaction up: by `transrefId`, then
+  the invoice numbers of the unsettled transactions (those held for review, `pendingApproval`, and the others), then
+  those of the batches settled since. Not found answers "not done" only once the lost request is older than
+  `lookupGraceSeconds` (300 by default, and always the duplicate window plus 60). What a captured transaction took is
+  its `settleAmount`; one that is not the payment's amount is not recorded ([Accounting](AccountingImplementation.md),
+  Taken at the gateway itself).
 - **Held for review** (response code 4) is pending with its transaction id on the payment, and the payment is not
   authorized again meanwhile (`GATEWAY_OUTCOME_PENDING`); the details lookup or the fraud webhook finishes it, as an
   approved answer would (approval code, security code cleared). One declined in the review is voided there, and the payment

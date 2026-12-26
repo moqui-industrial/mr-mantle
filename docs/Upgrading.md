@@ -16,6 +16,10 @@ A refund that its provider declined for certain, or that was never sent, can be 
 So a refund that failed before the upgrade can be sent again only if the provider's answer says that it was declined; the others stay
 with Accounting. Load the seed data for the new action `EraRefundAgain` and the new words of `ErfFailed` ("Refund not confirmed").
 
+An answer kept from a send that was not recorded (`PaymentGatewaySend`) is now the answer to a refund of a part of a payment only when it
+has the same operation key. An integration that asks `refund#SinglePayment` again for such a refund has to use its first key. Without one
+it goes by the amount, as before. Authorize.Net's HTTP 408 is now an answer that is not known, and is looked up.
+
 ## The registrations of a cancelled event (December 2026)
 
 `cancel#EventOccurrence` still changes no registration. In a cancelled event, or a cancelled date of a recurring one,

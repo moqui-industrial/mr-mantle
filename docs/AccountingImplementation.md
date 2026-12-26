@@ -170,9 +170,11 @@ delivered and applied to its original (`apply#RefundPayment`); a declined one is
 promised until `lookup#PaymentGatewayDetails` (over `get#SinglePaymentGatewayDetails`) finds the gateway's answer. Every
 operation is recorded before it is sent (`GatewaySends.js` `send`, `PaymentGatewaySend`), and so is the gateway's
 answer, so a caller that fails afterwards loses neither: the next operation or lookup of the payment takes the answer,
-and the same operation asked for again is answered with it and not sent. An approval is for what was sent: a payment
-that has another amount or method by then becomes as it was sent, and its order shows the difference. One kept for more
-than `mantle@payment-approval-days` (7), or in another currency than the payment has, is not taken but looked up.
+and the same operation asked for again is answered with it and not sent. A payment may have several refunds of a part, so
+one of those is the same only with the `operationKey` it was sent with, or with no key and the same amount. An approval is
+for what was sent: a payment that has another amount or method by then becomes as it was sent, and its order shows the
+difference. One kept for more than `mantle@payment-approval-days` (7), or in another currency than the payment has, is not
+taken but looked up.
 
 **What the gateway approved.** A payment is authorized once: `authorize#SinglePayment` answers the approval it has until
 that expires or is released. One that waits again while its approval may still stand, as after a declined capture, has
