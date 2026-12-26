@@ -4,7 +4,8 @@
 // a self-declared skill and an unverified or expired certificate meet no requirement, an evaluation and a verified certificate
 // do (expiring inside thirty days), and the staffing answer holds no number, issuer or file; the person never verifies their
 // own, and a reader who may not verify is refused with the same parameters a verifier is answered with; an identity document or
-// work permit needs an expiry, its number is the person's and HR's (never development's or a manager's), only HR verifies it,
+// work permit needs an expiry, its number is the person's and HR's (never development's or a manager's), masked in the list and
+// whole by a step of its own, only HR verifies it,
 // its files are the person's and HR's, and another employer's HR reads nothing; a job class's requirement carries a level, a
 // certificate and required or desired, is changed at its revision and ended (not deleted) when removed, each period its own row
 // read at its date (the user's call of Nov 12, 2026), and the skills matrix shows the person against it; a work effort's skill
@@ -436,10 +437,10 @@ feature("an identity document or work permit needs an expiry; its number is the 
     },
     then(out) {
         out.noExpiry == "EXPIRY_REQUIRED" && out.devSubmits == "PERMISSION_DENIED"
-        out.ownNumber == "WP-1234" && out.hrNumber == "WP-1234" && out.devNumber == null && out.devCertNumber == "WELD-778899"
+        out.ownNumber == "•••••••" && out.hrNumber == "•••••••" && out.devNumber == null && out.devCertNumber == "WELD-778899"
         out.storedNumber.startsWith("v2:") && !out.storedNumber.includes("WP-1234")
         out.longKept === true
-        out.lostNumber == "not readable" && out.lostChange == "" && out.lostKept
+        out.lostNumber == "•••• not readable" && out.lostChange == "" && out.lostKept
         out.spareChange == "" && out.spareNumber == "WP-1234"
         out.managerBefore == "absent"
         out.devVerifies == "PERMISSION_DENIED" && out.hrVerifies == ""
@@ -457,6 +458,52 @@ feature("an identity document or work permit needs an expiry; its number is the 
             ]
         out.linkInfo == false && out.hrLinkInfo.recordVisible
         out.hrLinkInfo.contentEntity.recordEntityName == "mantle.humanres.ability.PartyQualification"
+    }
+})
+
+// ASVS 14.2.6: the list has it masked for the person and HR as well (above)
+feature("the whole number of an identity document is a step of its own, for the person and HR after a recent sign-in, and a change keeps what was shown masked", {
+    when() {
+        const {as, asked} = ec.resource.script("component://mr-mantle/test/RecentAuthCalls.js")
+        const show = (username, minutes = 1) => as(username, minutes, D + "get#QualificationNumber", {partyQualificationId: state.permit})
+        const answer = out => out.referenceNumber || code(out)
+        const out = {
+            own: answer(show(state.uAna)),
+            hr: answer(show(state.hr)),
+            stale: asked(show(state.hr, 6)),
+            dev: answer(show(state.dev)),
+            manager: answer(show(state.uMax)),
+            otherEmployer: answer(show(state.hrB))
+        }
+        ec.factory.flushSecretLog()
+        out.seenBy = Array.from(ec.entity.find("moqui.security.SecretAccessLog").condition({pkText: state.permit}).disableAuthz().list())
+            .filter(row => row.artifactName.includes("get#QualificationNumber"))
+            .map(row => row.userId)
+        const permit = {qualificationTypeEnumId: "QualWorkPermit", thruDate: stamp(90)}
+        const store = parameters => run(state.uAna, D + "store#Qualification", {...permit, ...parameters})
+        let stored = store({referenceNumber: "WP-556677889", title: "Kept permit"})
+        const id = stored.partyQualificationId
+        const kept = () => ec.entity.find(QUALIFICATION).condition("partyQualificationId", id).disableAuthz().one().referenceNumber
+        const change = parameters => {
+            const answered = store({partyQualificationId: id, expectedRevision: stored.revision, ...parameters})
+            if (!answered.error) stored = answered
+            return [code(answered), kept()]
+        }
+        out.empty = change({referenceNumber: ""})
+        out.mask = change({referenceNumber: "•••• 7889"})
+        out.otherMask = change({referenceNumber: "•••• 1111"})
+        out.toOpenKind = change({qualificationTypeEnumId: "QualCertification", referenceNumber: ""})
+        out.entered = change({referenceNumber: "WP-998877665"})
+        return out
+    },
+    then(out) {
+        out.own == "WP-1234" && out.hr == "WP-1234"
+        out.stale
+        out.dev == "PERMISSION_DENIED" && out.manager == "PERMISSION_DENIED" && out.otherEmployer == "RECORD_UNAVAILABLE"
+        out.seenBy.includes(state.hr) && out.seenBy.includes(state.uAna)
+        out.empty == ["", "WP-556677889"] && out.mask == ["", "WP-556677889"]
+        out.otherMask == ["NUMBER_MASKED", "WP-556677889"] && out.toOpenKind == ["NUMBER_REQUIRED", "WP-556677889"]
+        out.entered == ["", "WP-998877665"]
     }
 })
 

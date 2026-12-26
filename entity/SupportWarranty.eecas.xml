@@ -20,8 +20,8 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- hemp: mr-mantle:process/DecideWarranty -->
     <eeca id="WarrantyWorkFinished" entity="mantle.product.maintenance.AssetMaintenance" on-update="true"
             get-entire-entity="true" get-original-value="true">
-        <condition><expression>statusId == 'AsMntCompleted' &amp;&amp; originalValue != null
-            &amp;&amp; originalValue.statusId != 'AsMntCompleted'</expression></condition>
+        <condition><expression>statusId === 'AsMntCompleted' &amp;&amp; originalValue != null
+            &amp;&amp; originalValue.statusId !== 'AsMntCompleted'</expression></condition>
         <actions><service-call name="mantle.request.WarrantyServices.notify#WarrantyWorkFinished"
                 in-map="{assetMaintenanceId:assetMaintenanceId}"/></actions>
     </eeca>

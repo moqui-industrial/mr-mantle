@@ -175,10 +175,11 @@ feature("a site is operated for its organization, by its named Owners, and by wh
             // the organizations a new site, or one there is, may be given to
             choices: [["spec.fop.operator", {}], ["spec.fop.operator", {siteId: sites[0]}], ["spec.fop.outside", {siteId: sites[1]}],
                 ["john.doe", {siteId: sites[0]}]].map(([username, input]) => Array.from(as(username, S + "find#Sites", input).organizationList)
-                    .map(row => row.organizationId).filter(partyId => partyId.startsWith("SPEC_FOP")).join())
+                    .map(row => row.organizationId).filter(partyId => partyId.startsWith("SPEC_FOP")).join()),
+            every: ec.entity.find("mantle.party.PartyRole").condition({roleTypeId: "OrgInternal"}).count()
         }
     },
-    then({operators, managers, admin, read, starts, listed, owned, none, choices}) {
+    then({operators, managers, admin, read, starts, listed, owned, none, choices, every}) {
         operators == ["A", "", ""]
         managers == ["A", "", "B"]
         admin == ["AB0", "AB0"]
@@ -191,7 +192,9 @@ feature("a site is operated for its organization, by its named Owners, and by wh
         listed[0].ownerOrganizationName == "SPEC_FOP_ORG_A"
         owned.map(site => site.siteId) == [sites[1]]
         none.length == 0
-        choices == ["SPEC_FOP_ORG_A", "SPEC_FOP_ORG_A", "SPEC_FOP_ORG_B", "SPEC_FOP_ORG_A,SPEC_FOP_ORG_B,SPEC_FOP_UNIT"]
+        choices.slice(0, 3) == ["SPEC_FOP_ORG_A", "SPEC_FOP_ORG_A", "SPEC_FOP_ORG_B"]
+        // the 200 first by name, with the site's own whatever its place, as other specs leave organizations too
+        choices[3] == "SPEC_FOP_ORG_A,SPEC_FOP_ORG_B,SPEC_FOP_UNIT" || (every >= 200 && choices[3] == "SPEC_FOP_ORG_A")
     }
 })
 

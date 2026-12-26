@@ -137,8 +137,8 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- turning self approval on is a separation-of-duty decision no finance bundle makes for itself (SEC-BOS-06): it
                 takes ACCOUNTING_SELF_APPROVAL, which no BOSS bundle holds (ADMIN's), so an administrator who enters and
                 approves bills cannot turn it on and approve their own; keeping it on, or turning it off, needs only admin -->
-            <set field="selfApprovalBefore" from="(oldPreference ?? policy.preference(scope.organizationPartyId)).allowAccountingSelfApproval == 'Y'"/>
-            <if condition="preferenceValues.allowAccountingSelfApproval == 'Y' &amp;&amp; !selfApprovalBefore &amp;&amp;
+            <set field="selfApprovalBefore" from="(oldPreference ?? policy.preference(scope.organizationPartyId)).allowAccountingSelfApproval === 'Y'"/>
+            <if condition="preferenceValues.allowAccountingSelfApproval === 'Y' &amp;&amp; !selfApprovalBefore &amp;&amp;
                     !ec.user.hasPermission('ACCOUNTING_SELF_APPROVAL')">
                 <return error="true" message="SELF_APPROVAL_PERMISSION: ACCOUNTING_SELF_APPROVAL is required to turn self approval on"/>
             </if>
@@ -157,7 +157,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="laterRaises" from="oldPreference ? [] : organizationPolicies.laterRaises(scope.organizationPartyId)"/>
             <!-- an enforced or yearly sequence needs a counter of its own, not built: refused rather than kept and not applied
                 (ACC-UI-035); the prefix applies on the standard sequence (create#Invoice) -->
-            <if condition="preferenceValues.invoiceSequenceEnumId &amp;&amp; preferenceValues.invoiceSequenceEnumId != 'InvSqStandard'">
+            <if condition="preferenceValues.invoiceSequenceEnumId &amp;&amp; preferenceValues.invoiceSequenceEnumId !== 'InvSqStandard'">
                 <return error="true" message="SEQUENCE_UNAVAILABLE: Invoices are numbered on the standard sequence; an enforced sequence is not available"/>
             </if>
             <set field="inheritedPreference" from="policy.preference(scope.organizationPartyId)"/>
@@ -691,7 +691,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="organizationPartyId"/>
             </entity-find>
             <set field="setupRun" from="runList[0] || null"/>
-            <if condition="setupRun?.statusId == 'AsrActivated'">
+            <if condition="setupRun?.statusId === 'AsrActivated'">
                 <return error="true" message="SETUP_ACTIVATED: Accounting is activated; its setup is not changed again"/>
             </if>
             <if condition="setupRun != null
@@ -995,11 +995,11 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!setupRun">
                 <return error="true" message="SETUP_RUN_REQUIRED: Save the setup basis before importing open items"/>
             </if>
-            <if condition="setupRun.statusId == 'AsrActivated'">
+            <if condition="setupRun.statusId === 'AsrActivated'">
                 <return error="true" message="SETUP_ACTIVATED: Accounting is activated; open items are not imported now"/>
             </if>
             <!-- the posting guard dates an open item's posting on the opening day (its accountingDate) -->
-            <if condition="policy.accountingPolicy(organizationPartyId).postingGuardEnabled != 'Y'">
+            <if condition="policy.accountingPolicy(organizationPartyId).postingGuardEnabled !== 'Y'">
                 <return error="true" message="POSTING_GUARD_REQUIRED: Turn on the posting guard before importing open items"/>
             </if>
             <set field="side" from="String(direction || '').trim().toLowerCase()"/>
@@ -1013,7 +1013,7 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <set field="partyId" from="String(partyId || '').trim()"/>
             <script>policy.counterparty(partyId || '_NA_')</script>
-            <if condition="!partyId || partyId == organizationPartyId">
+            <if condition="!partyId || partyId === organizationPartyId">
                 <return error="true" message="PARTY_UNAVAILABLE: Counterparty is not available"/>
             </if>
             <entity-find-count entity-name="mantle.party.PartyRole" count-field="internalCount" disable-authz="true">
@@ -1031,7 +1031,7 @@ along with this software (see the LICENSE.md file). If not, see
             <iterate list="[['documentDate', documentDate], ['dueDate', dueDate]]" entry="dateEntry">
                 <set field="dayText" from="String(dateEntry[1] || '').trim()"/>
                 <if condition="!/^\d{4}-\d{2}-\d{2}$/.test(dayText) || !ec.l10n.parseDate(dayText, 'yyyy-MM-dd')">
-                    <set field="dateName" from="dateEntry[0] == 'dueDate' ? 'due date' : 'document date'"/>
+                    <set field="dateName" from="dateEntry[0] === 'dueDate' ? 'due date' : 'document date'"/>
                     <return error="true" message="DATE_INVALID: Give the ${dateName} as yyyy-MM-dd"/>
                 </if>
             </iterate>
@@ -1187,7 +1187,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="alreadyActivated" from="true"/>
                 <return/>
             </if>
-            <if condition="setupRun.statusId == 'AsrActivated'">
+            <if condition="setupRun.statusId === 'AsrActivated'">
                 <set field="acctgTransId" from="setupRun.activatedAcctgTransId"/>
                 <set field="statusId" from="setupRun.statusId"/>
                 <set field="alreadyActivated" from="true"/>
@@ -1227,7 +1227,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <entity-find-one entity-name="mantle.ledger.transaction.AcctgTrans" value-field="posted" disable-authz="true">
                     <field-map field-name="acctgTransId"/>
                 </entity-find-one>
-                <if condition="posted.isPosted != 'Y'">
+                <if condition="posted.isPosted !== 'Y'">
                     <set field="refusal" from="(posted.postingFailureCode || 'ACTIVATION_POST_FAILED') + ': '
                             + (posted.postingFailureMessage || 'The opening balances did not post')"/>
                     <return error="true" message="${refusal}"/>

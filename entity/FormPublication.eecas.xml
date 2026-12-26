@@ -51,7 +51,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- hemp: mr-mantle:process/CloseCase -->
     <eeca id="SupportCaseFeedbackInvitation" entity="mantle.request.Request" on-update="true" get-entire-entity="true"
             get-original-value="true">
-        <condition><expression>statusId == 'ReqCompleted' &amp;&amp; originalValue != null &amp;&amp; originalValue.statusId != 'ReqCompleted'</expression></condition>
+        <condition><expression>statusId === 'ReqCompleted' &amp;&amp; originalValue != null &amp;&amp; originalValue.statusId !== 'ReqCompleted'</expression></condition>
         <actions><service-call name="mantle.request.CaseFeedbackServices.queue#Invitation" in-map="{requestId:requestId}"/></actions>
     </eeca>
 </eecas>

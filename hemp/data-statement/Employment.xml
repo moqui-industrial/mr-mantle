@@ -65,4 +65,9 @@ along with this software (see the LICENSE.md file). If not, see
         <link type="implements" artifact="entity:mantle.humanres.checklist.EmploymentChecklist"/>
         <link type="implements" artifact="field:mantle.humanres.checklist.ChecklistTemplate.lifecycleKindEnumId"/>
     </statement>
+    <statement id="dkh7r">
+        <text>A hold keeps all records of a person past the time they would be kept, from a day on, until someone ends
+            it; it says why, and who made it.</text>
+        <link type="implements" artifact="entity:mantle.humanres.employment.PersonnelRecordHold"/>
+    </statement>
 </data-concept>

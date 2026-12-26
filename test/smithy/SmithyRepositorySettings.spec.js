@@ -215,7 +215,7 @@ feature("a Maintainer keeps the branch rules, which bind a Maintainer too", {
         const developer = store("SRS_DEVELOPER", {refPattern: "release/*"}, "srs-rule-1")
         const stored = store(
             "SRS_MAINTAINER",
-            {refPattern: "release/*", requiredApprovals: "2", allowedMergeMethods: "merge, squash"},
+            {refPattern: "release/*", requiredApprovals: "2", allowedMergeMethods: "merge, squash", excludePusherApprovals: "true"},
             "srs-rule-2"
         )
         return {
@@ -226,6 +226,8 @@ feature("a Maintainer keeps the branch rules, which bind a Maintainer too", {
             // the rule does not allow a delete, so a Maintainer's delete of the branch is refused
             protectedDelete: on("SRS_MAINTAINER", "deleteRef", {refType: "branch", name: "release/1"}),
             edited: store("SRS_MAINTAINER", {branchRuleId: stored.branchRuleId, refPattern: "release/*", allowDelete: "true"}),
+            // an edit that does not name whether a pusher's approval counts keeps it
+            editedRules: on("SRS_MAINTAINER", "getBranchRules").ruleList,
             allowedDelete: on("SRS_MAINTAINER", "deleteRef", {refType: "branch", name: "release/1"}),
             // a push group an operator set on the rule stays through a Maintainer's edit
             pushGroup: (() => {
@@ -239,7 +241,20 @@ feature("a Maintainer keeps the branch rules, which bind a Maintainer too", {
             left: on("SRS_MAINTAINER", "getBranchRules").ruleList.length
         }
     },
-    then({developer, stored, rules, byDeveloper, protectedDelete, edited, allowedDelete, pushGroup, elsewhere, removed, left}) {
+    then({
+        developer,
+        stored,
+        rules,
+        byDeveloper,
+        protectedDelete,
+        edited,
+        editedRules,
+        allowedDelete,
+        pushGroup,
+        elsewhere,
+        removed,
+        left
+    }) {
         pushGroup == "ADMIN"
         developer.reason == "accessDenied"
         rules.length == 1
@@ -247,6 +262,9 @@ feature("a Maintainer keeps the branch rules, which bind a Maintainer too", {
         rules[0].refPattern == "release/*"
         rules[0].allowDelete == false
         rules[0].requiredApprovals == 2
+        rules[0].excludePusherApprovals == true
+        editedRules[0].allowDelete == true
+        editedRules[0].excludePusherApprovals == true
         rules[0].allowedMergeMethods == ["merge", "squash"]
         byDeveloper.reason == "accessDenied"
         protectedDelete.kind == "Unauthorized"

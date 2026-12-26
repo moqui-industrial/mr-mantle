@@ -206,6 +206,7 @@
             "requireMergeRequest",
             "requiredApprovals",
             "dismissStaleApprovals",
+            "excludePusherApprovals",
             "requiredStatusContexts",
             "allowedMergeMethods",
             "operationId"

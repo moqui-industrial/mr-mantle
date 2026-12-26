@@ -26,7 +26,7 @@ along with this software (see the LICENSE.md file). If not, see
                         in-map="{paymentMethodId:paymentMethodId, need:'reconcile'}"/>
                 <if condition="ec.message.hasError()"><return/></if>
             </if>
-            <if condition="ofxFile == null || ofxFile.size == 0">
+            <if condition="ofxFile == null || ofxFile.size === 0">
                 <return error="true" message="No OFX file content uploaded"/></if>
             <set field="ofxString" from="ofxFile.getString('UTF-8')"/>
             <service-call name="mantle.ext.account.OfxServices.import#OfxVersion1" in-map="context"/>
@@ -88,11 +88,11 @@ along with this software (see the LICENSE.md file). If not, see
             </iterate>
             <check-errors/>
             <iterate list="parsed.rows" entry="row">
-                <if condition="row.status == 'rejected'">
+                <if condition="row.status === 'rejected'">
                     <log level="error" message="OFX statement of ${paymentMethodId}, row ${row.sourceRow}: ${row.error}"/>
                     <continue/>
                 </if>
-                <if condition="row.status != 'new'"><continue/></if>
+                <if condition="row.status !== 'new'"><continue/></if>
                 <service-call name="create#mantle.account.method.PaymentMethodTrans"
                         in-map="ec.resource.script(module).execute('lineOf', {row:row, paymentMethodId:paymentMethodId})"/>
             </iterate>

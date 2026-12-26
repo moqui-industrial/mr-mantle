@@ -21,7 +21,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- hemp: mr-mantle:process/LeaveList -->
     <eeca id="SmsStopWithdrawsConsent" entity="moqui.call.SmsOptOut" on-create="true" on-update="true" run-on-error="false"
             get-entire-entity="true">
-        <condition><expression>optedOut == 'Y' &amp;&amp; lastKeyword == 'STOP'</expression></condition>
+        <condition><expression>optedOut === 'Y' &amp;&amp; lastKeyword === 'STOP'</expression></condition>
         <actions><script><![CDATA[
             ec.message.pushErrors()
             try {

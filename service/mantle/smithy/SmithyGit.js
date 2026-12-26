@@ -122,6 +122,7 @@ kit => {
                 branchRuleId: rule.branchRuleId,
                 refPattern: rule.refPattern,
                 ...Object.fromEntries(RULE_FLAGS.map(name => [name, yes(rule[name])])),
+                excludePusherApprovals: yes(rule.excludePusherApprovals),
                 requiredApprovals: Number(rule.requiredApprovals || 0),
                 requiredStatusContexts: Array.from(rule.requiredStatusContexts || []),
                 allowedMergeMethods: Array.from(rule.allowedMergeMethods || []).map(method => MERGE_METHODS[method] || method)
@@ -149,6 +150,8 @@ kit => {
                 repositoryId: p.repositoryId,
                 refPattern: text(p.refPattern).trim(),
                 ...Object.fromEntries(RULE_FLAGS.map(name => [name, flag(p[name]) ? "Y" : "N"])),
+                // not named, a rule keeps what it has
+                excludePusherApprovals: p.excludePusherApprovals == null ? null : flag(p.excludePusherApprovals) ? "Y" : "N",
                 requiredApprovals,
                 requiredStatusContexts: words(p.requiredStatusContexts).join(",") || null,
                 allowedMergeMethods: methodIds.join(",") || null,
@@ -194,7 +197,7 @@ kit => {
         const found = /^([A-Za-z][A-Za-z0-9+.-]*:\/\/[^/?#]*)(.*)$/s.exec(String(url || ""))
         return found ? found[1] + (found[2] ? "/…" : "") : "…"
     }
-    const USER_INFO = /^[A-Za-z][A-Za-z0-9+.-]*:\/\/[^/?#]*@/
+    const {hasUserInfo} = ec.resource.script("component://mr-mantle/service/mantle/other/WebAddress.js")
     methods.findWebhooks = p => {
         maintained(p)
         const {out, problem} = called(GIT + "find#GitWebhooks", {repositoryId: p.repositoryId})
@@ -248,7 +251,7 @@ kit => {
             return {webhookId: out.webhookId}
         }
         if (!url) invalid("url is required")
-        if (USER_INFO.test(url)) invalid("url: Put a credential in the secret, not in the address")
+        if (hasUserInfo(url)) invalid("url: Put a credential in the secret, not in the address")
         if (p.webhookId) {
             const hook = hookOf(p, p.webhookId)
             before = hook

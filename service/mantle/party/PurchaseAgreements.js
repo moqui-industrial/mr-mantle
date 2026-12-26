@@ -1045,7 +1045,7 @@ function submit(p) {
     }
 }
 // decide#PurchaseApproval with an agreement (PurchaseOrders.js decide hands it here): a purchase approver decides the step
-// waiting at the agreement's revision; the last step activates a draft, sets the approved revision and stores the PDF.
+// waiting at the agreement's revision, which they name; the last step activates a draft, sets the approved revision and stores the PDF.
 function decide(p) {
     requirePermission("PURCHASE_APPROVE")
     const pa = purchaseAgreement(p.agreementId, true)
@@ -1061,7 +1061,9 @@ function decide(p) {
     if (pa.template) denied("TEMPLATE_NO_APPROVAL", "A template is not approved; start an agreement from it")
     if (!pending(pa.agreement)) denied("AGREEMENT_NOT_PENDING", "Agreement " + pa.agreementId + " waits for no approval")
     const revision = revisionOf(pa.agreement)
-    if (!blank(p.agreementRevision) && Number(p.agreementRevision) !== revision)
+    if (blank(p.agreementRevision))
+        denied("REVISION_REQUIRED", "Reload agreement " + pa.agreementId + " and try again (revision " + revision + ")")
+    if (Number(p.agreementRevision) !== revision)
         denied("STALE_REVISION", "Agreement " + pa.agreementId + " is at revision " + revision + "; review it again")
     const reason = text(p.reason)
     if (decision === "refuse" && !reason) denied("REASON_REQUIRED", "Give the reason for refusing agreement " + pa.agreementId)

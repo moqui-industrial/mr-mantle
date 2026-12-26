@@ -19,6 +19,11 @@ const A = "mantle.party.AgreementServices.",
     P = "mantle.order.PurchaseServices."
 const find = (entity, conditions = {}) => ec.entity.find(entity).condition(conditions).disableAuthz()
 const one = (entity, conditions) => find(entity, conditions).one()
+// an agreement at the revision an approver is shown, which a decision names
+const shown = agreementId => ({
+    agreementId,
+    agreementRevision: Number(one("mantle.party.agreement.Agreement", {agreementId}).agreementRevision ?? 1)
+})
 const rows = (entity, conditions) => Array.from(find(entity, conditions).list())
 const now = () => Number(ec.user.nowTimestamp)
 const state = {}
@@ -92,7 +97,7 @@ function approvedAgreement(extra = {}, itemExtra = {}) {
             itemExtra
         )
     )
-    const decided = run(state.approver, P + "decide#PurchaseApproval", {agreementId: created.agreementId})
+    const decided = run(state.approver, P + "decide#PurchaseApproval", shown(created.agreementId))
     return {agreementId: created.agreementId, agreementItemSeqId: item.agreementItemSeqId, created, item, decided}
 }
 const agreementOf = agreementId => one("mantle.party.agreement.Agreement", {agreementId})
@@ -151,7 +156,7 @@ feature(
                 otherPartyId: supplier
             })
             const made = approvedAgreement({description: "Blanket for widgets"})
-            const otherDecides = run(state.other, P + "decide#PurchaseApproval", {agreementId: made.agreementId})
+            const otherDecides = run(state.other, P + "decide#PurchaseApproval", shown(made.agreementId))
             const template = run(state.buyer, A + "store#PurchaseAgreement", {
                 organizationPartyId: org,
                 otherPartyId: supplier,
@@ -170,7 +175,7 @@ feature(
                 product: run(state.buyer, A + "store#AgreementItem", {agreementId: template.agreementId, productId: otherProduct})
                     .error
             }
-            const templateDecided = run(state.approver, P + "decide#PurchaseApproval", {agreementId: template.agreementId})
+            const templateDecided = run(state.approver, P + "decide#PurchaseApproval", shown(template.agreementId))
             const templateRelease = run(state.buyer, A + "release#PurchaseAgreement", {
                 agreementId: template.agreementId,
                 agreementItemSeqId: "01",
@@ -397,7 +402,7 @@ feature(
 )
 
 feature(
-    "an organization with no agreement rule approves an agreement by its purchase order rules; an agreement rule takes over",
+    "v5.0.0-2.3.1: an organization with no agreement rule approves an agreement by its purchase order rules; an agreement rule takes over, and each approval names its revision",
     {
         when() {
             const POLICY = "mantle.approval.ApprovalPolicy"
@@ -431,8 +436,8 @@ feature(
             }
             const byOrderRule = draft()
             const previewed = run(state.approver, P + "preview#PurchaseApproval", {agreementId: byOrderRule}).preview
-            const notNamed = run(state.approver, P + "decide#PurchaseApproval", {agreementId: byOrderRule})
-            const byNamed = run(named, P + "decide#PurchaseApproval", {agreementId: byOrderRule})
+            const notNamed = run(state.approver, P + "decide#PurchaseApproval", shown(byOrderRule))
+            const byNamed = run(named, P + "decide#PurchaseApproval", shown(byOrderRule))
             // an agreement rule of the organization: agreements are its alone now, any purchase approver deciding
             const agreementRule = call("create#" + POLICY, {
                 organizationPartyId: org,
@@ -442,13 +447,15 @@ feature(
                 fromDate: since
             }).approvalPolicyId
             const byAgreementRule = draft()
-            const taken = run(state.approver, P + "decide#PurchaseApproval", {agreementId: byAgreementRule})
+            // v5.0.0-2.3.1: an approval that names no revision decides nothing
+            const blind = run(state.approver, P + "decide#PurchaseApproval", {agreementId: byAgreementRule})
+            const taken = run(state.approver, P + "decide#PurchaseApproval", shown(byAgreementRule))
             const decision = rows("mantle.approval.ApprovalDecision", {decidedByUserId: state.approver}).find(
                 row => one("mantle.approval.Approval", {approvalId: row.approvalId}).recordId === byAgreementRule
             )
             for (const approvalPolicyId of [orderRule, agreementRule])
                 call("update#" + POLICY, {approvalPolicyId, thruDate: ec.user.nowTimestamp})
-            return {previewed, notNamed, byNamed, taken, decision, orderRule, agreementRule}
+            return {previewed, notNamed, byNamed, blind, taken, decision, orderRule, agreementRule}
         },
         then(r) {
             r.previewed.stepRows.length == 1
@@ -456,6 +463,7 @@ feature(
             r.notNamed.error != ""
             r.byNamed.error == ""
             r.byNamed.statusId == "AgmStActive"
+            r.blind.error.includes("REVISION_REQUIRED")
             r.taken.error == ""
             r.taken.statusId == "AgmStActive"
             r.decision.approvalPolicyId == r.agreementRule
@@ -476,7 +484,7 @@ feature("what was sent or approved is what is printed: its text, item text and s
         const change = (fields, by = state.buyer) => run(by, A + "store#PurchaseAgreement", {agreementId, ...fields})
         const changeItem = (fields, by = state.buyer) =>
             run(by, A + "store#AgreementItem", {agreementId, agreementItemSeqId: "01", ...fields})
-        const decide = by => run(by, P + "decide#PurchaseApproval", {agreementId})
+        const decide = by => run(by, P + "decide#PurchaseApproval", shown(agreementId))
         run(state.buyer, A + "store#AgreementItem", {agreementId, productId: product, quantity: 10, amountCap: 100, price: 8})
         const out = {
             // drafted freely: no revision before it is sent
@@ -570,8 +578,8 @@ feature("an agreement with an item of no limit takes the steps of the highest am
             withTolerance: draft({amountCap: 950, releaseTolerancePercent: 10}),
             byQuantity: draft({quantity: 10}),
             unlimited,
-            low: run(state.approver, P + "decide#PurchaseApproval", {agreementId: unlimited.agreementId}).error,
-            byTop: run(top, P + "decide#PurchaseApproval", {agreementId: unlimited.agreementId})
+            low: run(state.approver, P + "decide#PurchaseApproval", shown(unlimited.agreementId)).error,
+            byTop: run(top, P + "decide#PurchaseApproval", shown(unlimited.agreementId))
         }
         for (const approvalPolicyId of policyIds) call("update#" + POLICY, {approvalPolicyId, thruDate: ec.user.nowTimestamp})
         return out

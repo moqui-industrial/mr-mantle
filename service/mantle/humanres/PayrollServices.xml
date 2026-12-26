@@ -61,7 +61,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- lock the TimePeriod, will close later -->
             <entity-find-one entity-name="mantle.party.time.TimePeriod" value-field="timePeriod" for-update="true"/>
 
-            <if condition="timePeriod.isClosed == 'Y'">
+            <if condition="timePeriod.isClosed === 'Y'">
                 <message error="true">Not processing pay for period ${ec.resource.expand('TimePeriodNameTemplate','',timePeriod)}, already closed.</message></if>
             <!-- a date or timestamp reaches a script as epoch millis text or yyyy-MM-dd text -->
             <set field="periodNotEnded" from="Number(ec.user.nowTimestamp) &lt; (/^-?\d+$/.test(String(timePeriod.thruDate)) ? Number(timePeriod.thruDate) : Date.parse(String(timePeriod.thruDate)))"/>
@@ -168,7 +168,7 @@ along with this software (see the LICENSE.md file). If not, see
                         <if condition="Number(payeeAdjustment.payeeDueDays) &lt; payeeDueDays">
                             <set field="payeeDueDays" from="payeeAdjustment.payeeDueDays"/></if>
                     </if>
-                    <if condition="payeeAdjustment.payrollPhaseEnumId == 'PrphGarnish'"><set field="isGarnish" from="true"/></if>
+                    <if condition="payeeAdjustment.payrollPhaseEnumId === 'PrphGarnish'"><set field="isGarnish" from="true"/></if>
                 </iterate>
                 <script>
                     // payDate is epoch millis text (UTC midnight) or yyyy-MM-dd text; the due date is a whole number of days after it
@@ -214,7 +214,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- the employer's payroll editor, as process#TimePeriodPay -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/humanres/PayPeriodAccess.js').requireEmployer({timePeriodId, edit: true})</script>
             <entity-find-one entity-name="mantle.party.time.TimePeriod" value-field="timePeriod" for-update="true"/>
-            <if condition="timePeriod.isClosed != 'Y'">
+            <if condition="timePeriod.isClosed !== 'Y'">
                 <return message="Period ${ec.resource.expand('TimePeriodNameTemplate','',timePeriod)} is not closed"/></if>
 
             <!-- make sure no invoices are Approved (or later status) -->
@@ -248,7 +248,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <entity-find entity-name="mantle.work.time.TimeEntry" list="timeEntryList" disable-authz="true">
                     <econdition field-name="invoiceId" from="invoice.invoiceId"/></entity-find>
                 <iterate list="timeEntryList" entry="timeEntry">
-                    <if condition="timeEntry.hasModifiedRates != 'Y'">
+                    <if condition="timeEntry.hasModifiedRates !== 'Y'">
                         <set field="timeEntry.clientHourRate" from="null"/>
                         <set field="timeEntry.vendorHourRate" from="null"/>
                         <set field="timeEntry.clientPieceRate" from="null"/>
@@ -260,7 +260,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <entity-find entity-name="mantle.work.time.TimeEntry" list="vendorTimeEntryList" disable-authz="true">
                     <econdition field-name="vendorInvoiceId" from="invoice.invoiceId"/></entity-find>
                 <iterate list="vendorTimeEntryList" entry="timeEntry">
-                    <if condition="timeEntry.hasModifiedRates != 'Y'">
+                    <if condition="timeEntry.hasModifiedRates !== 'Y'">
                         <set field="timeEntry.clientHourRate" from="null"/>
                         <set field="timeEntry.vendorHourRate" from="null"/>
                         <set field="timeEntry.clientPieceRate" from="null"/>
@@ -348,7 +348,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <!-- if paymentInstrumentEnumId is PiAch look for employee's BankAccount -->
                 <set field="toPaymentMethodId" from="null"/>
                 <set field="toUseInstrumentEnumId" from="paymentInstrumentEnumId"/>
-                <if condition="paymentInstrumentEnumId == 'PiAch'">
+                <if condition="paymentInstrumentEnumId === 'PiAch'">
                     <!-- the employee's own choices, past the user's filters: the payment is made as they asked, whoever makes it -->
                     <entity-find entity-name="mantle.account.method.PaymentMethod" list="toPaymentMethodList" disable-authz="true">
                         <date-filter/>
@@ -536,14 +536,14 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- create InvoiceItem for payAmount -->
             <service-call name="create#mantle.account.invoice.InvoiceItem" out-map="payIiOut"
                     in-map="{invoiceId:invoiceId, amount:payAmount, quantity:1,
-                        itemTypeEnumId:(emplPosition.salaryFlag == 'Y' ? 'ItemSalary' : 'ItemHourlyEarnings'),
+                        itemTypeEnumId:(emplPosition.salaryFlag === 'Y' ? 'ItemSalary' : 'ItemHourlyEarnings'),
                         description:ec.resource.expand('PayrollInvoicePayDescription', '', {emplPosition:emplPosition, timePeriod:timePeriod})}"/>
 
             <!-- create InvoiceItem records for each adjustmentList element -->
             <set field="amountByPayrollAdjustmentId" from="{}"/>
             <iterate list="adjustmentList" entry="adjustment">
                 <!-- only add to employee invoice if not employer paid -->
-                <if condition="adjustment.isEmployerPaid != 'Y'">
+                <if condition="adjustment.isEmployerPaid !== 'Y'">
                     <service-call name="create#mantle.account.invoice.InvoiceItem"
                             in-map="{invoiceId:invoiceId, itemTypeEnumId:adjustment.itemTypeEnumId,
                                 overrideGlAccountId:adjustment.overrideGlAccountId, description:adjustment.description,
@@ -638,7 +638,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="salaryFlag" from="emplPosition.salaryFlag || 'N'"/>
             <set field="payAmount" from="toDecimal(0)"/>
 
-            <if condition="employment.timePeriodTypeId != timePeriod.timePeriodTypeId">
+            <if condition="employment.timePeriodTypeId !== timePeriod.timePeriodTypeId">
                 <return message="Employee ${ec.resource.expand('PartyNameTemplate', '', fromDetail)} is not paid in this type of period"/></if>
 
             <service-call name="mantle.party.TimeServices.get#TimePeriodInfo" in-map="{timePeriod:timePeriod}" out-map="periodInfo"/>
@@ -650,7 +650,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="employment.thruDate != null &amp;&amp; Number(employment.thruDate) &lt; Number(fromTimestamp)">
                 <return message="Employee ${ec.resource.expand('PartyNameTemplate', '', fromDetail)} is no longer employed"/></if>
 
-            <if condition="salaryFlag == 'Y'"><then>
+            <if condition="salaryFlag === 'Y'"><then>
                 <!-- NOTE: if salary changes mid-period, pro-rate the rate by applicable time? currently uses salary on period thruDate -->
                 <entity-find entity-name="mantle.humanres.employment.EmploymentSalary" disable-authz="true" list="employmentSalaryList">
                     <econdition field-name="fromDate" operator="less-equals" from="thruTimestamp"/>
@@ -776,7 +776,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- is this employee's income social and medical taxable? NOTE: special cases here, and not all potential yet handled: -->
             <!-- see https://www.irs.gov/individuals/international-taxpayers/aliens-employed-in-the-u-s-social-security-taxes -->
-            <set field="socialMedicalExempt" from="emplPosition.taxExemptEnumId == 'EtxForeignAg'"/>
+            <set field="socialMedicalExempt" from="emplPosition.taxExemptEnumId === 'EtxForeignAg'"/>
 
             <!-- set initial taxablePayAmount, socialTaxablePayAmount, medicalTaxablePayAmount -->
             <set field="taxablePayAmount" from="payAmount"/>
@@ -832,14 +832,14 @@ along with this software (see the LICENSE.md file). If not, see
                 <!-- Keep any adjustments that don't have an exclusive item type. -->
                 <if condition="exclusiveEmploymentPrAdjItemTypes.includes(prAdj.itemTypeEnumId)"><then>
                     <!-- Exclude any that have an employment and are not exclusive. -->
-                    <if condition="prAdj.partyRelationshipId != null &amp;&amp; prAdj.exclusiveByItemType != 'Y'">
+                    <if condition="prAdj.partyRelationshipId != null &amp;&amp; prAdj.exclusiveByItemType !== 'Y'">
                         <continue/>
                     </if>
                 </then><else-if condition="exclusiveEmployerPrAdjItemTypes.includes(prAdj.itemTypeEnumId)">
                     <!-- Keep any with an employment even if they are not exclusive. -->
                     <if condition="prAdj.partyRelationshipId == null">
                         <!-- Exclude any that have an organization and are not exclusive. -->
-                        <if condition="prAdj.organizationPartyId != null &amp;&amp; prAdj.exclusiveByItemType != 'Y'">
+                        <if condition="prAdj.organizationPartyId != null &amp;&amp; prAdj.exclusiveByItemType !== 'Y'">
                             <continue/>
                         </if>
                     </if>
@@ -873,7 +873,7 @@ along with this software (see the LICENSE.md file). If not, see
                     payTimestamp:payTimestamp, payAmount:payAmount, homePostalAddress:homePostalAddress}"/>
 
             <iterate list="phaseEnumIdList" entry="payrollPhaseEnumId">
-                <if condition="payrollPhaseEnumId == 'PrphTax'">
+                <if condition="payrollPhaseEnumId === 'PrphTax'">
                     <!-- before tax phase update taxableYtdIncome, socialTaxableYtdIncome, medicalTaxableYtdIncome -->
                     <set field="taxableYtdIncome" from="taxableYtdIncome.add(taxablePayAmount)"/>
                     <set field="socialTaxableYtdIncome" from="socialTaxableYtdIncome.add(socialTaxablePayAmount)"/>
@@ -901,17 +901,17 @@ along with this software (see the LICENSE.md file). If not, see
                     <script>adjustmentList.push(calcOut)</script>
                     <if condition="calcOut.quantity == null || toDecimal(calcOut.quantity).isZero()"><set field="calcOut.quantity" from="toDecimal(1)"/></if>
                     <set field="amountTotal" from="toDecimal(calcOut.quantity).multiply(calcOut.amount ?? 0)"/>
-                    <if condition="payrollPhaseEnumId == 'PrphBonus' &amp;&amp; payrollAdjustment.isEmployerPaid == 'Y'">
+                    <if condition="payrollPhaseEnumId === 'PrphBonus' &amp;&amp; payrollAdjustment.isEmployerPaid === 'Y'">
                         <set field="payAmount" from="toDecimal(payAmount).add(amountTotal)"/>
                         <set field="calcAdjParameters.payAmount" from="payAmount"/>
                     </if>
 
                     <!-- update taxablePayAmount, socialTaxablePayAmount, medicalTaxablePayAmount -->
-                    <if condition="payrollAdjustment.isTaxable == 'Y' &amp;&amp; payrollAdjustment.isEmployerPaid != 'Y'">
+                    <if condition="payrollAdjustment.isTaxable === 'Y' &amp;&amp; payrollAdjustment.isEmployerPaid !== 'Y'">
                         <set field="taxablePayAmount" from="toDecimal(taxablePayAmount).add(amountTotal)"/></if>
-                    <if condition="payrollAdjustment.isSocialTaxable == 'Y' &amp;&amp; payrollAdjustment.isEmployerPaid != 'Y'">
+                    <if condition="payrollAdjustment.isSocialTaxable === 'Y' &amp;&amp; payrollAdjustment.isEmployerPaid !== 'Y'">
                         <set field="socialTaxablePayAmount" from="toDecimal(socialTaxablePayAmount).add(amountTotal)"/></if>
-                    <if condition="payrollAdjustment.isMedicalTaxable == 'Y' &amp;&amp; payrollAdjustment.isEmployerPaid != 'Y'">
+                    <if condition="payrollAdjustment.isMedicalTaxable === 'Y' &amp;&amp; payrollAdjustment.isEmployerPaid !== 'Y'">
                         <set field="medicalTaxablePayAmount" from="toDecimal(medicalTaxablePayAmount).add(amountTotal)"/></if>
                 </iterate>
 
@@ -947,7 +947,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- calculate disposablePayAmount from payAmount and adjustments added -->
             <set field="disposablePayAmount" from="payAmount"/>
             <iterate list="adjustmentList" entry="adjustment">
-                <if condition="adjustment.deductFromDisposable == 'Y' &amp;&amp; adjustment.isEmployerPaid != 'Y'">
+                <if condition="adjustment.deductFromDisposable === 'Y' &amp;&amp; adjustment.isEmployerPaid !== 'Y'">
                     <set field="disposablePayAmount" from="toDecimal(disposablePayAmount).add(adjustment.amount ?? 0)"/></if>
             </iterate>
 
@@ -968,7 +968,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="disposableRemaining" from="toDecimal(disposablePayAmount)"/>
             <order-map-list list="adjustmentList"><order-by field-name="garnishPriority"/></order-map-list>
             <iterate list="adjustmentList" entry="adjustment">
-                <if condition="adjustment.payrollPhaseEnumId != 'PrphGarnish'"><continue/></if>
+                <if condition="adjustment.payrollPhaseEnumId !== 'PrphGarnish'"><continue/></if>
 
                 <if condition="adjustment.garnishDisposablePercent != null &amp;&amp; !toDecimal(adjustment.garnishDisposablePercent).isZero()">
                     <then><set field="garnishDisposableRatio" from="toDecimal(adjustment.garnishDisposablePercent).divide(100)"/></then>
@@ -976,7 +976,7 @@ along with this software (see the LICENSE.md file). If not, see
                 </if>
                 <!-- calculate max amount from garnishMinWage (if applicable) or garnishDisposableRatio -->
                 <set field="deductionAmount" from="toDecimal(adjustment.amount ?? 0).multiply(-1)"/><!-- negate it so the code is easier to read -->
-                <if condition="adjustment.garnishMinWageApplies == 'Y' &amp;&amp; garnishMinWage"><then>
+                <if condition="adjustment.garnishMinWageApplies === 'Y' &amp;&amp; garnishMinWage"><then>
                     <if condition="disposableRemaining.compare(garnishMinWage.rangeLow ?? 0) &lt;= 0">
                         <then><!-- do nothing, leave deductionAmount as-is --></then>
                         <else-if condition="disposableRemaining.compare(garnishMinWage.rangeLow ?? 0) &gt; 0 &amp;&amp; disposableRemaining.compare(garnishMinWage.rangeHigh ?? 0) &lt; 0">
@@ -1002,7 +1002,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- calculate netPayAmount -->
             <set field="netPayAmount" from="payAmount"/>
             <iterate list="adjustmentList" entry="adjustment">
-                <if condition="adjustment.isEmployerPaid != 'Y'">
+                <if condition="adjustment.isEmployerPaid !== 'Y'">
                     <set field="netPayAmount" from="toDecimal(netPayAmount).add(adjustment.amount ?? 0)"/></if>
             </iterate>
 
@@ -1126,21 +1126,21 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
 
             <set field="rateBasisEnumId" from="payrollAdjustment.rateBasisEnumId"/>
-            <if condition="rateBasisEnumId == 'PrbsIncome'"><then>
+            <if condition="rateBasisEnumId === 'PrbsIncome'"><then>
                 <set field="adjustmentBasisAmount" from="taxablePayAmount"/>
                 <set field="adjustmentYtdAmount" from="taxableYtdIncome"/>
-            </then><else-if condition="rateBasisEnumId == 'PrbsSocial'">
+            </then><else-if condition="rateBasisEnumId === 'PrbsSocial'">
                 <set field="adjustmentBasisAmount" from="socialTaxablePayAmount"/>
                 <set field="adjustmentYtdAmount" from="socialTaxableYtdIncome"/>
-            </else-if><else-if condition="rateBasisEnumId == 'PrbsMedical'">
+            </else-if><else-if condition="rateBasisEnumId === 'PrbsMedical'">
                 <set field="adjustmentBasisAmount" from="medicalTaxablePayAmount"/>
                 <set field="adjustmentYtdAmount" from="medicalTaxableYtdIncome"/>
-            </else-if><else-if condition="rateBasisEnumId == 'PrbsStraightGross'">
+            </else-if><else-if condition="rateBasisEnumId === 'PrbsStraightGross'">
                 <if condition="payrollAdjustment.riskClassEnumId"><then>
                     <set field="adjustmentBasisAmount" from="toDecimal(0)"/>
                     <!--<set field="adjustmentYtdAmount" value="0"/>-->
                     <iterate list="timeEntryRiskClassInfoList" entry="timeEntryRiskClassInfo">
-                        <if condition="timeEntryRiskClassInfo.riskClassEnumId == payrollAdjustment.riskClassEnumId">
+                        <if condition="timeEntryRiskClassInfo.riskClassEnumId === payrollAdjustment.riskClassEnumId">
                             <!-- TODO: This is insufficient; straight time gross is much more complicated than time entries -->
                             <!-- California defines this as: -->
                             <!-- When determining the basis of premium, the following are included as payroll:
@@ -1181,14 +1181,14 @@ along with this software (see the LICENSE.md file). If not, see
                              work location; residual payments for commercials; or a uniform allowance. -->
                     </iterate>
                 </else></if>
-            </else-if><else-if condition="rateBasisEnumId == 'PrbsHours'">
+            </else-if><else-if condition="rateBasisEnumId === 'PrbsHours'">
                 <if condition="payrollAdjustment.riskClassEnumId"><then>
                     <set field="adjustmentBasisAmount" from="toDecimal(0)"/>
                     <set field="riskClassMatch" from="false"/>
                     <!--<set field="adjustmentYtdAmount" value="0"/>-->
 
                     <iterate list="timeEntryRiskClassInfoList" entry="timeEntryRiskClassInfo">
-                        <if condition="timeEntryRiskClassInfo.riskClassEnumId == payrollAdjustment.riskClassEnumId">
+                        <if condition="timeEntryRiskClassInfo.riskClassEnumId === payrollAdjustment.riskClassEnumId">
                             <set field="timeEntry" from="timeEntryRiskClassInfo.timeEntry"/>
                             <!-- Do not include timeEntry.breakHours, those are for non-paid breaks -->
 
@@ -1212,7 +1212,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <set field="adjustmentBasisAmount" from="toDecimal(0)"/>
                     <set field="adjustmentYtdAmount" from="toDecimal(0)"/>
                     <iterate list="timeEntryRiskClassInfoList" entry="timeEntryRiskClassInfo">
-                        <if condition="timeEntryRiskClassInfo.riskClassEnumId == payrollAdjustment.riskClassEnumId">
+                        <if condition="timeEntryRiskClassInfo.riskClassEnumId === payrollAdjustment.riskClassEnumId">
                             <!-- TODO: Only against the gross for this Risk Class Code -->
                         </if>
                     </iterate>
@@ -1241,31 +1241,31 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="!filteredStateSttsList?.length"><return/></if>
             </if>
 
-            <if condition="payrollAdjustment.isTax == 'Y' || payrollAdjustment.isSocialTax == 'Y' || payrollAdjustment.isMedicalTax == 'Y'">
+            <if condition="payrollAdjustment.isTax === 'Y' || payrollAdjustment.isSocialTax === 'Y' || payrollAdjustment.isMedicalTax === 'Y'">
                 <entity-find-one entity-name="mantle.other.tax.TaxAuthority" value-field="taxAuthority" cache="true">
                     <field-map field-name="taxAuthorityId" from="payrollAdjustment.taxAuthorityId"/></entity-find-one>
 
                 <!-- see if employee home is in jurisdiction, if not skip this adjustment (return); also set applicable taxAllowances -->
-                <if condition="taxAuthority.taxAuthorityTypeEnumId == 'TatFederal'"><then>
-                    <if condition="homePostalAddress.countryGeoId != taxAuthority.taxAuthGeoId"><return/></if>
+                <if condition="taxAuthority.taxAuthorityTypeEnumId === 'TatFederal'"><then>
+                    <if condition="homePostalAddress.countryGeoId !== taxAuthority.taxAuthGeoId"><return/></if>
                     <set field="taxAllowances" from="employee.taxFederalAllowances != null ? employee.taxFederalAllowances : employment.taxFederalAllowances"/>
-                </then><else-if condition="taxAuthority.taxAuthorityTypeEnumId == 'TatState'">
-                    <if condition="homePostalAddress.stateProvinceGeoId != taxAuthority.taxAuthGeoId"><return/></if>
+                </then><else-if condition="taxAuthority.taxAuthorityTypeEnumId === 'TatState'">
+                    <if condition="homePostalAddress.stateProvinceGeoId !== taxAuthority.taxAuthGeoId"><return/></if>
                     <set field="taxAllowances" from="employee.taxStateAllowances != null ? employee.taxStateAllowances : employment.taxStateAllowances"/>
                 </else-if><else>
                     <set field="taxAllowances" from="toDecimal(0)"/>
                 </else></if>
 
                 <!-- Find applicable PayrollStdDeduction, subtract from adjustmentBasisAmount -->
-                <if condition="payrollAdjustment.applyStdDeduction == 'Y'">
+                <if condition="payrollAdjustment.applyStdDeduction === 'Y'">
                     <entity-find entity-name="mantle.humanres.employment.PayrollStdDeduction" disable-authz="true" list="stdDeductionList">
                         <date-filter valid-date="payTimestamp"/>
                         <econdition field-name="taxAuthorityId" from="payrollAdjustment.taxAuthorityId"/>
                         <econdition field-name="timePeriodTypeId"/>
                         <econdition field-name="taxFederalStatusEnumId" from="employee.taxFederalStatusEnumId"
-                                ignore="taxAuthority.taxAuthorityTypeEnumId != 'TatFederal'"/>
+                                ignore="taxAuthority.taxAuthorityTypeEnumId !== 'TatFederal'"/>
                         <econdition field-name="taxStateStatusEnumId" from="employee.taxStateStatusEnumId"
-                                ignore="taxAuthority.taxAuthorityTypeEnumId != 'TatState'"/>
+                                ignore="taxAuthority.taxAuthorityTypeEnumId !== 'TatState'"/>
                         <econdition field-name="minAllowances" operator="less-equals" from="taxAllowances" or-null="true"/>
                         <econdition field-name="maxAllowances" operator="greater-equals" from="taxAllowances" or-null="true"/>
                     </entity-find>
@@ -1278,7 +1278,7 @@ along with this software (see the LICENSE.md file). If not, see
 
                 <!-- Find applicable PayrollAllowance Deductions, multiply by (taxFederalAllowances or taxStateAllowances)
                     subtract from adjustmentBasisAmount -->
-                <if condition="payrollAdjustment.applyAllowanceDeduction == 'Y' &amp;&amp; taxAllowances != null &amp;&amp; !toDecimal(taxAllowances).isZero()">
+                <if condition="payrollAdjustment.applyAllowanceDeduction === 'Y' &amp;&amp; taxAllowances != null &amp;&amp; !toDecimal(taxAllowances).isZero()">
                     <entity-find entity-name="mantle.humanres.employment.PayrollAllowance" disable-authz="true" list="allowanceList">
                         <date-filter valid-date="payTimestamp"/>
                         <econdition field-name="taxAuthorityId" from="payrollAdjustment.taxAuthorityId"/>
@@ -1316,9 +1316,9 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="adjustmentDetail" from="payrollAdjustmentDetailList[0]"/>
 
                 <set field="rateBasis" from="adjustmentBasisAmount"/>
-                <if condition="adjustmentDetail.rateAfterYtdMin == 'Y'">
+                <if condition="adjustmentDetail.rateAfterYtdMin === 'Y'">
                     <set field="rateBasis" from="toDecimal(rateBasis).subtract(adjustmentDetail.ytdMin ?? 0)"/></if>
-                <if condition="adjustmentDetail.rateAfterPeriodMin == 'Y'">
+                <if condition="adjustmentDetail.rateAfterPeriodMin === 'Y'">
                     <set field="rateBasis" from="toDecimal(rateBasis).subtract(adjustmentDetail.periodMin ?? 0)"/></if>
                 <set field="amount" from="toDecimal(adjustmentDetail.flatAmount ?? 0).add(toDecimal(adjustmentDetail.rate ?? 0).multiply(rateBasis))" type="BigDecimal"/>
                 <set field="amount" from="ec.l10n.roundCurrency(amount, currencyUomId)"/>
@@ -1331,7 +1331,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- Find applicable PayrollAllowance Exemptions, multiply by (taxFederalAllowances or taxStateAllowances)
                 subtract from adjustment amount, make sure amount is at least zero -->
-            <if condition="payrollAdjustment.applyAllowanceExemption == 'Y' &amp;&amp; taxAllowances != null &amp;&amp; !toDecimal(taxAllowances).isZero()">
+            <if condition="payrollAdjustment.applyAllowanceExemption === 'Y' &amp;&amp; taxAllowances != null &amp;&amp; !toDecimal(taxAllowances).isZero()">
                 <entity-find entity-name="mantle.humanres.employment.PayrollAllowance" disable-authz="true" list="allowanceExmList">
                     <date-filter valid-date="payTimestamp"/>
                     <econdition field-name="taxAuthorityId" from="payrollAdjustment.taxAuthorityId"/>

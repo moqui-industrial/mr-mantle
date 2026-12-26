@@ -26,6 +26,7 @@ kit => {
     const GMR = "moqui.resource.GitMergeRequest"
     const publicApps = () => ec.resource.script("component://mr-mantle/service/mantle/public/PublicApps.js")
     const forumOps = () => ec.resource.script("component://mr-mantle/service/mantle/forum/Forum.js")
+    const {addressOf, WEB} = ec.resource.script("component://mr-mantle/service/mantle/other/WebAddress.js")
     const cf = () => ec.entity.conditionFactory
     const any = conditions => cf().makeCondition(conditions, "or")
     const equals = (field, value) => cf().makeCondition(field, "equals", value)
@@ -1552,10 +1553,11 @@ kit => {
     function oldAddress(hostValue, pathValue) {
         let host = text(hostValue).trim().toLowerCase()
         let path = text(pathValue).trim()
-        const whole = /^https?:\/\/([^/?#\s]+)([^?#\s]*)/i.exec(path)
-        if (whole) {
-            host = whole[1].toLowerCase()
-            path = whole[2] || "/"
+        if (/^https?:/i.test(path)) {
+            const whole = addressOf(path, WEB)
+            if (!whole) invalid("oldPath: An http or https address with no user name")
+            host = whole.authority
+            path = whole.tail.startsWith("/") ? whole.tail : "/"
         }
         path = path.replace(/[?#].*$/, "")
         if (path.length > 1) path = path.replace(/\/+$/, "")
@@ -1577,10 +1579,11 @@ kit => {
         const target = text(value).trim()
         const pathOf = whole => whole.replace(/[?#].*$/, "")
         const local = PLAIN.test(target) && !target.startsWith("//") && target.length <= 1000
-        const whole = local ? null : /^https:\/\/([^/?#\s]+)(\/[^\s\\<>"'`]*)?$/i.exec(target)
-        const ownHost = !!whole && siteHosts(siteId).includes(whole[1].toLowerCase())
-        const path = local ? pathOf(target) : ownHost ? pathOf(whole[2] || "/") : null
-        if (path == null || path.split("/").some(segment => segment === "." || segment === ".."))
+        const whole = local || target.includes("'") ? null : addressOf(target)
+        const ownHost = !!whole && /^(\/|$)/.test(whole.tail) && siteHosts(siteId).includes(whole.authority)
+        const path = local ? pathOf(target) : ownHost ? pathOf(whole.tail || "/") : null
+        // a browser reads %2e as the dot
+        if (path == null || path.split("/").some(segment => /^(?:\.|%2e){1,2}$/i.test(segment)))
             invalid("targetInvalid[targetPath]: A redirect leads to a path of this site or an https address of one of its hosts")
         // not to the host's own paths (the framework's screens, git, /ci/runner...), which are no page of the site
         if (publicApps().pagePathReserved(path))
@@ -1669,9 +1672,9 @@ kit => {
     /* A target as the site's hosts are asked for it: an https address of one of the site's own hosts as its path, without
        a query or a trailing slash; another host's address (a host the site replaces) as it is. */
     function normalTarget(siteId, target) {
-        const whole = /^https:\/\/([^/?#\s]+)(\/[^\s]*)?$/i.exec(target)
-        if (whole && !siteHosts(siteId).includes(whole[1].toLowerCase())) return target
-        let path = (whole ? whole[2] || "/" : target).replace(/[?#].*$/, "")
+        const whole = addressOf(target)
+        if (whole && !siteHosts(siteId).includes(whole.authority)) return target
+        let path = (whole ? whole.tail || "/" : target).replace(/[?#].*$/, "")
         if (path.length > 1) path = path.replace(/\/+$/, "")
         return path || "/"
     }

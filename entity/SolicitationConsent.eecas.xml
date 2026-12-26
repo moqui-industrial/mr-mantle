@@ -9,8 +9,8 @@
     <!-- hemp: mr-mantle:process/LeaveList -->
     <eeca id="SolicitationChoiceConsent" entity="mantle.party.contact.PartyContactMech" on-create="true" on-update="true"
             run-on-error="false" get-entire-entity="true" get-original-value="true">
-        <condition><expression>(allowSolicitation == 'Y' || allowSolicitation == 'N') &amp;&amp; (eecaOperation == 'create' ||
-            originalValue == null || originalValue.allowSolicitation != allowSolicitation)</expression></condition>
+        <condition><expression>(allowSolicitation === 'Y' || allowSolicitation === 'N') &amp;&amp; (eecaOperation === 'create' ||
+            originalValue == null || originalValue.allowSolicitation !== allowSolicitation)</expression></condition>
         <actions><service-call name="mantle.party.ConsentServices.follow#SolicitationChoice" disable-authz="true"
                 in-map="{partyId:partyId, contactMechId:contactMechId, allowSolicitation:allowSolicitation}"/></actions>
     </eeca>

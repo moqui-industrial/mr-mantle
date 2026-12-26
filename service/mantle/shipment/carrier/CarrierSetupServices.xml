@@ -41,7 +41,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <if condition="!ec.user.hasPermission('SHIPPING_CARRIER_EDIT')">
                 <return error="true" message="PERMISSION_DENIED: SHIPPING_CARRIER_EDIT is required"/></if>
-            <if condition="carrierPartyId != '_NA_'">
+            <if condition="carrierPartyId !== '_NA_'">
                 <entity-find-count entity-name="mantle.party.PartyRole" count-field="carrierRoles" disable-authz="true">
                     <econdition field-name="partyId" from="carrierPartyId"/>
                     <econdition field-name="roleTypeId" value="Carrier"/>
@@ -51,11 +51,11 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <entity-find-one entity-name="moqui.basic.Enumeration" value-field="methodEnum" disable-authz="true">
                 <field-map field-name="enumId" from="shipmentMethodEnumId"/></entity-find-one>
-            <if condition="methodEnum?.enumTypeId != 'ShipmentMethod'">
+            <if condition="methodEnum?.enumTypeId !== 'ShipmentMethod'">
                 <return error="true" message="METHOD_INVALID: ${shipmentMethodEnumId} is not a shipment method"/></if>
             <entity-find-one entity-name="mantle.shipment.carrier.CarrierShipmentMethod" value-field="existing"
                     for-update="true" disable-authz="true"/>
-            <if condition="remove == 'Y' || remove == 'true'">
+            <if condition="remove === 'Y' || remove === 'true'">
                 <if condition="existing == null">
                     <set field="resultCode" value="NOTHING_TO_REMOVE"/>
                     <return/>
@@ -79,7 +79,7 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <if condition="existing != null &amp;&amp; ((lastUpdatedStamp == null
                     &amp;&amp; ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())
-                    || (lastUpdatedStamp != null &amp;&amp; Number(lastUpdatedStamp) != Number(existing.lastUpdatedStamp)))">
+                    || (lastUpdatedStamp != null &amp;&amp; Number(lastUpdatedStamp) !== Number(existing.lastUpdatedStamp)))">
                 <return error="true" message="STALE_REVISION: The method changed; reload before saving"/></if>
             <set field="values" from="{carrierPartyId:carrierPartyId, shipmentMethodEnumId:shipmentMethodEnumId,
                     description:description ?? existing?.description, sequenceNum:sequenceNum ?? existing?.sequenceNum,
@@ -125,11 +125,11 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="partyId" from="carrierPartyId"/>
                 <econdition field-name="roleTypeId" value="Carrier"/>
             </entity-find-count>
-            <if condition="!carrierRoles &amp;&amp; carrierPartyId != '_NA_'">
+            <if condition="!carrierRoles &amp;&amp; carrierPartyId !== '_NA_'">
                 <return error="true" message="CARRIER_INVALID: ${carrierPartyId} is not a carrier"/></if>
             <entity-find-one entity-name="mantle.shipment.carrier.ShippingGatewayCarrier" value-field="existing"
                     for-update="true" disable-authz="true"/>
-            <if condition="remove == 'Y' || remove == 'true'">
+            <if condition="remove === 'Y' || remove === 'true'">
                 <if condition="existing != null"><entity-delete value-field="existing"/></if>
                 <set field="resultCode" from="existing != null ? 'REMOVED' : 'NOTHING_TO_REMOVE'"/>
                 <return/>

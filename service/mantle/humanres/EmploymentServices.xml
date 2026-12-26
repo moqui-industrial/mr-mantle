@@ -143,7 +143,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <field-map field-name="emplPositionId"/>
                 </entity-find-one>
                 <if condition="!emplPosition"><return error="true" message="Position ${emplPositionId} is not available: choose a position of the employer"/></if>
-                <if condition="emplPosition.organizationPartyId &amp;&amp; toPartyId != emplPosition.organizationPartyId">
+                <if condition="emplPosition.organizationPartyId &amp;&amp; toPartyId !== emplPosition.organizationPartyId">
                     <entity-find-one entity-name="mantle.party.PartyDetail" value-field="toParty">
                         <field-map field-name="partyId" from="toPartyId"/>
                     </entity-find-one>
@@ -221,7 +221,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <field-map field-name="emplPositionId"/>
                 </entity-find-one>
                 <if condition="!emplPosition"><return error="true" message="Position ${emplPositionId} is not available: choose a position of the employer"/></if>
-                <if condition="emplPosition.organizationPartyId &amp;&amp; toPartyId != emplPosition.organizationPartyId">
+                <if condition="emplPosition.organizationPartyId &amp;&amp; toPartyId !== emplPosition.organizationPartyId">
                     <entity-find-one entity-name="mantle.party.PartyDetail" value-field="toParty">
                         <field-map field-name="partyId" from="toPartyId"/>
                     </entity-find-one>
@@ -244,9 +244,9 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <entity-find-one entity-name="mantle.party.PartyRelationship" value-field="ptyRel"/>
             <entity-find-one entity-name="mantle.humanres.employment.Employment" value-field="employment"/>
-            <if condition="ptyRel &amp;&amp; employment &amp;&amp; (ptyRel.fromRoleTypeId == fromRoleTypeId) &amp;&amp;
-                    (ptyRel.relationshipTypeEnumId == relationshipTypeEnumId) &amp;&amp;
-                    (ptyRel.toRoleTypeId == toRoleTypeId)"><then>
+            <if condition="ptyRel &amp;&amp; employment &amp;&amp; (ptyRel.fromRoleTypeId === fromRoleTypeId) &amp;&amp;
+                    (ptyRel.relationshipTypeEnumId === relationshipTypeEnumId) &amp;&amp;
+                    (ptyRel.toRoleTypeId === toRoleTypeId)"><then>
                 <set field="relatedEmpls" from="employment.findRelatedFk(['mantle.party.PartyRelationship'])"/>
                 <!-- TODO: Ignore 'mantle.party.PartyRelationship' below and do a deleteWithCascade since party settings probalby shouldn't stop deletion -->
                 <set field="relatedPtyRels" from="ptyRel.findRelatedFk(['mantle.humanres.employment.Employment'])"/>

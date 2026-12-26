@@ -43,7 +43,7 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters><parameter name="workEffortGitRepositoryId"/></out-parameters>
         <actions>
             <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="project"/>
-            <if condition="project?.workEffortTypeEnumId != 'WetProject'">
+            <if condition="project?.workEffortTypeEnumId !== 'WetProject'">
                 <return error="true" message="Project ${workEffortId} not found"/></if>
             <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireRepository(workEffortId, repositoryId, true)"><return/></if>
             <entity-find-one entity-name="moqui.resource.GitRepository" value-field="repository"/>
@@ -94,7 +94,7 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters><parameter name="repositoryId"/></out-parameters>
         <actions>
             <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="project"/>
-            <if condition="project?.workEffortTypeEnumId != 'WetProject'">
+            <if condition="project?.workEffortTypeEnumId !== 'WetProject'">
                 <return error="true" message="Project ${workEffortId} not found"/></if>
             <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireProject(workEffortId, 'manage')"><return/></if>
             <if condition="!repositoryId"><set field="repositoryId" from="workEffortId.toLowerCase()"/></if>
@@ -331,7 +331,7 @@ along with this software (see the LICENSE.md file). If not, see
                         statusId:saidById[task.workEffortId].statusId, hours:saidById[task.workEffortId].hours,
                         badTimes:saidById[task.workEffortId].badTimes, complete:saidById[task.workEffortId].statusId === 'WeComplete'})</script>
                 </iterate>
-                <set field="missingIdList" from="missingIdList.filter(id => !referenceList.some(ref => ref.workEffortId == id))"/>
+                <set field="missingIdList" from="missingIdList.filter(id => !referenceList.some(ref => ref.workEffortId === id))"/>
             </if>
             <if condition="trailerIds.length">
                 <entity-find entity-name="mantle.work.effort.WorkEffort" list="trailerTaskList">
@@ -340,7 +340,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <select-field field-name="workEffortId,rootWorkEffortId"/>
                 </entity-find>
                 <iterate list="trailerTaskList" entry="task">
-                    <if condition="!referenceList.some(ref => ref.workEffortId == task.workEffortId)">
+                    <if condition="!referenceList.some(ref => ref.workEffortId === task.workEffortId)">
                         <script>referenceList.push({workEffortId:task.workEffortId, rootWorkEffortId:task.rootWorkEffortId,
                             linkSourceEnumId:'WglsTrailer', statusId:null, hours:null, badTimes:[], complete:false})</script>
                     </if>
@@ -520,7 +520,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- who may join work to it (WorkAccess.js requireWork; Mantle's own callers and Git events pass) -->
             <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireWork(workEffortId)"><return/></if>
             <service-call name="org.moqui.git.GitServices.get#GitRefs" in-map="{repositoryId:repositoryId}" out-map="refsOut"/>
-            <set field="found" from="(refsOut.refList ?? []).find(ref => ref.refName == refName.trim() || ref.shortName == refName.trim())"/>
+            <set field="found" from="(refsOut.refList ?? []).find(ref => ref.refName === refName.trim() || ref.shortName === refName.trim())"/>
             <if condition="!found"><return error="true" message="No branch or tag ${refName} in repository ${repositoryId}"/></if>
             <service-call name="mantle.work.GitServices.store#WorkEffortRef" in-map="{workEffortId:workEffortId,
                     repositoryId:repositoryId, refName:found.refName, objectId:found.commitId ?? found.objectId,
@@ -598,9 +598,9 @@ along with this software (see the LICENSE.md file). If not, see
             </entity-find>
             <!-- the longest name that is a work effort here: a task for a branch; the project itself, or anything
                 under it, for a tag -->
-            <set field="named" from="candidateIds.map(id => namedList.find(we => we.workEffortId == id)).find(we => we != null
+            <set field="named" from="candidateIds.map(id => namedList.find(we => we.workEffortId === id)).find(we => we != null
                     &amp;&amp; (isTag ? (projectIdList.includes(we.workEffortId) || projectIdList.includes(we.rootWorkEffortId))
-                        : (we.workEffortTypeEnumId == 'WetTask' &amp;&amp; projectIdList.includes(we.rootWorkEffortId))))"/>
+                        : (we.workEffortTypeEnumId === 'WetTask' &amp;&amp; projectIdList.includes(we.rootWorkEffortId))))"/>
             <!-- in a repository Smithy keeps, a branch or a tag names a task only as a commit there may (find#IssueReferences) -->
             <if condition="named">
                 <service-call name="mantle.smithy.SmithyIssueServices.check#TaskReference" out-map="namedOut"
@@ -624,7 +624,7 @@ along with this software (see the LICENSE.md file). If not, see
                         <select-field field-name="workEffortId"/>
                     </entity-find>
                     <iterate list="releaseList" entry="release">
-                        <if condition="release.workEffortId != named?.workEffortId">
+                        <if condition="release.workEffortId !== (named?.workEffortId ?? null)">
                             <service-call name="mantle.work.GitServices.store#WorkEffortRef" disable-authz="true" in-map="{workEffortId:release.workEffortId,
                                     repositoryId:repositoryId, refName:refName, objectId:objectId, linkSourceEnumId:'WglsReleaseVersion'}"/>
                         </if>
@@ -635,7 +635,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <service-call name="mantle.work.GitServices.find#TaskReferences" disable-authz="true" out-map="refOut"
                         in-map="{repositoryId:repositoryId, text:tag.message, projectIdList:projectIdList, userId:userId}"/>
                 <iterate list="refOut.referenceList" entry="reference">
-                    <if condition="reference.workEffortId != named?.workEffortId">
+                    <if condition="reference.workEffortId !== (named?.workEffortId ?? null)">
                         <service-call name="mantle.work.GitServices.store#WorkEffortRef" disable-authz="true" in-map="{workEffortId:reference.workEffortId,
                                 repositoryId:repositoryId, refName:refName, objectId:objectId, linkSourceEnumId:'WglsTagMessage'}"/>
                     </if>

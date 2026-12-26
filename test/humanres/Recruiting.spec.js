@@ -273,6 +273,8 @@ feature(
                         statusId: "EaReceived"
                     })
                 ),
+                // from when the days a refused or withdrawn one is kept count (RecordRetention.js)
+                closed: [again.employmentApplicationId, state.cara].map(id => !!application(id).closedDate),
                 role: ec.entity
                     .find("mantle.party.PartyRole")
                     .condition({partyId: first.applicantPartyId, roleTypeId: "Applicant"})
@@ -340,6 +342,7 @@ feature(
             }
         },
         then(r) {
+            r.closed == [true, false]
             r.first.error == ""
             r.first.duplicateOfApplicationId == null
             r.again.applicantPartyId == r.first.applicantPartyId

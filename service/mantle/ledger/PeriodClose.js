@@ -569,26 +569,26 @@ function checklistRows(c) {
     }
     return out
 }
-// Whether the server that has a run's close is gone, by the rule the framework takes a job's lock over with: this server
-// started again after the run did, or another member of the cluster is not live. That is the framework's own answer (three
-// times service-facade@scheduled-job-check-time without a heartbeat, by the database's clock): get#LocalCluster has it from
-// the function the job lock asks, for the members of this server's own cluster, on any server.
-function serverGone(run) {
-    const instanceId = run.serverInstanceId
-    if (!instanceId) return false
-    if (instanceId === ec.factory.getInstanceId())
-        return ms(run.startedDate || run.closedDate) < ms(ec.factory.getStatusMap(false).Runtime.Start)
-    const members = Array.from(call("org.moqui.edge.EdgeServices.get#LocalCluster").memberList || [])
-    const member = members.find(row => row.instanceId === instanceId)
-    // the list may leave a member out (when it could not be read): gone is only one without a row
-    return member ? !member.live : !one("moqui.server.ClusterMember", {instanceId})
-}
-// A close in the background is lost with its server. What one member cannot see is that another one started again (it does see
-// it, and ends the run, end#LostCloses); a run that has said nothing for an hour is lost in any case: a period's close may take
-// 30 minutes (close#Period), and may have waited for a worker before that.
-const LOST_MILLIS = 60 * 60000
-const isRunning = run =>
-    run.statusId === "CrnRequested" && ms(run.lastUpdatedStamp) > Date.now() - LOST_MILLIS && !serverGone(run)
+// A close in the background (record/RequestedRuns.js): requested, then closed or failed. A close is lost with its server.
+const RUNS = ec.resource.script("component://mr-mantle/service/mantle/record/RequestedRuns.js").of({
+    entity: RUN,
+    id: "accountingCloseRunId",
+    userField: "closedByUserId",
+    askedField: "closedDate",
+    requested: "CrnRequested",
+    failed: "CrnFailed",
+    label: "a period close",
+    unavailable: () => runUnavailable(),
+    lostText: run =>
+        "The server stopped before the close ended. " +
+        (run.wholeYear === "Y"
+            ? "Periods of the year closed before that, which stay closed: " +
+              (run.closedPeriodCount || 0) +
+              ". Close the year again for the rest."
+            : "What it had not finished was not kept: close the period again."),
+    tell: (run, ended) => tellEnd(run, ended)
+})
+const {isRunning, held: heldRun, endLost} = RUNS
 // The period's state and its close runs, the latest first, as one statement reads them. A close commits both at once, so a
 // page that reads one before that and the other after it would offer to close a period whose history says that it is closed.
 function periodState(timePeriodId) {
@@ -835,16 +835,6 @@ function close(p) {
     return answer
 }
 
-// The run of a close in the background, while it is still this server's to work for: requested, by this user, and not ended as
-// lost (endLost) nor taken over by another server meanwhile. Its row stays locked to the end of the caller's transaction, so
-// what that transaction does is done before the run can end.
-const isOurs = run =>
-    run?.statusId === "CrnRequested" && run.closedByUserId === ec.user.userId && run.serverInstanceId === ec.factory.getInstanceId()
-function heldRun(accountingCloseRunId) {
-    const run = find(RUN, {accountingCloseRunId}).forUpdate(true).one()
-    if (!isOurs(run)) runUnavailable()
-    return run
-}
 const runUnavailable = () => denied("RUN_UNAVAILABLE", "This close was not asked for, or has ended")
 // The run start#PeriodClose keeps of the close it asked for, given back to close by run#PeriodClose: of this period.
 function requestedRun(p, c) {
@@ -951,23 +941,10 @@ function start(p) {
 
 // run#PeriodClose: the close a run asks for, and how it ended kept in the run and told to the user.
 function runRequested(p) {
-    // the server that runs it, which may be another one, or the same one started again, than the one it was asked of
-    const run = ec.transaction.runRequireNew(null, "Error beginning the close", () => {
-        const found = find(RUN, {accountingCloseRunId: p.closeRunId}).forUpdate(true).one()
-        if (found?.statusId !== "CrnRequested" || found.closedByUserId !== ec.user.userId)
-            denied("RUN_UNAVAILABLE", "This close was not asked for, or has ended")
-        call("update#" + RUN, {
-            accountingCloseRunId: found.accountingCloseRunId,
-            serverInstanceId: ec.factory.getInstanceId(),
-            startedDate: ec.user.nowTimestamp
-        })
-        return map(found)
-    })
+    const run = RUNS.take(p.closeRunId)
     const wholeYear = run.wholeYear === "Y"
-    let failure = null
-    ec.message.pushErrors()
-    try {
-        const out = ec.service
+    const {out, failure: refused} = RUNS.attempt(() =>
+        ec.service
             .sync()
             .name("mantle.ledger.CloseServices." + (wholeYear ? "close#Year" : "close#Period"))
             .parameters({
@@ -979,30 +956,16 @@ function runRequested(p) {
                 closeRunId: run.accountingCloseRunId
             })
             .call()
-        if (ec.message.hasError()) failure = ec.message.errors.join(" ")
-        else if (wholeYear && !out.complete) {
-            const at = one(PERIOD, {timePeriodId: out.refusedTimePeriodId})
-            failure = "Stopped at " + (nameOf(at) || out.refusedTimePeriodId) + ", " + out.closedCount + " closed before it: " + out.refusal
-        }
-    } catch (error) {
-        failure = String(error?.message ?? error)
-    } finally {
-        ec.message.clearErrors()
-        ec.message.popErrors()
+    )
+    let failure = refused
+    if (!failure && wholeYear && !out.complete) {
+        const at = one(PERIOD, {timePeriodId: out.refusedTimePeriodId})
+        failure =
+            "Stopped at " + (nameOf(at) || out.refusedTimePeriodId) + ", " + out.closedCount + " closed before it: " + out.refusal
     }
     if (!failure) return {closed: tellEnd(run, true)}
-    const kept = ec.transaction.runRequireNew(null, "Error keeping how the close ended", () => {
-        if (!isOurs(find(RUN, {accountingCloseRunId: run.accountingCloseRunId}).forUpdate(true).one())) return false
-        call("update#" + RUN, {
-            accountingCloseRunId: run.accountingCloseRunId,
-            statusId: "CrnFailed",
-            failureMessage: failure.slice(0, 4000)
-        })
-        return true
-    })
-    if (kept) return {closed: tellEnd(run, false)}
+    if (RUNS.fail(run.accountingCloseRunId, failure)) return {closed: tellEnd(run, false)}
     // ended as lost meanwhile: the run says so, and the user was told then
-    ec.logger.warn("Close " + run.accountingCloseRunId + " of " + run.timePeriodId + " stopped here, as it had ended: " + failure)
     return {closed: one(PERIOD, {timePeriodId: run.timePeriodId})?.isClosed === "Y"}
 }
 // Tells who asked for a close how it ended. A period that another close closed meanwhile (its year's) is closed, whatever
@@ -1027,46 +990,6 @@ function tellEnd(run, ended) {
         .send()
     return closed
 }
-// A requested run whose server is gone (isRunning), ended as failed, and who asked for it told; one that still runs, or has
-// ended, is left as it is.
-function endLost(accountingCloseRunId) {
-    const run = ec.transaction.runRequireNew(null, "Error ending a lost close", () => {
-        const found = find(RUN, {accountingCloseRunId}).forUpdate(true).one()
-        if (found?.statusId !== "CrnRequested" || isRunning(found)) return null
-        const closedBefore = found.closedPeriodCount || 0
-        // the server's own work for whichever organization the close is of: the job's, or of a period the user may close (start)
-        lib.lib.uncheckedCall("update#" + RUN, {
-            accountingCloseRunId,
-            statusId: "CrnFailed",
-            failureMessage:
-                "The server stopped before the close ended. " +
-                (found.wholeYear === "Y"
-                    ? "Periods of the year closed before that, which stay closed: " + closedBefore + ". Close the year again for the rest."
-                    : "What it had not finished was not kept: close the period again.")
-        })
-        return map(found)
-    })
-    if (run) tellEnd(run, false)
-    return !!run
-}
-// end#LostCloses: every such run, each on its own
-function endLostCloses() {
-    let endedCount = 0
-    for (const run of rows(RUN, {statusId: "CrnRequested"})) {
-        if (isRunning(run)) continue
-        ec.message.pushErrors()
-        try {
-            if (endLost(run.accountingCloseRunId)) endedCount++
-        } catch (error) {
-            ec.logger.error("Lost close " + run.accountingCloseRunId + " could not be ended: " + error.message)
-            ec.message.clearErrors()
-        } finally {
-            ec.message.popErrors()
-        }
-    }
-    return {endedCount}
-}
-
 // Reopen a closed period with a reason, through Mantle's reopen#FinancialTimePeriod (FISCAL_REOPEN; refused while the
 // next period or the parent period is closed). The close run is kept, marked reopened; the next close is a new run.
 function reopen(p) {
@@ -1182,7 +1105,17 @@ function closeYear(p) {
     }
 }
 
-const operations = {checklist, closeState, standardCheck, close, start, runRequested, endLostCloses, reopen, closeYear}
+const operations = {
+    checklist,
+    closeState,
+    standardCheck,
+    close,
+    start,
+    runRequested,
+    endLostCloses: RUNS.endAllLost,
+    reopen,
+    closeYear
+}
 ;({
     execute: (op, parameters) => {
         if (!operations[op]) throw new Error("Unknown period close operation " + op)

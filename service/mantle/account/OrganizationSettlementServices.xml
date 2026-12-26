@@ -152,7 +152,7 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <script>settlements.lockOrganizations(...pair)</script>
             <set field="plan" from="settlements.plan(claimed.request)"/>
-            <if condition="plan.inputHash != claimed.review.inputHash">
+            <if condition="plan.inputHash !== claimed.review.inputHash">
                 <return error="true" message="STALE_PREVIEW: What is due, a method or an account changed; review the settlement again"/>
             </if>
             <set field="result" from="Object.assign({fromOrganizationPartyId:pair[0], toOrganizationPartyId:pair[1],

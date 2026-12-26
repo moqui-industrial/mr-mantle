@@ -21,8 +21,8 @@ along with this software (see the LICENSE.md file). If not, see
 <eecas xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-entity-eca.xsd">
     <eeca id="AgentEndsMemberships" entity="mantle.party.PartyRelationship" on-update="true"
             get-entire-entity="true" get-original-value="true">
-        <condition><expression>relationshipTypeEnumId == 'PrtAgent' &amp;&amp; thruDate &amp;&amp;
-            (originalValue == null || originalValue.thruDate == null || String(originalValue.thruDate) != String(thruDate))</expression></condition>
+        <condition><expression>relationshipTypeEnumId === 'PrtAgent' &amp;&amp; thruDate &amp;&amp;
+            (originalValue == null || originalValue.thruDate == null || String(originalValue.thruDate) !== String(thruDate))</expression></condition>
         <actions><script>ec.service.sync().name('mantle.humanres.OrganizationServices.end#AgentMemberships')
             .parameters({partyRelationshipId: partyRelationshipId, partyId: fromPartyId, organizationPartyId: toPartyId, thruDate: thruDate})
             .disableAuthz().call()</script></actions>

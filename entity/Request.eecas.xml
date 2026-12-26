@@ -23,9 +23,9 @@ along with this software (see the LICENSE.md file). If not, see
     request is a case only in a service queue or of a type an organization service-enables. -->
 <eecas xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-entity-eca.xsd">
     <eeca id="RequestTriageNotice" entity="mantle.request.Request" on-create="true" on-update="true" get-entire-entity="true" get-original-value="true">
-        <condition><expression>statusId == 'ReqSubmitted' &amp;&amp; (eecaOperation == 'create' || originalValue == null ||
-            originalValue.statusId != 'ReqSubmitted' || (rootWorkEffortId &amp;&amp; originalValue.rootWorkEffortId != rootWorkEffortId))
-            &amp;&amp; requestTypeEnumId != 'RqtPurchaseRfq' &amp;&amp; requestTypeEnumId != 'RqtHrCase' &amp;&amp; requestTypeEnumId != 'RqtQuote'</expression></condition>
+        <condition><expression>statusId === 'ReqSubmitted' &amp;&amp; (eecaOperation === 'create' || originalValue == null ||
+            originalValue.statusId !== 'ReqSubmitted' || (rootWorkEffortId &amp;&amp; originalValue.rootWorkEffortId !== rootWorkEffortId))
+            &amp;&amp; requestTypeEnumId !== 'RqtPurchaseRfq' &amp;&amp; requestTypeEnumId !== 'RqtHrCase' &amp;&amp; requestTypeEnumId !== 'RqtQuote'</expression></condition>
         <actions><service-call name="mantle.request.RequestServices.queue#RequestTriage" in-map="{requestId:requestId}"/></actions>
     </eeca>
     <!-- IronStone Customer Service (impl-customer-service P2, D23, F62): a request that may have become a support case (made,
@@ -34,9 +34,9 @@ along with this software (see the LICENSE.md file). If not, see
         makes its case; an organization with no ServicePolicy has no cases, and the rule does nothing. -->
     <!-- hemp: mr-mantle:process/OpenCase -->
     <eeca id="SupportCaseRule" entity="mantle.request.Request" on-create="true" on-update="true" get-entire-entity="true" get-original-value="true">
-        <condition><expression>statusId &amp;&amp; statusId != 'ReqDraft' &amp;&amp; statusId != 'ReqCompleted' &amp;&amp; statusId != 'ReqCancelled'
-            &amp;&amp; requestTypeEnumId != 'RqtHrCase' &amp;&amp; (eecaOperation == 'create' || originalValue == null || originalValue.statusId != statusId
-                || originalValue.requestTypeEnumId != requestTypeEnumId || originalValue.requestCategoryId != requestCategoryId)</expression></condition>
+        <condition><expression>statusId &amp;&amp; statusId !== 'ReqDraft' &amp;&amp; statusId !== 'ReqCompleted' &amp;&amp; statusId !== 'ReqCancelled'
+            &amp;&amp; requestTypeEnumId !== 'RqtHrCase' &amp;&amp; (eecaOperation === 'create' || originalValue == null || originalValue.statusId !== statusId
+                || originalValue.requestTypeEnumId !== requestTypeEnumId || originalValue.requestCategoryId !== requestCategoryId)</expression></condition>
         <actions><service-call name="mantle.request.SupportCaseServices.queue#CaseProfile" in-map="{requestId:requestId}"/></actions>
     </eeca>
     <!-- a support case's assignee is written by the case services alone (update#Case and the assignment rules), where the
@@ -46,7 +46,7 @@ along with this software (see the LICENSE.md file). If not, see
         rows through SupportCases.js withAssigneeWrite. -->
     <eeca id="SupportCaseAssigneeRule" entity="mantle.request.RequestParty" on-create="true" on-update="true" on-delete="true"
             run-before="true" get-entire-entity="true" get-original-value="true">
-        <condition><expression>(originalValue?.roleTypeId || roleTypeId) == 'Assignee'</expression></condition>
+        <condition><expression>(originalValue?.roleTypeId || roleTypeId) === 'Assignee'</expression></condition>
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/request/SupportCases.js').execute('guardAssignee',
                 {requestId: originalValue?.requestId || requestId})</script></actions>
     </eeca>
@@ -67,7 +67,7 @@ along with this software (see the LICENSE.md file). If not, see
     </eeca>
     <!-- hemp: mr-mantle:process/OpenCase -->
     <eeca id="SupportCaseCustomerRule" entity="mantle.request.RequestParty" on-create="true">
-        <condition><expression>roleTypeId == 'Customer'</expression></condition>
+        <condition><expression>roleTypeId === 'Customer'</expression></condition>
         <actions><service-call name="mantle.request.SupportCaseServices.queue#CaseProfile" in-map="{requestId:requestId}"/></actions>
     </eeca>
     <!-- a message filed on a case from its customer tells its assignee (SupportCaseCustomerReply) -->
@@ -81,14 +81,14 @@ along with this software (see the LICENSE.md file). If not, see
         not a case does nothing there) -->
     <!-- hemp: mr-mantle:process/RunCaseClocks -->
     <eeca id="SupportCaseSlaRule" entity="mantle.request.Request" on-update="true" get-entire-entity="true" get-original-value="true">
-        <condition><expression>originalValue != null &amp;&amp; requestTypeEnumId != 'RqtHrCase' &amp;&amp; (originalValue.statusId != statusId
-            || String(originalValue.responseRequiredDate ?? '') != String(responseRequiredDate ?? '')
-            || (originalValue.requestResolutionEnumId ?? null) != (requestResolutionEnumId ?? null))</expression></condition>
+        <condition><expression>originalValue != null &amp;&amp; requestTypeEnumId !== 'RqtHrCase' &amp;&amp; (originalValue.statusId !== statusId
+            || String(originalValue.responseRequiredDate ?? '') !== String(responseRequiredDate ?? '')
+            || (originalValue.requestResolutionEnumId ?? null) !== (requestResolutionEnumId ?? null))</expression></condition>
         <actions><service-call name="mantle.request.SlaServices.record#CaseEvent" in-map="{requestId:requestId, kind:'status',
                 statusId:statusId, fromStatusId:originalValue.statusId, responseRequiredDate:responseRequiredDate,
-                dueChanged:(String(originalValue.responseRequiredDate ?? '') != String(responseRequiredDate ?? '')),
+                dueChanged:(String(originalValue.responseRequiredDate ?? '') !== String(responseRequiredDate ?? '')),
                 requestResolutionEnumId:requestResolutionEnumId,
-                resolutionChanged:((originalValue.requestResolutionEnumId ?? null) != (requestResolutionEnumId ?? null))}"/></actions>
+                resolutionChanged:((originalValue.requestResolutionEnumId ?? null) !== (requestResolutionEnumId ?? null))}"/></actions>
     </eeca>
     <!-- a message filed on a case: an outward response its channel accepted (a sent reply, filed once sent) meets first response;
         a note, an acknowledgement or a send that failed does not; the customer's is a reply -->

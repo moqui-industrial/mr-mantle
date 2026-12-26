@@ -83,8 +83,8 @@ along with this software (see the LICENSE.md file). If not, see
                     <return/>
                 </if>
             </if>
-            <if condition="bookSide == 'to'"><set field="fromPartyAcctgPreference" from="null"/></if>
-            <if condition="bookSide == 'from'"><set field="toPartyAcctgPreference" from="null"/></if>
+            <if condition="bookSide === 'to'"><set field="fromPartyAcctgPreference" from="null"/></if>
+            <if condition="bookSide === 'from'"><set field="toPartyAcctgPreference" from="null"/></if>
 
             <!-- keep track of if we should put in the error journal or post -->
             <set field="useErrorJournal" from="false"/>
@@ -94,12 +94,12 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="fromRate" from="null"/>
             <set field="toRate" from="null"/>
             <if condition="fromPartyAcctgPreference?.baseCurrencyUomId &amp;&amp;
-                    invoice.currencyUomId != fromPartyAcctgPreference.baseCurrencyUomId">
+                    invoice.currencyUomId !== fromPartyAcctgPreference.baseCurrencyUomId">
                 <set field="fromRate" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/Currencies.js')
                         .documentRate('invoice', invoiceId, fromBookId)"/>
             </if>
             <if condition="toPartyAcctgPreference?.baseCurrencyUomId &amp;&amp;
-                    invoice.currencyUomId != toPartyAcctgPreference.baseCurrencyUomId">
+                    invoice.currencyUomId !== toPartyAcctgPreference.baseCurrencyUomId">
                 <set field="toRate" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/Currencies.js')
                         .documentRate('invoice', invoiceId, toBookId)"/>
             </if>
@@ -196,7 +196,7 @@ along with this software (see the LICENSE.md file). If not, see
             </iterate>
             <iterate list="invoiceItemList" entry="invoiceItem">
                 <!-- skip adjustment items, handle later -->
-                <if condition="invoiceItem.isAdjustment == 'Y'"><continue/></if>
+                <if condition="invoiceItem.isAdjustment === 'Y'"><continue/></if>
                 <!-- calc and check item total -->
                 <!-- NOTE: for debits and credits to match on item entries vs invoice level AR/AP entry they must be rounded the same:
                     to the invoice currency's digits, as get#InvoiceTotal rounds them (mr-moqui plans/Big-Reviews1.md 3.6) -->
@@ -222,8 +222,8 @@ along with this software (see the LICENSE.md file). If not, see
                                         assetTypeEnumId:asset.assetTypeEnumId, classEnumId:asset.classEnumId}"/>
                         </if>
                     </if>
-                    <if condition="invoiceItem.itemTypeEnumId == 'ItemAsset' &amp;&amp; assetTypeGlAccount &amp;&amp; asset.acquireCost != null &amp;&amp;
-                            !toDecimal(asset.acquireCost).isZero() &amp;&amp; (assetTypeEnum.enumId == 'AstTpFixed' || assetTypeEnum.parentEnumId == 'AstTpFixed')">
+                    <if condition="invoiceItem.itemTypeEnumId === 'ItemAsset' &amp;&amp; assetTypeGlAccount &amp;&amp; asset.acquireCost != null &amp;&amp;
+                            !toDecimal(asset.acquireCost).isZero() &amp;&amp; (assetTypeEnum.enumId === 'AstTpFixed' || assetTypeEnum.parentEnumId === 'AstTpFixed')">
                         <!-- handle special entries for fixed asset sale: -->
                         <!-- the sale ends the asset's book life on the posting's day, so it is not depreciated again
                             (impl-accounting F262) -->
@@ -579,7 +579,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- main invoice post done, now check for adjustment items that need to be posted -->
             <iterate list="invoiceItemList" entry="invoiceItem">
-                <if condition="invoiceItem.isAdjustment == 'Y'">
+                <if condition="invoiceItem.isAdjustment === 'Y'">
                     <service-call name="mantle.ledger.InvoiceAutoPostServices.post#InvoiceAdjustment"
                             in-map="{invoiceId:invoiceItem.invoiceId, invoiceItemSeqId:invoiceItem.invoiceItemSeqId, bookSide:bookSide}"/>
                 </if>
@@ -613,7 +613,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('posting', {invoiceId})</script>
             <entity-find-one entity-name="mantle.account.invoice.InvoiceItem" value-field="invoiceItem"/>
             <if condition="invoiceItem == null"><return error="true" message="Could not find Invoice Item with ID ${invoiceId}:${invoiceItemSeqId}"/></if>
-            <if condition="invoiceItem.isAdjustment != 'Y'"><return error="true" message="Invoice Item with ID ${invoiceId}:${invoiceItemSeqId} is not an Adjustment item, cannot post separately to GL"/></if>
+            <if condition="invoiceItem.isAdjustment !== 'Y'"><return error="true" message="Invoice Item with ID ${invoiceId}:${invoiceItemSeqId} is not an Adjustment item, cannot post separately to GL"/></if>
 
             <!-- The invoice was read above under the caller's grant. Posting may inherit settings from a parent book. -->
             <service-call name="mantle.ledger.InvoiceAutoPostServices.get#InvoicePartyAcctgPreferences"
@@ -653,8 +653,8 @@ along with this software (see the LICENSE.md file). If not, see
                     <return/>
                 </if>
             </if>
-            <if condition="bookSide == 'to'"><set field="fromPartyAcctgPreference" from="null"/></if>
-            <if condition="bookSide == 'from'"><set field="toPartyAcctgPreference" from="null"/></if>
+            <if condition="bookSide === 'to'"><set field="fromPartyAcctgPreference" from="null"/></if>
+            <if condition="bookSide === 'from'"><set field="toPartyAcctgPreference" from="null"/></if>
 
             <!-- keep track of if we should put in the error journal or post -->
             <set field="useErrorJournal" from="false"/>
@@ -666,12 +666,12 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="fromRate" from="null"/>
             <set field="toRate" from="null"/>
             <if condition="fromPartyAcctgPreference?.baseCurrencyUomId &amp;&amp;
-                    invoice.currencyUomId != fromPartyAcctgPreference.baseCurrencyUomId">
+                    invoice.currencyUomId !== fromPartyAcctgPreference.baseCurrencyUomId">
                 <set field="fromRate" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/Currencies.js')
                         .documentRate('invoice', invoiceId, fromBookId)"/>
             </if>
             <if condition="toPartyAcctgPreference?.baseCurrencyUomId &amp;&amp;
-                    invoice.currencyUomId != toPartyAcctgPreference.baseCurrencyUomId">
+                    invoice.currencyUomId !== toPartyAcctgPreference.baseCurrencyUomId">
                 <set field="toRate" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/Currencies.js')
                         .documentRate('invoice', invoiceId, toBookId)"/>
             </if>
@@ -926,7 +926,7 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
 
             <if condition="!glAccountId">
-                <set field="glAccountTypeEnumId" from="isPayable == 'Y' ? 'GatAccountsPayable' : 'GatAccountsReceivable'"/>
+                <set field="glAccountTypeEnumId" from="isPayable === 'Y' ? 'GatAccountsPayable' : 'GatAccountsReceivable'"/>
                 <service-call name="mantle.ledger.LedgerServices.get#DefaultGlAccountByType" disable-authz="true" out-map="invoiceBalanceGlAccountOut"
                         in-map="{glAccountTypeEnumId:glAccountTypeEnumId, organizationPartyId:organizationPartyId,
                             asOfDate:asOfDate}"/>
@@ -979,7 +979,7 @@ along with this software (see the LICENSE.md file). If not, see
                     </entity-find>
                     <set field="mappingRow" from="configRank.rank('mantle.ledger.config.ProductGlAccount', productGlAccountList,
                             orgLevels, {outputs:['glAccountId', 'contraGlAccountId']})"/>
-                    <set field="glAccountId" from="mappingRow ? (direction == 'O' ? mappingRow.glAccountId : mappingRow.contraGlAccountId) : null"/>
+                    <set field="glAccountId" from="mappingRow ? (direction === 'O' ? mappingRow.glAccountId : mappingRow.contraGlAccountId) : null"/>
                     <if condition="!glAccountId">
                         <!-- the invoice item's own product, whichever organization has it -->
                         <entity-find entity-name="mantle.product.category.ProductCategoryMember" list="productCategoryMemberList" disable-authz="true">
@@ -995,7 +995,7 @@ along with this software (see the LICENSE.md file). If not, see
                             <set field="mappingRow" from="configRank.rank('mantle.ledger.config.ProductCategoryGlAccount',
                                     productCategoryGlAccountList, orgLevels, {outputs:['glAccountId', 'contraGlAccountId'],
                                     idField:'productCategoryId'})"/>
-                            <set field="glAccountId" from="mappingRow ? (direction == 'O' ? mappingRow.glAccountId : mappingRow.contraGlAccountId) : null"/>
+                            <set field="glAccountId" from="mappingRow ? (direction === 'O' ? mappingRow.glAccountId : mappingRow.contraGlAccountId) : null"/>
                         </if>
                     </if>
                 </if>
@@ -1007,8 +1007,9 @@ along with this software (see the LICENSE.md file). If not, see
                         <set field="assetTypeGlAccount" from="null"/>
                         <service-call name="mantle.ledger.AssetAutoPostServices.get#AssetTypeGlAccount" disable-authz="true" out-map="context"
                                 in-map="{organizationPartyId:organizationPartyId,
-                                    assetTypeEnumId:product.assetTypeEnumId, classEnumId:product.assetClassEnumId}"/>
-                        <set field="glAccountId" from="direction == 'O' ? assetTypeGlAccount?.profitGlAccountId : assetTypeGlAccount?.receiptGlAccountId"/>
+                                    assetTypeEnumId:product.assetTypeEnumId, classEnumId:product.assetClassEnumId,
+                                    asOfDate:asOfDate}"/>
+                        <set field="glAccountId" from="direction === 'O' ? assetTypeGlAccount?.profitGlAccountId : assetTypeGlAccount?.receiptGlAccountId"/>
                     </if>
                 </if>
             </if>
@@ -1095,7 +1096,7 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.account.invoice.InvoiceItem" value-field="invoiceItem"/>
             <if condition="invoiceItem == null">
                 <return error="true" message="Could not find Invoice Item with ID ${invoiceId}:${invoiceItemSeqId}"/></if>
-            <if condition="invoiceItem.isAdjustment != 'Y'">
+            <if condition="invoiceItem.isAdjustment !== 'Y'">
                 <return error="true" message="Invoice Item with ID ${invoiceId}:${invoiceItemSeqId} is not an Adjustment item, cannot post separately to GL"/></if>
 
             <entity-find entity-name="mantle.ledger.transaction.AcctgTransAndEntry" list="existingTransList" disable-authz="true">

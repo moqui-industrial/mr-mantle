@@ -39,7 +39,7 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="mantle.party.PartyServices.get#PartyInternalOrgIds" out-map="orgInfo"
                     in-map="{partyId: userAccount.partyId}" disable-authz="true"/>
             <set field="userOrgIds" from="orgInfo.userOrgIds || []"/>
-            <set field="isCurrentUser" from="userId == ec.user.userId"/>
+            <set field="isCurrentUser" from="userId === ec.user.userId"/>
 
             <if condition="organizationPartyId"><then>
                 <service-call name="mantle.party.ConstitutionServices.check#OrganizationConstitutionAccess"
@@ -188,10 +188,10 @@ along with this software (see the LICENSE.md file). If not, see
                 <field-map field-name="partyId" from="organizationPartyId"/></entity-find-one>
             <service-call name="mantle.party.ConstitutionServices.get#OrganizationConstitution" out-map="current"
                     in-map="{organizationPartyId: organizationPartyId}"/>
-            <if condition="expectedHash != current.contentHash"><return error="true" message="The Constitution changed since it was read; reload it and make the change again"/></if>
+            <if condition="expectedHash !== current.contentHash"><return error="true" message="The Constitution changed since it was read; reload it and make the change again"/></if>
             <service-call name="org.moqui.admin.ConstitutionServices.validate#Constitution" out-map="checked"
                     in-map="{documentText: documentText, previousText: current.documentText}"/>
-            <if condition="checked.valid != 'Y'">
+            <if condition="checked.valid !== 'Y'">
                 <iterate list="checked.errorList" entry="problem"><message error="true">${problem.message}</message></iterate>
                 <return error="true" message="The Constitution was not saved"/>
             </if>
@@ -231,7 +231,7 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="mantle.party.ConstitutionServices.get#OrganizationConstitution" out-map="current"
                     in-map="{organizationPartyId: organizationPartyId}"/>
             <if condition="!current.customized"><return error="true" message="Organization ${organizationPartyId} uses the global Constitution already"/></if>
-            <if condition="expectedHash != current.contentHash"><return error="true" message="The Constitution changed since it was read; reload it and reset again"/></if>
+            <if condition="expectedHash !== current.contentHash"><return error="true" message="The Constitution changed since it was read; reload it and reset again"/></if>
             <entity-find entity-name="mantle.party.PartyContent" list="contentList" disable-authz="true">
                 <econdition field-name="partyId" from="organizationPartyId"/>
                 <econdition field-name="partyContentTypeEnumId" value="PcntConstitution"/></entity-find>

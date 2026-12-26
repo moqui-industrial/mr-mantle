@@ -35,6 +35,7 @@ const settings = () => ec.resource.script("component://mr-mantle/service/mantle/
 const admin = () => ec.resource.script("component://mr-mantle/service/mantle/product/StoreAdmin.js")
 const publicApps = () => ec.resource.script("component://mr-mantle/service/mantle/public/PublicApps.js")
 const cardEntries = () => ec.resource.script("component://mr-mantle/service/mantle/account/CardEntries.js")
+const {addressOf} = ec.resource.script("component://mr-mantle/service/mantle/other/WebAddress.js")
 const {find, one, oneWith, rows, call, uncheckedCall, ms} = lib
 const SUB = "mantle.product.subscription."
 const OFFER = SUB + "StoreRecurringOffer"
@@ -251,8 +252,8 @@ function shopAddress(mount, address) {
     const base = mount.pathPrefix === "/" ? "" : mount.pathPrefix
     const path = base + "/Subscriptions"
     if (address === path) return true
-    const match = /^https:\/\/([^/]+)(\/.*)$/.exec(address)
-    return !!match && match[2] === path && !!oneWith("mantle.public.PublicSiteHost", {hostname: match[1]}, {siteId: mount.siteId})
+    const found = addressOf(address)
+    return found?.tail === path && !!oneWith("mantle.public.PublicSiteHost", {hostname: found.authority}, {siteId: mount.siteId})
 }
 // The readiness of a store that offers subscriptions (StoreAdmin.js's subscriptions check): an automatic offer needs a gateway
 // with off-session charges, and each Shop site's subscription address should be Shop's page (an outside one is named). No
@@ -1138,6 +1139,8 @@ function changeSubscriptionMethod(p) {
     )
     if (!method) invalid("paymentMethodId", "Choose one of your cards")
     if (!yes(p.consent)) invalid("consent", "Agree to renewal charges of this card")
+    // which card is charged from now on asks a sign-in in the last five minutes (ASVS 7.5.3)
+    ec.resource.script("component://mr-mantle/service/mantle/public/RecentSignIn.js").required()
     // committed in a transaction of its own (at the revision, under the contract's lock) before a waiting renewal's steps,
     // each in its own transaction, read it (review R1)
     const recorded = step("consent", {

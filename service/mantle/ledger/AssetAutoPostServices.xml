@@ -18,7 +18,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- hemp: mr-mantle:process/PostFromWork -->
     <service verb="post" noun="AssetReceipt">
-        <description>This is for posting Inventory/COGS transaction and runs when assetTypeEnumId == AstTpInventory only.</description>
+        <description>This is for posting Inventory/COGS transaction and runs when assetTypeEnumId === AstTpInventory only.</description>
         <in-parameters><parameter name="assetReceiptId" required="true"/></in-parameters>
         <out-parameters><parameter name="acctgTransId"/></out-parameters>
         <actions>
@@ -67,7 +67,7 @@ along with this software (see the LICENSE.md file). If not, see
             -->
 
             <!-- determine the acctgTransTypeEnumId, etc based on assetTypeEnumId; only used if values not set on AssetTypeGlAccount -->
-            <if condition="asset.assetTypeEnumId == 'AstTpInventory'">
+            <if condition="asset.assetTypeEnumId === 'AstTpInventory'">
                 <then>
                     <set field="acctgTransTypeEnumId" from="assetTypeGlAccount?.receiptTransTypeEnumId || 'AttInventoryReceipt'"/>
                     <!-- handle WorkEffort (the movement organization (should always) = WorkEffort.ownerPartyId for receipt from run, use WIP account) -->
@@ -97,7 +97,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <entity-find-one entity-name="mantle.shipment.Shipment" value-field="shipment">
                     <field-map field-name="shipmentId" from="assetReceipt.shipmentId"/></entity-find-one>
                 <set field="shipmentTypeEnum" from="shipment?.['ShipmentType#moqui.basic.Enumeration']"/>
-                <if condition="shipmentTypeEnum?.enumId == 'ShpTpTransfer' || shipmentTypeEnum?.parentEnumId == 'ShpTpTransfer'">
+                <if condition="shipmentTypeEnum?.enumId === 'ShpTpTransfer' || shipmentTypeEnum?.parentEnumId === 'ShpTpTransfer'">
                     <set field="receiptGlAccountId" from="assetTypeGlAccount.transferGlAccountId"/></if>
             </if>
             <!-- if not specifically configured look for a default account -->
@@ -188,11 +188,11 @@ along with this software (see the LICENSE.md file). If not, see
                         disable-authz="true"/>
             </if>
             <set field="assetReceipt.acctgTransResultEnumId"
-                    from="postedTrans?.isPosted == 'Y' ? 'AtrSuccess' : 'AtrPostingFailed'"/>
-            <if condition="postedTrans != null &amp;&amp; postedTrans.isPosted != 'Y' &amp;&amp; maintenanceRoute?.failureCode">
+                    from="postedTrans?.isPosted === 'Y' ? 'AtrSuccess' : 'AtrPostingFailed'"/>
+            <if condition="postedTrans != null &amp;&amp; postedTrans.isPosted !== 'Y' &amp;&amp; maintenanceRoute?.failureCode">
                 <service-call name="update#mantle.ledger.transaction.AcctgTrans" in-map="{acctgTransId:postedTrans.acctgTransId,
                         postingFailureCode:maintenanceRoute.failureCode, postingFailureMessage:maintenanceRoute.message}"/>
-                <else-if condition="postedTrans != null &amp;&amp; postedTrans.isPosted != 'Y' &amp;&amp; !postedTrans.postingFailureCode">
+                <else-if condition="postedTrans != null &amp;&amp; postedTrans.isPosted !== 'Y' &amp;&amp; !postedTrans.postingFailureCode">
                     <service-call name="update#mantle.ledger.transaction.AcctgTrans" in-map="{acctgTransId:postedTrans.acctgTransId,
                             postingFailureCode:'MAPPING_MISSING', postingFailureMessage:'Missing posting account mapping'}"/>
                 </else-if>
@@ -291,11 +291,11 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
 
             <!-- determine the acctgTransTypeEnumId, etc based on assetTypeEnumId; only used if values not set on AssetTypeGlAccount -->
-            <if condition="asset.assetTypeEnumId == 'AstTpInventory'">
+            <if condition="asset.assetTypeEnumId === 'AstTpInventory'">
                 <then>
                     <set field="acctgTransTypeEnumId" from="assetTypeGlAccount?.issuanceTransTypeEnumId || 'AttInventoryIssuance'"/>
                     <!-- handle WorkEffort with the movement organization = WorkEffort.ownerPartyId use WIP account, different parties treat as COGS -->
-                    <set field="issuanceGlAccountTypeEnumId" from="workEffort?.ownerPartyId == assetIssuance.organizationPartyId ? 'GatWipInventory' : 'GatCogs'"/>
+                    <set field="issuanceGlAccountTypeEnumId" from="(workEffort?.ownerPartyId ?? null) === assetIssuance.organizationPartyId ? 'GatWipInventory' : 'GatCogs'"/>
                     <set field="assetGlAccountTypeEnumId" value="GatInventory"/>
                 </then>
                 <!-- TODO: handle supplies issuance -->
@@ -328,7 +328,7 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
 
             <!-- determine issuanceGlAccountId (debit) -->
-            <set field="issuanceGlAccountId" from="workEffort?.ownerPartyId == assetIssuance.organizationPartyId ?
+            <set field="issuanceGlAccountId" from="(workEffort?.ownerPartyId ?? null) === assetIssuance.organizationPartyId ?
                     assetTypeGlAccount?.wipAssetGlAccountId : assetTypeGlAccount?.issuanceGlAccountId"/>
 
             <!-- special handling for transfer shipments, use transferGlAccountId instead of issuanceGlAccountId -->
@@ -336,7 +336,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <entity-find-one entity-name="mantle.shipment.Shipment" value-field="shipment">
                     <field-map field-name="shipmentId" from="assetIssuance.shipmentId"/></entity-find-one>
                 <set field="shipmentTypeEnum" from="shipment?.['ShipmentType#moqui.basic.Enumeration']"/>
-                <if condition="shipmentTypeEnum?.enumId == 'ShpTpTransfer' || shipmentTypeEnum?.parentEnumId == 'ShpTpTransfer'">
+                <if condition="shipmentTypeEnum?.enumId === 'ShpTpTransfer' || shipmentTypeEnum?.parentEnumId === 'ShpTpTransfer'">
                     <set field="issuanceGlAccountId" from="assetTypeGlAccount.transferGlAccountId"/></if>
             </if>
             <!-- if not specifically configured look for a default account -->
@@ -405,11 +405,11 @@ along with this software (see the LICENSE.md file). If not, see
                         disable-authz="true"/>
             </if>
             <set field="assetIssuance.acctgTransResultEnumId"
-                    from="postedTrans?.isPosted == 'Y' ? 'AtrSuccess' : 'AtrPostingFailed'"/>
-            <if condition="postedTrans != null &amp;&amp; postedTrans.isPosted != 'Y' &amp;&amp; maintenanceRoute?.failureCode">
+                    from="postedTrans?.isPosted === 'Y' ? 'AtrSuccess' : 'AtrPostingFailed'"/>
+            <if condition="postedTrans != null &amp;&amp; postedTrans.isPosted !== 'Y' &amp;&amp; maintenanceRoute?.failureCode">
                 <service-call name="update#mantle.ledger.transaction.AcctgTrans" in-map="{acctgTransId:postedTrans.acctgTransId,
                         postingFailureCode:maintenanceRoute.failureCode, postingFailureMessage:maintenanceRoute.message}"/>
-                <else-if condition="postedTrans != null &amp;&amp; postedTrans.isPosted != 'Y' &amp;&amp; !postedTrans.postingFailureCode">
+                <else-if condition="postedTrans != null &amp;&amp; postedTrans.isPosted !== 'Y' &amp;&amp; !postedTrans.postingFailureCode">
                     <service-call name="update#mantle.ledger.transaction.AcctgTrans" in-map="{acctgTransId:postedTrans.acctgTransId,
                             postingFailureCode:'MAPPING_MISSING', postingFailureMessage:'Missing posting account mapping'}"/>
                 </else-if>
@@ -568,22 +568,22 @@ along with this software (see the LICENSE.md file). If not, see
                 <return/>
             </if>
 
-            <if condition="asset.depreciationTypeEnumId == 'DtpStraightLine'">
+            <if condition="asset.depreciationTypeEnumId === 'DtpStraightLine'">
                 <then>
                     <!-- Straight Line -->
                     <!-- require acquireCost, acquiredDate, expectedEndOfLife; optional salvageValue, depreciation (both default to 0) -->
                     <set field="annualDepreciation" from="toDecimal(asset.acquireCost).subtract(asset.salvageValue ?? 0).divide(usefulLifeYears)"/>
                 </then>
-                <else-if condition="asset.depreciationTypeEnumId == 'DtpDoubleDeclining'">
+                <else-if condition="asset.depreciationTypeEnumId === 'DtpDoubleDeclining'">
                     <!-- Double Declining -->
                     <!-- require acquireCost, acquiredDate, expectedEndOfLife; optional salvageValue, depreciation (both default to 0) -->
-                    <if condition="yearsRemaining == 1">
+                    <if condition="yearsRemaining === 1">
                         <!-- handle last year where full net book value should be used -->
                         <then><set field="annualDepreciation" from="yearBeginNetBookValue"/></then>
                         <else><set field="annualDepreciation" from="yearBeginNetBookValue.multiply(toDecimal(2).divide(usefulLifeYears))"/></else>
                     </if>
                 </else-if>
-                <else-if condition="asset.depreciationTypeEnumId == 'DtpSumYearsDigits'">
+                <else-if condition="asset.depreciationTypeEnumId === 'DtpSumYearsDigits'">
                     <!-- Sum of Years Digits -->
                     <script><![CDATA[
                         let digits = 0
@@ -638,7 +638,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <field-map field-name="enumId" from="asset.assetTypeEnumId"/></entity-find-one>
 
             <!-- make sure this is a fixed asset -->
-            <if condition="assetTypeEnum.enumId != 'AstTpFixed' &amp;&amp; assetTypeEnum.parentEnumId != 'AstTpFixed'">
+            <if condition="assetTypeEnum.enumId !== 'AstTpFixed' &amp;&amp; assetTypeEnum.parentEnumId !== 'AstTpFixed'">
                 <log level="trace" message="Not posting Depreciation for Asset [${assetId}], is not a fixed asset"/>
                 <return/>
             </if>
@@ -734,7 +734,7 @@ along with this software (see the LICENSE.md file). If not, see
                 leave error-journal transactions that could post without a row (impl-accounting F38, F260) -->
             <entity-find-one entity-name="mantle.ledger.transaction.AcctgTrans" value-field="postedTrans">
                 <field-map field-name="acctgTransId"/></entity-find-one>
-            <if condition="postedTrans?.isPosted != 'Y'">
+            <if condition="postedTrans?.isPosted !== 'Y'">
                 <log level="error" message="Depreciation of Asset ${assetId} for ${timePeriodId} did not post; not recorded"/>
                 <service-call name="mantle.ledger.LedgerServices.delete#AcctgTrans" in-map="{acctgTransId:acctgTransId}"/>
                 <set field="acctgTransId" from="null"/>
@@ -782,7 +782,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <service-call name="mantle.party.TimeServices.get#TimePeriodInfo" in-map="{timePeriod:timePeriod}" out-map="periodInfo"/>
                 <set field="transactionDate" from="periodInfo.thruTimestampLate"/>
             </if>
-            <if condition="timePeriod.timePeriodTypeId != 'FiscalMonth'">
+            <if condition="timePeriod.timePeriodTypeId !== 'FiscalMonth'">
                 <return error="true" message="Can only post fixed asset depreciation to Fiscal Month periods"/></if>
 
             <service-call name="mantle.ledger.AssetAutoPostServices.calculate#FixedAssetDepreciation"
@@ -807,7 +807,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- a person's call: posting authority in the period's organization -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/AccountingPolicy.js').requirePeriod(timePeriodId, 'glPost')</script>
             <entity-find-one entity-name="mantle.party.time.TimePeriod" value-field="timePeriod"/>
-            <if condition="timePeriod.timePeriodTypeId != 'FiscalMonth'">
+            <if condition="timePeriod.timePeriodTypeId !== 'FiscalMonth'">
                 <return error="true" message="Can only post fixed asset depreciation to Fiscal Month periods"/></if>
             <if condition="!transactionDate">
                 <set field="transactionDate" from="String(Number(timePeriod.thruDate) - 1)"/></if>
@@ -896,7 +896,7 @@ along with this software (see the LICENSE.md file). If not, see
                         classEnumId:asset.classEnumId, assetId:asset.assetId, asOfDate:transactionDate}"/>
 
             <!-- determine the acctgTransTypeEnumId, etc based on assetTypeEnumId; only used if values not set on AssetTypeGlAccount -->
-            <if condition="asset.assetTypeEnumId == 'AstTpInventory'"><then>
+            <if condition="asset.assetTypeEnumId === 'AstTpInventory'"><then>
                 <set field="acctgTransTypeEnumId" value="AttInventoryVariance"/>
                 <set field="varianceGlAccountTypeEnumId" from="isFound ? 'GatInvFound' : 'GatInvShrinkage'"/>
                 <set field="assetGlAccountTypeEnumId" value="GatInventory"/>
@@ -919,7 +919,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <entity-find-one entity-name="moqui.basic.Enumeration" value-field="varianceReason" cache="true">
                         <field-map field-name="enumId" from="assetDetail.varianceReasonEnumId"/>
                     </entity-find-one>
-                    <if condition="varianceReason?.enumCode == 'scrap'">
+                    <if condition="varianceReason?.enumCode === 'scrap'">
                         <set field="varianceGlAccountId" from="assetTypeGlAccount?.scrapGlAccountId"/></if>
                 </if>
             </if>
@@ -990,8 +990,8 @@ along with this software (see the LICENSE.md file). If not, see
                         disable-authz="true"/>
             </if>
             <set field="assetDetail.acctgTransResultEnumId"
-                    from="postedTrans?.isPosted == 'Y' ? 'AtrSuccess' : 'AtrPostingFailed'"/>
-            <if condition="postedTrans != null &amp;&amp; postedTrans.isPosted != 'Y' &amp;&amp; !postedTrans.postingFailureCode">
+                    from="postedTrans?.isPosted === 'Y' ? 'AtrSuccess' : 'AtrPostingFailed'"/>
+            <if condition="postedTrans != null &amp;&amp; postedTrans.isPosted !== 'Y' &amp;&amp; !postedTrans.postingFailureCode">
                 <service-call name="update#mantle.ledger.transaction.AcctgTrans" in-map="{acctgTransId:postedTrans.acctgTransId,
                         postingFailureCode:'MAPPING_MISSING', postingFailureMessage:'Missing posting account mapping'}"/>
             </if>

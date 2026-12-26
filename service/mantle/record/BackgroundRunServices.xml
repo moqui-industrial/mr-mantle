@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<!-- Long work a person asks for, run in the background as them (BackgroundRuns.js; its rules in RequestedRuns.js, shared with the
+    period close): a store channel's import commit, an audience's import, a list merge, a review cycle's start, a payroll
+    exchange, a cost repair and a wave of shipment loads. A page calls start#Run in place of the work's own service, which jobs,
+    other services and specs go on calling where they need its answer at once. -->
+<services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
+    <!-- hemp: mr-mantle:process/RunLongWork -->
+    <service verb="start" noun="Run" allow-remote="false" transaction="ignore">
+        <description>Ask for work that runs on after the answer: refuses at once what its service would refuse at once (its
+            permission, its record, its state), and a second run for the record while one is under way (RUN_UNDER_WAY; the same
+            request from the same person answers the one that runs, alreadyApplied), then keeps a BackgroundRun and hands it to
+            run#Requested. The run ends done or failed, and who asked is told by a notification on the topic BackgroundRun.</description>
+        <in-parameters>
+            <parameter name="runKind" required="true"><description>ChannelImport, AudienceImport, ListMerge, ReviewCycle,
+                PayrollExchange, CostRepair or ShipmentLoads</description></parameter>
+            <parameter name="parameters" type="Map" required="true"><description>Of the kind's service</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="backgroundRunId"/>
+            <parameter name="alreadyApplied" type="Boolean"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/record/BackgroundRuns.js').execute('start', context))</script></actions>
+    </service>
+    <!-- hemp: mr-mantle:process/RunLongWork -->
+    <service verb="run" noun="Requested" allow-remote="false" transaction="ignore">
+        <description>The work start#Run asked for, in the background as the user who asked, who needs the grant of its service
+            as in a request: everything is checked again. A refusal or an error is kept in the run (BgrFailed, failureMessage),
+            never thrown away with the transaction.</description>
+        <in-parameters><parameter name="backgroundRunId" required="true"/></in-parameters>
+        <out-parameters><parameter name="done" type="Boolean"/></out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/record/BackgroundRuns.js').execute('runRequested', context))</script></actions>
+    </service>
+    <!-- hemp: mr-mantle:process/RunLongWork -->
+    <service verb="get" noun="LatestRun" allow-remote="false" read-only="true">
+        <description>The latest run of a kind for a record, or of the records of a list, for the page that has read them, or
+            without either the user's own latest of the kind: null without one. Who asked for it reads how it ended for an hour; anyone else only that it runs, and who asked.</description>
+        <in-parameters>
+            <parameter name="runKind" required="true"/>
+            <parameter name="recordKey"/>
+            <parameter name="recordKeyList" type="List"/>
+        </in-parameters>
+        <out-parameters><parameter name="backgroundRun" type="Map"><description>backgroundRunId, recordKey, running, isMine,
+            userName, and for who asked: failed, failureMessage, hasProblems, resultMessage</description></parameter></out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/record/BackgroundRuns.js').execute('latest', context))</script></actions>
+    </service>
+    <!-- hemp: mr-mantle:process/RunLongWork -->
+    <service verb="get" noun="RunState" allow-remote="false" read-only="true">
+        <description>Whether a run the user asked for has ended, for the page that waits for it; another's is RUN_UNAVAILABLE.</description>
+        <in-parameters><parameter name="backgroundRunId" required="true"/></in-parameters>
+        <out-parameters>
+            <parameter name="finished" type="Boolean"/>
+            <parameter name="failed" type="Boolean"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/record/BackgroundRuns.js').execute('state', context))</script></actions>
+    </service>
+    <!-- hemp: mr-mantle:process/RunLongWork -->
+    <service verb="end" noun="LostRuns" authenticate="false" allow-remote="false" transaction="ignore">
+        <description>End the runs that were lost with their server (the job end_LostRuns), as end#LostCloses does the period
+            closes: each requested one whose server is gone or has started again since is marked failed, and who asked for it is
+            told. A run that fails to end is logged and the others go on.</description>
+        <out-parameters><parameter name="endedCount" type="Integer"/></out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/record/BackgroundRuns.js').execute('endLostRuns', context))</script></actions>
+    </service>
+</services>

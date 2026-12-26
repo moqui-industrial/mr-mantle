@@ -62,19 +62,19 @@ along with this software (see the LICENSE.md file). If not, see
                 .asks('PayrollAdjustmentStateStts', entityValue, originalValue, eecaOperation)) UserSecurityChecks.assertRecentAuth()</script></actions>
     </eeca>
     <eeca id="RecentAuthPaymentRunApproved" entity="mantle.account.payment.PaymentRun" on-create="true" on-update="true" run-before="true">
-        <condition><expression>statusId == 'PrunApproved'</expression></condition>
+        <condition><expression>statusId === 'PrunApproved'</expression></condition>
         <actions><script>if (!UserSecurityChecks.seedLoadRunning() &amp;&amp;
             ec.resource.script('component://mr-mantle/service/mantle/account/RecentAuthRules.js')
                 .asks('PaymentRun', entityValue, null, eecaOperation)) UserSecurityChecks.assertRecentAuth()</script></actions>
     </eeca>
     <eeca id="RecentAuthPayrollRunApproved" entity="mantle.humanres.payroll.PayrollRun" on-create="true" on-update="true" run-before="true">
-        <condition><expression>statusId == 'PrnApproved'</expression></condition>
+        <condition><expression>statusId === 'PrnApproved'</expression></condition>
         <actions><script>if (!UserSecurityChecks.seedLoadRunning() &amp;&amp;
             ec.resource.script('component://mr-mantle/service/mantle/account/RecentAuthRules.js')
                 .asks('PayrollRun', entityValue, null, eecaOperation)) UserSecurityChecks.assertRecentAuth()</script></actions>
     </eeca>
     <eeca id="RecentAuthPayrollInputApproved" entity="mantle.humanres.payroll.PayrollInput" on-create="true" on-update="true" run-before="true">
-        <condition><expression>statusId == 'PinApproved'</expression></condition>
+        <condition><expression>statusId === 'PinApproved'</expression></condition>
         <actions><script>if (!UserSecurityChecks.seedLoadRunning() &amp;&amp;
             ec.resource.script('component://mr-mantle/service/mantle/account/RecentAuthRules.js')
                 .asks('PayrollInput', entityValue, null, eecaOperation)) UserSecurityChecks.assertRecentAuth()</script></actions>

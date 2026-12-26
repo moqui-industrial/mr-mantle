@@ -15,7 +15,7 @@
             localized="Total authorized or later payment total ${ec.l10n.formatCurrency(totalAuthorized, orderHeader.currencyUomId)} is less than order total ${ec.l10n.formatCurrency(orderHeader.grandTotal, orderHeader.currencyUomId)}"/>
     <!-- TODO more to do between these in service -->
     <moqui.basic.LocalizedMessage locale="default" original="OrderApproveStoreManualApprove"
-            localized="==> Store configured to require manual approval"/>
+            localized="===> Store configured to require manual approval"/>
     <moqui.basic.LocalizedMessage locale="default" original="OrderApprovePartNoVendor"
             localized="Part ${orderPart.orderPartSeqId} has no vendor"/>
     <moqui.basic.LocalizedMessage locale="default" original="OrderApprovePartNoCustomer"

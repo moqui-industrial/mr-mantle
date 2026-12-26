@@ -773,7 +773,13 @@ function changeApplicationStage(p) {
                 if (ids.length === 1) checkRevision(application, p.revision)
                 const problem = stageProblem(application, statusId)
                 if (problem) denied(problem[0], problem[1])
-                call("update#" + APPLICATION, {employmentApplicationId, statusId, statusId_changeReason: reason})
+                call("update#" + APPLICATION, {
+                    employmentApplicationId,
+                    statusId,
+                    statusId_changeReason: reason,
+                    // from when the days its records are kept count (RecordRetention.js)
+                    closedDate: ["EaRefused", "EaWithdrawn"].includes(statusId) ? ec.user.nowTimestamp : null
+                })
                 if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
                 done = true
             })
@@ -833,9 +839,7 @@ function scorecardRows(invitationRows, access, partyId) {
         let answers = []
         if (row.formResponseId) {
             const response = one("moqui.screen.form.FormResponse", {formResponseId: row.formResponseId})
-            const responseMap = {}
-            for (const answer of rows("moqui.screen.form.FormResponseAnswer", {formResponseId: row.formResponseId}))
-                responseMap[answer.fieldName] = answer.valueText
+            const responseMap = forms().answerMapOf(row.formResponseId)
             answers = response ? forms().answersOf(row.formId, response.responseDate, responseMap) : []
         }
         return {

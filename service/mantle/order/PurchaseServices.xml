@@ -353,7 +353,8 @@ along with this software (see the LICENSE.md file). If not, see
             approve#Order approves the order (PURCHASE_ORDER_APPROVE for a purchase part; with the approval gate on it finds
             the approval complete). The same operation key answers the first result. Requires PURCHASE_APPROVE
             (PERMISSION_DENIED); refuses an order outside the user's organizations (RECORD_UNAVAILABLE), one that is not
-            placed (ORDER_NOT_PLACED), a revision that is not the current one, naming it (STALE_REVISION), an amount no policy
+            placed (ORDER_NOT_PLACED), a decision that names no revision (REVISION_REQUIRED) or one that is not the current
+            one, naming it (STALE_REVISION), an amount no policy
             row covers where the organization has some (POLICY_MISSING), a user the step does not name (NOT_ELIGIBLE),
             self-approval (SELF_APPROVAL), a second approval of one step (ALREADY_DECIDED), the approver of an earlier step
             where the step separates them (SEPARATION_REQUIRED), a refusal without a reason (REASON_REQUIRED) and a decision
@@ -364,11 +365,12 @@ along with this software (see the LICENSE.md file). If not, see
             (TEMPLATE_NO_APPROVAL) and an agreement waiting for no approval (AGREEMENT_NOT_PENDING).</description>
         <in-parameters>
             <parameter name="orderId"/>
-            <parameter name="orderRevision" type="Integer"><description>The revision reviewed; the current one when
-                empty</description></parameter>
+            <parameter name="orderRevision" type="Integer"><description>The revision reviewed; required with
+                orderId</description></parameter>
             <!-- P13: a purchase agreement's activation or changed revision, decided the same way (PurchaseAgreements.js) -->
             <parameter name="agreementId"/>
-            <parameter name="agreementRevision" type="Integer"/>
+            <parameter name="agreementRevision" type="Integer"><description>The revision reviewed; required with
+                agreementId</description></parameter>
             <parameter name="decision" default-value="approve"><description>approve or refuse</description></parameter>
             <parameter name="reason"/>
             <parameter name="budgetOverrideReason"><description>Passes a budget Stop for a BUDGET_OVERRIDE
@@ -534,7 +536,8 @@ along with this software (see the LICENSE.md file). If not, see
             approval sets the profile Approved and a refusal, with its reason, Rejected; a step left waiting goes to its
             approvers. Requires PURCHASE_APPROVE (PERMISSION_DENIED); refuses an organization outside the user's
             (RECORD_UNAVAILABLE), another organization's supplier (SUPPLIER_UNAVAILABLE), one that is not Pending
-            (NOT_PENDING), a revision that is not the current one, naming it (STALE_REVISION), POLICY_MISSING, NOT_ELIGIBLE,
+            (NOT_PENDING), no revision (REVISION_REQUIRED) or one that is not the current one, naming it (STALE_REVISION),
+            POLICY_MISSING, NOT_ELIGIBLE,
             SELF_APPROVAL, ALREADY_DECIDED, SEPARATION_REQUIRED, REASON_REQUIRED and DECISION_INVALID.</description>
         <in-parameters>
             <parameter name="organizationPartyId" required="true"/>

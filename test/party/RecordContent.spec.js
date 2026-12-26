@@ -179,6 +179,64 @@ feature("two record types with the same id keep separate files, immutable copies
     }
 })
 
+feature("v5.0.0-5.2.4: a user has no more files and bytes on records than the deployer gives, and a removed one is not counted", {
+    when() {
+        const files = ec.resource.script("component://mr-mantle/service/mantle/record/RecordContent.js")
+        const party = "mantle.party.Party", partyId = "RC_QUOTA"
+        call("create#" + party, {partyId, partyTypeEnumId: "PtyPerson"})
+        const upload = text => {
+            const reference = ec.resource.getLocationReference("dbresource://mantle/content/spec/rc-quota.txt")
+            reference.putText(text)
+            return {name: "note.txt", size: text.length, getInputStream: () => reference.openStream()}
+        }
+        // of a user with no files yet
+        const userId = "RC_QUOTA_USER"
+        call("create#moqui.security.UserAccount", {userId, username: "rc.quota", userFullName: "Quota"})
+        const add = text => {
+            try {
+                return files.create(party, partyId, {userId, contentTypeEnumId: "PcntInternal", contentFile: upload(text)})
+            } catch (error) {
+                ec.message.clearErrors()
+                return String(error.message)
+            }
+        }
+        const replace = (id, text) => {
+            try {
+                return files.update(party, partyId, id, {contentFile: upload(text)})
+            } catch (error) {
+                ec.message.clearErrors()
+                return String(error.message)
+            }
+        }
+        const inTransaction = body => ec.transaction.runUseOrBegin(null, "Change a file", body)
+        const free = add("first file")
+        const byCount = withConf("mantle@record-files-per-user", "2", () => {
+            const second = add("second"), third = add("third")
+            inTransaction(() => files.end(party, partyId, second))
+            return {second, third, after: add("third")}
+        })
+        const byBytes = withConf("mantle@record-bytes-per-user", "20", () => ({
+            fits: add("12345"), over: add("123456"), same: inTransaction(() => replace(free, "10 letters")),
+            grown: inTransaction(() => replace(free, "more than ten letters"))
+        }))
+        const others = withConf("mantle@record-files-per-user", "1", () =>
+            files.create(party, partyId, {contentTypeEnumId: "PcntInternal", userId: null, fileName: "made.txt", contentBytes: new Uint8Array([49])}))
+        return {free, byCount, byBytes, others, size: Number(files.one(party, partyId, byBytes.fits).contentSize)}
+    },
+    then({free, byCount, byBytes, others, size}) {
+        !free.includes("FILES_LIMIT")
+        !byCount.second.includes("FILES_LIMIT")
+        byCount.third.includes("FILES_LIMIT")
+        !byCount.after.includes("FILES_LIMIT")
+        !byBytes.fits.includes("FILES_LIMIT")
+        byBytes.over.includes("FILES_LIMIT")
+        byBytes.same == free
+        byBytes.grown.includes("FILES_LIMIT")
+        !!others
+        size == 5
+    }
+})
+
 feature("imported files are listed with their evidence status, and only a verified one is reused", {
     when() {
         const files = ec.resource.script("component://mr-mantle/service/mantle/record/RecordContent.js")

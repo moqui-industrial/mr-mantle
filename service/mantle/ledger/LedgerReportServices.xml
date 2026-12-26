@@ -531,8 +531,8 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="negateDebit || negateCredit">
                 <service-call name="mantle.ledger.LedgerServices.find#RootGlAccountClassEnum" out-map="context"
                         in-map="{glAccountClassEnumId:glAccountClassEnumId}"/>
-                <set field="negate" from="(negateDebit &amp;&amp; (rootGlAccountClassEnumId == 'DEBIT' || (rootGlAccountClassEnumId == 'CREDIT' &amp;&amp; isContra == 'Y'))) ||
-                        (negateCredit &amp;&amp; (rootGlAccountClassEnumId == 'CREDIT' || (rootGlAccountClassEnumId == 'DEBIT' &amp;&amp; isContra == 'Y')))"/>
+                <set field="negate" from="(negateDebit &amp;&amp; (rootGlAccountClassEnumId === 'DEBIT' || (rootGlAccountClassEnumId === 'CREDIT' &amp;&amp; isContra === 'Y'))) ||
+                        (negateCredit &amp;&amp; (rootGlAccountClassEnumId === 'CREDIT' || (rootGlAccountClassEnumId === 'DEBIT' &amp;&amp; isContra === 'Y')))"/>
             </if>
 
             <!-- the class's accounts in the periods' summary rows (the organization's and, for childOrgPeriods, its
@@ -801,12 +801,12 @@ along with this software (see the LICENSE.md file). If not, see
                     </if>
 
                     <set field="rowMap" from="Object.assign({}, acctgTransEntry)"/>
-                    <set field="rowMap.debit" from="rowMap.debitCreditFlag == 'D' ? rowMap.amount : null"/>
-                    <set field="rowMap.credit" from="rowMap.debitCreditFlag == 'C' ? rowMap.amount : null"/>
+                    <set field="rowMap.debit" from="rowMap.debitCreditFlag === 'D' ? rowMap.amount : null"/>
+                    <set field="rowMap.credit" from="rowMap.debitCreditFlag === 'C' ? rowMap.amount : null"/>
 
                     <if condition="isDebitAccount">
-                        <then><set field="balance" from="balance.add(rowMap.debitCreditFlag == 'D' ? rowMap.amount : toDecimal(rowMap.amount).multiply(-1))"/></then>
-                        <else><set field="balance" from="balance.add(rowMap.debitCreditFlag == 'C' ? rowMap.amount : toDecimal(rowMap.amount).multiply(-1))"/></else>
+                        <then><set field="balance" from="balance.add(rowMap.debitCreditFlag === 'D' ? rowMap.amount : toDecimal(rowMap.amount).multiply(-1))"/></then>
+                        <else><set field="balance" from="balance.add(rowMap.debitCreditFlag === 'C' ? rowMap.amount : toDecimal(rowMap.amount).multiply(-1))"/></else>
                     </if>
                     <set field="rowMap.balance" from="balance"/>
 
@@ -933,15 +933,15 @@ along with this software (see the LICENSE.md file). If not, see
                     <if condition="dataset.negateCredit || dataset.negateDebit"><then>
                         <service-call name="mantle.ledger.LedgerServices.find#RootGlAccountClassEnum" out-map="rootOut" out-map-add-to-existing="false"
                                 in-map="{glAccountClassEnumId:glAccountClassEnumId}"/>
-                        <if condition="(dataset.negateDebit &amp;&amp; (rootOut.rootGlAccountClassEnumId == 'DEBIT' || (rootOut.rootGlAccountClassEnumId == 'CREDIT' &amp;&amp; rootOut.isContra == 'Y'))) ||
-                                (dataset.negateCredit &amp;&amp; (rootOut.rootGlAccountClassEnumId == 'CREDIT' || (rootOut.rootGlAccountClassEnumId == 'DEBIT' &amp;&amp; rootOut.isContra == 'Y')))">
+                        <if condition="(dataset.negateDebit &amp;&amp; (rootOut.rootGlAccountClassEnumId === 'DEBIT' || (rootOut.rootGlAccountClassEnumId === 'CREDIT' &amp;&amp; rootOut.isContra === 'Y'))) ||
+                                (dataset.negateCredit &amp;&amp; (rootOut.rootGlAccountClassEnumId === 'CREDIT' || (rootOut.rootGlAccountClassEnumId === 'DEBIT' &amp;&amp; rootOut.isContra === 'Y')))">
                             <script>for (const id of childOut.enumIdSet) if (!dataset.negateClasses.includes(id)) dataset.negateClasses.push(id)</script></if>
                     </then><else>
                         <!-- find all child account classes that are contra and add them to negate set -->
                         <iterate list="childOut.enumIdSet" entry="classEnumId">
                             <entity-find-one entity-name="moqui.basic.Enumeration" value-field="classEnum">
                                 <field-map field-name="enumId" from="classEnumId"/></entity-find-one>
-                            <if condition="classEnum.optionIndicator == 'Y'"><script>dataset.negateClasses.push(classEnumId)</script></if>
+                            <if condition="classEnum.optionIndicator === 'Y'"><script>dataset.negateClasses.push(classEnumId)</script></if>
                         </iterate>
                     </else></if>
                 </iterate>
@@ -969,15 +969,15 @@ along with this software (see the LICENSE.md file). If not, see
                         </then><else-if condition="dataset.negateCredit || dataset.negateDebit">
                             <service-call name="mantle.ledger.LedgerServices.find#RootGlAccountClassEnum" out-map="rootOut" out-map-add-to-existing="false"
                                     in-map="{glAccountClassEnumId:classMember.enumId}"/>
-                            <if condition="(dataset.negateDebit &amp;&amp; (rootOut.rootGlAccountClassEnumId == 'DEBIT' || (rootOut.rootGlAccountClassEnumId == 'CREDIT' &amp;&amp; rootOut.isContra == 'Y'))) ||
-                                    (dataset.negateCredit &amp;&amp; (rootOut.rootGlAccountClassEnumId == 'CREDIT' || (rootOut.rootGlAccountClassEnumId == 'DEBIT' &amp;&amp; rootOut.isContra == 'Y')))">
+                            <if condition="(dataset.negateDebit &amp;&amp; (rootOut.rootGlAccountClassEnumId === 'DEBIT' || (rootOut.rootGlAccountClassEnumId === 'CREDIT' &amp;&amp; rootOut.isContra === 'Y'))) ||
+                                    (dataset.negateCredit &amp;&amp; (rootOut.rootGlAccountClassEnumId === 'CREDIT' || (rootOut.rootGlAccountClassEnumId === 'DEBIT' &amp;&amp; rootOut.isContra === 'Y')))">
                                 <script>for (const id of childOut.enumIdSet) if (!dataset.negateClasses.includes(id)) dataset.negateClasses.push(id)</script></if>
                         </else-if><else>
                             <!-- find all child account classes that are contra and add them to negate set -->
                             <iterate list="childOut.enumIdSet" entry="classEnumId">
                                 <entity-find-one entity-name="moqui.basic.Enumeration" value-field="classEnum">
                                     <field-map field-name="enumId" from="classEnumId"/></entity-find-one>
-                                <if condition="classEnum.optionIndicator == 'Y'"><script>dataset.negateClasses.push(classEnumId)</script></if>
+                                <if condition="classEnum.optionIndicator === 'Y'"><script>dataset.negateClasses.push(classEnumId)</script></if>
                             </iterate>
                         </else></if>
                     </iterate>

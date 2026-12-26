@@ -156,14 +156,14 @@ along with this software (see the LICENSE.md file). If not, see
                     <if condition="combinedQuantity.isZero()"><continue/></if>
 
                     <set field="product" from="orderItem['mantle.product.Product']"/>
-                    <if condition="!product?.taxable || product?.taxable == 'Y'">
+                    <if condition="!product?.taxable || product?.taxable === 'Y'">
                         <!-- the line's total as get#OrderItemTotal rounds it, to the order currency's digits -->
                         <set field="itemTotal" from="ec.l10n.roundCurrency(combinedQuantity.multiply(orderItem.unitAmount ?? 0), currencyUomId || null)"/>
 
                         <set field="discountTotal" from="toDecimal(0)"/>
                         <iterate list="orderItemList" entry="discountItem">
-                            <if condition="discountItem.itemTypeEnumId == 'ItemDiscount' &amp;&amp;
-                                    discountItem.parentItemSeqId == orderItem.orderItemSeqId &amp;&amp;
+                            <if condition="discountItem.itemTypeEnumId === 'ItemDiscount' &amp;&amp;
+                                    discountItem.parentItemSeqId === orderItem.orderItemSeqId &amp;&amp;
                                     discountItem.unitAmount != null &amp;&amp; !toDecimal(discountItem.unitAmount).isZero()">
                                 <set field="discountTotal" from="discountTotal.add(toDecimal(discountItem.quantity ?? 1).multiply(discountItem.unitAmount))"/>
                             </if>
@@ -188,7 +188,7 @@ along with this software (see the LICENSE.md file). If not, see
                         <field-map field-name="taxAuthorityId" from="taxResult.taxAuthorityId"/></entity-find-one>
                     <set field="taxAmount" from="toDecimal(taxResult.taxAmount).setScale(3, 'HALF_UP')"/>
                     <set field="itemDescription" value="${taxAuthority?.description ? taxAuthority.description + ' ' : ''}${taxResult.taxName||''}"/>
-                    <if condition="taxAuthority?.taxAuthorityRateTypeEnumId == 'TartVatTax' || taxResult.isVat"><then>
+                    <if condition="taxAuthority?.taxAuthorityRateTypeEnumId === 'TartVatTax' || taxResult.isVat"><then>
                         <!-- VAT tax item grouped by rate bucket -->
                         <service-call name="create#mantle.order.OrderItem" out-map="context"
                                 in-map="{orderId:orderId, orderPartSeqId:orderPart.orderPartSeqId,
@@ -196,7 +196,7 @@ along with this software (see the LICENSE.md file). If not, see
                                     unitAmount:taxAmount, sourcePercentage:toDecimal(taxResult.taxRate).multiply(100),
                                     taxAuthorityId:taxResult.taxAuthorityId, itemDescription:itemDescription}"/>
                     </then><else>
-                        <set field="orderItem" from="orderItemList.find((it) =&gt; it.orderItemSeqId == taxResult.itemId)"/>
+                        <set field="orderItem" from="orderItemList.find((it) =&gt; it.orderItemSeqId === taxResult.itemId)"/>
                         <if condition="orderItem == null">
                             <log level="warn" message="In calculate#OrderSalesTax got back entry with invalid orderItemSeqId ${taxResult.itemId} for order ${orderId}, skipping"/>
                             <continue/>
@@ -572,7 +572,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <entity-find-one entity-name="mantle.other.tax.TaxAuthorityRate" value-field="replaced" for-update="true"
                         disable-authz="true"/>
                 <if condition="replaced == null || (replaced.organizationPartyId &amp;&amp;
-                        replaced.organizationPartyId != organizationPartyId)">
+                        replaced.organizationPartyId !== organizationPartyId)">
                     <return error="true" message="RATE_UNAVAILABLE: Tax rate is not available"/></if>
                 <!-- a rate for any organization is shared: only a system administrator replaces or ends it -->
                 <if condition="!replaced.organizationPartyId &amp;&amp; !policy.capabilities().systemAdmin">
@@ -776,7 +776,7 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions>
             <!-- if no formMap at least get payer and recipient basic info -->
-            <if condition="(formMap == null || Object.keys(formMap).length === 0) &amp;&amp; formId == 'UsaIrs1099Misc'">
+            <if condition="(formMap == null || Object.keys(formMap).length === 0) &amp;&amp; formId === 'UsaIrs1099Misc'">
                 <entity-find-one entity-name="mantle.party.time.TimePeriod" value-field="timePeriod"/>
                 <service-call name="mantle.other.TaxServices.get#UsaIrs1099MiscFormData" out-map="context"
                         in-map="{recipientPartyId:partyId, payerPartyId:timePeriod.partyId}"/>

@@ -612,22 +612,26 @@ function applyAudienceImportRow(p) {
     )[0]
     return done(filed.outcome, filed.reasonCode, {partyId, subscriptionRequestId: request?.subscriptionRequestId || null})
 }
+// What refuses it at once, and whether there is nothing to apply; the import locked for the transaction that begins it
+function checkAudienceImport(p, lock = false) {
+    const imported = find(IMPORT, {audienceImportId: text(p.audienceImportId)})
+        .forUpdate(lock)
+        .one()
+    const userScope = importScope(imported?.acceptEvidence === "Y")
+    const row = importOfScope(userScope, p.audienceImportId)
+    requireRevision(row, p.expectedRevision)
+    if (row.statusId === "AisExpired" || (row.statusId === "AisStaged" && expired(row)))
+        denied("IMPORT_EXPIRED", "The import expired; import the file again")
+    if (["AisComplete", "AisPartial"].includes(row.statusId) && !yes(p.retryFailed)) return {row, nothing: true}
+    audience.requireOpen(audience.listOfScope(userScope, row.contactListId))
+    return {row}
+}
 function applyAudienceImport(p) {
     const retryFailed = yes(p.retryFailed)
     // the import checked and marked applying in a transaction of its own, so each row's transaction stands by itself
     const started = ec.transaction.runRequireNew(null, "Error starting the audience import", () => {
-        const imported = find(IMPORT, {audienceImportId: text(p.audienceImportId)})
-            .forUpdate(true)
-            .one()
-        const userScope = importScope(imported?.acceptEvidence === "Y")
-        const row = importOfScope(userScope, p.audienceImportId)
-        requireRevision(row, p.expectedRevision)
-        if (row.statusId === "AisExpired" || (row.statusId === "AisStaged" && expired(row)))
-            denied("IMPORT_EXPIRED", "The import expired; import the file again")
-        if (row.statusId === "AisComplete" && !retryFailed) return {row, nothing: true}
-        if (row.statusId === "AisPartial" && !retryFailed) return {row, nothing: true}
-        const list = audience.listOfScope(userScope, row.contactListId)
-        audience.requireOpen(list)
+        const {row, nothing} = checkAudienceImport(p, true)
+        if (nothing) return {row, nothing}
         call("update#" + IMPORT, {
             audienceImportId: row.audienceImportId,
             statusId: "AisApplying",
@@ -1045,6 +1049,7 @@ const operations = {
     exportMemberTransfer,
     previewAudienceImport,
     applyAudienceImport,
+    checkAudienceImport,
     applyAudienceImportRow,
     getAudienceImport,
     findAudienceImportRuns,

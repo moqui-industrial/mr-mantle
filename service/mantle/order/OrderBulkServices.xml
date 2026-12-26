@@ -82,7 +82,7 @@ along with this software (see the LICENSE.md file). If not, see
             <iterate list="parties" entry="party">
                 <!-- find existing Party -->
                 <set field="partyId" from="null"/>
-                <if condition="party.partyIdTypeEnumId == 'PtidVend'">
+                <if condition="party.partyIdTypeEnumId === 'PtidVend'">
                     <!-- special handling for PtidVend (we are the vendor): try by literal partyId first -->
                     <entity-find-one entity-name="mantle.party.Party" value-field="foundParty">
                         <field-map field-name="partyId" from="party.idValue"/></entity-find-one>
@@ -133,12 +133,12 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="party.partyId" from="partyId"/>
 
                 <!-- set customerPartyId or vendorPartyId if not set -->
-                <if condition="party.roleTypeId == 'Customer' &amp;&amp; !header.customerPartyId">
+                <if condition="party.roleTypeId === 'Customer' &amp;&amp; !header.customerPartyId">
                     <set field="header.customerPartyId" from="partyId"/></if>
-                <if condition="party.roleTypeId == 'Vendor' &amp;&amp; !header.vendorPartyId">
+                <if condition="party.roleTypeId === 'Vendor' &amp;&amp; !header.vendorPartyId">
                     <set field="header.vendorPartyId" from="partyId"/></if>
                 <!-- set Ship To address based on ST -->
-                <if condition="party.roleTypeId == 'CustomerShipTo' &amp;&amp; !header.postalContactMechId &amp;&amp; ppaOut">
+                <if condition="party.roleTypeId === 'CustomerShipTo' &amp;&amp; !header.postalContactMechId &amp;&amp; ppaOut">
                     <set field="header.postalContactMechId" from="ppaOut.contactMechId"/></if>
                 <!-- TODO: match VendorShipFrom to a warehouse Facility? -->
 
@@ -233,7 +233,7 @@ along with this software (see the LICENSE.md file). If not, see
                         <set field="item.orderId" from="orderId"/>
                         <set field="item.orderPartSeqId" from="orderPartSeqId"/>
 
-                        <set field="orderItem" from="orderItemList.find((it) =&gt; it.externalItemSeqId == item.externalItemSeqId)"/>
+                        <set field="orderItem" from="orderItemList.find((it) =&gt; it.externalItemSeqId === item.externalItemSeqId)"/>
                         <if condition="orderItem">
                             <then>
                                 <script>itemSeqIdSeenList.push(orderItem.orderItemSeqId)</script>
@@ -294,7 +294,7 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find entity-name="moqui.basic.StatusFlowTransition" list="toTransList">
                 <econdition field-name="toStatusId"/></entity-find>
             <set field="fromStatusIdSet" from="toTransList.map((it) =&gt; it.statusId).filter((v, i, a) =&gt; a.indexOf(v) === i)"/>
-            <if condition="fromStatusIdSet.length == 0"><return error="true" message="No status transitions found going to status ${toStatusId}"/></if>
+            <if condition="fromStatusIdSet.length === 0"><return error="true" message="No status transitions found going to status ${toStatusId}"/></if>
 
             <!-- limit query statuses to overlap of partStatusId(s) and fromStatusIdSet -->
             <set field="partStatusId" from="inputFieldsMap.partStatusId"/>
@@ -339,8 +339,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="quantity" operator="greater-equals" from="inputFieldsMap.findQuantity_from" ignore-if-empty="true"/>
                 <econdition field-name="quantity" operator="less-equals" from="inputFieldsMap.findQuantity_thru" ignore-if-empty="true"/>
                 <having-econditions>
-                    <econdition field-name="issuedQuantity" operator="greater" from="0" ignore="inputFieldsMap.onlyPartlyShipped != 'true'"/>
-                    <econdition field-name="quantityNotAvailable" operator="greater" from="0" ignore="inputFieldsMap.onlyInventoryUnavailable != 'true'"/>
+                    <econdition field-name="issuedQuantity" operator="greater" from="0" ignore="inputFieldsMap.onlyPartlyShipped !== 'true'"/>
+                    <econdition field-name="quantityNotAvailable" operator="greater" from="0" ignore="inputFieldsMap.onlyInventoryUnavailable !== 'true'"/>
                 </having-econditions>
                 <!-- NOTE: always need to select issuedQuantity,quantityNotAvailable if having conditions are used (EntityFindBuilder doesn't yet add these to sub-select automatically) -->
                 <select-field field-name="orderId,orderPartSeqId,issuedQuantity,quantityNotAvailable"/>
@@ -359,16 +359,16 @@ along with this software (see the LICENSE.md file). If not, see
                         if (['OrderPlaced', 'OrderApproved'].includes(toStatusId))
                             ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePricedLines(orderPart.orderId, orderPart.orderPartSeqId)
                     }</script>
-                <if condition="toStatusId == 'OrderPlaced'"><then>
+                <if condition="toStatusId === 'OrderPlaced'"><then>
                     <service-call name="mantle.order.OrderServices.place#Order"
                             in-map="{orderId:orderPart.orderId, orderPartSeqId:orderPart.orderPartSeqId, requireInventory:false}"/>
-                </then><else-if condition="toStatusId == 'OrderApproved'">
+                </then><else-if condition="toStatusId === 'OrderApproved'">
                     <service-call name="mantle.order.OrderServices.approve#Order"
                             in-map="{orderId:orderPart.orderId, orderPartSeqId:orderPart.orderPartSeqId}"/>
-                </else-if><else-if condition="toStatusId == 'OrderCompleted'">
+                </else-if><else-if condition="toStatusId === 'OrderCompleted'">
                     <service-call name="mantle.order.OrderServices.complete#OrderPart"
                             in-map="{orderId:orderPart.orderId, orderPartSeqId:orderPart.orderPartSeqId}"/>
-                </else-if><else-if condition="toStatusId == 'OrderCancelled'">
+                </else-if><else-if condition="toStatusId === 'OrderCancelled'">
                     <!-- a person's cancel of some parts of an approved order is lines cancelled (ApprovedOrders.js) -->
                     <script>if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())
                         ec.resource.script('component://mr-mantle/service/mantle/order/ApprovedOrders.js').requirePartCancel(orderPart.orderId, orderPart.orderPartSeqId,

@@ -543,7 +543,8 @@ function evaluate(list, c, path = []) {
                 Object.assign({}, c, {priceUomId: list.priceUomId}),
                 fallback(Object.assign({}, c, {priceUomId: list.priceUomId}), rule.basePriceTypeEnumId)
             )
-            if (!source) throw new Error("Missing " + rule.basePriceTypeEnumId + " base for rule " + rule.productPriceRuleId)
+            if (!source)
+                throw Object.assign(new Error("Missing " + rule.basePriceTypeEnumId + " base for rule " + rule.productPriceRuleId), {isNoBase: true})
             base = source.price
         } else if (rule.baseType === "list") {
             const nested = listOf(c, rule.basePriceListId)
@@ -660,7 +661,15 @@ function applyList(p) {
             }
     }
     if (!selected) return {listModifierApplied: true}
-    const result = evaluate(selected, c)
+    let result
+    try {
+        result = evaluate(selected, c)
+    } catch (error) {
+        // a person gives the price, and this one is only compared with it: the list says nothing of the product
+        if (!c.priceEntered || !error.isNoBase) throw error
+        ec.logger.warn("Price list " + selected.productPriceListId + " is not compared with an entered price: " + error.message)
+        return {listModifierApplied: true}
+    }
     if (!result) throw new Error("No eligible rule in price list " + selected.productPriceListId)
     step(c, {
         kind: "list-selected",

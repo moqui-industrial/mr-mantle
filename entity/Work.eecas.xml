@@ -43,20 +43,20 @@ along with this software (see the LICENSE.md file). If not, see
     </eeca>
     <eeca id="WorkEffortUpdateProject" entity="mantle.work.effort.WorkEffort"
             on-create="true" on-update="true" on-delete="true" get-entire-entity="true">
-        <condition><expression>rootWorkEffortId != null &amp;&amp; workEffortTypeEnumId == 'WetTask'</expression></condition>
+        <condition><expression>rootWorkEffortId != null &amp;&amp; workEffortTypeEnumId === 'WetTask'</expression></condition>
         <actions><service-call name="mantle.work.TaskServices.update#ProjectTimeFromTask" disable-authz="true" in-map="context"/></actions>
     </eeca>
     <!-- the field rules of a work item's flow, for a write that no service has asked for (WorkFieldRules.js); before the defaults, which
         are no write of the user -->
     <eeca id="WorkItemFieldRules" entity="mantle.work.effort.WorkEffort" on-create="true" on-update="true" run-before="true"
             run-on-error="false" get-original-value="true">
-        <condition><expression>(originalValue || entityValue).workEffortTypeEnumId == 'WetTask'</expression></condition>
+        <condition><expression>(originalValue || entityValue).workEffortTypeEnumId === 'WetTask'</expression></condition>
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js').guard(
             entityValue, originalValue)</script></actions>
     </eeca>
     <eeca id="WorkEffortTaskDefault" entity="mantle.work.effort.WorkEffort"
             on-create="true" on-update="true" on-delete="false" run-before="true" get-entire-entity="true">
-        <condition><expression>workEffortTypeEnumId == 'WetTask'</expression></condition>
+        <condition><expression>workEffortTypeEnumId === 'WetTask'</expression></condition>
         <actions><service-call name="mantle.work.TaskServices.set#TaskDefaults" disable-authz="true" in-map="context"/></actions>
     </eeca>
     <!-- IronStone Projects (impl-projects.md P4b): a project's documentation space follows its internal members -->
@@ -67,13 +67,13 @@ along with this software (see the LICENSE.md file). If not, see
     </eeca>
     <!-- IronStone Projects (impl-projects.md P5): a request follows its work items' status (complete#RequestFromWork) -->
     <eeca id="WorkEffortRequestFromWork" entity="mantle.work.effort.WorkEffort" on-update="true" get-entire-entity="true" get-original-value="true">
-        <condition><expression>workEffortTypeEnumId == 'WetTask' &amp;&amp; originalValue != null &amp;&amp; originalValue.statusId != statusId</expression></condition>
+        <condition><expression>workEffortTypeEnumId === 'WetTask' &amp;&amp; originalValue != null &amp;&amp; originalValue.statusId !== statusId</expression></condition>
         <actions><service-call name="mantle.request.RequestServices.complete#RequestFromWork" in-map="{workEffortId:workEffortId}"/></actions>
     </eeca>
     <!-- a work requirement follows the work that meets it (WorkRequirementFulfillment): any kind of work effort, as a
         maintenance work order, a production run and a work item all meet one -->
     <eeca id="WorkEffortRequirementFromWork" entity="mantle.work.effort.WorkEffort" on-update="true" get-original-value="true">
-        <condition><expression>originalValue != null &amp;&amp; statusId != null &amp;&amp; originalValue.statusId != statusId</expression></condition>
+        <condition><expression>originalValue != null &amp;&amp; statusId != null &amp;&amp; originalValue.statusId !== statusId</expression></condition>
         <actions><service-call name="mantle.request.WorkRequirementServices.update#RequirementFromWork" in-map="{workEffortId:workEffortId}"/></actions>
     </eeca>
     <!-- the status of a work item goes along its own flow by who may make the move, and another type, project or flow of it is no
@@ -81,9 +81,9 @@ along with this software (see the LICENSE.md file). If not, see
         projects' own flows have, whatever writes it (WorkRules.js) -->
     <eeca id="WorkItemFlow" entity="mantle.work.effort.WorkEffort" on-update="true" run-before="true" run-on-error="false"
             get-entire-entity="true" get-original-value="true">
-        <condition><expression>originalValue != null &amp;&amp; ((statusId &amp;&amp; originalValue.statusId != statusId)
-            || (originalValue.workEffortTypeEnumId == 'WetTask' &amp;&amp; (originalValue.purposeEnumId != purposeEnumId
-                || originalValue.rootWorkEffortId != rootWorkEffortId || originalValue.statusFlowId != statusFlowId)))</expression></condition>
+        <condition><expression>originalValue != null &amp;&amp; ((statusId &amp;&amp; originalValue.statusId !== statusId)
+            || (originalValue.workEffortTypeEnumId === 'WetTask' &amp;&amp; (originalValue.purposeEnumId !== purposeEnumId
+                || originalValue.rootWorkEffortId !== rootWorkEffortId || originalValue.statusFlowId !== statusFlowId)))</expression></condition>
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkRules.js').guard(originalValue, {workEffortId, statusId,
             purposeEnumId: purposeEnumId ?? null, rootWorkEffortId: rootWorkEffortId ?? null, statusFlowId: statusFlowId ?? null})</script></actions>
     </eeca>
@@ -93,7 +93,7 @@ along with this software (see the LICENSE.md file). If not, see
     <eeca id="WorkItemClosing" entity="mantle.work.effort.WorkEffort" on-update="true" run-before="true" run-on-error="false"
             get-original-value="true">
         <condition><expression>['WeComplete', 'WeClosed', 'WeCancelled'].includes(statusId) &amp;&amp; originalValue != null
-            &amp;&amp; originalValue.statusId != statusId &amp;&amp; originalValue.workEffortTypeEnumId == 'WetTask'</expression></condition>
+            &amp;&amp; originalValue.statusId !== statusId &amp;&amp; originalValue.workEffortTypeEnumId === 'WetTask'</expression></condition>
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkClosing.js').guard(
             workEffortId, originalValue.statusId, statusId)</script></actions>
     </eeca>
@@ -101,7 +101,7 @@ along with this software (see the LICENSE.md file). If not, see
             get-entire-entity="true" get-original-value="true">
         <condition><expression>['WeComplete', 'WeClosed'].includes(statusId) &amp;&amp; originalValue != null
             &amp;&amp; !['WeComplete', 'WeClosed'].includes(originalValue.statusId)
-            &amp;&amp; originalValue.workEffortTypeEnumId == 'WetTask'</expression></condition>
+            &amp;&amp; originalValue.workEffortTypeEnumId === 'WetTask'</expression></condition>
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkClosing.js').closeDuplicates(
             workEffortId, resolutionEnumId)</script></actions>
     </eeca>
@@ -109,7 +109,7 @@ along with this software (see the LICENSE.md file). If not, see
         them (WorkHistory.js record) -->
     <eeca id="WorkItemHistory" entity="mantle.work.effort.WorkEffort" on-update="true"
             get-entire-entity="true" get-original-value="true">
-        <condition><expression>originalValue != null &amp;&amp; originalValue.workEffortTypeEnumId == 'WetTask'</expression></condition>
+        <condition><expression>originalValue != null &amp;&amp; originalValue.workEffortTypeEnumId === 'WetTask'</expression></condition>
         <actions>
             <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkHistory.js').record(workEffortId, originalValue, {
                 workEffortName, description, purposeEnumId, priority, visibilityEnumId, estimatedStartDate, estimatedCompletionDate,
@@ -147,7 +147,7 @@ along with this software (see the LICENSE.md file). If not, see
     <eeca id="WorkEffortInstructionImmutable" entity="mantle.work.effort.WorkEffortContent"
             on-create="true" on-update="true" on-delete="true" run-before="true" run-on-error="false"
             get-entire-entity="true" get-original-value="true">
-        <condition><expression>contentTypeEnumId == 'WectInstruction' || originalValue?.contentTypeEnumId == 'WectInstruction'</expression></condition>
+        <condition><expression>contentTypeEnumId === 'WectInstruction' || originalValue?.contentTypeEnumId === 'WectInstruction'</expression></condition>
         <actions>
             <set field="contentValue" from="{workEffortContentId:workEffortContentId, workEffortId:workEffortId,
                 contentTypeEnumId:contentTypeEnumId, contentLocation:contentLocation, contentHash:contentHash,

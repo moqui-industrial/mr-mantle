@@ -11,33 +11,24 @@ const fail = (kind, message) => {
     error.moquiErrorKind = kind
     throw error
 }
-// The types this module knows, by their leading bytes (signatures; a WebP's "WEBP" at byte 8 too), or by the text rule (text:
+const kinds = ec.resource.script("component://mr-mantle/service/mantle/record/FileKinds.js")
+// The types this module knows, by their leading bytes (the signatures of FileKinds.js by extension), or by the text rule (text:
 // no NUL byte, valid UTF-8 throughout), and the extension a kept file's name takes.
 const media = {
-    "application/pdf": {extension: "pdf", signatures: [[0x25, 0x50, 0x44, 0x46, 0x2d]]},
-    "image/png": {extension: "png", signatures: [[0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]]},
-    "image/jpeg": {extension: "jpg", signatures: [[0xff, 0xd8, 0xff]]},
-    "image/gif": {
-        extension: "gif",
-        signatures: [
-            [0x47, 0x49, 0x46, 0x38, 0x37, 0x61],
-            [0x47, 0x49, 0x46, 0x38, 0x39, 0x61]
-        ]
-    },
-    "image/webp": {extension: "webp", signatures: [[0x52, 0x49, 0x46, 0x46, -1, -1, -1, -1, 0x57, 0x45, 0x42, 0x50]]},
-    "font/woff2": {extension: "woff2", signatures: [[0x77, 0x4f, 0x46, 0x32]]},
+    "application/pdf": {extension: "pdf"},
+    "image/png": {extension: "png"},
+    "image/jpeg": {extension: "jpg"},
+    "image/gif": {extension: "gif"},
+    "image/webp": {extension: "webp"},
+    "font/woff2": {extension: "woff2"},
     "text/plain": {extension: "txt", text: true}
 }
 // A public page's types (stage)
 const types = ["application/pdf", "image/png", "image/jpeg"]
 const maxBytes = 10485760
-const headBytes = 12
-// Whether leading bytes (numbers 0-255) are a binary type's: one of its signatures, -1 matching any byte.
-function headMatches(head, type) {
-    const known = media[type]
-    return !!known?.signatures && known.signatures.some(sig => sig.every((b, i) => b < 0 || head[i] === b))
-}
-const headOf = stream => Array.from(stream.read(0, headBytes)).map(b => b & 0xff)
+// Whether leading bytes (numbers 0-255) are a binary type's.
+const headMatches = (head, type) => !!media[type] && kinds.headMatches(head, media[type].extension)
+const headOf = kinds.headOf
 // The binary type of a file by its leading bytes ({type, extension}), null for none of the table's. Only those twelve bytes are
 // read, not the whole staged file (up to 10 MB a post; SEC-PSS-65).
 function sniff(location) {

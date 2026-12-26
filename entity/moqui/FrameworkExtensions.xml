@@ -72,6 +72,7 @@ along with this software (see the LICENSE.md file). If not, see
         that show answers mark their fields and sections ai-opt-out too) -->
     <extend-entity entity-name="FormResponseAnswer" package="moqui.screen.form">
         <field name="valueText" type="text-long" ai-opt-out="true"/>
+        <field name="restrictedText" type="text-long" encrypt="true" ai-opt-out="true"/>
     </extend-entity>
 
     <!-- impl-marketing P12 (design-marketing §10, §13 SubmitForm): a choice option's score for a survey's summary, on the shared

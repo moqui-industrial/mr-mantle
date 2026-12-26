@@ -14,6 +14,11 @@ const A = "mantle.party.AgreementServices.",
     P = "mantle.order.PurchaseServices."
 const find = (entity, conditions = {}) => ec.entity.find(entity).condition(conditions).disableAuthz()
 const one = (entity, conditions) => find(entity, conditions).one()
+// an agreement at the revision an approver is shown, which a decision names
+const shown = agreementId => ({
+    agreementId,
+    agreementRevision: Number(one("mantle.party.agreement.Agreement", {agreementId}).agreementRevision ?? 1)
+})
 const rows = (entity, conditions) => Array.from(find(entity, conditions).list())
 const now = () => Number(ec.user.nowTimestamp)
 const state = {}
@@ -83,7 +88,7 @@ function approvedAgreement(amountCap, releaseTolerancePercent) {
         price: 10
     })
     const submitted = run(state.buyer, A + "submit#PurchaseAgreement", {agreementId: created.agreementId})
-    const decided = run(state.approver, P + "decide#PurchaseApproval", {agreementId: created.agreementId})
+    const decided = run(state.approver, P + "decide#PurchaseApproval", shown(created.agreementId))
     return {agreementId: created.agreementId, agreementItemSeqId: item.agreementItemSeqId, created, item, submitted, decided}
 }
 const release = (made, quantity) =>
@@ -217,7 +222,7 @@ feature(
                 amountCap: 950,
                 changeReason: "Second season added"
             })
-            const reapproved = run(state.approver, P + "decide#PurchaseApproval", {agreementId: made.agreementId})
+            const reapproved = run(state.approver, P + "decide#PurchaseApproval", shown(made.agreementId))
             const history = ec.resource
                 .script("component://mr-mantle/service/mantle/party/PurchaseAgreements.js")
                 .historyOf(made.agreementId)

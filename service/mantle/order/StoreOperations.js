@@ -82,7 +82,7 @@ const attentionFilters = {
 }
 
 // ===== values =====
-const {text, enumText, statusText, rowsIn} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {text, enumText, statusText, rowsIn, maskedAddress} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const unique = list => Array.from(new Set(list.filter(Boolean)))
 const num = value =>
     value == null || value === "" ? 0 : typeof value?.toNumber === "function" ? value.toNumber() : Number(value)
@@ -97,13 +97,6 @@ function termCondition(fields, term) {
         fields.map(field => factory.makeCondition(field, "contains", term).ignoreCase()),
         "or"
     )
-}
-// an email address shown to staff with its local part masked (a.....@example.com)
-function maskedAddress(address) {
-    const value = text(address)
-    const at = value.indexOf("@")
-    if (at < 1) return value ? "…" : ""
-    return value[0] + "…" + value.slice(at)
 }
 const productName = productId => {
     const product = productId ? one("mantle.product.Product", {productId}) : null
@@ -451,7 +444,7 @@ function noticesOf(productStoreId, orderId) {
 const deliveryRow = row => ({
     deliveryId: row.messageDeliveryId,
     sourceText: enumText(row.sourceEnumId),
-    toText: maskedAddress(row.toAddress),
+    toText: text(row.toAddress) ? maskedAddress(row.toAddress) : "",
     statusId: row.statusId,
     stateText: statusText(row.statusId),
     exception: deliveryExceptions.includes(row.statusId),

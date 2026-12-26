@@ -162,6 +162,7 @@ kit => {
             requireMergeRequest: !!rules.requireMergeRequest,
             requiredApprovals: Number(rules.requiredApprovals || 0),
             dismissStaleApprovals: !!rules.dismissStaleApprovals,
+            excludePusherApprovals: !!rules.excludePusherApprovals,
             requiredStatusContexts: Array.from(rules.requiredStatusContexts || []),
             allowedMergeMethodIds: Array.from(rules.allowedMergeMethods || []),
             allowedMergeMethods: Array.from(rules.allowedMergeMethods || []).map(method => MERGE_METHODS[method] || method),
@@ -298,6 +299,7 @@ kit => {
                 requireMergeRequest: rules.requireMergeRequest,
                 requiredApprovals: rules.requiredApprovals,
                 dismissStaleApprovals: rules.dismissStaleApprovals,
+                excludePusherApprovals: rules.excludePusherApprovals,
                 requiredStatusContexts: rules.requiredStatusContexts,
                 allowedMergeMethods: rules.allowedMergeMethods,
                 mergeRole: core.ROLE_CODES[mergeRole(rules)]
@@ -1270,7 +1272,12 @@ kit => {
         if (rules.requiredStatusContexts.some(context => context.startsWith("ci/")) && kit.pipelines.ciFileChanged(r, mr))
             core.requireRole(r, "SmrMaintainer")
         if (approvalsOf(mr.mergeRequestId) < rules.requiredApprovals)
-            invalid("The branch rules ask for " + rules.requiredApprovals + " approvals")
+            invalid(
+                "The branch rules ask for " +
+                    rules.requiredApprovals +
+                    " approvals" +
+                    (rules.excludePusherApprovals ? "; that of who pushed commits counts once another person approves them" : "")
+            )
         // the source branch goes only when the caller could delete it: a Developer of the source repository (a fork's
         // too), where its rules allow. That is decided here, by Smithy's roles: the git host deletes a fork's branch
         // only for a user with its own delete right there, which an account of a public site does not hold, so it is

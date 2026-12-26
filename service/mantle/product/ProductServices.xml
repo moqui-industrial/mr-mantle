@@ -69,11 +69,11 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters><parameter name="productIdentificationId"/></out-parameters>
         <actions>
             <entity-find-one entity-name="mantle.product.ProductIdentification" value-field="stored"/>
-            <if condition="stored == null || stored.productId != productId">
+            <if condition="stored == null || stored.productId !== productId">
                 <return error="true" message="RECORD_UNAVAILABLE: No such identification of this product"/></if>
             <service-call name="mantle.product.ProductServices.store#ProductIdentifier" in-map="{productId:productId,
-                productIdTypeEnumId:stored.productIdTypeEnumId, other:stored.isOther == 'Y',
-                productIdentificationId:stored.isOther == 'Y' ? productIdentificationId : null,
+                productIdTypeEnumId:stored.productIdTypeEnumId, other:stored.isOther === 'Y',
+                productIdentificationId:stored.isOther === 'Y' ? productIdentificationId : null,
                 idValue:('idValue' in context) ? idValue : stored.idValue,
                 productStoreId:('productStoreId' in context) ? productStoreId : stored.productStoreId,
                 marketSegmentId:('marketSegmentId' in context) ? marketSegmentId : stored.marketSegmentId,
@@ -91,7 +91,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- a person's call: catalog edit over the product (CatalogPolicy.js) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/product/CatalogPolicy.js').requireEdit({productIds:[productId]})</script>
             <entity-find-one entity-name="mantle.product.ProductIdentification" value-field="stored" for-update="true"/>
-            <if condition="stored == null || stored.productId != productId">
+            <if condition="stored == null || stored.productId !== productId">
                 <return error="true" message="RECORD_UNAVAILABLE: No such identification of this product"/></if>
             <service-call name="delete#mantle.product.ProductIdentification" in-map="{productIdentificationId:productIdentificationId}"/>
         </actions>
@@ -367,7 +367,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- pseudoId is unique, clear to get default if new one not passed in -->
             <set field="product.pseudoId" from="pseudoId || null"/>
 
-            <if condition="productId &amp;&amp; productId != baseProductId"><then>
+            <if condition="productId &amp;&amp; productId !== baseProductId"><then>
                 <set field="product.productId" from="productId"/>
             </then><else>
                 <set field="product.productId" from="null"/>
@@ -547,7 +547,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <econdition field-name="productFeatureId"/>
                 </entity-find>
                 <if condition="existingAppls.length"><then>
-                    <if condition="existingAppls.length != 1 || existingAppls[0].applTypeEnumId != applTypeEnumId">
+                    <if condition="existingAppls.length !== 1 || existingAppls[0].applTypeEnumId !== applTypeEnumId">
                         <return error="true" message="Another feature application is already in effect"/>
                     </if>
                     <entity-find-one entity-name="mantle.product.feature.ProductFeature" value-field="productFeature"/>
@@ -683,7 +683,7 @@ along with this software (see the LICENSE.md file). If not, see
                             <field-map field-name="productFeatureId" from="iactn.toProductFeatureId"/></entity-find-one>
                     </else>
                 </if>
-                <if condition="feature.productFeatureTypeEnumId == productFeatureTypeEnumId">
+                <if condition="feature.productFeatureTypeEnumId === productFeatureTypeEnumId">
                     <script>resultList.push({productFeatureId:feature.productFeatureId, label:ec.resource.expand('ProductFeatureNameTemplate', '', feature)})</script>
                 </if>
             </iterate>
@@ -747,7 +747,7 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters><parameter name="productId"/></out-parameters>
         <actions>
             <set field="productFeatureIdList" from="Array.from(productFeatureIdSet)"/>
-            <if condition="productFeatureIdList.length == 0"><return/></if>
+            <if condition="productFeatureIdList.length === 0"><return/></if>
 
             <!-- find variants with first feature, filter from there -->
             <set field="firstProductFeatureId" from="productFeatureIdList[0]"/>
@@ -769,7 +769,7 @@ along with this software (see the LICENSE.md file). If not, see
                         <econdition field-name="applTypeEnumId" operator="in" value="PfatDistinguishing,PfatStandard"/>
                         <econdition field-name="productFeatureId"/>
                     </entity-find-count>
-                    <if condition="pfaCount == 0"><set field="hasAllFeatures" from="false"/><break/></if>
+                    <if condition="pfaCount === 0"><set field="hasAllFeatures" from="false"/><break/></if>
                 </iterate>
                 <if condition="hasAllFeatures"><set field="productId" from="paatafa.toProductId"/><break/></if>
             </iterate>
@@ -1129,7 +1129,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <entity-find entity-name="mantle.product.feature.ProductFeatureAppl" list="existingPfaList">
                     <date-filter/><econdition field-name="productId"/><econdition field-name="productFeatureId"/></entity-find>
                 <if condition="(existingPfaList?.length > 0)"><then>
-                    <if condition="existingPfaList.length != 1"><return error="true" message="Choose one application to end"/></if>
+                    <if condition="existingPfaList.length !== 1"><return error="true" message="Choose one application to end"/></if>
                     <service-call name="update#mantle.product.feature.ProductFeatureAppl"
                             in-map="{productFeatureApplId:existingPfaList[0].productFeatureApplId, thruDate:ec.user.nowTimestamp}"/>
                     <script>removedCount++</script>
@@ -1231,6 +1231,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <set field="docRr" from="ec.resource.getLocationReference(contentLocation)"/>
             <script>
+                ec.resource.script('component://mr-mantle/service/mantle/record/FileKinds.js').check(filename, contentFile)
                 const fileStream = contentFile.getInputStream()
                 try { docRr.putStream(fileStream) } finally { fileStream.close() }
             </script>
@@ -1320,6 +1321,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <set field="docRr" from="ec.resource.getLocationReference(contentLocation)"/>
             <script>
+                ec.resource.script('component://mr-mantle/service/mantle/record/FileKinds.js').check(filename, contentFile)
                 const fileStream = contentFile.getInputStream()
                 try { docRr.putStream(fileStream) } finally { fileStream.close() }
             </script>

@@ -7,7 +7,7 @@
 <eecas xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-entity-eca.xsd">
     <eeca id="InvoiceDeliveryMessage" entity="mantle.party.MessageDeliveryAttempt" on-create="true" on-update="true"
             run-on-error="false" get-entire-entity="true">
-        <condition><expression>emailMessageId != null &amp;&amp; emailMessageId != ''</expression></condition>
+        <condition><expression>emailMessageId != null &amp;&amp; emailMessageId !== ''</expression></condition>
         <actions><script><![CDATA[
             try {
                 ec.service.sync().name('mantle.account.InvoiceDeliveryServices.link#InvoiceDeliveryMessage')

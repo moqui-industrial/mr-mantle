@@ -195,7 +195,8 @@ function previewListMerge(p) {
 }
 
 // ===== merge#Lists =====
-function mergeLists(p) {
+// What refuses a merge at once, with the preview it goes by; previous: the answer of a merge done with the operation key
+function checkListMerge(p, reserve = false) {
     const reasonText = text(p.reasonText)
     if (!reasonText) denied("REASON_REQUIRED", "Give the reason for the merge")
     const userScope = audience.audienceScope("audienceEdit")
@@ -206,9 +207,9 @@ function mergeLists(p) {
         previewKey: text(p.previewKey),
         archive: yes(p.archiveSources)
     }
-    const op = lib.operation(p, "MarketingListMerge", target.ownerPartyId, request)
+    const op = lib.operation(p, "MarketingListMerge", target.ownerPartyId, request, reserve)
     const previous = lib.previous(op)
-    if (previous) return previous
+    if (previous) return {previous}
     const preview = previewOf(p)
     if (!text(p.previewKey)) denied("PREVIEW_REQUIRED", "Preview the merge first")
     if (preview.previewKey !== text(p.previewKey))
@@ -216,6 +217,11 @@ function mergeLists(p) {
             "STALE_PREVIEW",
             "The lists changed since the preview; preview the merge again (its key is now " + preview.previewKey + ")"
         )
+    return {op, target, sources, preview, reasonText}
+}
+function mergeLists(p) {
+    const {previous, op, target, sources, preview, reasonText} = checkListMerge(p, true)
+    if (previous) return previous
     const policy = audience.currentPolicy(target.contactListId)
     const results = []
     for (const found of preview.decisions) {
@@ -289,7 +295,7 @@ function mergeLists(p) {
     return out
 }
 
-const operations = {previewListMerge, mergeLists}
+const operations = {previewListMerge, mergeLists, checkListMerge}
 ;({
     execute: (op, parameters) => {
         if (!Object.hasOwn(operations, op)) throw new Error("Unknown list merge operation " + op)

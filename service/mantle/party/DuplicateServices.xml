@@ -132,7 +132,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="idValue" operator="in" from="partyIdentificationList.map((it) =&gt; it.idValue)"/></entity-find>
             <iterate list="allDupIdList" entry="dupId">
                 <!-- make sure matches party ID type, don't match for same ID of different type -->
-                <set field="partyIdent" from="partyIdentificationList.find((it) =&gt; it.idValue == dupId.idValue &amp;&amp; it.partyIdTypeEnumId == dupId.partyIdTypeEnumId)"/>
+                <set field="partyIdent" from="partyIdentificationList.find((it) =&gt; it.idValue === dupId.idValue &amp;&amp; it.partyIdTypeEnumId === dupId.partyIdTypeEnumId)"/>
                 <script>if (partyIdent != null) (matchingInfoByPartyId[dupId.partyId] ??= []).push(Object.assign({}, dupId.getMap(),
                     {matchType: 'identification', idValue: ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').masked(dupId.idValue)}))</script>
             </iterate>
@@ -836,7 +836,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <!-- see if party is now disabled, may have been merged into another party -->
                 <entity-find-one entity-name="mantle.party.Party" value-field="party">
                     <field-map field-name="partyId" from="party.partyId"/></entity-find-one>
-                <if condition="party.mergedToPartyId || party.disabled == 'Y'"><continue/></if>
+                <if condition="party.mergedToPartyId || party.disabled === 'Y'"><continue/></if>
                 <service-call name="mantle.party.DuplicateServices.find#PartyDuplicates" in-map="{partyId:party.partyId}"
                         out-map="dupOut" out-map-add-to-existing="false"/>
                 <if condition="dupOut?.matchingInfoByPartyId &amp;&amp; Object.keys(dupOut.matchingInfoByPartyId).length &gt; 0">
@@ -905,7 +905,7 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.party.PartyRole" value-field="fromIntRole">
                 <field-map field-name="partyId" from="fromPartyId"/><field-map field-name="roleTypeId" value="OrgInternal"/></entity-find-one>
             <if condition="fromIntRole"><return message="From Party ${fromPartyId} is an internal organization, cannot merge/disable"/></if>
-            <if condition="toPartyId == fromPartyId"><return message="From Party ID is the same as To, not merging"/></if>
+            <if condition="toPartyId === fromPartyId"><return message="From Party ID is the same as To, not merging"/></if>
 
             <!-- both locked in the order of their ids, as every writer that locks two parties does, whichever is kept -->
             <script>ec.entity.find('mantle.party.Party').condition('partyId', 'in', [toPartyId, fromPartyId]).orderBy('partyId')
@@ -916,18 +916,18 @@ along with this software (see the LICENSE.md file). If not, see
                 <field-map field-name="partyId" from="fromPartyId"/></entity-find-one>
 
             <!-- someone else's personal contact (privateOwnerUserId) is not found, with or without an entity filter -->
-            <if condition="toParty?.privateOwnerUserId &amp;&amp; toParty.privateOwnerUserId != ec.user.userId"><set field="toParty" from="null"/></if>
-            <if condition="fromParty?.privateOwnerUserId &amp;&amp; fromParty.privateOwnerUserId != ec.user.userId"><set field="fromParty" from="null"/></if>
+            <if condition="toParty?.privateOwnerUserId &amp;&amp; toParty.privateOwnerUserId !== ec.user.userId"><set field="toParty" from="null"/></if>
+            <if condition="fromParty?.privateOwnerUserId &amp;&amp; fromParty.privateOwnerUserId !== ec.user.userId"><set field="fromParty" from="null"/></if>
             <if condition="toParty == null"><return message="Cannot merge, To Party ${toPartyId} not found"/></if>
             <if condition="fromParty == null"><return message="Cannot merge, From Party ${fromPartyId} not found"/></if>
             <if condition="toParty.privateOwnerUserId &amp;&amp; !fromParty.privateOwnerUserId">
                 <return error="true" message="Directory party ${fromPartyId} cannot be merged into personal contact ${toPartyId}; link the personal contact to the directory instead"/></if>
 
-            <if condition="toParty.disabled == 'Y'"><return message="To Party ${toPartyId} is disabled, not merging into it"/></if>
+            <if condition="toParty.disabled === 'Y'"><return message="To Party ${toPartyId} is disabled, not merging into it"/></if>
             <if condition="fromParty.mergedToPartyId"><return message="From Party ${fromPartyId} already merged to Party ${fromParty.mergedToPartyId}"/></if>
             <!-- the merge guards (impl-sales P3): who may merge, one kind, one owner organization, no other organization's
                 dependency; a refusal fails the service with its reason code -->
-            <script>const guarded = ec.resource.script('component://mr-mantle/service/mantle/party/PartyMerge.js').guard(toPartyId, fromPartyId, {claimRegistration: claimRegistration == true, skipContactMechs: skipContactMechs == true})
+            <script>const guarded = ec.resource.script('component://mr-mantle/service/mantle/party/PartyMerge.js').guard(toPartyId, fromPartyId, {claimRegistration: claimRegistration === true, skipContactMechs: skipContactMechs === true})
                 // the moves below write with authorization off, where the payment methods' rule (RecentAuth.eecas.xml) asks nobody
                 if (guarded.recentAuth) UserSecurityChecks.assertRecentAuth()</script>
 
@@ -1171,7 +1171,7 @@ along with this software (see the LICENSE.md file). If not, see
                 if (marketingMoved.segmentMembers + marketingMoved.records) ec.message.addMessage(`Moved ${marketingMoved.segmentMembers + marketingMoved.records} Marketing records from Party ${fromPartyId} to ${toPartyId}`)
 
                 // Keep both membership histories, closing a redundant current membership in place.
-                if (skipContactMechs != true)
+                if (skipContactMechs !== true)
                     ec.resource.script('component://mr-mantle/service/mantle/party/PartyContactMerge.js').merge(toPartyId, fromPartyId, true)
                 bookCount = ec.resource.script('component://mr-mantle/service/mantle/party/BookMemberships.js')
                         .merge(toPartyId, fromPartyId, true)

@@ -395,14 +395,14 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="contentDate" from="contentDate || ec.user.nowTimestamp"/>
             <!-- an applicant's resume is shared with the interview panel when attached (the user's call of Nov 12, 2026, P17); another
                 file only when a recruiter shares it -->
-            <if condition="!panelShared"><set field="panelShared" from="contentTypeEnumId == 'EactResume' ? 'Y' : 'N'"/></if>
+            <if condition="!panelShared"><set field="panelShared" from="contentTypeEnumId === 'EactResume' ? 'Y' : 'N'"/></if>
             <if condition="!description &amp;&amp; contentFile != null"><set field="description" from="contentFile.getName()"/></if>
             <script>
                 applicationContentId = ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')
                     .create('mantle.humanres.employment.EmploymentApplication', employmentApplicationId, {
                     contentTypeEnumId, description, contentDate:contentDate || ec.user.nowTimestamp, userId:userId || ec.user.userId,
                     contentFile:contentFile?.size > 0 ? contentFile : null,
-                    audienceEnumId:panelShared == 'Y' ? 'RecExternal' : 'RecInternal'
+                    audienceEnumId:panelShared === 'Y' ? 'RecExternal' : 'RecInternal'
                 })
             </script>
         </actions>

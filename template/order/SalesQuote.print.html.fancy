@@ -46,7 +46,7 @@ tbody tr { break-inside: avoid; }
 <td>
 <h1>${ec.l10n.localize('Quote')} ${orderId}</h1>
 <p class="sub">${revisionText}<#if issuedText> · ${ec.l10n.localize('Issued')} ${issuedText}</#if><#if validThruText> · ${ec.l10n.localize('Valid through')} ${validThruText}</#if></p>
-<#if draft == 'Y'><p class="draft">${ec.l10n.localize('Draft: not an offer until it is issued')}</p></#if>
+<#if draft === 'Y'><p class="draft">${ec.l10n.localize('Draft: not an offer until it is issued')}</p></#if>
 </td>
 <#if qrSvg><td class="qr">${raw(qrSvg)}</td></#if>
 </tr></tbody></table>

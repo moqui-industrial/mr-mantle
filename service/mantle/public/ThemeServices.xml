@@ -119,7 +119,7 @@
             <set field="appMountId" from="out.appMountId"/>
             <set field="revision" from="out.revision"/>
             <set field="generation" from="out.generation"/>
-            <set field="alreadyApplied" from="out.alreadyApplied == true"/>
+            <set field="alreadyApplied" from="out.alreadyApplied === true"/>
         </actions>
     </service>
     <!-- hemp: mr-mantle:process/PublishSitePages -->
@@ -155,7 +155,7 @@
             <set field="appMountId" from="out.appMountId"/>
             <set field="revision" from="out.revision"/>
             <set field="generation" from="out.generation"/>
-            <set field="alreadyApplied" from="out.alreadyApplied == true"/>
+            <set field="alreadyApplied" from="out.alreadyApplied === true"/>
         </actions>
     </service>
     <service verb="export" noun="ThemeRelease" allow-remote="false">

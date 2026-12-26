@@ -48,6 +48,9 @@
         "only the service that sends a stored message again reads it, for one who may send that message; no generic tool does": [
             "mantle.party.StoredMessageLink"
         ],
+        "it is one person's request for work, which the service that runs it reads for them; no generic tool does": [
+            "mantle.record.BackgroundRun"
+        ],
         "the row names any kind of record and only the self-approval rule reads it": [
             "mantle.approval.ApprovalContributor"
         ],
@@ -170,6 +173,9 @@
     ],
     // the views that find nothing for a user under the filters; read by ClosedViews.spec.js
     closed: {
-        "OrderFinds.js alone reads it, past the filters, with its callers' own scope": ["mantle.order.OrderFindView"]
+        "OrderFinds.js alone reads it, past the filters, with its callers' own scope": ["mantle.order.OrderFindView"],
+        "RecordContent.js alone reads it, past the filters: a user's files count toward the limit in every organization": [
+            "mantle.record.RecordContentUserTotal"
+        ]
     }
 })

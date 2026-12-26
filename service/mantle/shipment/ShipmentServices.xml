@@ -361,7 +361,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- if product is a PtPickAssembly update produce qty for itself and consume quantities for its components on Assembly Task -->
             <if condition="shipment.assemblyWorkEffortId">
                 <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true" disable-authz="true"/>
-                <if condition="product.productTypeEnumId == 'PtPickAssembly'">
+                <if condition="product.productTypeEnumId === 'PtPickAssembly'">
                     <script>ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js')
                         .callForShipment(shipmentId, 'mantle.work.ManufacturingServices.set#ProducedProductQuantity',
                             {workEffortId:shipment.assemblyWorkEffortId, productId, estimatedQuantity:quantity})</script>
@@ -538,7 +538,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="toDecimal(quantity).compare(quantityNotInPackage) &gt; 0"><set field="quantity" from="quantityNotInPackage"/></if>
 
                 <entity-find-one entity-name="mantle.shipment.ShipmentPackageContent" value-field="shipmentPackageContent"/>
-                <if condition="toDecimal(shipmentPackageContent.quantity ?? 0).compare(quantity) != 0">
+                <if condition="toDecimal(shipmentPackageContent.quantity ?? 0).compare(quantity) !== 0">
                     <service-call name="update#mantle.shipment.ShipmentPackageContent" in-map="context"/>
                     <set field="quantityUpdated" from="true"/>
                 </if>
@@ -758,7 +758,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <iterate list="orderItemList" entry="orderItem">
                     <set field="oiProduct" from="productReads.held(orderItem.productId, true)"/>
                     <if condition="oiProduct == null"><continue/></if>
-                    <if condition="oiProduct.signatureRequiredEnumId &amp;&amp; oiProduct.signatureRequiredEnumId != 'PsrNone'">
+                    <if condition="oiProduct.signatureRequiredEnumId &amp;&amp; oiProduct.signatureRequiredEnumId !== 'PsrNone'">
                         <set field="signatureRequiredEnumId" from="oiProduct.signatureRequiredEnumId"/>
                         <break/>
                     </if>
@@ -775,7 +775,7 @@ along with this software (see the LICENSE.md file). If not, see
                     </entity-find>
                     <set field="productStoreProduct" from="productStoreProductList ? productStoreProductList[0] : null"/>
                     <if condition="productStoreProduct == null"><continue/></if>
-                    <if condition="productStoreProduct.signatureRequiredEnumId &amp;&amp; productStoreProduct.signatureRequiredEnumId != 'PsrNone'">
+                    <if condition="productStoreProduct.signatureRequiredEnumId &amp;&amp; productStoreProduct.signatureRequiredEnumId !== 'PsrNone'">
                         <set field="signatureRequiredEnumId" from="productStoreProduct.signatureRequiredEnumId"/>
                         <break/>
                     </if>
@@ -1085,12 +1085,12 @@ along with this software (see the LICENSE.md file). If not, see
                             <entity-find-one entity-name="mantle.product.asset.Asset" value-field="curAsset" for-update="true">
                                 <field-map field-name="assetId" from="curAssetId"/></entity-find-one>
                             <!-- exclude Assets that are not in the specified from container or from location -->
-                            <if condition="curAsset == null || (containerId &amp;&amp; containerId != curAsset.containerId) || (locationSeqId &amp;&amp; locationSeqId != curAsset.locationSeqId)">
+                            <if condition="curAsset == null || (containerId &amp;&amp; containerId !== curAsset.containerId) || (locationSeqId &amp;&amp; locationSeqId !== curAsset.locationSeqId)">
                                 <!-- <log level="warn" message="pickmove skip Asset ${curAssetId} shipment ${shipmentId} product ${productId} containerId ${containerId} curAsset.containerId ${curAsset.containerId} locationSeqId ${locationSeqId} curAsset.locationSeqId ${curAsset.locationSeqId}"/> -->
                                 <continue/>
                             </if>
                             <!-- exclude Assets already in the to Container -->
-                            <if condition="toContainer != null &amp;&amp; toContainer.containerId == curAsset.containerId">
+                            <if condition="toContainer != null &amp;&amp; toContainer.containerId === curAsset.containerId">
                                 <!-- <log level="warn" message="pickmove skip Asset ${curAssetId} shipment ${shipmentId} product ${productId} toContainer.containerId ${toContainer.containerId} curAsset.containerId ${curAsset.containerId}"/> -->
                                 <continue/>
                             </if>
@@ -1252,7 +1252,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <iterate list="productIdList" entry="paProductId">
                     <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true" disable-authz="true">
                         <field-map field-name="productId" from="paProductId"/></entity-find-one>
-                    <if condition="product.productTypeEnumId == 'PtPickAssembly'">
+                    <if condition="product.productTypeEnumId === 'PtPickAssembly'">
                         <script>pickAssemblyIdList.push(paProductId)</script></if>
                 </iterate>
 
@@ -1428,7 +1428,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="assetReservationId">
                 <entity-find-one entity-name="mantle.product.issuance.AssetReservation" value-field="assetReservation"/>
                 <if condition="assetReservation == null"><return error="true" message="Reservation [${assetReservationId}] not found, not packing"/></if>
-                <if condition="shipmentItemSource.orderId != assetReservation.orderId || shipmentItemSource.orderItemSeqId != assetReservation.orderItemSeqId">
+                <if condition="shipmentItemSource.orderId !== assetReservation.orderId || shipmentItemSource.orderItemSeqId !== assetReservation.orderItemSeqId">
                     <return error="true" message="Reservation order item [${assetReservation.orderId}:${assetReservation.orderItemSeqId}] does not match shipment item source order item [${shipmentItemSource.orderId}:${shipmentItemSource.orderItemSeqId}], not packing"/></if>
                 <if condition="toDecimal(quantity).compare(assetReservation.quantityNotIssued ?? 0) &gt; 0">
                     <return error="true" message="Quantity specified (${quantity}) is greater than quantity not issued (${assetReservation.quantityNotIssued}) on reservation [${assetReservationId}], not packing"/></if>
@@ -1441,7 +1441,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="assetId">
                 <entity-find-one entity-name="mantle.product.asset.Asset" value-field="asset" for-update="true"/>
                 <if condition="asset == null"><return error="true" message="Asset ${assetId} not found, not packing"/></if>
-                <if condition="shipmentItemSource.productId != asset.productId">
+                <if condition="shipmentItemSource.productId !== asset.productId">
                     <return error="true" message="Asset product ${asset.productId} is not the same as shipment item product ${shipmentItemSource.productId}, not packing"/></if>
                 <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js')
                     .requirePersonPackAsset({assetId, shipmentItemSourceId})</script>
@@ -1490,7 +1490,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <if condition="curAsset == null"><continue/></if>
                     <entity-find-one entity-name="mantle.facility.Facility" value-field="facility" cache="true" disable-authz="true">
                         <field-map field-name="facilityId" from="curAsset?.facilityId"/></entity-find-one>
-                    <if condition="facility?.assetAllowIssueOverQoh != 'Y'">
+                    <if condition="facility?.assetAllowIssueOverQoh !== 'Y'">
                         <if condition="toDecimal(assetReservation.quantity ?? 0).compare(curAsset.quantityOnHandTotal ?? 0) &gt; 0">
                             <message type="warning">For reservation ${assetReservation.assetReservationId} tried to issue quantity ${assetReservation.quantity} which is greater than quantity on hand ${curAsset.quantityOnHandTotal} for asset ${curAsset.assetId}, skipping</message>
                             <continue/>
@@ -1655,7 +1655,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="assetId">
                 <entity-find-one entity-name="mantle.product.asset.Asset" value-field="asset" for-update="true"/>
                 <if condition="asset == null"><return error="true" message="Asset ${assetId} not found, not packing"/></if>
-                <if condition="productId != asset.productId">
+                <if condition="productId !== asset.productId">
                     <return error="true" message="Asset product ${asset.productId} is not the same as shipment assembly component ${ec.resource.expand('ProductNameTemplate', null, componentProduct)}, not packing"/></if>
                 <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js')
                     .requirePersonPackAsset({assetId, shipmentId, productId})</script>
@@ -1741,7 +1741,7 @@ along with this software (see the LICENSE.md file). If not, see
                         <if condition="packFacilityId"><then>
                             <entity-find-one entity-name="mantle.product.asset.Asset" value-field="reservedAsset">
                                 <field-map field-name="assetId" from="assetReservation.assetId"/></entity-find-one>
-                            <if condition="reservedAsset?.facilityId != packFacilityId"><continue/></if>
+                            <if condition="(reservedAsset?.facilityId ?? null) !== packFacilityId"><continue/></if>
                         </then></if>
                         <set field="quantityToIssue" from="toDecimal(assetReservation.quantityNotIssued ?? 0).compare(curSisQtyRemaining) &gt; 0 ?
                                 curSisQtyRemaining : toDecimal(assetReservation.quantityNotIssued ?? 0)"/>
@@ -1859,7 +1859,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <return error="true" message="Cannot unpack issuance ${assetIssuanceId}, item source ${assetIssuance.shipmentItemSourceId} already on invoice ${shipmentItemSource.invoiceId}"/></if>
 
             <set field="shipmentItemSource.quantityNotHandled" from="toDecimal(shipmentItemSource.quantityNotHandled ?? 0).add(originalQuantity)"/>
-            <if condition="shipmentItemSource.statusId == 'SisPacked'">
+            <if condition="shipmentItemSource.statusId === 'SisPacked'">
                 <set field="shipmentItemSource.statusId" value="SisPending"/></if>
             <entity-update value-field="shipmentItemSource"/>
 
@@ -1870,13 +1870,13 @@ along with this software (see the LICENSE.md file). If not, see
                 also un-produce so component quantities are not used, and if unpackAssemblyComponents unpack/unissue the components as well -->
             <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true" disable-authz="true">
                 <field-map field-name="productId" from="assetIssuance.productId"/></entity-find-one>
-            <if condition="product.productTypeEnumId == 'PtPickAssembly'">
+            <if condition="product.productTypeEnumId === 'PtPickAssembly'">
                 <entity-find-one entity-name="mantle.product.asset.Asset" value-field="asset">
                     <field-map field-name="assetId" from="assetIssuance.assetId"/></entity-find-one>
                 <entity-find-one entity-name="mantle.shipment.Shipment" value-field="shipment">
                     <field-map field-name="shipmentId"/></entity-find-one>
                 <!-- make sure asset came from Shipment's assemblyWorkEffortId before making changes to the WorkEffort -->
-                <if condition="shipment.assemblyWorkEffortId == asset.acquireWorkEffortId">
+                <if condition="shipment.assemblyWorkEffortId === asset.acquireWorkEffortId">
                     <script>ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js')
                         .callForShipment(shipmentId, 'mantle.work.ManufacturingServices.breakDown#Assembly', {assetId:asset.assetId, asset:asset,
                             workEffortId:shipment.assemblyWorkEffortId, quantityToBreakDown:originalQuantity,
@@ -2001,7 +2001,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- the shipment with the orders and returns on it, before the stock and its posting (OrderLocks.js) -->
             <set field="lockedShipment" from="ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').shipment(shipmentId)"/>
             <!-- one cancelled, as with its purchase a moment before, takes no stock -->
-            <if condition="lockedShipment?.statusId == 'ShipCancelled'">
+            <if condition="lockedShipment?.statusId === 'ShipCancelled'">
                 <return error="true" message="SHIPMENT_CANCELLED: Shipment ${shipmentId} is cancelled, so nothing is received on it"/></if>
             <if condition="toDecimal(quantityAccepted).compare(0) &lt; 0"><return error="true" message="Quantity Accepted may not be negative"/></if>
             <if condition="quantityRejected != null &amp;&amp; toDecimal(quantityRejected).compare(0) &lt; 0"><return error="true" message="Quantity Rejected may not be negative"/></if>
@@ -2138,7 +2138,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <set field="weightUomId" from="weightUomId || shipmentBoxType.weightUomId || 'WT_lb'"/>
             <set field="boxWeight" from="shipmentBoxType.boxWeight"/>
-            <if condition="weightUomId != shipmentBoxType.weightUomId">
+            <if condition="weightUomId !== shipmentBoxType.weightUomId">
                 <service-call name="org.moqui.impl.BasicServices.convert#Uom" out-map="convertOut" out-map-add-to-existing="false"
                         in-map="{uomId:shipmentBoxType.weightUomId, toUomId:weightUomId, amount:boxWeight}"/>
                 <set field="boxWeight" from="convertOut.convertedAmount"/>
@@ -2152,7 +2152,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="!weightDim?.uomId"><return type="danger" message="Product ${pkgContent.productId} has no Shipping Weight dimension unit (UOM)"/></if>
 
                 <set field="itemWeight" from="toDecimal(weightDim.value).multiply(pkgContent.quantity ?? 0)"/>
-                <if condition="weightUomId != weightDim.uomId">
+                <if condition="weightUomId !== weightDim.uomId">
                     <service-call name="org.moqui.impl.BasicServices.convert#Uom" out-map="convertOut" out-map-add-to-existing="false"
                             in-map="{uomId:weightDim.uomId, toUomId:weightUomId, amount:itemWeight}"/>
                     <set field="itemWeight" from="convertOut.convertedAmount"/>
@@ -2293,7 +2293,7 @@ along with this software (see the LICENSE.md file). If not, see
                     </entity-find>
                     <set field="paymentTotal" from="toDecimal(0)"/>
                     <iterate list="shipmentPaymentList" entry="shipmentPayment">
-                        <if condition="shipmentPayment.paymentInstrumentEnumId == 'PiCreditCard'"><then>
+                        <if condition="shipmentPayment.paymentInstrumentEnumId === 'PiCreditCard'"><then>
                             <if condition="['PmntDelivered', 'PmntConfirmed'].includes(shipmentPayment.statusId)">
                                 <set field="paymentTotal" from="paymentTotal.add(shipmentPayment.amount ?? 0)"/></if>
                         </then><else>
@@ -2378,7 +2378,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="shipment" from="ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').shipment(shipmentId)"/>
             <if condition="shipment == null"><return error="true" message="Shipment not found with ID ${shipmentId}"/></if>
             <set field="shipmentTypeEnum" from="shipment['ShipmentType#moqui.basic.Enumeration']"/>
-            <set field="isIncoming" from="shipmentTypeEnum?.enumId == 'ShpTpIncoming' || shipmentTypeEnum?.parentEnumId == 'ShpTpIncoming'"/>
+            <set field="isIncoming" from="shipmentTypeEnum?.enumId === 'ShpTpIncoming' || shipmentTypeEnum?.parentEnumId === 'ShpTpIncoming'"/>
             <if condition="!isIncoming">
                 <!-- check for Assembly Task with unused component quantities -->
                 <if condition="shipment.assemblyWorkEffortId">
@@ -2461,7 +2461,7 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.shipment.Shipment" value-field="shipment"/>
             <if condition="shipment == null"><return error="true" message="Shipment not found with ID ${shipmentId}"/></if>
             <set field="shipmentTypeEnum" from="shipment['ShipmentType#moqui.basic.Enumeration']"/>
-            <set field="isIncoming" from="shipmentTypeEnum?.enumId == 'ShpTpIncoming' || shipmentTypeEnum?.parentEnumId == 'ShpTpIncoming'"/>
+            <set field="isIncoming" from="shipmentTypeEnum?.enumId === 'ShpTpIncoming' || shipmentTypeEnum?.parentEnumId === 'ShpTpIncoming'"/>
             <if condition="isIncoming">
                 <service-call name="mantle.shipment.ShipmentServices.reduce#QuantitiesToHandled" in-map="{shipmentId:shipmentId}"/></if>
 
@@ -2490,7 +2490,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="foundNotDelivered" from="false"/>
                 <set field="trackingStatusDate" from="null"/>
                 <iterate list="checkSprsList" entry="checkSprs">
-                    <if condition="checkSprs.trackingStatusEnumId == 'ShTsDelivered'"><then>
+                    <if condition="checkSprs.trackingStatusEnumId === 'ShTsDelivered'"><then>
                         <if condition="trackingStatusDate == null || Number(trackingStatusDate) &lt; Number(checkSprs.trackingStatusDate)">
                             <set field="trackingStatusDate" from="checkSprs.trackingStatusDate"/></if>
                     </then><else>
@@ -2522,9 +2522,9 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.shipment.Shipment" value-field="shipment"/>
             <if condition="shipment == null"><return error="true" message="Shipment not found with ID ${shipmentId}"/></if>
             <set field="shipmentTypeEnum" from="shipment['ShipmentType#moqui.basic.Enumeration']"/>
-            <set field="isIncoming" from="shipmentTypeEnum?.enumId == 'ShpTpIncoming' || shipmentTypeEnum?.parentEnumId == 'ShpTpIncoming'"/>
-            <set field="isOutgoing" from="shipmentTypeEnum?.enumId == 'ShpTpOutgoing' || shipmentTypeEnum?.parentEnumId == 'ShpTpOutgoing'"/>
-            <set field="isTransfer" from="shipmentTypeEnum?.enumId == 'ShpTpTransfer' || shipmentTypeEnum?.parentEnumId == 'ShpTpTransfer'"/>
+            <set field="isIncoming" from="shipmentTypeEnum?.enumId === 'ShpTpIncoming' || shipmentTypeEnum?.parentEnumId === 'ShpTpIncoming'"/>
+            <set field="isOutgoing" from="shipmentTypeEnum?.enumId === 'ShpTpOutgoing' || shipmentTypeEnum?.parentEnumId === 'ShpTpOutgoing'"/>
+            <set field="isTransfer" from="shipmentTypeEnum?.enumId === 'ShpTpTransfer' || shipmentTypeEnum?.parentEnumId === 'ShpTpTransfer'"/>
 
             <if condition="undoIssueReceive">
                 <!-- all of the shipment's issuances and receipts, whosever stock they are of, and the parts of its kits -->
@@ -2553,7 +2553,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <!-- the invoices and orders of the shipment follow it, whatever organization's they are -->
                 <iterate list="invoiceIdList" entry="invoiceId">
                     <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice" disable-authz="true"/>
-                    <if condition="invoice.statusId == 'InvoiceCancelled'"><then>
+                    <if condition="invoice.statusId === 'InvoiceCancelled'"><then>
                         <message type="info">Invoice ${invoiceId} already cancelled</message>
                     </then><else>
                         <script>ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js').cancelInvoice(invoice)</script>
@@ -2651,7 +2651,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <log level="warn" message="In reduce#QuantitiesToHandled calculated quantity ${quantityHandled} less than zero for shipment ${shipmentId} product ${shipmentItem.productId}"/>
                     <set field="quantityHandled" from="toDecimal(0)"/>
                 </if>
-                <if condition="toDecimal(shipmentItem.quantity ?? 0).compare(quantityHandled) != 0">
+                <if condition="toDecimal(shipmentItem.quantity ?? 0).compare(quantityHandled) !== 0">
                     <service-call name="mantle.shipment.ShipmentServices.update#ShipmentItem"
                             in-map="{shipmentId:shipmentId, productId:shipmentItem.productId, quantity:quantityHandled}"/>
 
@@ -2822,6 +2822,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <set field="docRr" from="ec.resource.getLocationReference(contentLocation)"/>
             <script>
+                ec.resource.script('component://mr-mantle/service/mantle/record/FileKinds.js').check(filename, contentFile)
                 const fileStream = contentFile.getInputStream()
                 try { docRr.putStream(fileStream) } finally { fileStream.close() }
             </script>

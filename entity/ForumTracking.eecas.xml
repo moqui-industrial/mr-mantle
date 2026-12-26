@@ -7,7 +7,7 @@
   </eeca>
   <eeca id="ForumTrackingAccountChange" entity="moqui.security.UserAccount" on-update="true" get-original-value="true" run-on-error="false">
     <condition>
-      <expression>originalValue == null || partyId != originalValue.partyId || disabled != originalValue.disabled || terminateDate != originalValue.terminateDate</expression>
+      <expression>originalValue == null || partyId !== originalValue.partyId || disabled !== originalValue.disabled || terminateDate !== originalValue.terminateDate</expression>
     </condition>
     <actions>
       <service-call name="mantle.forum.TrackingServices.refresh#Mode" in-map="{userId:userId}"/>

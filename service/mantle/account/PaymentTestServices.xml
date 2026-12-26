@@ -275,7 +275,7 @@ along with this software (see the LICENSE.md file). If not, see
         <implements service="mantle.account.PaymentServices.get#PaymentGatewayDetails"/>
         <actions>
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
-            <set field="gatewayStatusId" from="payment.refundForPaymentId &amp;&amp; payment.statusId == 'PmntPromised'
+            <set field="gatewayStatusId" from="payment.refundForPaymentId &amp;&amp; payment.statusId === 'PmntPromised'
                     ? 'PmntCancelled' : payment.statusId"/>
             <set field="operationFound" from="false"/>
             <service-call name="create#mantle.account.method.PaymentGatewayResponse" out-map="context"

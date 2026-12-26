@@ -20,9 +20,9 @@ along with this software (see the LICENSE.md file). If not, see
 <eecas xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-entity-eca.xsd">
     <eeca id="EmailMessageFiling" entity="moqui.basic.email.EmailMessage" on-create="true" on-update="true" on-delete="true"
             run-on-error="false" get-entire-entity="true" get-original-value="true">
-        <condition><expression>eecaOperation == 'delete' || (emailAccountId != null &amp;&amp; emailAccountId != '' &amp;&amp;
-            ((statusId == 'ES_SENT' &amp;&amp; (eecaOperation == 'create' || originalValue == null || originalValue.statusId != 'ES_SENT')) ||
-            (eecaOperation == 'create' &amp;&amp; (statusId == 'ES_RECEIVED' || statusId == 'ES_VIEWED'))))</expression></condition>
+        <condition><expression>eecaOperation === 'delete' || (emailAccountId != null &amp;&amp; emailAccountId !== '' &amp;&amp;
+            ((statusId === 'ES_SENT' &amp;&amp; (eecaOperation === 'create' || originalValue == null || originalValue.statusId !== 'ES_SENT')) ||
+            (eecaOperation === 'create' &amp;&amp; (statusId === 'ES_RECEIVED' || statusId === 'ES_VIEWED'))))</expression></condition>
         <actions><service-call name="mantle.party.CommunicationServices.handle#EmailMessageFiling" in-map="{eecaOperation:eecaOperation,
                 emailMessageId:emailMessageId, emailAccountId:emailAccountId, statusId:statusId,
                 oldStatusId:(originalValue == null ? null : originalValue.statusId)}"/></actions>
@@ -31,7 +31,7 @@ along with this software (see the LICENSE.md file). If not, see
         MessageLinks.js), whichever service sent it. A mail account's messages are its user's own and are left. -->
     <eeca id="StoredMessageLinks" entity="moqui.basic.email.EmailMessage" on-update="true" run-on-error="false" get-entire-entity="true"
             get-original-value="true">
-        <condition><expression>['ES_SENT', 'ES_CANCELLED'].includes(statusId) &amp;&amp; originalValue?.statusId != statusId &amp;&amp; !emailAccountId</expression></condition>
+        <condition><expression>['ES_SENT', 'ES_CANCELLED'].includes(statusId) &amp;&amp; (originalValue?.statusId ?? null) !== statusId &amp;&amp; !emailAccountId</expression></condition>
         <actions><service-call name="mantle.party.MessageServices.strike#StoredLinks" in-map="{emailMessageId:emailMessageId}"
                 disable-authz="true"/></actions>
     </eeca>
@@ -41,8 +41,8 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- hemp: mr-mantle:process/DeliverMessage -->
     <eeca id="DeliveryReportEdgeBounce" entity="moqui.basic.email.EmailMessage" on-update="true"
             run-on-error="false" get-entire-entity="true" get-original-value="true">
-        <condition><expression>statusId == 'ES_BOUNCED' &amp;&amp; (emailAccountId == null || emailAccountId == '') &amp;&amp;
-            (originalValue == null || originalValue.statusId != 'ES_BOUNCED')</expression></condition>
+        <condition><expression>statusId === 'ES_BOUNCED' &amp;&amp; (emailAccountId == null || emailAccountId === '') &amp;&amp;
+            (originalValue == null || originalValue.statusId !== 'ES_BOUNCED')</expression></condition>
         <actions><service-call name="mantle.party.MessageServices.handle#BouncedMessage" in-map="{emailMessageId:emailMessageId}"/></actions>
     </eeca>
 </eecas>

@@ -24,6 +24,7 @@
 // hemp: mr-mantle:interface/AuthorizeNet
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const G = ec.resource.script("component://mr-mantle/service/mantle/ext/account/gateway/GatewayLib.js")
+const {addressOf} = ec.resource.script("component://mr-mantle/service/mantle/other/WebAddress.js")
 const {rowsIn} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const {one, rows, find, call, ms} = lib
 const {clip, record, refuse, describe, isRefund, authorizedTransaction} = G
@@ -1324,7 +1325,7 @@ function prepareCard(p) {
         gatewayCustomerId,
         pageUrl: form.formUrl,
         pageFields: form.fields,
-        hosts: [form.formUrl.replace(/^(https:\/\/[^/]+).*$/, "$1")]
+        hosts: [addressOf(form.formUrl).origin]
     })
 }
 // find#EnteredCards: the cards of the entry's profile, or without a label those of the customer's own.

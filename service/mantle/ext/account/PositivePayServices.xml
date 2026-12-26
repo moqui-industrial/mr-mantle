@@ -60,7 +60,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="formatServiceName">
                 <set field="formatDefinition" from="ec.service.getServiceDefinition(String(formatServiceName))"/>
                 <set field="formatInterfaceNames" from="Array.from(ec.service.getServiceDefinition('mantle.ext.account.PositivePayServices.generate#PositivePayInterface').inParameterNames)"/>
-                <if condition="!formatDefinition || formatDefinition.verb != 'generate' ||
+                <if condition="!formatDefinition || formatDefinition.verb !== 'generate' ||
                         !formatInterfaceNames.every(name => Array.from(formatDefinition.inParameterNames).includes(name))">
                     <return error="true" message="FORMAT_INVALID: ${formatServiceName} is not a Positive Pay format service"/></if>
             </if>
@@ -110,9 +110,9 @@ along with this software (see the LICENSE.md file). If not, see
                 </if>
 
                 <!-- treat voids as 0; NOTE: cancels also counted as positive number, is a check-sum -->
-                <if condition="payment.statusId != 'PmntVoid'">
+                <if condition="payment.statusId !== 'PmntVoid'">
                     <set field="debitAmountTotalWithCancels" from="debitAmountTotalWithCancels.add(payment.amount)"/>
-                    <if condition="payment.statusId != 'PmntCancelled'">
+                    <if condition="payment.statusId !== 'PmntCancelled'">
                         <set field="debitAmountTotal" from="debitAmountTotal.add(payment.amount)"/>
                     </if>
                 </if>
@@ -198,7 +198,7 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="generate" noun="PmftBankOfAmericaAr">
         <implements service="mantle.ext.account.PositivePayServices.generate#PositivePayInterface"/>
         <actions>
-            <if condition="!bankAccount.posPayBankNumber || bankAccount.posPayBankNumber.length != 3">
+            <if condition="!bankAccount.posPayBankNumber || bankAccount.posPayBankNumber.length !== 3">
                 <return error="true" message="Pos. Pay Bank Number must be set and 3 characters long (for bank account [${bankAccount.paymentMethodId}])"/></if>
 
             <script><![CDATA[
@@ -306,7 +306,7 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="generate" noun="PmftCityBankCnb">
         <implements service="mantle.ext.account.PositivePayServices.generate#PositivePayInterface"/>
         <actions>
-            <if condition="!bankAccount.posPayBankNumber || bankAccount.posPayBankNumber.length != 3">
+            <if condition="!bankAccount.posPayBankNumber || bankAccount.posPayBankNumber.length !== 3">
                 <return error="true" message="Pos. Pay Bank Number must be set and be 3 digits (for bank account [${bankAccount.paymentMethodId}])"/></if>
 
             <script><![CDATA[
@@ -377,7 +377,7 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="generate" noun="PmftSunTrustCpr">
         <implements service="mantle.ext.account.PositivePayServices.generate#PositivePayInterface"/>
         <actions>
-            <if condition="!bankAccount.posPayBankNumber || bankAccount.posPayBankNumber.length != 3">
+            <if condition="!bankAccount.posPayBankNumber || bankAccount.posPayBankNumber.length !== 3">
                 <return error="true" message="Pos. Pay Bank Number must be set and 3 characters long (for bank account [${bankAccount.paymentMethodId}])"/></if>
 
             <script><![CDATA[

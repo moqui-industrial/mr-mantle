@@ -55,6 +55,7 @@ along with this software (see the LICENSE.md file). If not, see
     <step id="t7ijc"><text>An authorized payment that is not needed is released at the processor when someone asks
         for it; one that several sellers' orders share is released when the last of them is closed and does not need
         it. An invoice cancelled with its payments has them released first; while one is being captured the cancel is refused, to be
-        tried again.</text></step>
+        tried again. A person cannot authorize or charge a payment of a cancelled or rejected order that has nothing left to
+        pay.</text></step>
     <step id="tyfke"><text>Refund at most what is left of the payment after its other refunds.</text></step>
 </process-outline>

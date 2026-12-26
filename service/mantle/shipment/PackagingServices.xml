@@ -57,7 +57,7 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <set field="existing" from="shipmentBoxTypeId ? ec.entity.find('mantle.shipment.ShipmentBoxType')
                     .condition('shipmentBoxTypeId', shipmentBoxTypeId).forUpdate(true).disableAuthz().one() : null"/>
-            <if condition="existing &amp;&amp; (isNew == 'Y' || isNew == true)">
+            <if condition="existing &amp;&amp; (isNew === 'Y' || isNew === true)">
                 <return error="true" message="BOX_TYPE_EXISTS: Box type ${shipmentBoxTypeId} already exists"/>
             </if>
             <!-- a type another organization uses is changed only with every organization's scope (F289) -->
@@ -66,7 +66,7 @@ along with this software (see the LICENSE.md file). If not, see
                     .requireBoxTypeOwned(shipmentBoxTypeId)</script>
             </if>
             <if condition="existing &amp;&amp; ((lastUpdatedStamp == null &amp;&amp; lib.personCall())
-                    || (lastUpdatedStamp != null &amp;&amp; Number(lastUpdatedStamp) != Number(existing.lastUpdatedStamp)))">
+                    || (lastUpdatedStamp != null &amp;&amp; Number(lastUpdatedStamp) !== Number(existing.lastUpdatedStamp)))">
                 <return error="true" message="STALE_REVISION: Box type ${shipmentBoxTypeId} changed; reload before saving"/>
             </if>
             <if condition="!existing &amp;&amp; !(description &amp;&amp; String(description).trim())">
@@ -80,7 +80,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="unitCheck[0]">
                     <entity-find-one entity-name="moqui.basic.Uom" value-field="unit" disable-authz="true">
                         <field-map field-name="uomId" from="unitCheck[0]"/></entity-find-one>
-                    <if condition="unit?.uomTypeEnumId != unitCheck[1]">
+                    <if condition="(unit?.uomTypeEnumId ?? null) !== unitCheck[1]">
                         <return error="true" message="UOM_INVALID: ${unitCheck[0]} is not a unit of that kind"/>
                     </if>
                 </if>

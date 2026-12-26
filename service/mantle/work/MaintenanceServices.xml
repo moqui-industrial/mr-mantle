@@ -158,7 +158,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="answer" from="ec.resource.script('component://mr-mantle/service/mantle/work/MaintenanceWork.js').execute('createWorkOrder', context)"/>
             <set field="workEffortId" from="answer.workEffortId"/>
             <set field="statusId" from="answer.statusId"/>
-            <set field="approved" from="!!answer.approved || answer.statusId != 'WeInPlanning'"/>
+            <set field="approved" from="!!answer.approved || answer.statusId !== 'WeInPlanning'"/>
             <set field="assetMaintenanceId" from="answer.assetMaintenanceId"/>
             <set field="repeated" from="!!answer.repeated"/>
         </actions>

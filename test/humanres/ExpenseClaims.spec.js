@@ -812,8 +812,10 @@ feature("the HR officer who made an employee's claim and its lines does not deci
 feature("submission preserves its own receipt across replacement and purge while others cannot download it", {
     when() {
         const {invoiceId} = newClaim(state.uAna,state.ana)
-        const item = line(state.uAna, invoiceId, "35",{receiptFile:uploadedFile("original.txt","first receipt")})
-        const key = {invoiceId,invoiceItemSeqId:item.invoiceItemSeqId}
+        // v5.0.0-5.2.2: a receipt that is not what its name says (FileKinds.js)
+        const disguised = line(state.uAna, invoiceId, "35", {receiptFile: uploadedFile("receipt.pdf", "<html></html>")})
+        const item = line(state.uAna, invoiceId, "35", {receiptFile: uploadedFile("original.txt", "first receipt")})
+        const key = {invoiceId, invoiceItemSeqId: item.invoiceItemSeqId}
         const row = ec.entity.find("mantle.humanres.expense.ExpenseClaimItem").condition(key).disableAuthz().one()
         const recordContentId = row.receiptContentId
         const source = ec.entity.find("mantle.record.RecordContent").condition({recordContentId}).disableAuthz().one()
@@ -824,17 +826,24 @@ feature("submission preserves its own receipt across replacement and purge while
         ec.resource.getLocationReference(source.contentLocation).putText("different bytes")
         const review = run(state.uMgr,E+"get#ClaimReceipt",readKey)
         ec.resource.getLocationReference(source.contentLocation).delete()
-        const denied = run(state.uBob,E+"get#ClaimReceipt",readKey)
-        const bundle = run(state.uAna,E+"get#ClaimEvidence",{invoiceId})
-        const withdrawn = run(state.uAna,E+"decide#Claim",{invoiceId,decision:"withdraw"})
-        const replaced = line(state.uAna,invoiceId,"35",{invoiceItemSeqId:key.invoiceItemSeqId,
-            receiptFile:uploadedFile("second.txt","second receipt")})
-        const second = run(state.uAna,E+"submit#Claim",{invoiceId})
-        const original = run(state.uAna,E+"get#ClaimReceipt",readKey)
-        const retained = ec.entity.find("mantle.humanres.expense.ExpenseClaimReceiptEvidence").condition({invoiceId}).disableAuthz().list()
-        return {submitted,review,denied,bundle,firstHash,withdrawn,replaced,second,original,retained}
+        const denied = run(state.uBob, E + "get#ClaimReceipt", readKey)
+        const bundle = run(state.uAna, E + "get#ClaimEvidence", {invoiceId})
+        const withdrawn = run(state.uAna, E + "decide#Claim", {invoiceId, decision: "withdraw"})
+        const replaced = line(state.uAna, invoiceId, "35", {
+            invoiceItemSeqId: key.invoiceItemSeqId,
+            receiptFile: uploadedFile("second.txt", "second receipt")
+        })
+        const second = run(state.uAna, E + "submit#Claim", {invoiceId})
+        const original = run(state.uAna, E + "get#ClaimReceipt", readKey)
+        const retained = ec.entity
+            .find("mantle.humanres.expense.ExpenseClaimReceiptEvidence")
+            .condition({invoiceId})
+            .disableAuthz()
+            .list()
+        return {disguised, submitted, review, denied, bundle, firstHash, withdrawn, replaced, second, original, retained}
     },
-    then({submitted,review,denied,bundle,firstHash,withdrawn,replaced,second,original,retained}) {
+    then({disguised, submitted, review, denied, bundle, firstHash, withdrawn, replaced, second, original, retained}) {
+        code(disguised) == "FILE_KIND_MISMATCH"
         submitted.error == "" && review.error == ""
         ec.resource.digestBytes(review.contentBytes) == firstHash
         code(denied) == "RECORD_UNAVAILABLE"

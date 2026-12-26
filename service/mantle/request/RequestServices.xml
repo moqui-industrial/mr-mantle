@@ -41,7 +41,7 @@ along with this software (see the LICENSE.md file). If not, see
                 RECORD_UNAVAILABLE), and that organization is recorded on the request; without it nothing changes -->
             <!-- IronStone People P21: a confidential case is filed through create#PeopleCase alone, never as a request of another
                 path (CASE_TYPE_RESERVED) -->
-            <if condition="requestTypeEnumId == 'RqtHrCase'"><return error="true"
+            <if condition="requestTypeEnumId === 'RqtHrCase'"><return error="true"
                     message="CASE_TYPE_RESERVED: A confidential case is filed in People's Grievances"/></if>
             <!-- a purchase or stock request begins approved only for one who approves it, as update#Request has it -->
             <if condition="!ec.resource.script('component://mr-mantle/service/mantle/request/RequestApproval.js').requireMove({}, {requestTypeEnumId,
@@ -52,7 +52,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="createOperation?.old"><set field="requestId" from="createOperation.old.resultRecordId"/>
                 <set field="alreadyApplied" from="true"/><return/></if>
             <set field="inventoryRequest" from="null"/>
-            <if condition="requestTypeEnumId == 'RqtInventory'">
+            <if condition="requestTypeEnumId === 'RqtInventory'">
                 <set field="inventoryRequests" value="component://mr-mantle/service/mantle/request/InventoryRequests.js"/>
                 <set field="inventoryRequest" from="ec.resource.script(inventoryRequests).validate(context)"/>
             </if>
@@ -75,7 +75,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="customerPartyId"><service-call name="create#mantle.request.RequestParty" disable-authz="true"
                     in-map="{requestId:requestId, partyId:customerPartyId, roleTypeId:'Customer', fromDate:ec.user.nowTimestamp}"/></if>
             <!-- the client is a Customer too: one row when it is the customer (plans/archive/Data-Model-Review.md, fault B5) -->
-            <if condition="clientPartyId &amp;&amp; clientPartyId != customerPartyId"><service-call name="create#mantle.request.RequestParty" disable-authz="true"
+            <if condition="clientPartyId &amp;&amp; clientPartyId !== customerPartyId"><service-call name="create#mantle.request.RequestParty" disable-authz="true"
                     in-map="{requestId:requestId, partyId:clientPartyId, roleTypeId:'Customer', fromDate:ec.user.nowTimestamp}"/></if>
             <if condition="createOperation"><script>ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
                 .complete(createOperation, 'mantle.request.Request', requestId, {requestId:requestId})</script></if>
@@ -188,25 +188,25 @@ along with this software (see the LICENSE.md file). If not, see
                 a case is not available here (as to every reader but its people in People) -->
             <entity-find-one entity-name="mantle.request.Request" value-field="caseRequest" disable-authz="true">
                 <field-map field-name="requestId"/></entity-find-one>
-            <if condition="caseRequest?.requestTypeEnumId == 'RqtHrCase'"><return error="true" message="Request ${requestId} not found"/></if>
+            <if condition="caseRequest?.requestTypeEnumId === 'RqtHrCase'"><return error="true" message="Request ${requestId} not found"/></if>
             <!-- A direct call must obey the request's own scope even when a caller runs a service without filters. -->
             <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall() &amp;&amp;
                     !ec.resource.script('component://mr-mantle/service/mantle/request/RequestScope.js').visible(caseRequest)">
                 <return error="true" message="Request ${requestId} not found"/></if>
-            <if condition="requestTypeEnumId == 'RqtHrCase'"><return error="true"
+            <if condition="requestTypeEnumId === 'RqtHrCase'"><return error="true"
                     message="CASE_TYPE_RESERVED: A confidential case is filed in People's Grievances"/></if>
             <if condition="caseRequest &amp;&amp; !ec.resource.script('component://mr-mantle/service/mantle/request/RequestApproval.js')
                     .requireMove(caseRequest, {requestTypeEnumId, statusId:'statusId' in context ? statusId || '' : null, rootWorkEffortId,
                         facilityId, requestCategoryId, productStoreId})"><return/></if>
             <!-- a request made a stock request, or a stock request moved to another facility: the same check as create#Request
                 (impl-warehouse P15 review B3) -->
-            <if condition="requestTypeEnumId == 'RqtInventory' || facilityId">
+            <if condition="requestTypeEnumId === 'RqtInventory' || facilityId">
                 <entity-find-one entity-name="mantle.request.Request" value-field="storedRequest">
                     <field-map field-name="requestId"/></entity-find-one>
-                <set field="becomesInventory" from="requestTypeEnumId == 'RqtInventory' &amp;&amp;
-                        storedRequest?.requestTypeEnumId != 'RqtInventory'"/>
-                <set field="movesInventory" from="(requestTypeEnumId || storedRequest?.requestTypeEnumId) == 'RqtInventory'
-                        &amp;&amp; facilityId &amp;&amp; facilityId != storedRequest?.facilityId"/>
+                <set field="becomesInventory" from="requestTypeEnumId === 'RqtInventory' &amp;&amp;
+                        storedRequest?.requestTypeEnumId !== 'RqtInventory'"/>
+                <set field="movesInventory" from="(requestTypeEnumId || storedRequest?.requestTypeEnumId) === 'RqtInventory'
+                        &amp;&amp; facilityId &amp;&amp; facilityId !== (storedRequest?.facilityId ?? null)"/>
                 <if condition="becomesInventory || movesInventory">
                     <set field="inventoryRequests" value="component://mr-mantle/service/mantle/request/InventoryRequests.js"/>
                     <script>ec.resource.script(inventoryRequests).validate({facilityId: facilityId || storedRequest?.facilityId})
@@ -234,10 +234,10 @@ along with this software (see the LICENSE.md file). If not, see
                 purchaseRequests.requireParty(requestId, 'Assignee', assignToPartyId)
                 for (const partyId of [customerPartyId, clientPartyId]) purchaseRequests.requireParty(requestId, 'Customer', partyId)
             ]]></script>
-            <if condition="statusId == 'ReqCancelled' &amp;&amp; purchaseRequests.cancelReleases(caseRequest)">
+            <if condition="statusId === 'ReqCancelled' &amp;&amp; purchaseRequests.cancelReleases(caseRequest)">
                 <service-call name="mantle.request.PurchaseRequestServices.cancel#PurchaseRequest"
                         in-map="{requestId:requestId, reason:changeReason || ec.l10n.localize('Cancelled')}"/></if>
-            <if condition="statusId == 'ReqCompleted' &amp;&amp; purchaseRequests.completeReleases(caseRequest)">
+            <if condition="statusId === 'ReqCompleted' &amp;&amp; purchaseRequests.completeReleases(caseRequest)">
                 <service-call name="mantle.request.PurchaseRequestServices.complete#PurchaseRequest"
                         in-map="{requestId:requestId, reason:changeReason || ec.l10n.localize('Completed')}"/></if>
             <if condition="ec.message.hasError()"><return/></if>
@@ -289,7 +289,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <iterate list="emailPcmList" entry="emailPcm">
                     <entity-find-one entity-name="mantle.party.PartyDetail" value-field="party">
                         <field-map field-name="partyId" from="emailPcm.partyId"/></entity-find-one>
-                    <if condition="party.disabled == 'Y' || party.partyTypeEnumId != 'PtyPerson'"><continue/></if>
+                    <if condition="party.disabled === 'Y' || party.partyTypeEnumId !== 'PtyPerson'"><continue/></if>
                     <if condition="String(firstName).toLowerCase() !== String(party.firstName ?? '').trim().toLowerCase()"><continue/></if>
                     <set field="customerPartyId" from="emailPcm.partyId"/>
                     <set field="emailContactMechId" from="emailPcm.contactMechId"/>
@@ -427,7 +427,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="ec.resource.script('component://mr-mantle/service/mantle/request/PeopleCases.js').isCase(requestId)">
                 <return error="true" message="Request ${requestId} not found"/></if>
             <!-- a support case's assignee changes through update#Case alone (its own-or-unassigned and team rules), never here -->
-            <if condition="roleTypeId == 'Assignee' &amp;&amp; ec.entity.find('mantle.request.support.CaseProfile').condition('requestId', requestId)
+            <if condition="roleTypeId === 'Assignee' &amp;&amp; ec.entity.find('mantle.request.support.CaseProfile').condition('requestId', requestId)
                     .disableAuthz().count() &gt; 0">
                 <return error="true" message="CASE_IN_CUSTOMER_SERVICE: Request ${requestId} is a support case: it is assigned in Customer Service"/></if>
             <!-- an organization's purchase request: a person's call by its requester or a buyer -->
@@ -876,7 +876,8 @@ along with this software (see the LICENSE.md file). If not, see
             routeName before anything of the page runs). A token that is not a project's open form is not valid, so the route
             answers its "not found" page. routeContext has what the form shows and nothing internal: projectName, the request
             types offered ({enumId, label}), whether files are taken and their limits, and the CAPTCHA's site key when the
-            CAPTCHA is on. Read only; the submit checks the token again.
+            CAPTCHA is on, and shown, the signed time the page sends back with the form (RequestFormTime.js; null unless
+            mantle@request-form-min-seconds asks for one). Read only; the submit checks the token again.
         </description>
         <in-parameters>
             <parameter name="token" required="true"/>
@@ -901,7 +902,7 @@ along with this software (see the LICENSE.md file). If not, see
                 valid = true
                 routeContext = {projectName: project.workEffortName || '', typeList: Array.from(settings.offeredTypes || []).map((id) => ({enumId: id, label: label(id)})),
                     defaultType: settings.defaultType || null, filesAllowed: form.files === 'Y', maxFiles: form.maxFiles || 5, maxMb: form.maxMb || 10,
-                    captchaSiteKey: siteKey}
+                    captchaSiteKey: siteKey, shown: ec.resource.script('component://mr-mantle/service/mantle/request/RequestFormTime.js').shown(String(token).trim())}
             } finally { if (!wasDisabled) ec.artifactExecution.enableAuthz() }
         ]]></script></actions>
     </service>
@@ -915,8 +916,9 @@ along with this software (see the LICENSE.md file). If not, see
             most 20000), a type the project offers, an organization (kept as a note), at most maxFiles files of at most maxMb
             each, of the kinds a request may hold (pictures, PDF, text, office documents and archives; never html, svg or
             scripts), their names cleaned. A filled honeypot field (website) is taken as a robot: answered as received,
-            nothing made. Too many requests from the form of the project in the last hour (30), or from the same address (5),
-            are refused for now. With the CAPTCHA on, the token from the visitor's browser is verified
+            nothing made. One sent sooner after it was shown than mantle@request-form-min-seconds (off as shipped;
+            RequestFormTime.js) is asked to wait and send again. Too many requests from the form of the project in the last
+            hour (30), or from the same address (5), are refused for now. With the CAPTCHA on, the token from the visitor's browser is verified
             (create#ContactRequestReCaptcha). The requester is found by email and first name, or made (create#ContactRequest:
             Reporter and Customer); the request is Submitted in the project on channel Web (ScWeb), its sender marked not verified
             (senderVerified N, SEC-BOS-103) as a queue form's is, its files are RequestContent,
@@ -944,6 +946,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="requestName"/>
             <parameter name="description"/>
             <parameter name="website"><description>The honeypot: empty from a person</description></parameter>
+            <parameter name="shown"><description>The signed time the form was shown at, as check#IntakeToken gave it</description></parameter>
             <parameter name="reCaptchaToken"/>
             <parameter name="fileList" type="List"><description>Uploaded files (FileItem)</description></parameter>
             <parameter name="checkOnly" type="Boolean"><description>Only the checks: the form, the honeypot, the fields and
@@ -976,6 +979,12 @@ along with this software (see the LICENSE.md file). If not, see
                     received = true
                     return
                 }
+                // a site's form is timed by the site (mr-pass FormTime.js)
+                const wait = organizationPartyId ? 0 : ec.resource.script('component://mr-mantle/service/mantle/request/RequestFormTime.js').left(String(token).trim(), shown)
+                if (wait > 0) {
+                    fail(ec.resource.expand('This was sent sooner than a form is filled in. Wait ${seconds} seconds, then press Send again.', '', {seconds: wait}))
+                    return
+                }
                 const settings = queueForm ? queueForm.settings : ec.service.sync().name('mantle.request.RequestServices.get#IntakeSettings').parameters({workEffortId: project.workEffortId})
                         .call()?.settings || {}
                 const form = settings.publicForm || {}
@@ -997,12 +1006,14 @@ along with this software (see the LICENSE.md file). If not, see
                 if (files.length > (form.maxFiles || 5)) { fail(ec.resource.expand('At most ${count} files, please', '', {count: form.maxFiles || 5})); return }
                 const allowed = /\.(png|jpe?g|gif|webp|bmp|pdf|txt|log|csv|md|json|xml|docx?|xlsx?|pptx?|odt|ods|odp|rtf|zip|gz|eml)$/i
                 const maxBytes = (form.maxMb || 10) * 1048576
+                const kinds = ec.resource.script('component://mr-mantle/service/mantle/record/FileKinds.js')
                 const fileNames = []
                 for (const file of files) {
                     const name = String(file.getName ? file.getName() : (file.name || 'file')).split(/[\\/]/).pop()
                             .replace(/[^A-Za-z0-9._ -]/g, '_').replace(/^\.+/, '').substring(0, 120) || 'file'
                     if (!allowed.test(name)) { fail(ec.resource.expand('${name}: this kind of file is not taken', '', {name})); return }
                     if (Number(file.size || 0) > maxBytes) { fail(ec.resource.expand('${name} is larger than ${max} MB', '', {name, max: form.maxMb || 10})); return }
+                    if (!kinds.fits(name, file)) { fail(kinds.refusal(name)); return }
                     fileNames.push(name)
                 }
                 // how often: the project's form, and the address

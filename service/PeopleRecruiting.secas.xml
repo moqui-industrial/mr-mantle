@@ -23,7 +23,7 @@ along with this software (see the LICENSE.md file). If not, see
     second run tells nobody again. -->
 <secas xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-eca.xsd">
     <seca id="PeopleOfferLetterEmail" service="mantle.humanres.RecruitingServices.change#OfferState" when="tx-commit">
-        <condition><expression>action == 'issue' &amp;&amp; employmentOfferId &amp;&amp; !repeated</expression></condition>
+        <condition><expression>action === 'issue' &amp;&amp; employmentOfferId &amp;&amp; !repeated</expression></condition>
         <actions><service-call name="mantle.humanres.RecruitingServices.send#OfferLetter" in-map="{employmentOfferId:employmentOfferId}"/></actions>
     </seca>
     <seca id="PeopleInterviewScheduledInvitations" service="mantle.humanres.RecruitingServices.schedule#Interview" when="tx-commit">

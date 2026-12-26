@@ -668,10 +668,7 @@ function storeLeadRule(p) {
 
 // ===== the handoff =====
 // A response's answers keyed by field.
-const answerMapOf = formResponseId =>
-    Object.fromEntries(
-        rows("moqui.screen.form.FormResponseAnswer", {formResponseId}).map(answer => [answer.fieldName, answer.valueText])
-    )
+const answerMapOf = formResponseId => forms().answerMapOf(formResponseId)
 // The inquiry a capture hands to Sales, from Marketing's own records only: {request} for store#LeadIntake, or {skip} with the reason
 // when the rule's condition is not met. A source that does not match its rule (another publication or organization) is refused.
 function inquiryOf(rule, submission, publication, {sample = null, fields = null} = {}) {

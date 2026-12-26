@@ -99,7 +99,7 @@ along with this software (see the LICENSE.md file). If not, see
                                 </econditions>
                             </econditions>
                         </entity-find>
-                        <set field="payment" from="paymentList?.length == 1 ? paymentList[0] : null"/>
+                        <set field="payment" from="paymentList?.length === 1 ? paymentList[0] : null"/>
                     </if>
 
                     <!-- otherwise match against transAmount, postedDate (within X number of days after the movement?) -->
@@ -113,7 +113,7 @@ along with this software (see the LICENSE.md file). If not, see
                             <econdition field-name="movementDate" operator="less-equals" from="bankAccountTrans.postedDate"/>
                             <econdition field-name="movementDate" operator="greater-equals" from="lookBackTs"/>
                         </entity-find>
-                        <set field="payment" from="paymentList?.length == 1 ? paymentList[0] : null"/>
+                        <set field="payment" from="paymentList?.length === 1 ? paymentList[0] : null"/>
                     </if>
                     <!-- nothing found? match against originalCurrencyAmount, originalCurrencyUomId -->
                     <if condition="!payment &amp;&amp; paymentMethod.currencyUomId">
@@ -127,7 +127,7 @@ along with this software (see the LICENSE.md file). If not, see
                             <econdition field-name="movementDate" operator="less-equals" from="bankAccountTrans.postedDate"/>
                             <econdition field-name="movementDate" operator="greater-equals" from="lookBackTs"/>
                         </entity-find>
-                        <set field="payment" from="paymentList?.length == 1 ? paymentList[0] : null"/>
+                        <set field="payment" from="paymentList?.length === 1 ? paymentList[0] : null"/>
                     </if>
                 </if>
                 <if condition="!payment &amp;&amp; !bankAccountTrans.acctgTransId &amp;&amp; paymentMethod.glAccountId">
@@ -147,7 +147,7 @@ along with this software (see the LICENSE.md file). If not, see
                             <econdition field-name="debitCreditFlag"/>
                             <econdition field-name="paymentId" from="payment.paymentId"/>
                         </entity-find>
-                        <set field="acctgTransAndEntry" from="ataeList?.length == 1 ? ataeList[0] : null"/>
+                        <set field="acctgTransAndEntry" from="ataeList?.length === 1 ? ataeList[0] : null"/>
                     </if>
                     <!-- otherwise match against transAmount, postedDate (within X number of days after AcctgTrans.transactionDate?) -->
                     <!-- look for abs of transAmount -->
@@ -165,7 +165,7 @@ along with this software (see the LICENSE.md file). If not, see
                             <econdition field-name="transactionDate" operator="less-equals" from="bankAccountTrans.postedDate"/>
                             <econdition field-name="transactionDate" operator="greater-equals" from="lookBackTs"/>
                         </entity-find>
-                        <set field="acctgTransAndEntry" from="ataeList?.length == 1 ? ataeList[0] : null"/>
+                        <set field="acctgTransAndEntry" from="ataeList?.length === 1 ? ataeList[0] : null"/>
                     </if>
                     <!-- nothing found? match against originalCurrencyAmount, originalCurrencyUomId -->
                     <if condition="!acctgTransAndEntry &amp;&amp; paymentMethod.currencyUomId">
@@ -182,10 +182,10 @@ along with this software (see the LICENSE.md file). If not, see
                             <econdition field-name="transactionDate" operator="less-equals" from="bankAccountTrans.postedDate"/>
                             <econdition field-name="transactionDate" operator="greater-equals" from="lookBackTs"/>
                         </entity-find>
-                        <set field="acctgTransAndEntry" from="ataeList?.length == 1 ? ataeList[0] : null"/>
+                        <set field="acctgTransAndEntry" from="ataeList?.length === 1 ? ataeList[0] : null"/>
                     </if>
                 </if>
-                <if condition="payrollHidden &amp;&amp; (payment?.payrollOrigin == 'Y' || acctgTransAndEntry?.payrollOrigin == 'Y')">
+                <if condition="payrollHidden &amp;&amp; (payment?.payrollOrigin === 'Y' || acctgTransAndEntry?.payrollOrigin === 'Y')">
                     <continue/></if>
                 <if condition="payment || acctgTransAndEntry">
                     <script>matchList.push({paymentMethodId:paymentMethodId, fitId:bankAccountTrans.fitId,
@@ -324,7 +324,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <field-map field-name="acctgTransId" from="entryRow.acctgTransId"/>
                     <field-map field-name="acctgTransEntrySeqId" from="entryRow.acctgTransEntrySeqId"/>
                 </entity-find-one>
-                <if condition="entry != null &amp;&amp; entry.reconcileStatusId != reconcileStatusId">
+                <if condition="entry != null &amp;&amp; entry.reconcileStatusId !== reconcileStatusId">
                     <set field="entry.reconcileStatusId" from="reconcileStatusId"/>
                     <entity-update value-field="entry"/>
                 </if>
@@ -358,7 +358,7 @@ along with this software (see the LICENSE.md file). If not, see
                         disable-authz="true">
                     <field-map field-name="bankReconciliationId" from="clearedLine.bankReconciliationId"/>
                 </entity-find-one>
-                <if condition="clearedIn?.statusId == 'BrecFinished'">
+                <if condition="clearedIn?.statusId === 'BrecFinished'">
                     <return error="true"
                             message="BANK_LINE_FINISHED: Bank line ${fitId} is in statement ${clearedIn.bankReconciliationId}"/>
                 </if>
@@ -500,15 +500,15 @@ along with this software (see the LICENSE.md file). If not, see
                     in-map="{paymentMethodId:paymentMethodId, fitId:fitId}"/>
 
             <set field="bankLegs" from="ec.resource.script('component://mr-mantle/service/mantle/account/BankLegs.js')"/>
-            <if condition="(bankAccountTrans.paymentDepositId &amp;&amp; bankAccountTrans.paymentDepositId != paymentDepositId)
-                    || (bankAccountTrans.paymentId &amp;&amp; bankAccountTrans.paymentId != paymentId)
-                    || (bankAccountTrans.acctgTransId &amp;&amp; bankAccountTrans.acctgTransId != acctgTransId &amp;&amp; !paymentId)">
+            <if condition="(bankAccountTrans.paymentDepositId &amp;&amp; bankAccountTrans.paymentDepositId !== paymentDepositId)
+                    || (bankAccountTrans.paymentId &amp;&amp; bankAccountTrans.paymentId !== paymentId)
+                    || (bankAccountTrans.acctgTransId &amp;&amp; bankAccountTrans.acctgTransId !== acctgTransId &amp;&amp; !paymentId)">
                 <return error="true" message="BANK_LINE_MATCHED: Unreconcile the existing match first"/>
             </if>
             <if condition="paymentDepositId">
                 <!-- the deposit is read under lock, so two lines cannot both take it -->
                 <entity-find-one entity-name="mantle.account.payment.PaymentDeposit" value-field="deposit" for-update="true"/>
-                <if condition="deposit == null || deposit.paymentMethodId != paymentMethodId">
+                <if condition="deposit == null || deposit.paymentMethodId !== paymentMethodId">
                     <return error="true"
                             message="DEPOSIT_UNAVAILABLE: Deposit ${paymentDepositId} is not of bank account ${paymentMethodId}"/>
                 </if>
@@ -516,7 +516,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <econdition field-name="paymentDepositId"/>
                 </entity-find>
                 <iterate list="depositLineList" entry="depositLine">
-                    <if condition="depositLine.paymentMethodId != paymentMethodId || depositLine.fitId != fitId">
+                    <if condition="depositLine.paymentMethodId !== paymentMethodId || depositLine.fitId !== fitId">
                         <return error="true"
                                 message="DEPOSIT_RECONCILED: Deposit ${paymentDepositId} is on bank line ${depositLine.fitId}"/>
                     </if>
@@ -571,7 +571,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="acctgTransId">
                 <!-- the owner organization's posted transaction (SEC-BOS-121) -->
                 <entity-find-one entity-name="mantle.ledger.transaction.AcctgTrans" value-field="matchedTrans"/>
-                <if condition="matchedTrans == null || matchedTrans.organizationPartyId != paymentMethod.ownerPartyId || matchedTrans.isPosted != 'Y' || matchedTrans.reverseOfAcctgTransId || matchedTrans.reversedByAcctgTransId">
+                <if condition="matchedTrans == null || matchedTrans.organizationPartyId !== paymentMethod.ownerPartyId || matchedTrans.isPosted !== 'Y' || matchedTrans.reverseOfAcctgTransId || matchedTrans.reversedByAcctgTransId">
                     <return error="true" message="ENTRY_MISMATCH: Transaction ${acctgTransId} is not a posted transaction of this bank account's owner"/>
                 </if>
                 <!-- if no acctgTransEntrySeqId get first by glAccountId -->
@@ -584,7 +584,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <if condition="ateList?.length > 1">
                         <return error="true" message="ENTRY_MISMATCH: Choose an unambiguous bank posting entry"/>
                     </if>
-                    <if condition="ateList?.length == 1">
+                    <if condition="ateList?.length === 1">
                         <set field="acctgTransEntry" from="ateList[0]"/>
                         <set field="acctgTransEntrySeqId" from="acctgTransEntry.acctgTransEntrySeqId"/>
                     </if>
@@ -596,8 +596,8 @@ along with this software (see the LICENSE.md file). If not, see
                     <return error="true" message="ENTRY_MISMATCH: The bank posting entry is unavailable"/>
                 </if>
                 <!-- an entry of the bank's account; with no payment, of the line's amount -->
-                <if condition="acctgTransEntry != null &amp;&amp; ((paymentMethod.glAccountId &amp;&amp; acctgTransEntry.glAccountId != paymentMethod.glAccountId)
-                        || (!paymentId &amp;&amp; lineAmount != null &amp;&amp; toDecimal(acctgTransEntry.amount ?? 0).compare(lineAmount) != 0))">
+                <if condition="acctgTransEntry != null &amp;&amp; ((paymentMethod.glAccountId &amp;&amp; acctgTransEntry.glAccountId !== paymentMethod.glAccountId)
+                        || (!paymentId &amp;&amp; lineAmount != null &amp;&amp; toDecimal(acctgTransEntry.amount ?? 0).compare(lineAmount) !== 0))">
                     <return error="true" message="ENTRY_MISMATCH: Entry ${acctgTransId} ${acctgTransEntrySeqId} is not of this bank account for the line's amount"/>
                 </if>
 
@@ -627,7 +627,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <!-- set AcctgTransEntry.reconcileStatusId -->
                 <if condition="acctgTransEntry != null">
                     <!-- TODO: could populate originalCurrencyAmount, originalCurrencyUomId if they are different -->
-                    <if condition="acctgTransEntry.reconcileStatusId != ateReconcileStatusId">
+                    <if condition="acctgTransEntry.reconcileStatusId !== ateReconcileStatusId">
                         <set field="acctgTransEntry.reconcileStatusId" from="ateReconcileStatusId"/>
                         <entity-update value-field="acctgTransEntry"/>
                     </if>
@@ -676,14 +676,14 @@ along with this software (see the LICENSE.md file). If not, see
                     <field-map field-name="acctgTransId" from="bankAccountTrans.acctgTransId"/>
                     <field-map field-name="acctgTransEntrySeqId" from="bankAccountTrans.acctgTransEntrySeqId"/>
                 </entity-find-one>
-                <if condition="acctgTransEntry != null &amp;&amp; acctgTransEntry.reconcileStatusId != 'AterNot'">
+                <if condition="acctgTransEntry != null &amp;&amp; acctgTransEntry.reconcileStatusId !== 'AterNot'">
                     <set field="acctgTransEntry.reconcileStatusId" value="AterNot"/>
                     <entity-update value-field="acctgTransEntry"/>
                 </if>
                 <set field="bankAccountTrans.acctgTransId" from="null"/>
                 <set field="bankAccountTrans.acctgTransEntrySeqId" from="null"/>
             </if>
-            <if condition="bankAccountTrans.noReconcile == 'Y'">
+            <if condition="bankAccountTrans.noReconcile === 'Y'">
                 <set field="bankAccountTrans.noReconcile" value="N"/>
                 <set field="bankAccountTrans.noReconcileReason" from="null"/>
             </if>
@@ -1116,7 +1116,7 @@ along with this software (see the LICENSE.md file). If not, see
                     .map(row =&gt; Object.assign(row, {statusText:statusTexts[row.status] || row.status,
                         statusColor:statusColors[row.status] || 'grey'}))"/>
             <set field="warnings" from="JSON.parse(found.warningsJson || '[]')"/>
-            <set field="canCommit" from="access.canReconcile &amp;&amp; found.statusId == 'SimReview'"/>
+            <set field="canCommit" from="access.canReconcile &amp;&amp; found.statusId === 'SimReview'"/>
         </actions>
     </service>
     <service verb="claim" noun="StatementImport" allow-remote="false">
@@ -1131,7 +1131,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <entity-find-one entity-name="mantle.account.method.StatementImport" value-field="found" for-update="true"
                     disable-authz="true"/>
-            <set field="claimed" from="found?.statusId == 'SimReview'"/>
+            <set field="claimed" from="found?.statusId === 'SimReview'"/>
             <if condition="claimed">
                 <service-call name="update#mantle.account.method.StatementImport" disable-authz="true"
                         in-map="{statementImportId:statementImportId, statusId:'SimCommitting'}"/>
@@ -1163,17 +1163,17 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="mantle.account.ReconciliationServices.check#BankAccess"
                     in-map="{paymentMethodId:found.paymentMethodId, need:'reconcile'}"/>
             <set field="rows" from="JSON.parse(found.rowsJson || '[]')"/>
-            <if condition="found.statusId == 'SimReview'">
+            <if condition="found.statusId === 'SimReview'">
                 <!-- claimed in its own transaction, so a second commit at the same time finds it importing -->
                 <service-call name="mantle.account.ReconciliationServices.claim#StatementImport" out-map="claim"
                         in-map="{statementImportId:statementImportId}" transaction="force-new"/>
                 <if condition="!claim.claimed">
                     <return error="true" message="STATEMENT_IMPORT_IN_PROGRESS: The statement is being imported"/></if>
-                <else-if condition="found.statusId == 'SimCommitting'">
+                <else-if condition="found.statusId === 'SimCommitting'">
                     <return error="true" message="STATEMENT_IMPORT_IN_PROGRESS: The statement is being imported"/>
                 </else-if>
             </if>
-            <if condition="found.statusId == 'SimCommitted'">
+            <if condition="found.statusId === 'SimCommitted'">
                 <set field="committedCount" from="found.committedCount"/>
                 <set field="duplicateCount" from="found.duplicateCount"/>
                 <set field="rejectedCount" from="found.rejectedCount"/>
@@ -1184,7 +1184,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="module" value="component://mr-mantle/service/mantle/account/BankReconciliation.js"/>
             <set field="lib" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')"/>
             <iterate list="rows" entry="row">
-                <if condition="row.status != 'new'"><continue/></if>
+                <if condition="row.status !== 'new'"><continue/></if>
                 <set field="newLine" from="ec.resource.script(module).execute('lineOf', {row:row,
                         paymentMethodId:found.paymentMethodId, statementImportId:statementImportId})"/>
                 <script><![CDATA[
@@ -1280,7 +1280,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <order-by field-name="-statementThruDate"/>
             </entity-find>
             <set field="previous" from="previousList[0] || null"/>
-            <if condition="previous &amp;&amp; previous.statusId != 'BrecFinished'">
+            <if condition="previous &amp;&amp; previous.statusId !== 'BrecFinished'">
                 <return error="true"
                         message="PREVIOUS_STATEMENT_OPEN: Finish statement ${previous.bankReconciliationId} first"/>
             </if>
@@ -1288,12 +1288,12 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="dayAfterPrevious"
                     from="previous ? ec.resource.script(module).execute('dayAfter',
                         {day:previous.statementThruDate}).day : null"/>
-            <if condition="previous &amp;&amp; fromDay != dayAfterPrevious">
+            <if condition="previous &amp;&amp; fromDay !== dayAfterPrevious">
                 <return error="true"
                         message="STATEMENT_GAP: Start the statement on ${dayAfterPrevious}, after ${previous.bankReconciliationId}"/>
             </if>
             <if condition="previous &amp;&amp; openingBalance != null &amp;&amp;
-                    toDecimal(openingBalance).compare(toDecimal(previous.closingBalance ?? 0)) != 0">
+                    toDecimal(openingBalance).compare(toDecimal(previous.closingBalance ?? 0)) !== 0">
                 <return error="true"
                         message="OPENING_BALANCE_MISMATCH: Statement ${previous.bankReconciliationId} closed at another balance"/>
             </if>
@@ -1339,11 +1339,11 @@ along with this software (see the LICENSE.md file). If not, see
                     .methodRows[0].label"/>
             <set field="calendar" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')"/>
             <set field="reconciliation" from="Object.assign(found.getMap(), {statusText:status?.description || found.statusId,
-                    statusColor:found.statusId == 'BrecFinished' ? 'positive' : 'warning', bankLabel:bankLabel,
+                    statusColor:found.statusId === 'BrecFinished' ? 'positive' : 'warning', bankLabel:bankLabel,
                     statementFromDateText:calendar.calendarDateText(found.statementFromDate),
                     statementThruDateText:calendar.calendarDateText(found.statementThruDate),
                     finishedDateText:found.finishedDate ? ec.l10n.format(found.finishedDate, 'yyyy-MM-dd HH:mm') : ''})"/>
-            <set field="canEdit" from="access.canReconcile &amp;&amp; found.statusId == 'BrecDraft'"/>
+            <set field="canEdit" from="access.canReconcile &amp;&amp; found.statusId === 'BrecDraft'"/>
         </actions>
     </service>
     <service verb="store" noun="Reconciliation" allow-remote="false">
@@ -1370,9 +1370,9 @@ along with this software (see the LICENSE.md file). If not, see
                 <return error="true" message="RECONCILIATION_UNAVAILABLE: The statement is not available"/></if>
             <service-call name="mantle.account.ReconciliationServices.check#BankAccess"
                     in-map="{paymentMethodId:found.paymentMethodId, need:'reconcile'}"/>
-            <if condition="found.statusId != 'BrecDraft'">
+            <if condition="found.statusId !== 'BrecDraft'">
                 <return error="true" message="RECONCILIATION_FINISHED: Statement ${bankReconciliationId} is finished"/></if>
-            <if condition="lastUpdatedStamp != null &amp;&amp; Number(lastUpdatedStamp) != Number(found.lastUpdatedStamp)">
+            <if condition="lastUpdatedStamp != null &amp;&amp; Number(lastUpdatedStamp) !== Number(found.lastUpdatedStamp)">
                 <return error="true" message="STALE_REVISION: The statement changed; reload it before saving"/></if>
             <if condition="statementReference != null || closingBalance != null">
                 <service-call name="update#mantle.account.method.BankReconciliation" disable-authz="true"
@@ -1399,7 +1399,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <field-map field-name="paymentMethodId" from="found.paymentMethodId"/>
                     <field-map field-name="fitId" from="clearFitId"/>
                 </entity-find-one>
-                <if condition="clearedLine &amp;&amp; clearedLine.bankReconciliationId == bankReconciliationId"><continue/></if>
+                <if condition="clearedLine &amp;&amp; clearedLine.bankReconciliationId === bankReconciliationId"><continue/></if>
                 <if condition="clearedLine">
                     <return error="true"
                             message="BANK_LINE_CLEARED: ${clearFitId} is in statement ${clearedLine.bankReconciliationId}"/>
@@ -1415,7 +1415,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <field-map field-name="paymentMethodId" from="found.paymentMethodId"/>
                     <field-map field-name="fitId" from="unclearFitId"/>
                 </entity-find-one>
-                <if condition="clearedLine &amp;&amp; clearedLine.bankReconciliationId == bankReconciliationId">
+                <if condition="clearedLine &amp;&amp; clearedLine.bankReconciliationId === bankReconciliationId">
                     <entity-delete value-field="clearedLine"/></if>
             </iterate>
             <entity-find-count entity-name="mantle.account.method.BankReconciliationLine" count-field="clearedCount"
@@ -1443,7 +1443,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <return error="true" message="RECONCILIATION_UNAVAILABLE: The statement is not available"/></if>
             <service-call name="mantle.account.ReconciliationServices.check#BankAccess"
                     in-map="{paymentMethodId:found.paymentMethodId, need:'reconcile'}"/>
-            <if condition="found.statusId != 'BrecDraft'">
+            <if condition="found.statusId !== 'BrecDraft'">
                 <return error="true" message="RECONCILIATION_FINISHED: Statement ${bankReconciliationId} is finished"/></if>
             <set field="module" value="component://mr-mantle/service/mantle/account/BankReconciliation.js"/>
             <set field="figures" from="ec.resource.script(module).execute('figures', {reconciliation:found})"/>
@@ -1505,9 +1505,9 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="bankMatchRuleId">
                 <entity-find-one entity-name="mantle.account.method.BankMatchRule" value-field="rule" for-update="true"
                         disable-authz="true"/>
-                <if condition="rule == null || rule.organizationPartyId != organizationPartyId">
+                <if condition="rule == null || rule.organizationPartyId !== organizationPartyId">
                     <return error="true" message="RULE_UNAVAILABLE: The bank rule is not available"/></if>
-                <if condition="ended == 'Y'">
+                <if condition="ended === 'Y'">
                     <service-call name="update#mantle.account.method.BankMatchRule" disable-authz="true"
                             in-map="{bankMatchRuleId:bankMatchRuleId, thruDate:ec.user.nowTimestamp,
                                 thruDate_changeReason:changeReason || null}"/>
@@ -1517,7 +1517,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="matchText" from="String(matchText || '').trim()"/>
             <if condition="!matchText">
                 <return error="true" message="MATCH_TEXT_REQUIRED: Give the text the rule matches"/></if>
-            <if condition="autoApply == 'Y' &amp;&amp; !partyId">
+            <if condition="autoApply === 'Y' &amp;&amp; !partyId">
                 <return error="true" message="RULE_PARTY_REQUIRED: A rule that applies on its own needs its party"/></if>
             <if condition="amountFrom != null &amp;&amp; amountThru != null &amp;&amp; amountThru.compare(amountFrom) &lt; 0">
                 <return error="true" message="AMOUNT_RANGE_INVALID: The amount range ends before it starts"/></if>
@@ -1525,13 +1525,13 @@ along with this software (see the LICENSE.md file). If not, see
                 <return error="true" message="DIRECTION_INVALID: Choose money in or money out"/></if>
             <if condition="partyId">
                 <entity-find-one entity-name="mantle.party.Party" value-field="party" disable-authz="true"/>
-                <if condition="party == null || (party.privateOwnerUserId &amp;&amp; party.privateOwnerUserId != ec.user.userId)">
+                <if condition="party == null || (party.privateOwnerUserId &amp;&amp; party.privateOwnerUserId !== ec.user.userId)">
                     <return error="true" message="PARTY_UNAVAILABLE: The rule's party is not available"/></if>
             </if>
             <set field="values" from="{organizationPartyId:organizationPartyId, paymentMethodId:paymentMethodId || null,
                     description:description || null, sequenceNum:sequenceNum ?? 10, matchText:matchText,
                     directionEnumId:directionEnumId || null, amountFrom:amountFrom, amountThru:amountThru,
-                    partyId:partyId || null, autoApply:autoApply == 'Y' ? 'Y' : 'N'}"/>
+                    partyId:partyId || null, autoApply:autoApply === 'Y' ? 'Y' : 'N'}"/>
             <set field="reasons" from="changeReason ? Object.fromEntries(Object.keys(values)
                     .map(field =&gt; [field + '_changeReason', changeReason])) : {}"/>
             <if condition="bankMatchRuleId">

@@ -2,6 +2,7 @@
 // filters. Existing reads without authorization require an independent permission and organization check.
 const access = ec.resource.script("component://mr-mantle/service/mantle/product/ProductAccess.js")
 const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
+const webAddress = () => ec.resource.script("component://mr-mantle/service/mantle/other/WebAddress.js")
 const {
     checkedFind,
     checkedOne,
@@ -308,26 +309,26 @@ function maskedCard(value) {
     const text = String(value ?? "")
     return isShort(text) ? "*".repeat(text.length) : "*".repeat(text.length - 4) + text.slice(-4)
 }
-// Whether the user reads the owner's card, bank account and financial account numbers whole: the owner's own user, or a
-// holder of PAYMENT_NUMBER_VIEW. With no user, as in a job, nobody does.
+// Whether the user may ask for an owner's whole card, bank account and financial account number: the owner's own user, or a
+// holder of PAYMENT_NUMBER_VIEW. With no user, as in a job, nobody does. Every read answers the number masked, to them too:
+// the whole one comes only from a service of its own, which asks for a recent sign-in and by whose name the framework's
+// SecretAccessLog says who saw which record's number (ASVS 14.2.6): PaymentMethodServices.get#PaymentMethodNumber and
+// FinancialAccountServices.get#FinancialAccountNumber.
 function readsNumbers(ownerPartyId) {
     const partyId = ec.user.userAccount?.partyId
     return (!!partyId && partyId === ownerPartyId) || ec.user.hasPermission("PAYMENT_NUMBER_VIEW")
 }
-// What a page or a print shows as a financial account's number: its code, whole to a holder of PAYMENT_NUMBER_VIEW and to the
-// own user of the owner it was made for, masked to anyone else, an owner it was given to later (ownerChangedDate) among them;
-// null when the account has none. The account is its whole record, or its id where only an answer without the code is at hand
-// (withoutAccountCode).
+// The same of a financial account: its owner's own user is the one it was made for, not one it was given to later
+// (ownerChangedDate).
+const readsAccountCode = account => readsNumbers(account.ownerChangedDate ? null : account.ownerPartyId)
+// What a page or a print shows as a financial account's number: its code, masked, whoever asks; null when the account has none.
+// The account is its whole record, or its id where only an answer without the code is at hand (withoutAccountCode).
 const accountOf = account =>
     typeof account === "string" ? one("mantle.account.financial.FinancialAccount", {finAccountId: account}) : account
 function accountCodeText(account) {
     const row = accountOf(account)
-    if (!row?.finAccountCode) return null
-    const whole = !isPlaceholder(row.finAccountCode) && readsNumbers(row.ownerChangedDate ? null : row.ownerPartyId)
-    return whole ? row.finAccountCode : masked(row.finAccountCode)
+    return row?.finAccountCode ? masked(row.finAccountCode) : null
 }
-// The same for what leaves with others, as a check's stub does: masked, whoever prints it.
-const accountCodeMasked = account => (accountOf(account)?.finAccountCode ? masked(accountOf(account).finAccountCode) : null)
 // A financial account's record as a service answers it: without its code and PIN.
 const withoutAccountCode = account =>
     account
@@ -597,8 +598,8 @@ function claimBatch(operationType, callerKey, scopeKey, request) {
 // A batch's handle as a path segment (a stored file's location): the receipt key without its namespace.
 const batchPath = operationKey => String(operationKey).replace(/^@scoped:/, "")
 // A link a customer's page writes to an href (a tracking link, an event's join link): an https address with no quote, space
-// or angle bracket, else null (SEC-PSF-84).
-const httpsUrl = value => (/^https:\/\/[^\s"'<>]+$/i.test(String(value || "")) ? String(value) : null)
+// or angle bracket and no user name, else null (SEC-PSF-84).
+const httpsUrl = value => (!String(value || "").includes("'") && webAddress().addressOf(value) ? String(value) : null)
 // Whether a state or province a customer entered for an address goes with its country: one of the country's own (its GAT_REGIONS
 // rows). A country with none on file takes any that is not another country's; a US territory entered as the country (PRI) takes
 // its own US state (USA_PR, the same two-letter code). Leave it out for an address without a state.
@@ -676,8 +677,8 @@ function previous(op) {
     masked,
     maskedCard,
     readsNumbers,
+    readsAccountCode,
     accountCodeText,
-    accountCodeMasked,
     withoutAccountCode,
     lastFour,
     display,

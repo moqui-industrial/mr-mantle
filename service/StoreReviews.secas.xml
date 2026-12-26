@@ -7,7 +7,7 @@
     <!-- not for a delivery after an Un-deliver, the same delivery again (Big-Reviews1 E:C1-6) -->
     <!-- hemp: mr-mantle:process/PublishProducts -->
     <seca id="ShipmentDeliveredRequestReviews" service="update#mantle.shipment.Shipment" when="tx-commit">
-        <condition><expression>statusChanged &amp;&amp; statusId == 'ShipDelivered' &amp;&amp;
+        <condition><expression>statusChanged &amp;&amp; statusId === 'ShipDelivered' &amp;&amp;
             !ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').wasUndelivered(shipmentId)</expression></condition>
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js')
                 .callForShipment(shipmentId, 'mantle.product.StoreMerchandisingServices.queue#ReviewRequests', {shipmentId:shipmentId})</script></actions>
@@ -15,7 +15,7 @@
     <!-- a digital line's first download (ShopFulfillment.js get#DownloadFile counts each) -->
     <!-- hemp: mr-mantle:process/PublishProducts -->
     <seca id="DownloadFirstRequestReview" service="update#mantle.product.store.StoreDownloadGrant" when="tx-commit">
-        <condition><expression>downloadCount == 1</expression></condition>
+        <condition><expression>downloadCount === 1</expression></condition>
         <actions><service-call name="mantle.product.StoreMerchandisingServices.queue#ReviewRequests" in-map="{downloadGrantId:storeDownloadGrantId}"/></actions>
     </seca>
 </secas>

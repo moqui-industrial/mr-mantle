@@ -258,6 +258,7 @@ function storeInstruction(p) {
         ref = ec.resource.getLocationReference(location)
     if (ref.getExists()) throw new Error("Instruction file already exists")
     if (p.contentFile) {
+        ec.resource.script("component://mr-mantle/service/mantle/record/FileKinds.js").check(name, p.contentFile)
         const stream = p.contentFile.getInputStream()
         try {
             ref.putStream(stream)

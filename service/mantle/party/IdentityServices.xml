@@ -154,7 +154,8 @@ along with this software (see the LICENSE.md file). If not, see
             its revision (expectedRevision, get#Account's account.revision), through update#PartyUserAccount. Each is
             account-wide, so an identity shared with an organization the caller does not administer needs ADMIN_IDENTITY_GLOBAL;
             ipAllowed is refused as update#UserAccount refuses it (IP_INVALID; OWN_ADDRESS, the caller's own account without
-            the address they work from; ADMINISTRATION_PATH). The audit log keeps before and after with the reason.
+            the address they work from; OWN_ACCOUNT, the caller's own account let in from more addresses, by anyone but a member of
+            ADMIN; ADMINISTRATION_PATH). The audit log keeps before and after with the reason.
             Enabling, disabling and the end date are the lifecycle's. Needs ADMIN_IDENTITY_MANAGE.</description>
         <in-parameters>
             <parameter name="userId" required="true"/>

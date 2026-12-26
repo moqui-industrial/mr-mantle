@@ -23,7 +23,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <entity-find-one entity-name="mantle.account.method.PaymentGatewayConfig" value-field="deletedMethodGateway" cache="true" disable-authz="true">
                     <field-map field-name="paymentGatewayConfigId" from="deletedMethod.paymentGatewayConfigId"/>
                 </entity-find-one>
-                <if condition="deletedMethodGateway?.paymentGatewayTypeEnumId == 'PgtPayTrace'">
+                <if condition="deletedMethodGateway?.paymentGatewayTypeEnumId === 'PgtPayTrace'">
                     <service-call name="mantle.ext.account.gateway.PayTraceServices.delete#CustomerPaymentProfile" in-map="{paymentMethodId:deletedMethod.paymentMethodId}"/>
                 </if>
             </if>

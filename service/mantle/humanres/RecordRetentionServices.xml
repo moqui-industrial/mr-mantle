@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<!-- How long the records of applicants and of former employees are kept (ASVS 14.2.7; RecordRetention.js; docs/security/Data-Classes.md
+    "Applicants and former employees"): the two purges, whose jobs are paused and at 0 days (off) as shipped, and the holds that keep a
+    person's records past them. -->
+<services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
+    <!-- hemp: mr-mantle:process/KeepPersonnelRecords -->
+    <service verb="purge" noun="Applicants" allow-remote="false" transaction="ignore" authenticate="false">
+        <description>Removes each application that was refused or withdrawn more than applicantDays ago, with its interviews and their
+            scorecards, offers, letters, files and notes, each in a transaction of its own; and the applicant, when they have no login,
+            no relationship and no other role and nothing else names them. Kept, and counted with why: one of a person who was hired,
+            who is held (hold#PersonnelRecords), with an open offer, an interview to come or retained evidence, and one with no date of
+            its end. The job purge_Applicants runs it; a user needs ADMIN_OPERATION_MANAGE and gives the job's days
+            (RETENTION_FIXED).</description>
+        <in-parameters>
+            <parameter name="applicantDays" type="Integer" default-value="0"><description>0 keeps all</description></parameter>
+            <parameter name="maxSeconds" type="Integer" default-value="1500"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="removedCount" type="Integer"/>
+            <parameter name="personsRemovedCount" type="Integer"/>
+            <parameter name="keptCount" type="Integer"/>
+            <parameter name="failedCount" type="Integer"/>
+            <parameter name="keptReasons" type="Map"><description>How many were kept for each reason</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/humanres/RecordRetention.js').purgeApplicants(context))</script></actions>
+    </service>
+    <!-- hemp: mr-mantle:process/KeepPersonnelRecords -->
+    <service verb="purge" noun="PersonnelRecords" allow-remote="false" transaction="ignore" authenticate="false">
+        <description>For each person whose last employment ended more than personnelDays ago, removes what was kept of them beside their
+            pay: reviews and goals, training and qualifications, skills, checklists, letters, files, notes, emergency contacts, the
+            application they were hired by, and the reasons written on their changes; each person in a transaction of its own. The
+            employment and its changes, time, leave, pay and tax stay. Kept, and counted with why: a person who is held
+            (hold#PersonnelRecords), who works here since, or with an open claim, advance, case, leave request, change, approval, review,
+            training, checklist or payslip. The job purge_PersonnelRecords runs it; a user needs ADMIN_OPERATION_MANAGE and gives the
+            job's days (RETENTION_FIXED).</description>
+        <in-parameters>
+            <parameter name="personnelDays" type="Integer" default-value="0"><description>0 keeps all</description></parameter>
+            <parameter name="maxSeconds" type="Integer" default-value="1500"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="removedCount" type="Integer"><description>People whose records were removed</description></parameter>
+            <parameter name="keptCount" type="Integer"/>
+            <parameter name="failedCount" type="Integer"/>
+            <parameter name="keptReasons" type="Map"><description>How many were kept for each reason</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/humanres/RecordRetention.js').purgePersonnelRecords(context))</script></actions>
+    </service>
+    <!-- hemp: mr-mantle:process/KeepPersonnelRecords -->
+    <service verb="hold" noun="PersonnelRecords" allow-remote="false">
+        <description>Keeps all records of a person until the hold ends, whatever the days of the purges: a former employee's, by HR
+            (PEOPLE_HR_EDIT) of an employer of theirs, or an applicant's, by a recruiter (PEOPLE_RECRUIT_EDIT) of one they applied to.
+            Refuses a person of no employer of the caller's (RECORD_UNAVAILABLE), the caller's own records (OWN_RECORDS), no reason
+            (REASON_REQUIRED) and a second hold of the employer (ALREADY_HELD).</description>
+        <in-parameters>
+            <parameter name="partyId"/>
+            <parameter name="employmentApplicationId"><description>The applicant's, in place of partyId</description></parameter>
+            <parameter name="organizationPartyId"><description>The employer that holds them; the first of the caller's when not given</description></parameter>
+            <parameter name="reason"/>
+        </in-parameters>
+        <out-parameters><parameter name="personnelRecordHoldId"/></out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/humanres/RecordRetention.js').holdRecords(context))</script></actions>
+    </service>
+    <!-- hemp: mr-mantle:process/KeepPersonnelRecords -->
+    <service verb="end" noun="PersonnelRecordHold" allow-remote="false">
+        <description>Ends a hold, by who may make one of the person; the purges may then remove the records past their days.</description>
+        <in-parameters><parameter name="personnelRecordHoldId" required="true"/></in-parameters>
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/humanres/RecordRetention.js').endHold(context)</script></actions>
+    </service>
+    <service verb="get" noun="PersonnelRecordHold" allow-remote="false">
+        <description>Whether the caller may hold a person's records, by the rule of hold#PersonnelRecords, and the hold of an employer of
+            theirs when there is one; false and nothing for anyone else, so a page asks for whoever opens it.</description>
+        <in-parameters>
+            <parameter name="partyId"/>
+            <parameter name="employmentApplicationId"><description>The applicant's, in place of partyId</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="mayHold" type="Boolean"/>
+            <parameter name="hold" type="Map"><description>personnelRecordHoldId, reason, fromDate, organizationName, heldByName</description></parameter>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/humanres/RecordRetention.js').getHold(context))</script></actions>
+    </service>
+</services>

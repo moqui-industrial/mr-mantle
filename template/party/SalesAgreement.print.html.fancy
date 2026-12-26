@@ -38,7 +38,7 @@ tbody tr { break-inside: avoid; }
 <body>
 <h1>${ec.l10n.localize('Agreement')} ${agreementId}</h1>
 <p class="sub">${revisionText} · ${statusText}<#if typeText> · ${typeText}</#if></p>
-<#if draft == 'Y'><p class="draft">${ec.l10n.localize('Draft: not in force until it is activated')}</p></#if>
+<#if draft === 'Y'><p class="draft">${ec.l10n.localize('Draft: not in force until it is activated')}</p></#if>
 <table class="facts"><tbody>
     <tr><th>${ec.l10n.localize('Seller')}</th><td>${organizationName}</td></tr>
     <#if customerName><tr><th>${ec.l10n.localize('Customer')}</th><td>${customerName}</td></tr></#if>

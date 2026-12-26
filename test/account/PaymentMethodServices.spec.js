@@ -166,10 +166,9 @@ function userWith(kind, permissions) {
     return id
 }
 
-// a list answers card and bank numbers masked; the edit form's single answer has them whole only for the owner's own user or a
-// holder of PAYMENT_NUMBER_VIEW, not for CARD_NUMBER_EDIT or PAYMENT_EDIT alone, and a save that leaves the number out keeps
-// it (SEC-BAP-04)
-feature("payment method lists mask the numbers; the edit answer is whole for PAYMENT_NUMBER_VIEW only, and a save without the number keeps it", {
+// a list and the edit form's single answer have card and bank numbers masked for everyone, a holder of PAYMENT_NUMBER_VIEW too, and
+// say who may ask for the whole one; a save that leaves the number out, or empty, keeps it (SEC-BAP-04, ASVS 14.2.6)
+feature("the reads of a payment method mask its number for everyone, and a save without the number keeps it", {
     when() {
         const list = call("mantle.account.PaymentMethodServices.get#PartyPaymentMethodInfoList", { partyId: ownerId })
         const bankInfo = list.methodInfoList.find(info => info.paymentMethodId == bankId)
@@ -184,27 +183,78 @@ feature("payment method lists mask the numbers; the edit answer is whole for PAY
                     card: call("mantle.account.PaymentMethodServices.get#PartyPaymentMethodInfo", { partyId: ownerId, paymentMethodId: card2Id }) }
             }
         } finally { login("john.doe") }
-        const editor = answers.viewer.bank, editorCard = answers.viewer.card
-        const masked = ["cardEditor", "paymentEditor", "other"].map(name => answers[name])
+        const masked = Object.values(answers)
+        const may = Object.fromEntries(
+            Object.entries(answers).map(([name, {bank, card}]) => [name, [bank.mayShowNumber, card.mayShowNumber]])
+        )
         // the form of a user who sees the number masked sends none
-        const savedId = call("mantle.account.PaymentMethodServices.store#PaymentMethodInfo", { partyId: ownerId, paymentMethodId: bankId,
-            paymentMethodTypeEnumId: "PmtBankAccount", bankName: "Card Bank 3", routingNumber: "021000021" }).paymentMethodId
+        const savedId = call("mantle.account.PaymentMethodServices.store#PaymentMethodInfo", {
+            partyId: ownerId,
+            paymentMethodId: bankId,
+            paymentMethodTypeEnumId: "PmtBankAccount",
+            bankName: "Card Bank 3",
+            routingNumber: "021000021",
+            accountNumber: ""
+        }).paymentMethodId
         const saved = ec.entity.find("mantle.account.method.BankAccount").condition("paymentMethodId", savedId).one()
         bankId = savedId
-        return { bankInfo, cardInfo, editor, editorCard, masked, saved }
+        return {bankInfo, cardInfo, may, masked, saved}
     },
-    then({ bankInfo, cardInfo, editor, editorCard, masked, saved }) {
+    then({bankInfo, cardInfo, may, masked, saved}) {
         !("accountNumber" in bankInfo.bankAccount)
         bankInfo.maskedAccountNumber == "•••• 5666"
         !("cardNumber" in cardInfo.creditCard)
         cardInfo.maskedCardNumber.endsWith("1111")
-        editor.fullNumbers == true
-        editor.bankAccount.accountNumber == "444555666"
-        editorCard.creditCard.cardNumber == "4111111111111111"
-        masked.every(({ bank }) => bank.fullNumbers == false && !("accountNumber" in bank.bankAccount) && bank.maskedAccountNumber == "•••• 5666")
-        masked.every(({ card }) => !("cardNumber" in card.creditCard) && card.maskedCardNumber.endsWith("1111"))
+        bankInfo.mayShowNumber && cardInfo.mayShowNumber
+        may == {viewer: [true, true], cardEditor: [false, false], paymentEditor: [false, false], other: [false, false]}
+        masked.length == 4 &&
+            masked.every(({bank}) => !("accountNumber" in bank.bankAccount) && bank.maskedAccountNumber == "•••• 5666")
+        masked.every(({card}) => !("cardNumber" in card.creditCard) && card.maskedCardNumber.endsWith("1111"))
         saved.bankName == "Card Bank 3"
         saved.accountNumber == "444555666"
+    }
+})
+
+// The whole number by itself (ASVS 14.2.6). Who saw which record's number is the framework's SecretAccessLog, whose line names this
+// service; a masked read of the same field names its own.
+feature("the whole number is a step of its own: with the permission or as the owner, after a recent sign-in, and recorded", {
+    when() {
+        const {as, asked} = ec.resource.script("component://mr-mantle/test/RecentAuthCalls.js")
+        const service = "mantle.account.PaymentMethodServices.get#PaymentMethodNumber"
+        const viewer = userWith("NUMBER_SHOW", ["PAYMENT_NUMBER_VIEW"]),
+            editor = userWith("NUMBER_EDIT", ["PAYMENT_EDIT", "CARD_NUMBER_EDIT"])
+        const show = (username, minutes, paymentMethodId, partyId = ownerId) =>
+            as(username, minutes, service, {partyId, paymentMethodId})
+        const seen = () => {
+            ec.factory.flushSecretLog()
+            return ec.entity
+                .find("moqui.security.SecretAccessLog")
+                .condition({userId: viewer, pkText: bankId})
+                .disableAuthz()
+                .list()
+                .filter(row => row.artifactName.includes("get#PaymentMethodNumber"))
+                .map(row => [row.entityName, row.fieldName])
+        }
+        const before = seen()
+        return {
+            bank: show(viewer, 1, bankId),
+            card: show(viewer, 1, card2Id),
+            stale: asked(show(viewer, 6, bankId)),
+            staleOut: show(viewer, 6, bankId).accountNumber,
+            refused: show(editor, 1, bankId),
+            other: show(viewer, 1, bankId, "CustJqp"),
+            before,
+            seen: seen()
+        }
+    },
+    then({bank, card, stale, staleOut, refused, other, before, seen}) {
+        bank.error == "" && bank.accountNumber == "444555666" && !bank.cardNumber
+        card.error == "" && card.cardNumber == "4111111111111111"
+        stale && !staleOut
+        refused.error.includes("PERMISSION_DENIED") && !refused.accountNumber
+        other.error.includes("not found for party") && !other.accountNumber
+        before.length == 0
+        seen.length > 0 && seen.every(row => row[1] == "accountNumber")
     },
 })
 

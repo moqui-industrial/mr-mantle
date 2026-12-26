@@ -172,7 +172,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <entity-set value-field="productStore" map="newValues" include="nonpk"/>
 
-            <if condition="productStoreId &amp;&amp; productStoreId != baseProductStoreId"><then>
+            <if condition="productStoreId &amp;&amp; productStoreId !== baseProductStoreId"><then>
                 <set field="productStore.productStoreId" from="productStoreId"/>
             </then><else>
                 <set field="productStore.productStoreId" from="null"/>

@@ -747,7 +747,8 @@ along with this software (see the LICENSE.md file). If not, see
             if (!root && template.emailServerId) root = String(ec.entity.find('moqui.basic.email.EmailServer')
                     .condition('emailServerId', template.emailServerId).useCache(true).one()?.webBaseUrl || '').trim()
             if (!root) { try { root = ec.web ? String(ec.web.getWebappRootUrl(true, null) || '') : '' } catch (err) { root = '' } }
-            if (/^https?:\/\/(localhost|127\.0\.0\.1)([:\/]|$)/i.test(root)) root = ''
+            const rootHost = ec.resource.script('component://mr-mantle/service/mantle/other/WebAddress.js').hostOf(root) || ''
+            if (rootHost === 'localhost' || rootHost === '::1' || /^127(\.\d+){3}$/.test(rootHost)) root = ''
             if (!root) { ec.message.addError('The unsubscribe links need the site address: give baseUrl, the template\'s web host name or its email server\'s web base URL'); return }
             let organizationName = null
             if (list.ownerPartyId) {

@@ -50,9 +50,9 @@
         <fields fieldSeqId="55" fieldPath="orderHeader:statusLogs:changedByUserId" fieldNameAlias="statusChangedByUserId"/>
 
         <!-- get most recent approved and completed dates (sort reverse) -->
-        <fields fieldSeqId="61" fieldPath="(statusLogs?.slice().sort((a, b) => Number(b.statusChangedDate) - Number(a.statusChangedDate)).find((it) => it.newStatusId == 'OrderApproved')?.statusChangedDate)"
+        <fields fieldSeqId="61" fieldPath="(statusLogs?.slice().sort((a, b) => Number(b.statusChangedDate) - Number(a.statusChangedDate)).find((it) => it.newStatusId === 'OrderApproved')?.statusChangedDate)"
                 fieldNameAlias="approvedDate" fieldType="date"/>
-        <fields fieldSeqId="62" fieldPath="(statusLogs?.slice().sort((a, b) => Number(b.statusChangedDate) - Number(a.statusChangedDate)).find((it) => it.newStatusId == 'OrderCompleted')?.statusChangedDate)"
+        <fields fieldSeqId="62" fieldPath="(statusLogs?.slice().sort((a, b) => Number(b.statusChangedDate) - Number(a.statusChangedDate)).find((it) => it.newStatusId === 'OrderCompleted')?.statusChangedDate)"
                 fieldNameAlias="completedDate" fieldType="date"/>
         <fields fieldSeqId="65" fieldPath="(approvedDate &amp;&amp; placedDate ? (Number(approvedDate) - Number(placedDate)) / (60*60*1000) : null)"
                 fieldNameAlias="approvedHours" fieldType="double"/>
@@ -406,9 +406,9 @@
         <fields fieldSeqId="42" fieldPath="parties:roleTypeId" fieldNameAlias="assignedRoleTypeId"/>
         <fields fieldSeqId="43" fieldPath="parties:thruDate" fieldNameAlias="assignedThruDate"/>
         <!-- the current owner and team: the party rows of those roles not ended -->
-        <fields fieldSeqId="51" fieldPath="(parties?.find((it) =&gt; it.assignedRoleTypeId == 'SalesRepresentative' &amp;&amp; !it.assignedThruDate)?.assignedPartyId)"
+        <fields fieldSeqId="51" fieldPath="(parties?.find((it) =&gt; it.assignedRoleTypeId === 'SalesRepresentative' &amp;&amp; !it.assignedThruDate)?.assignedPartyId)"
                 fieldNameAlias="ownerPartyId" fieldType="keyword"/>
-        <fields fieldSeqId="52" fieldPath="(parties?.find((it) =&gt; it.assignedRoleTypeId == 'SalesTeam' &amp;&amp; !it.assignedThruDate)?.assignedPartyId)"
+        <fields fieldSeqId="52" fieldPath="(parties?.find((it) =&gt; it.assignedRoleTypeId === 'SalesTeam' &amp;&amp; !it.assignedThruDate)?.assignedPartyId)"
                 fieldNameAlias="teamPartyId" fieldType="keyword"/>
     </dataDocuments>
     <!-- impl-sales P20 (§4 Nov 14, the user's call): the quote dataset's document, MantleSalesQuote, a Sales quote's part (OrderPart of an
@@ -436,9 +436,9 @@
         <fields fieldSeqId="21" fieldPath="parties:partyId" fieldNameAlias="assignedPartyId"/>
         <fields fieldSeqId="22" fieldPath="parties:roleTypeId" fieldNameAlias="assignedRoleTypeId"/>
         <!-- the owner and team: the part's party rows of those roles (create#Quote writes one of each; a change replaces it) -->
-        <fields fieldSeqId="31" fieldPath="(parties?.find((it) =&gt; it.assignedRoleTypeId == 'SalesRepresentative')?.assignedPartyId)"
+        <fields fieldSeqId="31" fieldPath="(parties?.find((it) =&gt; it.assignedRoleTypeId === 'SalesRepresentative')?.assignedPartyId)"
                 fieldNameAlias="ownerPartyId" fieldType="keyword"/>
-        <fields fieldSeqId="32" fieldPath="(parties?.find((it) =&gt; it.assignedRoleTypeId == 'SalesTeam')?.assignedPartyId)"
+        <fields fieldSeqId="32" fieldPath="(parties?.find((it) =&gt; it.assignedRoleTypeId === 'SalesTeam')?.assignedPartyId)"
                 fieldNameAlias="teamPartyId" fieldType="keyword"/>
         <conditions conditionSeqId="01" fieldNameAlias="orderPurposeEnumId" fieldValue="OrpSalesQuote"/>
     </dataDocuments>

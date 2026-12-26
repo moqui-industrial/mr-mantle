@@ -14,12 +14,21 @@
         screen belongs to the app. -->
     <moqui.security.user.NotificationTopic topic="WarehouseReceiptException" description="Receipt exception" typeString="warning"
             showAlert="Y" persistOnSend="Y" receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
-            titleTemplate="Receipt ${shipmentId}: ${kind == 'REJECTED' ? 'units rejected'
+            titleTemplate="Receipt ${shipmentId}: ${kind === 'REJECTED' ? 'units rejected'
                 : 'short, remainder ' + kind.toLowerCase()}"/>
 
     <!-- Notification: a user mentioned in a note or message on a record, and the followers of a record (Chatter;
         mantle.party.CommunicationServices.notify#RecordMention and notify#RecordFollowers). No link template: the
         record's screen belongs to the app, so the caller passes it as recordUrl. -->
+    <!-- Long work a person asked for, run in the background, that has ended (mantle.record.BackgroundRunServices.run#Requested) -->
+    <moqui.security.user.NotificationTopic topic="BackgroundRun" inboxEnumId="NinNotifications"
+            description="Work in the background ended" typeString="info" showAlert="Y" persistOnSend="Y"
+            receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
+            titleTemplate="${title}: ${failed ? 'not finished' : problems ? 'done, but for some of it' : 'done'}"/>
+    <!-- One whose server stopped before it ended: marked failed, and who asked for it told -->
+    <moqui.service.job.ServiceJob jobName="end_LostRuns" description="End work in the background lost with its server"
+            serviceName="mantle.record.BackgroundRunServices.end#LostRuns" cronExpression="0 1/5 * * * ?" paused="N"
+            errorHistoryOnly="Y"/>
     <moqui.security.user.NotificationTopic topic="ChatterMention" description="Mentioned on a Record" typeString="info"
             showAlert="Y" persistOnSend="Y" receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
             titleTemplate="${authorName} mentioned you on ${recordName}: ${summary}" linkTemplate=""/>
@@ -59,7 +68,7 @@
         Notifications inbox. The app that shows work items sets the link (IronStone Projects: BossSetupData02Projects.xml). -->
     <moqui.security.user.NotificationTopic topic="WorkItemAssigned" inboxEnumId="NinNotifications" description="Work Item Assigned to You" typeString="info"
             showAlert="Y" persistOnSend="Y" receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
-            titleTemplate="${assignedByName} assigned you ${itemCount > 1 ? itemCount + ' work items: ' + summary : workEffortId + ': ' + workEffortName + ' (' + projectName + ')'}"/>
+            titleTemplate="${itemCount > 1 ? ec.resource.expand('$' + '{assignedByName} assigned you $' + '{itemCount} work items: $' + '{summary}', '', {assignedByName: assignedByName, itemCount: itemCount, summary: summary}) : ec.resource.expand('$' + '{assignedByName} assigned you $' + '{workEffortId}: $' + '{workEffortName} ($' + '{projectName})', '', {assignedByName: assignedByName, workEffortId: workEffortId, workEffortName: workEffortName, projectName: projectName})}"/>
     <!-- the changes one save made to a work item the user follows, is assigned to or reported (mantle.work.TaskServices.
         notify#WorkItemChanged): workEffortId, workEffortName, rootWorkEffortId, projectName, authorUserId, authorName (none for a
         change with no user), itemCount (1), changeList (each {fieldName, label, text}) and summary, of the changes the user may

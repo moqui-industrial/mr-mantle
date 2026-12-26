@@ -8,6 +8,7 @@
 const S = "mantle.public."
 const REPOSITORY = "mantle.smithy.SmithyRepository"
 const publicApps = () => ec.resource.script("component://mr-mantle/service/mantle/public/PublicApps.js")
+const {hostOf} = ec.resource.script("component://mr-mantle/service/mantle/other/WebAddress.js")
 const text = value => (value == null ? "" : String(value))
 function asSystem(work) {
     const was = ec.artifactExecution.disableAuthz()
@@ -94,8 +95,8 @@ function offeredSite(offer) {
     } catch (error) {
         // no request: a job or a spec asks with the offer alone
     }
-    const base = /^https?:\/\/([^/:?#]+)/i.exec(text(offer?.baseUrl))
-    if (base) hosts.push(base[1])
+    const base = hostOf(text(offer?.baseUrl))
+    if (base) hosts.push(base)
     for (const hostname of hosts.map(host => host.toLowerCase().replace(/\.$/, ""))) {
         const host = one(S + "PublicSiteHost", {hostname})
         if (host && !publicApps().isPreviewHost(host) && serves(host.siteId)) return host.siteId

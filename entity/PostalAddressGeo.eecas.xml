@@ -28,8 +28,8 @@ along with this software (see the LICENSE.md file). If not, see
     </eeca>
     <eeca id="PostalAddressCodeGeoUpdate" entity="mantle.party.contact.PostalAddress" on-update="true" run-before="true"
             run-on-error="false" get-entire-entity="true" get-original-value="true">
-        <condition><expression>originalValue != null &amp;&amp; (originalValue.postalCode != postalCode ||
-            originalValue.countryGeoId != countryGeoId)</expression></condition>
+        <condition><expression>originalValue != null &amp;&amp; (originalValue.postalCode !== postalCode ||
+            originalValue.countryGeoId !== countryGeoId)</expression></condition>
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/other/MapPlaces.js').resolvePostalCodeGeo(entityValue)</script></actions>
     </eeca>
 </eecas>

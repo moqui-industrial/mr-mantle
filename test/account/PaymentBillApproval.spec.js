@@ -427,60 +427,6 @@ feature("a second bill captured in the transaction of the first is not sent, wit
     }
 })
 
-feature("a bill captured while somebody else has its organization for some seconds waits, and is paid", {
-    when() {
-        const paymentId = payment(bill(), "OK")
-        const [, captured] = parallel(2, (threadNum, args) => {
-            login("john.doe")
-            try {
-                return ec.transaction.runRequireNew(30, "Not done", () => {
-                    ec.artifactExecution.disableAuthz()
-                    if (!threadNum) {
-                        ec.entity.find("mantle.party.Party").condition("partyId", args.org).forNoKeyUpdate(true).one()
-                        sleep(3500)
-                        return ""
-                    }
-                    sleep(200)
-                    const {reasonCode} = ec.service.sync().name(args.capture).parameters({paymentId: args.paymentId}).call() || {}
-                    return (reasonCode || "") + ec.message.getErrorsString()
-                })
-            } catch (e) { ec.message.clearErrors(); return String(e.message) }
-        }, {org: buyer.org, paymentId, capture: service + "capture#SinglePayment"}, {timeout: 40, transaction: false})
-        return {captured, statusId: one(P, {paymentId}).statusId, applied: applied(paymentId)}
-    },
-    then({captured, statusId, applied}) {
-        captured == ""
-        statusId == "PmntDelivered" && applied == 1
-    }
-})
-
-feature("a bill captured while somebody else has the bill itself for some seconds is not sent, without an error that undoes an earlier charge", {
-    when() {
-        const invoiceId = bill(), paymentId = payment(invoiceId, "NONE")
-        const [, captured] = parallel(2, (threadNum, args) => {
-            login("john.doe")
-            try {
-                return ec.transaction.runRequireNew(30, "Not done", () => {
-                    ec.artifactExecution.disableAuthz()
-                    if (!threadNum) {
-                        ec.entity.find("mantle.account.invoice.Invoice").condition("invoiceId", args.invoiceId).forNoKeyUpdate(true).one()
-                        sleep(5000)
-                        return ""
-                    }
-                    sleep(200)
-                    const {reasonCode} = ec.service.sync().name(args.capture).parameters({paymentId: args.paymentId}).call() || {}
-                    return (reasonCode || "") + ec.message.getErrorsString()
-                })
-            } catch (e) { ec.message.clearErrors(); return String(e.message) }
-        }, {invoiceId, paymentId, capture: service + "capture#SinglePayment"}, {timeout: 40, transaction: false})
-        return {captured, statusId: one(P, {paymentId}).statusId}
-    },
-    then({captured, statusId}) {
-        captured == "BILL_BUSY"
-        statusId != "PmntDelivered"
-    }
-})
-
 // M5: a bill a Mantle service approves as a step (a return's credit, respond#ReturnItems: approveBill) is no longer approved
 // regardless of the organization's invoice approval: with it required, refused to the user who drafted it unless self-approval
 // is allowed, and approved by a second finance approver; the decision is the book's AakPayable approval

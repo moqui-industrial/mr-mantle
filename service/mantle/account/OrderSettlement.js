@@ -371,6 +371,35 @@ function leftOver(orderId, orderPartSeqId = null) {
     return {left: ids(left), free: closed ? [] : ids(left)}
 }
 
+// Refuses a person's charge, or a new authorization, of a payment of an order or a part that is cancelled or rejected and has nothing to
+// pay: a released card would be charged again. Not refused: one applied or made for an invoice that is owed, or while what was shipped is
+// still to bill or unpaid. For authorize# and capture#SinglePayment, before the gateway is sent anything new; money it took already is
+// recorded all the same. The rules' and services' own charges check their orders themselves.
+function requireWanted(payment) {
+    if (!payment.orderId || payment.isGroupPayment === "Y" || payment.refundForPaymentId) return
+    if (!lib.personCall() || lib.ruleBeneath()) return
+    if (ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceSettlement.js").isIssuing()) return
+    const state = read(payment.orderId)
+    if (!state) return
+    const closed = ended(state)
+    const own = state.parts.find(part => part.orderPartSeqId === payment.orderPartSeqId)
+    if (!closed && !(own && ended(own))) return
+    if (madeFor(state, payment) || rows(PAYMENT + "Application", {paymentId: payment.paymentId}).some(row => row.invoiceId)) return
+    const needs = part =>
+        needOf(state, part, true).compare(0) > 0 ||
+        shippedUnbilled(state, state.items.filter(item => item.orderPartSeqId === part.orderPartSeqId).map(item => item.orderItemSeqId))
+    if ((closed ? state.parts : [own]).some(needs)) return
+    const name = closed ? "Order " + payment.orderId : "Part " + own.orderPartSeqId + " of order " + payment.orderId
+    lib.denied(
+        "ORDER_ENDED",
+        name +
+            ((closed ? state : own).statusId === "OrderRejected" ? " is rejected" : " is cancelled") +
+            " and nothing of it is unpaid, so payment " +
+            payment.paymentId +
+            " is not charged"
+    )
+}
+
 // ===== an invoice being issued =====
 // The payments not taken that their gateway may have taken all the same: sent with no answer known, with it for its decision, or open on
 // the customer's payment page (GatewaySends.js unanswered). By id, why.
@@ -712,6 +741,7 @@ function saleParts(orderId, invoiceId) {
     settleWaiting,
     inTurn,
     leftOver,
+    requireWanted,
     paidUp,
     byUser,
     posted,
