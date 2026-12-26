@@ -25,8 +25,9 @@
 // - A refund is Accounting's: a cancelled paid place's refund is handed to the payment services after the commit (release of an
 //   authorization once none of its places is left, else refund#SinglePayment of the place's line and its tax once captured, at the
 //   percentage decided at its cancellation: the accepted terms' rule, 100 for a place never confirmed, or staff's), each with an
-//   operation key of the registration, and shown pending until the provider's result; a failed one is Accounting's to finish
-//   (ErfFailed), never retried blind.
+//   operation key of the registration, and shown pending until the provider's result; a failed one (ErfFailed) is never retried
+//   blind: an events manager sends again what was declined for certain, and Accounting finishes the others
+//   (EventRegistrationRefunds.js).
 // - The visitor key (Marketing follow-up 5): Register's payment start may carry the frontend's first-party visitor key, as Shop's
 //   submit does since follow-up 4; only its digest is kept with the ticket order (OrderHeader.marketingVisitorKeyHash), and only
 //   where Marketing would keep the key on an event (MarketingTracking.js checkoutVisitorKeyHash: the seller's policy or the buyer's
@@ -39,6 +40,7 @@ const places = () => ec.resource.script("component://mr-mantle/service/mantle/wo
 const setup = () => ec.resource.script("component://mr-mantle/service/mantle/work/EventRegistrations.js")
 const attempts = () => ec.resource.script("component://mr-mantle/service/mantle/account/PaymentAttempts.js")
 const gatewaySends = () => ec.resource.script("component://mr-mantle/service/mantle/account/GatewaySends.js")
+const refunds = () => ec.resource.script("component://mr-mantle/service/mantle/work/EventRegistrationRefunds.js")
 const apps = () => ec.resource.script("component://mr-mantle/service/mantle/public/PublicApps.js")
 const marketingTracking = () => ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingTracking.js")
 const {find, one, rows, call, denied, ms} = lib
@@ -530,7 +532,11 @@ function apply(eventReservationId) {
         }
         // a place cancelled while its payment was out: the refund handed over now
         for (const row of paid.filter(row => row.statusId === "EvrCancelled" && !row.refundStatusId)) {
-            call("update#" + REGISTRATION, {eventRegistrationId: row.eventRegistrationId, refundStatusId: "ErfRequested"})
+            call("update#" + REGISTRATION, {
+                eventRegistrationId: row.eventRegistrationId,
+                refundStatusId: "ErfRequested",
+                refundTry: 1
+            })
             places().record(row, "EraRefundRequested", {})
             refundAfterCommit(row.eventRegistrationId)
         }
@@ -600,89 +606,76 @@ const refundAfterCommit = eventRegistrationId =>
         .parameters({registrationId: eventRegistrationId})
         .registerOnCommit()
 // A cancelled paid place's refund handed to the payment services: an authorization released once none of its places is left (all
-// of them refunded together), a taken payment refunded by the place's share; each with its registration's operation key, so a
-// repeat asks the provider nothing new. Its result kept on the place.
+// of them refunded together), a taken payment refunded by what is due of the place's share (EventRegistrationRefunds.js); each with
+// an operation key of the registration and its try, so a repeat asks the provider nothing new. Its result kept on the place.
 function refundPayment(p) {
     const eventRegistrationId = text(p.registrationId)
     const row = eventRegistrationId ? one(REGISTRATION, {eventRegistrationId}) : null
     if (!row || row.refundStatusId !== "ErfRequested") return {}
     const payment = paymentOf(row)
-    const setRefund = (ids, refundStatusId, values = {}, note = "") => {
-        for (const id of ids) {
-            const target = one(REGISTRATION, {eventRegistrationId: id})
-            if (!target || target.refundStatusId !== "ErfRequested") continue
+    // the registrations still at the try that this is the result of
+    const setRefund = (asked, refundStatusId, values = {}, note = "") => {
+        for (const {eventRegistrationId: id, refundTry} of asked) {
+            const target = find(REGISTRATION, {eventRegistrationId: id}).forUpdate(true).one()
+            if (target?.refundStatusId !== "ErfRequested" || Number(target.refundTry || 1) !== Number(refundTry || 1)) continue
             call("update#" + REGISTRATION, Object.assign({eventRegistrationId: id, refundStatusId}, values))
             places().record(target, "EraRefunded", {reason: note})
         }
+        return {refundStatusId: one(REGISTRATION, {eventRegistrationId}).refundStatusId}
     }
-    if (!payment || !approvedStatuses.includes(payment.statusId)) {
-        setRefund([eventRegistrationId], "ErfNone", {}, "Nothing was taken")
-        return {refundStatusId: "ErfNone"}
-    }
-    const ofPayment = rows(REGISTRATION, {paymentId: payment.paymentId})
+    if (!payment || !approvedStatuses.includes(payment.statusId)) return setRefund([row], "ErfNone", {}, "Nothing was taken")
+    const {paymentId, amountUomId} = payment
+    const ofPayment = rows(REGISTRATION, {paymentId})
     const success = responseId => {
         const response = responseId ? one(R, {paymentGatewayResponseId: responseId}) : null
         return response?.resultSuccess === "Y"
     }
     if (payment.statusId === "PmntAuthorized") {
         if (ofPayment.some(other => other.statusId !== "EvrCancelled")) return {refundStatusId: "ErfRequested", waiting: true}
-        const requested = ofPayment
-            .filter(other => other.refundStatusId === "ErfRequested")
-            .map(other => other.eventRegistrationId)
+        const requested = ofPayment.filter(other => other.refundStatusId === "ErfRequested")
         let out
         try {
-            out = attempts().asAttempt(payment.paymentId, () =>
+            out = attempts().asAttempt(paymentId, () =>
                 lib.probe("mantle.account.PaymentServices.release#SinglePayment", {
-                    paymentId: payment.paymentId,
-                    operationKey: "evreg-release-" + payment.paymentId
+                    paymentId,
+                    operationKey: "evreg-release-" + paymentId
                 })
             )
         } catch (error) {
             ec.logger.warn(
-                "Registration payment " + payment.paymentId + " release failed: " + String(error?.message || error).split("\n")[0]
+                "Registration payment " + paymentId + " release failed: " + String(error?.message || error).split("\n")[0]
             )
         }
-        if (success(out?.paymentGatewayResponseId))
-            setRefund(requested, "ErfRefunded", {}, "The payment's authorization was released")
-        else setRefund(requested, "ErfFailed", {}, "The release was not confirmed; Accounting finishes it")
-        return {refundStatusId: one(REGISTRATION, {eventRegistrationId}).refundStatusId}
+        return success(out?.paymentGatewayResponseId)
+            ? setRefund(requested, "ErfRefunded", {}, "The payment's authorization was released")
+            : setRefund(requested, "ErfFailed", {}, "The release was not confirmed; Accounting finishes it")
     }
-    const share = shareOf(row)
-    if (share.compare(dec(0)) <= 0) {
-        setRefund([eventRegistrationId], "ErfNone", {}, "A free place")
-        return {refundStatusId: "ErfNone"}
-    }
-    // the percentage decided at the cancellation (none kept: a cancellation before follow-up 1, refunded in full)
-    const percent = row.refundPercent == null ? dec(100) : dec(row.refundPercent)
-    const amount =
-        percent.compare(dec(100)) >= 0 ? share : roundMoney(share.multiply(percent).divide(dec(100)), payment.amountUomId)
-    if (amount.compare(dec(0)) <= 0) {
-        setRefund([eventRegistrationId], "ErfNone", {}, "Not refundable under the terms")
-        return {refundStatusId: "ErfNone"}
-    }
-    let out
-    try {
-        out = attempts().asAttempt(payment.paymentId, () =>
-            lib.probe("mantle.account.PaymentServices.refund#SinglePayment", {
-                paymentId: payment.paymentId,
-                amount,
-                operationKey: "evreg-refund-" + eventRegistrationId
-            })
+    if (shareOf(row).compare(dec(0)) <= 0) return setRefund([row], "ErfNone", {}, "A free place")
+    // in one transaction that holds the payment: what is due of the place, with every refund made of the payment by then, and its sending
+    const {result, error} = step("Registration refund " + eventRegistrationId, () => {
+        const place = refunds().refundsOf(gatewaySends().locked(paymentId, true)).get(eventRegistrationId)
+        // another worker had it first
+        if (place?.row.refundStatusId !== "ErfRequested" || refunds().keyOf(place.row) !== refunds().keyOf(row))
+            return {had: true}
+        // a try that was sent before is answered by its key, for its amount
+        const amount = place.last ? dec(place.last.amount) : place.due
+        if (amount.compare(dec(0)) <= 0) return {none: place.decided.compare(dec(0)) <= 0, before: true}
+        const out = attempts().asAttempt(paymentId, () =>
+            call("mantle.account.PaymentServices.refund#SinglePayment", {paymentId, amount, operationKey: refunds().keyOf(row)})
         )
-    } catch (error) {
-        ec.logger.warn(
-            "Registration " + eventRegistrationId + " refund failed: " + String(error?.message || error).split("\n")[0]
-        )
-    }
-    if (success(out?.paymentGatewayResponseId))
-        setRefund(
-            [eventRegistrationId],
-            "ErfRefunded",
-            {refundPaymentId: out.refundPaymentId || null},
-            "Refunded " + moneyText(amount, payment.amountUomId)
-        )
-    else setRefund([eventRegistrationId], "ErfFailed", {}, "The refund was not confirmed; Accounting finishes it")
-    return {refundStatusId: one(REGISTRATION, {eventRegistrationId}).refundStatusId}
+        return {
+            amountText: moneyText(amount, amountUomId),
+            refundPaymentId: out.refundPaymentId || null,
+            done: success(out.paymentGatewayResponseId)
+        }
+    })
+    if (error) ec.logger.warn("Registration " + eventRegistrationId + " refund failed: " + error)
+    const {had, none, before, done, amountText, refundPaymentId} = result || {}
+    if (had) return {refundStatusId: one(REGISTRATION, {eventRegistrationId}).refundStatusId}
+    if (none) return setRefund([row], "ErfNone", {}, "Not refundable under the terms")
+    if (before) return setRefund([row], "ErfRefunded", {}, "Refunded before: nothing is left to refund")
+    if (done) return setRefund([row], "ErfRefunded", {refundPaymentId}, "Refunded " + amountText)
+    return setRefund([row], "ErfFailed", {}, refunds().failureText(row, amountText, error))
 }
 // The order of cancelled places cancelled through the order's own service once none of them is left (an unplaced order too). An order
 // already invoiced (approved, its payment captured; follow-up 1) is left as it is: its places' refunds are Accounting's payments.
@@ -873,6 +866,7 @@ function reconcile(p) {
     paymentOf,
     paymentText,
     shareOf,
+    roundMoney,
     openAmounts,
     startPayment,
     quoteOf,

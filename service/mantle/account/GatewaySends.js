@@ -60,6 +60,8 @@ const operations = {
 }
 const refusals = ["resultDeclined", "resultError", "resultNsf", "resultBadExpire", "resultBadCardNumber"]
 const results = ["resultSuccess", ...refusals]
+// The refusals that say the gateway did nothing; an error (resultError) may come from after it did.
+const declines = ["resultDeclined", "resultNsf", "resultBadExpire", "resultBadCardNumber"]
 // What a send keeps of its answer beside the results.
 const told = ["referenceNum", "altReference", "approvalCode", "reasonCode", "authorizationExpiresDate"]
 const flagged = (row, names) => names.some(name => row[name] === "Y")
@@ -160,7 +162,11 @@ function send({operation, payment, config, parameters, organizationPartyId, capt
         // refused before it was sent: whatever becomes of this transaction, the gateway has nothing
         const unsent = discardUnsent()
         const answer = finish(out)
-        if (unsent) return answer
+        if (unsent) {
+            if (answer && answer.resultSuccess !== "Y")
+                call("update#" + R, {paymentGatewayResponseId: answer.paymentGatewayResponseId, notSent: "Y"})
+            return answer
+        }
         if (!answer)
             return respond(one(SEND, {paymentGatewaySendId}), "The gateway's service did not say what the gateway answered")
         keep(paymentGatewaySendId, answer)
@@ -351,6 +357,44 @@ const approved = paymentId =>
     !unknownAnswers(paymentId).length
 // Whether the gateway did what the response is of: what a lookup or a person told since goes before its answer.
 const did = row => (row.outcomeFound ? row.outcomeFound === "Y" : row.resultSuccess === "Y")
+// Each refund of the payment asked of its gateway, the newest first: {operationKey, amount, refundPaymentId, counted (what it takes of
+// the payment in PaymentRuns.js refundTotal), outcome, notSent, message}. The outcome is done; notDone, only where that is certain: the
+// gateway declined it, it was never sent, or a lookup found that the gateway has none of it; else unknown, also when a person recorded
+// it as not done, as the gateway may still tell otherwise (notDone).
+function refundsAsked(paymentId) {
+    const outcomeOf = (row, refund) => {
+        if (did(row) || ["PmntDelivered", "PmntConfirmed"].includes(refund?.statusId)) return "done"
+        if (row.resultUnknown === "Y") return row.outcomeFound === "N" && row.outcomeByHand !== "Y" ? "notDone" : "unknown"
+        return row.notSent === "Y" || flagged(row, declines) ? "notDone" : "unknown"
+    }
+    const seen = (row, refund, outcome) => ({
+        operationKey: row.operationKey,
+        amount: row.amount,
+        refundPaymentId: refund?.paymentId || null,
+        counted: refund && !["PmntCancelled", "PmntVoid", "PmntDeclined"].includes(refund.statusId) ? refund.amount : 0,
+        outcome,
+        notSent: row.notSent === "Y",
+        message: row.reasonMessage
+    })
+    const isRefund = row => row.paymentOperationEnumId === "PgoRefund" && row.paymentId === paymentId
+    const paymentOf = row => (row.refundPaymentId ? one(P, {paymentId: row.refundPaymentId}) : null)
+    const sent = sendsOf(paymentId)
+        .filter(isRefund)
+        .reverse()
+        .map(row => {
+            const refund = paymentOf(row)
+            const asked = seen(row, refund, "unknown")
+            // one its gateway refused takes nothing, though its answer is still to be recorded (openSends)
+            return refund || (row.answeredDate && flagged(row, refusals)) ? asked : {...asked, counted: row.amount ?? 0}
+        })
+    const answered = answersOf(paymentId)
+        .filter(isRefund)
+        .map(row => {
+            const refund = paymentOf(row)
+            return seen(row, refund, outcomeOf(row, refund))
+        })
+    return [...sent, ...answered]
+}
 // The response of the payment's last approved authorization, while the payment has a reference to capture it by. Or null.
 const lastApproved = ({paymentId, paymentRefNum}) =>
     (paymentRefNum && answersOf(paymentId).find(row => authorizations.includes(row.paymentOperationEnumId) && did(row))) || null
@@ -1754,6 +1798,7 @@ function recordOutcome(p) {
     unknown,
     unrecorded,
     lostRefundTotal,
+    refundsAsked,
     approved,
     did,
     approval,

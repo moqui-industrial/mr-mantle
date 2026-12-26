@@ -4,6 +4,13 @@ The table check adds new tables and columns on start, but never changes a primar
 `docs/Run-Deploy.md`, Upgrading). A Mantle entity whose key changed needs its table rebuilt once on a database made
 before the change. A new database needs nothing.
 
+## Refunds of cancelled registrations (December 2026)
+
+A refund that its provider declined for certain, or that was never sent, can be sent again (`send#RefundsAgain`), for a holder of
+`MARKETING_EVENT_MANAGE`. `EventRegistration.refundTry` and `PaymentGatewayResponse.notSent` are new, and empty for what was before.
+So a refund that failed before the upgrade can be sent again only if the provider's answer says that it was declined; the others stay
+with Accounting. Load the seed data for the new action `EraRefundAgain` and the new words of `ErfFailed` ("Refund not confirmed").
+
 ## The registrations of a cancelled event (December 2026)
 
 `cancel#EventOccurrence` still changes no registration. In a cancelled event, or a cancelled date of a recurring one,

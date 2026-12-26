@@ -342,11 +342,14 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="canNotify" type="Boolean"/>
             <parameter name="canReissue" type="Boolean"/>
             <parameter name="termsRefundPercent" type="BigDecimal"/>
+            <parameter name="failedRefund" type="Map"><description>Of a refund that failed: {state (again, done, unknown or accounting:
+                find#FailedRefunds), amountText, decidedText, refundedBeforeText (what was refunded of it before)}</description></parameter>
         </out-parameters>
         <actions>
             <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/work/EventRegistrationPlaces.js').execute('getRegistration', context)"/>
             <set field="canReissue" from="out.canReissue"/>
             <set field="termsRefundPercent" from="out.termsRefundPercent"/>
+            <set field="failedRefund" from="out.failedRefund"/>
             <set field="registration" from="out.registration"/>
             <set field="actions" from="out.actions"/>
             <set field="canCancel" from="out.canCancel"/>
@@ -605,6 +608,53 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/work/EventRegistrationsCalledOff.js').execute('cancelEvent', context))</script></actions>
     </service>
+    <!-- hemp: mr-mantle:process/RegisterForEvent -->
+    <service verb="find" noun="FailedRefunds" allow-remote="false" read-only="true">
+        <description>The failed refunds of an event's cancelled registrations (ErfFailed), or of one of its offers, by what may become of
+            them, for at most 200 (leftCount: the others): againCount and againText, how many may be sent again and for how much, as their
+            provider declined them for certain or was never sent them; doneCount, the ones that went through after all or that Accounting
+            refunded; unknownCount, the ones nobody can tell of yet, which Accounting looks up; accountingCount, authorizations that were
+            not released. MARKETING_EVENT_MANAGE in the event's organization.</description>
+        <in-parameters>
+            <parameter name="workEffortId"/>
+            <parameter name="eventRegistrationOfferId"><description>Of this offer only</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="failedCount" type="Integer"/>
+            <parameter name="againCount" type="Integer"/>
+            <parameter name="againText"/>
+            <parameter name="doneCount" type="Integer"/>
+            <parameter name="unknownCount" type="Integer"/>
+            <parameter name="accountingCount" type="Integer"/>
+            <parameter name="leftCount" type="Integer"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/work/EventRegistrationRefunds.js').execute('findFailedRefunds', context))</script></actions>
+    </service>
+    <!-- hemp: mr-mantle:process/RegisterForEvent -->
+    <service verb="send" noun="RefundsAgain" allow-remote="false" transaction-timeout="600">
+        <description>Sends again the refund of a registration that its provider declined for certain, or that was never sent, or those of
+            an event or of one of its offers (at most 200, leftCount the others), each in a transaction of its own: the next try with an
+            operation key of its own is asked for under the offer's lock, recorded in the registration's history with who did it, and
+            handed to the payment services after the commit, for at most what is left of the payment then. One that went through after all
+            is recorded as refunded. One whose outcome is not known is left as it is, and so is one that somebody sent again before.
+            MARKETING_EVENT_MANAGE in the event's organization.</description>
+        <in-parameters>
+            <parameter name="registrationId"/>
+            <parameter name="expectedRevision"><description>With registrationId: the revision read</description></parameter>
+            <parameter name="workEffortId"/>
+            <parameter name="eventRegistrationOfferId"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="sentCount" type="Integer"/>
+            <parameter name="sentText"><description>For how much together</description></parameter>
+            <parameter name="doneCount" type="Integer"><description>Recorded as refunded, or refunded before</description></parameter>
+            <parameter name="underWayCount" type="Integer"><description>Sent again by somebody before</description></parameter>
+            <parameter name="keptCount" type="Integer"><description>Left to Accounting</description></parameter>
+            <parameter name="errorCount" type="Integer"/>
+            <parameter name="leftCount" type="Integer"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/work/EventRegistrationRefunds.js').execute('sendRefundsAgain', context))</script></actions>
+    </service>
     <service verb="check" noun="RegistrationAccess" authenticate="anonymous-all" allow-remote="false" read-only="true">
         <description>Whether the user sees a registration and its files and Chatter (CommunicationServices' visibility of the
             EventRegistration host): an events manager of its offer's organization only, whatever the entity filters and
@@ -700,8 +750,9 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="refund" noun="RegistrationPayment" authenticate="anonymous-all" allow-remote="false">
         <description>Internal (after a cancellation commits, and the job): a cancelled paid place's refund handed to the payment
             services: release#SinglePayment of an authorization once none of its places is left, else refund#SinglePayment of the
-            place's line and tax once taken, at the percentage decided at its cancellation, each with the registration's operation key; the result kept on the place (refunded, or
-            Accounting's to finish).</description>
+            place's line and tax once taken, at the percentage decided at its cancellation, less what was refunded of the payment
+            before where that is all of it; each try with an operation key of its own; the result kept on the place (refunded, or
+            failed: send#RefundsAgain, or Accounting's to finish).</description>
         <in-parameters><parameter name="registrationId" required="true"/></in-parameters>
         <out-parameters><parameter name="refundStatusId"/></out-parameters>
         <actions>

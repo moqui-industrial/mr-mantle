@@ -33,6 +33,7 @@ const marketingAccess = ec.resource.script("component://mr-mantle/service/mantle
 const setup = () => ec.resource.script("component://mr-mantle/service/mantle/work/EventRegistrations.js")
 const payments = () => ec.resource.script("component://mr-mantle/service/mantle/work/EventRegistrationPayments.js")
 const notices = () => ec.resource.script("component://mr-mantle/service/mantle/work/EventRegistrationNotices.js")
+const refunds = () => ec.resource.script("component://mr-mantle/service/mantle/work/EventRegistrationRefunds.js")
 const publications = () => ec.resource.script("component://mr-mantle/service/mantle/party/FormPublication.js")
 const {find, one, rows, call, denied, ms} = lib
 
@@ -617,6 +618,7 @@ function cancelPlaces(registrationIds, reason, operationKey = null, percentOf = 
                     credentialHash: null,
                     credentialRevision: row.credentialHash ? Number(row.credentialRevision || 0) + 1 : row.credentialRevision,
                     refundStatusId: paid ? "ErfRequested" : row.refundStatusId || null,
+                    refundTry: paid ? 1 : null,
                     refundPercent,
                     eventCancelled: eventCancelled ? "Y" : null
                 },
@@ -965,6 +967,8 @@ function getRegistration(p) {
         canReissue: row.statusId === "EvrConfirmed",
         // what the accepted terms give a cancellation now (staff may set another percentage with a reason)
         termsRefundPercent: live ? (cancelTermsOf(row, offer).started ? 0 : cancelTermsOf(row, offer).refundPercent) : null,
+        // a refund that failed: whether it may be sent again and with how much (EventRegistrationRefunds.js)
+        failedRefund: refunds().failedRefund(row),
         canConfirm:
             (row.statusId === "EvrHeld" && !payments().paidFor(row) && !paidOf(row, offer)) || row.statusId === "EvrReview",
         canNotify: ["EvrConfirmed", "EvrPending", "EvrWaitlisted"].includes(row.statusId)
@@ -1306,6 +1310,8 @@ const operations = {
     holdLive,
     occupies,
     requireOccurrence,
+    registrationOf,
+    requireRevision,
     lockOffer,
     record,
     move,

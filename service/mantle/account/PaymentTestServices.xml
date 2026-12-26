@@ -184,6 +184,18 @@ along with this software (see the LICENSE.md file). If not, see
                         resultSuccess:'N', resultDeclined:'Y', resultNsf:'N', resultBadExpire:'N', resultBadCardNumber:'N'}"/>
         </actions>
     </service>
+    <service verb="unsent" noun="PaymentRefund">
+        <description>Refuses a refund while it prepares its request (GatewayLib.js start), as the shipped adapters do when the
+            provider's record of the payment allows none: it was never sent.</description>
+        <implements service="mantle.account.PaymentServices.refund#Payment"/>
+        <actions>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/account/GatewaySends.js').say('preparing')</script>
+            <service-call name="create#mantle.account.method.PaymentGatewayResponse" out-map="context"
+                    in-map="{paymentGatewayConfigId:paymentGatewayConfigId, paymentOperationEnumId:'PgoRefund', paymentId:paymentId,
+                        amount:amount, transactionDate:ec.user.nowTimestamp, idempotencyKey:idempotencyKey,
+                        reasonMessage:'The payment is not settled yet', resultSuccess:'N', resultDeclined:'N', resultError:'Y'}"/>
+        </actions>
+    </service>
     <service verb="alwaysPending" noun="PaymentRefund">
         <description>Answers that the gateway has the request but has not decided it yet: neither approved nor declined,
             with a reference get#PaymentGatewayDetails can look up (alwaysApprove#PaymentDetails approves it).</description>
