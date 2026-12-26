@@ -829,7 +829,7 @@ function operationView(row, steps) {
         reason: row.reason || "",
         sourceReference: row.sourceReference || "",
         sourceText: row.sourceReference ? "People " + row.sourceReference : isHandOver(row) ? "People" : "Admin",
-        requestedByName: userName(row.requestedByUserId),
+        requestedByName: row.requestedByUserId ? userName(row.requestedByUserId) : "The system",
         requestedDate: ms(row.requestedDate),
         statusId: row.statusId,
         statusText: statusNames[row.statusId] || row.statusId,
@@ -2639,15 +2639,16 @@ function readLeaverResources(p) {
     if (isTermEnd(operation) && (ms(operation.effectiveDate) ?? 0) > nowMs()) return {addedCount: 0}
     return {addedCount: bringUpTo(operation, lookUp(operation), p.atRecording)}
 }
-// An operation of the organization's own things alone, when some of them wait nowhere yet: how many, and the owners that did not answer
 const handOver = {kindEnumId: "UlkHandOver", statusId: "UlopAttention"}
+// An operation of the organization's own things alone, when some of them wait nowhere yet: how many, and the owners that did not answer
 function startHandOver(operation) {
     const found = lookUp(operation)
     // one at a time for a person, as two of their operations may be looked at at once
     lockedEmployments(operation.partyId)
     const elsewhere = openResourceSteps(operation)
     const waits = Array.from(found.wanted.keys()).some(key => !elsewhere.has(key))
-    const addedCount = waits ? bringUpTo(newOperation(operation), found) : 0
+    const accountRevision = stamp(one(ACCOUNT, {userId: operation.userId}))
+    const addedCount = waits ? bringUpTo(newOperation({...operation, accountRevision}), found) : 0
     return {addedCount, unanswered: found.unanswered}
 }
 // The hand-over of a fixed term that ended with no separation while the person works on for another internal organization. The day of
