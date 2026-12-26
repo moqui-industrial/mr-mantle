@@ -971,10 +971,11 @@ along with this software (see the LICENSE.md file). If not, see
                     if (ec.entity.find(newVal.getEntityName()).condition(newVal.getPrimaryKeys()).one() == null) newVal.create()
                     return newVal
                 }
-                // change one field of all records matching another, returns the count (what EntityFind.updateAll did)
-                const moveAll = (entityName, matchField, changeField) => {
+                // change one field of all records matching another but those that stay, returns the count (what EntityFind.updateAll did)
+                const moveAll = (entityName, matchField, changeField, stays = () => false) => {
                     let count = 0
                     for (const value of ec.entity.find(entityName).condition(matchField, fromPartyId).list()) {
+                        if (stays(value)) continue
                         value.set(changeField, toPartyId)
                         value.update()
                         count++
@@ -1052,8 +1053,10 @@ along with this software (see the LICENSE.md file). If not, see
                 const calendarCount = ec.resource.script('component://mr-mantle/service/mantle/work/CalendarLinks.js').merge(toPartyId, fromPartyId)
                 if (calendarCount) ec.message.addMessage(`Moved ${calendarCount} Calendars from Party ${fromPartyId} to ${toPartyId}`)
                 // the work it owns: as the organizer of an event, whose event it is, and its tasks, holidays and working hours
-                ec.resource.script('component://mr-mantle/service/mantle/work/BusinessTime.js').mergeWorkingHours(toPartyId, fromPartyId)
-                const ownWorkCount = moveAll("mantle.work.effort.WorkEffort", "ownerPartyId", "ownerPartyId")
+                const hoursLeft = ec.resource.script('component://mr-mantle/service/mantle/work/BusinessTime.js').mergeWorkingHours(toPartyId, fromPartyId)
+                const ownWorkCount = moveAll("mantle.work.effort.WorkEffort", "ownerPartyId", "ownerPartyId", work => hoursLeft.includes(work.workEffortId))
+                // and its labels, which are its projects' (WorkLabels.js)
+                moveAll("mantle.work.effort.WorkEffortCategory", "ownerPartyId", "ownerPartyId")
                 if (ownWorkCount) ec.message.addMessage(`Moved ${ownWorkCount} Work Efforts from Party ${fromPartyId} to ${toPartyId}`)
 
                 // UserAccount

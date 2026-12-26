@@ -556,14 +556,18 @@ Rules that change what some people can do from the day of the upgrade. No data h
   on. For a link that people outside still need, make one on a calendar that an organization owns. An app that reads
   `CalendarShare.publishToken` itself asks `CalendarLinks.js` `read` instead.
 - A merge of two parties (`merge#Parties`) gives the kept one what the merged one's accounts need to go on: its calendars and
-  those shared with it by party, the work it owns (`WorkEffort.ownerPartyId`: the events it organizes, its tasks) and its changes
-  of employment. A queue's fallback and team, an assignment rule's team, the team that follows up on feedback, a maintenance
+  those shared with it by party, the work it owns (`WorkEffort.ownerPartyId`: the events it organizes, its tasks) with its labels,
+  and its changes of employment. A queue's fallback and team, an assignment rule's team, the team that follows up on feedback, a maintenance
   team's default assignee and who is responsible for a request category follow too. Where both have working hours of their own,
   the kept one's count. A merge done before the upgrade left all of these where they were:
   - The calendars are those whose owner party has a `mergedToPartyId`, which names the party to set as `Calendar.ownerPartyId`.
     Set it: until then a publish link of such a calendar does not end with the person's account, whatever the rule above says.
+    Where such a calendar is a `CalkResource` one and the kept party has one of its own that was made later, set
+    `calendarKindEnumId` to `CalkShared` with it, or it becomes the kept party's working hours.
   - An event that a merged person organized has them as `WorkEffort.ownerPartyId` still, and nobody can change it as its
-    organizer. Set that field in the same way.
+    organizer. Set that field in the same way, of their tasks too, and `WorkEffortCategory.ownerPartyId`,
+    `CalendarShare.partyId` and `EmploymentChange.partyId`. Leave the working hours (`WetAvailable`) of a party whose kept one has
+    its own.
   - Choose the fallback and the team of a queue, and the other settings named here, again on their pages.
 - An approval of a merge request names the commit its reviewer read: `expectedHeadCommitId` of the code and Smithy services,
   `commit_id` of Smithy's Forgejo API (422 without it).

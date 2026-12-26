@@ -527,13 +527,18 @@ feature("a merged person's events, the calendars shared with them and their chan
         const {fromPartyId, toPartyId} = pair("WORK")
         const calendar = (calendarId, ownerPartyId, ...shares) => {
             call("create#" + CALENDAR, {calendarId, calendarName: calendarId, calendarKindEnumId: "CalkShared", ownerPartyId})
-            for (const [partyId, permissionEnumId] of shares)
-                call("create#" + SHARE, {calendarId, partyId, permissionEnumId, fromDate: 0})
+            for (const [partyId, permissionEnumId, dates] of shares)
+                call("create#" + SHARE, {calendarId, partyId, permissionEnumId, fromDate: 0, ...dates})
         }
         calendar("PMRG_C1", org, [fromPartyId, "CalpManage"])
         calendar("PMRG_C2", org, [fromPartyId, "CalpEdit"], [toPartyId, "CalpView"])
         calendar("PMRG_C3", org, [fromPartyId, "CalpView"], [toPartyId, "CalpManage"])
         calendar("PMRG_C4", toPartyId, [fromPartyId, "CalpEdit"])
+        // the higher one ends tomorrow, and one begins then
+        const tomorrow = now + 86400000
+        calendar("PMRG_C5", org, [org, "CalpManage"], [fromPartyId, "CalpManage", {thruDate: tomorrow}], [toPartyId, "CalpView"])
+        calendar("PMRG_C6", org, [fromPartyId, "CalpView", {fromDate: tomorrow}])
+        call("create#mantle.work.effort.WorkEffortCategory", {workEffortCategoryId: "PMRG_LABEL", ownerPartyId: fromPartyId})
         const work = (workEffortId, ownerPartyId, workEffortTypeEnumId) =>
             call("create#" + WORK, {
                 workEffortId,
@@ -562,6 +567,19 @@ feature("a merged person's events, the calendars shared with them and their chan
         login(fromPartyId)
         ec.artifactExecution.disableAuthz()
         const {canEdit, isOrganizer} = call("mantle.work.EventServices.check#EventAccess", {workEffortId: "PMRG_EVENT"})
+        // both shares of the one stay, and are one again once somebody changes it
+        const ofC5 = () =>
+            Array.from(ec.entity.find(SHARE).condition({calendarId: "PMRG_C5", partyId: toPartyId}).conditionDate("fromDate", "thruDate", null).list())
+                .map(row => row.permissionEnumId)
+                .sort()
+                .join()
+        const two = ofC5()
+        call("mantle.work.CalendarServices.share#Calendar", {
+            calendarId: "PMRG_C5",
+            partyId: toPartyId,
+            permissionEnumId: "CalpFreeBusy"
+        })
+        const one = ofC5()
         login("john.doe")
         ec.artifactExecution.disableAuthz()
         ec.user.setEffectiveTime(now)
@@ -570,6 +588,13 @@ feature("a merged person's events, the calendars shared with them and their chan
             refusal,
             shares: shares.map(row => row.calendarId.slice(-2) + row.permissionEnumId).join(),
             left: ec.entity.find(SHARE).condition({partyId: fromPartyId, thruDate: null}).useCache(false).count(),
+            two,
+            one,
+            label: ec.entity
+                .find("mantle.work.effort.WorkEffortCategory")
+                .condition({workEffortCategoryId: "PMRG_LABEL"})
+                .useCache(false)
+                .one().ownerPartyId,
             access: [canEdit, isOrganizer].join(),
             work: Array.from(ec.entity.find(WORK).condition({ownerPartyId: toPartyId}).orderBy("workEffortId").useCache(false).list())
                 .map(row => row.workEffortId.slice(5) + ":" + row.statusId)
@@ -578,10 +603,12 @@ feature("a merged person's events, the calendars shared with them and their chan
             toPartyId
         }
     },
-    then({refusal, shares, left, access, work, change, toPartyId}) {
+    then({refusal, shares, left, two, one, label, access, work, change, toPartyId}) {
         refusal == ""
-        shares == "C1CalpManage,C2CalpEdit,C3CalpManage"
+        shares == "C1CalpManage,C2CalpEdit,C3CalpManage,C5CalpFreeBusy,C6CalpView"
         left == 0
+        two == "CalpManage,CalpView" && one == "CalpFreeBusy"
+        label == toPartyId
         access == "true,true"
         work == "EVENT:WeApproved,HOURS_A:WeCancelled,HOURS_B:WeApproved,TASK:WeApproved"
         change == toPartyId
@@ -591,7 +618,8 @@ feature("a merged person's events, the calendars shared with them and their chan
 feature("a merged organization's share of its own calendar stays with its people, and the survivor's working hours stay its own", {
     when() {
         const CALENDAR = "mantle.work.calendar.Calendar",
-            SHARE = "mantle.work.calendar.CalendarShare"
+            SHARE = "mantle.work.calendar.CalendarShare",
+            WORK = "mantle.work.effort.WorkEffort"
         const [fromPartyId, toPartyId] = ["A", "B"].map(side => {
             const partyId = "PMRG_TEAM_" + side
             call("create#mantle.party.Party", {partyId, partyTypeEnumId: "PtyOrganization"})
@@ -607,18 +635,32 @@ feature("a merged organization's share of its own calendar stays with its people
                     ownerPartyId: partyId
                 })
             call("create#" + SHARE, {calendarId: partyId + "team", partyId, permissionEnumId: "CalpView", fromDate: 0})
+            const workEffortId = partyId + "hours"
+            call("create#" + WORK, {workEffortId, ownerPartyId: partyId, workEffortTypeEnumId: "WetAvailable", statusId: "WeApproved"})
+            call("create#mantle.work.calendar.CalendarWorkEffort", {calendarId: workEffortId, workEffortId, fromDate: 0})
             return partyId
         })
         const refusal = merge({fromPartyId, toPartyId})
         const shares = Array.from(ec.entity.find(SHARE).condition({partyId: toPartyId, thruDate: null}).orderBy("calendarId").list())
         const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
+        const calendars = Array.from(ec.entity.find(CALENDAR).condition({ownerPartyId: toPartyId}).orderBy("calendarId").list())
+        const work = Array.from(ec.entity.find(WORK).condition({ownerPartyId: toPartyId}).useCache(false).list())
         // the merged one's hours were made first
-        return {refusal, shares: shares.map(row => row.calendarId.slice(10)).join(), hours: zones.scheduleCalendarId(toPartyId)}
+        return {
+            refusal,
+            shares: shares.map(row => row.calendarId.slice(10)).join(),
+            hours: zones.scheduleCalendarId(toPartyId),
+            calendars: calendars.map(row => row.calendarId.slice(10) + ":" + row.calendarKindEnumId).join(),
+            work: work.map(row => row.workEffortId.slice(10)).join()
+        }
     },
-    then({refusal, shares, hours}) {
+    then({refusal, shares, hours, calendars, work}) {
         refusal == ""
         shares == "Ateam,Bteam"
         hours == "PMRG_TEAM_Bhours"
+        // each is open to the survivor, and free/busy reads the hours of the work it owns
+        calendars == "Ahours:CalkShared,Ateam:CalkShared,Bhours:CalkResource,Bteam:CalkShared"
+        work == "Bhours"
     }
 })
 

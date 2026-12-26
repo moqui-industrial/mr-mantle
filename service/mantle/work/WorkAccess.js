@@ -788,6 +788,7 @@ function seenByPerson(partyId, workEffortId) {
         entityLib.inLogin(
             account.userId,
             () => {
+                ec.user.context.queuedActiveOrgId = ""
                 ec.service.sync().name("mantle.party.PartyServices.setup#UserOrganizationInfo").disableAuthz().call()
                 return seenByUser([row.workEffortId]).size > 0
             },

@@ -473,14 +473,17 @@ along with this software (see the LICENSE.md file). If not, see
                 if (partyId === calendar.ownerPartyId && ec.entity.find('moqui.security.UserAccount').condition('partyId', partyId)
                         .disableAuthz().count() > 0) { ec.message.addError('That party owns the calendar'); return }
             }
-            const existing = current.find((share) => userId ? share.userId === userId : userGroupId ? share.userGroupId === userGroupId
+            // a party may have two after a merge, of which one ends sooner: from now on one
+            const theirs = current.filter((share) => userId ? share.userId === userId : userGroupId ? share.userGroupId === userGroupId
                     : share.partyId === partyId)
+            const existing = theirs[0]
             if (existing != null) {
                 const ownerHasUser = calendar.ownerPartyId && ec.entity.find('moqui.security.UserAccount')
                         .condition('partyId', calendar.ownerPartyId).disableAuthz().count() > 0
-                if (!ownerHasUser && existing.permissionEnumId === 'CalpManage' && permissionEnumId !== 'CalpManage'
-                        && !current.some((share) => share !== existing && share.permissionEnumId === 'CalpManage' && !share.publishToken)) {
+                if (!ownerHasUser && theirs.some((share) => share.permissionEnumId === 'CalpManage') && permissionEnumId !== 'CalpManage'
+                        && !current.some((share) => !theirs.includes(share) && share.permissionEnumId === 'CalpManage' && !share.publishToken)) {
                     ec.message.addError('A calendar an organization owns keeps at least one manage share'); return }
+                for (const share of theirs.slice(1)) { share.set('thruDate', now); share.update() }
                 existing.set('permissionEnumId', permissionEnumId)
                 existing.set('thruDate', thruDate)
                 existing.update()

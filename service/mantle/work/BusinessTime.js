@@ -277,19 +277,22 @@ function currentSeries(target, all = false) {
         .filter(row => all || untilOf(row.recurrence?.rrule) == null)
         .sort((a, b) => Number(ms(b.effort.estimatedStartDate) || 0) - Number(ms(a.effort.estimatedStartDate) || 0))
 }
-// A person who is merged into another with working hours of their own: those are the kept person's, and the merged one's count no more
-// (DuplicateServices merge#Parties, before the work moves). A party's hours on a calendar go with the calendar.
+// The working hours of a party that is merged into another which has some (DuplicateServices merge#Parties, before the work moves): the
+// kept one's count. Those of the merged one alone are cancelled. Those on a calendar are for whoever counts by the calendar, and stay
+// the merged one's work, as free/busy and capacity read a party's hours by their owner: the answer is the ids of these.
 function mergeWorkingHours(toPartyId, fromPartyId) {
     const {save} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkRows.js")
     const hoursOf = ownerPartyId =>
-        rows(WORK, {ownerPartyId, workEffortTypeEnumId: "WetAvailable"}).filter(
-            ({workEffortId, statusId}) => statusId !== "WeCancelled" && !rows(MEMBER, {workEffortId}).length
-        )
-    if (!hoursOf(toPartyId).length) return
-    for (const row of hoursOf(fromPartyId)) {
-        row.set("statusId", "WeCancelled")
-        save(row)
-    }
+        rows(WORK, {ownerPartyId, workEffortTypeEnumId: "WetAvailable"}).filter(({statusId}) => statusId !== "WeCancelled")
+    if (!hoursOf(toPartyId).length) return []
+    const onCalendar = []
+    for (const row of hoursOf(fromPartyId))
+        if (rows(MEMBER, {workEffortId: row.workEffortId}).length) onCalendar.push(row.workEffortId)
+        else {
+            row.set("statusId", "WeCancelled")
+            save(row)
+        }
+    return onCalendar
 }
 // Who may change a party's or calendar's working hours: a person their own; else an editor of its calendar
 // (check#CalendarAccess), the party's manager (a current relationship from the user to it in the Manager role), or a holder of

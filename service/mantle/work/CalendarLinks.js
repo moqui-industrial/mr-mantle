@@ -66,49 +66,54 @@ function endLinksOf(partyId) {
 const opensFor = partyId => !ownerClosed(partyId)
 // The calendars of a party that is merged into another, before its accounts go there (DuplicateServices merge#Parties): what a closed
 // account of either ended stays ended, whatever accounts the kept party has then, and its own default calendar stays the default. A
-// team's working hours are on the first made of its resource calendars (TimeZones.js scheduleCalendarId): with hours of its own the kept
-// team keeps those, and a resource calendar of the merged one that was made before them stays where it is.
+// party's working hours are on the first made of its resource calendars (TimeZones.js scheduleCalendarId), and the kept one's stay its
+// own: a resource calendar of the merged one that was made before is a shared one from then on.
 function merge(toPartyId, fromPartyId) {
     for (const partyId of [toPartyId, fromPartyId]) if (ownerClosed(partyId)) endLinksOf(partyId)
     const hasDefault = find(CALENDAR, {ownerPartyId: toPartyId, isDefault: "Y"}).count() > 0
     const hoursId = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js").scheduleCalendarId(toPartyId)
     const hoursMade = hoursId ? timeOf(find(CALENDAR, {calendarId: hoursId}).one().createdDate) : null
-    const calendars = Array.from(find(CALENDAR, {ownerPartyId: fromPartyId}).list()).filter(
-        row => row.calendarKindEnumId !== "CalkResource" || hoursMade == null || timeOf(row.createdDate) > hoursMade
-    )
+    const calendars = Array.from(find(CALENDAR, {ownerPartyId: fromPartyId}).list())
     for (const calendar of calendars) {
         calendar.set("ownerPartyId", toPartyId)
+        if (calendar.calendarKindEnumId === "CalkResource" && hoursMade != null && timeOf(calendar.createdDate) <= hoursMade)
+            calendar.set("calendarKindEnumId", "CalkShared")
         if (hasDefault && calendar.isDefault === "Y") calendar.set("isDefault", "N")
         calendar.update()
     }
     mergeShares(toPartyId, fromPartyId)
     return calendars.length
 }
-// The calendars shared with the merged party by name are shared with the kept one: of two shares of a calendar the higher permission
-// stays, and a person needs none for a calendar of their own. An organization does: it opens its own calendar to its people.
+// The calendars shared with the merged party by name are shared with the kept one. A share that another covers, with the same or a
+// higher permission for as long, ends, so two of one calendar may stay (share#Calendar makes them one). A person needs none for a
+// calendar of their own. An organization does: it opens its own calendar to its people.
 const LEVELS = ["CalpFreeBusy", "CalpView", "CalpEdit", "CalpManage"]
 function mergeShares(toPartyId, fromPartyId) {
     const level = share => LEVELS.indexOf(share.permissionEnumId)
-    const current = partyId =>
-        Array.from(find(SHARE, {partyId}).conditionDate("fromDate", "thruDate", ec.user.nowTimestamp).list())
+    const ends = share => timeOf(share.thruDate) ?? Infinity
+    const begins = share => timeOf(share.fromDate) ?? 0
+    // those that have not ended, one that begins later too
+    const live = partyId => Array.from(find(SHARE, {partyId}).list()).filter(share => ends(share) > Math.max(now(), begins(share)))
     const end = share => {
         share.set("thruDate", ec.user.nowTimestamp)
         share.update()
     }
+    // whether a says all that b does, for as long as b
+    const covers = (a, b) => level(a) >= level(b) && begins(a) <= Math.max(now(), begins(b)) && ends(a) >= ends(b)
     const isPerson = !isOrganization(toPartyId)
-    const kept = new Map(current(toPartyId).map(share => [share.calendarId, share]))
-    for (const share of current(fromPartyId)) {
+    const kept = live(toPartyId)
+    for (const share of live(fromPartyId)) {
         const {calendarId} = share
-        const other = kept.get(calendarId)
         const isOwn = isPerson && find(CALENDAR, {calendarId, ownerPartyId: toPartyId}).count() > 0
-        if (isOwn || (other && level(other) >= level(share))) {
+        const others = kept.filter(other => other.calendarId === calendarId)
+        if (isOwn || others.some(other => covers(other, share))) {
             end(share)
             continue
         }
-        if (other) end(other)
+        for (const other of others) if (covers(share, other)) end(other)
         share.set("partyId", toPartyId)
         share.update()
-        kept.set(calendarId, share)
+        kept.push(share)
     }
 }
 // After a UserAccount is made or changed. An error of this script while it ends the links undoes no closing, as they open nothing then
