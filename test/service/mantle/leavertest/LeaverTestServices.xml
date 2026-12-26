@@ -47,6 +47,19 @@ along with this software (see the LICENSE.md file). If not, see
             unansweredList = [{participantKey: 'spec.calendars', title: 'Calendars'}]
         ]]></script></actions>
     </service>
+    <service verb="find" noun="UnansweredThird" authenticate="anonymous-all" allow-remote="false">
+        <description>find#LeaverResources, but for the third organization of the spec, whose operator is elth.third: the owner cannot
+            be asked.</description>
+        <implements service="mantle.party.IdentityServices.define#LeaverResources"/>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/test/service/mantle/leavertest/ButThird.js')
+            .find({userId, askUserIds}, 'find#Unanswered'))</script></actions>
+    </service>
+    <service verb="find" noun="BrokenThird" authenticate="anonymous-all" allow-remote="false">
+        <description>The same with a lookup that fails for it.</description>
+        <implements service="mantle.party.IdentityServices.define#LeaverResources"/>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/test/service/mantle/leavertest/ButThird.js')
+            .find({userId, askUserIds}, 'find#NotThere'))</script></actions>
+    </service>
     <service verb="pause" noun="Calendars" allow-remote="false">
         <description>Nothing of a calendar runs: what the pause says of who asked is kept as the description of those userId's person owns.</description>
         <implements service="org.moqui.admin.IdentityServices.define#OwnedResourcePause"/>

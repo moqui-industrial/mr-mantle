@@ -1461,7 +1461,8 @@ function operationWaits(operation) {
 // For the same record: the kinds of what the person owns that waits for a new owner, in this operation, another of the employer's or a
 // disable of the account, by the name of the kind alone: HR reads no other application's records, so no thing is named or counted. And
 // that some of it could not be looked up. "" for none, and for all but the employer's last separation, or term's end, that stands. Of a
-// person who works on, a disable counts for what waited with the employer before it: the rest is the other organization's.
+// person who works on, a disable counts for what the employer's own operation says waits there: the rest is the other organization's.
+// So of a fixed term that ends after a disable that lists all of the employer's, "" is read, as no operation is made for the term then.
 const resourcesWaiting = operationId => kindsWaiting(operationId ? one(OPERATION, {userLifecycleOperationId: operationId}) : null)
 // and for the record of the employment itself, once its fixed term has ended
 const termResourcesWaiting = partyRelationshipId =>
@@ -2504,6 +2505,7 @@ const stepNumber = step => Number(step.stepSeqId) || 0
 const resourceKey = step => step.providerKey + " " + step.resourceId
 const endsAccess = closingKinds.concat("endMemberships", "revokeSessions")
 const takenOver = {statusId: "UlstSkipped", reasonCode: "TAKEN_OVER"}
+const waitsIn = step => "Waits in operation " + step.userLifecycleOperationId
 // The operations of the person that stand and give nothing: a separation's or term's, a removal and a disable, newest first
 function personOperations({userId, partyId}) {
     const userIds = [userId, ...(partyId ? rows(ACCOUNT, {partyId}).map(account => account.userId) : [])].filter(Boolean)
@@ -2685,20 +2687,37 @@ function handOverOfTerm(partyRelationshipId) {
     }
     return looks.reduce((count, look) => count + look.addedCount, 0)
 }
-// The hand-over of a third organization's things of a leaver, from the day they are found on: it names neither the employer nor the
-// separation it comes from. One that waits already is looked at on its own (readDueResources).
-function handOverTo({userId, partyId}, organizationPartyId) {
+// The hand-over of a third organization's things that this account of a leaver has, from the day they are found on: it names neither
+// the employer nor the separation it comes from. One that waits already is looked at on its own (readDueResources).
+function handOverTo({userId, partyId, userLifecycleOperationId}, organizationPartyId) {
     const waits = personOperations({userId, partyId}).some(
         row =>
             isHandOver(row) &&
             !ofTerm(row) &&
+            row.userId === userId &&
             row.organizationPartyId === organizationPartyId &&
             rows(STEP, {userLifecycleOperationId: row.userLifecycleOperationId}).some(isOpen)
     )
     if (waits) return 0
+    // while none is made, the leaver's own operation alone finds the organization: it is looked at again the next day. In a
+    // transaction of its own, as a lookup that failed undoes this one
+    const askAgain = () =>
+        ec.transaction.runRequireNew(null, "Error keeping lifecycle operation " + userLifecycleOperationId + " due", () => {
+            keepOnOperation(userLifecycleOperationId, {resourcesReadDate: null})
+            ec.logger.warn(
+                "What " + userId + " has of " + organizationPartyId + " could not all be looked up: asked again the next day"
+            )
+        })
     const effectiveDate = iso(nowMs())
-    return startHandOver({...handOver, userId, partyId, organizationPartyId, effectiveDate, reason: "The person leaves"})
-        .addedCount
+    let made
+    try {
+        made = startHandOver({...handOver, userId, partyId, organizationPartyId, effectiveDate, reason: "The person leaves"})
+    } catch (error) {
+        askAgain()
+        throw error
+    }
+    if (!made.addedCount && made.unanswered.length) askAgain()
+    return made.addedCount
 }
 // The steps of the operation for what was found: how many things wait that did not before
 function bringUpTo(operation, found, atRecording = false) {
@@ -2722,7 +2741,7 @@ function bringUpTo(operation, found, atRecording = false) {
         const now = wanted.get(key)
         const skip = (reasonCode, reason) => keepOnStep(step, {statusId: "UlstSkipped", reasonCode, reason})
         if (back) skip("WORKS_AGAIN", worksText)
-        else if (other) skip(takenOver.reasonCode, "Waits in operation " + other.userLifecycleOperationId)
+        else if (other) skip(takenOver.reasonCode, waitsIn(other))
         else if (now) keepOnStep(step, {resourceName: now.resourceName})
         else if (kept.has(key)) skip("STAYS", kept.get(key))
         else if (notTheirs(step)) skip("NOT_THEIRS", "No longer theirs")
@@ -2730,7 +2749,12 @@ function bringUpTo(operation, found, atRecording = false) {
     let addedCount = 0
     for (const [key, fields] of wanted) {
         const mine = resources.filter(step => resourceKey(step) === key)
-        if (elsewhere.has(key) || mine.some(isOpen)) continue
+        const other = elsewhere.get(key)
+        // a disable of a person who works on may list others' things too: the employer's own operation keeps which of its own wait
+        // there, for its HR (kindsWaiting)
+        if (other && works.length && !mine.length)
+            makeStep(operationId, ++seq, {...fields, ...takenOver, attemptCount: 0, reason: waitsIn(other)})
+        if (other || mine.some(isOpen)) continue
         // one that stayed with them before waits again in the same step
         const skipped = mine.find(step => step.statusId === "UlstSkipped")
         if (skipped) keepOnStep(skipped, {...fields, ...waitingForOwner})

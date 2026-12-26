@@ -3,9 +3,10 @@
 // date, also once the account is closed; looked up again on the date; a separation changed, withdrawn, recorded late or followed by a
 // rehire; a fixed term extended after it ended, with the account restored or closed still; what stays with a person who works for
 // another organization; a fixed term that ends while they work on there, which hands on the employer's own things and touches no access; a
-// third organization's things, which its own operators are told of once; a disable before or after it, with no thing in two places; an owner that could not be asked; and what HR and an
-// operator without the owner's permission read. The owner asked is a stand-in for the app's (test/service/mantle/leavertest), over real
-// calendars. Standalone, with UserProvisioning's people (EmploymentAccessFixtures).
+// third organization's things, which its own operators are told of once, for each account of the leaver; a disable before or after it,
+// with no thing in two places; an owner that could not be asked; and what HR and an operator without the owner's permission read. The
+// owner asked is a stand-in for the app's (test/service/mantle/leavertest), over real calendars. Standalone, with UserProvisioning's
+// people (EmploymentAccessFixtures).
 // Run: ./moq test mr-mantle --spec EmploymentLeaverThings
 const prefix = "ELTH_SPEC"
 const {
@@ -567,6 +568,39 @@ feature("a separation recorded after its date lists what the person owns at once
     }
 })
 
+feature("each account of a leaver has its own hand-over to a third organization, made once its lookup gets an answer", {
+    when() {
+        const out = {}
+        const who = leaver("Twice", nowMs() - day, "Y")
+        const username = "elth.twice.second"
+        const second = {
+            userId: call("mantle.party.PartyServices.create#PartyUserAccount", {
+                partyId: who.partyId,
+                username,
+                emailAddress: username + "@example.com"
+            }).userId
+        }
+        calendar(who, "First C", third.orgC)
+        calendar(second, "Second C", third.orgC)
+        const theirs = () => [who, second].map(account => operationsAt(account, third.orgC).map(things).join("|")).join()
+        // the owner cannot be asked for them at first, and the next day the lookup fails
+        const outOfReach = (service, action) => withConf("mantle@leaver-resources-service", T + service, action)
+        outOfReach("find#UnansweredThird", () => endAccess(who.changeId, state.hr.username))
+        out.unanswered = theirs()
+        outOfReach("find#BrokenThird", () => runDueJob([who]))
+        out.broken = theirs()
+        runDueJob([who])
+        runDueJob([who])
+        out.made = theirs()
+        return out
+    },
+    then(out) {
+        out.unanswered === ","
+        out.broken === ","
+        out.made === "First C:Waiting,Second C:Waiting"
+    }
+})
+
 feature(
     "a thing that waits in a disable gets no second step from a separation, and a disable takes over what waits in a separation",
     {
@@ -588,6 +622,16 @@ feature(
             // the separation withdrawn, the disable goes on with it
             call(T + "withdraw#AccessEnd", {employmentChangeId: second.changeId, reason: "Stays"})
             out.goesOn = things(later.operationId)
+
+            // of a person who works on for B, HR reads that A's thing waits in the disable, and nothing of B's
+            const stays = leaver("Employed", nowMs() - day, "Y", [state.orgB])
+            const [ofA, ofB] = [calendar(stays, "Of A", state.orgA), calendar(stays, "Of B", state.orgB)]
+            disable(stays, null, [
+                [ofA, "Of A"],
+                [ofB, "Of B"]
+            ])
+            const {operationId} = endAccess(stays.changeId, state.hr.username)
+            out.worksOn = [things(operationId), statusOf(operationId), hrText(operationId)].join("|")
             return out
         },
         then(out) {
@@ -596,6 +640,7 @@ feature(
             out.disableLater === "|Notes:Skipped,pause:Scheduled|Notes:Waiting"
             out.reason === "TAKEN_OVER"
             out.goesOn === "Notes:Waiting"
+            out.worksOn === "Of A:Skipped|Completed|" + waits
         }
     }
 )
