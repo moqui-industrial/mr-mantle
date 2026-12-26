@@ -4230,15 +4230,20 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="request" noun="PaymentApproval" allow-remote="false">
         <description>Ask for the approval of a single outgoing payment above the organization's amount for a second person
             (AccountingPolicy.paymentApprovalAmount): a PaymentApproval notification to the organization's users who may
-            decide it (PAYMENT_RUN_APPROVE), its makers and changers left out. Needs PAYMENT_EDIT. Refuses a payment that
-            needs none (APPROVAL_NOT_NEEDED), is approved (ALREADY_APPROVED) or waits already (APPROVAL_PENDING).</description>
+            decide it (PAYMENT_RUN_APPROVE), its makers and changers left out. notifiedCount is how many they are, 0 when no
+            one else may decide it: the payment waits all the same. Needs PAYMENT_EDIT. Refuses a payment that needs none
+            (APPROVAL_NOT_NEEDED), is approved (ALREADY_APPROVED) or waits already (APPROVAL_PENDING).</description>
         <in-parameters>
             <parameter name="paymentId" required="true"/>
             <parameter name="organizationPartyId"/>
             <parameter name="comments"><description>What the approver should know</description></parameter>
             <parameter name="operationKey"/>
         </in-parameters>
-        <out-parameters><parameter name="approvalId"/><parameter name="statusId"/></out-parameters>
+        <out-parameters>
+            <parameter name="approvalId"/>
+            <parameter name="statusId"/>
+            <parameter name="notifiedCount" type="Integer"/>
+        </out-parameters>
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentApprovals.js')
             .execute('request', context)</script></actions>
     </service>

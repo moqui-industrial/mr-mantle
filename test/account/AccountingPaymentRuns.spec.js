@@ -243,7 +243,7 @@ feature("the run's creator, a user who changed its selection and a user without 
     then({notice, noPermission, self, notApprover, approved, changer, routed}) {
         routed == ["AviRoute", "AdsPerson", true, true, 790]
         changer.includes("SELF_APPROVAL_DENIED")
-        notice.notificationMessageId != null
+        notice.notificationMessageId != null && notice.notifiedCount >= 1
         noPermission.includes("PERMISSION_DENIED")
         self.includes("SELF_APPROVAL_DENIED")
         notApprover.includes("PERMISSION_DENIED")

@@ -462,7 +462,7 @@ feature("an AP user sends a bill for approval and an approver approves it once r
         waiting == 2
         left == 0
         sent.statusId == "InvoiceReceived"
-        sent.notificationMessageId != null
+        sent.notificationMessageId != null && sent.notifiedCount == 2
         arDenied.includes("PERMISSION_DENIED")
         approved.statusId == "InvoiceApproved"
     }

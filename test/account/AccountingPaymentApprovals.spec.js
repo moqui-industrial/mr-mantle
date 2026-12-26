@@ -88,7 +88,7 @@ feature("a payment above the amount is delivered once a payment approver who did
         waiting.capabilities.canDeliver == false && waiting.paymentApproval.waiting == true
         waiting.paymentApproval.canAsk == true && waiting.paymentApproval.canApprove == false
         early.includes("APPROVAL_REQUIRED")
-        asked.approvalId != null && asked.statusId == "ApvPending"
+        asked.approvalId != null && asked.statusId == "ApvPending" && asked.notifiedCount >= 1
         byMaker.includes("PERMISSION_DENIED")
         toApprove.asked == true && toApprove.canApprove == true && toApprove.canAsk == false
         notices.length == 1
