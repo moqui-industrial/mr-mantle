@@ -1354,7 +1354,7 @@ function cloneStore(p) {
         plan.references.length &&
         !(p.approveReferences === true || p.approveReferences === "true" || p.approveReferences === "Y")
     )
-        denied("CLONE_APPROVAL_REQUIRED", "Approve the facilities, staff and gateway the clone carries")
+        denied("CLONE_APPROVAL_REQUIRED", "Approve the facilities, staff and tax gateway the clone carries")
     const cloned = call("mantle.product.StoreServices.clone#ProductStore", {
         baseProductStoreId: base.productStoreId,
         storeName,
