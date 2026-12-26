@@ -49,14 +49,24 @@ feature("create a GL account, set the flags and find a default account by type",
     when() {
         newAccountId = call("mantle.ledger.LedgerServices.create#GlAccount", { accountCode: "799" + String(effectiveTime).slice(-6), accountName: "Test Expense",
                 glAccountClassEnumId: "GEN_ADMIN_EXPENSE" }).glAccountId
+        // one an import left with no class has no side to tell, and does not keep the others from theirs
+        const was = ec.artifactExecution.disableEntityEca()
+        let unclassed
+        try {
+            unclassed = call("create#mantle.ledger.account.GlAccount", { accountCode: "798" + String(effectiveTime).slice(-6), accountName: "No class" }).glAccountId
+        } finally {
+            if (!was) ec.artifactExecution.enableEntityEca()
+        }
         call("mantle.ledger.LedgerServices.set#MissingGlAccountFlags", {})
+        const side = ec.entity.find("mantle.ledger.account.GlAccount").condition("glAccountId", unclassed).one().isDebit
         const account = ec.entity.find("mantle.ledger.account.GlAccount").condition("glAccountId", newAccountId).one()
         const defaults = Array.from(ec.entity.find("mantle.ledger.config.GlAccountTypeDefault").condition("organizationPartyId", orgId).list())
         const typeId = defaults[0].glAccountTypeEnumId
         const found = call("mantle.ledger.LedgerServices.get#DefaultGlAccountByType", { glAccountTypeEnumId: typeId, organizationPartyId: orgId })
-        return { account, found, expected: defaults[0].glAccountId }
+        return { account, found, side, expected: defaults[0].glAccountId }
     },
-    then({ account, found, expected }) {
+    then({ account, found, side, expected }) {
+        side == null
         account.accountName == "Test Expense"
         account.isDebit == "Y"
         found.glAccountId == expected

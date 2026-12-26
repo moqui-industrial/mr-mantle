@@ -312,7 +312,9 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="set" noun="MissingGlAccountFlags">
         <actions>
+            <!-- an account with no class has no side to tell: it waits for one, and the others go on -->
             <entity-find entity-name="mantle.ledger.account.GlAccount" list="glAccountList">
+                <econdition field-name="glAccountClassEnumId" operator="is-not-null"/>
                 <econditions combine="or">
                     <econdition field-name="isDebit" operator="is-null"/>
                     <econdition field-name="isTemporary" operator="is-null"/>

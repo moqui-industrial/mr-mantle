@@ -212,6 +212,8 @@
         rows("moqui.security.user.NotificationMessageUser", {userId})
             .map(row => one("moqui.security.user.NotificationMessage", {notificationMessageId: row.notificationMessageId}))
             .filter(message => message?.topic === "IdentityOperatorRequest")
+            // the order they were sent in
+            .sort((a, b) => Number(a.notificationMessageId) - Number(b.notificationMessageId))
             .map(message => JSON.parse(message.messageJson))
             .filter(message => message.operationId === operationId)
             .map(message => message.actionText + " " + message.organizationName)

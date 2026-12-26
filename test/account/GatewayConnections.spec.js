@@ -416,7 +416,10 @@ feature("a payment gateway another organization uses is read, changed and tested
         })
         admin(() => {
             out.adminRead = get("paymentGateway", ids.local)
-            out.adminListed = invoke(C + "find#Connections", {adapterKey: "paymentGateway"}).connectionList.map(row => row.connectionKey)
+            out.adminListed = invoke(C + "find#Connections", {
+                adapterKey: "paymentGateway",
+                text: "Spec local gateway"
+            }).connectionList.map(row => row.connectionKey)
         })
         out.description = one(CONFIG, {paymentGatewayConfigId: ids.local}).description
         context.out = out
