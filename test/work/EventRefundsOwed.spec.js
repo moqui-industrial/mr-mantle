@@ -170,7 +170,7 @@ feature("a refund by hand counts once, for the place it was decided with; one th
 
 feature("of two places of one payment each gets its own refund, whatever the other got, and together no more than is left", {
     when() {
-        const {offerId} = ids.pair
+        const {workEffortId, offerId} = ids.pair
         const [terms, kept] = [1, 2].map(() => paid(offerId, 2))
         const half = paid(offerId, 1)
         // nothing by the terms for one, Accounting gives it back all the same, then the other is cancelled
@@ -213,12 +213,14 @@ feature("of two places of one payment each gets its own refund, whatever the oth
         refundByHand(half, "20")
         const halfTold = failed(idOf(half))
         const partTold = part.registrationIds.map(failed)
-        for (const id of [idOf(half), ...part.registrationIds]) again(id)
+        // both places of one payment at one press
+        const sent = must(manager(E + "send#RefundsAgain", {workEffortId}))
         const all = [terms, kept, part, half].flatMap(entered => entered.registrationIds)
         settled(all)
-        return {terms, kept, part, half, halfTold, partTold, states: refunds(all)}
+        return {terms, kept, part, half, halfTold, partTold, sent, states: refunds(all)}
     },
     then(r) {
+        r.sent.sentCount == 2 && r.sent.doneCount == 1 && r.sent.keptCount == 0 && r.sent.errorCount == 0
         r.states == "ErfNone" + ",ErfRefunded".repeat(6)
         amounts(r.terms) == "Delivered 40,Delivered 40"
         amounts(r.kept) == "Delivered 40,Delivered 40"

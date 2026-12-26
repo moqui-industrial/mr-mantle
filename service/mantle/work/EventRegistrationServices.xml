@@ -647,12 +647,14 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <!-- hemp: mr-mantle:process/RegisterForEvent -->
     <service verb="send" noun="RefundsAgain" allow-remote="false" transaction-timeout="600">
-        <description>Sends again the refund of a registration that its provider declined for certain, or that was never sent, or those of
-            an event or of one of its offers (at most 200, leftCount those not looked at), each in a transaction of its own, once a
-            refund of the same payment that is being sent has ended: the next try with an operation key of its own is asked for under
-            the offer's lock, recorded in the registration's history with who did it, and handed to the payment services after the commit, for at most what is left of the payment then. One that needs nothing sent
-            (find#FailedRefunds doneCount) is recorded as refunded, with why. One whose outcome is not known is left as it is, and so is
-            one that somebody sent again before. MARKETING_EVENT_MANAGE in the event's organization.</description>
+        <description>Sends again the refund of a registration that its provider declined for certain, or that was never sent, or those
+            of an event or of one of its offers (at most 200, leftCount those not looked at), those of one payment in one
+            transaction, once a refund of it that is being sent has ended, or each in its own when one of them fails: the next
+            try with an operation key of its own is asked for under the offer's lock, recorded in the registration's history
+            with who did it, and handed to the payment services after the commit, for at most what is left of the payment then.
+            One that needs nothing sent (find#FailedRefunds doneCount) is recorded as refunded, with why. One whose outcome is
+            not known is left as it is, and so is one that somebody sent again before. MARKETING_EVENT_MANAGE in the event's
+            organization.</description>
         <in-parameters>
             <parameter name="registrationId"/>
             <parameter name="expectedRevision"><description>With registrationId: the revision read</description></parameter>

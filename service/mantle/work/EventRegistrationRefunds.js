@@ -333,8 +333,8 @@ function sendAgain({eventRegistrationId, eventRegistrationOfferId, paymentId}, e
     }
     return refund
 }
-// The failed refund of one registration, or those of an event or an offer, each in a transaction of its own: one that cannot be sent
-// again now is left as it is, one that fails is logged and the others go on.
+// The failed refund of one registration, or those of an event or an offer, by payment: one that cannot be sent again now is left as it
+// is, one that fails is logged and the others go on.
 function sendRefundsAgain(p) {
     const userScope = manageScope()
     const registrationId = text(p.registrationId)
@@ -344,27 +344,36 @@ function sendRefundsAgain(p) {
         : [places().registrationOf(userScope, registrationId).row]
     // those left to Accounting
     const refunds = looked ? looked.refunds.filter(refund => !isReady(refund)) : []
+    // those of one payment in one transaction: once the first is sent it holds the payment until its gateway answers, and the next would
+    // wait for that (sendAgain)
+    const work = [...Map.groupBy(asked, row => row.paymentId).values()]
     let errorCount = 0
-    for (const row of asked)
+    while (work.length) {
+        const group = work.shift()
         try {
-            let refund = null
-            ec.transaction.runRequireNew(null, "Refund of registration " + row.eventRegistrationId, () => {
-                refund = sendAgain(row, registrationId ? (p.expectedRevision ?? "") : null)
+            let results = []
+            ec.transaction.runRequireNew(null, "Refunds of payment " + group[0].paymentId, () => {
+                results = group.map(row => sendAgain(row, registrationId ? (p.expectedRevision ?? "") : null))
                 if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
             })
             // counted once its transaction has ended
-            refunds.push(refund)
+            refunds.push(...results)
         } catch (error) {
             if (registrationId) throw error
             ec.message.clearErrors()
-            ec.logger.error(
-                "The refund of registration " +
-                    row.eventRegistrationId +
-                    " was not sent again: " +
-                    String(error?.message || error).split("\n")[0]
-            )
-            errorCount++
+            // one that fails does not hold the others of its payment: each by itself
+            if (group.length > 1) work.unshift(...group.map(row => [row]))
+            else {
+                ec.logger.error(
+                    "The refund of registration " +
+                        group[0].eventRegistrationId +
+                        " was not sent again: " +
+                        String(error?.message || error).split("\n")[0]
+                )
+                errorCount++
+            }
         }
+    }
     const sent = refunds.filter(refund => refund.state === "again")
     const count = states => refunds.filter(refund => states.includes(refund.state)).length
     return {
