@@ -23,6 +23,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="duplicateOfApplicationId" type="id"><description>Another application of the same person to the same
             employer, open when this one was made: flagged for review, never merged</description></field>
         <field name="comments" type="text-medium"/>
+        <field name="closedDate" type="date-time"><description>When it was refused or withdrawn, from which the days its records are
+            kept count (RecordRetention.js)</description></field>
         <field name="createdByUserId" type="id"/>
         <field name="sourceKey" type="text-medium"><description>The chat message an application was made from (chat:room:seq),
             once (create#ApplicationFromChat)</description></field>

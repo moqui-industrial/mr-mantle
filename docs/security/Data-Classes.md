@@ -67,8 +67,27 @@ These jobs remove personal data:
 | `expire_ReportEvidence_hourly` (mr-pass) | The evidence of an anonymous problem report | 7 days |
 | `pass_dispatch_operations` | A forum's operational data | By its `ForumRetentionPolicy`, when a site starts retention |
 
-Other records about people stay until someone deletes them. A period for them is the deployer's to decide, and there is
-no setting that carries one out.
+### Applicants and former employees
+
+Two jobs of their own, paused and at 0 days (off) as shipped, since how long is the deployer's to decide. The days are the
+job's parameter in Admin's jobs, and the audit log has each change of them. A run answers how many it removed, how many it
+kept and why.
+
+| Job | Its days count from | Goes | Stays |
+| --- | --- | --- | --- |
+| `purge_Applicants` `applicantDays` | The day an application was refused or withdrawn | The application, its interviews and scorecards, offers, letters, files and notes; the applicant with their addresses, when they have no login, relationship or other role and nothing names them | The mail an application came by, in its mailbox; a call that was held, by the days of calls |
+| `purge_PersonnelRecords` `personnelDays` | The end of the person's last employment | Reviews and goals, training, qualifications with identity documents, skills, resume, checklists, letters, files and notes, emergency contacts, the applications of that time, and the reasons written on changes of the employment | The person and their login, the employment and its changes, custom fields, time, leave, pay, tax, expense claims, confidential cases |
+
+Kept whole, and counted with why:
+
+- who is held: HR or a recruiter keeps a person's records past their days, such as for a claim, with "Keep records" on the
+  person's or the applicant's page (`RecordRetentionServices.hold#PersonnelRecords`), until they end it;
+- an applicant who was hired, whose records go with the employment's, and a former employee who works here again;
+- who has something open: an offer, an interview to come, an expense claim, an advance, a leave request, a change, an
+  approval, a review, training, a checklist, a confidential case, a payslip;
+- what has a file retained as evidence, or time worked on it, and an application with no date of its end (an imported one).
+
+Other records about people, such as contacts and customers, stay until someone deletes them.
 
 The spec `SecurityDocuments` fails when a component's entity has an encrypted field, or this page a field, that the
 other does not.

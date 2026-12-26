@@ -102,6 +102,8 @@ along with this software (see the LICENSE.md file). If not, see
             itself. Written by the services of mantle.humanres only.</description></field>
         <field name="terminationReasonEnumId" type="id" enable-audit-log="update"/>
         <field name="terminationTypeEnumId" type="id" enable-audit-log="update"/>
+        <field name="recordsRemovedDate" type="date-time"><description>When the personnel records beside pay were removed, past their
+            days (RecordRetention.js purgePersonnelRecords)</description></field>
         <field name="clockingEnabled" type="text-indicator" enable-audit-log="update"><description>This employment's exception to
             its employer's clocking default (IronStone People P13, mantle.humanres.AttendanceServices store#Clocking; the
             employer's default is its PartySetting PeopleClocking): Y, the person clocks in and out for it (their self-service
@@ -919,6 +921,29 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration enumId="EactOther" description="Other" sequenceNum="9" enumTypeId="EmploymentApplicationContentType"/>
         </seed-data>
     </extend-entity>
+
+    <!-- hemp: mr-mantle:data-statement/Employment#dkh7r -->
+    <entity entity-name="PersonnelRecordHold" package="mantle.humanres.employment" cache="never">
+        <description>A person whose records an employer keeps past their days, such as for a claim or a lawsuit: while a hold has not
+            ended, no purge removes a record of the person, an applicant's or a former employee's, at any employer. Written by
+            mantle.humanres.RecordRetentionServices alone.</description>
+        <field name="personnelRecordHoldId" type="id" is-pk="true"/>
+        <field name="partyId" type="id"/>
+        <field name="organizationPartyId" type="id"><description>The employer that holds them</description></field>
+        <field name="reason" type="text-medium" ai-opt-out="true"/>
+        <field name="fromDate" type="date-time"/>
+        <field name="thruDate" type="date-time" enable-audit-log="update"/>
+        <field name="heldByUserId" type="id"/>
+        <field name="endedByUserId" type="id"/>
+        <relationship type="one" related="mantle.party.Party"/>
+        <relationship type="one-nofk" title="Organization" related="mantle.party.Party">
+            <key-map field-name="organizationPartyId" related="partyId"/></relationship>
+        <relationship type="one-nofk" title="HeldBy" related="moqui.security.UserAccount">
+            <key-map field-name="heldByUserId" related="userId"/></relationship>
+        <relationship type="one-nofk" title="EndedBy" related="moqui.security.UserAccount">
+            <key-map field-name="endedByUserId" related="userId"/></relationship>
+        <index name="PERS_HOLD_PARTY"><index-field name="partyId"/></index>
+    </entity>
 
     <!-- hemp: mr-mantle:data-statement/Employment#dotwq -->
     <entity entity-name="EmploymentLetter" package="mantle.humanres.employment" cache="never">
