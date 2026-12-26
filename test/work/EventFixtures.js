@@ -1,4 +1,4 @@
-// The fixtures of the specs of a cancelled event (EventCalledOff, EventRefunds): an organization with a site, a sending profile, a test
+// The fixtures of the specs of a cancelled event (EventCalledOff, EventRefunds, EventRefundsOwed): an organization with a site, a sending profile, a test
 // gateway and a paid seat; events with their published offers; places entered by staff and paid through the gateway; the calendar's
 // cancel and restore. fixtures(prefix) gives them for a spec's own records, setup(title) makes these (inside system()), with who edits
 // the event in the calendar and an events manager of the organization (users.organizer, users.manager).
@@ -29,6 +29,9 @@ function must(out) {
     if (out.refusal) throw new Error(out.refusal)
     return out
 }
+// What the history of a registration has of one kind
+const actions = (eventRegistrationId, actionEnumId) =>
+    rows("mantle.work.registration.EventRegistrationAction", {eventRegistrationId, actionEnumId})
 
 function fixtures(prefix) {
     const host = prefix.toLowerCase() + ".example.test"
@@ -156,14 +159,31 @@ function fixtures(prefix) {
     const step = (workEffortId, parameters = {}) =>
         manager(E + "cancel#EventRegistrations", {workEffortId, reason: "The hall is closed", ...parameters})
     const refundsMade = entered => rows(PAYMENT, {refundForPaymentId: paymentOf(entered).paymentId})
-    // the gateway answers a refund with this service of the test gateways
-    const refundBy = service =>
+    // the gateway answers with these services of the test gateways, by the name of the configuration's field
+    const gatewayBy = services =>
         system(() =>
             call("update#mantle.account.method.PaymentGatewayConfig", {
                 paymentGatewayConfigId: gateway,
-                refundServiceName: T + service
+                ...Object.fromEntries(Object.entries(services).map(([name, service]) => [name, T + service]))
             })
         )
+    const refundBy = service => gatewayBy({refundServiceName: service})
+    // registrations cancelled by staff, and their refunds waited for
+    const cancel = (registrationIds, parameters = {}) =>
+        must(manager(E + "change#Registrations", {action: "cancel", registrationIds, reason: "Asked by phone", ...parameters}))
+    const settled = registrationIds => waitFor(() => !refunds(registrationIds).includes("ErfRequested"))
+    // Accounting refunds a part of a payment by itself
+    const refundByHand = (entered, amount) =>
+        system(() =>
+            call("mantle.account.PaymentServices.refund#SinglePayment", {paymentId: paymentOf(entered).paymentId, amount})
+        )
+    // what a registration's page says of its failed refund, and its button
+    const failed = registrationId => must(manager(E + "get#Registration", {registrationId})).failedRefund
+    const again = registrationId =>
+        manager(E + "send#RefundsAgain", {
+            registrationId,
+            expectedRevision: must(manager(E + "get#Registration", {registrationId})).registration.revision
+        })
     const checkIn = (eventRegistrationId, eventRegistrationOfferId) =>
         system(() =>
             make("mantle.work.registration.EventAttendance", {
@@ -305,7 +325,13 @@ function fixtures(prefix) {
         paymentOf,
         paid,
         refundsMade,
+        gatewayBy,
         refundBy,
+        cancel,
+        settled,
+        refundByHand,
+        failed,
+        again,
         checkIn,
         moveDays,
         cancelInCalendar,
@@ -313,4 +339,4 @@ function fixtures(prefix) {
         step
     }
 }
-;({fixtures, must, waitFor, states, refunds, total, dayMs})
+;({fixtures, must, waitFor, states, refunds, actions, total, dayMs})

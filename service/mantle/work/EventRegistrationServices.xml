@@ -346,7 +346,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="calledOff" type="Boolean"><description>The date was called off before it began, so that is all of
                 it</description></parameter>
             <parameter name="failedRefund" type="Map"><description>Of a refund that failed: {state (again, done, unknown or accounting:
-                find#FailedRefunds), amountText, decidedText, refundedBeforeText (what was refunded of it before)}</description></parameter>
+                find#FailedRefunds), because (of done: refunded, released, or empty when nothing is left of the payment), amountText,
+                decidedText, refundedBeforeText (what was refunded of it before), short (the amount is all that is left of the
+                payment)}</description></parameter>
         </out-parameters>
         <actions>
             <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/work/EventRegistrationPlaces.js').execute('getRegistration', context)"/>
@@ -617,13 +619,15 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- hemp: mr-mantle:process/RegisterForEvent -->
     <service verb="find" noun="FailedRefunds" allow-remote="false" read-only="true">
         <description>The failed refunds of an event's cancelled registrations (ErfFailed), or of one of its offers, by what may become of
-            them, for at most 200 (leftCount: the others): againCount and againText, how many may be sent again and for how much, as their
-            provider declined them for certain or was never sent them; doneCount, the ones that went through after all or that Accounting
-            refunded; unknownCount, the ones nobody can tell of yet, which Accounting looks up; accountingCount, authorizations that were
-            not released. MARKETING_EVENT_MANAGE in the event's organization.</description>
+            them, until 200 of the first two kinds are found (leftCount: those not looked at): againCount and againText, how many may be
+            sent again and for how much, as their provider declined them for certain or was never sent them; doneCount, the ones that need
+            nothing sent: they went through after all, Accounting refunded them, or their payment was released or has nothing left;
+            unknownCount, the ones nobody can tell of yet, which Accounting looks up; accountingCount, authorizations that were not
+            released. MARKETING_EVENT_MANAGE in the event's organization.</description>
         <in-parameters>
             <parameter name="workEffortId"/>
             <parameter name="eventRegistrationOfferId"><description>Of this offer only</description></parameter>
+            <parameter name="batchSize" type="Integer"><description>Fewer than 200</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="failedCount" type="Integer"/>
@@ -639,16 +643,17 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- hemp: mr-mantle:process/RegisterForEvent -->
     <service verb="send" noun="RefundsAgain" allow-remote="false" transaction-timeout="600">
         <description>Sends again the refund of a registration that its provider declined for certain, or that was never sent, or those of
-            an event or of one of its offers (at most 200, leftCount the others), each in a transaction of its own: the next try with an
-            operation key of its own is asked for under the offer's lock, recorded in the registration's history with who did it, and
-            handed to the payment services after the commit, for at most what is left of the payment then. One that went through after all
-            is recorded as refunded. One whose outcome is not known is left as it is, and so is one that somebody sent again before.
-            MARKETING_EVENT_MANAGE in the event's organization.</description>
+            an event or of one of its offers (at most 200, leftCount those not looked at), each in a transaction of its own, once a
+            refund of the same payment that is being sent has ended: the next try with an operation key of its own is asked for under
+            the offer's lock, recorded in the registration's history with who did it, and handed to the payment services after the commit, for at most what is left of the payment then. One that needs nothing sent
+            (find#FailedRefunds doneCount) is recorded as refunded, with why. One whose outcome is not known is left as it is, and so is
+            one that somebody sent again before. MARKETING_EVENT_MANAGE in the event's organization.</description>
         <in-parameters>
             <parameter name="registrationId"/>
             <parameter name="expectedRevision"><description>With registrationId: the revision read</description></parameter>
             <parameter name="workEffortId"/>
             <parameter name="eventRegistrationOfferId"/>
+            <parameter name="batchSize" type="Integer"><description>Fewer than 200</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="sentCount" type="Integer"/>

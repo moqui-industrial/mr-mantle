@@ -659,22 +659,39 @@ function refundPayment(p) {
             return {had: true}
         // a try that was sent before is answered by its key, for its amount
         const amount = place.last ? dec(place.last.amount) : place.due
-        if (amount.compare(dec(0)) <= 0) return {none: place.decided.compare(dec(0)) <= 0, before: true}
+        const {short, waits} = place
+        if (amount.compare(dec(0)) <= 0) return {none: place.decided.compare(dec(0)) <= 0, before: true, short, waits}
         const out = attempts().asAttempt(paymentId, () =>
             call("mantle.account.PaymentServices.refund#SinglePayment", {paymentId, amount, operationKey: refunds().keyOf(row)})
         )
         return {
             amountText: moneyText(amount, amountUomId),
             refundPaymentId: out.refundPaymentId || null,
+            short,
             done: success(out.paymentGatewayResponseId)
         }
     })
     if (error) ec.logger.warn("Registration " + eventRegistrationId + " refund failed: " + error)
-    const {had, none, before, done, amountText, refundPaymentId} = result || {}
+    const {had, none, before, short, waits, done, amountText, refundPaymentId} = result || {}
     if (had) return {refundStatusId: one(REGISTRATION, {eventRegistrationId}).refundStatusId}
     if (none) return setRefund([row], "ErfNone", {}, "Not refundable under the terms")
-    if (before) return setRefund([row], "ErfRefunded", {}, "Refunded before: nothing is left to refund")
-    if (done) return setRefund([row], "ErfRefunded", {refundPaymentId}, "Refunded " + amountText)
+    // it is not refunded before that one is
+    if (before && waits)
+        return setRefund([row], "ErfFailed", {}, "Accounting's own refund of the payment is not made yet; Accounting finishes it")
+    if (before)
+        return setRefund(
+            [row],
+            "ErfRefunded",
+            {},
+            short ? "Nothing is left of the payment to refund" : "Refunded before: nothing is left to refund"
+        )
+    if (done)
+        return setRefund(
+            [row],
+            "ErfRefunded",
+            {refundPaymentId},
+            "Refunded " + amountText + (short ? ", all that was left of the payment" : "")
+        )
     return setRefund([row], "ErfFailed", {}, refunds().failureText(row, amountText, error))
 }
 // The order of cancelled places cancelled through the order's own service once none of them is left (an unplaced order too). An order

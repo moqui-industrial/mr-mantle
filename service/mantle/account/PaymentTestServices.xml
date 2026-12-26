@@ -479,6 +479,14 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="gatewayStatusId" value="PmntDeclined"/>
         </actions>
     </service>
+    <service verb="foundDeclined" noun="PaymentDetails">
+        <description>Answers that the gateway has the operation whose answer was lost, and declined it.</description>
+        <implements service="mantle.account.PaymentServices.get#PaymentGatewayDetails"/>
+        <actions>
+            <service-call name="mantle.account.PaymentTestServices.alwaysDecline#PaymentDetails" in-map="context" out-map="context"/>
+            <set field="operationFound" from="true"/>
+        </actions>
+    </service>
     <!-- mr-pass impl-shop P6: the test gateway's hosted card setup and kept card, as a provider's hosted profile pages are
         (the card never reaches the site): the setup page returns the payer at once, and the provider's profile then holds a
         test card (ending 1111) the sync keeps, once per setup; an approved hosted payment's card is kept the same way -->

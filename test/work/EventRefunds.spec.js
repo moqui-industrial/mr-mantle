@@ -3,27 +3,19 @@
 // was refunded of the payment before; a percentage that is typed counts, 0 too; an event restored, or that had begun, goes by the
 // terms. A refund that failed is sent again (find#FailedRefunds, send#RefundsAgain) only when it was declined, or never sent, for
 // certain: once however often and by how many it is asked for, for what is left of the payment then, its history saying who and what
-// came of it; one whose outcome is not known stays as it is. Nothing is sent: test gateways, and the messages stay in the queue.
+// came of it; one whose outcome is not known stays as it is (what becomes of it, and of several of one payment: EventRefundsOwed). Nothing is sent: test gateways, and the messages stay in the queue.
 // Standalone (EventFixtures.js).
 // Run: ./moq test mr-mantle --spec EventRefunds
 const {row, rows, system, signIn} = ec.resource.script("component://mr-mantle/test/marketing/MarketingSpecLib.js")
-const {fixtures, must, waitFor, states, refunds, total} = ec.resource.script("component://mr-mantle/test/work/EventFixtures.js")
+const {fixtures, must, states, refunds, actions, total} = ec.resource.script("component://mr-mantle/test/work/EventFixtures.js")
 const fx = fixtures("MKRF")
-const {manager, paid, paymentOf, refundsMade, refundBy, cancelInCalendar} = fx
+const {manager, paid, refundsMade, refundBy, cancel, settled, refundByHand, failed, again, cancelInCalendar} = fx
 const E = "mantle.work.EventRegistrationServices."
 const capture = ec.factory.getTool("MailCapture")
 const ids = {}
 let keys = 0
 const idOf = entered => entered.registrationIds[0]
-const cancel = (registrationIds, parameters = {}) =>
-    must(manager(E + "change#Registrations", {action: "cancel", registrationIds, reason: "Asked by phone", ...parameters}))
-const settled = registrationIds => waitFor(() => !refunds(registrationIds).includes("ErfRequested"))
 const refundedOf = entered => total(refundsMade(entered)).toString()
-const actions = (eventRegistrationId, actionEnumId) =>
-    rows("mantle.work.registration.EventRegistrationAction", {eventRegistrationId, actionEnumId})
-// Accounting refunds a part of a payment by itself
-const refundByHand = (entered, amount) =>
-    system(() => call("mantle.account.PaymentServices.refund#SinglePayment", {paymentId: paymentOf(entered).paymentId, amount}))
 // the buyer's own page, by the link of their messages
 const tokenOf = entered =>
     system(
@@ -53,13 +45,6 @@ function buyer(service, token, input = {}) {
         signIn("john.doe")
     }
 }
-const failed = registrationId => must(manager(E + "get#Registration", {registrationId})).failedRefund
-const again = registrationId =>
-    manager(E + "send#RefundsAgain", {
-        registrationId,
-        expectedRevision: must(manager(E + "get#Registration", {registrationId})).registration.revision
-    })
-
 spec({
     setupSpec() {
         capture.enable()

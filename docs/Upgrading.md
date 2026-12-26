@@ -14,7 +14,8 @@ before: until now it was refused as more than is left, and waited for Accounting
 A refund that its provider declined for certain, or that was never sent, can be sent again (`send#RefundsAgain`), for a holder of
 `MARKETING_EVENT_MANAGE`. `EventRegistration.refundTry` and `PaymentGatewayResponse.notSent` are new, and empty for what was before.
 So a refund that failed before the upgrade can be sent again only if the provider's answer says that it was declined; the others stay
-with Accounting. Load the seed data for the new action `EraRefundAgain` and the new words of `ErfFailed` ("Refund not confirmed").
+with Accounting, until Accounting refunds them by hand. Load the seed data for the new action `EraRefundAgain` and the new words of
+`ErfFailed` ("Refund not confirmed").
 
 An answer kept from a send that was not recorded (`PaymentGatewaySend`) is now the answer to a refund of a part of a payment only when it
 has the same operation key. An integration that asks `refund#SinglePayment` again for such a refund has to use its first key. Without one

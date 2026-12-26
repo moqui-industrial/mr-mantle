@@ -1,0 +1,208 @@
+// What is still owed of the refunds of cancelled registrations (EventRegistrationRefunds.js, GatewaySends.js refundOutcome): a lost refund
+// that its provider turns out to have declined is owed again, and one that Accounting made by hand is not, whatever became of the tries;
+// a refund by hand counts for the place it was made for, two places of one payment never take one answer, and together they get no more
+// than is left of it; those left to Accounting hide none of the others. Nothing is sent: test gateways, and the messages stay in the
+// queue. Standalone (EventFixtures.js).
+// Run: ./moq test mr-mantle --spec EventRefundsOwed
+const {rows, system} = ec.resource.script("component://mr-mantle/test/marketing/MarketingSpecLib.js")
+const {fixtures, must, waitFor, refunds, actions} = ec.resource.script("component://mr-mantle/test/work/EventFixtures.js")
+const fx = fixtures("MKRO")
+const {manager, paid, paymentOf, refundsMade, gatewayBy, refundBy, cancel, settled, refundByHand, failed, again} = fx
+const E = "mantle.work.EventRegistrationServices."
+const capture = ec.factory.getTool("MailCapture")
+const ids = {}
+const idOf = entered => entered.registrationIds[0]
+const statesOf = list => list.map(entered => failed(idOf(entered)).state).join()
+const setRegistration = (eventRegistrationId, values) =>
+    system(() =>
+        ec.entity
+            .find("mantle.work.registration.EventRegistration")
+            .condition("eventRegistrationId", eventRegistrationId)
+            .updateAll(values)
+    )
+// a place whose refund failed before tries were counted, with no answer kept
+const failedBefore = entered =>
+    setRegistration(idOf(entered), {
+        statusId: "EvrCancelled",
+        refundStatusId: "ErfFailed",
+        refundPercent: 100,
+        refundTry: null
+    })
+const lookUp = (entered, service) => {
+    gatewayBy({detailsServiceName: service})
+    system(() =>
+        call("mantle.account.PaymentServices.get#SinglePaymentGatewayDetails", {paymentId: refundsMade(entered)[0].paymentId})
+    )
+    gatewayBy({detailsServiceName: "alwaysPending#PaymentDetails"})
+}
+const amounts = entered =>
+    refundsMade(entered)
+        .map(refund => refund.statusId.slice(4) + " " + refund.amount.toString())
+        .sort()
+        .join()
+const reasons = eventRegistrationId => actions(eventRegistrationId, "EraRefunded").map(action => action.reason)
+// paid, but its capture failed, so it is only authorized
+function authorizedOnly(eventRegistrationOfferId, quantity) {
+    gatewayBy({captureServiceName: "alwaysError#PaymentCapture"})
+    const entered = fx.enter(eventRegistrationOfferId, 0, quantity)
+    fx.startPayment(entered)
+    fx.paymentArrives(entered)
+    waitFor(() => actions(idOf(entered), "EraInvoiced").length)
+    gatewayBy({captureServiceName: "alwaysApprove#PaymentCapture"})
+    return entered
+}
+
+spec({
+    setupSpec() {
+        capture.enable()
+        system(() => {
+            fx.setup("Refunds owed")
+            ids.told = fx.eventFor("TOLD", 9)
+            ids.pair = fx.eventFor("PAIR", 9)
+            ids.held = fx.eventFor("HELD", 9)
+        })
+    },
+    cleanupSpec() {
+        capture.reset()
+        login("john.doe")
+    }
+})
+
+feature("a lost refund that its provider declined is sent again; a refund by Accounting ends one whatever became of it", {
+    when() {
+        const [lost, pending, before] = [1, 2, 3].map(() => paid(ids.told.offerId, 1))
+        const all = [lost, pending, before]
+        refundBy("alwaysUnknown#PaymentRefund")
+        cancel(lost.registrationIds)
+        settled(lost.registrationIds)
+        refundBy("alwaysPending#PaymentRefund")
+        cancel(pending.registrationIds)
+        settled(pending.registrationIds)
+        failedBefore(before)
+        const first = statesOf(all)
+        lookUp(lost, "foundDeclined#PaymentDetails")
+        lookUp(pending, "alwaysDecline#PaymentDetails")
+        const told = statesOf(all)
+        // the provider has not decided Accounting's own refund of one yet
+        refundByHand(before, "40")
+        refundBy("alwaysApprove#PaymentRefund")
+        refundByHand(pending, "40")
+        const byHand = statesOf(all)
+        lookUp(before, "alwaysApprove#PaymentDetails")
+        const sent = all.map(entered => again(idOf(entered))).map(out => out.sentCount + " " + out.doneCount)
+        settled(all.map(idOf))
+        return {all, first, told, byHand, sent, amounts: all.map(amounts)}
+    },
+    then(r) {
+        r.first == "unknown,unknown,unknown"
+        r.told == "again,again,unknown"
+        r.byHand == "again,done,unknown"
+        r.sent.join() == "1 0,0 1,0 1"
+        refunds(r.all.map(idOf)) == "ErfRefunded,ErfRefunded,ErfRefunded"
+        r.amounts.join("|") == "Declined 40,Delivered 40|Declined 40,Delivered 40|Delivered 40"
+    }
+})
+
+feature("of two places of one payment each gets its own refund, whatever the other got, and together no more than is left", {
+    when() {
+        const {offerId} = ids.pair
+        const [terms, kept] = [1, 2].map(() => paid(offerId, 2))
+        const half = paid(offerId, 1)
+        // nothing by the terms for one, Accounting gives it back all the same, then the other is cancelled
+        cancel([terms.registrationIds[0]], {refundPercent: "0"})
+        settled([terms.registrationIds[0]])
+        refundByHand(terms, "40")
+        cancel([terms.registrationIds[1]])
+        // the refund of one was made and the server stopped before it was recorded; the other is asked for first
+        const [one, other] = kept.registrationIds
+        const {paymentId, fromPartyId, toPartyId} = paymentOf(kept)
+        for (const id of [one, other])
+            setRegistration(id, {statusId: "EvrCancelled", refundStatusId: "ErfRequested", refundPercent: 100, refundTry: 1})
+        system(() => {
+            call("create#mantle.account.method.PaymentGatewaySend", {
+                paymentGatewayConfigId: fx.gateway,
+                paymentOperationEnumId: "PgoRefund",
+                paymentId,
+                amount: "40.00",
+                amountUomId: "USD",
+                fromPartyId,
+                toPartyId,
+                organizationPartyId: toPartyId,
+                operationKey: "evreg-refund-" + one,
+                idempotencyKey: "mkrf-kept",
+                sentDate: new Date(Date.now() - 2000),
+                answeredDate: new Date(Date.now() - 1000),
+                resultSuccess: "Y",
+                referenceNum: "MKRF-KEPT"
+            })
+            for (const registrationId of [other, one]) call(E + "refund#RegistrationPayment", {registrationId})
+        })
+        // a half that was declined, and that Accounting then made; and a payment of which only a part was captured
+        const part = authorizedOnly(offerId, 2)
+        system(() =>
+            call("mantle.account.PaymentServices.capture#SinglePayment", {paymentId: paymentOf(part).paymentId, amount: "50.00"})
+        )
+        refundBy("alwaysDecline#PaymentRefund")
+        cancel([idOf(half)], {refundPercent: "50"})
+        cancel(part.registrationIds)
+        settled([idOf(half), ...part.registrationIds])
+        refundBy("alwaysApprove#PaymentRefund")
+        refundByHand(half, "20")
+        const halfTold = failed(idOf(half))
+        const partTold = part.registrationIds.map(failed)
+        for (const id of [idOf(half), ...part.registrationIds]) again(id)
+        const all = [terms, kept, part, half].flatMap(entered => entered.registrationIds)
+        settled(all)
+        return {terms, kept, part, half, halfTold, partTold, states: refunds(all)}
+    },
+    then(r) {
+        r.states == "ErfNone" + ",ErfRefunded".repeat(6)
+        amounts(r.terms) == "Delivered 40,Delivered 40"
+        amounts(r.kept) == "Delivered 40,Delivered 40"
+        r.halfTold.state == "done" && amounts(r.half) == "Delivered 20"
+        r.partTold.map(told => told.amountText + " " + told.short).join() == "$40.00 false,$10.00 true"
+        amounts(r.part) == "Delivered 10,Delivered 40"
+        reasons(r.part.registrationIds[1]).includes("Refunded $10.00, all that was left of the payment")
+    }
+})
+
+feature("refunds left to Accounting do not hide the ones after them; an approval that still stands is not taken for a refund", {
+    when() {
+        const {workEffortId, offerId} = ids.held
+        const authorized = authorizedOnly(offerId, 1)
+        gatewayBy({releaseServiceName: "alwaysDecline#PaymentRelease"})
+        cancel(authorized.registrationIds)
+        settled(authorized.registrationIds)
+        const before = paid(offerId, 1)
+        failedBefore(before)
+        const declined = paid(offerId, 1)
+        refundBy("alwaysDecline#PaymentRefund")
+        cancel(declined.registrationIds)
+        settled(declined.registrationIds)
+        refundBy("alwaysApprove#PaymentRefund")
+        const {paymentId} = paymentOf(authorized)
+        gatewayBy({captureServiceName: "alwaysDecline#PaymentCapture"})
+        system(() => call("mantle.account.PaymentServices.capture#SinglePayment", {paymentId}))
+        const standing = [paymentOf(authorized).statusId, failed(idOf(authorized)).state]
+        // with a batch smaller than those left to Accounting
+        const found = must(manager(E + "find#FailedRefunds", {workEffortId, batchSize: 1}))
+        const sent = must(manager(E + "send#RefundsAgain", {workEffortId, batchSize: 1}))
+        settled(declined.registrationIds)
+        // Accounting releases it
+        gatewayBy({releaseServiceName: "alwaysApprove#PaymentRelease"})
+        system(() => call("mantle.account.PaymentServices.release#SinglePayment", {paymentId}))
+        const released = failed(idOf(authorized))
+        const recorded = again(idOf(authorized))
+        return {authorized, declined, standing, found, sent, released, recorded}
+    },
+    then(r) {
+        r.standing.join() == "PmntDeclined,accounting"
+        r.found.failedCount == 3 && r.found.againCount == 1 && r.found.unknownCount == 1 && r.found.accountingCount == 1
+        r.found.leftCount == 0
+        r.sent.sentCount == 1 && r.sent.keptCount == 2
+        refunds(r.declined.registrationIds) == "ErfRefunded" && amounts(r.declined) == "Delivered 40"
+        r.released.state == "done" && r.released.because == "released" && r.recorded.doneCount == 1
+        reasons(idOf(r.authorized)).includes("The payment's authorization was released")
+        refundsMade(r.authorized).length == 0
+    }
+})
