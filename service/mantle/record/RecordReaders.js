@@ -27,7 +27,7 @@ function heldScreen(screens) {
     const names = (row, location) => {
         if (row.nameIsPattern !== "Y") return row.artifactName === location
         try {
-            return new RegExp(`^(?:${row.artifactName})$`).test(location)
+            return StringUtilities.regexTest(`^(?:${row.artifactName})$`, location)
         } catch (error) {
             return row.authzTypeEnumId === "AUTHZT_DENY"
         }

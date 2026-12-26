@@ -2466,7 +2466,7 @@ along with this software (see the LICENSE.md file). If not, see
                                 .condition('artifactTypeEnumId', 'AT_ENTITY').condition('authzActionEnumId', 'in', ['AUTHZA_ALL', 'AUTHZA_VIEW'])
                                 .disableAuthz().list()).filter((row) => {
                             if (row.nameIsPattern !== 'Y') return row.artifactName === entityName
-                            try { return new RegExp(`^(?:${row.artifactName})$`).test(entityName) }
+                            try { return StringUtilities.regexTest(`^(?:${row.artifactName})$`, entityName) }
                             catch (err) {
                                 // a deny that cannot be read applies (fails closed), as the framework treats it; another is skipped
                                 ec.logger.error(`Artifact authz ${row.artifactAuthzId}: the pattern ${row.artifactName} is not valid: ${err}`)
