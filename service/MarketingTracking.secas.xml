@@ -20,7 +20,7 @@ along with this software (see the LICENSE.md file). If not, see
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-eca.xsd">
     <!-- hemp: mr-mantle:process/AttributeOrder -->
     <seca id="OrderPlacedRecordAttribution" service="update#mantle.order.OrderHeader" when="tx-commit">
-        <condition><expression>statusChanged &amp;&amp; statusId == 'OrderPlaced'</expression></condition>
+        <condition><expression>statusChanged &amp;&amp; statusId === 'OrderPlaced'</expression></condition>
         <actions><service-call name="mantle.marketing.TrackingServices.handle#OrderPlaced" in-map="{orderId:orderId}"
                 transaction="force-new" ignore-error="true"/></actions>
     </seca>

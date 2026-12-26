@@ -43,7 +43,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- The authorized assignment is the source of both IDs. The internal notification keeps the
          current actor and checks each recipient's visibility, including Smithy and lifecycle work. -->
     <seca id="WorkEffortPartyAssignedNotify" service="create#mantle.work.effort.WorkEffortParty" when="post-service">
-        <condition><expression>roleTypeId == 'Assignee' &amp;&amp; !['WeptDeclined', 'WeptUnassigned'].includes(statusId)</expression></condition>
+        <condition><expression>roleTypeId === 'Assignee' &amp;&amp; !['WeptDeclined', 'WeptUnassigned'].includes(statusId)</expression></condition>
         <actions><service-call name="mantle.work.TaskServices.notify#TaskAssigned" disable-authz="true"
                 in-map="{workEffortId:workEffortId, partyId:partyId}"/></actions>
     </seca>
@@ -51,7 +51,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- The changes of work items, told once a transaction when it is committed (WorkNotices.js): each write of the log's rows
          comes here by its first row. -->
     <seca id="WorkItemChangedNotify" service="create#moqui.entity.EntityAuditLog" when="post-service">
-        <condition><expression>auditHistorySeqId != null &amp;&amp; auditHistorySeqId == changeId &amp;&amp;
+        <condition><expression>auditHistorySeqId != null &amp;&amp; auditHistorySeqId === changeId &amp;&amp;
             ['mantle.work.effort.WorkEffort', 'mantle.work.effort.WorkEffortAssoc', 'mantle.work.effort.WorkEffortParty',
                 'mantle.work.effort.WorkEffortCategoryAppl'].includes(changedEntityName)</expression></condition>
         <actions><script><![CDATA[

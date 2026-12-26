@@ -126,7 +126,7 @@ General Order Placement and eCommerce Usage
                 <if condition="!signatureRequiredEnumId">
                     <set field="signReqSettingValue" from="ec.service.sync().name('mantle.party.PartyServices.get#PartySettingValue')
                         .parameter('partySettingTypeId', 'CustomerRequireSign').parameter('partyId', customerPartyId).call()?.settingValue"/>
-                    <if condition="signReqSettingValue &amp;&amp; signReqSettingValue != 'PsrNone'">
+                    <if condition="signReqSettingValue &amp;&amp; signReqSettingValue !== 'PsrNone'">
                         <set field="signatureRequiredEnumId" from="signReqSettingValue"/></if>
                 </if>
             </if>
@@ -315,7 +315,7 @@ General Order Placement and eCommerce Usage
                     <service-call name="mantle.order.OrderServices.get#OrderItemTotal" out-map="getOitResult" out-map-add-to-existing="false"
                             in-map="{orderItem:childOrderItem, getChildrenTotals:true, currencyUomId:currencyUomId}"/>
                     <set field="childrenTotal" from="childrenTotal.add(getOitResult.itemPlusChildrenTotal)"/>
-                    <if condition="childOrderItem.isPromo == 'Y' || getOitResult.hasPromo"><set field="hasPromo" from="true"/></if>
+                    <if condition="childOrderItem.isPromo === 'Y' || getOitResult.hasPromo"><set field="hasPromo" from="true"/></if>
                     <set field="promoQuantityUsed" from="promoQuantityUsed.add(childOrderItem.promoQuantity ?? '0.0').add(getOitResult.promoQuantityUsed)"/>
                 </iterate>
                 <set field="itemPlusChildrenTotal" from="itemTotal.add(childrenTotal)"/>
@@ -361,11 +361,11 @@ General Order Placement and eCommerce Usage
                 <set field="itemTotal" from="itemTotalOut.itemTotal ?? toDecimal(0)"/>
                 <set field="grandTotal" from="grandTotal.add(itemTotal)"/>
                 <set field="itemKind" from="orderItemKinds.kindOf(orderItem)"/>
-                <if condition="itemKind == 'tax'"><then>
+                <if condition="itemKind === 'tax'"><then>
                     <set field="taxTotal" from="(taxTotal ?? toDecimal(0)).add(itemTotal)"/>
-                </then><else-if condition="itemKind == 'shipping'">
+                </then><else-if condition="itemKind === 'shipping'">
                     <set field="shippingTotal" from="(shippingTotal ?? toDecimal(0)).add(itemTotal)"/></else-if>
-                <else-if condition="itemKind == 'discount'">
+                <else-if condition="itemKind === 'discount'">
                     <set field="discountTotal" from="discountTotal.add(itemTotal)"/></else-if>
                 <else><set field="productTotal" from="productTotal.add(itemTotal)"/></else></if>
             </iterate>
@@ -408,7 +408,7 @@ General Order Placement and eCommerce Usage
                 <!-- one the user finds, also when a service of ours adds the line they asked for; a document's own by its service's word (ProductReads.js) -->
                 <set field="product" from="ec.resource.script('component://mr-mantle/service/mantle/product/ProductReads.js').held(productId, ec.resource.script('component://mr-mantle/service/mantle/product/ProductReads.js').brought(productId))"/>
                 <if condition="product == null"><return error="true" message="Product ${productId} not found"/></if>
-                <if condition="product.productTypeEnumId == 'PtVirtual'">
+                <if condition="product.productTypeEnumId === 'PtVirtual'">
                     <return error="true" message="Product ${productId} is a Virtual product and may not be used on an Order"/></if>
 
                 <!-- Is this a product item? -->
@@ -432,7 +432,7 @@ General Order Placement and eCommerce Usage
 
             <if condition="isProductItem"><then>
                 <!-- set some product item defaults -->
-                <if condition="product?.amountRequire == 'Y' &amp;&amp; (selectedAmount == null || toDecimal(selectedAmount).isZero())">
+                <if condition="product?.amountRequire === 'Y' &amp;&amp; (selectedAmount == null || toDecimal(selectedAmount).isZero())">
                     <return error="true" message="Product ${productId} requires a selected amount"/></if>
                 <if condition="!itemDescription"><set field="itemDescription" from="product?.productName"/></if>
                 <if condition="!quantityUomId"><set field="quantityUomId" from="product?.amountUomId"/></if>
@@ -516,24 +516,24 @@ General Order Placement and eCommerce Usage
             <if condition="orderItem == null"><return error="true" message="ORDER_ITEM_UNAVAILABLE: Order ${orderId} item ${orderItemSeqId} not found"/></if>
             <if condition="expectedOrderRevision != null">
                 <entity-find-one entity-name="mantle.order.OrderHeader" value-field="revisionHeader" for-update="true"/>
-                <if condition="Number(revisionHeader?.orderRevision ?? 1) != Number(expectedOrderRevision)">
+                <if condition="Number(revisionHeader?.orderRevision ?? 1) !== Number(expectedOrderRevision)">
                     <return error="true" message="REVISION_CHANGED: Order ${orderId} changed; its current revision is ${revisionHeader?.orderRevision ?? 1}"/></if>
             </if>
             <if condition="useCalculatedPrice"><set field="unitAmount" from="null"/></if>
             <set field="productId" from="productId || orderItem.productId"/>
             <set field="quantity" from="quantity != null ? quantity : orderItem.quantity"/>
             <set field="orderPartSeqId" from="orderPartSeqId || orderItem.orderPartSeqId"/>
-            <set field="movesPart" from="orderPartSeqId != orderItem.orderPartSeqId"/>
+            <set field="movesPart" from="orderPartSeqId !== orderItem.orderPartSeqId"/>
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/ApprovedOrders.js')
                 .requireParentPart(orderId, orderPartSeqId, parentItemSeqId || (movesPart ? orderItem.parentItemSeqId : null))</script>
 
             <!-- is this a product item? -->
             <set field="isProductItem" from="false"/><set field="wasProductItem" from="false"/>
             <if condition="productId">
-                <if condition="productId != orderItem.productId">
+                <if condition="productId !== orderItem.productId">
                     <entity-find-one entity-name="mantle.product.Product" value-field="product" cache="true"/>
                     <if condition="product == null"><return error="true" message="Product ${productId} not found"/></if>
-                    <if condition="product.productTypeEnumId == 'PtVirtual'">
+                    <if condition="product.productTypeEnumId === 'PtVirtual'">
                         <return error="true" message="Product ${productId} is a Virtual product and may not be used on an Order"/></if>
                 </if>
 
@@ -606,7 +606,7 @@ General Order Placement and eCommerce Usage
                         <!-- a person's edit (requirePriceReason) is always manual, whatever source it posts -->
                         <set field="priceSource" from="requirePriceReason ? 'manual' : (priceSource || 'manual')"/>
                         <set field="isModifiedPrice" value="Y"/>
-                        <if condition="priceSource == 'manual'"><then>
+                        <if condition="priceSource === 'manual'"><then>
                             <set field="priceOverrideReason" from="priceOverrideReason ? String(priceOverrideReason).trim() || null : null"/>
                             <if condition="requirePriceReason &amp;&amp; !priceOverrideReason">
                                 <return error="true" message="PRICE_REASON_REQUIRED: Give the reason for the entered price of item ${orderItemSeqId}"/></if>
@@ -862,7 +862,7 @@ General Order Placement and eCommerce Usage
                     <entity-find-one entity-name="mantle.product.store.ProductStore" value-field="productStore" cache="true">
                         <field-map field-name="productStoreId" from="orderHeader.productStoreId"/></entity-find-one>
                 </if>
-                <set field="requireInventory" from="productStore?.requireInventory == 'Y'"/>
+                <set field="requireInventory" from="productStore?.requireInventory === 'Y'"/>
             </if>
             <!-- if available inventory not required return now -->
             <if condition="!requireInventory"><return/></if>
@@ -870,7 +870,7 @@ General Order Placement and eCommerce Usage
                 impl-shop P6, F76); every other product type is checked as before -->
             <set field="checkedProduct" from="ec.resource.script('component://mr-mantle/service/mantle/product/ProductReads.js').named(productId)"/>
             <if condition="checkedProduct == null"><return error="true" message="Product ${productId} not found"/></if>
-            <if condition="checkedProduct.productTypeEnumId == 'PtDigital'"><return/></if>
+            <if condition="checkedProduct.productTypeEnumId === 'PtDigital'"><return/></if>
             <!-- get current available inventory -->
             <service-call name="mantle.product.AssetServices.get#AvailableForOrder" out-map="availOut"
                     in-map="{productId:productId, orderId:orderId, orderPartSeqId:orderPartSeqId, orderItemSeqId:orderItemSeqId,
@@ -1021,7 +1021,7 @@ General Order Placement and eCommerce Usage
             <!-- more of a line that is there is its product's; a new line's is one the user finds, as create#OrderItem finds it -->
             <entity-find-count entity-name="mantle.order.OrderItem" count-field="onOrderCount">
                 <econdition field-name="orderId"/><econdition field-name="productId"/></entity-find-count>
-            <if condition="onOrderCount == 0 &amp;&amp; ec.resource.script('component://mr-mantle/service/mantle/product/ProductReads.js').held(productId, ec.resource.script('component://mr-mantle/service/mantle/product/ProductReads.js').brought(productId)) == null">
+            <if condition="onOrderCount === 0 &amp;&amp; ec.resource.script('component://mr-mantle/service/mantle/product/ProductReads.js').held(productId, ec.resource.script('component://mr-mantle/service/mantle/product/ProductReads.js').brought(productId)) == null">
                 <return error="true" message="Product ${productId} not found"/></if>
             <service-call name="mantle.product.ProductServices.check#OrderProductUsable" in-map="{productId:productId,orderId:orderId,orderPartSeqId:orderPartSeqId,quantity:quantity,quantityUomId:quantityUomId}"/>
             <if condition="ec.message.hasError()"><return/></if>
@@ -1304,7 +1304,7 @@ General Order Placement and eCommerce Usage
 
             <if condition="paymentId">
                 <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
-                <if condition="payment != null &amp;&amp; (payment.orderId != orderId || payment.orderPartSeqId != orderPartSeqId)">
+                <if condition="payment != null &amp;&amp; (payment.orderId !== orderId || payment.orderPartSeqId !== orderPartSeqId)">
                     <!-- don't allow updating/hijacking this payment, whatever it was for -->
                     <set field="payment" from="null"/>
                     <set field="paymentId" from="null"/>
@@ -1378,7 +1378,7 @@ General Order Placement and eCommerce Usage
                         payers: Array.from(ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').payersOf(orderPart))})</script>
             <!-- another settlement term is a change of the part's terms: a person's by the order's edit permission (OrderNotes.js),
                 and on an approved order by its revision (ApprovedOrders.js) -->
-            <if condition="settlementTermId &amp;&amp; settlementTermId != orderPart.settlementTermId"><script>
+            <if condition="settlementTermId &amp;&amp; settlementTermId !== orderPart.settlementTermId"><script>
                 ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePersonEdit(orderId, orderPartSeqId)
                 ec.resource.script('component://mr-mantle/service/mantle/order/ApprovedOrders.js').requireChange(orderId, orderPartSeqId)
             </script></if>
@@ -1481,7 +1481,7 @@ General Order Placement and eCommerce Usage
             <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()"><script>
                 ec.resource.script('component://mr-mantle/service/mantle/order/ApprovedOrders.js').requireStatus(orderId, orderPartSeqId, statusId, holdReturnStatusId)
             </script>
-                <if condition="statusId == 'OrderApproved'">
+                <if condition="statusId === 'OrderApproved'">
                     <!-- approve#Order asks this of a person's own call alone -->
                     <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').requirePricedLines(orderId, orderPartSeqId)</script>
                     <service-call name="mantle.order.OrderServices.approve#Order" out-map="context"
@@ -1498,7 +1498,7 @@ General Order Placement and eCommerce Usage
             <entity-find-one entity-name="mantle.order.OrderHeader" value-field="orderHeader" for-update="true"/>
             <!-- a Sales quote template (purpose SalesQuoteTemplate, impl-sales P12) is never placed and never leaves Open: a quote
                 is a copy of it -->
-            <if condition="orderHeader?.orderPurposeEnumId == 'OrpSalesQuoteTemplate' &amp;&amp; statusId != 'OrderOpen'">
+            <if condition="orderHeader?.orderPurposeEnumId === 'OrpSalesQuoteTemplate' &amp;&amp; statusId !== 'OrderOpen'">
                 <return error="true" message="QUOTE_TEMPLATE: Order ${orderId} is a quote template; start a quote from it instead"/></if>
             <!-- a sales quote not yet placed moves only by its own verbs (SalesQuoteGuard.js; MR Upgrade round 2) -->
             <set field="quoteRefusal" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesQuoteGuard.js').refusal(orderHeader)"/>
@@ -1514,8 +1514,8 @@ General Order Placement and eCommerce Usage
                 <set field="orderPartList" from="ec.resource.script('component://mr-mantle/service/mantle/order/OrderFacts.js')
                     .movedParts(orderPartList, statusId)"/></if>
             <!-- on hold, the order and each part keep the status they had before (OrderFacts.js standingStatus) -->
-            <script>const returnOf = (row) =&gt; statusId != 'OrderHold' ? {holdReturnStatusId:null}
-                : row.statusId == 'OrderHold' ? {} : {holdReturnStatusId:holdReturnStatusId || row.statusId}</script>
+            <script>const returnOf = (row) =&gt; statusId !== 'OrderHold' ? {holdReturnStatusId:null}
+                : row.statusId === 'OrderHold' ? {} : {holdReturnStatusId:holdReturnStatusId || row.statusId}</script>
             <iterate list="orderPartList" entry="orderPart">
                 <service-call name="update#mantle.order.OrderPart" out-map="context"
                         in-map="Object.assign({orderId:orderId, orderPartSeqId:orderPart.orderPartSeqId, statusId:statusId}, returnOf(orderPart))"/>
@@ -1530,7 +1530,7 @@ General Order Placement and eCommerce Usage
                 <set field="allPartsSame" from="true"/>
                 <entity-find entity-name="mantle.order.OrderPart" list="allPartList"><econdition field-name="orderId"/></entity-find>
                 <iterate list="allPartList" entry="orderPart">
-                    <if condition="orderPart.statusId != statusId"><set field="allPartsSame" from="false"/></if>
+                    <if condition="orderPart.statusId !== statusId"><set field="allPartsSame" from="false"/></if>
                 </iterate>
                 <if condition="allPartsSame">
                     <service-call name="update#mantle.order.OrderHeader" out-map="context" in-map="updateMap"/>
@@ -1587,7 +1587,7 @@ General Order Placement and eCommerce Usage
             <service-call name="mantle.product.StorePromotionServices.check#OrderPromotionLimits" out-map="promotionLimitsOut"
                     in-map="{orderId:orderId, orderPartSeqId:orderPartSeqId}" disable-authz="true"/>
             <if condition="promotionLimitsOut?.withinLimits === false">
-                <set field="promotionLimitText" from="promotionLimitsOut.exceeded.map((limit) =&gt; limit.byEmail ? (limit.kind == 'code' ? 'code ' : '') + limit.label + ' was already used with this email address' : (limit.kind == 'code' ? 'code ' : '') + limit.label + ' allows ' + limit.limit + ' ' + limit.limitText + ' (' + limit.used + ' used, this order ' + limit.requested + ')').join('; ')"/>
+                <set field="promotionLimitText" from="promotionLimitsOut.exceeded.map((limit) =&gt; limit.byEmail ? (limit.kind === 'code' ? 'code ' : '') + limit.label + ' was already used with this email address' : (limit.kind === 'code' ? 'code ' : '') + limit.label + ' allows ' + limit.limit + ' ' + limit.limitText + ' (' + limit.used + ' used, this order ' + limit.requested + ')').join('; ')"/>
                 <!-- NOTE: return with error=true causes TX rollback -->
                 <return error="true" message="PROMOTION_LIMIT_REACHED: Not placing order ${orderId}: ${promotionLimitText}. Reprice the order (its discount is taken off) and place it again."/>
             </if>
@@ -1600,7 +1600,7 @@ General Order Placement and eCommerce Usage
                 <if condition="orderHeader == null"><entity-find-one entity-name="mantle.order.OrderHeader" value-field="orderHeader"/></if>
                 <entity-find-one entity-name="mantle.product.store.ProductStore" value-field="productStore" cache="true">
                     <field-map field-name="productStoreId" from="orderHeader.productStoreId"/></entity-find-one>
-                <set field="requireInventory" from="productStore?.requireInventory == 'Y'"/>
+                <set field="requireInventory" from="productStore?.requireInventory === 'Y'"/>
             </if>
             <if condition="requireInventory">
                 <entity-find entity-name="moqui.basic.EnumGroupMember" list="productItemTypeEgms" cache="true">
@@ -1662,7 +1662,7 @@ General Order Placement and eCommerce Usage
                 <econdition field-name="statusId" operator="in" from="includeStatuses"/>
                 <!-- <econdition field-name="partStatusId" operator="in" from="includeStatuses" or-null="true"/> -->
             </entity-find-count>
-            <if condition="ordersCount == 0">
+            <if condition="ordersCount === 0">
                 <iterate list="orderPartList" entry="orderPart">
                     <set field="orderPart.isNewCustomer" value="Y"/>
                     <entity-update value-field="orderPart"/>
@@ -1717,7 +1717,7 @@ General Order Placement and eCommerce Usage
                 <econdition field-name="statusId" from="approvingStatusId"/>
                 <econdition field-name="toStatusId" value="OrderApproved"/>
             </entity-find-count>
-            <if condition="approvingStatusId != 'OrderApproved' &amp;&amp; !approvableCount">
+            <if condition="approvingStatusId !== 'OrderApproved' &amp;&amp; !approvableCount">
                 <entity-find-one entity-name="moqui.basic.StatusItem" value-field="approvingStatus" cache="true">
                     <field-map field-name="statusId" from="approvingStatusId"/></entity-find-one>
                 <return error="true" message="STATUS_INVALID: Order ${orderId} is ${approvingStatus?.description ?? approvingStatusId}, which is not approved"/>
@@ -1738,7 +1738,7 @@ General Order Placement and eCommerce Usage
                 <econdition field-name="releasedDate" operator="is-null"/>
             </entity-find>
             <if condition="Array.from(openHolds).some((row) =&gt; !row.orderPartSeqId
-                    || (orderPartSeqId &amp;&amp; row.orderPartSeqId == orderPartSeqId))">
+                    || (orderPartSeqId &amp;&amp; row.orderPartSeqId === orderPartSeqId))">
                 <return error="true" message="ORDER_HOLD_OPEN: Order ${orderId} is on hold; release its hold instead"/></if>
             <service-call name="mantle.account.CreditServices.evaluate#OrderCredit" out-map="creditOut" disable-authz="true"
                     in-map="{orderId:orderId, orderPartSeqId:orderPartSeqId, placeHold:true}"/>
@@ -1763,7 +1763,7 @@ General Order Placement and eCommerce Usage
             <!-- several parts, some held: approve each other part that may be approved, on its own -->
             <iterate list="allParts" entry="part">
                 <if condition="heldPartSeqIds.includes(part.orderPartSeqId)
-                        || Array.from(openHolds).some((row) =&gt; row.orderPartSeqId == part.orderPartSeqId)"><continue/></if>
+                        || Array.from(openHolds).some((row) =&gt; row.orderPartSeqId === part.orderPartSeqId)"><continue/></if>
                 <entity-find-count entity-name="moqui.basic.StatusFlowTransition" count-field="canApprove" disable-authz="true">
                     <econdition field-name="statusFlowId" value="Default"/>
                     <econdition field-name="statusId" from="part.statusId"/>
@@ -1819,7 +1819,7 @@ General Order Placement and eCommerce Usage
         <actions>
             <entity-find-one entity-name="moqui.basic.Enumeration" value-field="holdType" disable-authz="true">
                 <field-map field-name="enumId" from="holdTypeEnumId"/></entity-find-one>
-            <if condition="holdType?.enumTypeId != 'OrderHoldType'">
+            <if condition="holdType?.enumTypeId !== 'OrderHoldType'">
                 <return error="true" message="HOLD_TYPE_INVALID: Choose a hold type"/></if>
             <!-- a Payment reason is placed only by the payment reconciliation (Shop P5, as Credit is by the credit policy):
                 it names the order's own payment exception -->
@@ -1854,7 +1854,7 @@ General Order Placement and eCommerce Usage
                 <if condition="returnRefusal"><return error="true" message="${returnRefusal.code}: ${returnRefusal.message}"/></if></if>
             <set field="currentStatusId" from="(orderPart ?? orderHeader).statusId"/>
             <!-- a sent purchase order un-sends to Approved first (D7): Mantle has no Sent to Hold transition -->
-            <if condition="currentStatusId == 'OrderSent' &amp;&amp; ec.resource.script('component://mr-mantle/service/mantle/order/PurchaseOrders.js')
+            <if condition="currentStatusId === 'OrderSent' &amp;&amp; ec.resource.script('component://mr-mantle/service/mantle/order/PurchaseOrders.js')
                     .allPurchase(orderId, orderPartSeqId)">
                 <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderHolds.js').unsend(orderId, orderPartSeqId, lockedParts)</script>
                 <set field="currentStatusId" value="OrderApproved"/>
@@ -1871,7 +1871,7 @@ General Order Placement and eCommerce Usage
                 <econdition field-name="orderPartSeqId" from="orderPartSeqId || null"/>
                 <econdition field-name="releasedDate" operator="is-null"/>
             </entity-find>
-            <set field="sameType" from="Array.from(openList).find((row) =&gt; row.holdTypeEnumId == holdTypeEnumId)"/>
+            <set field="sameType" from="Array.from(openList).find((row) =&gt; row.holdTypeEnumId === holdTypeEnumId)"/>
             <if condition="sameType">
                 <set field="orderHoldReasonId" from="sameType.orderHoldReasonId"/>
                 <set field="alreadyHeld" from="true"/>
@@ -1880,7 +1880,7 @@ General Order Placement and eCommerce Usage
             <set field="alreadyHeld" from="false"/>
             <!-- already held: return where it already does; else where the order (or part) is now -->
             <set field="holdReturnStatusId" from="returnStatusId || null"/>
-            <set field="returnStatusId" from="returnStatusId || (currentStatusId == 'OrderHold'
+            <set field="returnStatusId" from="returnStatusId || (currentStatusId === 'OrderHold'
                 ? ((orderPart ?? orderHeader).holdReturnStatusId || Array.from(openList)[0]?.returnStatusId || 'OrderPlaced')
                 : currentStatusId)"/>
             <service-call name="create#mantle.order.OrderHoldReason" out-map="created" disable-authz="true"
@@ -1889,7 +1889,7 @@ General Order Placement and eCommerce Usage
                         startedRevision:startedRevision ?? null, holdComment:holdComment || null, returnStatusId:returnStatusId,
                         placedByUserId:ec.user.userId || null, placedDate:ec.user.nowTimestamp}"/>
             <set field="orderHoldReasonId" from="created.orderHoldReasonId"/>
-            <if condition="currentStatusId != 'OrderHold'">
+            <if condition="currentStatusId !== 'OrderHold'">
                 <service-call name="mantle.order.OrderServices.update#OrderStatus" disable-authz="true"
                         in-map="{orderId:orderId, orderPartSeqId:orderPartSeqId || null, statusId:'OrderHold',
                             holdReturnStatusId:holdReturnStatusId}"/>
@@ -1933,11 +1933,11 @@ General Order Placement and eCommerce Usage
             <set field="orderPartSeqId" from="reason.orderPartSeqId || null"/>
             <!-- a Credit hold is its owner's to release (release#CreditHold: the approval, NOT_APPROVER, SELF_APPROVAL and the
                 organization), never a person's call here (Big-Reviews1 B-4) -->
-            <if condition="reason.holdTypeEnumId == 'OhtCredit' &amp;&amp; ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
+            <if condition="reason.holdTypeEnumId === 'OhtCredit' &amp;&amp; ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
                 <return error="true" message="HOLD_TYPE_DENIED: A Credit hold is released through the credit release, not here"/></if>
             <!-- Sales P11 (Customer Service F78, F12): the order's organization for a user's release; a Payment hold's too, which has
                 no owner service of its own (Big-Reviews1 B-4) -->
-            <if condition="reason.holdTypeEnumId != 'OhtCredit' &amp;&amp; ec.resource.script('component://mr-mantle/service/mantle/order/PurchaseOrders.js')
+            <if condition="reason.holdTypeEnumId !== 'OhtCredit' &amp;&amp; ec.resource.script('component://mr-mantle/service/mantle/order/PurchaseOrders.js')
                     .holdScopeRefusal(orderId, orderPartSeqId, null)">
                 <return error="true" message="HOLD_UNAVAILABLE: The hold is not available"/></if>
             <!-- Warehouse's lock order (F294, Packing.js lockOrders): the order parts (the reason's, else all), then the
@@ -1960,7 +1960,7 @@ General Order Placement and eCommerce Usage
                 <econdition field-name="releasedDate" operator="is-null"/>
             </entity-find>
             <set field="stillHeld" from="Array.from(openList).some((row) =&gt; !orderPartSeqId || !row.orderPartSeqId
-                || row.orderPartSeqId == orderPartSeqId)"/>
+                || row.orderPartSeqId === orderPartSeqId)"/>
             <!-- a purchase revision's applied change under the approval gate returns to Placed for its approval, whichever hold is
                 released last (impl-purchasing P9 review; nothing changes with the gate off, Mantle's default) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderHolds.js').returnFromHold(reason,
@@ -2259,10 +2259,10 @@ General Order Placement and eCommerce Usage
         <actions>
             <entity-find-one entity-name="mantle.order.OrderHeader" value-field="orderHeader"/>
             <if condition="orderHeader == null"><return error="true" message="Order ${orderId} not found"/></if>
-            <if condition="orderHeader.statusId != 'OrderPlaced'"><return/></if>
+            <if condition="orderHeader.statusId !== 'OrderPlaced'"><return/></if>
             <!-- a trading partner's purchase order (EDI) carries no payment, so one whose lines and charges come to zero or less would
                 pass the payment test: it waits for the seller, whose decision the 855 reports (SEC-BAP-117) -->
-            <if condition="orderHeader.salesChannelEnumId == 'ScEdi' &amp;&amp; toDecimal(orderHeader.grandTotal ?? 0).compare(0) &lt;= 0">
+            <if condition="orderHeader.salesChannelEnumId === 'ScEdi' &amp;&amp; toDecimal(orderHeader.grandTotal ?? 0).compare(0) &lt;= 0">
                 <log message="Not auto-approving Order ${orderId}: an EDI purchase order of zero or less is approved by the seller"/>
                 <return/>
             </if>
@@ -2485,7 +2485,7 @@ General Order Placement and eCommerce Usage
         <actions>
             <entity-find-one entity-name="mantle.order.OrderHeader" value-field="orderHeader"/>
             <if condition="orderHeader == null"><return error="true" message="Order ${orderId} not found"/></if>
-            <if condition="orderHeader.statusId != 'OrderCompleted'"><return/></if>
+            <if condition="orderHeader.statusId !== 'OrderCompleted'"><return/></if>
 
             <set field="statusChanged" from="false"/>
             <set field="changeReason" from="ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js').reason()"/>
@@ -2493,7 +2493,7 @@ General Order Placement and eCommerce Usage
             <entity-find entity-name="mantle.order.OrderPart" list="orderPartList"><econdition field-name="orderId"/></entity-find>
             <iterate list="orderPartList" entry="orderPart">
                 <!-- part already not completed? -->
-                <if condition="orderPart.statusId != 'OrderCompleted'">
+                <if condition="orderPart.statusId !== 'OrderCompleted'">
                     <set field="allPartsComplete" from="false"/>
                     <continue/>
                 </if>
@@ -2526,7 +2526,7 @@ General Order Placement and eCommerce Usage
             <set field="allCancelledOrCompleted" from="true"/>
             <iterate list="orderPartList" entry="curOrderPart">
                 <if condition="['OrderRejected', 'OrderCancelled'].includes(curOrderPart.statusId)"><continue/></if>
-                <if condition="curOrderPart.statusId == 'OrderCompleted'">
+                <if condition="curOrderPart.statusId === 'OrderCompleted'">
                     <set field="allCancelled" from="false"/>
                     <set field="anyCompleted" from="true"/>
                     <continue/>
@@ -2539,7 +2539,7 @@ General Order Placement and eCommerce Usage
             </then><else-if condition="anyCompleted &amp;&amp; allCancelledOrCompleted">
                 <!-- the last open part cancelled on hold, as an applied change does: the order leaves its hold and is then complete -->
                 <entity-find-one entity-name="mantle.order.OrderHeader" value-field="orderHeader"/>
-                <if condition="orderHeader.statusId == 'OrderHold'">
+                <if condition="orderHeader.statusId === 'OrderHold'">
                     <service-call name="update#mantle.order.OrderHeader" in-map="{orderId:orderId, statusId:'OrderApproved',
                         approvedDate:orderHeader.approvedDate || ec.user.nowTimestamp}"/></if>
                 <service-call name="update#mantle.order.OrderHeader" out-map="context" in-map="{orderId:orderId, statusId:'OrderCompleted'}"/>
@@ -2558,7 +2558,7 @@ General Order Placement and eCommerce Usage
             <set field="allRejectedOrCompleted" from="true"/>
             <iterate list="orderPartList" entry="curOrderPart">
                 <if condition="['OrderRejected', 'OrderCancelled'].includes(curOrderPart.statusId)"><continue/></if>
-                <if condition="curOrderPart.statusId == 'OrderCompleted'">
+                <if condition="curOrderPart.statusId === 'OrderCompleted'">
                     <set field="allRejected" from="false"/>
                     <set field="anyCompleted" from="true"/>
                     <continue/>
@@ -2632,7 +2632,7 @@ General Order Placement and eCommerce Usage
             <!-- does partial cancel if already partially shipped, and then set what is left as completed; otherwise does a full cancel -->
             <set field="orderHeader" from="ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').order(orderId)"/>
             <if condition="orderHeader == null"><return error="true" message="Order ${orderId} not found"/></if>
-            <if condition="orderHeader.statusId == 'OrderCompleted'"><return error="true" message="Cannot cancel order ${orderId}, already Completed"/></if>
+            <if condition="orderHeader.statusId === 'OrderCompleted'"><return error="true" message="Cannot cancel order ${orderId}, already Completed"/></if>
             <if condition="['OrderRejected', 'OrderCancelled'].includes(orderHeader.statusId)">
                 <return message="Order ${orderId} already Cancelled"/></if>
 
@@ -2691,7 +2691,7 @@ General Order Placement and eCommerce Usage
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').order(orderId)</script>
             <entity-find-one entity-name="mantle.order.OrderPart" value-field="orderPart"/>
             <if condition="orderPart == null"><return error="true" message="Order Part ${orderId}:${orderPartSeqId} not found"/></if>
-            <if condition="orderPart.statusId == 'OrderCompleted'">
+            <if condition="orderPart.statusId === 'OrderCompleted'">
                 <return error="true" message="Cannot cancel Order Part ${orderId}:${orderPartSeqId}, already Completed"/></if>
             <if condition="['OrderRejected', 'OrderCancelled'].includes(orderPart.statusId)">
                 <return message="Order Part ${orderId}:${orderPartSeqId} already Cancelled"/></if>
@@ -2716,7 +2716,7 @@ General Order Placement and eCommerce Usage
             <set field="targetStatusId" from="hasIssuedQuantity ? 'OrderCompleted' : 'OrderCancelled'"/>
             <service-call name="update#mantle.order.OrderPart" out-map="context"
                     in-map="{orderId:orderId, orderPartSeqId:orderPartSeqId, statusId:targetStatusId}"/>
-            <if condition="targetStatusId == 'OrderCancelled'">
+            <if condition="targetStatusId === 'OrderCancelled'">
                 <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderParts.js').cancelled(orderId, orderPartSeqId)</script></if>
 
             <!-- if all parts Cancelled set header Cancelled, if any Completed and all others Completed or Cancelled set header Completed -->
@@ -2724,7 +2724,7 @@ General Order Placement and eCommerce Usage
             <!-- what the order's payments have left over now pays its unpaid invoices -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/account/OrderSettlement.js').settleLater(orderId, 'Part ' + orderPartSeqId + ' of the order was cancelled')</script>
             <!-- one that had shipped some ends completed: an authorization it leaves is released too, once it is paid another way -->
-            <script>if (targetStatusId == 'OrderCompleted') ec.resource.script('component://mr-mantle/service/mantle/account/OrderReleases.js')
+            <script>if (targetStatusId === 'OrderCompleted') ec.resource.script('component://mr-mantle/service/mantle/account/OrderReleases.js')
                 .releaseLater(orderId, 'What was left of part ' + orderPartSeqId + ' of order ' + orderId + ' was cancelled', orderPartSeqId)</script>
         </actions>
     </service>
@@ -2895,7 +2895,7 @@ General Order Placement and eCommerce Usage
                             <econdition field-name="shipmentId"/>
                             <econdition field-name="quantity" operator="greater" from="0"/>
                         </entity-find-count>
-                        <if condition="nonZeroShipItemCount == 0">
+                        <if condition="nonZeroShipItemCount === 0">
                             <!-- cancel#Shipment won't do what it normally does reducing quantities, but just in case other cleanups needed -->
                             <script>ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js')
                                 .callForShipment(shipmentId, 'mantle.shipment.ShipmentServices.cancel#Shipment', {shipmentId:shipmentId})</script>
@@ -2919,7 +2919,7 @@ General Order Placement and eCommerce Usage
                         <econdition field-name="itemTypeEnumId" operator="in" from="productItemTypes"/>
                         <econdition field-name="quantity" operator="greater" from="0"/>
                     </entity-find-count>
-                    <if condition="partItemQtyOverZeroCount == 0"><then>
+                    <if condition="partItemQtyOverZeroCount === 0"><then>
                         <service-call name="update#mantle.order.OrderPart" out-map="context"
                                       in-map="{orderId:orderId, orderPartSeqId:orderItem.orderPartSeqId, statusId:'OrderCancelled'}"/>
                         <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderParts.js').cancelled(orderId, orderItem.orderPartSeqId)</script>
@@ -2982,7 +2982,7 @@ General Order Placement and eCommerce Usage
             <!-- does partial cancel if already partially shipped, and then set what is left as completed; otherwise does a full cancel -->
             <set field="orderHeader" from="ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').order(orderId)"/>
             <if condition="orderHeader == null"><return error="true" message="Order ${orderId} not found"/></if>
-            <if condition="orderHeader.statusId == 'OrderCompleted'"><return error="true" message="Cannot reject order ${orderId}, already Completed"/></if>
+            <if condition="orderHeader.statusId === 'OrderCompleted'"><return error="true" message="Cannot reject order ${orderId}, already Completed"/></if>
             <if condition="['OrderRejected', 'OrderCancelled'].includes(orderHeader.statusId)">
                 <return message="Order ${orderId} already Cancelled"/></if>
 
@@ -3036,7 +3036,7 @@ General Order Placement and eCommerce Usage
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').order(orderId)</script>
             <entity-find-one entity-name="mantle.order.OrderPart" value-field="orderPart"/>
             <if condition="orderPart == null"><return error="true" message="Order Part ${orderId}:${orderPartSeqId} not found"/></if>
-            <if condition="orderPart.statusId == 'OrderRejected'">
+            <if condition="orderPart.statusId === 'OrderRejected'">
                 <return error="true" message="Cannot reject Order Part ${orderId}:${orderPartSeqId}, already Completed"/></if>
             <if condition="['OrderRejected', 'OrderCancelled'].includes(orderPart.statusId)">
                 <return message="Order Part ${orderId}:${orderPartSeqId} already Rejected or Cancelled"/></if>
@@ -3058,7 +3058,7 @@ General Order Placement and eCommerce Usage
             <!-- if all parts Rejected set header Rejected, if any Completed and all others Completed or Rejected set header Completed -->
             <service-call name="mantle.order.OrderServices.checkRejectedComplete#Order" in-map="{orderId:orderId}"/>
             <!-- one that had shipped some ends completed, as in cancel#OrderPart -->
-            <script>if (targetStatusId == 'OrderCompleted') ec.resource.script('component://mr-mantle/service/mantle/account/OrderReleases.js')
+            <script>if (targetStatusId === 'OrderCompleted') ec.resource.script('component://mr-mantle/service/mantle/account/OrderReleases.js')
                 .releaseLater(orderId, 'What was left of part ' + orderPartSeqId + ' of order ' + orderId + ' was rejected', orderPartSeqId)</script>
         </actions>
     </service>
@@ -3229,7 +3229,7 @@ General Order Placement and eCommerce Usage
                             <econdition field-name="shipmentId"/>
                             <econdition field-name="quantity" operator="greater" from="0"/>
                         </entity-find-count>
-                        <if condition="nonZeroShipItemCount == 0">
+                        <if condition="nonZeroShipItemCount === 0">
                             <!-- cancel#Shipment won't do what it normally does reducing quantities, but just in case other cleanups needed -->
                             <script>ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js')
                                 .callForShipment(shipmentId, 'mantle.shipment.ShipmentServices.cancel#Shipment', {shipmentId:shipmentId})</script>
@@ -3253,7 +3253,7 @@ General Order Placement and eCommerce Usage
                         <econdition field-name="itemTypeEnumId" operator="in" from="productItemTypes"/>
                         <econdition field-name="quantity" operator="greater" from="0"/>
                     </entity-find-count>
-                    <if condition="partItemQtyOverZeroCount == 0"><then>
+                    <if condition="partItemQtyOverZeroCount === 0"><then>
                         <service-call name="update#mantle.order.OrderPart" out-map="context"
                                 in-map="{orderId:orderId, orderPartSeqId:orderItem.orderPartSeqId, statusId:'OrderRejected'}"/>
                         <!-- if all parts Rejected set header Rejected, if any Completed and all others Completed or Rejected set header Completed -->
@@ -3467,7 +3467,7 @@ General Order Placement and eCommerce Usage
                     <econdition field-name="orderId" from="baseOrderId"/></entity-find>
                 <iterate list="valueList" entry="value">
                     <set field="value.orderId" from="orderId"/>
-                    <if condition="value.isGroupPayment == 'Y' || leftOutParts.includes(value.orderPartSeqId)"><continue/></if>
+                    <if condition="value.isGroupPayment === 'Y' || leftOutParts.includes(value.orderPartSeqId)"><continue/></if>
                     <set field="value.statusId" from="paymentStatusId"/>
                     <set field="value.paymentAuthCode" from="null"/><set field="value.paymentRefNum" from="null"/>
                     <set field="value.presentFlag" from="null"/><set field="value.swipedFlag" from="null"/>
@@ -3601,7 +3601,7 @@ General Order Placement and eCommerce Usage
 
             <if condition="!baseOrderHeader?.recurCronExpression">
                 <return type="danger" message="Order ${baseOrderId} is not a recurring order (has no recur cron expression)"/></if>
-            <if condition="baseOrderHeader?.statusId != 'OrderApproved'">
+            <if condition="baseOrderHeader?.statusId !== 'OrderApproved'">
                 <return type="danger" message="Order ${baseOrderId} is not in the Approved status"/></if>
             <!-- a Shop-linked base is renewed only by Shop's occurrence coordinator (mr-pass impl-shop P7, X5) -->
             <entity-find-count entity-name="mantle.product.subscription.StoreRecurringContract" count-field="shopContractCount">
@@ -3623,7 +3623,7 @@ General Order Placement and eCommerce Usage
 
             <!-- clone the order: no payment copied (design-sales §7, X5), not a template, for this occurrence; a Sales base's every
                 line (impl-sales follow-up 2), another base's product lines as before -->
-            <set field="salesBase" from="baseOrderHeader.orderPurposeEnumId == 'OrpRecurringTemplate'"/>
+            <set field="salesBase" from="baseOrderHeader.orderPurposeEnumId === 'OrpRecurringTemplate'"/>
             <service-call name="mantle.order.OrderServices.clone#Order" out-map="cloneOut"
                     in-map="{baseOrderId:baseOrderId, copyPayment:false, productItemsOnly:!salesBase}"/>
             <set field="orderId" from="cloneOut.orderId"/>
@@ -3672,7 +3672,7 @@ General Order Placement and eCommerce Usage
             <parameter name="eecaOperation"/>
         </in-parameters>
         <actions>
-            <if condition="eecaOperation == 'delete'">
+            <if condition="eecaOperation === 'delete'">
                 <service-call name="mantle.order.OrderServices.update#OrderPartTotal" in-map="context"/>
                 <!-- NOTE: OrderServices.handle#OrderMajorChange is called by delete#OrderItem -->
                 <return/>
@@ -3685,13 +3685,13 @@ General Order Placement and eCommerce Usage
                 globalThis.hasOriginal = hasOriginal
                 globalThis.itemChanged = !hasOriginal || decimalChanged(quantity, originalValue.quantity) ||
                     decimalChanged(unitAmount, originalValue.unitAmount) || decimalChanged(selectedAmount, originalValue.selectedAmount) ||
-                    orderPartSeqId != originalValue.orderPartSeqId
+                    orderPartSeqId !== originalValue.orderPartSeqId
             ]]></script>
             <if condition="itemChanged"><then>
                 <!-- its parts before it (OrderLocks.js) -->
                 <set field="orderHeader" from="ec.resource.script('component://mr-mantle/service/mantle/order/OrderLocks.js').totals(orderId)"/>
                 <service-call name="mantle.order.OrderServices.update#OrderPartTotal" in-map="context"/>
-                <if condition="hasOriginal &amp;&amp; orderPartSeqId != originalValue.orderPartSeqId">
+                <if condition="hasOriginal &amp;&amp; orderPartSeqId !== originalValue.orderPartSeqId">
                     <service-call name="mantle.order.OrderServices.update#OrderPartTotal"
                             in-map="{orderId:orderId, orderPartSeqId:originalValue.orderPartSeqId}"/>
                 </if>
@@ -3703,10 +3703,10 @@ General Order Placement and eCommerce Usage
                     <service-call name="mantle.other.TaxServices.check#OrderTaxGateway" in-map="{orderId:orderId}" out-map="storelessTax"/>
                     <set field="storelessTaxed" from="!!storelessTax.taxed"/>
                 </if>
-                <if condition="(orderHeader.productStoreId &amp;&amp; isPromo != 'Y' &amp;&amp; !(['ItemShipping', 'ItemSalesTax', 'ItemVatTax'].includes(itemTypeEnumId))) || storelessTaxed">
+                <if condition="(orderHeader.productStoreId &amp;&amp; isPromo !== 'Y' &amp;&amp; !(['ItemShipping', 'ItemSalesTax', 'ItemVatTax'].includes(itemTypeEnumId))) || storelessTaxed">
                     <service-call name="mantle.order.OrderServices.handle#OrderMajorChange"
                             in-map="{orderId:orderId, orderPartSeqId:orderPartSeqId}"/>
-                    <if condition="hasOriginal &amp;&amp; orderPartSeqId != originalValue.orderPartSeqId">
+                    <if condition="hasOriginal &amp;&amp; orderPartSeqId !== originalValue.orderPartSeqId">
                         <service-call name="mantle.order.OrderServices.handle#OrderMajorChange"
                                 in-map="{orderId:orderId, orderPartSeqId:originalValue.orderPartSeqId}"/>
                     </if>
@@ -3753,19 +3753,19 @@ General Order Placement and eCommerce Usage
                         out-map="storelessTax"/>
                 <set field="storelessTaxed" from="!!storelessTax.taxed"/>
             </if>
-            <if condition="(orderHeader.productStoreId || storelessTaxed) &amp;&amp; (!hasOriginal || postalContactMechId != originalValue.postalContactMechId ||
-                    carrierPartyId != originalValue.carrierPartyId || shipmentMethodEnumId != originalValue.shipmentMethodEnumId ||
-                    customerPartyId != originalValue.customerPartyId || disablePromotions != originalValue.disablePromotions ||
-                    disableShippingCalc != originalValue.disableShippingCalc || disableTaxCalc != originalValue.disableTaxCalc)"><then>
+            <if condition="(orderHeader.productStoreId || storelessTaxed) &amp;&amp; (!hasOriginal || postalContactMechId !== originalValue.postalContactMechId ||
+                    carrierPartyId !== originalValue.carrierPartyId || shipmentMethodEnumId !== originalValue.shipmentMethodEnumId ||
+                    customerPartyId !== originalValue.customerPartyId || disablePromotions !== originalValue.disablePromotions ||
+                    disableShippingCalc !== originalValue.disableShippingCalc || disableTaxCalc !== originalValue.disableTaxCalc)"><then>
                 <service-call name="mantle.order.OrderServices.handle#OrderMajorChange"
                         in-map="{orderId:orderId, orderPartSeqId:orderPartSeqId}"/>
             </then><else>
                 <!-- a status-only update (place, approve, send, hold) is not a commercial change (impl-purchasing P3) -->
-                <set field="statusOnly" from="hasOriginal &amp;&amp; statusId != originalValue.statusId
-                    &amp;&amp; postalContactMechId == originalValue.postalContactMechId &amp;&amp; carrierPartyId == originalValue.carrierPartyId
-                    &amp;&amp; shipmentMethodEnumId == originalValue.shipmentMethodEnumId &amp;&amp; customerPartyId == originalValue.customerPartyId"/>
+                <set field="statusOnly" from="hasOriginal &amp;&amp; statusId !== originalValue.statusId
+                    &amp;&amp; postalContactMechId === originalValue.postalContactMechId &amp;&amp; carrierPartyId === originalValue.carrierPartyId
+                    &amp;&amp; shipmentMethodEnumId === originalValue.shipmentMethodEnumId &amp;&amp; customerPartyId === originalValue.customerPartyId"/>
                 <!-- the send's own Approved to Sent is the issue of the revision, not a change of it (send#PurchaseOrder) -->
-                <set field="issuedOnly" from="statusOnly &amp;&amp; statusId == 'OrderSent' &amp;&amp; originalValue.statusId == 'OrderApproved'"/>
+                <set field="issuedOnly" from="statusOnly &amp;&amp; statusId === 'OrderSent' &amp;&amp; originalValue.statusId === 'OrderApproved'"/>
                 <!-- the customer's reference (its purchase order recorded with an acceptance, impl-sales P10) and place#Order's
                     new-customer mark are not commercial changes either: every other field of the part unchanged (Sales P10 review:
                     the part as stored now against its original value, so a reference written with any other field counts) -->
@@ -3996,7 +3996,7 @@ General Order Placement and eCommerce Usage
             <!-- a purchase revision's apply and an acknowledgement write the order's fields under one count of their own
                 (impl-purchasing P9, PurchaseRevisions.js): the writes they make in between are not counted one by one -->
             <if condition="ec.context.sharedMap['PurchaseRevisionCount:' + orderId]"><return/></if>
-            <if condition="revisionKind &amp;&amp; revisionKind != 'commercial'">
+            <if condition="revisionKind &amp;&amp; revisionKind !== 'commercial'">
                 <set field="commercialOnly" from="false"/>
                 <set field="purchaseOrder" from="false"/>
                 <entity-find entity-name="mantle.order.OrderPart" list="revisionParts" disable-authz="true">
@@ -4008,7 +4008,7 @@ General Order Placement and eCommerce Usage
                         <econdition field-name="roleTypeId" value="OrgInternal"/></entity-find-count>
                     <!-- a sales part (an outside customer of an internal seller): the seller's salesCommercialRevisionOnly
                         (impl-customer-service P10, F55; off by default) -->
-                    <if condition="customerInternal == 0">
+                    <if condition="customerInternal === 0">
                         <!-- the seller's SalesPolicy in effect (R42) -->
                         <set field="commercialOnly" from="ec.resource.script('component://mr-mantle/service/mantle/order/SalesApprovals.js')
                                 .switchOn(revisionPart.vendorPartyId, 'salesCommercialRevisionOnly')"/>
@@ -4026,13 +4026,13 @@ General Order Placement and eCommerce Usage
                         <order-by field-name="-fromDate"/>
                     </entity-find>
                     <set field="commercialOnly" from="revisionPolicies.length &gt; 0
-                        &amp;&amp; revisionPolicies[0].commercialRevisionOnly == 'Y'"/>
+                        &amp;&amp; revisionPolicies[0].commercialRevisionOnly === 'Y'"/>
                 </iterate>
                 <!-- an approval is of a revision, so an order that its organization has approved counts its commercial changes, a
                     line's quantity and price among them, and not its own status moves -->
                 <set field="commercialOnly" from="commercialOnly || ec.resource.script('component://mr-mantle/service/mantle/order/ApprovedOrders.js').gated(revisionParts)"/>
-                <if condition="revisionKind == 'issued' &amp;&amp; purchaseOrder"><return/></if>
-                <if condition="revisionKind == 'item' ? !commercialOnly : commercialOnly"><return/></if>
+                <if condition="revisionKind === 'issued' &amp;&amp; purchaseOrder"><return/></if>
+                <if condition="revisionKind === 'item' ? !commercialOnly : commercialOnly"><return/></if>
             </if>
             <entity-find-one entity-name="mantle.order.OrderHeader" value-field="orderHeader" for-update="true">
                 <field-map field-name="orderId"/></entity-find-one>
@@ -4233,7 +4233,7 @@ General Order Placement and eCommerce Usage
             <if condition="!productId || !quantityUomId"><return/></if>
             <!-- of an order's line whichever organization has it; one named by itself as the user finds it -->
             <set field="product" from="orderItem != null ? ec.resource.script('component://mr-mantle/service/mantle/product/ProductReads.js').held(productId, true) : ec.resource.script('component://mr-mantle/service/mantle/product/ProductReads.js').named(productId)"/>
-            <if condition="!product?.amountUomId || product.amountUomId == quantityUomId"><return/></if>
+            <if condition="!product?.amountUomId || product.amountUomId === quantityUomId"><return/></if>
             <!-- the conversion in effect, not convert#Uom, which fails when there is none; a linear one only -->
             <service-call name="org.moqui.impl.BasicServices.get#UomConversionFactor" out-map="found" disable-authz="true"
                     in-map="{uomId:quantityUomId, toUomId:product.amountUomId}"/>

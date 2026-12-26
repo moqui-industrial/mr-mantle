@@ -222,7 +222,7 @@ along with this software (see the LICENSE.md file). If not, see
                     const text = (value) => entityLib.calendarDateText(value)
                     const covering = Array.from(periodFind().list()).filter((row) => text(row.fromDate) <= day && text(row.thruDate) >= day)
                     const earliest = periodFind().orderBy('fromDate').limit(1).list()[0] ?? null
-                    if (covering.some((row) => row.isClosed == 'Y')) noneReason = `The fiscal year of ${day} is closed`
+                    if (covering.some((row) => row.isClosed === 'Y')) noneReason = `The fiscal year of ${day} is closed`
                     else if (covering.length) noneReason = `The periods of ${day} and the next year are there already`
                     else if (earliest && day < text(earliest.fromDate))
                         noneReason = `The earliest period starts ${text(earliest.fromDate)}: periods are made from there on, and for the period just before it, not for ${day}`

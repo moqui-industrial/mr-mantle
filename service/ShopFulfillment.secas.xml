@@ -8,12 +8,12 @@
         transaction, after the approval commits) -->
     <!-- hemp: mr-mantle:process/DeliverDownload -->
     <seca id="ShopOrderApprovedFulfillDigital" service="update#mantle.order.OrderHeader" when="tx-commit">
-        <condition><expression>statusChanged &amp;&amp; statusId == 'OrderApproved'</expression></condition>
+        <condition><expression>statusChanged &amp;&amp; statusId === 'OrderApproved'</expression></condition>
         <actions>
             <entity-find-count entity-name="mantle.order.StoreCheckout" count-field="shopCheckoutCount" disable-authz="true">
                 <econdition field-name="orderId"/><econdition field-name="statusId" value="ScoCompleted"/></entity-find-count>
             <!-- Shop P7: a renewal order of a contract's period is Shop's too (its paid access) -->
-            <if condition="shopCheckoutCount == 0">
+            <if condition="shopCheckoutCount === 0">
                 <entity-find-count entity-name="mantle.product.subscription.StoreRenewalOccurrence" count-field="shopCheckoutCount"
                         disable-authz="true"><econdition field-name="orderId"/></entity-find-count></if>
             <if condition="shopCheckoutCount &gt; 0">
@@ -26,7 +26,7 @@
         paid access) -->
     <!-- hemp: mr-mantle:process/DeliverDownload -->
     <seca id="PaymentRefundedReconcileAccess" service="mantle.account.PaymentServices.refund#OrderPayment" when="post-service" run-on-error="false">
-        <condition><expression>refundPaymentId &amp;&amp; statusId != 'PmntDeclined'</expression></condition>
+        <condition><expression>refundPaymentId &amp;&amp; statusId !== 'PmntDeclined'</expression></condition>
         <actions>
             <entity-find-count entity-name="mantle.product.store.StoreItemFulfillment" count-field="fulfilledCount" disable-authz="true">
                 <econdition field-name="paymentId"/></entity-find-count>

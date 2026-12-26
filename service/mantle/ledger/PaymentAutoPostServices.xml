@@ -37,7 +37,7 @@ along with this software (see the LICENSE.md file). If not, see
                 .resolve(payment, captureResponseId)"/>
             <if condition="capture.skip"><return/></if>
             <script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentOrganizations.js').requireBooks(payment)</script>
-            <if condition="payment.paymentTypeEnumId == 'PtOrgSettlement'">
+            <if condition="payment.paymentTypeEnumId === 'PtOrgSettlement'">
                 <script>ec.resource.script('component://mr-mantle/service/mantle/account/OrganizationSettlements.js').post(payment)</script>
                 <return/>
             </if>
@@ -84,8 +84,8 @@ along with this software (see the LICENSE.md file). If not, see
                     <return/>
                 </if>
             </if>
-            <if condition="bookSide == 'to'"><set field="fromPartyAcctgPreference" from="null"/></if>
-            <if condition="bookSide == 'from'"><set field="toPartyAcctgPreference" from="null"/></if>
+            <if condition="bookSide === 'to'"><set field="fromPartyAcctgPreference" from="null"/></if>
+            <if condition="bookSide === 'from'"><set field="toPartyAcctgPreference" from="null"/></if>
 
             <!-- full/single definition to skip unapplied acct: single application, fully applied (unapplied 0), and payment AFTER invoice -->
             <!-- NOTE payment must be after invoice otherwise direct post to AR/AP throws off Invoice Aging vs AR/AP GL reconcile -->
@@ -101,9 +101,9 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="fromRate" from="null"/>
             <set field="toRate" from="null"/>
             <set field="fromForeign" from="!!fromPartyAcctgPreference?.baseCurrencyUomId &amp;&amp;
-                    payment.amountUomId != fromPartyAcctgPreference.baseCurrencyUomId"/>
+                    payment.amountUomId !== fromPartyAcctgPreference.baseCurrencyUomId"/>
             <set field="toForeign" from="!!toPartyAcctgPreference?.baseCurrencyUomId &amp;&amp;
-                    payment.amountUomId != toPartyAcctgPreference.baseCurrencyUomId"/>
+                    payment.amountUomId !== toPartyAcctgPreference.baseCurrencyUomId"/>
             <if condition="fromForeign">
                 <set field="fromRate" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/Currencies.js')
                         .documentRate('payment', paymentId, fromBookId, null, true, 'outgoing')"/>
@@ -206,12 +206,12 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
 
             <!-- create balancing entry for PaymentMethod -->
-            <if condition="payment.paymentInstrumentEnumId == 'PiCreditCard' &amp;&amp; payment.paymentMethodId">
+            <if condition="payment.paymentInstrumentEnumId === 'PiCreditCard' &amp;&amp; payment.paymentMethodId">
                 <!-- its type chooses the account, whosever card it is -->
                 <entity-find-one entity-name="mantle.account.method.CreditCard" value-field="creditCard" disable-authz="true">
                     <field-map field-name="paymentMethodId" from="payment.paymentMethodId"/></entity-find-one>
             </if>
-            <if condition="payment.paymentInstrumentEnumId == 'PiFinancialAccount'">
+            <if condition="payment.paymentInstrumentEnumId === 'PiFinancialAccount'">
                 <entity-find-related-one value-field="payment" relationship-name="mantle.account.financial.FinancialAccount"
                         to-value-field="financialAccount"/>
             </if>
@@ -308,7 +308,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentRuns.js').personPost(payment,
                 "Reversing a payment's posting")</script>
             <!-- a settlement is in the books of two organizations, so whoever voids it, by any service, has authority in both -->
-            <if condition="payment.paymentTypeEnumId == 'PtOrgSettlement' &amp;&amp; ec.user.userId">
+            <if condition="payment.paymentTypeEnumId === 'PtOrgSettlement' &amp;&amp; ec.user.userId">
                 <script>ec.resource.script('component://mr-mantle/service/mantle/account/OrganizationSettlements.js')
                     .authority(payment.fromPartyId, payment.toPartyId)</script></if>
             <set field="posting" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/PaymentPosting.js')"/>
@@ -322,7 +322,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="(acctgTransList?.length > 0)"><then>
                 <script>posting.checkCashReversal(paymentId, acctgTransList)</script>
                 <iterate list="otherCompany.inOrder(acctgTransList)" entry="acctgTrans">
-                    <if condition="acctgTrans.isPosted != 'Y'">
+                    <if condition="acctgTrans.isPosted !== 'Y'">
                         <script>otherCompany.inBooks(acctgTrans.organizationPartyId,
                             () => posting.unlink(paymentId, acctgTrans.acctgTransId))</script>
                     </if>
@@ -440,14 +440,14 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
             <if condition="!isPayable">
-                <set field="isPayable" from="organizationPartyId == payment.fromPartyId ? 'Y' : 'N'"/>
+                <set field="isPayable" from="organizationPartyId === payment.fromPartyId ? 'Y' : 'N'"/>
             </if>
             <set field="paymentInstrumentEnumId" from="payment.paymentInstrumentEnumId"/>
 
             <!-- The leg of this organization determines the bank account, including refunds and transfers. -->
             <set field="movement" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/PaymentPosting.js')
-                    .movement(paymentId, isPayable == 'Y' ? 'outgoing' : 'incoming')"/>
-            <if condition="movement?.organizationPartyId == organizationPartyId">
+                    .movement(paymentId, isPayable === 'Y' ? 'outgoing' : 'incoming')"/>
+            <if condition="(movement?.organizationPartyId ?? null) === organizationPartyId">
                 <set field="glAccountId" from="movement.overrideGlAccountId"/>
                 <if condition="!glAccountId &amp;&amp; movement.paymentMethodId">
                     <entity-find-one entity-name="mantle.account.method.PaymentMethod" value-field="paymentMethod">
@@ -460,7 +460,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- the accounts of the organization, or of a parent whose books it posts by, whether or not the user has a part in it -->
             <!-- Credit Card specific mappings -->
-            <if condition="!glAccountId &amp;&amp; paymentInstrumentEnumId == 'PiCreditCard'">
+            <if condition="!glAccountId &amp;&amp; paymentInstrumentEnumId === 'PiCreditCard'">
                 <entity-find entity-name="mantle.ledger.config.CreditCardTypeGlAccount" list="creditCardTypeGlAccountList" cache="true" disable-authz="true">
                     <econdition field-name="organizationPartyId" operator="in" from="orgPartyIdList"/>
                     <econdition field-name="creditCardTypeEnumId"/>
@@ -469,18 +469,18 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <!-- Financial Account specific mappings -->
             <if condition="!glAccountId">
-                <if condition="payment.paymentTypeEnumId == 'PtFinancialAccount'"><then>
+                <if condition="payment.paymentTypeEnumId === 'PtFinancialAccount'"><then>
                     <entity-find entity-name="mantle.ledger.config.FinancialAccountTypeGlAccount" list="financialAccountTypeGlAccountList" cache="true" disable-authz="true">
                         <econdition field-name="organizationPartyId" operator="in" from="orgPartyIdList"/>
                         <econdition field-name="finAccountTypeId"/>
                     </entity-find>
                     <set field="glAccountId" from="financialAccountTypeGlAccountList[0]?.glAccountId"/>
-                </then><else-if condition="payment.paymentInstrumentEnumId == 'PiFinancialAccount'">
+                </then><else-if condition="payment.paymentInstrumentEnumId === 'PiFinancialAccount'">
                     <!-- for non-FA type Payment paymentInstrumentEnumId == 'PiFinancialAccount' do based on FA transaction reason to run through FA deposit/withdraw clearing account -->
                     <entity-find entity-name="mantle.ledger.config.FinancialAccountReasonGlAccount" list="accountReasonGlAccountList" cache="true" disable-authz="true">
                         <econdition field-name="organizationPartyId" operator="in" from="orgPartyIdList"/>
                         <!-- if is payable (outgoing) payment to FA owner will be deposit with default reason FatrReplenish, otherwise is withdraw with default reason  -->
-                        <econdition field-name="reasonEnumId" from="isPayable == 'Y' ? 'FatrReplenish' : 'FatrDisbursement'"/>
+                        <econdition field-name="reasonEnumId" from="isPayable === 'Y' ? 'FatrReplenish' : 'FatrDisbursement'"/>
                     </entity-find>
                     <set field="glAccountId" from="accountReasonGlAccountList?.[0]?.glAccountId"/>
                 </else-if></if>
@@ -648,8 +648,8 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!bookSide &amp;&amp; ec.resource.script('component://mr-mantle/service/mantle/party/OtherCompany.js')
                     .postSides('mantle.ledger.PaymentAutoPostServices.post#PaymentApplication', {paymentApplicationId},
                         {from:fromPartyId, to:toPartyId}, {from:!!fromPartyAcctgPreference, to:!!toPartyAcctgPreference})"><return/></if>
-            <if condition="bookSide == 'to'"><set field="fromPartyAcctgPreference" from="null"/></if>
-            <if condition="bookSide == 'from'"><set field="toPartyAcctgPreference" from="null"/></if>
+            <if condition="bookSide === 'to'"><set field="fromPartyAcctgPreference" from="null"/></if>
+            <if condition="bookSide === 'from'"><set field="toPartyAcctgPreference" from="null"/></if>
             <set field="transactionDate" from="paymentApplication.appliedDate || payment.effectiveDate"/>
             <if condition="fromPartyAcctgPreference != null">
                 <service-call name="mantle.ledger.LedgerServices.create#AcctgTrans" out-map="context"
@@ -786,15 +786,15 @@ along with this software (see the LICENSE.md file). If not, see
                 (posting guard on) or held in the error journal -->
             <iterate list="[fromPartyAcctgPreference ? fromAcctgTrans : null, toPartyAcctgPreference ? toAcctgTrans : null]
                     .filter(tx =&gt; tx)" entry="applicationTrans">
-                <set field="applicationPreference" from="applicationTrans.organizationPartyId == fromPartyId ?
+                <set field="applicationPreference" from="applicationTrans.organizationPartyId === fromPartyId ?
                         fromPartyAcctgPreference : toPartyAcctgPreference"/>
                 <if condition="!useErrorJournal &amp;&amp; applicationPreference?.baseCurrencyUomId &amp;&amp;
-                        applicationTrans.amountUomId != applicationPreference.baseCurrencyUomId">
+                        applicationTrans.amountUomId !== applicationPreference.baseCurrencyUomId">
                     <set field="exchangeOut" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/Currencies.js')
                             .execute('convertApplication', {acctgTransId:applicationTrans.acctgTransId})"/>
                     <if condition="exchangeOut.missing">
                         <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js')
-                                .accounting(applicationTrans.organizationPartyId).postingGuardEnabled == 'Y' &amp;&amp; !ec.resource
+                                .accounting(applicationTrans.organizationPartyId).postingGuardEnabled === 'Y' &amp;&amp; !ec.resource
                                 .script('component://mr-mantle/service/mantle/ledger/PostingGuard.js').takenPayment(applicationTrans)">
                             <return error="true" message="${exchangeOut.code}: ${exchangeOut.message}"/>
                         </if>

@@ -90,7 +90,7 @@ footer { margin-top: 10mm; font-size: 8pt; color: #555; }
             <td class="amount">${ec.l10n.localize('Total')}</td>
             <td class="amount">${money(invoiceTotal)}</td>
         </tr>
-        <#if toDecimal(appliedPaymentsTotal ?? 0).compare(0) != 0>
+        <#if toDecimal(appliedPaymentsTotal ?? 0).compare(0) !== 0>
             <tr class="total">
                 <td></td><td></td><td></td>
                 <td class="amount">${ec.l10n.localize('Balance due')}</td>

@@ -181,7 +181,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="postalCode">
                 <set field="queryString" from="(queryString ? queryString + ' AND ' : '' ) + 'contactMechs.postalCode:' + postalCode + '*'"/></if>
             <if condition="customerStatusId">
-                <if condition="customerStatusId == '_exists_'">
+                <if condition="customerStatusId === '_exists_'">
                     <set field="queryString" from="(queryString ? queryString + ' AND ' : '' ) + '_exists_:customerStatusId'"/>
                     <else> 
                         <set field="queryString" from="(queryString ? queryString + ' AND ' : '' ) + 'customerStatusId:' + customerStatusId + '*'"/>
@@ -736,12 +736,12 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- active org -->
             <set field="activeOrgId" from="ec.resource.script('component://mr-mantle/service/mantle/party/QueuedContext.js').selection()"/>
-            <if condition="activeOrgId != null &amp;&amp; activeOrgId.length == 0"><set field="activeOrgId" from="null"/></if>
+            <if condition="activeOrgId != null &amp;&amp; activeOrgId.length === 0"><set field="activeOrgId" from="null"/></if>
             <!-- if active org is not valid for the user ignore it -->
             <!-- Only a root administrator can keep a selection outside their memberships. Member filters
                  still use all their own organizations in every other area. -->
             <set field="outsideOrgAllowed" from="false"/>
-            <if condition="activeOrgId &amp;&amp; partyId == ec.user.userAccount?.partyId &amp;&amp; (ec.resource.script('component://mr-mantle/service/mantle/Access.js').areaAdmin())">
+            <if condition="activeOrgId &amp;&amp; partyId === (ec.user.userAccount?.partyId ?? null) &amp;&amp; (ec.resource.script('component://mr-mantle/service/mantle/Access.js').areaAdmin())">
                 <entity-find-one entity-name="mantle.party.PartyRole" value-field="outsideOrgRole" cache="true" disable-authz="true">
                     <field-map field-name="partyId" from="activeOrgId"/><field-map field-name="roleTypeId" value="OrgInternal"/>
                 </entity-find-one>
@@ -749,7 +749,7 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <if condition="activeOrgId &amp;&amp; !userOrgIds.includes(activeOrgId) &amp;&amp; !outsideOrgAllowed">
                 <set field="activeOrgId" from="null"/>
-                <if condition="partyId == ec.user.userAccount?.partyId &amp;&amp; ec.user.context.queuedActiveOrgId == null">
+                <if condition="partyId === (ec.user.userAccount?.partyId ?? null) &amp;&amp; ec.user.context.queuedActiveOrgId == null">
                     <script>ec.user.setPreference('ACTIVE_ORGANIZATION', null)</script>
                 </if>
             </if>
@@ -776,7 +776,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <set field="nothing" from="{bool: {none: [{match_all: {}}]}}"/>
             <if condition="!ec.user.userId"><set field="filter" from="nothing"/><return/></if>
-            <if condition="userId &amp;&amp; userId != ec.user.userId">
+            <if condition="userId &amp;&amp; userId !== ec.user.userId">
                 <return error="true" message="The organization row filter is computed for the signed-in user only"/></if>
             <set field="organizationField" from="rowFilterParameters?.organizationField || 'organizationPartyId'"/>
             <if condition="!/^[A-Za-z][A-Za-z0-9_.]{0,63}$/.test(organizationField)">
@@ -922,13 +922,13 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="userId &amp;&amp; partyId">
                 <entity-find-one entity-name="moqui.security.UserAccount" value-field="partyUserAccount" auto-field-map="false">
                     <field-map field-name="userId"/></entity-find-one>
-                <if condition="partyUserAccount?.partyId != partyId">
+                <if condition="(partyUserAccount?.partyId ?? null) !== partyId">
                     <return error="true" message="That account is not the party's"/></if>
             </if>
             <!-- the caller's own account and party, or an account administrator: a screen or REST call that names another
                 account changes nothing of it -->
             <if condition="!ec.artifactExecution.authzDisabled() &amp;&amp; !ec.user.hasPermission('ADMIN_IDENTITY_MANAGE')">
-                <if condition="!ec.user.userId || userId != ec.user.userId || (partyId &amp;&amp; partyId != ec.user.userAccount?.partyId)">
+                <if condition="!ec.user.userId || userId !== ec.user.userId || (partyId &amp;&amp; partyId !== (ec.user.userAccount?.partyId ?? null))">
                     <return error="true" message="That account is not yours"/></if>
             </if>
             <!-- another's account, a person's call: not of an organization the caller does not administer (Identity.js
@@ -1134,12 +1134,12 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="userId">
                 <entity-find-one entity-name="moqui.security.UserAccount" value-field="partyUserAccount" auto-field-map="false">
                     <field-map field-name="userId"/></entity-find-one>
-                <if condition="partyUserAccount == null || partyUserAccount.partyId != partyId">
+                <if condition="partyUserAccount == null || partyUserAccount.partyId !== partyId">
                     <return error="true" message="That account is not the party's"/></if>
             </if>
             <!-- the caller's own account and party, or an account administrator, as update#Account -->
             <if condition="!ec.artifactExecution.authzDisabled() &amp;&amp; !ec.user.hasPermission('ADMIN_IDENTITY_MANAGE')">
-                <if condition="!ec.user.userId || partyId != ec.user.userAccount?.partyId || (userId &amp;&amp; userId != ec.user.userId)">
+                <if condition="!ec.user.userId || partyId !== (ec.user.userAccount?.partyId ?? null) || (userId &amp;&amp; userId !== ec.user.userId)">
                     <return error="true" message="That account is not yours"/></if>
             </if>
             <!-- another's account, a person's call: not of an organization the caller does not administer (Identity.js
@@ -1379,9 +1379,9 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/PartyDetails.js').execute('keepDecided', context))</script>
             <entity-set value-field="party" include="nonpk" set-if-empty="true"/>
             <entity-update value-field="party"/>
-            <if condition="party.partyTypeEnumId == 'PtyPerson'">
+            <if condition="party.partyTypeEnumId === 'PtyPerson'">
                 <service-call name="update#mantle.party.Person" in-map="context"/></if>
-            <if condition="party.partyTypeEnumId == 'PtyOrganization'">
+            <if condition="party.partyTypeEnumId === 'PtyOrganization'">
                 <service-call name="update#mantle.party.Organization" in-map="context"/></if>
         </actions>
     </service>
@@ -1410,7 +1410,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyDetails.js').execute('requireConvert', context)</script>
             <entity-find-one entity-name="mantle.party.Party" value-field="party" for-update="true"/>
-            <if condition="party.partyTypeEnumId == 'PtyOrganization'">
+            <if condition="party.partyTypeEnumId === 'PtyOrganization'">
                 <return message="Party ${party.pseudoId} is already an organization"/></if>
             <entity-find-one entity-name="mantle.party.Person" value-field="person"/>
             <if condition="person != null">
@@ -1433,7 +1433,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <script>ec.resource.script('component://mr-mantle/service/mantle/party/PartyDetails.js').execute('requireConvert', context)</script>
             <entity-find-one entity-name="mantle.party.Party" value-field="party" for-update="true"/>
-            <if condition="party.partyTypeEnumId == 'PtyPerson'">
+            <if condition="party.partyTypeEnumId === 'PtyPerson'">
                 <return message="Party ${party.pseudoId} is already a person"/></if>
             <entity-find-one entity-name="mantle.party.Organization" value-field="organization"/>
             <if condition="organization != null">
@@ -1642,7 +1642,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())
                 ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js').requirePartyEdit(partyId)</script>
             <entity-find-one entity-name="mantle.party.PartyIdentification" value-field="stored" for-update="true"/>
-            <if condition="stored == null || stored.partyId != partyId">
+            <if condition="stored == null || stored.partyId !== partyId">
                 <return error="true" message="RECORD_UNAVAILABLE: No such identification of this party"/></if>
             <service-call name="update#mantle.party.PartyIdentification" in-map="Object.assign({partyIdentificationId:partyIdentificationId},
                 Object.fromEntries(['idValue', 'issuedBy', 'issuedByPartyId', 'expireDate'].filter((field) => field in context)
@@ -1661,7 +1661,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())
                 ec.resource.script('component://mr-mantle/service/mantle/party/PartyNotes.js').requirePartyEdit(partyId)</script>
             <entity-find-one entity-name="mantle.party.PartyIdentification" value-field="stored" for-update="true"/>
-            <if condition="stored == null || stored.partyId != partyId">
+            <if condition="stored == null || stored.partyId !== partyId">
                 <return error="true" message="RECORD_UNAVAILABLE: No such identification of this party"/></if>
             <service-call name="delete#mantle.party.PartyIdentification" in-map="{partyIdentificationId:partyIdentificationId}"/>
         </actions>
@@ -1759,7 +1759,7 @@ along with this software (see the LICENSE.md file). If not, see
                 create#TimeEntryClockIn and store#TimeEntry leave both to this service) -->
             <if condition="['PbspClockIn', 'PbspClockOut'].includes(scanPurposeEnumId)
                     &amp;&amp; ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
-                <set field="clockWorkEffortId" from="scanPurposeEnumId == 'PbspClockIn' ? workEffortId || null : null"/>
+                <set field="clockWorkEffortId" from="scanPurposeEnumId === 'PbspClockIn' ? workEffortId || null : null"/>
                 <service-call name="mantle.work.TimeServices.check#TimeEntryPerson"
                         in-map="{partyId:partyId, date:scanDate, workEffortId:clockWorkEffortId}"/>
                 <if condition="ec.message.hasError()"><return/></if>
@@ -1794,7 +1794,7 @@ along with this software (see the LICENSE.md file). If not, see
                 </entity-find>
                 <set field="openTimeEntry" from="openTimeEntryList?.length &gt; 0 ? openTimeEntryList[0] : null"/>
             </if>
-            <if condition="scanPurposeEnumId == 'PbspClockIn'"><then>
+            <if condition="scanPurposeEnumId === 'PbspClockIn'"><then>
                 <!-- If scanPurposeEnumId=PbspClockIn call mantle.work.TimeServices.create#TimeEntryClockIn
                     If there is an open TimeEntry call mantle.work.TimeServices.store#TimeEntry first -->
                 <if condition="openTimeEntry">
@@ -1807,7 +1807,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <service-call name="mantle.work.TimeServices.create#TimeEntryClockIn" in-map="context" out-map="context"/>
                 <service-call name="update#mantle.party.PartyBadgeScan"
                         in-map="{partyBadgeScanId:partyBadgeScanId, timeEntryId:timeEntryId}"/>
-            </then><else-if condition="scanPurposeEnumId == 'PbspClockOut'">
+            </then><else-if condition="scanPurposeEnumId === 'PbspClockOut'">
                 <!-- If scanPurposeEnumId=PbspClockOut call mantle.work.TimeServices.store#TimeEntry -->
                 <if condition="openTimeEntry"><then>
                     <service-call name="mantle.work.TimeServices.store#TimeEntry"
@@ -2078,7 +2078,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="partySettingType.enumTypeId"><then>
                 <entity-find-one entity-name="moqui.basic.Enumeration" value-field="valEnum">
                     <field-map field-name="enumId" from="settingValue"/></entity-find-one>
-                <if condition="valEnum == null || valEnum.enumTypeId != partySettingType.enumTypeId">
+                <if condition="valEnum == null || valEnum.enumTypeId !== partySettingType.enumTypeId">
                     <return error="true" message="Selected value ${valEnum?.description||settingValue} is not valid"/></if>
             </then><else-if condition="partySettingType.validRegexp">
                 <!-- matched in linear time: an administrator's pattern never keeps a request busy going back over its value -->
@@ -2105,7 +2105,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- a party's default shipping gateway makes it one the party's shipments offer and counts the party among the
                 gateway's users: only a gateway whose every use the user's organizations hold, or any for a system administrator
                 (Shipping.js gatewayManaged; SEC-BAP-101), whoever writes it -->
-            <if condition="partySettingTypeId == 'DefaultShipmentGatewayConfigId'
+            <if condition="partySettingTypeId === 'DefaultShipmentGatewayConfigId'
                     &amp;&amp; !ec.resource.script('component://mr-mantle/service/mantle/shipment/Shipping.js').gatewayManaged(settingValue)">
                 <return error="true" message="GATEWAY_INVALID: Shipping gateway ${settingValue} is not one your organizations configure"/></if>
         </actions>

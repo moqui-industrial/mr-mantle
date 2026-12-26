@@ -170,8 +170,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="partyId" from="party?.partyId"/>
             </if>
             <!-- someone else's personal contact is not found, with or without an entity filter -->
-            <if condition="party != null &amp;&amp; party.privateOwnerUserId &amp;&amp; party.privateOwnerUserId != ec.user.userId">
-                <if condition="partyBadge?.partyId == party.partyId"><set field="partyBadge" from="null"/><set field="partyBadgeId" from="null"/></if>
+            <if condition="party != null &amp;&amp; party.privateOwnerUserId &amp;&amp; party.privateOwnerUserId !== ec.user.userId">
+                <if condition="(partyBadge?.partyId ?? null) === party.partyId"><set field="partyBadge" from="null"/><set field="partyBadgeId" from="null"/></if>
                 <set field="party" from="null"/><set field="partyId" from="null"/>
             </if>
 
@@ -191,7 +191,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="product != null"><script>productList.push(product)</script></if>
             <entity-find-one entity-name="mantle.product.Product" value-field="productByPseudo">
                 <field-map field-name="pseudoId" from="lookupId"/></entity-find-one>
-            <if condition="productByPseudo != null &amp;&amp; productByPseudo.productId != product?.productId">
+            <if condition="productByPseudo != null &amp;&amp; productByPseudo.productId !== (product?.productId ?? null)">
                 <if condition="product == null"><set field="product" from="productByPseudo"/></if>
                 <script>productList.push(productByPseudo)</script>
             </if>
@@ -214,7 +214,7 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.request.Request" value-field="request">
                 <field-map field-name="requestId" from="lookupId"/></entity-find-one>
             <!-- IronStone People P21: a confidential case is no lookup result for anyone (read in People alone) -->
-            <if condition="request?.requestTypeEnumId == 'RqtHrCase'"><set field="request" from="null"/></if>
+            <if condition="request?.requestTypeEnumId === 'RqtHrCase'"><set field="request" from="null"/></if>
             <!-- nor is one of a restricted queue or a members-only project for one it is not open to (SearchScope.js hitHidden) -->
             <if condition="request != null &amp;&amp; ec.user.userId &amp;&amp; !ec.artifactExecution.authzDisabled() &amp;&amp; ec.resource
                     .script('component://mr-mantle/service/mantle/search/SearchScope.js').hitHidden('MantleRequest', request, ec.user.userAccount?.partyId || null)">
@@ -238,7 +238,7 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="workEffort">
                 <field-map field-name="workEffortId" from="lookupId"/></entity-find-one>
             <!-- IronStone People P20: a performance goal is no lookup result for anyone (read in People alone) -->
-            <if condition="workEffort?.workEffortTypeEnumId == 'WetGoal'"><set field="workEffort" from="null"/></if>
+            <if condition="workEffort?.workEffortTypeEnumId === 'WetGoal'"><set field="workEffort" from="null"/></if>
             <!-- nor is work the user does not see (WorkAccess.js seenWork) -->
             <if condition="workEffort != null &amp;&amp; !ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').seenWork([workEffort.workEffortId]).size"><set field="workEffort" from="null"/></if>
             <if condition="workEffort != null"><set field="workEffortId" from="workEffort.workEffortId"/></if>

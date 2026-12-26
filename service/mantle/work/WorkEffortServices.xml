@@ -118,15 +118,15 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="workEffort" disable-authz="true">
                 <field-map field-name="workEffortId" from="baseWorkEffortId"/></entity-find-one>
             <!-- a goal is People's, never copied as work (impl-people follow-up 2) -->
-            <if condition="workEffort?.workEffortTypeEnumId == 'WetGoal' || workEffortTypeEnumId == 'WetGoal'">
+            <if condition="workEffort?.workEffortTypeEnumId === 'WetGoal' || workEffortTypeEnumId === 'WetGoal'">
                 <return error="true" message="GOAL_NOT_WORK: A goal is changed in Goals, not as work"/></if>
             <set field="workAccess" value="component://mr-mantle/service/mantle/work/WorkAccess.js"/>
             <if condition="!ec.resource.script(workAccess).requireCopy(baseWorkEffortId, context)"><return/></if>
 
             <!-- the original's kind: a meeting or other event books its equipment; a production run, an event too, is assigned it -->
-            <set field="bookedEvent" from="workEffort.workEffortTypeEnumId == 'WetEvent' &amp;&amp; workEffort.purposeEnumId != 'WepProductionRun'"/>
+            <set field="bookedEvent" from="workEffort.workEffortTypeEnumId === 'WetEvent' &amp;&amp; workEffort.purposeEnumId !== 'WepProductionRun'"/>
             <entity-set value-field="workEffort" include="nonpk" set-if-empty="false"/>
-            <if condition="!statusId"><set field="workEffort.statusId" from="workEffort.workEffortTypeEnumId == 'WetTask'
+            <if condition="!statusId"><set field="workEffort.statusId" from="workEffort.workEffortTypeEnumId === 'WetTask'
                     ? ec.resource.script('component://mr-mantle/service/mantle/work/WorkRules.js').firstStatus(workEffort) : 'WeInPlanning'"/></if>
             <set field="workEffort.createdDate" from="ec.user.nowTimestamp"/>
             <if condition="clearDates">
@@ -137,18 +137,18 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="workEffort.actualCompletionDate" from="actualCompletionDate"/>
             </if>
             <!-- a person's copy of an item is a new item, with what its flow requires there -->
-            <if condition="workEffort.workEffortTypeEnumId == 'WetTask' &amp;&amp; !ec.resource.script(workAccess).systemCall()">
+            <if condition="workEffort.workEffortTypeEnumId === 'WetTask' &amp;&amp; !ec.resource.script(workAccess).systemCall()">
                 <set field="fieldRules" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js')"/>
                 <set field="refusal" from="fieldRules.newRefusal(workEffort, copyParty ? {assignees:fieldRules.assigneesOf(baseWorkEffortId)} : {})"/>
                 <if condition="refusal"><script>ec.message.addError(refusal)</script><return/></if>
             </if>
-            <if condition="workEffortId &amp;&amp; workEffortId != baseWorkEffortId"><then>
+            <if condition="workEffortId &amp;&amp; workEffortId !== baseWorkEffortId"><then>
                 <set field="workEffort.workEffortId" from="workEffortId"/>
             </then><else>
                 <if condition="!idPrefix &amp;&amp; workEffort.rootWorkEffortId &amp;&amp; ['WetTask', 'WetEvent'].includes(workEffort.workEffortTypeEnumId)">
                     <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="project" disable-authz="true">
                         <field-map field-name="workEffortId" from="workEffort.rootWorkEffortId"/></entity-find-one>
-                    <if condition="project?.workEffortTypeEnumId == 'WetProject'"><set field="idPrefix" from="workEffort.rootWorkEffortId"/></if>
+                    <if condition="project?.workEffortTypeEnumId === 'WetProject'"><set field="idPrefix" from="workEffort.rootWorkEffortId"/></if>
                 </if>
                 <if condition="idPrefix"><then>
                     <if condition="baseIdPrefix &amp;&amp; baseWorkEffortId.startsWith(baseIdPrefix)"><then>
@@ -171,7 +171,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.resource.script(workAccess).createCopy(workEffort)</script>
             <set field="workEffortId" from="workEffort.workEffortId"/>
             <!-- the numbers of a project's copies and of its new tasks start at 1, unless clone#Project started them after the highest -->
-            <if condition="workEffort.workEffortTypeEnumId == 'WetProject'">
+            <if condition="workEffort.workEffortTypeEnumId === 'WetProject'">
                 <service-call name="mantle.work.ProjectServices.init#ProjectSequence" in-map="{workEffortId:workEffortId}"/></if>
 
             <if condition="copyAssetAssign">
@@ -319,7 +319,7 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="workEffort"/>
             <if condition="workEffort == null">
                 <return error="true" message="WORK_EFFORT_NOT_FOUND: Work effort ${workEffortId} not found"/></if>
-            <if condition="workEffort.workEffortTypeEnumId == 'WetGoal' || workEffortTypeEnumId == 'WetGoal'">
+            <if condition="workEffort.workEffortTypeEnumId === 'WetGoal' || workEffortTypeEnumId === 'WetGoal'">
                 <return error="true" message="GOAL_NOT_WORK: A goal is changed in Goals, not as work"/></if>
             <!-- who may change it, and where it may go (WorkAccess.js; Mantle's own callers pass) -->
             <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireWorkUpdate(workEffort, context)"><return/></if>
@@ -542,7 +542,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="refusal"><script>ec.message.addError(refusal)</script><return/></if>
             <set field="foundExisting" from="false"/>
             <iterate list="wepList" entry="wepValue">
-                <if condition="wepValue.partyId != newPartyId">
+                <if condition="wepValue.partyId !== newPartyId">
                     <set field="wepValue.thruDate" from="ec.user.nowTimestamp"/>
                     <script>ec.resource.script('component://mr-mantle/service/mantle/work/WorkRows.js').save(wepValue)</script>
 
@@ -1160,7 +1160,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="workEffort == null">
                 <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="workEffort"/>
                 <!-- a goal's period is People's (Mantle's REST /workEfforts/{id}/startEnd answers nothing for one) -->
-                <if condition="workEffort?.workEffortTypeEnumId == 'WetGoal'"><return/></if>
+                <if condition="workEffort?.workEffortTypeEnumId === 'WetGoal'"><return/></if>
             </if>
 
             <set field="allDay" from="false"/>
@@ -1259,7 +1259,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="ec.message.hasError()"><return/></if>
             <!-- past the user's filters: requireContentChange below answers for it -->
             <entity-find-one entity-name="mantle.work.effort.WorkEffortContent" value-field="workEffortContent" disable-authz="true"/>
-            <if condition="workEffortContent == null || (workEffortId &amp;&amp; workEffortId != workEffortContent.workEffortId)">
+            <if condition="workEffortContent == null || (workEffortId &amp;&amp; workEffortId !== workEffortContent.workEffortId)">
                 <return error="true" message="CONTENT_UNAVAILABLE: File is not on this record"/></if>
             <set field="workEffortId" from="workEffortContent.workEffortId"/>
             <!-- a file a check names as evidence is not changed (impl-maintenance P7, F69: EVIDENCE_PROTECTED) -->
@@ -1318,7 +1318,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="ec.message.hasError()"><return/></if>
             <!-- past the user's filters: requireContentChange below answers for it -->
             <entity-find-one entity-name="mantle.work.effort.WorkEffortContent" value-field="workEffortContent" disable-authz="true"/>
-            <if condition="workEffortContent == null || workEffortId != workEffortContent.workEffortId">
+            <if condition="workEffortContent == null || workEffortId !== workEffortContent.workEffortId">
                 <return error="true" message="CONTENT_UNAVAILABLE: File is not on this record"/></if>
             <!-- a check's evidence and a stored checklist get no new bytes (impl-maintenance P7 review, F69: EVIDENCE_PROTECTED) -->
             <service-call name="mantle.work.ProcessServices.check#EvidenceChange" in-map="{workEffortContentId:workEffortContentId}"/>

@@ -36,7 +36,7 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.party.agreement.Agreement" value-field="agreement">
                 <field-map field-name="agreementId" from="agreementId"/></entity-find-one>
             <if condition="!agreement"><return error="true" message="RECORD_UNAVAILABLE: The agreement is unavailable"/></if>
-            <if condition="contentTypeEnumId == 'AcntApprovedVersion'">
+            <if condition="contentTypeEnumId === 'AcntApprovedVersion'">
                 <return error="true" message="AGREEMENT_APPROVED_FILE: Only approval creates an approved copy"/></if>
             <set field="agreementContentId" from="ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')
                 .create('mantle.party.agreement.Agreement', agreementId, {contentTypeEnumId,description,contentDate,userId,contentFile})"/>
@@ -58,12 +58,12 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <set field="files" from="ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')"/>
             <set field="attachment" from="files.lookup('mantle.party.agreement.Agreement', agreementContentId, true)"/>
-            <if condition="!attachment || (agreementId &amp;&amp; attachment.recordId != agreementId)">
+            <if condition="!attachment || (agreementId &amp;&amp; attachment.recordId !== agreementId)">
                 <return error="true" message="RECORD_UNAVAILABLE: The attachment is unavailable"/></if>
             <entity-find-one entity-name="mantle.party.agreement.Agreement" value-field="agreement">
                 <field-map field-name="agreementId" from="attachment.recordId"/></entity-find-one>
             <if condition="!agreement"><return error="true" message="RECORD_UNAVAILABLE: The agreement is unavailable"/></if>
-            <if condition="attachment.contentTypeEnumId == 'AcntApprovedVersion' || contentTypeEnumId == 'AcntApprovedVersion'">
+            <if condition="attachment.contentTypeEnumId === 'AcntApprovedVersion' || contentTypeEnumId === 'AcntApprovedVersion'">
                 <return error="true" message="AGREEMENT_APPROVED_FILE: The agreement as approved is kept as it was stored; add another document"/></if>
             <script>files.update('mantle.party.agreement.Agreement', attachment.recordId, agreementContentId, context)</script>
         </actions>
@@ -79,12 +79,12 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <set field="files" from="ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')"/>
             <set field="attachment" from="files.lookup('mantle.party.agreement.Agreement', agreementContentId, true)"/>
-            <if condition="!attachment || (agreementId &amp;&amp; attachment.recordId != agreementId)">
+            <if condition="!attachment || (agreementId &amp;&amp; attachment.recordId !== agreementId)">
                 <return error="true" message="RECORD_UNAVAILABLE: The attachment is unavailable"/></if>
             <entity-find-one entity-name="mantle.party.agreement.Agreement" value-field="agreement">
                 <field-map field-name="agreementId" from="attachment.recordId"/></entity-find-one>
             <if condition="!agreement"><return error="true" message="RECORD_UNAVAILABLE: The agreement is unavailable"/></if>
-            <if condition="attachment.contentTypeEnumId == 'AcntApprovedVersion'">
+            <if condition="attachment.contentTypeEnumId === 'AcntApprovedVersion'">
                 <return error="true" message="AGREEMENT_APPROVED_FILE: The agreement as approved is kept as it was stored; add another document"/></if>
             <set field="contentLocation" from="files.save('mantle.party.agreement.Agreement', agreementId, agreementContentId, contentFile)"/>
         </actions>

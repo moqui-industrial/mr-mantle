@@ -177,7 +177,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <service-call name="create#mantle.work.effort.WorkEffortParty" disable-authz="true" in-map="{workEffortId:workEffortId, partyId:vendorPartyId,
                         roleTypeId:'Vendor', fromDate:ec.user.nowTimestamp}"/>
             </if>
-            <if condition="vendorManagerPartyId &amp;&amp; vendorManagerPartyId != ec.user.userAccount.partyId">
+            <if condition="vendorManagerPartyId &amp;&amp; vendorManagerPartyId !== ec.user.userAccount.partyId">
                 <service-call name="create#mantle.work.effort.WorkEffortParty" disable-authz="true" in-map="{workEffortId:workEffortId, partyId:vendorManagerPartyId,
                         roleTypeId:'Manager', fromDate:ec.user.nowTimestamp, statusId:'WeptAssigned'}"/>
             </if>
@@ -214,8 +214,8 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- who may change it, where it may go and whom they put on it (WorkAccess.js requireProjectUpdate; Mantle's own callers pass) -->
             <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireProjectUpdate(context)"><return/></if>
             <!-- a closed project is read only except for the status change that reopens it -->
-            <set field="reopening" from="statusId &amp;&amp; statusId != 'WeClosed' &amp;&amp; ec.entity.find('mantle.work.effort.WorkEffort')
-                    .condition('workEffortId', workEffortId).disableAuthz().one()?.statusId == 'WeClosed'"/>
+            <set field="reopening" from="statusId &amp;&amp; statusId !== 'WeClosed' &amp;&amp; ec.entity.find('mantle.work.effort.WorkEffort')
+                    .condition('workEffortId', workEffortId).disableAuthz().one()?.statusId === 'WeClosed'"/>
             <if condition="!reopening">
                 <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
                 <if condition="ec.message.hasError()"><return/></if>
@@ -712,7 +712,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="ec.message.hasError()"><return/></if>
             <entity-find-one entity-name="moqui.basic.Enumeration" value-field="settingType" cache="true">
                 <field-map field-name="enumId" from="settingTypeEnumId"/></entity-find-one>
-            <if condition="settingType == null || settingType.enumTypeId != 'WorkEffortSettingType'">
+            <if condition="settingType == null || settingType.enumTypeId !== 'WorkEffortSettingType'">
                 <return error="true" message="${settingTypeEnumId} is not a project setting"/></if>
             <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="workEffort"/>
             <if condition="workEffort == null"><return error="true" message="Project ${workEffortId} not found"/></if>
@@ -1504,7 +1504,7 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="mainWorkEffort"/>
             <if condition="!mainWorkEffort"><return error="true" message="Could not find WorkEffort with ID ${workEffortId}"/></if>
             <!-- Direct children -->
-            <if condition="mainWorkEffort.workEffortTypeEnumId == 'WetProject'"><then>
+            <if condition="mainWorkEffort.workEffortTypeEnumId === 'WetProject'"><then>
                 <set field="rootWorkEffortId" from="mainWorkEffort.workEffortId"/>
                 <entity-find entity-name="mantle.work.effort.WorkEffort" list="directChildren">
                     <econdition field-name="rootWorkEffortId" from="workEffortId"/>
@@ -1646,7 +1646,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <entity-find-one entity-name="mantle.party.PartyDetail" value-field="partyDetail">
                     <field-map field-name="partyId" from="term"/></entity-find-one>
                 <!-- someone else's personal contact is not found -->
-                <if condition="partyDetail?.privateOwnerUserId &amp;&amp; partyDetail.privateOwnerUserId != ec.user.userId">
+                <if condition="partyDetail?.privateOwnerUserId &amp;&amp; partyDetail.privateOwnerUserId !== ec.user.userId">
                     <set field="partyDetail" from="null"/></if>
                 <!-- nor a person who is only an applicant, but by who recruits them -->
                 <set field="partyReach" from="ec.resource.script('component://mr-mantle/service/mantle/party/PartyReach.js')"/>

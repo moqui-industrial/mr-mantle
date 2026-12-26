@@ -57,18 +57,18 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="canChange" from="false"/>
             <set field="contentLocked" from="false"/>
             <set field="canReadCheck" from="false"/>
-            <if condition="recordEntityName == 'mantle.account.payment.Payment'">
+            <if condition="recordEntityName === 'mantle.account.payment.Payment'">
                 <service-call name="mantle.account.PaymentServices.get#PaymentAccess" out-map="paymentAccess"
                         in-map="{paymentId:recordId}" ignore-error="true" transaction="force-new"/>
-                <set field="canChange" from="paymentAccess?.canChange == true"/>
-                <set field="contentLocked" from="paymentAccess?.contentLocked == true"/>
-                <set field="canReadCheck" from="paymentAccess?.canReadCheck == true"/>
+                <set field="canChange" from="paymentAccess?.canChange === true"/>
+                <set field="contentLocked" from="paymentAccess?.contentLocked === true"/>
+                <set field="canReadCheck" from="paymentAccess?.canReadCheck === true"/>
                 <set field="reasonCode" from="paymentAccess?.organizationPartyId ? (canChange ? null : 'PERMISSION_DENIED')
                         : 'RECORD_UNAVAILABLE'"/>
                 <return/>
             </if>
             <set field="policy" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/AccountingPolicy.js')"/>
-            <set field="checked" from="recordEntityName == 'mantle.ledger.transaction.AcctgTrans' ?
+            <set field="checked" from="recordEntityName === 'mantle.ledger.transaction.AcctgTrans' ?
                     policy.check(() =&gt; policy.record({kind:'journals', recordId:recordId}, 'glPost')) :
                     policy.check(() =&gt; ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflowLib.js')
                         .writeInvoice({invoiceId:recordId}, false))"/>

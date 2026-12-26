@@ -77,11 +77,11 @@ along with this software (see the LICENSE.md file). If not, see
 
                 const restResponse = restClient.call()
                 const responseMap = restResponse.jsonObject()
-                if (responseMap?.status == 'ZERO_RESULTS') {
+                if (responseMap?.status === 'ZERO_RESULTS') {
                     resultList = []
                     return
                 }
-                if (restResponse.statusCode < 200 || restResponse.statusCode >= 300 || responseMap?.status != 'OK') {
+                if (restResponse.statusCode < 200 || restResponse.statusCode >= 300 || responseMap?.status !== 'OK') {
                     ec.logger.warn(`Unsuccessful geocode response for address ${address} postalCode ${postalCode} country ${country} resultType ${resultType} http status ${restResponse.statusCode}: ${JSON.stringify(responseMap)}`)
                     ec.message.addPublic("Could not find address", "warning")
                     resultList = []
@@ -141,11 +141,11 @@ along with this software (see the LICENSE.md file). If not, see
                 const restResponse = restClient.call()
                 const responseMap = restResponse.jsonObject()
                 // ec.logger.warn(`responseMap: ${responseMap}`)
-                if (responseMap?.status == 'ZERO_RESULTS') {
+                if (responseMap?.status === 'ZERO_RESULTS') {
                     resultList = []
                     return
                 }
-                if (restResponse.statusCode < 200 || restResponse.statusCode >= 300 || responseMap?.status != 'OK') {
+                if (restResponse.statusCode < 200 || restResponse.statusCode >= 300 || responseMap?.status !== 'OK') {
                     ec.logger.warn(`Unsuccessful Place Search response for query ${query} http status ${restResponse.statusCode}: ${JSON.stringify(responseMap)}`)
                     ec.message.addPublic("Could not find address", "warning")
                     resultList = []
@@ -194,11 +194,11 @@ along with this software (see the LICENSE.md file). If not, see
                 const restResponse = restClient.call()
                 const responseMap = restResponse.jsonObject()
                 // ec.logger.warn(`responseMap: ${responseMap}`)
-                if (responseMap?.status == 'ZERO_RESULTS') {
+                if (responseMap?.status === 'ZERO_RESULTS') {
                     resultList = []
                     return
                 }
-                if (restResponse.statusCode < 200 || restResponse.statusCode >= 300 || responseMap?.status != 'OK') {
+                if (restResponse.statusCode < 200 || restResponse.statusCode >= 300 || responseMap?.status !== 'OK') {
                     ec.logger.warn(`Unsuccessful Place Details response for placeId ${placeId} http status ${restResponse.statusCode}: ${JSON.stringify(responseMap)}`)
                     ec.message.addPublic("Could not find address", "warning")
                     resultList = []

@@ -126,7 +126,7 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions>
             <set field="access" from="ec.resource.script('component://mr-mantle/service/mantle/party/ExternalAccess.js')"/>
-            <if condition="!!recordType != !!recordId">
+            <if condition="!!recordType !== !!recordId">
                 <return error="true" message="RECORD_REQUIRED: Name the record and its type, or neither"/>
             </if>
             <set field="truncated" from="false"/>

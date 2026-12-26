@@ -318,7 +318,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="pricePurposeEnumId" value="PppPurchase"/>
             </if>
             <!-- don't defaultToListPrice for Recurring prices so we can see if there really is a Recurring price in order to default to Purchase purpose below -->
-            <set field="defaultToListPrice" from="pricePurposeEnumId != 'PppRecurring'"/>
+            <set field="defaultToListPrice" from="pricePurposeEnumId !== 'PppRecurring'"/>
             <service-call name="mantle.product.PriceServices.get#ProductPrice" in-map="context" out-map="context"/>
             <!-- if no Recurring price try again with Purchase purpose -->
             <if condition="(price == null || toDecimal(price).isZero()) &amp;&amp; pricePurposeEnumId === 'PppRecurring'">

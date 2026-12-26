@@ -292,7 +292,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <actions>
             <service-call name="mantle.ledger.LedgerServices.find#RootGlAccountClassEnum" out-map="context" in-map="{glAccountClassEnumId:entityValue.glAccountClassEnumId}"/>
-            <if condition="isContra == 'Y'">
+            <if condition="isContra === 'Y'">
                 <then>
                     <set field="entityValue.isDebit" from="rootGlAccountClassEnumId === 'DEBIT' ? 'N' : 'Y'"/>
                 </then>
@@ -320,7 +320,7 @@ along with this software (see the LICENSE.md file). If not, see
             </entity-find>
             <iterate list="glAccountList" entry="glAccount">
                 <service-call name="mantle.ledger.LedgerServices.find#RootGlAccountClassEnum" out-map="rootOut" out-map-add-to-existing="false" in-map="{glAccountClassEnumId:glAccount.glAccountClassEnumId}"/>
-                <if condition="rootOut.isContra == 'Y'">
+                <if condition="rootOut.isContra === 'Y'">
                     <then>
                         <set field="glAccount.isDebit" from="('DEBIT' === rootOut.rootGlAccountClassEnumId) ? 'N' : 'Y'"/>
                     </then>
@@ -517,7 +517,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>const guard = ec.resource.script('component://mr-mantle/service/mantle/ledger/PostingGuard.js')
                 guard.requirePersonOrganization(acctgTransId)
                 if (organizationPartyId) guard.requirePersonBooks(organizationPartyId)</script>
-            <if condition="acctgTrans.isPosted == 'Y'">
+            <if condition="acctgTrans.isPosted === 'Y'">
                 <return error="true" message="Cannot update transaction ${acctgTransId}, already posted."/>
             </if>
             <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').asRead('mantle.ledger.transaction.AcctgTrans',
@@ -556,7 +556,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- a person's call: a transaction of an organization the user works for (PostingGuard.js) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/PostingGuard.js').requirePersonOrganization(acctgTransId)</script>
             <entity-find-one entity-name="mantle.ledger.transaction.AcctgTrans" value-field="acctgTrans" for-update="true"/>
-            <if condition="acctgTrans.isPosted == 'Y'">
+            <if condition="acctgTrans.isPosted === 'Y'">
                 <return error="true" message="Not deleting transaction ${acctgTransId}, transaction is posted"/>
             </if>
             <!-- if this transaction reverses another clear its reference to this -->
@@ -595,13 +595,13 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!acctgTrans">
                 <entity-find-one entity-name="mantle.ledger.transaction.AcctgTrans" value-field="acctgTrans" for-update="true"/>
             </if>
-            <if condition="acctgTrans.isPosted == 'Y'">
+            <if condition="acctgTrans.isPosted === 'Y'">
                 <return error="true" message="Cannot create entry for transaction [${acctgTransId}], already posted."/>
             </if>
             <if condition="toDecimal(amount).compare(0) &lt; 0">
                 <!-- if negative abs the amount and reverse the debit/credit flag -->
                 <set field="amount" from="toDecimal(amount).abs()"/>
-                <set field="debitCreditFlag" from="debitCreditFlag == 'D' ? 'C' : 'D'"/>
+                <set field="debitCreditFlag" from="debitCreditFlag === 'D' ? 'C' : 'D'"/>
             </if>
             <service-call name="create#mantle.ledger.transaction.AcctgTransEntry" in-map="context" out-map="context"/>
         </actions>
@@ -616,7 +616,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- a person's call: a transaction of an organization the user works for (PostingGuard.js) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/PostingGuard.js').requirePersonOrganization(acctgTransId)</script>
             <entity-find-one entity-name="mantle.ledger.transaction.AcctgTrans" value-field="acctgTrans" for-update="true"/>
-            <if condition="acctgTrans.isPosted == 'Y'">
+            <if condition="acctgTrans.isPosted === 'Y'">
                 <return error="true" message="Cannot update entry for transaction [${acctgTransId}], already posted."/>
             </if>
             <service-call name="update#mantle.ledger.transaction.AcctgTransEntry" in-map="context"/>
@@ -631,7 +631,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- a person's call: a transaction of an organization the user works for (PostingGuard.js) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/PostingGuard.js').requirePersonOrganization(acctgTransId)</script>
             <entity-find-one entity-name="mantle.ledger.transaction.AcctgTrans" value-field="acctgTrans" for-update="true"/>
-            <if condition="acctgTrans.isPosted == 'Y'">
+            <if condition="acctgTrans.isPosted === 'Y'">
                 <return error="true" message="Cannot delete entry for transaction [${acctgTransId}], already posted."/>
             </if>
             <service-call name="delete#mantle.ledger.transaction.AcctgTransEntry" in-map="context"/>
@@ -658,7 +658,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="debitTotal" from="toDecimal(0)"/>
             <set field="creditTotal" from="toDecimal(0)"/>
             <iterate entry="acctgTransEntry" list="acctgTransEntryList">
-                <if condition="acctgTransEntry.debitCreditFlag == 'D'">
+                <if condition="acctgTransEntry.debitCreditFlag === 'D'">
                     <then>
                         <set field="debitTotal" from="debitTotal.add(acctgTransEntry.amount ?? 0)"/>
                     </then>
@@ -704,10 +704,10 @@ along with this software (see the LICENSE.md file). If not, see
                 (refused by the guard, else held in the error journal below) -->
             <set field="currencyOut" from="null"/>
             <entity-find-one entity-name="mantle.ledger.transaction.AcctgTrans" value-field="currencyTrans"/>
-            <if condition="currencyTrans &amp;&amp; currencyTrans.isPosted != 'Y' &amp;&amp; currencyTrans.amountUomId">
+            <if condition="currencyTrans &amp;&amp; currencyTrans.isPosted !== 'Y' &amp;&amp; currencyTrans.amountUomId">
                 <set field="baseCurrencyUomId" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js')
                         .postingPreference(currencyTrans.organizationPartyId)?.baseCurrencyUomId"/>
-                <if condition="baseCurrencyUomId &amp;&amp; currencyTrans.amountUomId != baseCurrencyUomId">
+                <if condition="baseCurrencyUomId &amp;&amp; currencyTrans.amountUomId !== baseCurrencyUomId">
                     <set field="currencyOut" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/Currencies.js')
                             .execute(verifyOnly ? 'convertible' : 'convert', {acctgTransId:acctgTransId})"/>
                 </if>
@@ -729,7 +729,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <order-by field-name="acctgTransEntrySeqId"/>
             </entity-find>
             <!-- make sure the AcctgTrans has not already been posted -->
-            <if condition="acctgTrans.isPosted == 'Y'">
+            <if condition="acctgTrans.isPosted === 'Y'">
                 <return message="Transaction ${acctgTransId} already posted, not posting"/>
             </if>
             <set field="useErrorJournal" from="false"/>
@@ -756,7 +756,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <field-map field-name="glAccountId" from="glAccountId"/>
                 </entity-find-one>
                 <script>glAccountById[glAccountId] = glAccount</script>
-                <if condition="glAccount.disallowPosting == 'Y'">
+                <if condition="glAccount.disallowPosting === 'Y'">
                     <message type="danger">GL Account ${glAccount.glAccountId} does not allow posting</message>
                     <log message="In AcctgTrans ${acctgTransId} GL Account ${glAccount.glAccountId} does not allow posting"/>
                     <set field="useErrorJournal" from="true"/>
@@ -764,7 +764,7 @@ along with this software (see the LICENSE.md file). If not, see
             </iterate>
             <set field="partyAcctgPreference" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js')
                     .postingPreference(acctgTrans.organizationPartyId)"/>
-            <set field="doRealTimeGlSummary" from="partyAcctgPreference?.realTimeGlSummary == 'Y'"/>
+            <set field="doRealTimeGlSummary" from="partyAcctgPreference?.realTimeGlSummary === 'Y'"/>
             <if condition="useErrorJournal">
                 <if condition="partyAcctgPreference?.errorGlJournalId">
                     <then>
@@ -793,7 +793,7 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <iterate entry="timePeriod" list="timePeriodList">
                 <!-- make sure the TimePeriod isn't closed -->
-                <if condition="timePeriod.isClosed == 'Y' &amp;&amp; !(['AttPeriodClosing', 'AttNetIncomeClosing'].includes(acctgTrans.acctgTransTypeEnumId))">
+                <if condition="timePeriod.isClosed === 'Y' &amp;&amp; !(['AttPeriodClosing', 'AttNetIncomeClosing'].includes(acctgTrans.acctgTransTypeEnumId))">
                     <if condition="forcePost">
                         <then>
                             <!-- check permission, danger messages and error journal if no permission -->
@@ -878,7 +878,7 @@ along with this software (see the LICENSE.md file). If not, see
                 .assertMutable({acctgTransId:acctgTransId, operation:'unpost'})</script>
             <entity-find-one entity-name="mantle.ledger.transaction.AcctgTrans" value-field="acctgTrans" for-update="true"/>
             <!-- make sure the AcctgTrans has not already been posted -->
-            <if condition="acctgTrans.isPosted != 'Y'">
+            <if condition="acctgTrans.isPosted !== 'Y'">
                 <return message="Transaction ${acctgTransId} not posted, not un-posting"/>
             </if>
             <!-- a posting lock covering its date holds for an unposting too, but for a period's closing entries, which its reopen
@@ -887,7 +887,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/PostingGuard.js').refuseLocked({acctgTransId:acctgTransId})</script>
             </if>
             <service-call name="mantle.ledger.LedgerServices.find#PartyAcctgPreference" out-map="context" in-map="{organizationPartyId:acctgTrans.organizationPartyId}"/>
-            <set field="doRealTimeGlSummary" from="partyAcctgPreference?.realTimeGlSummary == 'Y'"/>
+            <set field="doRealTimeGlSummary" from="partyAcctgPreference?.realTimeGlSummary === 'Y'"/>
             <!-- get relevant period(s) for transaction and check if closed (also include parent organizations) -->
             <service-call name="mantle.ledger.LedgerServices.get#OrganizationFiscalTimePeriods" out-map="context" in-map="{organizationPartyId:acctgTrans.organizationPartyId, filterDate:acctgTrans.transactionDate, accountingDate:acctgTrans.accountingDate}"/>
             <set field="whose" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/PostingGuard.js').whose(acctgTrans.organizationPartyId)"/>
@@ -896,7 +896,7 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <iterate list="timePeriodList" entry="timePeriod">
                 <!-- make sure the TimePeriod isn't closed -->
-                <if condition="timePeriod.isClosed == 'Y' &amp;&amp; !(['AttPeriodClosing', 'AttNetIncomeClosing'].includes(acctgTrans.acctgTransTypeEnumId))">
+                <if condition="timePeriod.isClosed === 'Y' &amp;&amp; !(['AttPeriodClosing', 'AttNetIncomeClosing'].includes(acctgTrans.acctgTransTypeEnumId))">
                     <message error="true">Not un-posting transaction ${acctgTransId}, time period closed ${ec.resource.expand('TimePeriodNameTemplate','',timePeriod)}${whose}.</message>
                 </if>
             </iterate>
@@ -978,7 +978,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <script>glAccountOrganizationById[glAccountId] = glAccountOrganization</script>
             </iterate>
             <!-- for each entry update posted balance -->
-            <set field="isPeriodClosing" from="acctgTrans.acctgTransTypeEnumId == 'AttNetIncomeClosing'"/>
+            <set field="isPeriodClosing" from="acctgTrans.acctgTransTypeEnumId === 'AttNetIncomeClosing'"/>
             <iterate list="acctgTransEntryList" entry="acctgTransEntry">
                 <set field="glAccountOrganization" from="glAccountOrganizationById[acctgTransEntry.glAccountId]"/>
                 <!-- Debits add to debit accounts and subtract from credit accounts. Credits add to credit accounts and subtract from debit accounts. -->
@@ -986,10 +986,10 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="glAccount" from="glAccountById[acctgTransEntry.glAccountId]"/>
                 <if condition="(glAccount.isDebit === 'Y')">
                     <then>
-                        <set field="postingAmount" from="acctgTransEntry.debitCreditFlag == 'D' ? toDecimal(acctgTransEntry.amount) : toDecimal(acctgTransEntry.amount).multiply(-1)"/>
+                        <set field="postingAmount" from="acctgTransEntry.debitCreditFlag === 'D' ? toDecimal(acctgTransEntry.amount) : toDecimal(acctgTransEntry.amount).multiply(-1)"/>
                     </then>
                     <else>
-                        <set field="postingAmount" from="acctgTransEntry.debitCreditFlag == 'D' ? toDecimal(acctgTransEntry.amount).multiply(-1) : toDecimal(acctgTransEntry.amount)"/>
+                        <set field="postingAmount" from="acctgTransEntry.debitCreditFlag === 'D' ? toDecimal(acctgTransEntry.amount).multiply(-1) : toDecimal(acctgTransEntry.amount)"/>
                     </else>
                 </if>
                 <if condition="isUnpost">
@@ -1022,7 +1022,7 @@ along with this software (see the LICENSE.md file). If not, see
                         </if>
                     </if>
                     <set field="dcTransEntryAmount" from="isUnpost ? toDecimal(acctgTransEntry.amount).multiply(-1) : toDecimal(acctgTransEntry.amount)"/>
-                    <if condition="acctgTransEntry.debitCreditFlag == 'D'">
+                    <if condition="acctgTransEntry.debitCreditFlag === 'D'">
                         <then>
                             <set field="glAccountOrgTimePeriod.postedDebits" from="toDecimal(glAccountOrgTimePeriod.postedDebits ?? 0).add(dcTransEntryAmount)"/>
                             <if condition="!isPeriodClosing">
@@ -1095,7 +1095,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <return error="true"
                         message="CLOSING_ENTRY: A period's closing entry is not reversed; reopen the period and close it again"/>
             </if>
-            <if condition="acctgTrans.isPosted != 'Y'">
+            <if condition="acctgTrans.isPosted !== 'Y'">
                 <if condition="deleteIfNotPosted">
                     <then>
                         <service-call name="mantle.ledger.LedgerServices.delete#AcctgTrans" in-map="{acctgTransId:acctgTransId}"/>
@@ -1138,7 +1138,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="reverseAcctgTransEntry" from="acctgTransEntry.cloneValue()"/>
                 <set field="reverseAcctgTransEntry.acctgTransId" from="reverseAcctgTransId"/>
                 <set field="reverseAcctgTransEntry.reconcileStatusId" value="AterNot"/>
-                <set field="reverseAcctgTransEntry.debitCreditFlag" from="reverseAcctgTransEntry.debitCreditFlag == 'C' ? 'D' : 'C'"/>
+                <set field="reverseAcctgTransEntry.debitCreditFlag" from="reverseAcctgTransEntry.debitCreditFlag === 'C' ? 'D' : 'C'"/>
                 <entity-create value-field="reverseAcctgTransEntry"/>
                 <if condition="!reverseAcctgTransEntry.glAccountId">
                     <set field="useErrorJournal" from="true"/>
@@ -1163,7 +1163,7 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.ledger.transaction.AcctgTrans" value-field="postedReversal">
                 <field-map field-name="acctgTransId" from="reverseAcctgTransId"/>
             </entity-find-one>
-            <if condition="postedReversal.isPosted == 'Y'">
+            <if condition="postedReversal.isPosted === 'Y'">
                 <set field="acctgTrans.reversedByAcctgTransId" from="reverseAcctgTransId"/>
                 <entity-update value-field="acctgTrans"/>
             </if>
@@ -1189,10 +1189,10 @@ along with this software (see the LICENSE.md file). If not, see
                 .assertMutable({acctgTransId:acctgTransId})</script>
             <entity-find-one entity-name="mantle.ledger.transaction.AcctgTrans" value-field="acctgTrans"/>
             <entity-find-one entity-name="mantle.ledger.transaction.AcctgTransEntry" value-field="acctgTransEntry"/>
-            <if condition="acctgTrans.isPosted != 'Y'">
+            <if condition="acctgTrans.isPosted !== 'Y'">
                 <return error="true" message="Not moving transaction entry [${acctgTransId}:${acctgTransEntrySeqId}], transaction is not posted"/>
             </if>
-            <if condition="acctgTransEntry.glAccountId == glAccountId">
+            <if condition="acctgTransEntry.glAccountId === glAccountId">
                 <return message="Not moving transaction entry [${acctgTransId}:${acctgTransEntrySeqId}], entry is already posted to account ${glAccountId}"/>
             </if>
             <set field="reverseAcctgTrans" from="acctgTrans.cloneValue()"/>
@@ -1206,7 +1206,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="reverseAcctgTransEntry" from="acctgTransEntry.cloneValue()"/>
             <set field="reverseAcctgTransEntry.acctgTransId" from="reverseAcctgTransId"/>
             <set field="reverseAcctgTransEntry.reconcileStatusId" value="AterNot"/>
-            <set field="reverseAcctgTransEntry.debitCreditFlag" from="reverseAcctgTransEntry.debitCreditFlag == 'C' ? 'D' : 'C'"/>
+            <set field="reverseAcctgTransEntry.debitCreditFlag" from="reverseAcctgTransEntry.debitCreditFlag === 'C' ? 'D' : 'C'"/>
             <entity-create value-field="reverseAcctgTransEntry"/>
             <!-- create new entry in new account -->
             <set field="newAcctgTransEntry" from="acctgTransEntry.cloneValue()"/>
@@ -1256,11 +1256,11 @@ along with this software (see the LICENSE.md file). If not, see
                     const rows = Array.from(list || [])
                     if (!rows.length) return true
                     if (requestedTypeId || !filterSqlDate) return false
-                    if (rows.some(p => ['FiscalYear', 'FiscalQuarter'].includes(p.timePeriodTypeId) && p.isClosed == 'Y')) return false
-                    const year = rows.find(p => p.timePeriodTypeId == 'FiscalYear')
+                    if (rows.some(p => ['FiscalYear', 'FiscalQuarter'].includes(p.timePeriodTypeId) && p.isClosed === 'Y')) return false
+                    const year = rows.find(p => p.timePeriodTypeId === 'FiscalYear')
                     if (!year) return true
-                    if (rows.some(p => p.timePeriodTypeId == 'FiscalMonth')) return false
-                    if (rows.some(p => p.timePeriodTypeId == 'FiscalQuarter')) return true
+                    if (rows.some(p => p.timePeriodTypeId === 'FiscalMonth')) return false
+                    if (rows.some(p => p.timePeriodTypeId === 'FiscalQuarter')) return true
                     return ec.entity.find('mantle.party.time.TimePeriod').condition('partyId', organizationPartyId)
                             .condition('timePeriodTypeId', 'FiscalMonth').condition('fromDate', 'greater-equals', year.fromDate)
                             .condition('thruDate', 'less-equals', year.thruDate).count() > 0
@@ -1334,7 +1334,7 @@ along with this software (see the LICENSE.md file). If not, see
                                 <field-map field-name="timePeriodId" from="createTpOut.timePeriodId"/>
                             </entity-find-one>
                             <set field="parentPeriodId" from="createTpOut.timePeriodId"/>
-                            <if condition="!requestedTypeId || requestedTypeId == timePeriod.timePeriodTypeId">
+                            <if condition="!requestedTypeId || requestedTypeId === timePeriod.timePeriodTypeId">
                                 <script>timePeriodList.push(timePeriod)</script>
                             </if>
                         </if>
@@ -1386,11 +1386,11 @@ along with this software (see the LICENSE.md file). If not, see
                 function periodOf(timePeriodId) {
                     return timePeriodId ? ec.entity.find('mantle.party.time.TimePeriod').condition('timePeriodId', timePeriodId).one() : null
                 }
-                function isOpen(timePeriodId) { const period = periodOf(timePeriodId); return !!period && period.isClosed != 'Y' }
+                function isOpen(timePeriodId) { const period = periodOf(timePeriodId); return !!period && period.isClosed !== 'Y' }
                 // the period before a later one may be created: the later one and its parent are open and the basis day is
                 // no more than one period (months long) before it
                 function stepBackAllowed(later, months) {
-                    if (later.isClosed == 'Y') return false
+                    if (later.isClosed === 'Y') return false
                     if (later.parentPeriodId && !isOpen(later.parentPeriodId)) return false
                     const from = dateOf(later.fromDate)
                     return dateOf(basisDate) >= new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth() - months, from.getUTCDate()))
@@ -1458,7 +1458,7 @@ along with this software (see the LICENSE.md file). If not, see
                             <!-- a later period that starts the day after and has no previous period is linked to it, so the
                                 next period is that one and not a new one -->
                             <if condition="laterPeriodList?.length &amp;&amp; !laterPeriodList[0].previousPeriodId &amp;&amp;
-                                    dateOf(laterPeriodList[0].fromDate).getTime() == dateOf(recentPeriod.thruDate).getTime() + 86400000">
+                                    dateOf(laterPeriodList[0].fromDate).getTime() === dateOf(recentPeriod.thruDate).getTime() + 86400000">
                                 <service-call name="update#mantle.party.time.TimePeriod" in-map="{timePeriodId:laterPeriodList[0].timePeriodId, previousPeriodId:recentPeriod.timePeriodId}"/>
                             </if>
                         </then>
@@ -1524,7 +1524,7 @@ along with this software (see the LICENSE.md file). If not, see
                                 <!-- a later period that starts the day after and has no previous period is linked to it, so the
                                     next period is that one and not a new one -->
                                 <if condition="laterPeriodList?.length &amp;&amp; !laterPeriodList[0].previousPeriodId &amp;&amp;
-                                        dateOf(laterPeriodList[0].fromDate).getTime() == dateOf(recentPeriod.thruDate).getTime() + 86400000">
+                                        dateOf(laterPeriodList[0].fromDate).getTime() === dateOf(recentPeriod.thruDate).getTime() + 86400000">
                                     <service-call name="update#mantle.party.time.TimePeriod" in-map="{timePeriodId:laterPeriodList[0].timePeriodId, previousPeriodId:recentPeriod.timePeriodId}"/>
                                 </if>
                             </then>
@@ -1592,7 +1592,7 @@ along with this software (see the LICENSE.md file). If not, see
                                 <!-- a later period that starts the day after and has no previous period is linked to it, so the
                                     next period is that one and not a new one -->
                                 <if condition="laterPeriodList?.length &amp;&amp; !laterPeriodList[0].previousPeriodId &amp;&amp;
-                                        dateOf(laterPeriodList[0].fromDate).getTime() == dateOf(recentPeriod.thruDate).getTime() + 86400000">
+                                        dateOf(laterPeriodList[0].fromDate).getTime() === dateOf(recentPeriod.thruDate).getTime() + 86400000">
                                     <service-call name="update#mantle.party.time.TimePeriod" in-map="{timePeriodId:laterPeriodList[0].timePeriodId, previousPeriodId:recentPeriod.timePeriodId}"/>
                                 </if>
                             </then>
@@ -1654,7 +1654,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="fromTimestamp" from="periodInfo.fromTimestamp"/>
             <set field="thruTimestamp" from="periodInfo.thruTimestamp"/>
             <log message="Closing period ${timePeriodId} ${timePeriod.periodName}"/>
-            <if condition="timePeriod.isClosed == 'Y'">
+            <if condition="timePeriod.isClosed === 'Y'">
                 <message error="true">Not closing period ${ec.resource.expand('TimePeriodNameTemplate','',timePeriod)}, already closed.</message>
             </if>
             <if condition="Number(ec.user.nowTimestamp) &lt; Number(timePeriod.thruDate)">
@@ -1662,7 +1662,7 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <!-- don't allow a period to close if the previous period is not closed -->
             <set field="previousTimePeriod" from="timePeriod.previous"/>
-            <if condition="previousTimePeriod &amp;&amp; previousTimePeriod.isClosed != 'Y'">
+            <if condition="previousTimePeriod &amp;&amp; previousTimePeriod.isClosed !== 'Y'">
                 <if condition="closePrevious">
                     <then>
                         <service-call name="mantle.ledger.LedgerServices.close#FinancialTimePeriod" in-map="{timePeriodId:previousTimePeriod.timePeriodId, closePrevious:closePrevious, closeChildren:closeChildren}"/>
@@ -1678,7 +1678,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <order-by field-name="fromDate"/>
             </entity-find>
             <iterate list="childTimePeriodList" entry="childTimePeriod">
-                <if condition="childTimePeriod.isClosed != 'Y'">
+                <if condition="childTimePeriod.isClosed !== 'Y'">
                     <if condition="closeChildren">
                         <then>
                             <service-call name="mantle.ledger.LedgerServices.close#FinancialTimePeriod" in-map="{timePeriodId:childTimePeriod.timePeriodId, closePrevious:closePrevious, closeChildren:closeChildren}"/>
@@ -1783,16 +1783,16 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="postedDebitsNoClosing" from="toDecimal(0)"/>
                 <set field="postedCreditsNoClosing" from="toDecimal(0)"/>
                 <iterate list="transSummaryList" entry="transSummary">
-                    <if condition="transSummary.debitCreditFlag == 'D'">
+                    <if condition="transSummary.debitCreditFlag === 'D'">
                         <then>
                             <set field="postedDebits" from="postedDebits.add(transSummary.amount)"/>
-                            <if condition="transSummary.acctgTransTypeEnumId != 'AttNetIncomeClosing'">
+                            <if condition="transSummary.acctgTransTypeEnumId !== 'AttNetIncomeClosing'">
                                 <set field="postedDebitsNoClosing" from="postedDebitsNoClosing.add(transSummary.amount)"/>
                             </if>
                         </then>
                         <else>
                             <set field="postedCredits" from="postedCredits.add(transSummary.amount)"/>
-                            <if condition="transSummary.acctgTransTypeEnumId != 'AttNetIncomeClosing'">
+                            <if condition="transSummary.acctgTransTypeEnumId !== 'AttNetIncomeClosing'">
                                 <set field="postedCreditsNoClosing" from="postedCreditsNoClosing.add(transSummary.amount)"/>
                             </if>
                         </else>
@@ -1872,7 +1872,7 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/AccountingPolicy.js').requirePeriod(timePeriodId, 'fiscalReopen')</script>
             <entity-find-one entity-name="mantle.party.time.TimePeriod" value-field="timePeriod" for-update="true"/>
-            <if condition="timePeriod.isClosed != 'Y'">
+            <if condition="timePeriod.isClosed !== 'Y'">
                 <message error="true">Period ${ec.resource.expand('TimePeriodNameTemplate','',timePeriod)} is not closed, not reopening.</message>
             </if>
             <!-- don't allow reopening a period if the following period is closed -->
@@ -1880,7 +1880,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="previousPeriodId" from="timePeriodId"/>
             </entity-find>
             <iterate list="nextPeriodList" entry="nextPeriod">
-                <if condition="nextPeriod.isClosed == 'Y'">
+                <if condition="nextPeriod.isClosed === 'Y'">
                     <message error="true">Not reopening period ${ec.resource.expand('TimePeriodNameTemplate','',timePeriod)}, next period ${ec.resource.expand('TimePeriodNameTemplate','',nextPeriod)} is closed.</message>
                 </if>
             </iterate>
@@ -1889,7 +1889,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <entity-find-one entity-name="mantle.party.time.TimePeriod" value-field="parentPeriod">
                     <field-map field-name="timePeriodId" from="timePeriod.parentPeriodId"/>
                 </entity-find-one>
-                <if condition="parentPeriod?.isClosed == 'Y'">
+                <if condition="parentPeriod?.isClosed === 'Y'">
                     <message error="true">Not reopening period ${ec.resource.expand('TimePeriodNameTemplate','',timePeriod)
                         }, its parent period ${ec.resource.expand('TimePeriodNameTemplate','',parentPeriod)} is closed.</message>
                 </if>
@@ -1943,7 +1943,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="Number(ec.user.nowTimestamp) &lt; Number(periodInfo.thruTimestamp)">
                 <message>Fiscal period ${timePeriodId} has not yet ended (ends on ${timePeriod.thruDate})</message>
             </if>
-            <if condition="timePeriod.isClosed != 'Y'">
+            <if condition="timePeriod.isClosed !== 'Y'">
                 <message>Fiscal period ${timePeriodId} is not yet closed, Period Closing transactions may be posted after a period is closed and posting period close transactions before a period is closed may result in non-zero balances, requiring another closing transaction</message>
             </if>
             <!-- the organization's own net income account, never the first of the whole chart -->
@@ -1976,7 +1976,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="descEnumIdSet" from="nestedEnumOut.enumIdSet"/>
                 <service-call name="mantle.ledger.LedgerServices.find#RootGlAccountClassEnum" out-map="rootEnumOut" in-map="{glAccountClassEnumId:tempAccountClass}"/>
                 <set field="isDebit" from="('DEBIT' === rootEnumOut.rootGlAccountClassEnumId)"/>
-                <if condition="rootEnumOut.isContra == 'Y'">
+                <if condition="rootEnumOut.isContra === 'Y'">
                     <set field="isDebit" from="!isDebit"/>
                 </if>
                 <!-- find GAOTP records for balances -->
@@ -2013,8 +2013,8 @@ along with this software (see the LICENSE.md file). If not, see
                     </if>
                     <set field="curEndingBalance" from="glAccountDetail.endingBalance"/>
                     <!-- if current account isDebit indicator opposite of  -->
-                    <set field="isCurDebit" from="glAccountDetail.isDebit == 'Y'"/>
-                    <set field="isCurContra" from="isDebit != isCurDebit"/>
+                    <set field="isCurDebit" from="glAccountDetail.isDebit === 'Y'"/>
+                    <set field="isCurContra" from="isDebit !== isCurDebit"/>
                     <!-- <log level="warn" message="isDebit ${isDebit} glAccountId ${glAccountDetail.glAccountId} isDebit ${isCurDebit} isCurContra ${isCurContra} endingBalance ${glAccountDetail.endingBalance}"/> -->
                     <!-- create the TX entry, add to balance for balancing entry -->
                     <service-call name="mantle.ledger.LedgerServices.create#AcctgTransEntry" in-map="{acctgTransId:acctgTransId, glAccountId:glAccountDetail.glAccountId,                                 debitCreditFlag:(isCurDebit ? 'C' : 'D'), amount:curEndingBalance}"/>

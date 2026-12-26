@@ -103,16 +103,16 @@ along with this software (see the LICENSE.md file). If not, see
                 <!-- see if store matches order -->
                 <if condition="storePromo.productStoreId">
                     <!-- NOTE: could make more strict and require a store on the order to require code, but more flexible to not -->
-                    <if condition="orderHeader.productStoreId &amp;&amp; storePromo.productStoreId != orderHeader.productStoreId">
+                    <if condition="orderHeader.productStoreId &amp;&amp; storePromo.productStoreId !== orderHeader.productStoreId">
                         <continue/></if>
                 </if>
 
                 <!-- check requireCode, see if valid code on order -->
-                <if condition="storePromo.requireCode == 'Y'">
+                <if condition="storePromo.requireCode === 'Y'">
                     <entity-find entity-name="mantle.order.OrderPromoCode" list="orderPromoCodeList">
                         <econdition field-name="orderId"/></entity-find>
                     <!-- no codes on order? skip promo -->
-                    <if condition="orderPromoCodeList.length == 0"><continue/></if>
+                    <if condition="orderPromoCodeList.length === 0"><continue/></if>
                     <set field="orderCodeIds" from="orderPromoCodeList.map((it) =&gt; it.promoCodeId)"/>
                     <!-- is this code associated with the promo? -->
                     <entity-find entity-name="mantle.product.store.ProductStorePromoCode" list="storePromoCodeList">
@@ -124,7 +124,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <set field="validPromoCodeId" from="null"/>
                     <iterate list="storePromoCodeList" entry="storePromoCode">
                         <!-- check requireParty for customerPartyId match -->
-                        <if condition="storePromoCode.requireParty == 'Y'">
+                        <if condition="storePromoCode.requireParty === 'Y'">
                             <!-- no customer? skip promo code -->
                             <if condition="!customerPartyId"><continue/></if>
                             <entity-find-one entity-name="mantle.product.store.ProductStorePromoCodeParty" value-field="promoCodeParty">
@@ -272,7 +272,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="promoCodeId"><then>
                 <entity-find-one entity-name="mantle.product.store.ProductStorePromoCode" value-field="storePromoCode">
                     <field-map field-name="promoCodeId"/></entity-find-one>
-                <if condition="storePromoCode != null &amp;&amp; String(storePromoCode.promoCode || '').toUpperCase() != String(promoCode).toUpperCase()">
+                <if condition="storePromoCode != null &amp;&amp; String(storePromoCode.promoCode || '').toUpperCase() !== String(promoCode).toUpperCase()">
                     <set field="storePromoCode" from="null"/></if>
             </then><else>
                 <entity-find entity-name="mantle.product.store.ProductStorePromoCode" list="storePromoCodeList">
@@ -280,7 +280,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <!-- a text is unique only within a store's organization (SEC-BAP-108): the order's store's code -->
                 <entity-find-one entity-name="mantle.order.OrderHeader" value-field="codeOrder"/>
                 <set field="storePromoCode" from="codeOrder?.productStoreId ? (Array.from(storePromoCodeList).find((row) =&gt;
-                        row.storePromotion?.productStoreId == codeOrder.productStoreId) || null) : (Array.from(storePromoCodeList).length == 1 ? Array.from(storePromoCodeList)[0] : null)"/>
+                        (row.storePromotion?.productStoreId ?? null) === codeOrder.productStoreId) || null) : (Array.from(storePromoCodeList).length === 1 ? Array.from(storePromoCodeList)[0] : null)"/>
                 <!-- an order of no store and a text several stores' codes share: which code is meant is not guessed -->
                 <if condition="storePromoCode == null &amp;&amp; !codeOrder?.productStoreId &amp;&amp; Array.from(storePromoCodeList).length &gt; 1">
                     <return error="true" message="PROMO_CODE_AMBIGUOUS: Promotion code ${promoCode} is used by more than one store; apply it on an order of its store"/></if>
@@ -311,7 +311,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="storePromotion.productStoreId">
                 <entity-find-one entity-name="mantle.order.OrderHeader" value-field="orderHeader"/>
                 <!-- NOTE: could make more strict and require a store on the order to require code, but more flexible to not -->
-                <if condition="orderHeader.productStoreId &amp;&amp; storePromotion.productStoreId != orderHeader.productStoreId">
+                <if condition="orderHeader.productStoreId &amp;&amp; storePromotion.productStoreId !== orderHeader.productStoreId">
                     <script>ec.message.addPublic(`Promotion code ${promoCode} is not valid for this store`, "warning")</script>
                     <return/>
                 </if>
@@ -342,7 +342,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="customerPartyId" from="firstOrderPart?.customerPartyId"/>
 
             <!-- check storePromoCode.requireParty -->
-            <if condition="storePromoCode.requireParty == 'Y'">
+            <if condition="storePromoCode.requireParty === 'Y'">
                 <if condition="!customerPartyId">
                     <script>ec.message.addPublic(`Promotion code ${promoCode} requires that a customer be set on the order`, "warning")</script>
                     <return/>
@@ -480,7 +480,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- if no customer we don't know if they are new so don't apply -->
             <if condition="!customerPartyId"><return/></if>
 
-            <if condition="requireAccountForWeb &amp;&amp; orderHeader?.salesChannelEnumId == 'ScWeb'">
+            <if condition="requireAccountForWeb &amp;&amp; orderHeader?.salesChannelEnumId === 'ScWeb'">
                 <!-- anonymous (no UserAccount) customers should not receive this discount -->
                 <entity-find entity-name="moqui.security.UserAccount" list="userAccounts">
                     <econdition field-name="partyId" from="customerPartyId"/><select-field field-name="userId"/></entity-find>
@@ -494,12 +494,12 @@ along with this software (see the LICENSE.md file). If not, see
                     <econdition field-name="classificationTypeEnumId" value="PcltCustomer"/>
                 </entity-find>
                 <iterate list="classApplList" entry="classAppl">
-                    <if condition="classAppl.partyClassificationId != 'CustConsumer'"><return/></if>
+                    <if condition="classAppl.partyClassificationId !== 'CustConsumer'"><return/></if>
                 </iterate>
             </if>
 
             <!-- is the customer a new customer? -->
-            <if condition="orderPart.isNewCustomer != 'Y'">
+            <if condition="orderPart.isNewCustomer !== 'Y'">
                 <!-- if isNewCustomer flag set to Y always treat as new customer -->
                 <set field="includeStatuses" from="['OrderPlaced', 'OrderProcessing', 'OrderApproved', 'OrderSent', 'OrderCompleted', 'OrderHold']"/>
                 <entity-find-count entity-name="mantle.order.OrderHeaderAndPart" count-field="ordersCount">
@@ -580,7 +580,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <econdition field-name="classificationTypeEnumId" value="PcltCustomer"/>
                 </entity-find>
                 <iterate list="classApplList" entry="classAppl">
-                    <if condition="classAppl.partyClassificationId != 'CustConsumer'"><return/></if>
+                    <if condition="classAppl.partyClassificationId !== 'CustConsumer'"><return/></if>
                 </iterate>
             </if>
 
@@ -589,7 +589,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="includeProductIdSet" from="[]"/>
             <set field="excludeProductIdSet" from="[]"/>
             <iterate list="psppList" entry="pspp">
-                <if condition="pspp.excludeProduct == 'Y'"><then><script>excludeProductIdSet.push(pspp.productId)</script></then>
+                <if condition="pspp.excludeProduct === 'Y'"><then><script>excludeProductIdSet.push(pspp.productId)</script></then>
                     <else><script>includeProductIdSet.push(pspp.productId)</script></else></if>
             </iterate>
 
@@ -689,7 +689,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <econdition field-name="classificationTypeEnumId" value="PcltCustomer"/>
                 </entity-find>
                 <iterate list="classApplList" entry="classAppl">
-                    <if condition="classAppl.partyClassificationId != 'CustConsumer'"><return/></if>
+                    <if condition="classAppl.partyClassificationId !== 'CustConsumer'"><return/></if>
                 </iterate>
             </if>
 
@@ -698,7 +698,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="includeProductIdSet" from="[]"/>
             <set field="excludeProductIdSet" from="[]"/>
             <iterate list="psppList" entry="pspp">
-                <if condition="pspp.excludeProduct == 'Y'"><then><script>excludeProductIdSet.push(pspp.productId)</script></then>
+                <if condition="pspp.excludeProduct === 'Y'"><then><script>excludeProductIdSet.push(pspp.productId)</script></then>
                     <else><script>includeProductIdSet.push(pspp.productId)</script></else></if>
             </iterate>
 

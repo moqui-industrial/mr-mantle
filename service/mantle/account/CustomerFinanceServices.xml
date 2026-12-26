@@ -41,13 +41,13 @@ along with this software (see the LICENSE.md file). If not, see
                 {organizationPartyId:organizationPartyId, permission:permission})</script>
             <entity-find-one entity-name="mantle.party.PartyDetail" value-field="party" disable-authz="true">
                 <field-map field-name="partyId" from="customerPartyId"/></entity-find-one>
-            <if condition="party == null || (party.privateOwnerUserId &amp;&amp; party.privateOwnerUserId != ec.user.userId)">
+            <if condition="party == null || (party.privateOwnerUserId &amp;&amp; party.privateOwnerUserId !== ec.user.userId)">
                 <return error="true" message="CUSTOMER_UNAVAILABLE: Customer is not available"/></if>
             <!-- the relationship of the side asked for: for a customer its sales (an invoice to it, a credit from it, a
                 sales order) or a current relationship; for a supplier its purchases (a bill from it, a purchase order) or
                 its supplier profile. The side's permission is checked by the caller with the side, so a side without its
                 relationship opens nothing. -->
-            <set field="supplierSide" from="side == 'supplier'"/>
+            <set field="supplierSide" from="side === 'supplier'"/>
             <if condition="!['customer', 'supplier'].includes(side)">
                 <return error="true" message="SIDE_INVALID: Choose the customer or the supplier side"/></if>
             <!-- SEC-BOS-82: an internal organization is no customer or supplier here (PaymentWorkflow.js INTERCOMPANY_EXCLUDED),
@@ -187,7 +187,7 @@ along with this software (see the LICENSE.md file). If not, see
                     infoString:info.emailAddress})))"/>
             <set field="contactPrivacy" from="ec.resource.script('component://mr-mantle/service/mantle/party/PersonPrivacy.js').contactPrivacy([customerPartyId])"/>
             <set field="contacts" from="contacts.filter((row) =&gt; !contactPrivacy.hides(customerPartyId, row.contactMechPurposeId))"/>
-            <set field="sendTo" from="Array.from(new Set(contacts.filter((row) => row.contactMechPurposeId == 'EmailBilling')
+            <set field="sendTo" from="Array.from(new Set(contacts.filter((row) => row.contactMechPurposeId === 'EmailBilling')
                 .map((row) => row.infoString).filter((address) => address))).join(', ')"/>
 
             <entity-find entity-name="mantle.order.OrderHeaderAndPart" list="orderList" limit="200" disable-authz="true">
@@ -270,7 +270,7 @@ along with this software (see the LICENSE.md file). If not, see
                         out-map-add-to-existing="false" disable-authz="true"
                         in-map="{toPartyId:customerPartyId, fromPartyId:organizationPartyId, currencyUomId:currencyUomId}"/>
                 <set field="receivable" from="Array.from(statementInfo.receivableInfoList ?? [])
-                    .find((row) => row.fromPartyId == organizationPartyId) ?? {}"/>
+                    .find((row) => row.fromPartyId === organizationPartyId) ?? {}"/>
                 <set field="dueAging" from="Array.from(receivable.agingSummaryList ?? [])[0] ?? {}"/>
                 <entity-find entity-name="mantle.account.invoice.InvoiceAndOrganization" list="billedList" disable-authz="true">
                     <econdition field-name="payrollOrigin" operator="not-equals" value="Y" or-null="true" ignore="payrollReader"/>
@@ -346,10 +346,10 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <service-call name="mantle.account.CustomerFinanceServices.check#CustomerScope" disable-authz="true"
                     in-map="{organizationPartyId:organizationPartyId, customerPartyId:customerPartyId,
-                        permission:(side == 'supplier' ? 'PAYABLE_EDIT' : 'RECEIVABLE_EDIT'), side:side}"/>
+                        permission:(side === 'supplier' ? 'PAYABLE_EDIT' : 'RECEIVABLE_EDIT'), side:side}"/>
             <entity-find-one entity-name="moqui.basic.Enumeration" value-field="idType" cache="true" disable-authz="true">
                 <field-map field-name="enumId" from="partyIdTypeEnumId"/></entity-find-one>
-            <if condition="idType?.enumTypeId != 'PartyIdType'">
+            <if condition="idType?.enumTypeId !== 'PartyIdType'">
                 <return error="true" message="IDENTIFICATION_TYPE_INVALID: Choose an identification type"/></if>
             <set field="finance" value="component://mr-mantle/service/mantle/account/CustomerFinance.js"/>
             <if condition="ec.resource.script(finance).taxIdTypes.includes(partyIdTypeEnumId)">
@@ -361,16 +361,16 @@ along with this software (see the LICENSE.md file). If not, see
                 <!-- the stored row decides: this customer's, of the type given (a change never moves it to another) -->
                 <entity-find-one entity-name="mantle.party.PartyIdentification" value-field="existing" for-update="true"
                         disable-authz="true"/>
-                <if condition="existing == null || existing.partyId != customerPartyId
-                        || existing.partyIdTypeEnumId != partyIdTypeEnumId">
+                <if condition="existing == null || existing.partyId !== customerPartyId
+                        || existing.partyIdTypeEnumId !== partyIdTypeEnumId">
                     <return error="true" message="RECORD_UNAVAILABLE: No such identification"/></if>
-                <if condition="lastUpdatedStamp == null || Number(existing.lastUpdatedStamp) != Number(lastUpdatedStamp)">
+                <if condition="lastUpdatedStamp == null || Number(existing.lastUpdatedStamp) !== Number(lastUpdatedStamp)">
                     <return error="true" message="STALE_REVISION: The identification changed; reload before saving"/></if>
             </if>
             <set field="identificationFields" from="Object.assign(existing != null ? {partyIdentificationId:partyIdentificationId}
                     : {partyId:customerPartyId, partyIdTypeEnumId:partyIdTypeEnumId},
                 Object.fromEntries(['idValue', 'issuedBy', 'issuedByPartyId', 'expireDate'].filter((field) => field in context)
-                    .filter((field) => !(field == 'idValue' &amp;&amp; existing != null &amp;&amp; !context.idValue))
+                    .filter((field) => !(field === 'idValue' &amp;&amp; existing != null &amp;&amp; !context.idValue))
                     .map((field) => [field, context[field] || null])))"/>
             <service-call name="${existing != null ? 'update' : 'create'}#mantle.party.PartyIdentification"
                     in-map="identificationFields" out-map="identificationOut" disable-authz="true"/>
@@ -419,7 +419,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="matches.length &gt; 1 || (!existing &amp;&amp; (taxAuthorityPartyId || lastUpdatedStamp != null))">
                 <return error="true" message="STALE_REVISION: Choose the registration again"/></if>
             <if condition="existing != null &amp;&amp;
-                    (lastUpdatedStamp == null || Number(existing.lastUpdatedStamp) != Number(lastUpdatedStamp))">
+                    (lastUpdatedStamp == null || Number(existing.lastUpdatedStamp) !== Number(lastUpdatedStamp))">
                 <return error="true" message="STALE_REVISION: The registration changed; reload before saving"/></if>
             <set field="fromDate" from="fromDate ?? existing?.fromDate ?? lookupDate"/>
             <set field="effectiveEnd" from="'thruDate' in context ? thruDate : existing?.thruDate"/>
@@ -432,7 +432,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="registrationFields" from="Object.assign({taxAuthorityPartyId:existing?.taxAuthorityPartyId || null,
                 partyId:customerPartyId, taxAuthorityId:taxAuthorityId,
                 fromDate:fromDate}, Object.fromEntries(['partyTaxId', 'isExempt', 'isNexus', 'thruDate']
-                    .filter((field) => field in context &amp;&amp; !(field == 'partyTaxId' &amp;&amp; taxIds.isPlaceholder(partyTaxId)))
+                    .filter((field) => field in context &amp;&amp; !(field === 'partyTaxId' &amp;&amp; taxIds.isPlaceholder(partyTaxId)))
                     .map((field) => [field, context[field] || null])))"/>
             <service-call name="${existing != null ? 'update' : 'create'}#mantle.other.tax.TaxAuthorityParty"
                     in-map="registrationFields" disable-authz="true" out-map="stored"/>
@@ -470,14 +470,14 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="paymentMethodId">
                 <entity-find-one entity-name="mantle.account.method.PaymentMethod" value-field="existing" for-update="true"
                         disable-authz="true"/>
-                <if condition="existing?.ownerPartyId != customerPartyId">
+                <if condition="(existing?.ownerPartyId ?? null) !== customerPartyId">
                     <return error="true"
                             message="PAYMENT_METHOD_UNAVAILABLE: The bank account does not belong to this customer"/></if>
                 <!-- SEC-BOS-82: a payroll bank account is payroll's, changed in People (store#PayrollBankAccount) -->
-                <if condition="existing.purposeEnumId == 'PmpPayroll'">
+                <if condition="existing.purposeEnumId === 'PmpPayroll'">
                     <return error="true"
                             message="PAYMENT_METHOD_UNAVAILABLE: A payroll bank account is changed in People's payroll"/></if>
-                <if condition="lastUpdatedStamp == null || Number(existing.lastUpdatedStamp) != Number(lastUpdatedStamp)">
+                <if condition="lastUpdatedStamp == null || Number(existing.lastUpdatedStamp) !== Number(lastUpdatedStamp)">
                     <return error="true" message="STALE_REVISION: The bank account changed; reload before saving"/></if>
             </if>
             <set field="bankFields" from="Object.assign({ownerPartyId:customerPartyId, paymentMethodId:paymentMethodId},

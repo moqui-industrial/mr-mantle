@@ -92,9 +92,9 @@ along with this software (see the LICENSE.md file). If not, see
 
             <set field="statusItem" from="shipment['Shipment#moqui.basic.StatusItem']"/>
             <set field="shipmentTypeEnum" from="shipment['ShipmentType#moqui.basic.Enumeration']"/>
-            <set field="isIncoming" from="shipmentTypeEnum?.enumId == 'ShpTpIncoming' || shipmentTypeEnum?.parentEnumId == 'ShpTpIncoming'"/>
-            <set field="isOutgoing" from="shipmentTypeEnum?.enumId == 'ShpTpOutgoing' || shipmentTypeEnum?.parentEnumId == 'ShpTpOutgoing'"/>
-            <set field="isTransfer" from="shipmentTypeEnum?.enumId == 'ShpTpTransfer' || shipmentTypeEnum?.parentEnumId == 'ShpTpTransfer'"/>
+            <set field="isIncoming" from="shipmentTypeEnum?.enumId === 'ShpTpIncoming' || shipmentTypeEnum?.parentEnumId === 'ShpTpIncoming'"/>
+            <set field="isOutgoing" from="shipmentTypeEnum?.enumId === 'ShpTpOutgoing' || shipmentTypeEnum?.parentEnumId === 'ShpTpOutgoing'"/>
+            <set field="isTransfer" from="shipmentTypeEnum?.enumId === 'ShpTpTransfer' || shipmentTypeEnum?.parentEnumId === 'ShpTpTransfer'"/>
             <set field="allowUpdate" from="['ShipInput', 'ShipScheduled', 'ShipPicked'].includes(shipment.statusId) ||
                     (isIncoming &amp;&amp; ['ShipShipped', 'ShipPacked'].includes(shipment.statusId))"/>
 
@@ -219,7 +219,7 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <set field="destContactMechValid" from="destContactMech != null &amp;&amp; ['CmtlValid', 'CmtlVerified'].includes(destContactMech.trustLevelEnumId)"/>
 
-            <if condition="firstRouteSegment.carrierPartyId &amp;&amp; firstRouteSegment.carrierPartyId != '_NA_'">
+            <if condition="firstRouteSegment.carrierPartyId &amp;&amp; firstRouteSegment.carrierPartyId !== '_NA_'">
                 <entity-find-one entity-name="mantle.party.PartyDetail" value-field="curCarrierDetail" cache="true">
                     <field-map field-name="partyId" from="firstRouteSegment.carrierPartyId"/></entity-find-one>
             </if>
@@ -244,7 +244,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <field-map field-name="orderPartSeqId" from="sisOrderItemList[0].orderPartSeqId"/>
                 </entity-find-one>
                 <if condition="firstOrderPart != null">
-                    <if condition="firstOrderPart.carrierPartyId &amp;&amp; firstOrderPart.carrierPartyId != '_NA_'">
+                    <if condition="firstOrderPart.carrierPartyId &amp;&amp; firstOrderPart.carrierPartyId !== '_NA_'">
                         <entity-find-one entity-name="mantle.party.PartyDetail" value-field="orderCarrierDetail" cache="true">
                             <field-map field-name="partyId" from="firstOrderPart.carrierPartyId"/></entity-find-one>
                     </if>
@@ -319,7 +319,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <entity-find-one entity-name="moqui.basic.Enumeration" value-field="shipmentMethodEnum" cache="true">
                     <field-map field-name="enumId" from="firstRouteSegment.shipmentMethodEnumId"/></entity-find-one>
             </if>
-            <if condition="firstRouteSegment?.carrierPartyId &amp;&amp; firstRouteSegment?.carrierPartyId != '_NA_' &amp;&amp; firstRouteSegment?.shipmentMethodEnumId">
+            <if condition="firstRouteSegment?.carrierPartyId &amp;&amp; firstRouteSegment?.carrierPartyId !== '_NA_' &amp;&amp; firstRouteSegment?.shipmentMethodEnumId">
                 <entity-find-one entity-name="mantle.shipment.carrier.CarrierShipmentMethod" value-field="carrierShipmentMethod" cache="true">
                     <field-map field-name="carrierPartyId" from="firstRouteSegment.carrierPartyId"/>
                     <field-map field-name="shipmentMethodEnumId" from="firstRouteSegment.shipmentMethodEnumId"/>
@@ -416,7 +416,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <entity-find-one entity-name="mantle.product.store.ProductStore" value-field="productStore">
                     <field-map field-name="productStoreId" from="shipment.productStoreId"/></entity-find-one>
             </if>
-            <if condition="productStore != null &amp;&amp; productStore.shipmentAnyCarrierMethod != 'Y'">
+            <if condition="productStore != null &amp;&amp; productStore.shipmentAnyCarrierMethod !== 'Y'">
                 <!-- if the Shipment is associated with a ProductStore get shipping options from the store config -->
                 <set field="productStoreId" from="shipment.productStoreId"/>
                 <entity-find entity-name="mantle.product.store.ProductStoreShipOptionDetail" list="shipOptionList" cache="true">
@@ -514,7 +514,7 @@ along with this software (see the LICENSE.md file). If not, see
                                     productStoreId:shipment.productStoreId, vendorPartyId:shipment.fromPartyId,
                                     currencyUomId:shipment.costUomId}"/>
                         <!-- if the dest address was validated/cleansed and new record created then update -->
-                        <if condition="updateAddress &amp;&amp; bulkOut.destPostalContactMechId &amp;&amp; bulkOut.destPostalContactMechId != routeSegment.destPostalContactMechId">
+                        <if condition="updateAddress &amp;&amp; bulkOut.destPostalContactMechId &amp;&amp; bulkOut.destPostalContactMechId !== routeSegment.destPostalContactMechId">
                             <set field="routeSegment.destPostalContactMechId" from="bulkOut.destPostalContactMechId"/>
                             <entity-update value-field="routeSegment"/>
                         </if>
@@ -525,7 +525,7 @@ along with this software (see the LICENSE.md file). If not, see
                             <iterate list="shipOptionList" entry="shipOption">
                                 <set field="shippingRateInfo" from="shippingRateInfoList.find((rateInfo) => rateInfo.carrierPartyId === shipOption.carrierPartyId &amp;&amp; rateInfo.shipmentMethodEnumId === shipOption.shipmentMethodEnumId) ?? null"/>
                                 <if condition="shippingRateInfo != null"><then>
-                                    <if condition="productStore?.markupShipmentShipLabels == 'Y' || ec.user.getPreference('AllStoresMarkupLabelShipment') == 'true'">
+                                    <if condition="productStore?.markupShipmentShipLabels === 'Y' || ec.user.getPreference('AllStoresMarkupLabelShipment') === 'true'">
                                         <service-call name="mantle.shipment.CarrierServices.get#ShipLabelMarkup" out-map="markupOut" out-map-add-to-existing="false"
                                                 in-map="{productStoreId:productStore.productStoreId, carrierPartyId:shippingRateInfo.carrierPartyId,
                                                     shipmentMethodEnumId:shippingRateInfo.shipmentMethodEnumId}"/>
@@ -626,10 +626,10 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.facility.Facility" value-field="dockFacility">
                 <field-map field-name="facilityId" from="workEffort.facilityId"/></entity-find-one>
             <!-- for any of these alternatives originFacilityId may still be null -->
-            <if condition="dockFacility &amp;&amp; dockFacility.facilityTypeEnumId != 'FcTpWarehouse'"><then>
+            <if condition="dockFacility &amp;&amp; dockFacility.facilityTypeEnumId !== 'FcTpWarehouse'"><then>
                 <entity-find-one entity-name="mantle.facility.Facility" value-field="warehouseFacility">
                     <field-map field-name="facilityId" from="dockFacility.parentFacilityId"/></entity-find-one>
-            </then><else-if condition="dockFacility?.facilityTypeEnumId == 'FcTpWarehouse'">
+            </then><else-if condition="dockFacility?.facilityTypeEnumId === 'FcTpWarehouse'">
                 <set field="warehouseFacility" from="dockFacility"/>
                 <set field="dockFacility" from="null"/>
             </else-if></if>
@@ -883,7 +883,7 @@ along with this software (see the LICENSE.md file). If not, see
                     if (orderPart.vendorPartyId &amp;&amp; !ownerPartyIdSet.includes(orderPart.vendorPartyId)) ownerPartyIdSet.push(orderPart.vendorPartyId)
                 }
             </script>
-            <if condition="ownerPartyIdSet.length &amp;&amp; assetAllowOtherOwner != 'Y'">
+            <if condition="ownerPartyIdSet.length &amp;&amp; assetAllowOtherOwner !== 'Y'">
                 <set field="origOwnerPartyIdList" from="ownerPartyIdSet.slice()"/>
                 <iterate list="origOwnerPartyIdList" entry="ownerPartyId">
                     <!-- look for parent org(s) if any, include assets from parent org too -->
@@ -920,7 +920,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="product" from="ec.resource.script('component://mr-mantle/service/mantle/product/ProductReads.js').shown(shipmentItem.productId)"/>
 
                 <!-- if product type is PtPickAssembly look up components and build info for each -->
-                <if condition="product.productTypeEnumId == 'PtPickAssembly'"><then>
+                <if condition="product.productTypeEnumId === 'PtPickAssembly'"><then>
                     <!-- of the document's own product, whichever organization has it -->
                     <entity-find entity-name="mantle.product.ProductAssoc" list="assocList" disable-authz="true">
                         <date-filter/>
@@ -1022,7 +1022,7 @@ along with this software (see the LICENSE.md file). If not, see
                         <econdition field-name="availableToPromiseTotal" operator="greater" from="0"/>
                         <econdition field-name="facilityId" from="stockFacility?.facilityId" ignore-if-empty="true"/>
                         <econdition field-name="assetId" operator="not-in" from="reservedAssetIds" ignore-if-empty="true"/>
-                        <econdition field-name="ownerPartyId" operator="in" from="ownerPartyIdSet" ignore="assetAllowOtherOwner == 'Y' || !ownerPartyIdSet.length"/>
+                        <econdition field-name="ownerPartyId" operator="in" from="ownerPartyIdSet" ignore="assetAllowOtherOwner === 'Y' || !ownerPartyIdSet.length"/>
                         <order-by field-name="receivedDate"/><!-- Ascending by receivedDate, FIFO -->
                     </entity-find>
                     <!-- NOTE: these are alternate locations, reset curQuantityNotHandled for full list of recommended alternatives -->

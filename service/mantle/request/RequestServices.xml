@@ -41,7 +41,7 @@ along with this software (see the LICENSE.md file). If not, see
                 RECORD_UNAVAILABLE), and that organization is recorded on the request; without it nothing changes -->
             <!-- IronStone People P21: a confidential case is filed through create#PeopleCase alone, never as a request of another
                 path (CASE_TYPE_RESERVED) -->
-            <if condition="requestTypeEnumId == 'RqtHrCase'"><return error="true"
+            <if condition="requestTypeEnumId === 'RqtHrCase'"><return error="true"
                     message="CASE_TYPE_RESERVED: A confidential case is filed in People's Grievances"/></if>
             <!-- a purchase or stock request begins approved only for one who approves it, as update#Request has it -->
             <if condition="!ec.resource.script('component://mr-mantle/service/mantle/request/RequestApproval.js').requireMove({}, {requestTypeEnumId,
@@ -52,7 +52,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="createOperation?.old"><set field="requestId" from="createOperation.old.resultRecordId"/>
                 <set field="alreadyApplied" from="true"/><return/></if>
             <set field="inventoryRequest" from="null"/>
-            <if condition="requestTypeEnumId == 'RqtInventory'">
+            <if condition="requestTypeEnumId === 'RqtInventory'">
                 <set field="inventoryRequests" value="component://mr-mantle/service/mantle/request/InventoryRequests.js"/>
                 <set field="inventoryRequest" from="ec.resource.script(inventoryRequests).validate(context)"/>
             </if>
@@ -75,7 +75,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="customerPartyId"><service-call name="create#mantle.request.RequestParty" disable-authz="true"
                     in-map="{requestId:requestId, partyId:customerPartyId, roleTypeId:'Customer', fromDate:ec.user.nowTimestamp}"/></if>
             <!-- the client is a Customer too: one row when it is the customer (plans/archive/Data-Model-Review.md, fault B5) -->
-            <if condition="clientPartyId &amp;&amp; clientPartyId != customerPartyId"><service-call name="create#mantle.request.RequestParty" disable-authz="true"
+            <if condition="clientPartyId &amp;&amp; clientPartyId !== customerPartyId"><service-call name="create#mantle.request.RequestParty" disable-authz="true"
                     in-map="{requestId:requestId, partyId:clientPartyId, roleTypeId:'Customer', fromDate:ec.user.nowTimestamp}"/></if>
             <if condition="createOperation"><script>ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
                 .complete(createOperation, 'mantle.request.Request', requestId, {requestId:requestId})</script></if>
@@ -188,25 +188,25 @@ along with this software (see the LICENSE.md file). If not, see
                 a case is not available here (as to every reader but its people in People) -->
             <entity-find-one entity-name="mantle.request.Request" value-field="caseRequest" disable-authz="true">
                 <field-map field-name="requestId"/></entity-find-one>
-            <if condition="caseRequest?.requestTypeEnumId == 'RqtHrCase'"><return error="true" message="Request ${requestId} not found"/></if>
+            <if condition="caseRequest?.requestTypeEnumId === 'RqtHrCase'"><return error="true" message="Request ${requestId} not found"/></if>
             <!-- A direct call must obey the request's own scope even when a caller runs a service without filters. -->
             <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall() &amp;&amp;
                     !ec.resource.script('component://mr-mantle/service/mantle/request/RequestScope.js').visible(caseRequest)">
                 <return error="true" message="Request ${requestId} not found"/></if>
-            <if condition="requestTypeEnumId == 'RqtHrCase'"><return error="true"
+            <if condition="requestTypeEnumId === 'RqtHrCase'"><return error="true"
                     message="CASE_TYPE_RESERVED: A confidential case is filed in People's Grievances"/></if>
             <if condition="caseRequest &amp;&amp; !ec.resource.script('component://mr-mantle/service/mantle/request/RequestApproval.js')
                     .requireMove(caseRequest, {requestTypeEnumId, statusId:'statusId' in context ? statusId || '' : null, rootWorkEffortId,
                         facilityId, requestCategoryId, productStoreId})"><return/></if>
             <!-- a request made a stock request, or a stock request moved to another facility: the same check as create#Request
                 (impl-warehouse P15 review B3) -->
-            <if condition="requestTypeEnumId == 'RqtInventory' || facilityId">
+            <if condition="requestTypeEnumId === 'RqtInventory' || facilityId">
                 <entity-find-one entity-name="mantle.request.Request" value-field="storedRequest">
                     <field-map field-name="requestId"/></entity-find-one>
-                <set field="becomesInventory" from="requestTypeEnumId == 'RqtInventory' &amp;&amp;
-                        storedRequest?.requestTypeEnumId != 'RqtInventory'"/>
-                <set field="movesInventory" from="(requestTypeEnumId || storedRequest?.requestTypeEnumId) == 'RqtInventory'
-                        &amp;&amp; facilityId &amp;&amp; facilityId != storedRequest?.facilityId"/>
+                <set field="becomesInventory" from="requestTypeEnumId === 'RqtInventory' &amp;&amp;
+                        storedRequest?.requestTypeEnumId !== 'RqtInventory'"/>
+                <set field="movesInventory" from="(requestTypeEnumId || storedRequest?.requestTypeEnumId) === 'RqtInventory'
+                        &amp;&amp; facilityId &amp;&amp; facilityId !== (storedRequest?.facilityId ?? null)"/>
                 <if condition="becomesInventory || movesInventory">
                     <set field="inventoryRequests" value="component://mr-mantle/service/mantle/request/InventoryRequests.js"/>
                     <script>ec.resource.script(inventoryRequests).validate({facilityId: facilityId || storedRequest?.facilityId})
@@ -234,10 +234,10 @@ along with this software (see the LICENSE.md file). If not, see
                 purchaseRequests.requireParty(requestId, 'Assignee', assignToPartyId)
                 for (const partyId of [customerPartyId, clientPartyId]) purchaseRequests.requireParty(requestId, 'Customer', partyId)
             ]]></script>
-            <if condition="statusId == 'ReqCancelled' &amp;&amp; purchaseRequests.cancelReleases(caseRequest)">
+            <if condition="statusId === 'ReqCancelled' &amp;&amp; purchaseRequests.cancelReleases(caseRequest)">
                 <service-call name="mantle.request.PurchaseRequestServices.cancel#PurchaseRequest"
                         in-map="{requestId:requestId, reason:changeReason || ec.l10n.localize('Cancelled')}"/></if>
-            <if condition="statusId == 'ReqCompleted' &amp;&amp; purchaseRequests.completeReleases(caseRequest)">
+            <if condition="statusId === 'ReqCompleted' &amp;&amp; purchaseRequests.completeReleases(caseRequest)">
                 <service-call name="mantle.request.PurchaseRequestServices.complete#PurchaseRequest"
                         in-map="{requestId:requestId, reason:changeReason || ec.l10n.localize('Completed')}"/></if>
             <if condition="ec.message.hasError()"><return/></if>
@@ -289,7 +289,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <iterate list="emailPcmList" entry="emailPcm">
                     <entity-find-one entity-name="mantle.party.PartyDetail" value-field="party">
                         <field-map field-name="partyId" from="emailPcm.partyId"/></entity-find-one>
-                    <if condition="party.disabled == 'Y' || party.partyTypeEnumId != 'PtyPerson'"><continue/></if>
+                    <if condition="party.disabled === 'Y' || party.partyTypeEnumId !== 'PtyPerson'"><continue/></if>
                     <if condition="String(firstName).toLowerCase() !== String(party.firstName ?? '').trim().toLowerCase()"><continue/></if>
                     <set field="customerPartyId" from="emailPcm.partyId"/>
                     <set field="emailContactMechId" from="emailPcm.contactMechId"/>
@@ -427,7 +427,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="ec.resource.script('component://mr-mantle/service/mantle/request/PeopleCases.js').isCase(requestId)">
                 <return error="true" message="Request ${requestId} not found"/></if>
             <!-- a support case's assignee changes through update#Case alone (its own-or-unassigned and team rules), never here -->
-            <if condition="roleTypeId == 'Assignee' &amp;&amp; ec.entity.find('mantle.request.support.CaseProfile').condition('requestId', requestId)
+            <if condition="roleTypeId === 'Assignee' &amp;&amp; ec.entity.find('mantle.request.support.CaseProfile').condition('requestId', requestId)
                     .disableAuthz().count() &gt; 0">
                 <return error="true" message="CASE_IN_CUSTOMER_SERVICE: Request ${requestId} is a support case: it is assigned in Customer Service"/></if>
             <!-- an organization's purchase request: a person's call by its requester or a buyer -->

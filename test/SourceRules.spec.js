@@ -195,11 +195,9 @@ feature("v5.0.0-14.2.3: a BOSS or PASS page loads nothing from another host, but
     }
 })
 
-// JavaScript's == and != convert their operands before they compare ("0" == 0, ["Y"] == "Y"); the scripts and the client
-// pages of BOSS and Mantle compare with === and !== only, but against null, where == null also takes undefined, by intent.
-// PASS's own are in mr-pass SourceRules.
-// Does not prove: the XML actions, screen expressions and templates, which compare loosely throughout, nearly always with a
-// literal (mr-boss docs/ASVS-Matrix.md has how many).
+// JavaScript's == and != convert their operands before they compare ("0" == 0, ["Y"] == "Y"); the scripts, the client
+// pages, the XML actions, the expressions of screens and the templates of BOSS and Mantle compare with === and !== only, but
+// against null, where == null also takes undefined, by intent. PASS's own are in mr-pass SourceRules.
 const looseComparisons = text => {
     const found = []
     for (const operator of ["==", "!="])
@@ -214,27 +212,35 @@ const looseComparisons = text => {
         }
     return found
 }
-feature("v5.0.0-15.3.5: the scripts and client pages of BOSS and Mantle compare strictly: no loose == or != but against null", {
+// A comment of an XML file or a template, its lines kept. What a page says of a formula's own operators is no comparison.
+const uncommented = text => text.replace(/<!--[^]*?-->|<#--[^]*?-->/g, comment => comment.replace(/[^\n]/g, " ")).replace("&gt;= == != with and", "")
+feature("v5.0.0-15.3.5: what BOSS and Mantle run compares strictly: no loose == or != but against null", {
     when() {
         const found = []
-        const scripts = eachSource(
+        const counts = {js: 0, qvue: 0, xml: 0, fancy: 0}
+        eachSource(
             (path, text) => {
-                for (const at of looseComparisons(text)) found.push(path + ":" + lineOf(text, at) + " " + text.slice(Math.max(0, at - 30), at + 30).trim())
+                const kind = path.slice(path.lastIndexOf(".") + 1)
+                counts[kind]++
+                if (!text.includes("==") && !text.includes("!=")) return
+                for (const at of looseComparisons(kind === "xml" || kind === "fancy" ? uncommented(text) : text))
+                    found.push(path + ":" + lineOf(text, at) + " " + text.slice(Math.max(0, at - 30), at + 30).trim())
             },
-            ["mr-mantle/script", "mr-mantle/service", "mr-boss/service", "mr-boss/screen", "mr-boss/template"],
-            /\.(?:js|qvue)$/
+            ["mr-mantle/script", "mr-mantle/service", "mr-mantle/entity", "mr-mantle/data", "mr-mantle/template", "mr-mantle/screen",
+                "mr-boss/service", "mr-boss/screen", "mr-boss/template", "mr-boss/entity", "mr-boss/data"],
+            /\.(?:js|qvue|xml|fancy)$/
         )
         return {
-            scripts,
+            counts,
             found,
-            control: ["a == b", "a != 'x'", "n == 0"].map(text => looseComparisons(text).length),
-            strict: ["a === b", "a !== b", "a == null", "null != a", "a >= b", 'condition("x", "!=", y)'].map(text => looseComparisons(text).length)
+            control: ["a == b", "a != 'x'", "n == 0", '<if condition="a &amp;&amp; b == \'x\'"/>'].map(text => looseComparisons(uncommented(text)).length),
+            strict: ["a === b", "a !== b", "a == null", "null != a", "a >= b", 'condition("x", "!=", y)', "<!-- a == b -->"].map(text => looseComparisons(uncommented(text)).length)
         }
     },
-    then({scripts, found, control, strict}) {
+    then({counts, found, control, strict}) {
         found.join("\n") == ""
-        // the control: the scripts were read, and a loose comparison is found where there is one
-        scripts > 300
+        // the control: the files were read, and a loose comparison is found where there is one
+        counts.js + counts.qvue > 300 && counts.xml > 1000 && counts.fancy > 10
         control.every(count => count == 1)
         strict.every(count => count == 0)
     }

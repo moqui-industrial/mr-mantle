@@ -17,7 +17,7 @@ along with this software (see the LICENSE.md file). If not, see
         sends or stores only what the last one did not tell (service/mantle/order/OrderNotices.js) -->
     <!-- hemp: mr-mantle:process/PlaceOrder -->
     <seca id="OrderPlacedSendEmail" service="update#mantle.order.OrderHeader" when="tx-commit">
-        <condition><expression>statusChanged &amp;&amp; statusId == 'OrderPlaced'</expression></condition>
+        <condition><expression>statusChanged &amp;&amp; statusId === 'OrderPlaced'</expression></condition>
         <actions><service-call name="mantle.order.OrderInfoServices.send#OrderStoreEmail"
                 in-map="{orderId:orderId, emailTypeEnumId:'PsetOrderPlaced'}"/></actions>
     </seca>
@@ -28,12 +28,12 @@ along with this software (see the LICENSE.md file). If not, see
         many orders), until the statement timeout. -->
     <!-- hemp: mr-mantle:process/PlaceOrder -->
     <seca id="OrderPlacedStoreConfirmation" service="update#mantle.order.OrderHeader" when="tx-commit">
-        <condition><expression>statusChanged &amp;&amp; statusId == 'OrderPlaced'</expression></condition>
+        <condition><expression>statusChanged &amp;&amp; statusId === 'OrderPlaced'</expression></condition>
         <actions><service-call name="mantle.order.OrderConfirmationServices.store#PlacedOrderConfirmation" disable-authz="true"
                 in-map="{orderId:orderId}" transaction="force-new" ignore-error="true"/></actions>
     </seca>
     <seca id="OrderApprovedSendEmail" service="update#mantle.order.OrderHeader" when="tx-commit">
-        <condition><expression>statusChanged &amp;&amp; statusId == 'OrderApproved'</expression></condition>
+        <condition><expression>statusChanged &amp;&amp; statusId === 'OrderApproved'</expression></condition>
         <actions>
             <!-- not for a Shop order whose lines are all digital (mr-pass impl-shop P6; design-shop §8.3): its receipt and
                 download notice follow; every other order as before -->
@@ -44,7 +44,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </seca>
     <seca id="OrderApprovedNotify" service="update#mantle.order.OrderPart" when="tx-commit">
-        <condition><expression>statusChanged &amp;&amp; statusId == 'OrderApproved'</expression></condition>
+        <condition><expression>statusChanged &amp;&amp; statusId === 'OrderApproved'</expression></condition>
         <actions><service-call name="mantle.order.OrderInfoServices.notify#OrderHighPriority"
                 in-map="{orderId:orderId, orderPartSeqId:orderPartSeqId}"/></actions>
     </seca>
@@ -52,7 +52,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- Order Auto-Approve (has various constraints checked by service) -->
     <!-- hemp: mr-mantle:process/PlaceOrder -->
     <seca id="OrderPlacedAutoApprove" service="update#mantle.order.OrderHeader" when="post-service" run-on-error="false">
-        <condition><expression>statusChanged &amp;&amp; statusId == 'OrderPlaced'</expression></condition>
+        <condition><expression>statusChanged &amp;&amp; statusId === 'OrderPlaced'</expression></condition>
         <actions>
             <!-- only auto-approve on the fly here if ProductStore.autoApproveDelay is null or 0 -->
             <entity-find-one entity-name="mantle.order.OrderHeader" value-field="orderHeader"/>
@@ -90,7 +90,7 @@ along with this software (see the LICENSE.md file). If not, see
         only creates the return shipment: responses come from settle#Return. A supplier return has no responses to process. -->
     <!-- hemp: mr-mantle:process/AuthorizeReturn -->
     <seca id="ReturnApprovedProcess" service="update#mantle.order.return.ReturnHeader" when="post-service">
-        <condition><expression>statusChanged &amp;&amp; statusId == 'ReturnApproved'</expression></condition>
+        <condition><expression>statusChanged &amp;&amp; statusId === 'ReturnApproved'</expression></condition>
         <actions>
             <!-- Create Return Shipment on Approved -->
             <service-call name="mantle.order.ReturnServices.create#ReturnShipment" in-map="context"/>
@@ -107,7 +107,7 @@ along with this software (see the LICENSE.md file). If not, see
         (sync#ReturnShipmentReceipts): each service takes the returns that are its own, as one shipment may bring several -->
     <!-- hemp: mr-mantle:process/SettleReturn -->
     <seca id="ShipmentDeliveredReturnReceive" service="update#mantle.shipment.Shipment" when="post-service">
-        <condition><expression>statusChanged &amp;&amp; statusId == 'ShipDelivered'</expression></condition>
+        <condition><expression>statusChanged &amp;&amp; statusId === 'ShipDelivered'</expression></condition>
         <actions>
             <service-call name="mantle.order.ReturnServices.receive#ReturnShipmentItems" in-map="{shipmentId:shipmentId}"/>
             <service-call name="mantle.order.ReturnServices.sync#ReturnShipmentReceipts" in-map="{shipmentId:shipmentId}"/>
@@ -119,7 +119,7 @@ along with this software (see the LICENSE.md file). If not, see
         returnSettlementRequired, where settle#Return responds -->
     <!-- hemp: mr-mantle:process/SettleReturn -->
     <seca id="ReturnReceivedProcess" service="update#mantle.order.return.ReturnHeader" when="post-service">
-        <condition><expression>statusChanged &amp;&amp; statusId == 'ReturnReceived'</expression></condition>
+        <condition><expression>statusChanged &amp;&amp; statusId === 'ReturnReceived'</expression></condition>
         <actions>
             <service-call name="mantle.order.ReturnServices.get#ReturnSettlementMode" out-map="settlementMode"
                     in-map="{returnId:returnId}"/>

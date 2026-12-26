@@ -132,7 +132,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <entity-find-one entity-name="moqui.basic.Enumeration" value-field="containerType" cache="true">
                     <field-map field-name="enumId" from="containerTypeEnumId"/>
                 </entity-find-one>
-                <if condition="containerType?.enumTypeId != 'ContainerType'">
+                <if condition="containerType?.enumTypeId !== 'ContainerType'">
                     <return error="true" message="Container type ${containerTypeEnumId} is not known"/>
                 </if>
             </if>
@@ -179,8 +179,8 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!stock.facilityAllowed(stock.scope(), facility)">
                 <return error="true" message="RECORD_UNAVAILABLE: Container ${containerId} is not available"/>
             </if>
-            <if condition="(facilityId &amp;&amp; container.facilityId &amp;&amp; facilityId != container.facilityId) ||
-                    (placed &amp;&amp; locationSeqId &amp;&amp; locationSeqId != container.locationSeqId)">
+            <if condition="(facilityId &amp;&amp; container.facilityId &amp;&amp; facilityId !== container.facilityId) ||
+                    (placed &amp;&amp; locationSeqId &amp;&amp; locationSeqId !== container.locationSeqId)">
                 <return error="true" message="USE_MOVE: Container ${containerId} is placed; move it with its contents"/>
             </if>
             <if condition="locationSeqId &amp;&amp; !placed">
@@ -194,7 +194,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <entity-find-one entity-name="moqui.basic.Enumeration" value-field="containerType" cache="true">
                     <field-map field-name="enumId" from="containerTypeEnumId"/>
                 </entity-find-one>
-                <if condition="containerType?.enumTypeId != 'ContainerType'">
+                <if condition="containerType?.enumTypeId !== 'ContainerType'">
                     <return error="true" message="Container type ${containerTypeEnumId} is not known"/>
                 </if>
             </if>

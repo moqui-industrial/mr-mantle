@@ -40,7 +40,7 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find entity-name="mantle.party.PartyRole" list="partyRoleList">
                 <econdition field-name="roleTypeId" value="Customer"/></entity-find>
             <set field="customerIdList" from="partyRoleList.map((it) =&gt; it.partyId)"/>
-            <if condition="customerIdList.length == 0"><return message="No customers found"/></if>
+            <if condition="customerIdList.length === 0"><return message="No customers found"/></if>
 
             <!-- products to randomly select from -->
             <if condition="productCategoryId"><then>
@@ -54,7 +54,7 @@ along with this software (see the LICENSE.md file). If not, see
                 </entity-find>
                 <set field="productIdList" from="prodList.map((it) =&gt; it.productId)"/>
             </else></if>
-            <if condition="productIdList.length == 0"><return message="No products found to order (finished good or in category ${productCategoryId})"/></if>
+            <if condition="productIdList.length === 0"><return message="No products found to order (finished good or in category ${productCategoryId})"/></if>
 
             <log level="warn" message="customerIdList ${customerIdList}"/>
             <log level="warn" message="productIdList ${productIdList}"/>

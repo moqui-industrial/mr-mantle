@@ -20,9 +20,9 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- Today: the party's rows (assignment, decline, removal, snooze) and the work effort's status and dates -->
     <eeca id="WorkEffortPartyShellCounts" entity="mantle.work.effort.WorkEffortParty" on-create="true" on-update="true"
             on-delete="true" run-on-error="false" get-original-value="true">
-        <condition><expression>eecaOperation != 'update' || originalValue == null || partyId != originalValue.partyId ||
-            fromDate != originalValue.fromDate || statusId != originalValue.statusId ||
-            thruDate != originalValue.thruDate || snoozedThruDate != originalValue.snoozedThruDate</expression></condition>
+        <condition><expression>eecaOperation !== 'update' || originalValue == null || partyId !== originalValue.partyId ||
+            fromDate !== originalValue.fromDate || statusId !== originalValue.statusId ||
+            thruDate !== originalValue.thruDate || snoozedThruDate !== originalValue.snoozedThruDate</expression></condition>
         <actions><service-call name="mantle.party.PartyServices.handle#ShellCountsChange" in-map="{entityName:'mantle.work.effort.WorkEffortParty',
                 eecaOperation:eecaOperation, partyId:partyId,
                 newValues:{partyId:partyId, fromDate:fromDate, statusId:statusId, thruDate:thruDate, snoozedThruDate:snoozedThruDate},
@@ -31,10 +31,10 @@ along with this software (see the LICENSE.md file). If not, see
     </eeca>
     <eeca id="WorkEffortShellCounts" entity="mantle.work.effort.WorkEffort" on-update="true" run-on-error="false"
             get-original-value="true">
-        <condition><expression>originalValue == null || statusId != originalValue.statusId ||
-            workEffortTypeEnumId != originalValue.workEffortTypeEnumId || estimatedStartDate != originalValue.estimatedStartDate ||
-            estimatedCompletionDate != originalValue.estimatedCompletionDate || allDayStart != originalValue.allDayStart ||
-            allDayEnd != originalValue.allDayEnd</expression></condition>
+        <condition><expression>originalValue == null || statusId !== originalValue.statusId ||
+            workEffortTypeEnumId !== originalValue.workEffortTypeEnumId || estimatedStartDate !== originalValue.estimatedStartDate ||
+            estimatedCompletionDate !== originalValue.estimatedCompletionDate || allDayStart !== originalValue.allDayStart ||
+            allDayEnd !== originalValue.allDayEnd</expression></condition>
         <actions><service-call name="mantle.party.PartyServices.handle#ShellCountsChange" in-map="{entityName:'mantle.work.effort.WorkEffort',
                 eecaOperation:eecaOperation, workEffortId:workEffortId,
                 newValues:{statusId:statusId, workEffortTypeEnumId:workEffortTypeEnumId, estimatedStartDate:estimatedStartDate,
@@ -48,7 +48,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- Notifications: a new one for the user, and one viewed -->
     <eeca id="NotificationMessageUserShellCounts" entity="moqui.security.user.NotificationMessageUser" on-create="true"
             on-update="true" run-on-error="false" get-original-value="true">
-        <condition><expression>eecaOperation != 'update' || originalValue == null || viewedDate != originalValue.viewedDate</expression></condition>
+        <condition><expression>eecaOperation !== 'update' || originalValue == null || viewedDate !== originalValue.viewedDate</expression></condition>
         <actions><service-call name="mantle.party.PartyServices.handle#ShellCountsChange" in-map="{entityName:'moqui.security.user.NotificationMessageUser',
                 eecaOperation:eecaOperation, userId:userId, newValues:{viewedDate:viewedDate},
                 oldValues:(originalValue == null ? null : {viewedDate:originalValue.viewedDate})}"/></actions>
@@ -57,8 +57,8 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- Inbox: a message delivered to the party, and its read, archive and snooze state -->
     <eeca id="CommunicationEventPartyShellCounts" entity="mantle.party.communication.CommunicationEventParty" on-create="true"
             on-update="true" on-delete="true" run-on-error="false" get-original-value="true">
-        <condition><expression>eecaOperation != 'update' || originalValue == null || readDate != originalValue.readDate ||
-            archivedDate != originalValue.archivedDate || snoozedThruDate != originalValue.snoozedThruDate</expression></condition>
+        <condition><expression>eecaOperation !== 'update' || originalValue == null || readDate !== originalValue.readDate ||
+            archivedDate !== originalValue.archivedDate || snoozedThruDate !== originalValue.snoozedThruDate</expression></condition>
         <actions><service-call name="mantle.party.PartyServices.handle#ShellCountsChange" in-map="{entityName:'mantle.party.communication.CommunicationEventParty',
                 eecaOperation:eecaOperation, partyId:partyId,
                 newValues:{readDate:readDate, archivedDate:archivedDate, snoozedThruDate:snoozedThruDate},
@@ -71,9 +71,9 @@ along with this software (see the LICENSE.md file). If not, see
     <eeca id="EmailMessageShellCounts" entity="moqui.basic.email.EmailMessage" on-create="true" on-update="true" on-delete="true"
             run-on-error="false" get-entire-entity="true" get-original-value="true">
         <condition><expression>(emailAccountId != null || (originalValue != null &amp;&amp; originalValue.emailAccountId != null)) &amp;&amp;
-            (eecaOperation != 'update' || originalValue == null || isRead != originalValue.isRead ||
-            archivedDate != originalValue.archivedDate || emailFolderId != originalValue.emailFolderId ||
-            snoozedThruDate != originalValue.snoozedThruDate)</expression></condition>
+            (eecaOperation !== 'update' || originalValue == null || isRead !== originalValue.isRead ||
+            archivedDate !== originalValue.archivedDate || emailFolderId !== originalValue.emailFolderId ||
+            snoozedThruDate !== originalValue.snoozedThruDate)</expression></condition>
         <actions><service-call name="mantle.party.PartyServices.handle#ShellCountsChange" in-map="{entityName:'moqui.basic.email.EmailMessage',
                 eecaOperation:eecaOperation, emailAccountId:(emailAccountId != null ? emailAccountId : originalValue.emailAccountId),
                 newValues:{isRead:isRead, archivedDate:archivedDate, emailFolderId:emailFolderId, snoozedThruDate:snoozedThruDate},

@@ -33,7 +33,7 @@ footer { margin-top: 24pt; font-size: 9pt; color: #5b6570; }
 </head>
 <body>
 <h1>${document.title}</h1>
-<div class="${document.outputType == 'check' ? 'check' : 'document'}">
+<div class="${document.outputType === 'check' ? 'check' : 'document'}">
 <p><strong>${document.organizationName || ''}</strong></p>
 <p class="amount">${document.amountText}</p>
 <table>
@@ -63,7 +63,7 @@ footer { margin-top: 24pt; font-size: 9pt; color: #5b6570; }
 <tr><th>Bank</th><td>${document.bankName || ''}</td></tr>
 </#if>
 </table>
-<#if document.outputType == 'check'>
+<#if document.outputType === 'check'>
 <p class="micr">${document.routingNumber || ''} · ${document.accountNumber || ''} · ${document.checkNumber || ''}</p>
 </#if>
 </div>

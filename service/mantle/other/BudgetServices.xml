@@ -151,7 +151,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <script>ec.resource.script('component://mr-mantle/service/mantle/other/Budgets.js').execute('editScope', {budgetId:budgetId})</script>
             <entity-find-one entity-name="mantle.other.budget.Budget" value-field="draftBudget"/>
-            <if condition="draftBudget?.statusId &amp;&amp; draftBudget.statusId != 'BudgetDraft'">
+            <if condition="draftBudget?.statusId &amp;&amp; draftBudget.statusId !== 'BudgetDraft'">
                 <return error="true" message="BUDGET_NOT_DRAFT: An approved budget changes only by revise#Budget"/></if>
             <if condition="budgetItemSeqId"><script>ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').asRead('mantle.other.budget.BudgetItem',
                     {budgetId:budgetId, budgetItemSeqId:budgetItemSeqId}, lastUpdatedStamp, 'Budget item ' + budgetItemSeqId)</script></if>
@@ -250,7 +250,7 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.other.budget.Budget" value-field="budget"/>
             <if condition="!budget.timePeriodId || !budget.subTimePeriodTypeId">
                 <return error="true" message="Budget must have a Time Period and a Sub-Period Type"/></if>
-            <if condition="budget.statusId &amp;&amp; budget.statusId != 'BudgetDraft'">
+            <if condition="budget.statusId &amp;&amp; budget.statusId !== 'BudgetDraft'">
                 <return error="true" message="BUDGET_NOT_DRAFT: An approved budget changes only by revise#Budget"/></if>
 
             <entity-find entity-name="mantle.other.budget.BudgetItem" list="budgetItemList">
@@ -273,7 +273,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <set field="subAmountTotal" from="toDecimal(0)"/>
             <iterate list="subTimePeriodIds" entry="subTimePeriodId">
-                <set field="budgetItems" from="budgetItemList.filter((it) =&gt; it.subTimePeriodId == subTimePeriodId)"/>
+                <set field="budgetItems" from="budgetItemList.filter((it) =&gt; it.subTimePeriodId === subTimePeriodId)"/>
                 <while condition="budgetItems.length &gt; 1">
                     <set field="delBudgetItem" from="budgetItems.shift()"/>
                     <entity-delete value-field="delBudgetItem"/>
@@ -330,11 +330,11 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <script>ec.resource.script('component://mr-mantle/service/mantle/other/Budgets.js').execute('editScope', {budgetId:budgetId})</script>
             <entity-find-one entity-name="mantle.other.budget.Budget" value-field="draftBudget"/>
-            <if condition="draftBudget?.statusId &amp;&amp; draftBudget.statusId != 'BudgetDraft'">
+            <if condition="draftBudget?.statusId &amp;&amp; draftBudget.statusId !== 'BudgetDraft'">
                 <return error="true" message="BUDGET_NOT_DRAFT: An approved budget changes only by revise#Budget"/></if>
             <if condition="budgetItemDetailId">
                 <entity-find-one entity-name="mantle.other.budget.BudgetItemDetail" value-field="storedDetail"/>
-                <if condition="storedDetail &amp;&amp; storedDetail.budgetId != budgetId">
+                <if condition="storedDetail &amp;&amp; storedDetail.budgetId !== budgetId">
                     <return error="true" message="DETAIL_UNAVAILABLE: Detail ${budgetItemDetailId} is not of budget ${budgetId}"/></if>
             </if>
             <if condition="amount != null"><then>
@@ -363,7 +363,7 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.other.budget.Budget" value-field="budget"/>
             <if condition="!budget.timePeriodId || !budget.subTimePeriodTypeId">
                 <return error="true" message="Budget must have a Time Period and a Sub-Period Type"/></if>
-            <if condition="budget.statusId &amp;&amp; budget.statusId != 'BudgetDraft'">
+            <if condition="budget.statusId &amp;&amp; budget.statusId !== 'BudgetDraft'">
                 <return error="true" message="BUDGET_NOT_DRAFT: An approved budget changes only by revise#Budget"/></if>
 
             <entity-find entity-name="mantle.other.budget.BudgetItem" list="budgetItemList">
@@ -383,12 +383,12 @@ along with this software (see the LICENSE.md file). If not, see
 
             <set field="subAmountTotal" from="toDecimal(0)"/>
             <iterate list="subTimePeriodIds" entry="subTimePeriodId">
-                <set field="budgetItem" from="budgetItemList.find((it) =&gt; it.subTimePeriodId == subTimePeriodId)"/>
+                <set field="budgetItem" from="budgetItemList.find((it) =&gt; it.subTimePeriodId === subTimePeriodId)"/>
                 <set field="budgetItemSeqId" from="budgetItem?.budgetItemSeqId"/>
                 <set field="amount" from="context['amountPer' + (subTimePeriodId_index + 1)]"/>
 
                 <if condition="budgetItemSeqId"><then>
-                    <set field="budgetItemDetail" from="budgetItemDetailList.find((it) =&gt; it.budgetItemSeqId == budgetItemSeqId)"/>
+                    <set field="budgetItemDetail" from="budgetItemDetailList.find((it) =&gt; it.budgetItemSeqId === budgetItemSeqId)"/>
                     <set field="budgetItemDetailId" from="budgetItemDetail?.budgetItemDetailId"/>
 
                     <if condition="amount != null"><then>
@@ -422,7 +422,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="amount" from="(amountMain != null &amp;&amp; !toDecimal(amountMain).isZero()) ? amountMain : (subAmountTotal.isZero() ? null : subAmountTotal)"/>
 
             <if condition="budgetItemSeqId"><then>
-                <set field="budgetItemDetail" from="budgetItemDetailList.find((it) =&gt; it.budgetItemSeqId == budgetItemSeqId)"/>
+                <set field="budgetItemDetail" from="budgetItemDetailList.find((it) =&gt; it.budgetItemSeqId === budgetItemSeqId)"/>
                 <set field="budgetItemDetailId" from="budgetItemDetail?.budgetItemDetailId"/>
 
                 <if condition="amount != null"><then>

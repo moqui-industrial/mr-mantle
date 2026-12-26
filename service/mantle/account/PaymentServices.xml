@@ -221,7 +221,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="appliedTotal" from="appliedTotal.add(paymentApplication.amountApplied != null ? paymentApplication.amountApplied : 0)"/></iterate>
 
             <!-- a settlement between two organizations has nothing to apply (Accounting.eecas.xml PaymentUpdateTotals) -->
-            <set field="unappliedTotal" from="payment.paymentTypeEnumId == 'PtOrgSettlement' ? toDecimal(0)
+            <set field="unappliedTotal" from="payment.paymentTypeEnumId === 'PtOrgSettlement' ? toDecimal(0)
                     : paymentTotal.subtract(appliedTotal)"/>
         </actions>
     </service>
@@ -361,8 +361,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="checkScope" from="paymentWorkflow.paymentScope({paymentId:paymentId,organizationPartyId:organizationPartyId})"/>
                 <!-- a check that waits for a second person's approval is not printed, and its detail carries no signature -->
                 <set field="paymentApprovals" from="ec.resource.script('component://mr-mantle/service/mantle/account/PaymentApprovals.js')"/>
-                <if condition="templateSettingSuffix == 'TemplatePaymentCheck'"><script>paymentApprovals.requireApproved(payment)</script></if>
-                <set field="canSign" from="paymentWorkflow.treasury(checkScope) &amp;&amp; checkScope.organizationPartyId == payment.fromPartyId &amp;&amp;
+                <if condition="templateSettingSuffix === 'TemplatePaymentCheck'"><script>paymentApprovals.requireApproved(payment)</script></if>
+                <set field="canSign" from="paymentWorkflow.treasury(checkScope) &amp;&amp; checkScope.organizationPartyId === payment.fromPartyId &amp;&amp;
                         !paymentApprovals.waits(payment)"/>
                 <set field="paymentSignaturePrimaryLocation" from="null"/>
                 <set field="paymentSignatureSecondaryLocation" from="null"/>
@@ -390,7 +390,7 @@ along with this software (see the LICENSE.md file). If not, see
                         in-map="Object.assign({}, toBillingOut, {partyId:payment.toPartyId})" out-map-add-to-existing="false"/>
 
                 <!-- find signatures for PaymentMethod, if applicable -->
-                <if condition="canSign &amp;&amp; payment.paymentMethodId &amp;&amp; payment.paymentMethodId == checkScope.record.legPaymentMethodId">
+                <if condition="canSign &amp;&amp; payment.paymentMethodId &amp;&amp; payment.paymentMethodId === checkScope.record.legPaymentMethodId">
                     <entity-find entity-name="mantle.record.RecordContent" list="primarySignatureList">
                         <econdition field-name="recordEntityName" value="mantle.account.method.PaymentMethod"/>
                         <econdition field-name="recordId" from="payment.paymentMethodId"/>
@@ -518,12 +518,12 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="createOperation?.old"><set field="paymentId" from="createOperation.old.resultRecordId"/>
                 <set field="alreadyApplied" from="true"/><return/></if>
             <service-call name="mantle.account.PaymentServices.set#PaymentAutoInfo" in-map="context" out-map="context"/>
-            <set field="initialStatusId" from="statusId == 'PmntProposed' ? statusId : 'PmntPromised'"/>
+            <set field="initialStatusId" from="statusId === 'PmntProposed' ? statusId : 'PmntPromised'"/>
             <service-call name="create#mantle.account.payment.Payment" in-map="Object.assign({}, context, {statusId:initialStatusId})" out-map="context"/>
             <script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentOrganizations.js')
                 .overrides(paymentId,organizationPartyId,direction,overrideGlAccountId,overrideTypeGlAccountId)</script>
             <!-- if target status is PmntConfirmed go to PmntDelivered first for GL posting, etc -->
-            <if condition="statusId == 'PmntConfirmed'">
+            <if condition="statusId === 'PmntConfirmed'">
                 <service-call name="update#mantle.account.payment.Payment" in-map="{paymentId:paymentId, statusId:'PmntDelivered',
                         organizationPartyId:organizationPartyId, direction:direction}"/></if>
             <service-call name="update#mantle.account.payment.Payment" in-map="{paymentId:paymentId, statusId:statusId,
@@ -721,7 +721,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <return message="Not creating payment for invoice ${invoiceId}, found payments [${foundPaymentIds}] for this invoice"/>
             </if>
 
-            <set field="initialStatusId" from="statusId == 'PmntProposed' ? statusId : 'PmntPromised'"/>
+            <set field="initialStatusId" from="statusId === 'PmntProposed' ? statusId : 'PmntPromised'"/>
             <service-call name="create#mantle.account.payment.Payment" out-map="context"
                     in-map="Object.assign({}, context, {fromPartyId:invoice.toPartyId, toPartyId:invoice.fromPartyId, forInvoiceId:invoiceId,
                         statusId:initialStatusId})"/>
@@ -730,7 +730,7 @@ along with this software (see the LICENSE.md file). If not, see
                 .overrides(paymentId,organizationPartyId,direction,paymentOverrideGlAccountId,null)</script>
             <!-- if target status is PmntConfirmed go to PmntDelivered first for GL posting, etc; the organization and direction
                 name the side the payment is made in (the PaymentBillApproval SECA) -->
-            <if condition="statusId == 'PmntConfirmed'">
+            <if condition="statusId === 'PmntConfirmed'">
                 <service-call name="update#mantle.account.payment.Payment" in-map="{paymentId:paymentId, statusId:'PmntDelivered',
                         organizationPartyId:organizationPartyId, direction:direction}"/></if>
             <service-call name="update#mantle.account.payment.Payment" in-map="{paymentId:paymentId, statusId:statusId,
@@ -792,9 +792,9 @@ along with this software (see the LICENSE.md file). If not, see
                 ec.resource.script('component://mr-mantle/service/mantle/account/PaymentRuns.js').requirePersonPayment({fromPartyId:
                     refundForPayment.toPartyId, toPartyId: refundForPayment.fromPartyId, statusId, amount, paymentMethodId, toPaymentMethodId,
                     finAccountId})</script>
-            <if condition="refundForPayment.paymentTypeEnumId == 'PtInternalTransfer'">
+            <if condition="refundForPayment.paymentTypeEnumId === 'PtInternalTransfer'">
                 <return error="true" message="REFUND_UNAVAILABLE: Payment ${refundForPaymentId} is an internal transfer between the organization's own accounts, which is not refunded"/></if>
-            <if condition="refundForPayment.paymentTypeEnumId == 'PtOrgSettlement'">
+            <if condition="refundForPayment.paymentTypeEnumId === 'PtOrgSettlement'">
                 <return error="true" message="REFUND_UNAVAILABLE: Payment ${refundForPaymentId} settles what two organizations owe each other, which is reversed, not refunded"/></if>
 
             <service-call name="mantle.account.PaymentServices.get#PaymentTotals" in-map="{paymentId:refundForPaymentId}" out-map="refundForTotalOut"/>
@@ -819,7 +819,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="paymentInstrumentEnumId" from="paymentInstrumentEnumId || refundForPayment.paymentInstrumentEnumId"/>
             <set field="paymentId" from="null"/>
             <!-- create the refund Payment, then move it to its status so the SECAs post it -->
-            <set field="initialStatusId" from="statusId == 'PmntProposed' ? statusId : 'PmntPromised'"/>
+            <set field="initialStatusId" from="statusId === 'PmntProposed' ? statusId : 'PmntPromised'"/>
             <service-call name="mantle.account.PaymentServices.create#Payment" out-map="createOut"
                     in-map="Object.assign({}, context, {statusId:initialStatusId})"/>
             <set field="paymentId" from="createOut.paymentId"/>
@@ -828,10 +828,10 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="statusId" from="initialStatusId"/>
                 <message type="warning">Refund ${paymentId} waits for another person's approval before it is delivered</message>
             </if>
-            <if condition="statusId == 'PmntConfirmed'">
+            <if condition="statusId === 'PmntConfirmed'">
                 <service-call name="update#mantle.account.payment.Payment" in-map="{paymentId:paymentId, statusId:'PmntDelivered'}"/>
             </if>
-            <if condition="statusId != initialStatusId">
+            <if condition="statusId !== initialStatusId">
                 <service-call name="update#mantle.account.payment.Payment" in-map="{paymentId:paymentId, statusId:statusId}"/>
             </if>
 
@@ -868,9 +868,9 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!(['PmntDelivered', 'PmntConfirmed'].includes(refundForPayment.statusId))">
                 <return message="Original (refund for) Payment ${refundForPaymentId} must be in Delivered or Confirmed status, has status ${refundForPayment.status?.description}"/></if>
 
-            <if condition="refundForPayment.fromPartyId != payment.toPartyId">
+            <if condition="refundForPayment.fromPartyId !== payment.toPartyId">
                 <return error="true" message="From Party ${refundForPayment.fromPartyId} on original (refund for) payment ${refundForPaymentId} does not match To Party ${payment.toPartyId} on refund payment ${paymentId}"/></if>
-            <if condition="refundForPayment.toPartyId != payment.fromPartyId">
+            <if condition="refundForPayment.toPartyId !== payment.fromPartyId">
                 <return error="true" message="To Party ${refundForPayment.toPartyId} on original (refund for) payment ${refundForPaymentId} does not match From Party ${payment.fromPartyId} on refund payment ${paymentId}"/></if>
 
             <!-- check refundable remaining of original payment -->
@@ -976,7 +976,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!['InvoiceInProcess','InvoiceFinalized','InvoiceSent','InvoiceAcked','InvoiceWriteOff','InvoiceReceived','InvoiceApproved'].includes(effectiveStatus)">
                 <return error="true" message="Invoice status does not allow payment."/>
             </if>
-            <if condition="effectiveStatus == 'InvoiceInProcess' &amp;&amp; ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceSettlement.js')
+            <if condition="effectiveStatus === 'InvoiceInProcess' &amp;&amp; ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceSettlement.js')
                     .finalizes({invoiceId, organizationPartyId, direction})">
                 <service-call name="update#mantle.account.invoice.Invoice" in-map="{invoiceId:invoiceId, statusId:'InvoiceFinalized'}"/></if>
             <if condition="moneyMoves"><script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceSettlement.js')
@@ -1020,8 +1020,8 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- an authorization's code is of the method it was given for: a payment not authorized now loses it with the method -->
             <if condition="payment.paymentAuthCode &amp;&amp; !paymentAuthCode
                     &amp;&amp; ['PmntProposed', 'PmntPromised', 'PmntDeclined'].includes(payment.statusId)
-                    &amp;&amp; ((paymentMethodId != null &amp;&amp; (paymentMethodId || null) != (payment.paymentMethodId || null))
-                        || (finAccountId != null &amp;&amp; (finAccountId || null) != (payment.finAccountId || null)))">
+                    &amp;&amp; ((paymentMethodId != null &amp;&amp; (paymentMethodId || null) !== (payment.paymentMethodId || null))
+                        || (finAccountId != null &amp;&amp; (finAccountId || null) !== (payment.finAccountId || null)))">
                 <set field="paymentAuthCode" value=""/></if>
             <entity-set value-field="payment" set-if-empty="true"/>
 
@@ -1084,11 +1084,11 @@ along with this software (see the LICENSE.md file). If not, see
                 <return/>
             </if>
 
-            <if condition="payment.amountUomId != invoice.currencyUomId">
+            <if condition="payment.amountUomId !== invoice.currencyUomId">
                 <return type="danger" message="Cannot apply payment ${paymentId} to invoice ${invoiceId}, payment has a different currency (${payment.amountUomId}) than invoice (${invoice.currencyUomId})"/></if>
-            <if condition="payment.fromPartyId != invoice.toPartyId">
+            <if condition="payment.fromPartyId !== invoice.toPartyId">
                 <return type="danger" message="Cannot apply payment ${payment.paymentId} to invoice ${invoiceId}, payment is from a different party (${payment.fromPartyId}) than invoice is to (${invoice.toPartyId})"/></if>
-            <if condition="payment.isGroupPayment !== 'Y' &amp;&amp; payment.toPartyId != invoice.fromPartyId">
+            <if condition="payment.isGroupPayment !== 'Y' &amp;&amp; payment.toPartyId !== invoice.fromPartyId">
                 <return type="danger" message="Cannot apply payment ${payment.paymentId} to invoice ${invoiceId}, payment is to a different party (${payment.toPartyId}) than invoice is from (${invoice.fromPartyId})"/></if>
 
             <if condition="!(['PmntDelivered', 'PmntConfirmed'].includes(payment.statusId)) &amp;&amp;
@@ -1191,11 +1191,11 @@ along with this software (see the LICENSE.md file). If not, see
             <iterate list="paymentList" entry="payment">
                 <if condition="['PmntDelivered', 'PmntConfirmed'].includes(payment.statusId) &amp;&amp; (payment.unappliedTotal == null || toDecimal(payment.unappliedTotal).compare(0) &gt; 0)">
                     <!-- check for matching from/to parties, generate warning message and don't try to apply -->
-                    <if condition="payment.fromPartyId != invoice.toPartyId">
+                    <if condition="payment.fromPartyId !== invoice.toPartyId">
                         <message type="warning">Cannot apply payment ${payment.paymentId} to invoice ${invoiceId}, payment is from a different party (${payment.fromPartyId}) than invoice is to (${invoice.toPartyId})</message>
                         <continue/>
                     </if>
-                    <if condition="payment.isGroupPayment !== 'Y' &amp;&amp; payment.toPartyId != invoice.fromPartyId">
+                    <if condition="payment.isGroupPayment !== 'Y' &amp;&amp; payment.toPartyId !== invoice.fromPartyId">
                         <message type="warning">Cannot apply payment ${payment.paymentId} to invoice ${invoiceId}, payment is to a different party (${payment.toPartyId}) than invoice is from (${invoice.fromPartyId})</message>
                         <continue/>
                     </if>
@@ -1327,11 +1327,11 @@ along with this software (see the LICENSE.md file). If not, see
                 <return/>
             </if>
 
-            <if condition="payment.amountUomId != toPayment.amountUomId">
+            <if condition="payment.amountUomId !== toPayment.amountUomId">
                 <message error="true">Cannot apply payment ${paymentId} to payment ${toPaymentId}, from payment has a different currency (${payment.amountUomId}) than to payment (${toPayment.amountUomId})</message></if>
-            <if condition="payment.fromPartyId != toPayment.toPartyId">
+            <if condition="payment.fromPartyId !== toPayment.toPartyId">
                 <message error="true">Cannot apply payment ${paymentId} to payment ${toPaymentId}, from payment is from a different party (${payment.fromPartyId}) than to payment is to (${toPayment.toPartyId})</message></if>
-            <if condition="payment.toPartyId != toPayment.fromPartyId">
+            <if condition="payment.toPartyId !== toPayment.fromPartyId">
                 <message error="true">Cannot apply payment ${paymentId} to payment ${toPaymentId}, from payment is to a different party (${payment.toPartyId}) than to payment is from (${toPayment.fromPartyId})</message></if>
 
             <check-errors/>
@@ -1404,11 +1404,11 @@ along with this software (see the LICENSE.md file). If not, see
                 <return/>
             </if>
 
-            <if condition="invoice.currencyUomId != toInvoice.currencyUomId">
+            <if condition="invoice.currencyUomId !== toInvoice.currencyUomId">
                 <message error="true">Cannot apply invoice ${invoiceId} to invoice ${toInvoiceId}, from invoice has a different currency (${invoice.currencyUomId}) than to invoice (${toInvoice.currencyUomId})</message></if>
-            <if condition="invoice.fromPartyId != toInvoice.toPartyId">
+            <if condition="invoice.fromPartyId !== toInvoice.toPartyId">
                 <message error="true">Cannot apply invoice ${invoiceId} to invoice ${toInvoiceId}, from invoice is from a different party (${invoice.fromPartyId}) than to invoice is to (${toInvoice.toPartyId})</message></if>
-            <if condition="invoice.toPartyId != toInvoice.fromPartyId">
+            <if condition="invoice.toPartyId !== toInvoice.fromPartyId">
                 <message error="true">Cannot apply invoice ${invoiceId} to invoice ${toInvoiceId}, from invoice is to a different party (${invoice.toPartyId}) than to invoice is from (${toInvoice.fromPartyId})</message></if>
 
             <check-errors/>
@@ -1888,12 +1888,12 @@ along with this software (see the LICENSE.md file). If not, see
                     <order-by field-name="-transactionDate"/><order-by field-name="-paymentGatewayResponseId"/>
                 </entity-find>
                 <set field="keyed" from="keyedResponseList.length ? keyedResponseList[0] : null"/>
-                <if condition="keyed != null &amp;&amp; !(keyed.resultUnknown == 'Y' &amp;&amp; keyed.outcomeFound == 'N')">
+                <if condition="keyed != null &amp;&amp; !(keyed.resultUnknown === 'Y' &amp;&amp; keyed.outcomeFound === 'N')">
                     <set field="operationEnumIds" from="{authorize:['PgoAuthorize', 'PgoAuthAndCapture'], capture:['PgoCapture'],
                             release:['PgoRelease'], refund:['PgoRefund']}[operation] || []"/>
                     <if condition="!operationEnumIds.includes(keyed.paymentOperationEnumId)
-                            || (amount != null &amp;&amp; keyed.amount != null &amp;&amp; toDecimal(amount).compare(keyed.amount) != 0)
-                            || (refundPaymentId &amp;&amp; keyed.refundPaymentId &amp;&amp; refundPaymentId != keyed.refundPaymentId)">
+                            || (amount != null &amp;&amp; keyed.amount != null &amp;&amp; toDecimal(amount).compare(keyed.amount) !== 0)
+                            || (refundPaymentId &amp;&amp; keyed.refundPaymentId &amp;&amp; refundPaymentId !== keyed.refundPaymentId)">
                         <return error="true"
                                 message="OPERATION_KEY_CONFLICT: The operation key was used for another gateway operation or amount"/>
                     </if>
@@ -1920,7 +1920,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="reasonCode" value="GATEWAY_OUTCOME_UNKNOWN"/>
                 <return/>
             </if>
-            <if condition="operation == 'authorize' &amp;&amp; lockedPayment != null &amp;&amp; gatewaySends.undecided(lockedPayment)">
+            <if condition="operation === 'authorize' &amp;&amp; lockedPayment != null &amp;&amp; gatewaySends.undecided(lockedPayment)">
                 <set field="blocked" from="true"/>
                 <set field="reasonCode" value="GATEWAY_OUTCOME_PENDING"/>
             </if>
@@ -2011,7 +2011,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <!-- a promised payment whose payment attempt (PortalPaymentAttempt: a Shop checkout's hosted page) is
                     unresolved is the provider's to decide: its lookup or callback finishes it, never a second authorization
                     here (mr-pass impl-shop P5, impl-commerce F32); a payment with no attempt is authorized as before -->
-                <if condition="payment.statusId == 'PmntPromised'">
+                <if condition="payment.statusId === 'PmntPromised'">
                     <entity-find-count entity-name="mantle.account.payment.PortalPaymentAttempt" count-field="openAttemptCount" disable-authz="true">
                         <econdition field-name="paymentId" from="payment.paymentId"/>
                         <econdition field-name="settledDate" operator="is-null"/></entity-find-count>
@@ -2023,7 +2023,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <!-- a declined payment whose payment attempt is settled (its coordinator's outcome: a Shop renewal's or
                     checkout's failed attempt, followed by a new payment) is closed, never authorized again here (mr-pass
                     impl-shop P7 review); a declined payment with no attempt is authorized as before -->
-                <if condition="payment.statusId == 'PmntDeclined'">
+                <if condition="payment.statusId === 'PmntDeclined'">
                     <entity-find-count entity-name="mantle.account.payment.PortalPaymentAttempt" count-field="settledAttemptCount" disable-authz="true">
                         <econdition field-name="paymentId" from="payment.paymentId"/>
                         <econdition field-name="settledDate" operator="is-not-null"/></entity-find-count>
@@ -2058,26 +2058,26 @@ along with this software (see the LICENSE.md file). If not, see
                 </if>
 
                 <if condition="authOut.paymentGatewayResponse">
-                    <if condition="authOut.paymentGatewayResponse.resultSuccess == 'Y'"><then>
+                    <if condition="authOut.paymentGatewayResponse.resultSuccess === 'Y'"><then>
                         <set field="totalAuthorized" from="totalAuthorized.add(offer.isGroupPayment === 'Y' ? offer.orderAmount : (authOut.paymentGatewayResponse.amount ?? 0))"/>
                     </then><else>
                         <set field="authFailed" from="true"/>
                         <service-call name="mantle.account.PaymentServices.get#PaymentDescription"
                                 in-map="{paymentId:payment.paymentId}" out-map="pmtDescOut"/>
-                        <if condition="authOut.paymentGatewayResponse.resultDeclined == 'Y'">
+                        <if condition="authOut.paymentGatewayResponse.resultDeclined === 'Y'">
                             <message>${pmtDescOut.paymentDescription} was declined</message></if>
-                        <if condition="authOut.paymentGatewayResponse.resultNsf == 'Y'">
+                        <if condition="authOut.paymentGatewayResponse.resultNsf === 'Y'">
                             <message>${pmtDescOut.paymentDescription} has insufficient funds</message></if>
-                        <if condition="authOut.paymentGatewayResponse.resultBadExpire == 'Y'">
+                        <if condition="authOut.paymentGatewayResponse.resultBadExpire === 'Y'">
                             <message>${pmtDescOut.paymentDescription} has an invalid expiration date</message></if>
-                        <if condition="authOut.paymentGatewayResponse.resultBadCardNumber == 'Y'">
+                        <if condition="authOut.paymentGatewayResponse.resultBadCardNumber === 'Y'">
                             <message>${pmtDescOut.paymentDescription} has an invalid card number</message></if>
                     </else></if>
                 </if>
             </iterate>
 
             <!-- try order auto-approve (called explicitly here is order is in Placed status, otherwise called by SECA on status change to OrderPlaced -->
-            <if condition="orderHeader.statusId == 'OrderPlaced' &amp;&amp; totalAuthorized.compare(orderHeader.grandTotal ?? 0) &gt;= 0">
+            <if condition="orderHeader.statusId === 'OrderPlaced' &amp;&amp; totalAuthorized.compare(orderHeader.grandTotal ?? 0) &gt;= 0">
                 <service-call name="mantle.order.OrderServices.autoApprove#Order" in-map="{orderId:orderId}"/></if>
         </actions>
     </service>
@@ -2174,10 +2174,10 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <if condition="beginOut.blocked">
                 <set field="reasonCode" from="beginOut.reasonCode"/>
-                <if condition="reasonCode == 'GATEWAY_TAKEN_OTHER'">
+                <if condition="reasonCode === 'GATEWAY_TAKEN_OTHER'">
                     <return type="warning" message="Not sending Payment ${paymentId} to the gateway: it took money for it already that is not recorded here (${reasonCode})"/>
                 </if>
-                <if condition="reasonCode == 'GATEWAY_OUTCOME_PENDING'">
+                <if condition="reasonCode === 'GATEWAY_OUTCOME_PENDING'">
                     <return message="Not sending Payment ${paymentId} to the gateway again: its authorization is pending at the gateway; look up its gateway details (${reasonCode})"/>
                 </if>
                 <return message="Not sending Payment ${paymentId} to the gateway: a gateway operation of it has an unknown outcome; look up its gateway details first (${reasonCode})"/>
@@ -2235,7 +2235,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- use paymentGatewayConfigId from Payment if present -->
             <if condition="!paymentGatewayConfigId"><set field="paymentGatewayConfigId" from="payment.paymentGatewayConfigId"/></if>
             <!-- if no paymentGatewayConfigId and this is a Financial Account payment, default to local gateway -->
-            <if condition="!paymentGatewayConfigId &amp;&amp; payment.paymentInstrumentEnumId == 'PiFinancialAccount'">
+            <if condition="!paymentGatewayConfigId &amp;&amp; payment.paymentInstrumentEnumId === 'PiFinancialAccount'">
                 <set field="paymentGatewayConfigId" value="FinancialAccountLocal"/></if>
             <!-- look up the gateway and make sure we found one -->
             <entity-find-one entity-name="mantle.account.method.PaymentGatewayConfig" value-field="paymentGatewayConfig" cache="true" disable-authz="true"/>
@@ -2412,7 +2412,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="payment == null"><return message="Payment ${paymentId} not found"/></if>
             <!-- a person's call: who may (PaymentRuns.js) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentRuns.js').personGateway(payment)</script>
-            <if condition="payment.isGroupPayment != 'Y' &amp;&amp; !['PmntDelivered', 'PmntConfirmed'].includes(payment.statusId)">
+            <if condition="payment.isGroupPayment !== 'Y' &amp;&amp; !['PmntDelivered', 'PmntConfirmed'].includes(payment.statusId)">
                 <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceSettlement.js')
                     .requireSide({paymentId, organizationPartyId, direction})</script></if>
             <set field="wholeAmount" from="amount == null"/>
@@ -2427,7 +2427,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <return type="warning" message="${takenOut.message}"/></if>
             <if condition="takenOut"><return message="${takenOut.message}"/></if>
             <!-- A shared authorization may only be consumed by the invoice allocation path. -->
-            <if condition="payment.isGroupPayment == 'Y'">
+            <if condition="payment.isGroupPayment === 'Y'">
                 <return error="true" message="GROUP_CAPTURE_REQUIRED: Capture the payment through the seller invoice"/>
             </if>
             <!-- a retry with the same operation key answers the first gateway response; an unknown outcome stops a new one -->
@@ -2447,7 +2447,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="gatewaySends" from="ec.resource.script('component://mr-mantle/service/mantle/account/GatewaySends.js')"/>
             <!-- a payment is captured once: all of it, or a part no less than is applied, which it then is for -->
             <if condition="wholeAmount"><set field="amount" from="payment.amount"/></if>
-            <if condition="!wholeAmount &amp;&amp; toDecimal(amount).compare(payment.amount ?? 0) != 0">
+            <if condition="!wholeAmount &amp;&amp; toDecimal(amount).compare(payment.amount ?? 0) !== 0">
                 <service-call name="mantle.account.PaymentServices.get#PaymentTotals" in-map="{paymentId}" out-map="captureTotals"/>
                 <if condition="toDecimal(amount).compare(payment.amount ?? 0) &gt; 0 || toDecimal(amount).isZero()
                         || toDecimal(amount).compare(captureTotals.appliedTotal ?? 0) &lt; 0">
@@ -2472,7 +2472,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="paymentGatewayConfigId" from="paymentMethod?.paymentGatewayConfigId"/>
             </if>
             <!-- if still no paymentGatewayConfigId and this is a Financial Account payment, default to local gateway -->
-            <if condition="!paymentGatewayConfigId &amp;&amp; payment.paymentInstrumentEnumId == 'PiFinancialAccount'">
+            <if condition="!paymentGatewayConfigId &amp;&amp; payment.paymentInstrumentEnumId === 'PiFinancialAccount'">
                 <set field="paymentGatewayConfigId" value="FinancialAccountLocal"/></if>
 
             <!-- if no auth and no payment.paymentGatewayConfigId then this shouldn't be captured (probably a payment method type with no gateway) -->
@@ -2500,7 +2500,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- what the bill's approval refuses is found before the card is authorized or charged; a charge the gateway already
                 made is recorded whatever the bill's state (the details lookup below) -->
-            <set field="chargeable" from="payment.statusId == 'PmntPromised' || !payment.paymentRefNum"/>
+            <set field="chargeable" from="payment.statusId === 'PmntPromised' || !payment.paymentRefNum"/>
             <script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentApprovals.js').requireApproved(payment)</script>
             <!-- a person charges nothing for a cancelled order that has nothing to pay: asked before anything new is sent, here,
                 before an expired authorization is asked again and before the capture, as what the gateway took is recorded -->
@@ -2509,7 +2509,7 @@ along with this software (see the LICENSE.md file). If not, see
                     ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceSettlement.js')
                     .requireChargeable({paymentId, organizationPartyId, direction})</script></if>
             <!-- check Payment status, need to do an auth first? -->
-            <if condition="payment.statusId == 'PmntPromised'">
+            <if condition="payment.statusId === 'PmntPromised'">
                 <!-- do an auth first -->
                 <service-call name="mantle.account.PaymentServices.authorize#SinglePayment" out-map="authOut"
                         in-map="{paymentId:paymentId, payment:payment, paymentGatewayConfigId:paymentGatewayConfigId,
@@ -2521,7 +2521,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- if the Payment.statusId is already PmntDelivered don't try again -->
             <!-- NOTE: also handle other statuses, ie anything other than PmntAuthorized? might be too inflexible... -->
-            <if condition="payment.statusId != 'PmntAuthorized'">
+            <if condition="payment.statusId !== 'PmntAuthorized'">
                 <set field="reasonCode" from="authOut?.reasonCode"/>
                 <return message="Not capturing Payment ${paymentId}, is in ${payment.statusId} and not the Authorized status"/></if>
 
@@ -2556,7 +2556,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="testGatewayRefusal"><return error="true" message="${testGatewayRefusal}"/></if>
                 <service-call name="${paymentGatewayConfig.detailsServiceName}" out-map="detailOut"
                         in-map="{paymentId:paymentId, payment:payment, paymentGatewayConfigId:paymentGatewayConfigId}"/>
-                <if condition="detailOut.gatewayStatusId == 'PmntPromised'"><then>
+                <if condition="detailOut.gatewayStatusId === 'PmntPromised'"><then>
                     <!-- probably expired, set Payment to Promised, then auth and don't return now so will capture below -->
                     <script>ec.resource.script('component://mr-mantle/service/mantle/account/OrderSettlement.js').requireWanted(payment)</script>
                     <set field="busyRefusal" from="ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceSettlement.js')
@@ -2570,15 +2570,15 @@ along with this software (see the LICENSE.md file). If not, see
                                 organizationPartyId:organizationPartyId, direction:direction}"/>
                     <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
                     <!-- approved again it is captured below; lost, held or declined there is nothing to capture -->
-                    <if condition="payment.statusId != 'PmntAuthorized'">
-                        <set field="reasonCode" from="authOut.reasonCode || (authOut.paymentGatewayResponse?.resultUnknown == 'Y'
+                    <if condition="payment.statusId !== 'PmntAuthorized'">
+                        <set field="reasonCode" from="authOut.reasonCode || (authOut.paymentGatewayResponse?.resultUnknown === 'Y'
                                 ? 'GATEWAY_OUTCOME_UNKNOWN' : null)"/>
                         <return message="Not capturing Payment ${paymentId}: its authorization had expired, and it was not approved again"/></if>
                 </then><else-if condition="gatewaySends.takenOther(paymentId, detailOut, {amount, strict:!wholeAmount})">
                     <set field="reasonCode" value="GATEWAY_TAKEN_OTHER"/>
                     <message type="warning">Not capturing Payment ${paymentId}: the gateway took money for it already, and not this amount</message>
                     <return/>
-                </else-if><else-if condition="detailOut.gatewayStatusId == 'PmntDelivered'">
+                </else-if><else-if condition="detailOut.gatewayStatusId === 'PmntDelivered'">
                     <!-- already captured, update status -->
                     <script>gatewaySends.tookPart(payment, {paymentOperationEnumId:'PgoCapture', amount})</script>
                     <!-- NOTE: somehow get actual capture date from gateway to use as effectiveDate? possible? -->
@@ -2586,7 +2586,7 @@ along with this software (see the LICENSE.md file). If not, see
                         .taken('update#mantle.account.payment.Payment', {paymentId, statusId:'PmntDelivered',
                             effectiveDate:(payment.effectiveDate || ec.user.nowTimestamp), organizationPartyId, direction})</script>
                     <return message="Gateway reports Payment ${paymentId} was already captured"/>
-                </else-if><else-if condition="detailOut.gatewayStatusId == 'PmntConfirmed'">
+                </else-if><else-if condition="detailOut.gatewayStatusId === 'PmntConfirmed'">
                     <!-- already settled, update status (to PmntDelivered first) -->
                     <script>
                         gatewaySends.tookPart(payment, {paymentOperationEnumId:'PgoCapture', amount})
@@ -2598,10 +2598,10 @@ along with this software (see the LICENSE.md file). If not, see
                             settlementDate:(detailOut.settlementDate || payment.settlementDate), organizationPartyId, direction})
                     </script>
                     <return message="Gateway reports Payment ${paymentId} was already settled"/>
-                </else-if><else-if condition="detailOut.gatewayStatusId == 'PmntDeclined'">
+                </else-if><else-if condition="detailOut.gatewayStatusId === 'PmntDeclined'">
                     <service-call name="update#mantle.account.payment.Payment" in-map="{paymentId:paymentId, statusId:'PmntDeclined'}"/>
                     <return message="Gateway reports Payment ${paymentId} was declined"/>
-                </else-if><else-if condition="detailOut.gatewayStatusId == 'PmntVoid'">
+                </else-if><else-if condition="detailOut.gatewayStatusId === 'PmntVoid'">
                     <service-call name="update#mantle.account.payment.Payment" in-map="{paymentId:paymentId, statusId:'PmntVoid'}"/>
                     <return message="Gateway reports Payment ${paymentId} has been voided"/>
                 </else-if></if>
@@ -2675,8 +2675,8 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- NOTE: also handle other statuses, ie anything other than PmntAuthorized? might be too inflexible... -->
             <!-- one whose approval may still stand, as after a declined capture, is released too -->
             <set field="gatewaySends" from="ec.resource.script('component://mr-mantle/service/mantle/account/GatewaySends.js')"/>
-            <if condition="payment.statusId != 'PmntAuthorized' &amp;&amp; !gatewaySends.standing(payment)">
-                <if condition="payment.statusId == 'PmntDelivered'">
+            <if condition="payment.statusId !== 'PmntAuthorized' &amp;&amp; !gatewaySends.standing(payment)">
+                <if condition="payment.statusId === 'PmntDelivered'">
                     <return error="true" message="Cannot release payment ${paymentId}, because it is not in the authorized status. The payment is delivered (captured), so try a refund instead."/>
                     <else><return error="true" message="Cannot release payment ${paymentId}, must be in the authorized status."/></else>
                 </if>
@@ -2696,7 +2696,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="paymentGatewayConfigId" from="paymentMethod?.paymentGatewayConfigId"/>
             </if>
             <!-- if still no paymentGatewayConfigId and this is a Financial Account payment, default to local gateway -->
-            <if condition="!paymentGatewayConfigId &amp;&amp; payment.paymentInstrumentEnumId == 'PiFinancialAccount'">
+            <if condition="!paymentGatewayConfigId &amp;&amp; payment.paymentInstrumentEnumId === 'PiFinancialAccount'">
                 <set field="paymentGatewayConfigId" value="FinancialAccountLocal"/></if>
             <!-- look up the gateway and make sure we found one -->
             <entity-find-one entity-name="mantle.account.method.PaymentGatewayConfig" value-field="paymentGatewayConfig" cache="true" disable-authz="true"/>
@@ -2771,7 +2771,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="refundPaymentId" from="beginOut.paymentGatewayResponse.refundPaymentId"/>
                 <return/>
             </if>
-            <if condition="payment.isGroupPayment == 'Y'">
+            <if condition="payment.isGroupPayment === 'Y'">
                 <script>ec.resource.script('component://mr-mantle/service/mantle/account/GroupPayment.js').checkRefund(payment)</script>
             </if>
             <if condition="beginOut.blocked">
@@ -2786,16 +2786,16 @@ along with this software (see the LICENSE.md file). If not, see
 
                 <if condition="!(['PmntPromised', 'PmntAuthorized'].includes(refundPayment.statusId))">
                     <return error="true" message="Cannot process refund payment ${paymentId} with status ${refundPayment.status?.description}, must be Promised or Authorized"/></if>
-                <if condition="refundPayment.fromPartyId != payment.toPartyId">
+                <if condition="refundPayment.fromPartyId !== payment.toPartyId">
                     <return error="true" message="From Party ${refundPayment.fromPartyId} on refund payment ${refundPaymentId} does not match To Party ${payment.toPartyId} on original payment ${paymentId}"/></if>
-                <if condition="refundPayment.toPartyId != payment.fromPartyId">
+                <if condition="refundPayment.toPartyId !== payment.fromPartyId">
                     <return error="true" message="To Party ${refundPayment.toPartyId} on refund payment ${refundPaymentId} does not match From Party ${payment.fromPartyId} on original payment ${paymentId}"/></if>
             </if>
 
             <!-- if the Payment.statusId is already PmntDelivered don't try again -->
             <!-- NOTE: also handle other statuses, ie anything other than PmntAuthorized? might be too inflexible... -->
             <if condition="!(['PmntDelivered', 'PmntConfirmed'].includes(payment.statusId))">
-                <if condition="payment.statusId == 'PmntAuthorized'">
+                <if condition="payment.statusId === 'PmntAuthorized'">
                     <then><return error="true" message="Cannot refund payment ${paymentId}, because it is not delivered (captured). The payment is authorized, so try a release (void) instead of a refund."/></then>
                     <else><return error="true" message="Cannot refund payment ${paymentId}, must be delivered (captured) or confirmed paid"/></else>
                 </if>
@@ -2837,7 +2837,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="paymentGatewayConfigId" from="paymentMethod?.paymentGatewayConfigId"/>
             </if>
             <!-- if still no paymentGatewayConfigId and this is a Financial Account payment, default to local gateway -->
-            <if condition="!paymentGatewayConfigId &amp;&amp; payment.paymentInstrumentEnumId == 'PiFinancialAccount'">
+            <if condition="!paymentGatewayConfigId &amp;&amp; payment.paymentInstrumentEnumId === 'PiFinancialAccount'">
                 <set field="paymentGatewayConfigId" value="FinancialAccountLocal"/></if>
             <!-- look up the gateway and make sure we found one -->
             <entity-find-one entity-name="mantle.account.method.PaymentGatewayConfig" value-field="paymentGatewayConfig" cache="true" disable-authz="true"/>
@@ -2939,14 +2939,14 @@ along with this software (see the LICENSE.md file). If not, see
                 payer pays) is looked up by its gateway, which finds the transaction by the attempt's reference (mr-pass
                 impl-shop P5, F38); a payment with neither still has nothing to look up -->
             <set field="hostedPending" from="false"/>
-            <if condition="!payment.paymentRefNum &amp;&amp; unknownResponse == null &amp;&amp; payment.statusId == 'PmntPromised'">
+            <if condition="!payment.paymentRefNum &amp;&amp; unknownResponse == null &amp;&amp; payment.statusId === 'PmntPromised'">
                 <entity-find entity-name="mantle.account.method.PaymentGatewayResponse" list="hostedList" limit="1">
                     <econdition field-name="paymentId"/>
                     <econdition field-name="paymentOperationEnumId" operator="in" value="PgoAuthorize,PgoAuthAndCapture"/>
                     <order-by field-name="-transactionDate"/>
                     <order-by field-name="-paymentGatewayResponseId"/>
                 </entity-find>
-                <set field="hostedPending" from="hostedList.length &gt; 0 &amp;&amp; hostedList[0].transactionStatus == 'HostedPending'
+                <set field="hostedPending" from="hostedList.length &gt; 0 &amp;&amp; hostedList[0].transactionStatus === 'HostedPending'
                         &amp;&amp; ![hostedList[0].resultSuccess, hostedList[0].resultDeclined, hostedList[0].resultError,
                             hostedList[0].resultUnknown].includes('Y')"/>
             </if>
@@ -2964,7 +2964,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="paymentGatewayConfigId" from="paymentMethod?.paymentGatewayConfigId"/>
             </if>
             <!-- if no paymentGatewayConfigId and this is a Financial Account payment, default to local gateway -->
-            <if condition="!paymentGatewayConfigId &amp;&amp; payment.paymentInstrumentEnumId == 'PiFinancialAccount'">
+            <if condition="!paymentGatewayConfigId &amp;&amp; payment.paymentInstrumentEnumId === 'PiFinancialAccount'">
                 <set field="paymentGatewayConfigId" value="FinancialAccountLocal"/></if>
             <!-- look up the gateway and make sure we found one -->
             <entity-find-one entity-name="mantle.account.method.PaymentGatewayConfig" value-field="paymentGatewayConfig" cache="true" disable-authz="true"/>
@@ -2987,7 +2987,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="testGatewayRefusal"><return error="true" message="${testGatewayRefusal}"/></if>
             <!-- a shared payment's capture that is still pending is looked up by its key too: the payment's own status cannot tell
                 which of its captures was made -->
-            <set field="lookedUp" from="unknownResponse || (payment.isGroupPayment == 'Y' ?
+            <set field="lookedUp" from="unknownResponse || (payment.isGroupPayment === 'Y' ?
                     ec.resource.script('component://mr-mantle/service/mantle/account/PaymentOrganizations.js').openCaptures(paymentId).pop() : null)"/>
             <service-call name="${paymentGatewayConfig.detailsServiceName}" out-map="detailOut"
                     in-map="{paymentId:payment.paymentId, paymentGatewayConfigId:paymentGatewayConfig.paymentGatewayConfigId,
@@ -3033,11 +3033,11 @@ along with this software (see the LICENSE.md file). If not, see
                 <entity-find-one entity-name="mantle.account.method.PaymentGatewayResponse" value-field="lookedUp">
                     <field-map field-name="paymentGatewayResponseId" from="lookedUpResponseId"/></entity-find-one>
             </if>
-            <set field="unknownResponse" from="lookedUp?.resultUnknown == 'Y' &amp;&amp; !lookedUp.outcomeResolvedDate ? lookedUp : null"/>
+            <set field="unknownResponse" from="lookedUp?.resultUnknown === 'Y' &amp;&amp; !lookedUp.outcomeResolvedDate ? lookedUp : null"/>
             <set field="groupCapture" from="ec.resource.script('component://mr-mantle/service/mantle/account/GroupCapture.js')"/>
             <!-- a lost answer is resolved only when the gateway tells whether it did the operation (operationFound); the
                 reference it found is the payment's, and a found authorization does what an approved answer does -->
-            <set field="operationFound" from="detailOut.operationFound == null ? null : String(detailOut.operationFound) == 'true'"/>
+            <set field="operationFound" from="detailOut.operationFound == null ? null : String(detailOut.operationFound) === 'true'"/>
             <set field="released" from="false"/>
             <!-- an authorization of a payment that waits, lost, undecided or still standing, that has ended there leaves no reference -->
             <set field="endedThere" from="gatewaySends.endedThere(payment, unknownResponse, {operationFound,
@@ -3053,7 +3053,7 @@ along with this software (see the LICENSE.md file). If not, see
                     &amp;&amp; ['PgoAuthorize', 'PgoAuthAndCapture'].includes(unknownResponse?.paymentOperationEnumId)"/>
             <!-- a shared payment's capture found done is recorded at its own amount, before anything reads the payment's status, and
                 so is the renewal of its authorization -->
-            <if condition="payment.isGroupPayment == 'Y' &amp;&amp; ['PgoCapture', 'PgoAuthAndCapture', 'PgoAuthorize'].includes(lookedUp?.paymentOperationEnumId)">
+            <if condition="payment.isGroupPayment === 'Y' &amp;&amp; ['PgoCapture', 'PgoAuthAndCapture', 'PgoAuthorize'].includes(lookedUp?.paymentOperationEnumId)">
                 <script>groupCapture.found(paymentId, {paymentGatewayResponseId:lookedUp.paymentGatewayResponseId, operationFound,
                     gatewayStatusId:detailOut.gatewayStatusId, referenceNum:detailOut.referenceNum,
                     approvalCode:detailOut.approvalCode})</script>
@@ -3066,22 +3066,22 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="gatewayStatusId" value="PmntVoid"/></if>
             <!-- promised is said of an authorization, held or approved, that expired there: the payment is promised again without
                 its references, as after a void, and may be authorized again; a declined one stays declined -->
-            <if condition="gatewayStatusId == 'PmntPromised' &amp;&amp; payment.statusId == 'PmntDeclined'">
+            <if condition="gatewayStatusId === 'PmntPromised' &amp;&amp; payment.statusId === 'PmntDeclined'">
                 <set field="gatewayStatusId" from="null"/></if>
             <if condition="endedThere"><set field="released" from="true"/></if>
-            <if condition="gatewayStatusId == 'PmntPromised' &amp;&amp; payment.paymentTypeEnumId != 'PtRefund'
-                    &amp;&amp; !payment.refundForPaymentId &amp;&amp; (payment.statusId == 'PmntAuthorized'
-                        || (payment.statusId == 'PmntPromised' &amp;&amp; operationFound))">
+            <if condition="gatewayStatusId === 'PmntPromised' &amp;&amp; payment.paymentTypeEnumId !== 'PtRefund'
+                    &amp;&amp; !payment.refundForPaymentId &amp;&amp; (payment.statusId === 'PmntAuthorized'
+                        || (payment.statusId === 'PmntPromised' &amp;&amp; operationFound))">
                 <set field="released" from="true"/></if>
             <if condition="unknownResponse != null &amp;&amp; operationFound != null &amp;&amp; !underReview">
                 <service-call name="update#mantle.account.method.PaymentGatewayResponse"
                         in-map="{paymentGatewayResponseId:unknownResponse.paymentGatewayResponseId,
                             outcomeResolvedDate:ec.user.nowTimestamp, outcomeFound:(operationFound ? 'Y' : 'N')}"/>
                 <!-- a found void is what an approved release does -->
-                <if condition="operationFound &amp;&amp; unknownResponse.paymentOperationEnumId == 'PgoRelease'
+                <if condition="operationFound &amp;&amp; unknownResponse.paymentOperationEnumId === 'PgoRelease'
                         &amp;&amp; ['PmntAuthorized', 'PmntPromised', 'PmntDeclined'].includes(payment.statusId)">
                     <set field="released" from="true"/>
-                    <if condition="payment.statusId == 'PmntDeclined'"><set field="gatewayStatusId" from="null"/></if>
+                    <if condition="payment.statusId === 'PmntDeclined'"><set field="gatewayStatusId" from="null"/></if>
                 </if>
                 <if condition="operationFound &amp;&amp; ['PgoAuthorize', 'PgoAuthAndCapture'].includes(unknownResponse.paymentOperationEnumId)
                         &amp;&amp; ['PmntAuthorized', 'PmntDelivered'].includes(gatewayStatusId)
@@ -3089,7 +3089,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <service-call name="mantle.account.PaymentServices.record#PaymentAuthorized"
                             in-map="{paymentId:paymentId, paymentGatewayConfigId:paymentGatewayConfigId,
                                 approvalCode:detailOut.approvalCode, referenceNum:detailOut.referenceNum,
-                                captured:gatewayStatusId == 'PmntDelivered', effectiveDate:detailOut.effectiveDate,
+                                captured:gatewayStatusId === 'PmntDelivered', effectiveDate:detailOut.effectiveDate,
                                 organizationPartyId:organizationPartyId, direction:direction}"/>
                     <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
                 </if>
@@ -3111,11 +3111,11 @@ along with this software (see the LICENSE.md file). If not, see
                 an approved answer does (record#PaymentAuthorized: approval code, reference, security code cleared) -->
             <if condition="['PmntAuthorized', 'PmntDelivered', 'PmntConfirmed'].includes(gatewayStatusId)
                     &amp;&amp; ['PmntPromised', 'PmntDeclined'].includes(payment.statusId)
-                    &amp;&amp; payment.paymentTypeEnumId != 'PtRefund' &amp;&amp; !payment.refundForPaymentId">
+                    &amp;&amp; payment.paymentTypeEnumId !== 'PtRefund' &amp;&amp; !payment.refundForPaymentId">
                 <service-call name="mantle.account.PaymentServices.record#PaymentAuthorized"
                         in-map="{paymentId:paymentId, paymentGatewayConfigId:paymentGatewayConfigId,
                             approvalCode:detailOut.approvalCode, referenceNum:detailOut.referenceNum,
-                            captured:gatewayStatusId != 'PmntAuthorized', effectiveDate:detailOut.effectiveDate,
+                            captured:gatewayStatusId !== 'PmntAuthorized', effectiveDate:detailOut.effectiveDate,
                             organizationPartyId:organizationPartyId, direction:direction}"/>
                 <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment"/>
             </if>
@@ -3123,20 +3123,20 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- do status update if needed; money the gateway reports moved is recorded whatever its bill's state -->
             <set field="settlement" from="ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceSettlement.js')"/>
             <if condition="gatewayStatusId"><then>
-                <if condition="gatewayStatusId != payment.statusId"><then>
+                <if condition="gatewayStatusId !== payment.statusId"><then>
                     <!-- TODO: consider protection from invalid status transitions, more intelligently handle some scenarios and for others better error messages -->
-                    <if condition="gatewayStatusId == 'PmntConfirmed' &amp;&amp; payment.statusId != 'PmntDelivered'">
+                    <if condition="gatewayStatusId === 'PmntConfirmed' &amp;&amp; payment.statusId !== 'PmntDelivered'">
                         <!-- go through PmntDelivered first -->
                         <script>settlement.taken('update#mantle.account.payment.Payment', {paymentId, statusId:'PmntDelivered',
                             effectiveDate:(detailOut.effectiveDate || detailOut.settlementDate || payment.effectiveDate || ec.user.nowTimestamp),
                             organizationPartyId, direction})</script>
                     </if>
-                    <if condition="gatewayStatusId == 'PmntDelivered'"><then>
+                    <if condition="gatewayStatusId === 'PmntDelivered'"><then>
                         <!-- for Delivered we need to make sure the effectiveDate is set -->
                         <script>settlement.taken('update#mantle.account.payment.Payment', {paymentId, statusId:'PmntDelivered',
                             effectiveDate:(detailOut.effectiveDate || payment.effectiveDate || ec.user.nowTimestamp),
                             organizationPartyId, direction})</script>
-                    </then><else-if condition="gatewayStatusId == 'PmntConfirmed'">
+                    </then><else-if condition="gatewayStatusId === 'PmntConfirmed'">
                         <script>settlement.taken('update#mantle.account.payment.Payment', {paymentId, statusId:'PmntConfirmed',
                             settlementDate:(detailOut.settlementDate || payment.settlementDate), organizationPartyId, direction})</script>
                     </else-if><else>
@@ -3144,7 +3144,7 @@ along with this software (see the LICENSE.md file). If not, see
                                 in-map="{paymentId:paymentId, statusId:gatewayStatusId}"/>
                     </else></if>
                     <!-- a pending gateway refund now delivered funds its original, as refund#SinglePayment would have -->
-                    <if condition="payment.paymentTypeEnumId == 'PtRefund' &amp;&amp; payment.refundForPaymentId &amp;&amp;
+                    <if condition="payment.paymentTypeEnumId === 'PtRefund' &amp;&amp; payment.refundForPaymentId &amp;&amp;
                             ['PmntDelivered', 'PmntConfirmed'].includes(gatewayStatusId)">
                         <script>settlement.taken('mantle.account.PaymentServices.apply#RefundPayment', {paymentId})</script>
                     </if>
@@ -3350,11 +3350,11 @@ along with this software (see the LICENSE.md file). If not, see
                 <field-map field-name="enumId" from="previewKindEnumIds[0]"/>
             </entity-find-one>
             <set field="codePrefix" from="askedKind?.optionValue || 'PAYMENT'"/>
-            <if condition="reviewRow == null || reviewRow.userId != ec.user.userId ||
+            <if condition="reviewRow == null || reviewRow.userId !== ec.user.userId ||
                     !previewKindEnumIds.includes(reviewRow.previewKindEnumId)">
                 <return error="true" message="${codePrefix}_PREVIEW_UNAVAILABLE: The review is unavailable"/>
             </if>
-            <if condition="organizationPartyId &amp;&amp; organizationPartyId != reviewRow.organizationPartyId">
+            <if condition="organizationPartyId &amp;&amp; organizationPartyId !== reviewRow.organizationPartyId">
                 <return error="true" message="ORGANIZATION_DENIED: The review belongs to another organization"/>
             </if>
             <entity-find-one entity-name="moqui.basic.Enumeration" value-field="kind" cache="true" disable-authz="true">
@@ -3367,7 +3367,7 @@ along with this software (see the LICENSE.md file). If not, see
                     previewKind:kind?.enumCode, codePrefix:codePrefix, organizationPartyId:reviewRow.organizationPartyId,
                     paymentId:reviewRow.paymentId, inputHash:reviewRow.inputHash, statusId:reviewRow.statusId,
                     status:status?.statusCode, operationKey:reviewRow.operationKey, expireDate:reviewRow.expireDate,
-                    canConfirm:reviewRow.statusId == 'PrvReview' &amp;&amp;
+                    canConfirm:reviewRow.statusId === 'PrvReview' &amp;&amp;
                         ec.resource.script('component://framework/service/org/moqui/OperationReceipt.js').current(reviewRow.expireDate)}"/>
             <set field="request" from="reviewRow.requestJson ? JSON.parse(reviewRow.requestJson) : {}"/>
             <set field="payload" from="reviewRow.payloadJson ? JSON.parse(reviewRow.payloadJson) : {}"/>
@@ -3405,20 +3405,20 @@ along with this software (see the LICENSE.md file). If not, see
                 <return error="true" message="OPERATION_KEY_REQUIRED: An operation key of at most 40 characters is required"/>
             </if>
             <set field="replay" from="false"/>
-            <if condition="review.statusId == 'PrvComplete'">
-                <if condition="review.operationKey == operationKey &amp;&amp; inputHash == review.inputHash">
+            <if condition="review.statusId === 'PrvComplete'">
+                <if condition="review.operationKey === operationKey &amp;&amp; inputHash === review.inputHash">
                     <set field="result" from="ec.resource.script('component://mr-mantle/service/mantle/account/PaymentSettlement.js')
                             .receipt('replay', review, operationKey, result)"/>
                     <set field="replay" from="true"/>
                     <return/>
                 </if>
-                <if condition="review.operationKey == operationKey">
+                <if condition="review.operationKey === operationKey">
                     <return error="true" message="OPERATION_KEY_CONFLICT: The operation key was used for another request"/>
                 </if>
                 <return error="true"
                         message="${review.codePrefix}_PREVIEW_CONSUMED: This review was already confirmed"/>
             </if>
-            <if condition="inputHash != review.inputHash">
+            <if condition="inputHash !== review.inputHash">
                 <return error="true" message="${review.codePrefix}_PREVIEW_MISMATCH: Confirm the review as it was shown"/>
             </if>
             <if condition="!review.canConfirm">
@@ -3448,7 +3448,7 @@ along with this software (see the LICENSE.md file). If not, see
                     for-update="true" disable-authz="true">
                 <field-map field-name="paymentReviewId" from="previewId"/>
             </entity-find-one>
-            <if condition="!review || review.userId != ec.user.userId || review.statusId != 'PrvReview'">
+            <if condition="!review || review.userId !== ec.user.userId || review.statusId !== 'PrvReview'">
                 <return error="true" message="PAYMENT_PREVIEW_UNAVAILABLE: The review is unavailable"/>
             </if>
             <!-- the receipt takes the review as get#PaymentReview answers it (previewId) -->
@@ -3731,8 +3731,8 @@ along with this software (see the LICENSE.md file). If not, see
                     disable-authz="true">
                 <field-map field-name="paymentReviewId" from="draftId"/>
             </entity-find-one>
-            <set field="ownDraft" from="draftRow &amp;&amp; draftRow.userId == ec.user.userId &amp;&amp;
-                    draftRow.previewKindEnumId == 'PrkSettlementDraft'"/>
+            <set field="ownDraft" from="draftRow &amp;&amp; draftRow.userId === ec.user.userId &amp;&amp;
+                    draftRow.previewKindEnumId === 'PrkSettlementDraft'"/>
             <if condition="draftId &amp;&amp; ownDraft">
                 <then>
                     <service-call name="update#mantle.account.payment.PaymentReview" disable-authz="true"
@@ -3758,8 +3758,8 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.account.payment.PaymentReview" value-field="draftRow" disable-authz="true">
                 <field-map field-name="paymentReviewId" from="draftId"/>
             </entity-find-one>
-            <if condition="draftRow == null || draftRow.userId != ec.user.userId ||
-                    draftRow.previewKindEnumId != 'PrkSettlementDraft' ||
+            <if condition="draftRow == null || draftRow.userId !== ec.user.userId ||
+                    draftRow.previewKindEnumId !== 'PrkSettlementDraft' ||
                     Number(draftRow.expireDate) &lt;= Number(ec.user.nowTimestamp)">
                 <return/>
             </if>
@@ -3993,17 +3993,17 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!['organization', 'counterparty'].includes(methodRole)">
                 <return error="true" message="Choose the payment method owner"/>
             </if>
-            <set field="ownerPartyId" from="methodRole == 'organization' ? organizationPartyId : partyId"/>
+            <set field="ownerPartyId" from="methodRole === 'organization' ? organizationPartyId : partyId"/>
             <if condition="!ownerPartyId">
                 <return error="true" message="Choose the payment method owner"/>
             </if>
             <entity-find-one entity-name="mantle.party.Party" value-field="owner" disable-authz="true">
                 <field-map field-name="partyId" from="ownerPartyId"/>
             </entity-find-one>
-            <if condition="owner == null || (owner.privateOwnerUserId &amp;&amp; owner.privateOwnerUserId != ec.user.userId)">
+            <if condition="owner == null || (owner.privateOwnerUserId &amp;&amp; owner.privateOwnerUserId !== ec.user.userId)">
                 <return error="true" message="The payment method owner is unavailable"/>
             </if>
-            <if condition="methodRole == 'counterparty'">
+            <if condition="methodRole === 'counterparty'">
                 <entity-find-count entity-name="mantle.party.PartyRole" count-field="internalCount" disable-authz="true">
                     <econdition field-name="partyId" from="ownerPartyId"/>
                     <econdition field-name="roleTypeId" value="OrgInternal"/>
@@ -4364,7 +4364,7 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <service-call name="mantle.account.PaymentServices.get#PaymentAccess" out-map="access"
                     in-map="{paymentId:paymentId, organizationPartyId:organizationPartyId}"/>
-            <if condition="outputType == 'check' &amp;&amp; !access.canReadCheck">
+            <if condition="outputType === 'check' &amp;&amp; !access.canReadCheck">
                 <return error="true" message="Treasury authority is required to read an issued check"/>
             </if>
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment" disable-authz="true"/>
@@ -4374,7 +4374,7 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.party.PartyDetail" value-field="party" disable-authz="true">
                 <field-map field-name="partyId" from="access.partyId"/>
             </entity-find-one>
-            <set field="incoming" from="access.cashDirection == 'incoming'"/>
+            <set field="incoming" from="access.cashDirection === 'incoming'"/>
             <set field="methodId" from="ec.resource.script('component://mr-mantle/service/mantle/account/PaymentOrganizations.js')
                 .movement(paymentId,access.organizationPartyId,incoming ? 'incoming' : 'outgoing')?.legPaymentMethodId"/>
             <set field="methodLabel" from="null"/>
@@ -4389,7 +4389,7 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <set field="bankCheck" from="null"/>
             <set field="bankAccount" from="null"/>
-            <if condition="outputType == 'check'">
+            <if condition="outputType === 'check'">
                 <entity-find entity-name="mantle.account.method.BankAccountCheck" list="checkList" disable-authz="true">
                     <econdition field-name="paymentId"/>
                     <econdition field-name="paymentMethodId" from="methodId"/>
@@ -4408,8 +4408,8 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <set field="titles" from="{receipt:incoming ? 'Payment receipt' : 'Payment issued', detail:'Payment details',
                     check:'Check'}"/>
-            <set field="title" from="outputType == 'check' ? 'Check ' + bankCheck.checkNumber
-                    : (payment.paymentTypeEnumId == 'PtInternalTransfer' ? 'Internal transfer' : titles[outputType])"/>
+            <set field="title" from="outputType === 'check' ? 'Check ' + bankCheck.checkNumber
+                    : (payment.paymentTypeEnumId === 'PtInternalTransfer' ? 'Internal transfer' : titles[outputType])"/>
             <set field="document" from="{
                     outputType:outputType, title:title, paymentId:paymentId, cashDirection:access.cashDirection,
                     organizationName:organization ? ec.resource.expand('PartyNameTemplate', '', organization) : null,
@@ -4422,7 +4422,7 @@ along with this software (see the LICENSE.md file). If not, see
                             .bookDay(null, payment.effectiveDate, access.organizationPartyId) : null,
                     methodLabel:methodLabel, referenceNumber:payment.paymentRefNum, comments:payment.comments}"/>
             <!-- an internal transfer names both of the organization's methods and its fee, as its review did (ACC-UI-010) -->
-            <if condition="payment.paymentTypeEnumId == 'PtInternalTransfer'">
+            <if condition="payment.paymentTypeEnumId === 'PtInternalTransfer'">
                 <entity-find entity-name="mantle.account.method.PaymentMethod" list="transferMethodList" disable-authz="true">
                     <econdition field-name="ownerPartyId" from="access.organizationPartyId"/>
                     <econdition field-name="paymentMethodId" operator="in"
@@ -4437,9 +4437,9 @@ along with this software (see the LICENSE.md file). If not, see
                 </entity-find>
                 <set field="feeAmount" from="Array.from(feeList).reduce((total, row) =&gt; total.add(row.amount ?? 0), toDecimal(0))"/>
                 <set field="document" from="Object.assign(document, {transfer:true, partyLabel:'Organization',
-                        fromMethodLabel:(transferMethodRows.find((row) =&gt; row.paymentMethodId == payment.paymentMethodId) || {}).label
+                        fromMethodLabel:(transferMethodRows.find((row) =&gt; row.paymentMethodId === payment.paymentMethodId) || {}).label
                             || null,
-                        toMethodLabel:(transferMethodRows.find((row) =&gt; row.paymentMethodId == payment.toPaymentMethodId) || {}).label
+                        toMethodLabel:(transferMethodRows.find((row) =&gt; row.paymentMethodId === payment.toPaymentMethodId) || {}).label
                             || null,
                         methodLabel:null,
                         feeAmountText:feeAmount.compare(0) &gt; 0 ? ec.l10n.formatCurrency(feeAmount, payment.amountUomId) : null,
@@ -4472,7 +4472,7 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="mantle.account.PaymentServices.get#PaymentAccess" out-map="access"
                     in-map="{paymentId:paymentId, organizationPartyId:organizationPartyId}"/>
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment" disable-authz="true"/>
-            <if condition="payment.statusId != 'PmntDelivered'">
+            <if condition="payment.statusId !== 'PmntDelivered'">
                 <return error="true" message="Payment ${paymentId} is not delivered, its documents cannot be issued"/>
             </if>
             <entity-find entity-name="mantle.account.method.BankAccountCheck" list="checkList" disable-authz="true">
@@ -4539,7 +4539,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="content" from="null"/>
             <if condition="outputId">
                 <set field="content" from="files.lookup('mantle.account.payment.Payment', outputId)"/>
-                <set field="otherPayment" from="paymentId &amp;&amp; content?.recordId != paymentId"/>
+                <set field="otherPayment" from="paymentId &amp;&amp; (content?.recordId ?? null) !== paymentId"/>
                 <if condition="content == null || !outputTypes[content.contentTypeEnumId] || otherPayment">
                     <return error="true" message="The issued payment document is unavailable"/>
                 </if>
@@ -4561,7 +4561,7 @@ along with this software (see the LICENSE.md file). If not, see
                     .condition('contentTypeEnumId',contentTypes[outputType]).condition('isImmutable','Y')
                     .orderBy('-contentDate,-recordContentId').limit(1).list()[0]"/>
             </if>
-            <if condition="content == null || content.isImmutable != 'Y' || !content.contentLocation">
+            <if condition="content == null || content.isImmutable !== 'Y' || !content.contentLocation">
                 <return error="true" message="The ${outputType} of payment ${paymentId} has not been issued"/>
             </if>
             <set field="outputId" from="content.recordContentId"/>
@@ -4759,7 +4759,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <field-map field-name="paymentMethodId" from="payment.paymentMethodId"/>
             </entity-find-one>
             <set field="paymentGatewayConfigId" from="payment.paymentGatewayConfigId || paymentMethod?.paymentGatewayConfigId
-                    || (payment.paymentInstrumentEnumId == 'PiFinancialAccount' ? 'FinancialAccountLocal' : null)"/>
+                    || (payment.paymentInstrumentEnumId === 'PiFinancialAccount' ? 'FinancialAccountLocal' : null)"/>
             <entity-find-one entity-name="mantle.account.method.PaymentGatewayConfig" value-field="gatewayConfig"
                     disable-authz="true"/>
             <set field="gatewayDescription" from="gatewayConfig?.description || paymentGatewayConfigId"/>
@@ -4772,7 +4772,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- none of its own when it is a refund payment's -->
             <set field="openOperation" from="gatewaySends.openOperation(payment)"/>
             <set field="approvedLater" from="gatewaySends.approvedLater(payment).map(row =&gt; ({amount:row.amount,
-                    amountUomId:row.amountUomId, referenceNum:row.referenceNum, refund:row.paymentOperationEnumId == 'PgoRefund'}))"/>
+                    amountUomId:row.amountUomId, referenceNum:row.referenceNum, refund:row.paymentOperationEnumId === 'PgoRefund'}))"/>
             <set field="voidedApproval" from="gatewaySends.voidedThere(payment)"/>
             <set field="voidedThere" from="voidedApproval ? {amount:payment.amount, amountUomId:payment.amountUomId,
                     referenceNum:payment.paymentRefNum, foundDate:voidedApproval.voidedThereDate} : null"/>
@@ -4785,7 +4785,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="actionList" from="[
                         ['lookup', openOperation ? openOperation.hasLookup : !!gatewayConfig?.detailsServiceName],
                         ['capture', !!gatewayConfig?.captureServiceName &amp;&amp; (takenTold || (!!openOperation?.authorized
-                            &amp;&amp; payment.statusId == 'PmntAuthorized' &amp;&amp; !takenThere))],
+                            &amp;&amp; payment.statusId === 'PmntAuthorized' &amp;&amp; !takenThere))],
                         ['record', !!openOperation?.canRecord]
                     ].filter(([action, allowed]) =&gt; allowed).map(([action]) =&gt; action)"/>
                 <set field="reasonCode" from="outcomeUnknown ? 'GATEWAY_OUTCOME_UNKNOWN'
@@ -4801,10 +4801,10 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="standing" from="!!gatewaySends.standing(payment)"/>
             <set field="actionList" from="[
                     ['authorize', 'authorizeServiceName', !refund &amp;&amp; !takenThere &amp;&amp; ['PmntPromised', 'PmntDeclined'].includes(statusId)],
-                    ['capture', 'captureServiceName', takenTold || (!refund &amp;&amp; !takenThere &amp;&amp; statusId == 'PmntAuthorized')],
-                    ['release', 'releaseServiceName', !refund &amp;&amp; (statusId == 'PmntAuthorized' || standing)],
+                    ['capture', 'captureServiceName', takenTold || (!refund &amp;&amp; !takenThere &amp;&amp; statusId === 'PmntAuthorized')],
+                    ['release', 'releaseServiceName', !refund &amp;&amp; (statusId === 'PmntAuthorized' || standing)],
                     ['refund', 'refundServiceName', !refund &amp;&amp; refundOut.canRefund],
-                    ['lookup', 'detailsServiceName', !!payment.paymentRefNum &amp;&amp; (refund ? statusId == 'PmntPromised'
+                    ['lookup', 'detailsServiceName', !!payment.paymentRefNum &amp;&amp; (refund ? statusId === 'PmntPromised'
                         : standing || ['PmntAuthorized', 'PmntDelivered'].includes(statusId))]
                 ].filter(([action, serviceField, allowed]) =&gt; allowed &amp;&amp; gatewayConfig[serviceField])
                 .map(([action]) =&gt; action)"/>
@@ -4870,30 +4870,30 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment" disable-authz="true"/>
             <set field="currencyUomId" from="payment.amountUomId"/>
-            <set field="maximumAmount" from="action == 'refund' ? toDecimal(gatewayOut.refundSummary.refundableAmount)
-                    : toDecimal((action == 'capture' ? gatewayOut.takenThere?.amount : null) ?? payment.amount ?? 0)"/>
-            <set field="amount" from="action == 'refund' &amp;&amp; amount != null ? toDecimal(amount) : maximumAmount"/>
+            <set field="maximumAmount" from="action === 'refund' ? toDecimal(gatewayOut.refundSummary.refundableAmount)
+                    : toDecimal((action === 'capture' ? gatewayOut.takenThere?.amount : null) ?? payment.amount ?? 0)"/>
+            <set field="amount" from="action === 'refund' &amp;&amp; amount != null ? toDecimal(amount) : maximumAmount"/>
             <if condition="amount.compare(0) &lt;= 0 || amount.compare(maximumAmount) &gt; 0
-                    || ec.l10n.roundCurrency(amount, currencyUomId).compare(amount) != 0">
+                    || ec.l10n.roundCurrency(amount, currencyUomId).compare(amount) !== 0">
                 <return error="true"
                         message="GATEWAY_AMOUNT_INVALID: Enter an amount from 0 to ${maximumAmount} in ${currencyUomId}"/>
             </if>
             <!-- a book day that would refuse the posting after the charge is shown now -->
             <if condition="['capture', 'refund'].includes(action)"><script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceSettlement.js')
-                .requireCash({paymentId, at:action == 'refund' ? ec.user.nowTimestamp : null})</script></if>
+                .requireCash({paymentId, at:action === 'refund' ? ec.user.nowTimestamp : null})</script></if>
             <set field="afterStatusId" from="{authorize:'PmntAuthorized', capture:'PmntDelivered',
-                    release:payment.statusId == 'PmntDeclined' ? 'PmntDeclined' : 'PmntPromised', refund:payment.statusId}[action]"/>
+                    release:payment.statusId === 'PmntDeclined' ? 'PmntDeclined' : 'PmntPromised', refund:payment.statusId}[action]"/>
             <set field="request" from="{organizationPartyId:gatewayOut.organizationPartyId, paymentId:paymentId,
                     action:action, amount:String(amount), reason:reason}"/>
             <set field="inputHash" from="ec.user.singleUseCodeHash(JSON.stringify({request:request,
                     statusId:payment.statusId, lastUpdatedStamp:Number(payment.lastUpdatedStamp),
-                    refundSummary:action == 'refund' ? gatewayOut.refundSummary : null}))"/>
+                    refundSummary:action === 'refund' ? gatewayOut.refundSummary : null}))"/>
             <set field="review" from="{organizationPartyId:gatewayOut.organizationPartyId, paymentId:paymentId,
                     action:action, amount:String(amount), currencyUomId:currencyUomId, reason:reason,
                     paymentGatewayConfigId:gatewayOut.paymentGatewayConfigId,
                     gatewayDescription:gatewayOut.gatewayDescription, statusId:payment.statusId, afterStatusId:afterStatusId,
-                    recordsTaken:action == 'capture' &amp;&amp; !!gatewayOut.takenThere,
-                    refundSummary:action == 'refund' ? gatewayOut.refundSummary : null}"/>
+                    recordsTaken:action === 'capture' &amp;&amp; !!gatewayOut.takenThere,
+                    refundSummary:action === 'refund' ? gatewayOut.refundSummary : null}"/>
             <service-call name="mantle.account.PaymentServices.store#PaymentReview" out-map="previewOut"
                     in-map="{previewKindEnumId:'PrkGateway', organizationPartyId:gatewayOut.organizationPartyId,
                         paymentId:paymentId, inputHash:inputHash, request:request, payload:review,
@@ -4984,28 +4984,28 @@ along with this software (see the LICENSE.md file). If not, see
                     in-map="{paymentId:paymentId, organizationPartyId:request.organizationPartyId}"/>
             <set field="currentFingerprint" from="ec.user.singleUseCodeHash(JSON.stringify({request:request,
                     statusId:payment.statusId, lastUpdatedStamp:Number(payment.lastUpdatedStamp),
-                    refundSummary:action == 'refund' ? gatewayOut.refundSummary : null}))"/>
-            <if condition="currentFingerprint != claimed.review.inputHash || !gatewayOut.actionList.includes(action)">
+                    refundSummary:action === 'refund' ? gatewayOut.refundSummary : null}))"/>
+            <if condition="currentFingerprint !== claimed.review.inputHash || !gatewayOut.actionList.includes(action)">
                 <return error="true"
                         message="STALE_PREVIEW: The payment or its refunds changed; review the gateway action again"/>
             </if>
 
             <set field="refundPaymentId" from="null"/>
-            <if condition="action == 'authorize'">
+            <if condition="action === 'authorize'">
                 <service-call name="mantle.account.PaymentServices.authorize#SinglePayment" out-map="callOut"
                         in-map="{paymentId:paymentId, paymentGatewayConfigId:review.paymentGatewayConfigId,
                             operationKey:operationKey, organizationPartyId:request.organizationPartyId}"/>
             </if>
-            <if condition="action == 'capture'">
+            <if condition="action === 'capture'">
                 <service-call name="mantle.account.PaymentServices.capture#SinglePayment" out-map="callOut"
                         in-map="{paymentId:paymentId, amount:amount, operationKey:operationKey,
                             organizationPartyId:request.organizationPartyId}"/>
             </if>
-            <if condition="action == 'release'">
+            <if condition="action === 'release'">
                 <service-call name="mantle.account.PaymentServices.release#SinglePayment" out-map="callOut"
                         in-map="{paymentId:paymentId, operationKey:operationKey}"/>
             </if>
-            <if condition="action == 'refund'">
+            <if condition="action === 'refund'">
                 <service-call name="mantle.account.PaymentServices.create#RefundPayment" out-map="refundOut"
                         in-map="{paymentId:paymentId, amount:amount, statusId:'PmntPromised',
                             paymentMethodId:payment.toPaymentMethodId, toPaymentMethodId:payment.paymentMethodId,
@@ -5023,8 +5023,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <entity-find-one entity-name="mantle.account.method.PaymentGatewayResponse" value-field="response"
                         disable-authz="true"/>
             </if>
-            <set field="outcome" from="response == null ? 'none' : response.resultSuccess == 'Y' ? 'accepted'
-                    : response.resultUnknown == 'Y' ? 'unknown' : response.resultDeclined == 'Y' ? 'declined'
+            <set field="outcome" from="response == null ? 'none' : response.resultSuccess === 'Y' ? 'accepted'
+                    : response.resultUnknown === 'Y' ? 'unknown' : response.resultDeclined === 'Y' ? 'declined'
                     : [response.resultError, response.resultNsf, response.resultBadExpire, response.resultBadCardNumber]
                         .includes('Y') ? 'failed' : 'pending'"/>
             <!-- what the gateway took before is recorded with nothing sent -->
@@ -5163,7 +5163,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="refundableAmount" from="toDecimal(refundOut.refundSummary.refundableAmount)"/>
             <set field="amount" from="toDecimal(amount)"/>
             <if condition="amount.compare(0) &lt;= 0 || amount.compare(refundableAmount) &gt; 0
-                    || ec.l10n.roundCurrency(amount, currencyUomId).compare(amount) != 0">
+                    || ec.l10n.roundCurrency(amount, currencyUomId).compare(amount) !== 0">
                 <return error="true"
                         message="REFUND_AMOUNT_INVALID: Enter an amount from 0 to ${refundableAmount} in ${currencyUomId}"/>
             </if>
@@ -5172,7 +5172,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <return error="true" message="PAYMENT_REASON_REQUIRED: Enter a reason of at most 255 characters"/>
             </if>
             <!-- the refund goes back the other way: from the original's payee to its payer -->
-            <set field="organizationPaid" from="payment.toPartyId == access.organizationPartyId"/>
+            <set field="organizationPaid" from="payment.toPartyId === access.organizationPartyId"/>
             <set field="organizationPaymentMethodId" from="organizationPaymentMethodId
                     || (organizationPaid ? payment.toPaymentMethodId : payment.paymentMethodId)"/>
             <set field="counterpartyPaymentMethodId" from="counterpartyPaymentMethodId
@@ -5323,7 +5323,7 @@ along with this software (see the LICENSE.md file). If not, see
                         paymentInstrumentEnumId:request.paymentInstrumentEnumId,
                         organizationPaymentMethodId:review.organizationMethod?.paymentMethodId,
                         counterpartyPaymentMethodId:review.counterpartyMethod?.paymentMethodId}"/>
-            <if condition="plan.inputHash != claimed.review.inputHash">
+            <if condition="plan.inputHash !== claimed.review.inputHash">
                 <return error="true" message="STALE_PREVIEW: The payment or its refunds changed; review the refund again"/>
             </if>
 
@@ -5429,18 +5429,18 @@ along with this software (see the LICENSE.md file). If not, see
                 </econditions>
                 <econdition field-name="paymentGatewayConfigId" ignore-if-empty="true"/>
                 <econdition field-name="paymentOperationEnumId" from="operationEnumId" ignore-if-empty="true"/>
-                <econdition field-name="resultSuccess" value="Y" ignore="outcome != 'accepted'"/>
-                <econdition field-name="resultDeclined" value="Y" ignore="outcome != 'declined'"/>
-                <econdition field-name="resultError" value="Y" ignore="outcome != 'failed'"/>
+                <econdition field-name="resultSuccess" value="Y" ignore="outcome !== 'accepted'"/>
+                <econdition field-name="resultDeclined" value="Y" ignore="outcome !== 'declined'"/>
+                <econdition field-name="resultError" value="Y" ignore="outcome !== 'failed'"/>
                 <econdition field-name="resultSuccess" operator="not-equals" value="Y" or-null="true"
-                        ignore="outcome != 'pending'"/>
+                        ignore="outcome !== 'pending'"/>
                 <econdition field-name="resultDeclined" operator="not-equals" value="Y" or-null="true"
-                        ignore="outcome != 'pending'"/>
+                        ignore="outcome !== 'pending'"/>
                 <econdition field-name="resultError" operator="not-equals" value="Y" or-null="true"
-                        ignore="outcome != 'pending'"/>
+                        ignore="outcome !== 'pending'"/>
                 <econdition field-name="resultUnknown" operator="not-equals" value="Y" or-null="true"
-                        ignore="outcome != 'pending'"/>
-                <econdition field-name="resultUnknown" value="Y" ignore="outcome != 'unknown'"/>
+                        ignore="outcome !== 'pending'"/>
+                <econdition field-name="resultUnknown" value="Y" ignore="outcome !== 'unknown'"/>
                 <econdition field-name="transactionDate" operator="greater-equals" from="fromDate" ignore-if-empty="true"/>
                 <econdition field-name="transactionDate" operator="less-equals" from="thruDate" ignore-if-empty="true"/>
                 <econditions combine="or">
@@ -5465,8 +5465,8 @@ along with this software (see the LICENSE.md file). If not, see
                     paymentStatusId:row.paymentStatusId, resultSuccess:row.resultSuccess, resultDeclined:row.resultDeclined,
                     resultError:row.resultError, resultUnknown:row.resultUnknown, idempotencyKey:row.idempotencyKey,
                     outcomeResolvedDate:row.outcomeResolvedDate,
-                    outcome:row.resultSuccess == 'Y' ? 'accepted' : row.resultUnknown == 'Y' ? 'unknown'
-                        : row.resultDeclined == 'Y' ? 'declined'
+                    outcome:row.resultSuccess === 'Y' ? 'accepted' : row.resultUnknown === 'Y' ? 'unknown'
+                        : row.resultDeclined === 'Y' ? 'declined'
                         : [row.resultError, row.resultNsf, row.resultBadExpire, row.resultBadCardNumber].includes('Y')
                             ? 'failed' : 'pending'}))"/>
             <set field="recordCount" from="responseListCount"/>
@@ -5760,7 +5760,7 @@ along with this software (see the LICENSE.md file). If not, see
                     in-map="{organizationPartyId:organizationPartyId}"/>
             <service-call name="mantle.ledger.LedgerServices.find#PartyAcctgPreference" out-map="preferenceOut"
                     in-map="{organizationPartyId:organizationPartyId}"/>
-            <if condition="currencyUomId != preferenceOut.partyAcctgPreference?.baseCurrencyUomId">
+            <if condition="currencyUomId !== (preferenceOut.partyAcctgPreference?.baseCurrencyUomId ?? null)">
                 <return error="true" message="CURRENCY_MISMATCH: Internal transfers are in the organization's base currency"/>
             </if>
             <if condition="toDecimal(amount).compare(0) &lt;= 0">
@@ -5780,7 +5780,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <return error="true"
                         message="PAYMENT_EVIDENCE_REQUIRED: Enter a reference of at most 60 characters and a reason"/>
             </if>
-            <if condition="fromPaymentMethodId == toPaymentMethodId">
+            <if condition="fromPaymentMethodId === toPaymentMethodId">
                 <return error="true" message="TRANSFER_METHODS_DISTINCT: Choose two different methods"/>
             </if>
 
@@ -5788,14 +5788,14 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="mantle.account.PaymentServices.find#InternalTransferMethods" out-map="methodsOut"
                     in-map="{organizationPartyId:organizationPartyId, currencyUomId:currencyUomId, effectiveDate:effectiveDate,
                         selectedIdList:[fromPaymentMethodId, toPaymentMethodId], pageSize:1}"/>
-            <set field="fromRow" from="methodsOut.selectedRows.find((row) =&gt; row.paymentMethodId == fromPaymentMethodId)"/>
-            <set field="toRow" from="methodsOut.selectedRows.find((row) =&gt; row.paymentMethodId == toPaymentMethodId)"/>
+            <set field="fromRow" from="methodsOut.selectedRows.find((row) =&gt; row.paymentMethodId === fromPaymentMethodId)"/>
+            <set field="toRow" from="methodsOut.selectedRows.find((row) =&gt; row.paymentMethodId === toPaymentMethodId)"/>
             <if condition="!fromRow || !toRow">
                 <return error="true"
                         message="PAYMENT_METHOD_UNAVAILABLE: Choose bank or cash methods of the organization active on the date"/>
             </if>
-            <if condition="(fromMethodVersion &amp;&amp; fromMethodVersion != fromRow.version)
-                    || (toMethodVersion &amp;&amp; toMethodVersion != toRow.version)">
+            <if condition="(fromMethodVersion &amp;&amp; fromMethodVersion !== fromRow.version)
+                    || (toMethodVersion &amp;&amp; toMethodVersion !== toRow.version)">
                 <return error="true" message="STALE_PAYMENT_METHOD: A payment method changed; choose it again"/>
             </if>
             <entity-find entity-name="mantle.account.method.PaymentMethod" list="methodList" disable-authz="true">
@@ -5820,7 +5820,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="!transitGlAccountId || !incomingTransit.glAccountId">
                 <return error="true" message="TRANSFER_TRANSIT_REQUIRED: Configure the internal transfer transit account"/>
             </if>
-            <if condition="transitGlAccountId != incomingTransit.glAccountId
+            <if condition="transitGlAccountId !== incomingTransit.glAccountId
                     || [fromGlAccountId, toGlAccountId].includes(transitGlAccountId)">
                 <return error="true"
                         message="TRANSFER_TRANSIT_MISMATCH: Both sides need one transit account, apart from the cash accounts"/>
@@ -6022,7 +6022,7 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <service-call name="mantle.account.PaymentServices.get#InternalTransferPlan" out-map="plan"
                     in-map="claimed.request"/>
-            <if condition="plan.inputHash != claimed.review.inputHash">
+            <if condition="plan.inputHash !== claimed.review.inputHash">
                 <return error="true" message="STALE_PREVIEW: The methods or accounts of the transfer changed; review it again"/>
             </if>
             <set field="request" from="plan.request"/>
@@ -6041,7 +6041,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="isPosted" value="Y"/>
                 <econdition field-name="reverseOfAcctgTransId" from="null"/>
             </entity-find>
-            <if condition="transferTransList.length != 2">
+            <if condition="transferTransList.length !== 2">
                 <return error="true"
                         message="TRANSFER_NOT_POSTED: The transfer did not post both its sides through the transit account"/>
             </if>
@@ -6062,7 +6062,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <econdition field-name="paymentId" from="feePaymentId"/>
                     <econdition field-name="isPosted" value="Y"/>
                 </entity-find>
-                <if condition="feeTransList.length != 1">
+                <if condition="feeTransList.length !== 1">
                     <return error="true" message="TRANSFER_NOT_POSTED: The transfer fee did not post to its account"/>
                 </if>
                 <set field="acctgTransIds" from="acctgTransIds.concat([feeTransList[0].acctgTransId])"/>
@@ -6072,7 +6072,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <set field="review" from="claimed.payload"/>
             <set field="legRows" from="review.legRows.map((row) =&gt; Object.assign({}, row,
-                    {paymentId:row.leg == 'fee' ? feePaymentId : paymentId}))"/>
+                    {paymentId:row.leg === 'fee' ? feePaymentId : paymentId}))"/>
             <set field="result" from="{paymentId:paymentId, feePaymentId:feePaymentId, principalAmount:review.principalAmount,
                     feeAmount:review.feeAmount, totalAmount:review.totalAmount, currencyUomId:review.currencyUomId,
                     accountingDateText:review.accountingDateText, operationKey:operationKey,
@@ -6222,7 +6222,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="claimed?.earlier &amp;&amp; !earlierList.length">
                 <return error="true" message="OPERATION_KEY_CONFLICT: Operation key was used for another request"/></if>
             <if condition="earlierList.length">
-                <if condition="earlierList[0].requestHash != requestHash || earlierList[0].createdByUserId != ec.user.userId">
+                <if condition="earlierList[0].requestHash !== requestHash || earlierList[0].createdByUserId !== ec.user.userId">
                     <return error="true" message="OPERATION_KEY_CONFLICT: Operation key was used for another request"/></if>
                 <set field="paymentDepositId" from="earlierList[0].paymentDepositId"/>
                 <set field="totalAmount" from="earlierList[0].totalAmount"/>
@@ -6242,9 +6242,9 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="receiptId" from="receiptKey.split(':')[0]"/>
                 <set field="receipt" from="receiptList.find((row) =&gt; row.paymentId === receiptId)"/>
                 <!-- a payroll-origin receipt is one find#DepositReceipts offers a payroll reader only (SEC-BOS-93) -->
-                <if condition="receipt == null || receipt.toPartyId != access.organizationPartyId
-                        || receipt.fromPartyId == access.organizationPartyId || receipt.toPaymentMethodId != paymentMethodId
-                        || (receipt.payrollOrigin == 'Y' &amp;&amp; !ec.user.hasPermission('PAYROLL_VIEW'))">
+                <if condition="receipt == null || receipt.toPartyId !== access.organizationPartyId
+                        || receipt.fromPartyId === access.organizationPartyId || receipt.toPaymentMethodId !== paymentMethodId
+                        || (receipt.payrollOrigin === 'Y' &amp;&amp; !ec.user.hasPermission('PAYROLL_VIEW'))">
                     <return error="true"
                             message="RECEIPT_INVALID: Payment ${receiptId} is not a receipt into ${paymentMethodId}"/>
                 </if>
@@ -6252,14 +6252,14 @@ along with this software (see the LICENSE.md file). If not, see
                     .receipt(receipt, access.organizationPartyId, receiptKey.split(':')[1])"/>
                 <if condition="!receiptLeg">
                     <return error="true" message="RECEIPT_INVALID: Payment ${receiptId} is not received"/></if>
-                <if condition="method.currencyUomId &amp;&amp; receiptLeg.amountUomId != method.currencyUomId">
+                <if condition="method.currencyUomId &amp;&amp; receiptLeg.amountUomId !== method.currencyUomId">
                     <return error="true" message="RECEIPT_INVALID: Payment ${receiptId} is in another currency"/></if>
-                <if condition="receiptLeg.paymentMethodId != paymentMethodId">
+                <if condition="receiptLeg.paymentMethodId !== paymentMethodId">
                     <return error="true" message="RECEIPT_INVALID: Choose a receipt on the selected account"/></if>
                 <if condition="receiptLeg.paymentDepositId">
                     <return error="true"
                             message="RECEIPT_DEPOSITED: Payment ${receiptId} is on deposit ${receiptLeg.paymentDepositId}"/></if>
-                <if condition="receiptLeg.reconcileStatusId == 'PmtrRec'">
+                <if condition="receiptLeg.reconcileStatusId === 'PmtrRec'">
                     <return error="true" message="RECEIPT_RECONCILED: Payment ${receiptId} is reconciled"/></if>
                 <set field="totalAmount" from="totalAmount.add(toDecimal(receiptLeg.amount ?? 0))"/>
                 <script>receiptLegIds.push(receiptLeg.paymentLegId)</script>
@@ -6321,7 +6321,7 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <entity-find-one entity-name="mantle.account.payment.Payment" value-field="payment" for-update="true"
                     disable-authz="true"/>
-            <if condition="payment.refundForPaymentId || payment.paymentTypeEnumId == 'PtRefund'">
+            <if condition="payment.refundForPaymentId || payment.paymentTypeEnumId === 'PtRefund'">
                 <return error="true" message="ORDER_PAYMENT_REQUIRED: Payment ${paymentId} is itself a refund"/></if>
             <!-- a refund the gateway made and an earlier try lost is this one, when the amounts are the same; one whose answer is not
                 known stops another -->

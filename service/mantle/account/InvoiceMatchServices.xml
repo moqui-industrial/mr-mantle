@@ -406,8 +406,8 @@ along with this software (see the LICENSE.md file). If not, see
                         &amp;&amp; toDecimal(values[field]).compare(0) &lt; 0)">
                 <return error="true" message="TOLERANCE_INVALID: A tolerance is not negative"/></if>
             <set field="same" from="current &amp;&amp; Object.keys(values).every((field) =&gt;
-                String(current[field] ?? '') == String(values[field] ?? '') || (current[field] != null
-                    &amp;&amp; values[field] != null &amp;&amp; toDecimal(current[field]).compare(values[field]) == 0))"/>
+                String(current[field] ?? '') === String(values[field] ?? '') || (current[field] != null
+                    &amp;&amp; values[field] != null &amp;&amp; toDecimal(current[field]).compare(values[field]) === 0))"/>
             <if condition="same">
                 <set field="invoiceMatchPolicyId" from="current.invoiceMatchPolicyId"/>
                 <set field="changed" from="false"/>

@@ -7,13 +7,13 @@
 <secas xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-eca.xsd">
     <!-- hemp: mr-mantle:process/FileIssue -->
     <seca id="SmithyIssueOfNewTask" service="create#mantle.work.effort.WorkEffort" when="post-service">
-        <condition><expression>visibilityEnumId == 'WevGeneral' &amp;&amp; workEffortTypeEnumId == 'WetTask' &amp;&amp; workEffortId</expression></condition>
+        <condition><expression>visibilityEnumId === 'WevGeneral' &amp;&amp; workEffortTypeEnumId === 'WetTask' &amp;&amp; workEffortId</expression></condition>
         <actions><service-call name="mantle.smithy.SmithyIssueServices.ensure#Issue" in-map="{workEffortId:workEffortId}"
                 ignore-error="true" disable-authz="true"/></actions>
     </seca>
     <!-- hemp: mr-mantle:process/FileIssue -->
     <seca id="SmithyIssueOfPublicTask" service="update#mantle.work.effort.WorkEffort" when="post-service">
-        <condition><expression>visibilityEnumId == 'WevGeneral' &amp;&amp; workEffortId</expression></condition>
+        <condition><expression>visibilityEnumId === 'WevGeneral' &amp;&amp; workEffortId</expression></condition>
         <actions><service-call name="mantle.smithy.SmithyIssueServices.ensure#Issue" in-map="{workEffortId:workEffortId}"
                 ignore-error="true" disable-authz="true"/></actions>
     </seca>

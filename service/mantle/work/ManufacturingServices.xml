@@ -141,7 +141,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <service-call name="mantle.work.ManufacturingServices.get#ProductBomDetail"
                         in-map="{productId:produceProductId, produceQuantity:produceEstimatedQuantity}" out-map="bomOutMap"/>
                 <iterate list="bomOutMap.bomDetailList" entry="bom">
-                    <if condition="consumeProductId != bom.productIdSet[0]">
+                    <if condition="consumeProductId !== bom.productIdSet[0]">
                         <service-call name="create#mantle.work.effort.WorkEffortProduct"
                                 in-map="{workEffortId:workEffortId, productId:bom.productIdSet[0], typeEnumId:'WeptConsume',
                                     fromDate:ec.user.nowTimestamp, estimatedQuantity:bom.bomQuantity}"/>
@@ -511,7 +511,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- get Shipment info before loop, for re-reserve -->
             <entity-find entity-name="mantle.shipment.Shipment" list="shipmentList">
                 <econdition field-name="assemblyWorkEffortId" from="workEffortId"/></entity-find>
-            <if condition="shipmentList.length == 1"><set field="shipmentId" from="shipmentList[0].shipmentId"/></if>
+            <if condition="shipmentList.length === 1"><set field="shipmentId" from="shipmentList[0].shipmentId"/></if>
             <if condition="shipmentId">
                 <entity-find entity-name="mantle.shipment.ShipmentItemSource" list="assemblySisList">
                     <econdition field-name="shipmentId"/>

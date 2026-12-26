@@ -22,7 +22,7 @@ along with this software (see the LICENSE.md file). If not, see
 <eecas xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-entity-eca.xsd">
     <eeca id="OrderConfirmationSendFailed" entity="moqui.basic.email.EmailMessage" on-update="true" run-on-error="false"
             get-entire-entity="true" get-original-value="true">
-        <condition><expression>statusId == 'ES_READY' &amp;&amp; sendError &amp;&amp; !originalValue?.sendError</expression></condition>
+        <condition><expression>statusId === 'ES_READY' &amp;&amp; sendError &amp;&amp; !originalValue?.sendError</expression></condition>
         <actions><service-call name="mantle.order.OrderConfirmationServices.cancel#FailedConfirmationSend"
                 in-map="{emailMessageId:emailMessageId}" disable-authz="true"/></actions>
     </eeca>

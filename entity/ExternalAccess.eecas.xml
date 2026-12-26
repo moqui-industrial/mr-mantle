@@ -22,16 +22,16 @@ along with this software (see the LICENSE.md file). If not, see
     <eeca id="ContactEndsAccess" entity="mantle.party.PartyRelationship" on-update="true"
             get-entire-entity="true" get-original-value="true">
         <condition><expression>['PrtContact', 'PrtEmployee', 'PrtRepresentative'].includes(relationshipTypeEnumId) &amp;&amp; thruDate &amp;&amp;
-            (originalValue == null || originalValue.thruDate == null || String(originalValue.thruDate) != String(thruDate))</expression></condition>
+            (originalValue == null || originalValue.thruDate == null || String(originalValue.thruDate) !== String(thruDate))</expression></condition>
         <actions><script>ec.service.sync().name('mantle.party.ExternalAccessServices.end#RelatedContact')
             .parameters({partyId: fromPartyId, outsidePartyId: toPartyId, thruDate: thruDate}).disableAuthz().call()</script></actions>
     </eeca>
     <eeca id="MembershipEndsAccess" entity="mantle.public.PublicSiteParty" on-update="true"
             get-entire-entity="true" get-original-value="true">
-        <condition><expression>(statusId == 'PspEnded' &amp;&amp; originalValue?.statusId != 'PspEnded') || (thruDate &amp;&amp;
-            (originalValue?.thruDate == null || String(originalValue.thruDate) != String(thruDate)))</expression></condition>
+        <condition><expression>(statusId === 'PspEnded' &amp;&amp; originalValue?.statusId !== 'PspEnded') || (thruDate &amp;&amp;
+            (originalValue?.thruDate == null || String(originalValue.thruDate) !== String(thruDate)))</expression></condition>
         <actions><script>ec.service.sync().name('mantle.party.ExternalAccessServices.end#SiteMember')
-            .parameters({siteId: siteId, partyId: partyId, thruDate: statusId == 'PspEnded' ? ec.user.nowTimestamp : thruDate})
+            .parameters({siteId: siteId, partyId: partyId, thruDate: statusId === 'PspEnded' ? ec.user.nowTimestamp : thruDate})
             .disableAuthz().call()</script></actions>
     </eeca>
 </eecas>

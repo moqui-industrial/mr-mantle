@@ -14,7 +14,7 @@
         screen belongs to the app. -->
     <moqui.security.user.NotificationTopic topic="WarehouseReceiptException" description="Receipt exception" typeString="warning"
             showAlert="Y" persistOnSend="Y" receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
-            titleTemplate="Receipt ${shipmentId}: ${kind == 'REJECTED' ? 'units rejected'
+            titleTemplate="Receipt ${shipmentId}: ${kind === 'REJECTED' ? 'units rejected'
                 : 'short, remainder ' + kind.toLowerCase()}"/>
 
     <!-- Notification: a user mentioned in a note or message on a record, and the followers of a record (Chatter;

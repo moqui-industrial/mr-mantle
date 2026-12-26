@@ -129,7 +129,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <entity-find-one entity-name="mantle.account.financial.FinancialAccount" value-field="finAccount"
                         disable-authz="true"/>
                 <if condition="finAccount == null
-                        || (organizationPartyId &amp;&amp; finAccount.organizationPartyId != organizationPartyId)">
+                        || (organizationPartyId &amp;&amp; finAccount.organizationPartyId !== organizationPartyId)">
                     <return error="true" message="FINANCIAL_ACCOUNT_UNAVAILABLE: The financial account is not available"/></if>
                 <set field="organizationPartyId" from="finAccount.organizationPartyId"/>
             </if>
@@ -141,7 +141,7 @@ along with this software (see the LICENSE.md file). If not, see
                     from="!!(capabilities.systemAdmin || (capabilities.paymentEdit &amp;&amp; capabilities.paymentRead))"/>
             <if condition="!(canEdit || capabilities.paymentRead || capabilities.reportRead || capabilities.admin)">
                 <return error="true" message="PERMISSION_DENIED: Payment view authority is required"/></if>
-            <if condition="need == 'edit' &amp;&amp; !canEdit">
+            <if condition="need === 'edit' &amp;&amp; !canEdit">
                 <return error="true" message="PERMISSION_DENIED: Payment edit and payment view authority are required"/></if>
         </actions>
     </service>
@@ -171,14 +171,14 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="moveParameters" from="Object.fromEntries(Object.entries({finAccountId:finAccountId, amount:amount,
                     reasonEnumId:reasonEnumId, transactionDate:transactionDate}).filter(([, value]) =&gt; value != null
                     &amp;&amp; value !== ''))"/>
-            <if condition="movement == 'deposit'">
+            <if condition="movement === 'deposit'">
                 <service-call name="mantle.account.FinancialAccountServices.deposit#FinancialAccount" out-map="moved"
                         in-map="moveParameters"/>
-                <else-if condition="movement == 'withdraw'">
+                <else-if condition="movement === 'withdraw'">
                     <service-call name="mantle.account.FinancialAccountServices.withdraw#FinancialAccount" out-map="moved"
                             in-map="moveParameters"/>
                 </else-if>
-                <else-if condition="movement == 'adjust'">
+                <else-if condition="movement === 'adjust'">
                     <service-call name="mantle.account.FinancialAccountServices.adjust#FinancialAccount" out-map="moved"
                             in-map="moveParameters"/>
                 </else-if>
@@ -186,7 +186,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <return error="true" message="MOVEMENT_INVALID: Choose a deposit, a withdrawal or an adjustment"/>
                 </else>
             </if>
-            <if condition="moved.responseCode == 'nsf' || !moved.finAccountTransId">
+            <if condition="moved.responseCode === 'nsf' || !moved.finAccountTransId">
                 <return error="true" message="BALANCE_INSUFFICIENT: The account does not have this amount available"/></if>
             <set field="finAccountTransId" from="moved.finAccountTransId"/>
             <set field="preBalance" from="moved.preBalance"/>
@@ -195,7 +195,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="finAccountTransId"/>
             </entity-find>
             <iterate list="postingList" entry="posting">
-                <if condition="posting.isPosted != 'Y'">
+                <if condition="posting.isPosted !== 'Y'">
                     <return error="true" message="${posting.postingFailureCode || 'POSTING_FAILED'}: ${
                             posting.postingFailureMessage || 'The movement could not be posted'}"/>
                 </if>
@@ -262,18 +262,18 @@ along with this software (see the LICENSE.md file). If not, see
                 <service-call name="mantle.account.FinancialAccountServices.check#FinancialAccountAccess"
                         in-map="{finAccountId:finAccountId, need:'edit'}"/>
                 <if condition="ec.message.hasError()"><return/></if>
-                <if condition="organizationPartyId &amp;&amp; organizationPartyId != financialAccount.organizationPartyId">
+                <if condition="organizationPartyId &amp;&amp; organizationPartyId !== financialAccount.organizationPartyId">
                     <return error="true" message="ORGANIZATION_FIXED: A financial account stays in its organization"/></if>
             </if>
             <!-- the stale guard: required of a person, checked when given -->
             <if condition="(lastUpdatedStamp == null &amp;&amp; ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())
-                    || (lastUpdatedStamp != null &amp;&amp; Number(lastUpdatedStamp) != Number(financialAccount.lastUpdatedStamp))">
+                    || (lastUpdatedStamp != null &amp;&amp; Number(lastUpdatedStamp) !== Number(financialAccount.lastUpdatedStamp))">
                 <return error="true" message="STALE_REVISION: The financial account changed; reload before saving"/></if>
             <!-- if needed adjust availableBalance -->
             <if condition="negativeBalanceLimit != null &amp;&amp; !toDecimal(negativeBalanceLimit).eq(financialAccount.negativeBalanceLimit ?? 0)">
                 <set field="availableBalance" from="toDecimal(financialAccount.availableBalance ?? 0).add(toDecimal(negativeBalanceLimit).subtract(financialAccount.negativeBalanceLimit ?? 0))"/></if>
             <!-- an owner the account is given to asks for its whole code only with the permission (EntityLib.js readsAccountCode) -->
-            <set field="ownerChangedDate" from="ownerPartyId &amp;&amp; ownerPartyId != financialAccount.ownerPartyId ? ec.user.nowTimestamp : financialAccount.ownerChangedDate"/>
+            <set field="ownerChangedDate" from="ownerPartyId &amp;&amp; ownerPartyId !== financialAccount.ownerPartyId ? ec.user.nowTimestamp : financialAccount.ownerChangedDate"/>
             <service-call name="update#mantle.account.financial.FinancialAccount" in-map="context" out-map="context"/>
         </actions>
     </service>
@@ -588,14 +588,14 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="toFinAccount == null"><return error="true" message="Could not find transfer to account ${toFinAccountId}"/></if>
 
             <!-- make sure org matches on the two FinancialAccounts -->
-            <if condition="fromFinAccount.organizationPartyId != toFinAccount.organizationPartyId">
+            <if condition="fromFinAccount.organizationPartyId !== toFinAccount.organizationPartyId">
                 <return error="true" message="Organization parties must match between the two accounts to do a transfer"/></if>
 
             <!-- withdraw from FinancialAccount -->
             <service-call name="mantle.account.FinancialAccountServices.withdraw#FinancialAccount" out-map="withdrawOut"
                     in-map="{finAccountId:fromFinAccountId, reasonEnumId:'FatrTransfer', amount:amount,
                         transactionDate:transactionDate, entryDate:entryDate, comments:comments}"/>
-            <if condition="withdrawOut.responseCode != 'success'"><return error="true" message="${withdrawOut.responseMessage}"/></if>
+            <if condition="withdrawOut.responseCode !== 'success'"><return error="true" message="${withdrawOut.responseMessage}"/></if>
             <set field="withdrawFinAccountTransId" from="withdrawOut.finAccountTransId"/>
 
             <!-- deposit to FinancialAccount -->
@@ -637,8 +637,8 @@ along with this software (see the LICENSE.md file). If not, see
                     paymentId:faTrans.paymentId, invoiceId:faTrans.invoiceId, orderId:faTrans.orderId, orderItemSeqId:faTrans.orderItemSeqId,
                     performedByUserId:ec.user.userId}"/>
             <set field="reverseMap.reverseOfTransId" from="finAccountTransId"/>
-            <set field="reverseMap.finAccountTransTypeEnumId" from="faTrans.finAccountTransTypeEnumId == 'FattDeposit' ? 'FattWithdraw' :
-                    (faTrans.finAccountTransTypeEnumId == 'FattWithdraw' ? 'FattDeposit' : faTrans.finAccountTransTypeEnumId)"/>
+            <set field="reverseMap.finAccountTransTypeEnumId" from="faTrans.finAccountTransTypeEnumId === 'FattDeposit' ? 'FattWithdraw' :
+                    (faTrans.finAccountTransTypeEnumId === 'FattWithdraw' ? 'FattDeposit' : faTrans.finAccountTransTypeEnumId)"/>
 
             <!-- create the new transaction -->
             <service-call name="create#mantle.account.financial.FinancialAccountTrans" in-map="reverseMap" out-map="revOut"/>
@@ -763,7 +763,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="withdrawNow">
                 <!-- withdraw from FinancialAccount -->
                 <service-call name="mantle.account.FinancialAccountServices.withdraw#FinancialAccount" in-map="context" out-map="context"/>
-                <if condition="responseCode != 'success'"><return error="true" message="${responseMessage}"/></if>
+                <if condition="responseCode !== 'success'"><return error="true" message="${responseMessage}"/></if>
                 <!-- update Payment record, set finAccountTransId -->
                 <service-call name="update#mantle.account.payment.Payment" in-map="{paymentId:paymentId, finAccountTransId:finAccountTransId}"/>
             </if>
@@ -851,15 +851,15 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="ownerPartyId" from="financialAccount.ownerPartyId"/>
             <set field="fromPartyId" from="invoice.fromPartyId"/>
             <set field="toPartyId" from="invoice.toPartyId"/>
-            <if condition="organizationPartyId != fromPartyId &amp;&amp; organizationPartyId != toPartyId">
+            <if condition="organizationPartyId !== fromPartyId &amp;&amp; organizationPartyId !== toPartyId">
                 <message error="true">Financial Account organization ${organizationPartyId} is not a party to invoice ${invoiceId}</message></if>
-            <if condition="ownerPartyId != fromPartyId &amp;&amp; ownerPartyId != toPartyId">
+            <if condition="ownerPartyId !== fromPartyId &amp;&amp; ownerPartyId !== toPartyId">
                 <message error="true">Financial Account owner ${ownerPartyId} is not a party to invoice ${invoiceId}</message></if>
             <check-errors/>
 
             <!-- invoice from org is receivable, settled on the ITEM level by deposit to fin account in exchange for part/all of corresponding payment -->
             <!-- note that this is the opposite of the invoice level, for example funds flow from payment to invoice to invoice item (as FA trans) -->
-            <set field="isDeposit" from="organizationPartyId == fromPartyId"/>
+            <set field="isDeposit" from="organizationPartyId === fromPartyId"/>
             <!-- unless the amount is negative on the InvoiceItem, then it is withdrawn (or a deposit for payable invoices) -->
             <if condition="toDecimal(amount).compare(0) &lt; 0">
                 <set field="isDeposit" from="!isDeposit"/>
@@ -906,8 +906,8 @@ along with this software (see the LICENSE.md file). If not, see
             If the Payment has a finAccountId but no finAccountTransId create a deposit or withdrawal and populate Payment.finAccountTransId.
 
             This is meant for two scenarios:
-            1. paymentTypeEnumId == 'PtFinancialAccount': should have a payment instrument/method that is not FinancialAccount to represent transfer of funds to/from the FA account via the payment (deposit for incoming, withdraw for outgoing)
-            2. paymentTypeEnumId != 'PtFinancialAccount' AND paymentInstrumentEnumId == 'PiFinancialAccount' then it is a payment for invoice/etc paid via FinancialAccount (withdraw for incoming, deposit for outgoing)
+            1. paymentTypeEnumId === 'PtFinancialAccount': should have a payment instrument/method that is not FinancialAccount to represent transfer of funds to/from the FA account via the payment (deposit for incoming, withdraw for outgoing)
+            2. paymentTypeEnumId !== 'PtFinancialAccount' AND paymentInstrumentEnumId === 'PiFinancialAccount' then it is a payment for invoice/etc paid via FinancialAccount (withdraw for incoming, deposit for outgoing)
         </description>
         <in-parameters>
             <parameter name="paymentId" required="true"/>
@@ -933,20 +933,20 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="ownerPartyId" from="financialAccount.ownerPartyId"/>
             <set field="fromPartyId" from="payment.fromPartyId"/>
             <set field="toPartyId" from="payment.toPartyId"/>
-            <if condition="organizationPartyId != fromPartyId &amp;&amp; organizationPartyId != toPartyId">
+            <if condition="organizationPartyId !== fromPartyId &amp;&amp; organizationPartyId !== toPartyId">
                 <message error="true">Financial Account organization ${organizationPartyId} is not a party to payment ${paymentId}</message></if>
-            <if condition="ownerPartyId != fromPartyId &amp;&amp; ownerPartyId != toPartyId">
+            <if condition="ownerPartyId !== fromPartyId &amp;&amp; ownerPartyId !== toPartyId">
                 <message error="true">Financial Account owner ${ownerPartyId} is not a party to payment ${paymentId}</message></if>
             <check-errors/>
 
-            <if condition="payment.paymentTypeEnumId == 'PtFinancialAccount'"><then>
+            <if condition="payment.paymentTypeEnumId === 'PtFinancialAccount'"><then>
                 <!-- payment represents a transfer of funds from the payment instrument/method to the finAccountId -->
-                <set field="isDeposit" from="organizationPartyId == toPartyId"/>
-            </then><else-if condition="payment.paymentInstrumentEnumId == 'PiFinancialAccount'">
+                <set field="isDeposit" from="organizationPartyId === toPartyId"/>
+            </then><else-if condition="payment.paymentInstrumentEnumId === 'PiFinancialAccount'">
                 <!-- payment represents a payment via finAccountId -->
                 <!-- other party (non org) owns the FA, so: from org to owner (deposit); from owner to org (withdraw) -->
                 <!-- payment to org is incoming payment (for receivable), settled by withdraw from fin account in exchange for part/all of corresponding payment -->
-                <set field="isDeposit" from="organizationPartyId == fromPartyId"/>
+                <set field="isDeposit" from="organizationPartyId === fromPartyId"/>
             </else-if><else>
                 <return message="Payment has a Financial Account ID but is not a Financial Account type payment OR some other type of payment with a Financial Account payment instrument, so not creating financial account transaction"/>
             </else></if>
@@ -971,7 +971,7 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-update value-field="payment"/>
 
             <!-- if status Authorized now consider Delivered; make sure finAccountTransId set first so not redone from SECA rule -->
-            <if condition="payment.statusId == 'PmntAuthorized'">
+            <if condition="payment.statusId === 'PmntAuthorized'">
                 <service-call name="update#mantle.account.payment.Payment" in-map="{paymentId:paymentId, statusId:'PmntDelivered'}"/></if>
 
             <!-- TODO: adjust Payment GL posting to post to Financial Account In Transit account (deposit or withdraw)
@@ -1023,10 +1023,10 @@ along with this software (see the LICENSE.md file). If not, see
                         referenceNum:authOut.finAccountAuthId, approvalCode:authOut.finAccountAuthId,
                         responseCode:authOut.responseCode, reasonCode:null, reasonMessage:authOut.responseMessage,
                         transactionDate:ec.user.nowTimestamp,
-                        resultSuccess:(authOut.responseCode == 'success' ? 'Y' : 'N'),
-                        resultDeclined:(authOut.responseCode == 'success' ? 'N' : 'Y'),
+                        resultSuccess:(authOut.responseCode === 'success' ? 'Y' : 'N'),
+                        resultDeclined:(authOut.responseCode === 'success' ? 'N' : 'Y'),
                         resultError:'N',
-                        resultNsf:(authOut.responseCode == 'nsf' ? 'Y' : 'N')}"/>
+                        resultNsf:(authOut.responseCode === 'nsf' ? 'Y' : 'N')}"/>
 
             <if condition="authOut.finAccountAuthId">
                 <set field="payment.finAccountAuthId" from="authOut.finAccountAuthId"/>
@@ -1058,10 +1058,10 @@ along with this software (see the LICENSE.md file). If not, see
                         referenceNum:wdOut.finAccountTransId, approvalCode:wdOut.finAccountTransId,
                         responseCode:wdOut.responseCode, reasonCode:null, reasonMessage:wdOut.responseMessage,
                         transactionDate:ec.user.nowTimestamp,
-                        resultSuccess:(wdOut.responseCode == 'success' ? 'Y' : 'N'),
-                        resultDeclined:(wdOut.responseCode == 'success' ? 'N' : 'Y'),
+                        resultSuccess:(wdOut.responseCode === 'success' ? 'Y' : 'N'),
+                        resultDeclined:(wdOut.responseCode === 'success' ? 'N' : 'Y'),
                         resultError:'N',
-                        resultNsf:(wdOut.responseCode == 'nsf' ? 'Y' : 'N')}"/>
+                        resultNsf:(wdOut.responseCode === 'nsf' ? 'Y' : 'N')}"/>
 
             <if condition="wdOut.finAccountTransId">
                 <set field="payment.finAccountTransId" from="wdOut.finAccountTransId"/>

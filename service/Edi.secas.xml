@@ -31,7 +31,7 @@ along with this software (see the LICENSE.md file). If not, see
     <seca id="EdiShipmentShippedRecordNotice" service="update#mantle.shipment.Shipment" when="post-service">
         <condition>
             <!-- not when an Un-deliver takes a delivered shipment back to shipped: its 856 was sent (Big-Reviews1 E:C1-6) -->
-            <expression>statusChanged &amp;&amp; statusId == 'ShipShipped' &amp;&amp; oldStatusId != 'ShipDelivered'</expression>
+            <expression>statusChanged &amp;&amp; statusId === 'ShipShipped' &amp;&amp; oldStatusId !== 'ShipDelivered'</expression>
         </condition>
         <actions>
             <!-- on the sellers' connections, whoever shipped -->

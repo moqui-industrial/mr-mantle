@@ -47,7 +47,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <entity-find-one entity-name="mantle.party.time.TimePeriodType" value-field="targetPeriodType">
                         <field-map field-name="timePeriodTypeId"/></entity-find-one>
                     <set field="childPeriodType" from="targetPeriodType"/>
-                    <while condition="childPeriodType?.parentPeriodTypeId &amp;&amp; childPeriodType.parentPeriodTypeId != parentPeriod.timePeriodTypeId">
+                    <while condition="childPeriodType?.parentPeriodTypeId &amp;&amp; childPeriodType.parentPeriodTypeId !== parentPeriod.timePeriodTypeId">
                         <entity-find-one entity-name="mantle.party.time.TimePeriodType" value-field="childPeriodType">
                             <field-map field-name="timePeriodTypeId" from="childPeriodType.parentPeriodTypeId"/></entity-find-one>
                     </while>
@@ -79,7 +79,7 @@ along with this software (see the LICENSE.md file). If not, see
                 </else></if>
             </if>
             <iterate list="childPeriodList" entry="childPeriod">
-                <if condition="childPeriod.timePeriodTypeId == timePeriodTypeId"><then>
+                <if condition="childPeriod.timePeriodTypeId === timePeriodTypeId"><then>
                     <script>timePeriodList.push(childPeriod)</script>
                 </then><else>
                     <service-call name="mantle.party.TimeServices.get#DescendantPeriods" out-map="childGetOut" out-map-add-to-existing="false"
@@ -185,7 +185,7 @@ along with this software (see the LICENSE.md file). If not, see
                 //     period first solves the problem
                 let fromDt = plusDays(dateOf(thruDate), 1)
                 const periodLength = toDecimal(timePeriodType.periodLength).toNumber()
-                if (periodLength < 1 && timePeriodType.lengthUomId == 'TF_mon') {
+                if (periodLength < 1 && timePeriodType.lengthUomId === 'TF_mon') {
                     // special case for Semi-Month
                     const maxDays = daysInMonth(fromDt)
                     const days = Math.floor(maxDays * periodLength)
@@ -216,7 +216,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="thruDate == null"><script><![CDATA[
                 let thruDt = dateOf(fromDate)
                 const periodLength = toDecimal(timePeriodType.periodLength).toNumber()
-                if (periodLength < 1 && timePeriodType.lengthUomId == 'TF_mon') {
+                if (periodLength < 1 && timePeriodType.lengthUomId === 'TF_mon') {
                     // special case for Semi-Month
                     const maxDays = daysInMonth(thruDt)
                     const days = Math.floor(maxDays * periodLength)
@@ -261,22 +261,22 @@ along with this software (see the LICENSE.md file). If not, see
                     <field-map field-name="timePeriodId" from="parentPeriodId"/></entity-find-one>
                 <if condition="previousPeriod?.periodNum &amp;&amp; parentPeriodId &amp;&amp; previousPeriod?.parentPeriodId"><then>
                     <!-- see if each parent has a parent, if so use those -->
-                    <if condition="(parentPeriod.parentPeriodId || parentPeriodId) == (previousPeriodParent.parentPeriodId || previousPeriod.parentPeriodId)">
+                    <if condition="(parentPeriod.parentPeriodId || parentPeriodId) === (previousPeriodParent.parentPeriodId || previousPeriod.parentPeriodId)">
                         <then><set field="periodNum" from="previousPeriod.periodNum + 1"/></then>
                         <else><set field="periodNum" from="1"/></else>
                     </if>
-                </then><else-if condition="nextPeriod?.periodNum &amp;&amp; parentPeriodId &amp;&amp; nextPeriod?.parentPeriodId &amp;&amp; (parentPeriod.parentPeriodId || parentPeriodId) == (nextPeriodParent.parentPeriodId || nextPeriod.parentPeriodId)">
+                </then><else-if condition="nextPeriod?.periodNum &amp;&amp; parentPeriodId &amp;&amp; nextPeriod?.parentPeriodId &amp;&amp; (parentPeriod.parentPeriodId || parentPeriodId) === (nextPeriodParent.parentPeriodId || nextPeriod.parentPeriodId)">
                     <set field="periodNum" from="nextPeriod.periodNum - 1"/>
                 </else-if><else>
                     <!-- calculate based on calendar year -->
                     <!-- a JavaScript Date does not survive a context set, so each use reads the date again -->
-                    <if condition="timePeriodType.lengthUomId == 'TF_yr'"><then>
+                    <if condition="timePeriodType.lengthUomId === 'TF_yr'"><then>
                         <set field="periodNum" from="dateOf(fromDate).getUTCFullYear()"/>
-                    </then><else-if condition="timePeriodType.lengthUomId == 'TF_mon'">
+                    </then><else-if condition="timePeriodType.lengthUomId === 'TF_mon'">
                         <set field="periodNum" from="Math.trunc(dateOf(fromDate).getUTCMonth() / toDecimal(timePeriodType.periodLength).toNumber()) + 1"/>
                         <if condition="toDecimal(timePeriodType.periodLength).compare(1) &lt; 0 &amp;&amp; dateOf(fromDate).getUTCDate() &gt; 1">
                             <set field="periodNum" from="periodNum + 1"/></if>
-                    </else-if><else-if condition="timePeriodType.lengthUomId == 'TF_wk'">
+                    </else-if><else-if condition="timePeriodType.lengthUomId === 'TF_wk'">
                         <set field="periodNum" from="Math.trunc((Math.floor((dateOf(fromDate) - Date.UTC(dateOf(fromDate).getUTCFullYear(), 0, 1)) / 86400000 / 7) + 1) / toDecimal(timePeriodType.periodLength).toNumber())"/>
                     </else-if></if>
                 </else></if>
@@ -359,7 +359,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="timePeriod == null"><return error="true" message="Time period ${timePeriodId} not found"/></if>
             <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
                 <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/FiscalPeriods.js').requirePeriodParty(timePeriod.partyId, [])</script></if>
-            <if condition="timePeriod.isClosed == 'Y'"><return type="danger" message="Period ${timePeriod.periodName} is closed, cannot delete"/></if>
+            <if condition="timePeriod.isClosed === 'Y'"><return type="danger" message="Period ${timePeriod.periodName} is closed, cannot delete"/></if>
 
             <entity-find entity-name="mantle.party.time.TimePeriod" list="nextTimePeriodList">
                 <econdition field-name="previousPeriodId" from="timePeriodId"/></entity-find>
@@ -384,7 +384,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="fromTimestamp" from="ec.l10n.parseTimestamp(textOf(dateOf(timePeriod.fromDate)) + ' 00:00:00.000', 'yyyy-MM-dd HH:mm:ss.SSS')"/>
             <set field="thruTimestamp" from="ec.l10n.parseTimestamp(textOf(dateOf(timePeriod.thruDate)) + ' 23:59:59.999', 'yyyy-MM-dd HH:mm:ss.SSS')"/>
 
-            <if condition="timePeriodType?.periodPurposeEnumId == 'Payroll'">
+            <if condition="timePeriodType?.periodPurposeEnumId === 'Payroll'">
                 <!-- Check if there are existing Time Entries, found by the user or not. If there are, refuse to delete the Time Period. -->
                 <entity-find entity-name="mantle.work.time.TimeEntry" list="timeEntryList" limit="1" disable-authz="true">
                     <econdition field-name="clientPartyId" from="timePeriod.partyId"/>

@@ -57,11 +57,11 @@ along with this software (see the LICENSE.md file). If not, see
                 <return error="true" message="SELF_APPROVAL: Your own pay rate is set by another payroll editor"/></if>
             <!-- a client billing rate and a contractor's worker rate are money: one who manages it (check#Money, WorkAccess.js;
                 MR-Upgrade §6.1), when a user asks for it -->
-            <if condition="ratePurposeEnumId == 'RaprClient' || (ratePurposeEnumId == 'RaprVendor' &amp;&amp; !employeePay)">
+            <if condition="ratePurposeEnumId === 'RaprClient' || (ratePurposeEnumId === 'RaprVendor' &amp;&amp; !employeePay)">
                 <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireMoney()"><return/></if></if>
             <!-- a labor costing rate (RaprCost) is finance administration's, of an organization in its scope or shared (store#CostingRate,
                 impl-people P10: PERMISSION_DENIED, ORGANIZATION_DENIED); the rates of the other purposes carry no organization -->
-            <if condition="ratePurposeEnumId == 'RaprCost'">
+            <if condition="ratePurposeEnumId === 'RaprCost'">
                 <script>ec.resource.script('component://mr-mantle/service/mantle/humanres/CostingRates.js').execute('checkWrite', {organizationPartyId: organizationPartyId || null})</script>
                 <else-if condition="!workEffortId &amp;&amp; ['RaprClient', 'RaprVendor'].includes(ratePurposeEnumId)">
                     <set field="organizationPartyId" from="organizationPartyId || (employeePay ? null : ec.resource.script('component://mr-mantle/service/mantle/humanres/RateAccess.js').defaultOrganization())"/></else-if>
@@ -106,10 +106,10 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- SEC-BOS-114: never the payroll editor's own pay rate; another payroll editor sets it -->
             <if condition="ownPay">
                 <return error="true" message="SELF_APPROVAL: Your own pay rate is set by another payroll editor"/></if>
-            <if condition="rate?.ratePurposeEnumId == 'RaprClient' || (rate?.ratePurposeEnumId == 'RaprVendor' &amp;&amp; !employeePay)">
+            <if condition="rate?.ratePurposeEnumId === 'RaprClient' || (rate?.ratePurposeEnumId === 'RaprVendor' &amp;&amp; !employeePay)">
                 <if condition="!ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').requireMoney()"><return/></if></if>
             <if condition="rate"><script>ec.resource.script('component://mr-mantle/service/mantle/humanres/RateAccess.js').requireRate(rate, {employeePay, changed: true})</script></if>
-            <if condition="rate?.ratePurposeEnumId == 'RaprCost'">
+            <if condition="rate?.ratePurposeEnumId === 'RaprCost'">
                 <script>ec.resource.script('component://mr-mantle/service/mantle/humanres/CostingRates.js').execute('checkWrite', {organizationPartyId: rate.organizationPartyId || null})</script></if>
             <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').asRead('mantle.humanres.rate.RateAmount',
                     {rateAmountId:rateAmountId}, lastUpdatedStamp, 'The rate')</script>

@@ -1244,7 +1244,7 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
             <!-- a change of a stop locks it, then a concurrent submit of the same operation that waited on the lock answers
                 the first one's result -->
-            <if condition="action != 'open' &amp;&amp; productionDowntimeId">
+            <if condition="action !== 'open' &amp;&amp; productionDowntimeId">
                 <entity-find-one entity-name="mantle.work.production.ProductionDowntime" value-field="lockedDowntime"
                         for-update="true"/>
                 <set field="result" from="posting.settled(begun.op)"/>

@@ -18,12 +18,12 @@ along with this software (see the LICENSE.md file). If not, see
 <eecas xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-entity-eca.xsd">
     <eeca id="PaymentPayrollOrigin" entity="mantle.account.payment.Payment" on-create="true" on-update="true"
             run-on-error="false" run-before="true" get-entire-entity="true">
-        <condition><expression>paymentTypeEnumId == 'PtPayrollPayment'</expression></condition>
+        <condition><expression>paymentTypeEnumId === 'PtPayrollPayment'</expression></condition>
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/account/PayrollOrigin.js').markPaymentValue(entityValue)</script></actions>
     </eeca>
     <eeca id="AcctgTransPayrollOrigin" entity="mantle.ledger.transaction.AcctgTrans" on-create="true" on-update="true"
             run-on-error="false" run-before="true" get-entire-entity="true">
-        <condition><expression>payrollOrigin != 'Y' &amp;&amp; (invoiceId || paymentId || toInvoiceId || toPaymentId)</expression></condition>
+        <condition><expression>payrollOrigin !== 'Y' &amp;&amp; (invoiceId || paymentId || toInvoiceId || toPaymentId)</expression></condition>
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/account/PayrollOrigin.js').markTransactionValue(entityValue)</script></actions>
     </eeca>
     <eeca id="PaymentApplicationPayrollOrigin" entity="mantle.account.payment.PaymentApplication" on-create="true"

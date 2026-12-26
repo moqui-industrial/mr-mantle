@@ -280,7 +280,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- a corrected address goes to the order's parts or the shipment's segments that had the original only through
                 their own services, which check the order or the shipment (mr-moqui plans/Big-Reviews1.md 2.1); a closed part
                 or a shipped shipment keeps the address it went to (openOnly), so the cleansing stays -->
-            <if condition="contactMechId != origContactMechId">
+            <if condition="contactMechId !== origContactMechId">
                 <if condition="orderId">
                     <service-call name="mantle.order.OrderServices.set#OrderPartAddress"
                             in-map="{orderId:orderId, postalContactMechId:contactMechId, replacesContactMechId:origContactMechId, openOnly:true}"/>
@@ -439,7 +439,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- call gateway (could be local) service to calculate shipping charges -->
             <service-call name="${getOrderRateServiceName}" in-map="context" out-map="context"/>
 
-            <if condition="productStore?.markupOrderShipLabels == 'Y' || ec.user.getPreference('AllStoresMarkupLabelOrder') == 'true'">
+            <if condition="productStore?.markupOrderShipLabels === 'Y' || ec.user.getPreference('AllStoresMarkupLabelOrder') === 'true'">
                 <service-call name="mantle.shipment.CarrierServices.get#ShipLabelMarkup" out-map="markupOut" out-map-add-to-existing="false"
                         in-map="{productStoreId:productStore.productStoreId, carrierPartyId:carrierPartyId,
                                         shipmentMethodEnumId:shipmentMethodEnumId}"/>
@@ -579,7 +579,7 @@ along with this software (see the LICENSE.md file). If not, see
                                     productStoreId:productStoreId, vendorPartyId:orderPart.vendorPartyId,
                                     currencyUomId:orderHeader.currencyUomId}"/>
                     <iterate list="bulkOut.shippingRateInfoList" entry="shippingRateInfo">
-                        <if condition="productStore?.markupOrderShipLabels == 'Y' || ec.user.getPreference('AllStoresMarkupLabelOrder') == 'true'">
+                        <if condition="productStore?.markupOrderShipLabels === 'Y' || ec.user.getPreference('AllStoresMarkupLabelOrder') === 'true'">
                             <service-call name="mantle.shipment.CarrierServices.get#ShipLabelMarkup" out-map="markupOut" out-map-add-to-existing="false"
                                     in-map="{productStoreId:productStore.productStoreId, carrierPartyId:shippingRateInfo.carrierPartyId,
                                         shipmentMethodEnumId:shippingRateInfo.shipmentMethodEnumId}"/>
@@ -596,7 +596,7 @@ along with this software (see the LICENSE.md file). If not, see
                     </iterate>
 
 
-                    <if condition="!postalContactMechId &amp;&amp; bulkOut.destPostalContactMechId &amp;&amp; bulkOut.destPostalContactMechId != orderPart.postalContactMechId">
+                    <if condition="!postalContactMechId &amp;&amp; bulkOut.destPostalContactMechId &amp;&amp; bulkOut.destPostalContactMechId !== orderPart.postalContactMechId">
                         <set field="orderPart.postalContactMechId" from="bulkOut.destPostalContactMechId"/>
                         <!-- use entity auto service to update postalContactMechId (and ONLY postalContactMechId) -->
                         <service-call name="update#mantle.order.OrderPart" in-map="{orderId:orderId,
@@ -685,7 +685,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <entity-find-one entity-name="mantle.product.store.ProductStore" value-field="productStore" cache="true">
                     <field-map field-name="productStoreId" from="shipment.productStoreId"/></entity-find-one>
             </if>
-            <if condition="productStore?.markupShipmentShipLabels == 'Y' || ec.user.getPreference('AllStoresMarkupLabelShipment') == 'true'">
+            <if condition="productStore?.markupShipmentShipLabels === 'Y' || ec.user.getPreference('AllStoresMarkupLabelShipment') === 'true'">
                 <entity-find entity-name="mantle.shipment.ShipmentRouteSegment" list="srsList">
                     <econdition field-name="shipmentId"/>
                     <econdition field-name="shipmentRouteSegmentSeqId" ignore-if-empty="true"/>
@@ -870,7 +870,7 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.shipment.carrier.ShippingGatewayConfig" value-field="shippingGatewayConfig"/>
             <if condition="shippingGatewayConfig == null"><log level="error" message="No ShippingGatewayConfig found with ID ${shippingGatewayConfigId}"/><return/></if>
 
-            <if condition="routeSegment.shippingGatewayConfigId != shippingGatewayConfigId">
+            <if condition="routeSegment.shippingGatewayConfigId !== shippingGatewayConfigId">
                 <set field="routeSegment.shippingGatewayConfigId" from="shippingGatewayConfigId"/>
                 <entity-update value-field="routeSegment"/>
             </if>
@@ -984,7 +984,7 @@ along with this software (see the LICENSE.md file). If not, see
             <iterate list="quantityByProductId" key="productId" entry="quantity">
                 <set field="product" from="ec.resource.script('component://mr-mantle/service/mantle/product/ProductReads.js').named(productId)"/>
                 <if condition="product == null"><return error="true" message="Product ${productId} not found"/></if>
-                <if condition="product.shippingInsuranceReqd == 'Y'"><set field="insuranceRequired" from="true"/></if>
+                <if condition="product.shippingInsuranceReqd === 'Y'"><set field="insuranceRequired" from="true"/></if>
 
                 <!-- NOTE: PptAverage = Average Cost -->
                 <service-call name="mantle.product.PriceServices.get#ProductPriceByType" out-map="costOut"
@@ -992,7 +992,7 @@ along with this software (see the LICENSE.md file). If not, see
                             productStoreId:productStoreId, vendorPartyId:vendorPartyId}"/>
                 <if condition="costOut.price != null &amp;&amp; !toDecimal(costOut.price).isZero()"><then>
                     <set field="packageTotalCost" from="packageTotalCost.add(toDecimal(costOut.price ?? 0).multiply(quantity ?? 0))"/>
-                </then><else-if condition="product.shippingInsuranceReqd == 'Y'">
+                </then><else-if condition="product.shippingInsuranceReqd === 'Y'">
                     <log level="warn" message="Product ${productId} has shippingInsuranceReqd=Y but no ${currencyUomId} Cost (ProductPrice type PptAverage)"/>
                 </else-if></if>
 
@@ -1055,7 +1055,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <!-- the line's own product, whichever organization has it -->
                 <set field="product" from="ec.resource.script('component://mr-mantle/service/mantle/product/ProductReads.js').held(orderItem.productId, true)"/>
                 <set field="typeEnum" from="product?.['ProductType#moqui.basic.Enumeration']"/>
-                <if condition="(!product?.chargeShipping || product?.chargeShipping == 'Y') &amp;&amp;
+                <if condition="(!product?.chargeShipping || product?.chargeShipping === 'Y') &amp;&amp;
                         ['PtAsset', 'PtDigitalAsset', 'PtAssetUse', 'PtPickAssembly'].includes(product?.productTypeEnumId)">
                     <set field="itemCount" from="itemCount.add(1)"/>
 
@@ -1098,7 +1098,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <entity-find-one entity-name="moqui.basic.Enumeration" value-field="shipmentMethodEnum">
                         <field-map field-name="enumId" from="orderPart.shipmentMethodEnumId"/></entity-find-one>
                     <set field="carrierName" value="${ec.resource.expand('PartyNameTemplate','',carrierDetail)}"/>
-                    <set field="itemDescription" value="${orderPart.carrierPartyId == '_NA_' ? '' : (carrierName + ' - ') }${shipmentMethodEnum.description}"/>
+                    <set field="itemDescription" value="${orderPart.carrierPartyId === '_NA_' ? '' : (carrierName + ' - ') }${shipmentMethodEnum.description}"/>
                     <service-call name="create#mantle.order.OrderItem" in-map="{orderId:orderId, orderPartSeqId:orderPartSeqId,
                             itemTypeEnumId:'ItemShipping', quantity:1, unitAmount:shippingTotal, itemDescription:itemDescription}"
                             out-map="context"/>

@@ -458,7 +458,7 @@ along with this software (see the LICENSE.md file). If not, see
                 }
 
                 let carrierPartyDetail = null
-                if (orderPart.carrierPartyId && orderPart.carrierPartyId != "_NA_")
+                if (orderPart.carrierPartyId && orderPart.carrierPartyId !== "_NA_")
                     carrierPartyDetail = ec.entity.find("mantle.party.PartyDetail").condition("partyId", orderPart.carrierPartyId).one()
 
                 const partPaymentList = Array.from(paymentList).filter((it) => it.orderPartSeqId === orderPart.orderPartSeqId)
@@ -686,9 +686,9 @@ along with this software (see the LICENSE.md file). If not, see
                     <field-map field-name="userId" from="auditLog.changedByUserId"/></entity-find-one>
                 <entity-find-one entity-name="moqui.basic.Enumeration" value-field="changeReasonEnum">
                     <field-map field-name="enumId" from="auditLog.changeReason"/></entity-find-one>
-                <if condition="auditLog.changedFieldName == 'quantity'"><then>
+                <if condition="auditLog.changedFieldName === 'quantity'"><then>
                     <script>itemQuantityAuditList.push({auditLog:auditLog, userAccount:userAccount, changeReasonEnum:changeReasonEnum})</script>
-                </then><else-if condition="auditLog.changedFieldName != 'unitAmount'">
+                </then><else-if condition="auditLog.changedFieldName !== 'unitAmount'">
                     <script>itemOtherAuditList.push({auditLog:auditLog, userAccount:userAccount})</script>
                 </else-if><else>
                     <script>itemUnitAmountAuditList.push({auditLog:auditLog, userAccount:userAccount, changeReasonEnum:changeReasonEnum})</script>
@@ -780,7 +780,7 @@ along with this software (see the LICENSE.md file). If not, see
                     in-map="{orderId:orderItem.orderId, orderItemSeqId:orderItem.orderItemSeqId}"/>
             <set field="returnIdSet" from="[]"/>
             <iterate list="returnItemList" entry="returnItem">
-                <if condition="returnItem.orderItemSeqId != orderItemSeqId"><continue/></if>
+                <if condition="returnItem.orderItemSeqId !== orderItemSeqId"><continue/></if>
                 <script>if (!returnIdSet.includes(returnItem.returnId)) returnIdSet.push(returnItem.returnId)</script>
             </iterate>
             <script>returnIdSet.sort()</script>
@@ -830,7 +830,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="(opcmList?.length > 0)"><script>for (const opcm of opcmList) postalContactMechIdList.push(opcm.contactMechId)</script></if>
 
             <!-- Payment/PaymentMethod -->
-            <if condition="postalContactMechIdList.length == 0">
+            <if condition="postalContactMechIdList.length === 0">
                 <entity-find entity-name="mantle.account.payment.Payment" list="paymentList">
                     <econdition field-name="orderId"/><econdition field-name="orderPartSeqId"/>
                     <econdition field-name="paymentMethodId" operator="is-not-null"/>
@@ -845,7 +845,7 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
 
             <!-- if none found get billing address for CustomerBillTo or customerPartyId -->
-            <if condition="postalContactMechIdList.length == 0">
+            <if condition="postalContactMechIdList.length === 0">
                 <if condition="useCustomerBillTo">
                     <entity-find entity-name="mantle.order.OrderPartParty" list="oppList">
                         <econdition field-name="orderId"/><econdition field-name="orderPartSeqId"/>
@@ -941,12 +941,12 @@ along with this software (see the LICENSE.md file). If not, see
                 <if condition="['PmntAuthorized', 'PmntDelivered', 'PmntConfirmed'].includes(payment.statusId)"><then>
                     <set field="totalPromised" from="toDecimal(totalPromised).add(payment.amount ?? 0)"/>
                     <set field="totalAuthorized" from="toDecimal(totalAuthorized).add(payment.amount ?? 0)"/>
-                </then><else-if condition="payment.statusId == 'PmntPromised'">
+                </then><else-if condition="payment.statusId === 'PmntPromised'">
                     <set field="totalPromised" from="toDecimal(totalPromised).add(payment.amount ?? 0)"/>
                 </else-if></if>
                 <if condition="payment.paymentMethodId &amp;&amp; !(['PmntCancelled', 'PmntVoid', 'PmntDeclined'].includes(payment.statusId))">
                     <script>if (!paymentMethodIdSet.includes(payment.paymentMethodId)) paymentMethodIdSet.push(payment.paymentMethodId)</script></if>
-                <if condition="payment.amountUomId != orderHeader.currencyUomId">
+                <if condition="payment.amountUomId !== orderHeader.currencyUomId">
                     <script>approveWarnings.push(ec.resource.expand('OrderApproveCurrencyDifferent', null))</script></if>
             </iterate>
             <if condition="orderHeader.grandTotal != null &amp;&amp; toDecimal(totalPromised).compare(orderHeader.grandTotal) &lt; 0">
@@ -1033,9 +1033,9 @@ along with this software (see the LICENSE.md file). If not, see
                     and no store's settings apply, so the new-customer and shipping-address checks, which guard a first order's goods
                     and their delivery, do not stop it; its part's address is where its tax is worked out (X1). A store ticket order
                     keeps its store's settings, and every warning another service adds (Sales' rules) still applies. -->
-                <set field="ticketOrder" from="!productStoreId &amp;&amp; orderHeader.orderPurposeEnumId == 'OrpEventRegistration'"/>
+                <set field="ticketOrder" from="!productStoreId &amp;&amp; orderHeader.orderPurposeEnumId === 'OrpEventRegistration'"/>
                 <!-- check new customer (no other orders; see also PromotionServices.apply#NewCustomerDiscount) -->
-                <if condition="!ticketOrder &amp;&amp; otherPartCount == 0 &amp;&amp; !('false' === storeSettingList.find((it) =&gt; it.settingTypeEnumId === 'PsstOrdApproveNewCust')?.settingValue)">
+                <if condition="!ticketOrder &amp;&amp; otherPartCount === 0 &amp;&amp; !('false' === storeSettingList.find((it) =&gt; it.settingTypeEnumId === 'PsstOrdApproveNewCust')?.settingValue)">
                     <script>approveWarnings.push(ec.resource.expand('OrderApproveNewCustomer', null))</script>
                 </if>
 
@@ -1071,13 +1071,13 @@ along with this software (see the LICENSE.md file). If not, see
                                 if (billingAddress.contactMechId === shippingAddress.contactMechId) { foundCurMatch = true; break }
 
                                 // if key fields not equal (or present and not equal) continue because it's not a match
-                                if (billingAddress.postalCode != shippingAddress.postalCode) continue
+                                if (billingAddress.postalCode !== shippingAddress.postalCode) continue
                                 if (billingAddress.countryGeoId && shippingAddress.countryGeoId &&
-                                        billingAddress.countryGeoId != shippingAddress.countryGeoId) continue
+                                        billingAddress.countryGeoId !== shippingAddress.countryGeoId) continue
                                 if (billingAddress.unitNumber && shippingAddress.unitNumber &&
-                                        removeNonAlphaNumeric(billingAddress.unitNumber) != removeNonAlphaNumeric(shippingAddress.unitNumber)) continue
+                                        removeNonAlphaNumeric(billingAddress.unitNumber) !== removeNonAlphaNumeric(shippingAddress.unitNumber)) continue
                                 // last check tougher, match first number found in address1
-                                if (findFirstNumber(billingAddress.address1) != findFirstNumber(shippingAddress.address1)) continue
+                                if (findFirstNumber(billingAddress.address1) !== findFirstNumber(shippingAddress.address1)) continue
 
                                 // if we get here all matched so we're done
                                 foundCurMatch = true
@@ -1097,15 +1097,15 @@ along with this software (see the LICENSE.md file). If not, see
                         <set field="combinedCustName" value="${customerParty.organizationName?.trim()||''}${customerParty.firstName?.trim()||''}${customerParty.middleName ? ' ' + customerParty.middleName.trim() : ''}${customerParty.lastName ? ' ' + customerParty.lastName.trim() : ''}"/>
                         <set field="combinedPmPersonName" value="${paymentMethod.firstNameOnAccount?.trim()||''}${paymentMethod.middleNameOnAccount ? ' ' + paymentMethod.middleNameOnAccount.trim() : ''}${paymentMethod.lastNameOnAccount ? ' ' + paymentMethod.lastNameOnAccount.trim() : ''}"/>
                         <if condition="customerParty.organizationName"><then>
-                            <if condition="customerParty.organizationName.trim().toLowerCase() != paymentMethod.companyNameOnAccount?.trim()?.toLowerCase() &amp;&amp;
-                                    customerParty.organizationName != combinedPmPersonName?.toLowerCase()">
+                            <if condition="customerParty.organizationName.trim().toLowerCase() !== (paymentMethod.companyNameOnAccount?.trim()?.toLowerCase() ?? null) &amp;&amp;
+                                    customerParty.organizationName !== (combinedPmPersonName?.toLowerCase() ?? null)">
                                 <script>approveWarnings.push(ec.resource.expand(
                                         'Name on payment method ${paymentMethod.companyNameOnAccount || combinedPmPersonName} does not match customer name ${combinedCustName}', null))</script>
                             </if>
                         </then><else>
-                            <if condition="combinedCustName?.trim()?.toLowerCase() != combinedPmPersonName?.trim()?.toLowerCase() &amp;&amp;
-                                    (paymentMethod.firstNameOnAccount?.trim()?.toLowerCase() != customerParty.firstName?.trim()?.toLowerCase() ||
-                                        paymentMethod.lastNameOnAccount?.trim()?.toLowerCase() != customerParty.lastName?.trim()?.toLowerCase())">
+                            <if condition="combinedCustName?.trim()?.toLowerCase() !== combinedPmPersonName?.trim()?.toLowerCase() &amp;&amp;
+                                    (paymentMethod.firstNameOnAccount?.trim()?.toLowerCase() !== customerParty.firstName?.trim()?.toLowerCase() ||
+                                        paymentMethod.lastNameOnAccount?.trim()?.toLowerCase() !== customerParty.lastName?.trim()?.toLowerCase())">
                                 <script>approveWarnings.push(ec.resource.expand(
                                         'Name on payment method ${combinedPmPersonName} does not match customer name ${combinedCustName}', null))</script>
                             </if>
@@ -1148,11 +1148,11 @@ along with this software (see the LICENSE.md file). If not, see
                     <iterate list="billingAddressList" entry="addr">
                         <!-- skip billing addresses that are also shipping addresses, already checked above -->
                         <if condition="shippingAddressIdSet.includes(addr.contactMechId)"><continue/></if>
-                        <if condition="'CmtlBlacklisted' == addr.trustLevelEnumId">
+                        <if condition="'CmtlBlacklisted' === addr.trustLevelEnumId">
                             <script>approveWarnings.push(ec.resource.expand('Billing address ${addr.address1}, ${addr.postalCode} is BLACKLISTED', null))</script>
                             <continue/>
                         </if>
-                        <if condition="'CmtlGreylisted' == addr.trustLevelEnumId">
+                        <if condition="'CmtlGreylisted' === addr.trustLevelEnumId">
                             <script>approveWarnings.push(ec.resource.expand('Billing address ${addr.address1}, ${addr.postalCode} is Greylisted', null))</script>
                             <continue/>
                         </if>
@@ -1479,7 +1479,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <!-- a Shop order's receipt carries the link that confirms the buyer's checkout opt-ins waiting for it
                         (impl-commerce P9 follow-up; StoreTopics.js), sent to the checkout's own address when one is given; any
                         other order gets none and this changes nothing -->
-                    <if condition="emailTypeEnumId == 'PsetOrderPlaced'">
+                    <if condition="emailTypeEnumId === 'PsetOrderPlaced'">
                         <service-call name="mantle.public.AccountHubServices.make#OptInConfirmLink" in-map="{orderId:orderId, toAddress:givenAddresses}"
                                 out-map="optInLink" transaction="force-new" ignore-error="true" disable-authz="true"/>
                         <if condition="optInLink?.confirmUrl"><set field="bodyParameters" from="Object.assign({}, bodyParameters, {optInConfirmUrl: optInLink.confirmUrl})"/></if>

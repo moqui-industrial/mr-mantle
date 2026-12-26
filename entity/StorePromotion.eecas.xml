@@ -9,7 +9,7 @@
     <eeca id="StorePromotionDescriptionScript" entity="mantle.product.store.ProductStorePromotion"
             on-create="true" on-update="true" run-before="true" get-original-value="true">
         <actions><script>
-            if (eecaOperation != "update" || itemDescription != originalValue?.itemDescription)
+            if (eecaOperation !== "update" || itemDescription !== (originalValue?.itemDescription ?? null))
                 UserSecurityChecks.assertStoredTemplate(itemDescription, "ProductStorePromotion.itemDescription")
         </script></actions>
     </eeca>

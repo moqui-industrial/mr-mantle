@@ -220,7 +220,7 @@ along with this software (see the LICENSE.md file). If not, see
                     .disableAuthz().call()?.workEffortIdList || []) : []"/>
             <iterate list="assignedList" entry="assigned">
                 <if condition="protectedIds.includes(assigned.workEffortId) || hiddenIds.includes(assigned.workEffortId)"><continue/></if>
-                <if condition="taskList.some((task) => task.workEffortId == assigned.workEffortId)"><continue/></if>
+                <if condition="taskList.some((task) => task.workEffortId === assigned.workEffortId)"><continue/></if>
                 <if condition="assigned.rootWorkEffortId &amp;&amp; projectNames[assigned.rootWorkEffortId] == null">
                     <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="project">
                         <field-map field-name="workEffortId" from="assigned.rootWorkEffortId"/></entity-find-one>
@@ -380,7 +380,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="parentWorkEffortId">
                 <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="parentTask" disable-authz="true">
                     <field-map field-name="workEffortId" from="parentWorkEffortId"/></entity-find-one>
-                <if condition="parentTask?.workEffortTypeEnumId != 'WetTask'">
+                <if condition="parentTask?.workEffortTypeEnumId !== 'WetTask'">
                     <return error="true" message="PARENT_NOT_TASK: ${parentWorkEffortId} is not a task, so no task goes under it"/></if>
             </if>
             <if condition="workEffortId"><then>
@@ -446,7 +446,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="parentWorkEffortId">
                 <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="parentTask" disable-authz="true">
                     <field-map field-name="workEffortId" from="parentWorkEffortId"/></entity-find-one>
-                <if condition="parentTask?.workEffortTypeEnumId != 'WetTask'">
+                <if condition="parentTask?.workEffortTypeEnumId !== 'WetTask'">
                     <return error="true" message="PARENT_NOT_TASK: ${parentWorkEffortId} is not a task, so no task goes under it"/></if>
             </if>
             <set field="workEffortId" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js')
@@ -504,7 +504,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="parentWorkEffortId">
                 <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="parentTask" disable-authz="true">
                     <field-map field-name="workEffortId" from="parentWorkEffortId"/></entity-find-one>
-                <if condition="parentTask?.workEffortTypeEnumId != 'WetTask'">
+                <if condition="parentTask?.workEffortTypeEnumId !== 'WetTask'">
                     <return error="true" message="PARENT_NOT_TASK: ${parentWorkEffortId} is not a task, so no task goes under it"/></if>
             </if>
             <set field="movedProject" from="false"/>
@@ -512,18 +512,18 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="context.containsKey('rootWorkEffortId')">
                 <set field="newRootId" from="rootWorkEffortId || null"/>
                 <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="before"/>
-                <if condition="before != null &amp;&amp; before.workEffortTypeEnumId == 'WetTask' &amp;&amp; (before.rootWorkEffortId || null) != newRootId">
+                <if condition="before != null &amp;&amp; before.workEffortTypeEnumId === 'WetTask' &amp;&amp; (before.rootWorkEffortId || null) !== newRootId">
                     <set field="movedProject" from="true"/>
                     <!-- a task keeps its organization (OrganizationScope.js) -->
                     <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="newRoot" disable-authz="true">
                         <field-map field-name="workEffortId" from="newRootId"/></entity-find-one>
-                    <if condition="newRoot &amp;&amp; before.organizationPartyId &amp;&amp; before.organizationPartyId != newRoot.organizationPartyId">
+                    <if condition="newRoot &amp;&amp; before.organizationPartyId &amp;&amp; before.organizationPartyId !== newRoot.organizationPartyId">
                         <return error="true" message="Project ${rootWorkEffortId} is of another organization; ${workEffortId} moves only to a project of its own"/></if>
                     <set field="newParentId" from="parentWorkEffortId || before.parentWorkEffortId"/>
                     <if condition="newParentId">
                         <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="newParent">
                             <field-map field-name="workEffortId" from="newParentId"/></entity-find-one>
-                        <if condition="parentWorkEffortId &amp;&amp; (newParent?.rootWorkEffortId || null) != newRootId">
+                        <if condition="parentWorkEffortId &amp;&amp; (newParent?.rootWorkEffortId || null) !== newRootId">
                             <return error="true" message="Task ${parentWorkEffortId} is not in project ${rootWorkEffortId}, so ${workEffortId} cannot go under it"/></if>
                     </if>
                     <set field="refusal" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js').subItemsRefusal(workEffortId, newRootId)"/>
@@ -537,7 +537,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="movedProject">
                 <service-call name="mantle.work.TaskServices.move#TaskSubtreeProject" in-map="{workEffortId:workEffortId,
                         rootWorkEffortId:newRootId, clearParent:(before.parentWorkEffortId &amp;&amp; !parentWorkEffortId &amp;&amp;
-                        (newParent?.rootWorkEffortId || null) != newRootId)}"/>
+                        (newParent?.rootWorkEffortId || null) !== newRootId)}"/>
             </if>
             <if condition="milestoneWorkEffortId">
                 <service-call name="mantle.work.TaskServices.set#TaskMilestone" in-map="context"/>
@@ -1122,7 +1122,7 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="task" disable-authz="true"/>
             <if condition="task == null"><return error="true" message="Task ${workEffortId} not found"/></if>
             <set field="oldStatusId" from="task.statusId"/>
-            <set field="statusChanged" from="oldStatusId != statusId"/>
+            <set field="statusChanged" from="oldStatusId !== statusId"/>
             <if condition="!statusChanged">
                 <if condition="resolutionEnumId &amp;&amp; ['WeComplete', 'WeCancelled', 'WeClosed'].includes(statusId)">
                     <service-call name="update#mantle.work.effort.WorkEffort" in-map="{workEffortId:workEffortId, resolutionEnumId:resolutionEnumId}"/></if>
@@ -1315,7 +1315,7 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.work.effort.WorkEffortCategoryAppl" value-field="appl"/>
             <if condition="appl != null">
                 <set field="fieldRules" from="ec.resource.script('component://mr-mantle/service/mantle/work/WorkFieldRules.js')"/>
-                <set field="refusal" from="fieldRules.refusalOf(workEffortId, () =&gt; ({labels:fieldRules.labelsOf(workEffortId).filter(id =&gt; id != workEffortCategoryId)}))"/>
+                <set field="refusal" from="fieldRules.refusalOf(workEffortId, () =&gt; ({labels:fieldRules.labelsOf(workEffortId).filter(id =&gt; id !== workEffortCategoryId)}))"/>
                 <if condition="refusal"><script>ec.message.addError(refusal)</script><return/></if>
                 <entity-delete value-field="appl"/></if>
         </actions>
@@ -1495,7 +1495,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <!-- a work effort of another type (an event, a goal) is passed over before the planning guard, which refuses a goal -->
             <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="completed" disable-authz="true"/>
-            <if condition="completed?.workEffortTypeEnumId != 'WetTask'"><return/></if>
+            <if condition="completed?.workEffortTypeEnumId !== 'WetTask'"><return/></if>
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
             <script><![CDATA[
@@ -1799,7 +1799,7 @@ along with this software (see the LICENSE.md file). If not, see
                         <if condition="ec.message.hasError()"><return/></if>
                     </if>
                 </if>
-                <if condition="!partyId || partyId != checkedEntry?.partyId || workEffortId != checkedEntry?.workEffortId">
+                <if condition="!partyId || partyId !== (checkedEntry?.partyId ?? null) || workEffortId !== (checkedEntry?.workEffortId ?? null)">
                     <service-call name="mantle.work.TimeServices.check#TimeEntryPerson"
                             in-map="{partyId:partyId, date:fromDate, workEffortId:workEffortId, timesheetId:timesheetId}"/>
                     <if condition="ec.message.hasError()"><return/></if>

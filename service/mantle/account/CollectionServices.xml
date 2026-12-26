@@ -83,7 +83,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="includeZeroBalance &amp;&amp; customerIds">
                 <service-call name="mantle.ledger.LedgerServices.find#PartyAcctgPreference" out-map="preferenceOut"
                         in-map="{organizationPartyId:organizationPartyId}" disable-authz="true"/>
-                <set field="pairs" from="pairs.concat(customerIds.filter((id) => !pairs.some((pair) => pair[0] == id))
+                <set field="pairs" from="pairs.concat(customerIds.filter((id) => !pairs.some((pair) => pair[0] === id))
                     .map((id) => [id, currencyUomId || preferenceOut.partyAcctgPreference?.baseCurrencyUomId]))"/>
             </if>
             <set field="pairs" from="Array.from(new Map(pairs.map((pair) => [pair.join('|'), pair])).values())
@@ -97,7 +97,7 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find entity-name="mantle.party.PartyDetail" list="customerList" disable-authz="true">
                 <econdition field-name="partyId" operator="in" from="pairs.map((pair) => pair[0])"/></entity-find>
             <set field="customers" from="Object.fromEntries(Array.from(customerList)
-                .filter((party) => !party.privateOwnerUserId || party.privateOwnerUserId == ec.user.userId)
+                .filter((party) => !party.privateOwnerUserId || party.privateOwnerUserId === ec.user.userId)
                 .map((party) => [party.partyId, party.organizationName ||
                     [party.firstName, party.lastName].filter((name) => name).join(' ') || party.partyId]))"/>
             <entity-find-one entity-name="mantle.party.PartyDetail" value-field="organization" disable-authz="true">
@@ -113,7 +113,7 @@ along with this software (see the LICENSE.md file). If not, see
                         out-map-add-to-existing="false" disable-authz="true"
                         in-map="{toPartyId:pair[0], fromPartyId:organizationPartyId, currencyUomId:pair[1], asOfDate:asOfDate}"/>
                 <set field="receivable" from="Array.from(info.receivableInfoList ?? [])
-                    .find((row) => row.fromPartyId == organizationPartyId) ?? {}"/>
+                    .find((row) => row.fromPartyId === organizationPartyId) ?? {}"/>
                 <set field="closingBalance" from="toDecimal(receivable.balanceDue ?? 0)"/>
                 <if condition="closingBalance.isZero() &amp;&amp; !includeZeroBalance"><continue/></if>
                 <service-call name="mantle.party.ContactServices.get#PartyContactInfoList" out-map="billingContacts"
@@ -225,14 +225,14 @@ along with this software (see the LICENSE.md file). If not, see
                                 disable-authz="true">
                             <field-map field-name="emailMessageId" from="sendOut.emailMessageId"/></entity-find-one>
                     </if>
-                    <set field="sendStatus" from="emailMessage?.statusId == 'ES_SENT' ? 'sent' :
+                    <set field="sendStatus" from="emailMessage?.statusId === 'ES_SENT' ? 'sent' :
                         ['ES_READY', 'ES_SCHEDULED'].includes(emailMessage?.statusId) ? 'queued' : 'failed'"/>
                     <script>results.push(Object.assign({recipient:recipient, emailMessageId:emailMessage?.emailMessageId ?? null,
-                        status:sendStatus, reasonCode:(sendStatus == 'failed' ? 'DELIVERY_FAILED' : sendStatus.toUpperCase()),
-                        errorMessage:(sendStatus == 'failed' ? 'The email could not be sent' : null)}, statementKey))</script>
+                        status:sendStatus, reasonCode:(sendStatus === 'failed' ? 'DELIVERY_FAILED' : sendStatus.toUpperCase()),
+                        errorMessage:(sendStatus === 'failed' ? 'The email could not be sent' : null)}, statementKey))</script>
                 </iterate>
             </iterate>
-            <set field="successCount" from="results.filter((row) => row.status != 'failed').length"/>
+            <set field="successCount" from="results.filter((row) => row.status !== 'failed').length"/>
             <set field="failureCount" from="results.length - successCount"/>
             <set field="alreadyApplied" from="false"/>
             <script>ec.resource.script(workflow).execute('record', {operationKey:operationKey, operationType:'StatementSend',

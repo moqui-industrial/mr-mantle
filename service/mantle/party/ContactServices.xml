@@ -333,7 +333,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <if condition="postalContactMechPurposeId"><then>
                 <set field="postalPurposeList" from="[postalContactMechPurposeId]"/>
-                <if condition="alsoIncludePrimaryPurpose &amp;&amp; postalContactMechPurposeId != 'PostalPrimary'">
+                <if condition="alsoIncludePrimaryPurpose &amp;&amp; postalContactMechPurposeId !== 'PostalPrimary'">
                     <script>postalPurposeList.push('PostalPrimary')</script></if>
                 <entity-find entity-name="mantle.party.contact.PartyContactMech" list="postalPcmList" disable-authz="true">
                     <date-filter/><econdition field-name="partyId"/>
@@ -396,7 +396,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <if condition="telecomContactMechPurposeId"><then>
                 <set field="telecomPurposeList" from="[telecomContactMechPurposeId]"/>
-                <if condition="alsoIncludePrimaryPurpose &amp;&amp; telecomContactMechPurposeId != 'PhonePrimary'">
+                <if condition="alsoIncludePrimaryPurpose &amp;&amp; telecomContactMechPurposeId !== 'PhonePrimary'">
                     <script>telecomPurposeList.push('PhonePrimary')</script></if>
                 <entity-find entity-name="mantle.party.contact.PartyContactMech" list="telecomPcmList" disable-authz="true">
                     <date-filter/><econdition field-name="partyId"/>
@@ -433,7 +433,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <if condition="emailContactMechPurposeId"><then>
                 <set field="emailPurposeList" from="[emailContactMechPurposeId]"/>
-                <if condition="alsoIncludePrimaryPurpose &amp;&amp; emailContactMechPurposeId != 'EmailPrimary'">
+                <if condition="alsoIncludePrimaryPurpose &amp;&amp; emailContactMechPurposeId !== 'EmailPrimary'">
                     <script>emailPurposeList.push('EmailPrimary')</script></if>
                 <entity-find entity-name="mantle.party.contact.PartyContactMech" list="emailPcmList" disable-authz="true">
                     <date-filter/><econdition field-name="partyId"/>
@@ -464,7 +464,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <if condition="webContactMechPurposeId"><then>
                 <set field="webPurposeList" from="[webContactMechPurposeId]"/>
-                <if condition="alsoIncludePrimaryPurpose &amp;&amp; webContactMechPurposeId != 'WebUrlPrimary'">
+                <if condition="alsoIncludePrimaryPurpose &amp;&amp; webContactMechPurposeId !== 'WebUrlPrimary'">
                     <script>webPurposeList.push('WebUrlPrimary')</script></if>
                 <entity-find entity-name="mantle.party.contact.PartyContactMech" list="webPcmList" disable-authz="true">
                     <date-filter/><econdition field-name="partyId"/>
@@ -937,9 +937,9 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="countryGeoId" ignore-if-empty="true"/>
             </entity-find>
             <if condition="(existingList?.length > 0)"><then>
-                <set field="existing" from="existingList.find(row =&gt; row.contactMechPurposeId == contactMechPurposeId) || existingList[0]"/>
+                <set field="existing" from="existingList.find(row =&gt; row.contactMechPurposeId === contactMechPurposeId) || existingList[0]"/>
                 <set field="contactMechId" from="existing.contactMechId"/>
-                <if condition="contactMechPurposeId &amp;&amp; existing.contactMechPurposeId != contactMechPurposeId"><then>
+                <if condition="contactMechPurposeId &amp;&amp; existing.contactMechPurposeId !== contactMechPurposeId"><then>
                     <service-call name="mantle.party.ContactServices.store#PartyContactMech" out-map="context"
                             in-map="{partyId, contactMechId, contactMechPurposeId}"/>
                 </then><else>
@@ -987,7 +987,7 @@ along with this software (see the LICENSE.md file). If not, see
                     contactNumber = contactNumber.substring(0, 3) + '-' + contactNumber.substring(3)
             }
             // validation by country codes, see https://en.wikipedia.org/wiki/List_of_country_calling_codes
-            if ((countryCode == '1' || countryCode == '+1') && contactNumber) {
+            if ((countryCode === '1' || countryCode === '+1') && contactNumber) {
                 // North America Numbering Plan (USA, Canada, etc) - 3 digit areaCode, 7 digit contactNumber
                 // see https://en.wikipedia.org/wiki/North_American_Numbering_Plan
                 isValid = true
@@ -1187,9 +1187,9 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="contactNumber"/>
             </entity-find>
             <if condition="(existingList?.length > 0)"><then>
-                <set field="existing" from="existingList.find(row =&gt; row.contactMechPurposeId == contactMechPurposeId) || existingList[0]"/>
+                <set field="existing" from="existingList.find(row =&gt; row.contactMechPurposeId === contactMechPurposeId) || existingList[0]"/>
                 <set field="contactMechId" from="existing.contactMechId"/>
-                <if condition="contactMechPurposeId &amp;&amp; existing.contactMechPurposeId != contactMechPurposeId"><then>
+                <if condition="contactMechPurposeId &amp;&amp; existing.contactMechPurposeId !== contactMechPurposeId"><then>
                     <service-call name="mantle.party.ContactServices.store#PartyContactMech" out-map="context"
                             in-map="{partyId, contactMechId, contactMechPurposeId}"/>
                 </then><else>
@@ -1318,9 +1318,9 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="infoString" from="emailAddress"/>
             </entity-find>
             <if condition="(existingList?.length > 0)"><then>
-                <set field="existing" from="existingList.find(row =&gt; row.contactMechPurposeId == contactMechPurposeId) || existingList[0]"/>
+                <set field="existing" from="existingList.find(row =&gt; row.contactMechPurposeId === contactMechPurposeId) || existingList[0]"/>
                 <set field="contactMechId" from="existing.contactMechId"/>
-                <if condition="contactMechPurposeId &amp;&amp; existing.contactMechPurposeId != contactMechPurposeId"><then>
+                <if condition="contactMechPurposeId &amp;&amp; existing.contactMechPurposeId !== contactMechPurposeId"><then>
                     <service-call name="mantle.party.ContactServices.store#PartyContactMech" out-map="context"
                             in-map="{partyId, contactMechId, contactMechPurposeId}"/>
                 </then><else>

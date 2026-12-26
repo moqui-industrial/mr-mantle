@@ -71,7 +71,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <return error="true" message="Account Number is missing on internal Bank Account (ID ${paymentMethodId})"/></if>
                 <if condition="bankAccount.isUnreadable('accountNumber')">
                     <return error="true" message="The Account Number of internal Bank Account (ID ${paymentMethodId}) could not be decrypted, no file is made"/></if>
-                <if condition="!bankAccount.routingNumber || bankAccount.routingNumber.length != 9">
+                <if condition="!bankAccount.routingNumber || bankAccount.routingNumber.length !== 9">
                     <return error="true" message="Routing Number is not 9 characters on internal Bank Account (ID ${paymentMethodId})"/></if>
             </if>
 
