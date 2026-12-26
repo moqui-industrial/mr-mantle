@@ -159,6 +159,10 @@ function kindOf(runKind) {
     if (!kind) throw new Error("Unknown kind of background run " + runKind)
     return kind
 }
+// What every end leaves in the row: when it was, and not what the run was asked to do.
+function ended() {
+    return {requestJson: null, endedDate: ec.user.nowTimestamp}
+}
 const RUNS = ec.resource.script("component://mr-mantle/service/mantle/record/RequestedRuns.js").of({
     entity: RUN,
     id: "backgroundRunId",
@@ -170,6 +174,7 @@ const RUNS = ec.resource.script("component://mr-mantle/service/mantle/record/Req
     unavailable: () => denied("RUN_UNAVAILABLE", "This run is not available"),
     lostText: run => "The server stopped before it ended. " + kindOf(run.runKind).lost,
     release: run => kindOf(run.runKind).release?.(run),
+    ended,
     tell
 })
 // The user's own run, whatever grants they have: its rows are read and written by its services alone, never by the user's rights.
@@ -239,15 +244,14 @@ function runRequested(p) {
     const {out, failure} = RUNS.attempt(() => ec.service.sync().name(kind.service).parameters(JSON.parse(run.requestJson)).call())
     return own(() => {
         const id = run.backgroundRunId
-        const ended = {requestJson: null, endedDate: ec.user.nowTimestamp}
         if (failure) {
-            const kept = RUNS.fail(id, failure, ended)
+            const kept = RUNS.fail(id, failure, ended())
             if (kept) tell(run, false)
             return {done: false}
         }
         const {message, problems} = kind.told(out)
         const resultMessage = [message].flat().filter(Boolean).join("\n")
-        const kept = RUNS.end(id, {statusId: "BgrDone", hasProblems: problems ? "Y" : "N", resultMessage, ...ended})
+        const kept = RUNS.end(id, {statusId: "BgrDone", hasProblems: problems ? "Y" : "N", resultMessage, ...ended()})
         if (kept) tell(run, true, problems)
         return {done: true}
     })

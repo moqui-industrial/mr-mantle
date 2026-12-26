@@ -201,7 +201,7 @@ feature("a run whose server started again is ended, its asker told, and the work
     when() {
         const before = Number(ec.factory.getStatusMap(false).Runtime.Start) - 1000
         const lost = {serverInstanceId: ec.factory.getInstanceId(), startedDate: before}
-        const repair = left("CostRepair", f.org, f.asker, lost)
+        const repair = left("CostRepair", f.org, f.asker, {...lost, requestJson: "{}"})
         // a channel's batch that its commit had claimed is given back
         const systemMessageId = call("create#moqui.service.message.SystemMessage", {
             statusId: "SmsgConsuming",
@@ -221,6 +221,7 @@ feature("a run whose server started again is ended, its asker told, and the work
             ec.artifactExecution.disableAuthz()
             const [one, other] = [repair, here].map(id => runOf(id).statusId)
             const why = runOf(repair).failureMessage
+            const kept = [runOf(repair).requestJson, runOf(repair).endedDate != null]
             const batch = ec.entity
                 .find("moqui.service.message.SystemMessage")
                 .condition({systemMessageId})
@@ -234,6 +235,7 @@ feature("a run whose server started again is ended, its asker told, and the work
                 one,
                 other,
                 why,
+                kept,
                 batch,
                 after: runOf(again.backgroundRunId).statusId,
                 costs: costOf("BGR_LOST")
@@ -242,10 +244,11 @@ feature("a run whose server started again is ended, its asker told, and the work
         call("delete#" + RUN, {backgroundRunId: here})
         return Object.assign(shown, {repair, channel})
     },
-    then({state, endedCount, one, other, why, batch, after, costs, told, repair, channel}) {
+    then({state, endedCount, one, other, why, kept, batch, after, costs, told, repair, channel}) {
         state.finished && state.failed
         endedCount == 2
         one == "BgrFailed" && why.includes("server stopped")
+        kept == [null, true]
         other == "BgrRequested"
         batch == "SmsgStaged"
         told

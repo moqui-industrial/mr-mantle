@@ -96,7 +96,7 @@ function of(kind) {
             const found = locked(runId)
             if (found?.statusId !== requested || isRunning(found)) return null
             kind.release?.(found)
-            uncheckedCall("update#" + entity, {[id]: runId, statusId: failed, failureMessage: kind.lostText(found)})
+            uncheckedCall("update#" + entity, {[id]: runId, statusId: failed, failureMessage: kind.lostText(found), ...kind.ended?.()})
             return map(found)
         })
         if (run) kind.tell(run, false)
