@@ -27,8 +27,8 @@ one, any of the organization's: **Reschedule** on the work order's Operations, o
 - **The routings:** a routing is released only when each of its operations has a work center or the new mark **Needs no work
   center** (`workCenterNotNeeded`), which is right for work a supplier does, or waiting. One with neither is refused at its next
   release, and the refusal names the operations. To find them before, find `mantle.work.method.WorkEffortAndMethod` with
-  `purposeEnumId` `WepRoutingTask`, and `workCenterFacilityId` and `workCenterNotNeeded` empty. `parentWorkEffortId` is the routing. A
-  row without it is an operation template, whose copies have neither. Give each the one or the other in its form in BOSS, or with
+  `purposeEnumId` `WepRoutingTask` and `workCenterFacilityId` empty, once with `workCenterNotNeeded` empty and once with `N` (an
+  operation saved or imported since the upgrade). `parentWorkEffortId` is the routing. A row without it is an operation template, whose copies have neither. Give each the one or the other in its form in BOSS, or with
   `store#RoutingOperation` and `store#OperationTemplate` (`methodWorkCenterId` or `methodWorkCenterNotNeeded`), and release the routing. New
   orders take it from there, a released one with an amendment.
 - **What is released stays:** no release and no order changes with the upgrade. A release from before says of an operation without a

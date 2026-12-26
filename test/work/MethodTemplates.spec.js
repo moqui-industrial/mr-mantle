@@ -599,7 +599,7 @@ feature("an arrow is one predecessor more or less; one that makes a loop is refu
             .map(f => /cycle/.test(f.message))
             .join(",") == "true,false"
         untied.join("|") == "||"
-        rest.map(f => f.message).join("|") == 'Glue has no work center. Choose one, or tick "Needs no work center"'
+        rest.map(f => f.message).join("|") == 'Operation Glue has no work center. Choose one, or tick "Needs no work center"'
     }
 })
 feature("a routing is released only when each operation has a work center or needs none", {

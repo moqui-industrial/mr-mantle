@@ -480,12 +480,18 @@ function amendmentPlan(run, methodDate) {
     const executed = new Map(children.map(op => [op.workEffortId, operationExecuted(run, op)]))
     const operationRows = []
     const byRoutingOp = new Map()
-    // whether the release that the run has now says of a routing operation that it needs no work center
+    const centersTaken = []
+    // whether the release that the run has now, of its own routing or a phantom's, says of a routing operation that it needs no work
+    // center
     let standards = null
     const neededNone = routingOperationWorkEffortId => {
-        standards ??= ec.resource
-            .script("component://mr-mantle/service/mantle/work/RoutingStandards.js")
-            .forRouting(run.productionRoutingId, run.productionMethodDate || run.productionReleaseDate)
+        standards ??= production()
+            .routingsOf(run, lines)
+            .flatMap(routingId =>
+                ec.resource
+                    .script("component://mr-mantle/service/mantle/work/RoutingStandards.js")
+                    .forRouting(routingId, run.productionMethodDate || run.productionReleaseDate)
+            )
         return standards.some(
             row => row.routingOperationWorkEffortId === routingOperationWorkEffortId && row.workCenterNotNeeded === "Y"
         )
@@ -497,7 +503,8 @@ function amendmentPlan(run, methodDate) {
         // chose it knowing that. Work started or done keeps its own.
         const chosen = !op.workCenterNotNeeded || executed.get(child?.workEffortId) || neededNone(op.workEffortId)
         const workCenterFacilityId = op.workCenterFacilityId || (chosen && child?.workCenterFacilityId) || null
-        if (child?.workCenterFacilityId && !workCenterFacilityId)
+        if (child?.workCenterFacilityId && !workCenterFacilityId) {
+            centersTaken.push([child.workEffortId, child.workCenterFacilityId])
             findings.push({
                 code: "CENTER_NOT_NEEDED",
                 message:
@@ -507,6 +514,7 @@ function amendmentPlan(run, methodDate) {
                     (one(FACILITY, {facilityId: child.workCenterFacilityId})?.facilityName || child.workCenterFacilityId) +
                     ": its routing's release says that it needs none"
             })
+        }
         if (child) {
             byRoutingOp.set(op.workEffortId, child.workEffortId)
             const changed =
@@ -674,6 +682,8 @@ function amendmentPlan(run, methodDate) {
         workEffortId: run.workEffortId,
         revision: revisionOf(run),
         date: lib.ms(date),
+        // one that was chosen after the amendment was asked is told before it is taken away
+        centersTaken: centersTaken.length ? centersTaken : undefined,
         lines: lineRows.map(row => [row.change, row.productionRunLineId, row.productId, row.after]),
         operations: operationRows.map(row => [row.change, row.workEffortId, row.routingOperationWorkEffortId])
     })

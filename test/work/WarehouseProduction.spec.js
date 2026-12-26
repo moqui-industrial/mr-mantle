@@ -93,7 +93,7 @@ const asset = assetId => one("mantle.product.asset.Asset", {assetId})
 const linesOf = workEffortId => rows("mantle.work.production.ProductionRunLine", {workEffortId})
 const lineOf = (workEffortId, productId) => linesOf(workEffortId).find(line => line.productId === productId)
 // a routing of one or more operations, released (as the method engineer and approver)
-function routing(name, operations) {
+function routing(name, operations, more = {}) {
     const route = call(R + "store#Routing", {organizationPartyId: org, workEffortName: name, changeReason: "Spec routing"})
     const routeId = route.routing.workEffortId
     const ids = operations.map(
@@ -107,7 +107,8 @@ function routing(name, operations) {
                 methodBatchQuantity: 1,
                 methodQuantityUomId: "OTH_ea",
                 methodWorkCenterId: facility,
-                changeReason: "Spec operation"
+                changeReason: "Spec operation",
+                ...more
             }).operationWorkEffortId
     )
     const detail = call(R + "get#RoutingDetail", {workEffortId: routeId})
@@ -281,7 +282,10 @@ spec({
             })
             // WPD_PV has no standard (provisional output) and a by-product; its phantom has a routing but no line names
             // an operation of it (P16 review B3)
-            state.ph2Route = routing("Second phantom routing", ["Kit the second phantom"])
+            state.ph2Route = routing("Second phantom routing", ["Kit the second phantom"], {
+                methodWorkCenterId: null,
+                methodWorkCenterNotNeeded: "Y"
+            })
             bom("WPD_PH2", [{productId: "WPD_RM_F", quantity: 1}], {isPhantom: "Y", routingWorkEffortId: state.ph2Route.routeId})
             bom(
                 "WPD_PV",
@@ -777,6 +781,15 @@ feature("with no standard, output in parts takes its share of the net WIP and th
         })
         const runId = created.workEffortId
         const released = run("wpd_planner", P + "release#ProductionOrder", {operationKey: key(), workEffortId: runId})
+        // a work center chosen for the phantom's operation, whose release says that it needs none
+        call("update#mantle.work.production.ProductionOperation", {
+            workEffortId: rows("mantle.work.production.WorkEffortAndProduction", {
+                parentWorkEffortId: runId,
+                routingOperationWorkEffortId: state.ph2Route.ids[0]
+            })[0].workEffortId,
+            workCenterFacilityId: facility
+        })
+        const amendment = run("wpd_planner", P + "preview#ProductionAmendment", {workEffortId: runId})
         const lineE = lineOf(runId, "WPD_RM_E")
         const issue = (assetId, quantity) =>
             run("wpd_issuer", P + "issue#ProductionMaterial", {
@@ -814,12 +827,16 @@ feature("with no standard, output in parts takes its share of the net WIP and th
             assetIssuanceId: dear.result.assetIssuanceId,
             quantity: 1
         })
-        return {runId, released, cheap, dear, byproduct, first, returned, last, late}
+        return {runId, released, amendment, cheap, dear, byproduct, first, returned, last, late}
     },
-    then({runId, released, cheap, dear, byproduct, first, returned, last, late}) {
+    then({runId, released, amendment, cheap, dear, byproduct, first, returned, last, late}) {
         released.error == ""
         // the phantom's routing makes an operation though no line names it (B3)
         released.result.operationWorkEffortIds.length == 2
+        // an amendment leaves the work center that was chosen for it
+        amendment.error == ""
+        amendment.reasonCode == "NO_CHANGE"
+        amendment.operationRows.every(row => row.workCenterFacilityId === facility)
         cheap.error == ""
         dear.error == ""
         byproduct.error.includes("BYPRODUCT_NOT_COSTED")

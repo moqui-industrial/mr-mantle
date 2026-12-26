@@ -744,18 +744,19 @@ function olderRelease() {
 }
 feature("an operation whose release names no work center has none until a scheduler chooses it, whatever the draft says", {
     when() {
-        const stage = (methodWorkCenterId, methodWorkCenterNotNeeded) =>
+        const stage = (methodWorkCenterId, methodWorkCenterNotNeeded, more = {}) =>
             as("ps12_method", () =>
                 call(R + "store#RoutingOperation", {
                     operationWorkEffortId: state.testStep,
                     methodWorkCenterId,
                     methodWorkCenterNotNeeded,
+                    ...more,
                     changeReason: "Spec"
                 })
             )
         // the release that says of the test that it needs none
-        const release = () => {
-            stage("", "Y")
+        const release = more => {
+            stage("", "Y", more)
             as("ps12_method", () =>
                 methods().release(R + "release#RoutingDraft", {
                     workEffortId: state.routeId,
@@ -777,15 +778,19 @@ feature("an operation whose release names no work center has none until a schedu
         const chosen = schedule("ps12_scheduler", test, {action: "apply", facilityId: line2, startDate: at(4, "06:00")})
         const other = preview({facilityId: line1})
         // an amendment keeps what a scheduler chose, but to the first release that says the operation needs none, which tells it
-        const amend = workEffortId => run("ps12_planner", P + "preview#ProductionAmendment", {workEffortId})
+        const amend = (workEffortId, methodDate) =>
+            run("ps12_planner", P + "preview#ProductionAmendment", {workEffortId, methodDate})
         const same = amend(runId)
         olderRelease()
         const older = amend(runId)
         const olderRunId = draftRun()
         const olderTest = releasedOperations(olderRunId)[1].workEffortId
+        release({workEffortName: "Outside test"})
+        // the center is chosen after the amendment was looked at, which then says something else
+        const methodDate = ec.user.nowTimestamp
+        const unchosen = amend(olderRunId, methodDate)
         const olderChosen = schedule("ps12_scheduler", olderTest, {action: "apply", facilityId: line2, startDate: at(4, "08:00")})
-        release()
-        const amendment = amend(olderRunId)
+        const amendment = amend(olderRunId, methodDate)
         return {
             planned,
             none,
@@ -794,13 +799,14 @@ feature("an operation whose release names no work center has none until a schedu
             chosen,
             same,
             older,
+            unchosen,
             olderChosen,
             amendment,
             other,
             center: operation(test).workCenterFacilityId
         }
     },
-    then({planned, none, unscheduled, undated, chosen, same, older, olderChosen, amendment, other, center}) {
+    then({planned, none, unscheduled, undated, chosen, same, older, unchosen, olderChosen, amendment, other, center}) {
         planned.operationRows.map(row => row.workCenterFacilityId) == [line1, null]
         planned.operationRows.map(row => row.workCenterNotNeeded) == [false, true]
         codes(none.result.refusals) == ["CENTER_REQUIRED"]
@@ -818,7 +824,9 @@ feature("an operation whose release names no work center has none until a schedu
         same.operationRows[1].workCenterFacilityId == line2
         older.reasonCode == "NO_CHANGE"
         older.operationRows[1].workCenterFacilityId == line2
+        unchosen.allowed && unchosen.findings.length == 0
         olderChosen.error == ""
+        amendment.revision == unchosen.revision && amendment.previewKey != unchosen.previewKey
         other.result.refusals.length == 0
     }
 })

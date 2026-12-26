@@ -285,7 +285,9 @@ function validateOperation(data, g) {
     if (data.methodWorkCenterId) {
         if (data.methodWorkCenterNotNeeded === "Y")
             throw new Error(
-                data.workEffortName + ' has a work center and is marked "Needs no work center". Take one of the two away'
+                "Operation " +
+                    data.workEffortName +
+                    ' has a work center and is marked "Needs no work center". Take one of the two away'
             )
         policy().facility(data.methodWorkCenterId, g.scope)
         if (!one(WC, {facilityId: data.methodWorkCenterId})) throw new Error("Configure the work center before selecting it")
@@ -511,7 +513,7 @@ function validate(p) {
         if (!o.methodWorkCenterId && o.methodWorkCenterNotNeeded !== "Y")
             findings.push({
                 recordId: o.workEffortId,
-                message: name + ' has no work center. Choose one, or tick "Needs no work center"'
+                message: "Operation " + name + ' has no work center. Choose one, or tick "Needs no work center"'
             })
     }
     return {valid: !findings.length, findings, expectedRevision: revision(g.routing)}
