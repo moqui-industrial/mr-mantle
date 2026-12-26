@@ -341,7 +341,10 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="canConfirm" type="Boolean"/>
             <parameter name="canNotify" type="Boolean"/>
             <parameter name="canReissue" type="Boolean"/>
-            <parameter name="termsRefundPercent" type="BigDecimal"/>
+            <parameter name="termsRefundPercent" type="BigDecimal"><description>What a cancellation refunds now when no percentage is
+                named</description></parameter>
+            <parameter name="calledOff" type="Boolean"><description>The date was called off before it began, so that is all of
+                it</description></parameter>
             <parameter name="failedRefund" type="Map"><description>Of a refund that failed: {state (again, done, unknown or accounting:
                 find#FailedRefunds), amountText, decidedText, refundedBeforeText (what was refunded of it before)}</description></parameter>
         </out-parameters>
@@ -349,6 +352,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="out" from="ec.resource.script('component://mr-mantle/service/mantle/work/EventRegistrationPlaces.js').execute('getRegistration', context)"/>
             <set field="canReissue" from="out.canReissue"/>
             <set field="termsRefundPercent" from="out.termsRefundPercent"/>
+            <set field="calledOff" from="out.calledOff"/>
             <set field="failedRefund" from="out.failedRefund"/>
             <set field="registration" from="out.registration"/>
             <set field="actions" from="out.actions"/>
@@ -467,8 +471,9 @@ along with this software (see the LICENSE.md file). If not, see
             under the offer's lock, its entry code revoked, a paid place's refund handed to Accounting's payment services after the
             commit and shown pending until the provider's result, its order cancelled once none of its places is left, then the
             waitlist offered. The refund follows the cancellation rule of the terms the registration accepted (follow-up 1: a
-            confirmed place's percentage before the deadline, nothing after it; a place never confirmed in full) unless refundPercent
-            names another (0 to 100), an override recorded with the reason (EraRefundOverride). Staff may cancel after the deadline and
+            confirmed place's percentage before the deadline, nothing after it; a place never confirmed in full), or is all of it when
+            the date was called off before it began, unless refundPercent names another (0 to 100); one the terms do not give is
+            recorded with the reason (EraRefundOverride). Staff may cancel after the deadline and
             the start. MARKETING_EVENT_MANAGE.</description>
         <in-parameters>
             <parameter name="registrationId" required="true"/>
@@ -539,7 +544,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="registrationIds" type="List" required="true"/>
             <parameter name="reason"/>
             <parameter name="refundPercent"><description>For cancel: the refund of each paid place, against its terms' rule (an override
-                recorded with the reason); empty: each place's rule</description></parameter>
+                recorded with the reason); empty: each place's rule, or all of it when its date was called off before it
+                began</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="results" type="List"/>

@@ -6,6 +6,11 @@ before the change. A new database needs nothing.
 
 ## Refunds of cancelled registrations (December 2026)
 
+Once an event, or a date of a series, is called off before it began, a buyer may cancel online at any time and gets all of it back,
+whatever the terms say. `cancel#Registration` and `change#Registrations` do the same when no `refundPercent` is named; an integration
+that relies on the terms there has to name the percentage. A full refund is now what was paid less what was refunded of the payment
+before: until now it was refused as more than is left, and waited for Accounting.
+
 A refund that its provider declined for certain, or that was never sent, can be sent again (`send#RefundsAgain`), for a holder of
 `MARKETING_EVENT_MANAGE`. `EventRegistration.refundTry` and `PaymentGatewayResponse.notSent` are new, and empty for what was before.
 So a refund that failed before the upgrade can be sent again only if the provider's answer says that it was declined; the others stay

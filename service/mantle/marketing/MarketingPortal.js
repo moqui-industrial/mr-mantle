@@ -913,9 +913,11 @@ function registrationView(reservation, offer, via, extra = {}) {
     const publication = !state.completed ? P.questionsOf(offer) : null
     const occurrenceStarted = (facts.startMs ?? Infinity) <= nowMs()
     // what the accepted terms' cancellation rule allows each live place now (follow-up 1)
-    const cancelTerms = new Map(
-        all.filter(row => P.LIVE_STATES.includes(row.statusId)).map(row => [row.eventRegistrationId, P.cancelTermsOf(row, offer)])
-    )
+    const live = all.filter(row => P.LIVE_STATES.includes(row.statusId))
+    const cancelTerms = new Map(live.map(row => [row.eventRegistrationId, P.cancelTermsOf(row, offer)]))
+    // the date is called off: every place may be cancelled online, and what was paid comes back whatever the terms say
+    const calledOff = [...cancelTerms.values()].some(decision => decision.calledOff)
+    const fullRefund = calledOff && live.some(row => payments().paidFor(row))
     const terms =
         reservation.termsRevision != null
             ? one("mantle.work.registration.EventRegistrationTerms", {
@@ -964,10 +966,16 @@ function registrationView(reservation, offer, via, extra = {}) {
             // the link to join goes to confirmed registrants only, never to a pending or waitlisted place
             // and only as an https address (SEC-PSF-84): the occurrence's infoUrl is staff's or a calendar import's text
             joinUrl: confirmedAny ? httpsUrl(workEffort?.infoUrl) : null,
-            canCancel: !occurrenceStarted && [...cancelTerms.values()].some(decision => decision.allowed),
-            cancellationTerms: (terms ? terms.cancellationTerms : offer.cancellationTerms) || "",
+            canCancel: calledOff || (!occurrenceStarted && [...cancelTerms.values()].some(decision => decision.allowed)),
+            cancellationTerms: calledOff ? "" : (terms ? terms.cancellationTerms : offer.cancellationTerms) || "",
             // the rule in words: the accepted revision's once completed, else the offer's now (which completing accepts)
-            cancelRule: registrations().cancelRuleText(terms || offer),
+            cancelRule: fullRefund
+                ? L("The event does not take place. You may cancel online for a full refund of what you paid, less anything refunded before.")
+                : calledOff
+                  ? L("The event does not take place. You may cancel your registration online.")
+                  : registrations().cancelRuleText(terms || offer),
+            // the full refund the page tells of, which its cancellation sends back
+            fullRefund,
             termsAccepted: terms ? terms.termsText || "" : "",
             // while it is not completed: the terms to accept and the questions (each attendee's or the buyer's once)
             terms: !state.completed ? offer.termsText || "" : "",
@@ -1181,17 +1189,15 @@ function getRegistration(p) {
 // cancelRegistration: the buyer's cancellation of the reservation's live places (or the ones named) before the occurrence starts,
 // confirmed and with PASS's request key, as the cancellation rule of the accepted terms allows (follow-up 1): a confirmed place until
 // the rule's deadline for its refund percentage, after it with no refund where the rule allows that, else not online; a place never
-// confirmed in full. Each seat released once, a paid place's refund handed to Accounting and shown pending. When none of the places
-// may be cancelled online, CANCELLATION_CLOSED and nothing changes.
+// confirmed in full; every place of a date that was called off in full, whatever the rule. A page that told of a full refund says so
+// (fullRefund): of an event restored since, CANCELLATION_CHANGED and nothing changes. Each seat released once, a paid place's refund
+// handed to Accounting and shown pending. When none of the places may be cancelled online, CANCELLATION_CLOSED and nothing changes.
 function cancelRegistrationPublic(p) {
     const {reservation, offer, via} = reach(p, "RegistrationCancel")
     if (via === "return") unavailable()
     const operationId = String(p.operationId || "")
     if (!/^[A-Za-z0-9_-]{8,64}$/.test(operationId)) fail("Unprocessable", "Reload the page and try again")
     if (!yes(p.confirm)) fail("Unprocessable", "VALUE_INVALID[confirm]: Confirm that you want to cancel")
-    const facts = registrations().publicFacts(offer)
-    if ((facts.startMs ?? Infinity) <= nowMs())
-        fail("Conflict", "CANCELLATION_CLOSED: The event has started; contact the organizer")
     const named = listOf(p.registrationIds)
     const live = placesOf()
         .placesOf(reservation.eventReservationId)
@@ -1200,6 +1206,11 @@ function cancelRegistrationPublic(p) {
         .trim()
         .slice(0, 200)
     const decisions = new Map(live.map(row => [row.eventRegistrationId, placesOf().cancelTermsOf(row, offer)]))
+    const calledOff = [...decisions.values()].some(decision => decision.calledOff)
+    if (!calledOff && (registrations().publicFacts(offer).startMs ?? Infinity) <= nowMs())
+        fail("Conflict", "CANCELLATION_CLOSED: The event has started; contact the organizer")
+    if (yes(p.fullRefund) && live.length && !calledOff)
+        fail("Conflict", "CANCELLATION_CHANGED: The event takes place again, so a cancellation gives back what its terms say; read them again")
     const allowed = live.filter(row => decisions.get(row.eventRegistrationId).allowed)
     if (live.length && (!allowed.length || (named.length && allowed.length < live.length)))
         fail("Conflict", "CANCELLATION_CLOSED: The cancellation deadline has passed; contact the organizer")
@@ -1208,8 +1219,8 @@ function cancelRegistrationPublic(p) {
             allowed.map(row => row.eventRegistrationId),
             "Cancelled by the buyer" + (reason ? ": " + reason : ""),
             null,
-            // the percentage the rule gave when the buyer asked (decided before the lock, at the same moment)
-            row => decisions.get(row.eventRegistrationId)?.refundPercent ?? 100
+            // the percentage it gave when the buyer asked (decided before the lock, at the same moment)
+            row => placesOf().buyerPercentOf(row, decisions.get(row.eventRegistrationId))
         )
     return {registration: registrationView(one(RESERVATION, {eventReservationId: reservation.eventReservationId}), offer, via)}
 }

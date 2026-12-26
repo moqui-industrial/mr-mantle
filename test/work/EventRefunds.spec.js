@@ -1,16 +1,19 @@
-// The refund of a cancelled registration (EventRegistrationRefunds.js) that failed is sent again (find#FailedRefunds, send#RefundsAgain)
-// only when it was declined, or never sent, for certain: once however often and by how many it is asked for, for what is left of the
-// payment then, its history saying who and what came of it; one whose outcome is not known stays as it is. Nothing is sent: test
-// gateways, and the messages stay in the queue.
+// What a cancelled registration gets back (EventRegistrationPlaces.js cancelTermsOf, EventRegistrationRefunds.js): of an event called
+// off before it began all of it, whatever the terms say, for a buyer who cancels online and for staff who name no percentage, less what
+// was refunded of the payment before; a percentage that is typed counts, 0 too; an event restored, or that had begun, goes by the
+// terms. A refund that failed is sent again (find#FailedRefunds, send#RefundsAgain) only when it was declined, or never sent, for
+// certain: once however often and by how many it is asked for, for what is left of the payment then, its history saying who and what
+// came of it; one whose outcome is not known stays as it is. Nothing is sent: test gateways, and the messages stay in the queue.
 // Standalone (EventFixtures.js).
 // Run: ./moq test mr-mantle --spec EventRefunds
-const {rows, system} = ec.resource.script("component://mr-mantle/test/marketing/MarketingSpecLib.js")
-const {fixtures, must, waitFor, refunds, total} = ec.resource.script("component://mr-mantle/test/work/EventFixtures.js")
+const {row, rows, system, signIn} = ec.resource.script("component://mr-mantle/test/marketing/MarketingSpecLib.js")
+const {fixtures, must, waitFor, states, refunds, total} = ec.resource.script("component://mr-mantle/test/work/EventFixtures.js")
 const fx = fixtures("MKRF")
-const {manager, paid, paymentOf, refundsMade, refundBy} = fx
+const {manager, paid, paymentOf, refundsMade, refundBy, cancelInCalendar} = fx
 const E = "mantle.work.EventRegistrationServices."
 const capture = ec.factory.getTool("MailCapture")
 const ids = {}
+let keys = 0
 const idOf = entered => entered.registrationIds[0]
 const cancel = (registrationIds, parameters = {}) =>
     must(manager(E + "change#Registrations", {action: "cancel", registrationIds, reason: "Asked by phone", ...parameters}))
@@ -21,6 +24,35 @@ const actions = (eventRegistrationId, actionEnumId) =>
 // Accounting refunds a part of a payment by itself
 const refundByHand = (entered, amount) =>
     system(() => call("mantle.account.PaymentServices.refund#SinglePayment", {paymentId: paymentOf(entered).paymentId, amount}))
+// the buyer's own page, by the link of their messages
+const tokenOf = entered =>
+    system(
+        () =>
+            ec.resource.script("component://mr-mantle/service/mantle/party/ExternalAccess.js").create({
+                recordType: "EventRegistration",
+                recordId: entered.reservationId,
+                scopes: ["RegistrationView", "RegistrationCancel"],
+                validDays: 1
+            }).token
+    )
+function buyer(service, token, input = {}) {
+    logout()
+    ec.message.pushErrors()
+    try {
+        return ec.service
+            .sync()
+            .throwOnError(true)
+            .name("mantle.marketing.MarketingPortalServices." + service)
+            .parameters({input: {siteId: fx.site, token, operationId: "MKRFkey" + ++keys, ...input}})
+            .call().result.registration
+    } catch (error) {
+        return {refusal: String(error.message)}
+    } finally {
+        ec.message.clearErrors()
+        ec.message.popErrors()
+        signIn("john.doe")
+    }
+}
 const failed = registrationId => must(manager(E + "get#Registration", {registrationId})).failedRefund
 const again = registrationId =>
     manager(E + "send#RefundsAgain", {
@@ -33,6 +65,11 @@ spec({
         capture.enable()
         system(() => {
             fx.setup("Refunds")
+            // terms by which who cancels now gets nothing back, and a buyer cannot do it online
+            const offer = {cancelDeadlineHours: 240, refundPercent: 50, lateCancelAllowed: "N"}
+            ids.off = fx.eventFor("OFF", 9, {offer})
+            ids.back = fx.eventFor("BACK", 3, {offer})
+            ids.began = fx.eventFor("BEGAN", 2)
             ids.again = fx.eventFor("AGAIN", 9)
             ids.many = fx.eventFor("MANY", 9)
         })
@@ -40,6 +77,70 @@ spec({
     cleanupSpec() {
         capture.reset()
         login("john.doe")
+    }
+})
+
+feature("once an event is called off who cancels gets all of it back, less what was refunded before; a typed percentage counts", {
+    when() {
+        const {workEffortId, offerId} = ids.off
+        const [online, partly, staff, typed] = [paid(offerId, 1), paid(offerId, 2), paid(offerId, 1), paid(offerId, 1)]
+        const token = tokenOf(online)
+        const before = buyer("get#Registration", token)
+        refundByHand(partly, "15")
+        cancelInCalendar(workEffortId)
+        const page = buyer("get#Registration", token)
+        const read = must(manager(E + "get#Registration", {registrationId: idOf(staff)}))
+        const cancelled = buyer("cancel#Registration", token, {confirm: "Y", fullRefund: "Y"})
+        cancel([...partly.registrationIds, idOf(staff)])
+        cancel([idOf(typed)], {refundPercent: "0"})
+        // the organizer's step finds them cancelled already
+        const step = fx.step(workEffortId)
+        const all = [online, partly, staff, typed].flatMap(entered => entered.registrationIds)
+        settled(all)
+        return {before, page, read, cancelled, step, refunds: refunds(all), online, partly, staff, typed}
+    },
+    then(r) {
+        r.before.canCancel == false && !r.before.fullRefund
+        r.page.canCancel && r.page.fullRefund && r.page.cancelRule.includes("full refund") && r.page.cancellationTerms == ""
+        r.read.calledOff && toDecimal(r.read.termsRefundPercent).eq(toDecimal("100"))
+        r.cancelled.state == "cancelled"
+        r.step.cancelledCount == 0 && r.step.refundCount == 0
+        r.refunds == "ErfRefunded,ErfRefunded,ErfRefunded,ErfRefunded,ErfNone"
+        refundedOf(r.online) == "40" && refundedOf(r.staff) == "40" && refundedOf(r.typed) == "0"
+        // 15 before, then the rest of the two places
+        refundsMade(r.partly).length == 3 && refundedOf(r.partly) == "80"
+        actions(idOf(r.online), "EraRefundOverride")[0].reason.includes("Refund 100% instead of the terms' 0%")
+    }
+})
+
+feature("an event restored, or that had begun when it was called off, goes by the terms again", {
+    when() {
+        const {workEffortId, offerId} = ids.back
+        const entered = paid(offerId, 1)
+        const token = tokenOf(entered)
+        const {occurrenceStart} = row("mantle.work.registration.EventRegistrationOffer", {eventRegistrationOfferId: offerId})
+        cancelInCalendar(workEffortId)
+        const page = buyer("get#Registration", token)
+        fx.restoreInCalendar(workEffortId, occurrenceStart)
+        // the page that told of the full refund is still open
+        const late = buyer("cancel#Registration", token, {confirm: "Y", fullRefund: "Y"})
+        const kept = states(entered.registrationIds)
+        const restored = buyer("get#Registration", token)
+        const began = paid(ids.began.offerId, 1)
+        fx.checkIn(idOf(began), ids.began.offerId)
+        fx.moveDays(ids.began, -6)
+        cancelInCalendar(ids.began.workEffortId)
+        const beganPage = buyer("get#Registration", tokenOf(began))
+        cancel(began.registrationIds)
+        settled(began.registrationIds)
+        return {page, late, kept, restored, beganPage, began}
+    },
+    then(r) {
+        r.page.fullRefund
+        r.late.refusal.includes("CANCELLATION_CHANGED") && r.kept == "EvrConfirmed"
+        r.restored.canCancel == false && !r.restored.fullRefund && r.restored.cancelRule.includes("50%")
+        r.beganPage.canCancel == false && !r.beganPage.fullRefund
+        refunds(r.began.registrationIds) == "ErfNone" && refundedOf(r.began) == "0"
     }
 })
 

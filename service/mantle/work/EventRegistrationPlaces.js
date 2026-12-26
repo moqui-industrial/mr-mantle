@@ -25,6 +25,9 @@
 // - A cancellation follows the cancellation rule of the terms the registration accepted (follow-up 1): a confirmed place is cancelled
 //   online until the rule's deadline for its refund percentage, after it with no refund where the rule allows it, else not online;
 //   a place not yet confirmed is refunded in full; staff may set another percentage with a reason, recorded as its own action.
+//   Of an event, or a date of a series, that was called off before it began (EventRegistrationsCalledOff.js) every place is
+//   cancelled online and refunded in full, whatever its terms say, until the calendar restores it; also after the time it was to
+//   start, and one checked in ahead.
 // - Staff services ask MARKETING_EVENT_MANAGE in the offer's organization (another organization's registration answers as a missing
 //   one) and read and write with artifact authorization off below that check; the portal (MarketingPortal.js) reaches the same
 //   functions only after its own checks of the site, the offer's publication and the visitor's capability.
@@ -33,6 +36,7 @@ const marketingAccess = ec.resource.script("component://mr-mantle/service/mantle
 const setup = () => ec.resource.script("component://mr-mantle/service/mantle/work/EventRegistrations.js")
 const payments = () => ec.resource.script("component://mr-mantle/service/mantle/work/EventRegistrationPayments.js")
 const notices = () => ec.resource.script("component://mr-mantle/service/mantle/work/EventRegistrationNotices.js")
+const calledOff = () => ec.resource.script("component://mr-mantle/service/mantle/work/EventRegistrationsCalledOff.js")
 const refunds = () => ec.resource.script("component://mr-mantle/service/mantle/work/EventRegistrationRefunds.js")
 const publications = () => ec.resource.script("component://mr-mantle/service/mantle/party/FormPublication.js")
 const {find, one, rows, call, denied, ms} = lib
@@ -269,10 +273,16 @@ function startOf(offer) {
     const occurrence = workEffort ? setup().occurrenceOf(workEffort, ms(offer.occurrenceStart)) : null
     return occurrence?.start ?? ms(offer.occurrenceStart)
 }
-// What the rule says of cancelling a place now: {allowed, refundPercent, late}. Only a confirmed place is bound by it (one held,
-// pending the organizer's approval, waitlisted or under review was never sold, so it is refunded in full); after the start nothing is
-// cancelled online.
+// What cancelling a place gives now: {allowed (online), refundPercent, late}, by the rule of its terms; or, of a date called off before
+// it began, all of it: {allowed, refundPercent: 100, calledOff, termsPercent (what the rule gives)}.
 function cancelTermsOf(row, offer, at = nowMs()) {
+    const terms = ruleOf(row, offer, at)
+    if (!calledOff().calledOffInTime(offer)) return terms
+    return {allowed: true, refundPercent: 100, calledOff: true, termsPercent: terms.refundPercent}
+}
+// What the rule says: {allowed, refundPercent, late}. Only a confirmed place is bound by it (one held, pending the organizer's
+// approval, waitlisted or under review was never sold, so it is refunded in full); after the start nothing is cancelled online.
+function ruleOf(row, offer, at) {
     const startMs = startOf(offer)
     if (startMs != null && startMs <= at) return {allowed: false, refundPercent: 0, started: true}
     if (row.statusId !== "EvrConfirmed") return {allowed: true, refundPercent: 100}
@@ -928,6 +938,7 @@ function getRegistration(p) {
         whenText: lib.dateText(action.actionDate)
     }))
     const live = LIVE_STATES.includes(row.statusId)
+    const cancelTerms = live ? cancelTermsOf(row, offer) : null
     return {
         registration: Object.assign(placeView(row, offer, {internal: true}), {
             buyerPartyId: row.buyerPartyId || "",
@@ -965,8 +976,10 @@ function getRegistration(p) {
         canCancel: live,
         canCorrect: live && row.statusId !== "EvrReview",
         canReissue: row.statusId === "EvrConfirmed",
-        // what the accepted terms give a cancellation now (staff may set another percentage with a reason)
-        termsRefundPercent: live ? (cancelTermsOf(row, offer).started ? 0 : cancelTermsOf(row, offer).refundPercent) : null,
+        // what a cancellation gives now with no percentage named (staff may name another with a reason): what the accepted terms
+        // give, or all of it when the date is called off
+        termsRefundPercent: cancelTerms ? cancelTerms.refundPercent : null,
+        calledOff: !!cancelTerms?.calledOff,
         // a refund that failed: whether it may be sent again and with how much (EventRegistrationRefunds.js)
         failedRefund: refunds().failedRefund(row),
         canConfirm:
@@ -1068,26 +1081,30 @@ function percentInput(value) {
         denied("VALUE_INVALID[refundPercent]", "The refund is a percentage from 0 to 100, at most two decimals")
     return percent
 }
-// Staff's refund for a paid place: the accepted terms' rule as a buyer cancelling now would have it (after the deadline nothing,
-// whether or not a buyer could still cancel online), or the percentage staff name; one that differs from the rule's is an override,
-// recorded with the reason (EraRefundOverride; follow-up 1).
+// The percentage a paid place's cancellation refunds; one that differs from what the accepted terms' rule gives is recorded with why
+// (EraRefundOverride; follow-up 1).
+function refundBy(row, percent, {refundPercent, termsPercent = refundPercent}, reason) {
+    if (percent !== termsPercent)
+        record(row, "EraRefundOverride", {
+            reason: L("Refund") + " " + percent + "% " + L("instead of the terms'") + " " + termsPercent + "%: " + reason
+        })
+    return percent
+}
+// Staff's refund for a paid place: the percentage they name; with none, what a buyer cancelling now would have (cancelTermsOf: after
+// the rule's deadline nothing, whether or not a buyer could still cancel online; all of it when the date is called off).
 function staffPercentOf(named, reason) {
     return (row, offer) => {
         const terms = cancelTermsOf(row, offer)
-        const byTerms = terms.started ? 0 : terms.refundPercent
-        if (named == null || named === byTerms) return byTerms
-        record(row, "EraRefundOverride", {
-            reason: (L("Refund") + " " + named + "% " + L("instead of the terms'") + " " + byTerms + "%: " + reason).slice(
-                0,
-                limits.reason
-            )
-        })
-        return named
+        const full = named == null && terms.calledOff
+        return refundBy(row, named ?? terms.refundPercent, terms, full ? L("The event is cancelled") + ". " + reason : reason)
     }
 }
+// A buyer's refund, as cancelTermsOf said when they asked.
+const buyerPercentOf = (row, terms) => refundBy(row, terms.refundPercent, terms, L("The event is cancelled"))
 // cancel#Registration (RegistrationChange): a live place cancelled at the revision read, with its reason; its seat released once, its
-// code revoked and a paid place's refund handed to Accounting (pending until the provider's result), by the accepted terms' rule or
-// the percentage staff name (an override, recorded with the reason). Staff may cancel after the rule's deadline and after the start.
+// code revoked and a paid place's refund handed to Accounting (pending until the provider's result), by the accepted terms' rule, in
+// full when its date is called off, or the percentage staff name (an override, recorded with the reason). Staff may cancel after the
+// rule's deadline and after the start.
 function cancelRegistration(p) {
     const userScope = manageScope()
     const {row} = registrationOf(userScope, p.registrationId)
@@ -1330,6 +1347,7 @@ const operations = {
     cancelTermsOf,
     percentInput,
     staffPercentOf,
+    buyerPercentOf,
     ruleSourceOf,
     personOf,
     personInput,
