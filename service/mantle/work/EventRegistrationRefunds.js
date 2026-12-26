@@ -25,6 +25,7 @@ const {find, one, rows, call, ms} = lib
 
 const OFFER = "mantle.work.registration.EventRegistrationOffer"
 const REGISTRATION = "mantle.work.registration.EventRegistration"
+const ACTION = "mantle.work.registration.EventRegistrationAction"
 const P = "mantle.account.payment.Payment"
 const AUDIT = "moqui.entity.EntityAuditLog"
 const takenStatuses = ["PmntDelivered", "PmntConfirmed"]
@@ -50,12 +51,24 @@ function decidedOf(row, currencyUomId) {
     const percent = row.refundPercent == null ? dec(100) : dec(row.refundPercent)
     return percent.compare(dec(100)) >= 0 ? share : payments().roundMoney(share.multiply(percent).divide(dec(100)), currencyUomId)
 }
-// When a field of a record was first set (to a value, when one is named), by its history; or null.
-function firstSet(entityName, fieldName, id, value = null) {
-    const query = find(AUDIT, {changedEntityName: entityName, changedFieldName: fieldName, pkPrimaryValue: id})
-    if (value) query.condition("newValueText", value)
-    const [first] = Array.from(query.orderBy("changedDate").orderBy("auditHistorySeqId").limit(1).list())
-    return first ? ms(first.changedDate) : null
+// When a payment was made here: when its status was first set, by its history.
+function madeMsOf(payment) {
+    const [first] = Array.from(
+        find(AUDIT, {changedEntityName: P, changedFieldName: "statusId", pkPrimaryValue: payment.paymentId})
+            .orderBy("changedDate")
+            .orderBy("auditHistorySeqId")
+            .limit(1)
+            .list()
+    )
+    return ms(first?.changedDate ?? payment.lastUpdatedStamp)
+}
+// When the first result of a place's refund was recorded, by its own history (EventRegistrationPayments.js refundPayment), or null. Of
+// one that is still to be refunded it is its first failure; a later one may come after what Accounting made for it.
+function firstResultMs(eventRegistrationId) {
+    const [first] = Array.from(
+        find(ACTION, {eventRegistrationId, actionEnumId: "EraRefunded"}).orderBy("actionDate").limit(1).list()
+    )
+    return first ? ms(first.actionDate) : null
 }
 // The refunds of a payment that no try of these places asked for (Accounting's own), the oldest first: [{left (what is not counted for
 // a place yet), madeMs, made (the money went back: not one that is promised, or waits for its provider or its approval)}]. Together
@@ -70,7 +83,7 @@ function refundsBesides(paymentId, asked, places) {
             .map(refund => ({
                 left: dec(refund.amount),
                 made: takenStatuses.includes(refund.statusId),
-                madeMs: firstSet(P, "statusId", refund.paymentId) ?? ms(refund.lastUpdatedStamp)
+                madeMs: madeMsOf(refund)
             })),
         // sent, and lost with its refund payment
         ...asked
@@ -79,15 +92,21 @@ function refundsBesides(paymentId, asked, places) {
     ].sort((a, b) => a.madeMs - b.madeMs)
 }
 // The refunds of a payment's cancelled places, by registration: Map(id -> {row, decided, due (still to be refunded), before (what the
-// refunds besides gave of it), waits (one of these is not made yet), short (the payment has less left than is due), tries (the newest
-// first), last (the try it is at, or null when nothing is kept of it)}). Each refund that no try asked for counts for the places in
-// this order:
-// 1. for a place whose refund had failed before it was made: Accounting made it for that one, and a second would pay it twice;
-// 2. for what the places did not get of their price by their terms, one that got nothing too: it was given on top of them, and is not
+// refunds besides gave of it), waits (what is due hangs on a refund that is not made yet), short (the payment has less left than is due),
+// tries (the newest first), last (the try it is at, or null when nothing is kept of it)}).
+// A refund that no try asked for counts once, for the place whose amount was decided with it. Nothing keeps which one that was, so it is
+// worked out each time, in this order:
+// 1. for the places whose amount was decided before: those recorded as refunded, and those with a try that went through or may yet. What
+//    such a one did not get by its tries was taken off for these refunds. Those that are made come before those that wait, as no place is
+//    recorded as refunded by one that waits;
+// 2. for a place whose refund had failed before this one was made: Accounting made it for that place, and a second would pay it twice;
+// 3. for what the places did not get of their price by their terms, one that got nothing too: it was given on top of them, and is not
 //    taken off what another place is still to get;
-// 3. for the full refunds, and those sent again: first of the places recorded as refunded, which had it, then of the others in their
-//    order. A part that is sent for the first time was decided with what was refunded before in view, and is sent as decided.
-// Then each place still to be refunded gets what is left of the payment, in the same order, and no more.
+// 4. for the places still to be refunded, in their order.
+// In 1 and 4 a part leaves out what was refunded before it was cancelled: it was decided with that in view, and each try of it is for
+// all of it.
+// Then each place still to be refunded gets what is left of the payment, in their order, and no more. One with a try that went through
+// takes nothing more. One that gets less waits while something that takes of the payment may still fail.
 function refundsOf(payment) {
     const {paymentId, amountUomId} = payment
     const asked = gatewaySends().refundsAsked(paymentId)
@@ -112,12 +131,10 @@ function refundsOf(payment) {
                 last: tries.find(attempt => attempt.operationKey === keyOf(row)) || null
             }
         })
-    const isFirstPart = ({row}) =>
-        row.refundStatusId === "ErfRequested" &&
-        tryOf(row) === 1 &&
-        row.refundPercent != null &&
-        dec(row.refundPercent).compare(dec(100)) < 0
+    const isPart = ({row}) => row.refundPercent != null && dec(row.refundPercent).compare(dec(100)) < 0
     const isDone = ({row}) => row.refundStatusId === "ErfRefunded"
+    const wentThrough = ({tries}) => tries.some(attempt => attempt.outcome === "done")
+    const mayYet = ({tries}) => tries.some(attempt => attempt.outcome !== "done" && dec(attempt.counted).compare(zero) > 0)
     const open = found.filter(place => !isDone(place))
     const besides = refundsBesides(paymentId, asked, found)
     const take = (refund, amount) => {
@@ -132,22 +149,29 @@ function refundsOf(payment) {
         place.before = place.before.add(less)
         if (!refund.made) place.waits = true
     }
+    const giveInView = (refunds, place) => {
+        for (const refund of refunds) if (!isPart(place) || refund.madeMs >= ms(place.row.cancelledDate)) give(refund, place)
+    }
     if (besides.length) {
+        const madeFirst = [...besides.filter(({made}) => made), ...besides.filter(({made}) => !made)]
+        for (const place of found.filter(place => isDone(place) || wentThrough(place) || mayYet(place)))
+            giveInView(madeFirst, place)
         for (const place of found.filter(({due}) => due.compare(zero) > 0)) {
-            const failedMs = firstSet(REGISTRATION, "refundStatusId", place.row.eventRegistrationId, "ErfFailed")
+            const failedMs = firstResultMs(place.row.eventRegistrationId)
             if (failedMs != null) for (const refund of besides) if (refund.madeMs > failedMs) give(refund, place)
         }
         for (const {row, decided} of found) {
             let notGot = above(payments().shareOf(row).subtract(decided))
             for (const refund of besides) notGot = notGot.subtract(take(refund, notGot))
         }
-        for (const place of [...found.filter(isDone), ...open.filter(place => !isFirstPart(place))])
-            for (const refund of besides) give(refund, place)
+        for (const place of open) giveInView(besides, place)
     }
+    const mayFail = besides.some(({made}) => !made) || found.some(mayYet)
     let left = above(dec(payment.amount).subtract(paymentRuns().refundTotal(paymentId)))
-    for (const place of open) {
+    for (const place of open.filter(place => !wentThrough(place))) {
         const due = least(place.due, left)
         place.short = due.compare(place.due) < 0
+        if (place.short && mayFail) place.waits = true
         place.due = due
         left = left.subtract(due)
     }
@@ -169,11 +193,12 @@ function failureText(row, amountText, error) {
 
 // ===== the ones that failed =====
 // What may become of a failed refund: {state, amount}. again: it may be sent again, with the amount; done: nothing is to be sent, as it
-// was refunded, by a try or by Accounting, or (because) its payment was released or has nothing left; unknown: nobody can tell yet;
-// accounting: a payment that was only authorized. open: an operation of the payment is open. In this order: what a try did; then the
-// payment, as one that was never taken is released, not refunded; then what is not certain, but only while something of it is due or may
-// be on its way (open, a try that did not go through and still takes of the payment, or a refund by Accounting that is not made yet), so
-// that a refund by Accounting ends it whatever became of the tries; then what is due.
+// was refunded, by a try or by Accounting, or (because) its payment was released or has nothing left; unknown: nobody can tell yet, of
+// its own tries or (because: waits) of another refund of the payment that it hangs on; accounting: a payment that was only authorized.
+// open: an operation of the payment is open. In this order: what a try did; then the payment, as one that was never taken is released,
+// not refunded; then what is not certain, but only while something of it is due or may be on its way (open, a try that did not go
+// through and still takes of the payment, or a refund that is not made yet), so that a refund by Accounting ends it whatever became of
+// the tries; then what is due.
 function stateOf(payment, open, place) {
     const done = place.tries.find(attempt => attempt.outcome === "done")
     if (done) return {state: "done", because: "refunded", amount: dec(done.amount), refundPaymentId: done.refundPaymentId}
@@ -184,9 +209,9 @@ function stateOf(payment, open, place) {
     }
     const isDue = place.due.compare(zero) > 0
     const onItsWay = open || place.waits || place.tries.some(attempt => dec(attempt.counted).compare(zero) > 0)
-    const untold = !place.last && place.row.refundTry == null
-    if (onItsWay || (isDue && (untold || place.tries.some(attempt => attempt.outcome === "unknown"))))
-        return {state: "unknown", amount: place.due}
+    const uncertain = place.tries.some(attempt => attempt.outcome === "unknown") || (!place.last && place.row.refundTry == null)
+    if (onItsWay || (isDue && uncertain))
+        return {state: "unknown", because: place.waits && !uncertain ? "waits" : null, amount: place.due}
     return isDue
         ? {state: "again", amount: place.due}
         : {state: "done", because: place.short ? "empty" : "refunded", amount: place.decided}

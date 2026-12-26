@@ -606,8 +606,9 @@ const refundAfterCommit = eventRegistrationId =>
         .parameters({registrationId: eventRegistrationId})
         .registerOnCommit()
 // A cancelled paid place's refund handed to the payment services: an authorization released once none of its places is left (all
-// of them refunded together), a taken payment refunded by what is due of the place's share (EventRegistrationRefunds.js); each with
-// an operation key of the registration and its try, so a repeat asks the provider nothing new. Its result kept on the place.
+// of them refunded together), a taken payment refunded by what is due of the place's share (EventRegistrationRefunds.js), but not while
+// that hangs on another refund that is not made yet; each with an operation key of the registration and its try, so a repeat asks the
+// provider nothing new. Its result kept on the place.
 function refundPayment(p) {
     const eventRegistrationId = text(p.registrationId)
     const row = eventRegistrationId ? one(REGISTRATION, {eventRegistrationId}) : null
@@ -660,7 +661,8 @@ function refundPayment(p) {
         // a try that was sent before is answered by its key, for its amount
         const amount = place.last ? dec(place.last.amount) : place.due
         const {short, waits} = place
-        if (amount.compare(dec(0)) <= 0) return {none: place.decided.compare(dec(0)) <= 0, before: true, short, waits}
+        if (waits && !place.last) return {waits}
+        if (amount.compare(dec(0)) <= 0) return {none: place.decided.compare(dec(0)) <= 0, before: true, short}
         const out = attempts().asAttempt(paymentId, () =>
             call("mantle.account.PaymentServices.refund#SinglePayment", {paymentId, amount, operationKey: refunds().keyOf(row)})
         )
@@ -675,9 +677,7 @@ function refundPayment(p) {
     const {had, none, before, short, waits, done, amountText, refundPaymentId} = result || {}
     if (had) return {refundStatusId: one(REGISTRATION, {eventRegistrationId}).refundStatusId}
     if (none) return setRefund([row], "ErfNone", {}, "Not refundable under the terms")
-    // it is not refunded before that one is
-    if (before && waits)
-        return setRefund([row], "ErfFailed", {}, "Accounting's own refund of the payment is not made yet; Accounting finishes it")
+    if (waits) return setRefund([row], "ErfFailed", {}, "Nothing is sent yet: another refund of the payment is not finished")
     if (before)
         return setRefund(
             [row],

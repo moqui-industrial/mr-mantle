@@ -1,14 +1,15 @@
 // What is still owed of the refunds of cancelled registrations (EventRegistrationRefunds.js, GatewaySends.js refundOutcome): a lost refund
 // that its provider turns out to have declined is owed again, and one that Accounting made by hand is not, whatever became of the tries;
-// a refund by hand counts for the place it was made for, two places of one payment never take one answer, and together they get no more
-// than is left of it; those left to Accounting hide none of the others. Nothing is sent: test gateways, and the messages stay in the
-// queue. Standalone (EventFixtures.js).
+// a refund by hand counts once, for the place it was made for, and one that is not made yet ends none; two places of one payment never
+// take one answer, and together they get no more than is left of it; those left to Accounting hide none of the others. Nothing is sent:
+// test gateways, and the messages stay in the queue. Standalone (EventFixtures.js).
 // Run: ./moq test mr-mantle --spec EventRefundsOwed
 const {rows, system} = ec.resource.script("component://mr-mantle/test/marketing/MarketingSpecLib.js")
 const {fixtures, must, waitFor, refunds, actions} = ec.resource.script("component://mr-mantle/test/work/EventFixtures.js")
 const fx = fixtures("MKRO")
 const {manager, paid, paymentOf, refundsMade, gatewayBy, refundBy, cancel, settled, refundByHand, failed, again} = fx
 const E = "mantle.work.EventRegistrationServices."
+const PAYMENTS = "mantle.account.PaymentServices."
 const capture = ec.factory.getTool("MailCapture")
 const ids = {}
 const idOf = entered => entered.registrationIds[0]
@@ -29,10 +30,9 @@ const failedBefore = entered =>
         refundTry: null
     })
 const lookUp = (entered, service) => {
+    const {paymentId} = refundsMade(entered).find(refund => refund.statusId === "PmntPromised")
     gatewayBy({detailsServiceName: service})
-    system(() =>
-        call("mantle.account.PaymentServices.get#SinglePaymentGatewayDetails", {paymentId: refundsMade(entered)[0].paymentId})
-    )
+    system(() => call(PAYMENTS + "get#SinglePaymentGatewayDetails", {paymentId}))
     gatewayBy({detailsServiceName: "alwaysPending#PaymentDetails"})
 }
 const amounts = entered =>
@@ -58,6 +58,7 @@ spec({
         system(() => {
             fx.setup("Refunds owed")
             ids.told = fx.eventFor("TOLD", 9)
+            ids.once = fx.eventFor("ONCE", 12)
             ids.pair = fx.eventFor("PAIR", 9)
             ids.held = fx.eventFor("HELD", 9)
         })
@@ -103,6 +104,68 @@ feature("a lost refund that its provider declined is sent again; a refund by Acc
     }
 })
 
+feature("a refund by hand counts once, for the place it was decided with; one that is not made yet ends no place", {
+    when() {
+        const {offerId} = ids.once
+        const byGateway = (service, work) => {
+            refundBy(service)
+            work()
+            refundBy("alwaysApprove#PaymentRefund")
+        }
+        const ask = (registrationIds, parameters) => {
+            cancel(registrationIds, parameters)
+            settled(registrationIds)
+        }
+        // made while the refund of the first place waits: it ends the second, and not the first as well
+        const first = paid(offerId, 2)
+        byGateway("alwaysPending#PaymentRefund", () => ask([first.registrationIds[0]]))
+        refundByHand(first, "40")
+        ask([first.registrationIds[1]])
+        lookUp(first, "alwaysDecline#PaymentDetails")
+        // taken off one place, whose rest waits: not off the other too
+        const ten = paid(offerId, 2)
+        const [one, other] = [...ten.registrationIds].sort()
+        refundByHand(ten, "10")
+        byGateway("alwaysPending#PaymentRefund", () => ask([other]))
+        ask([one])
+        lookUp(ten, "alwaysApprove#PaymentDetails")
+        // made before a part was decided: it does not pay the part once that is declined
+        const part = paid(offerId, 2)
+        refundByHand(part, "40")
+        byGateway("alwaysDecline#PaymentRefund", () => ask([idOf(part)], {refundPercent: "50"}))
+        // not made yet: nothing is sent, and no place is refunded by it, whether it is made or declined then
+        const [declined, made] = [
+            ["40", "50"],
+            ["20", "100"]
+        ].map(([amount, refundPercent]) => {
+            const entered = paid(offerId, 1)
+            byGateway("alwaysPending#PaymentRefund", () => refundByHand(entered, amount))
+            ask(entered.registrationIds, {refundPercent})
+            return entered
+        })
+        const waits = [declined, made].map(entered => failed(idOf(entered)))
+        const before = [declined, made].map(amounts)
+        lookUp(declined, "alwaysDecline#PaymentDetails")
+        lookUp(made, "alwaysApprove#PaymentDetails")
+        const asked = [idOf(first), other, idOf(part), idOf(declined), idOf(made)]
+        const sent = asked.map(again).map(out => out.sentCount + " " + out.doneCount)
+        settled(asked)
+        const all = [first, ten, part, declined, made]
+        return {waits, before, sent, amounts: all.map(amounts), states: refunds([...asked, one, first.registrationIds[1]])}
+    },
+    then(r) {
+        r.waits.map(told => told.state + " " + told.because).join() == "unknown waits,unknown waits"
+        r.before.join() == "Promised 40,Promised 20"
+        r.sent.join() == "1 0,0 1,1 0,1 0,1 0"
+        r.states == Array(7).fill("ErfRefunded").join()
+        r.amounts[0] == "Declined 40,Delivered 40,Delivered 40"
+        r.amounts[1] == "Delivered 10,Delivered 30,Delivered 40"
+        r.amounts[2] == "Delivered 20,Delivered 40"
+        r.amounts[3] == "Declined 40,Delivered 20"
+        r.amounts[4] == "Delivered 20,Delivered 20"
+    }
+})
+
 feature("of two places of one payment each gets its own refund, whatever the other got, and together no more than is left", {
     when() {
         const {offerId} = ids.pair
@@ -139,9 +202,7 @@ feature("of two places of one payment each gets its own refund, whatever the oth
         })
         // a half that was declined, and that Accounting then made; and a payment of which only a part was captured
         const part = authorizedOnly(offerId, 2)
-        system(() =>
-            call("mantle.account.PaymentServices.capture#SinglePayment", {paymentId: paymentOf(part).paymentId, amount: "50.00"})
-        )
+        system(() => call(PAYMENTS + "capture#SinglePayment", {paymentId: paymentOf(part).paymentId, amount: "50.00"}))
         refundBy("alwaysDecline#PaymentRefund")
         cancel([idOf(half)], {refundPercent: "50"})
         cancel(part.registrationIds)
@@ -182,7 +243,7 @@ feature("refunds left to Accounting do not hide the ones after them; an approval
         refundBy("alwaysApprove#PaymentRefund")
         const {paymentId} = paymentOf(authorized)
         gatewayBy({captureServiceName: "alwaysDecline#PaymentCapture"})
-        system(() => call("mantle.account.PaymentServices.capture#SinglePayment", {paymentId}))
+        system(() => call(PAYMENTS + "capture#SinglePayment", {paymentId}))
         const standing = [paymentOf(authorized).statusId, failed(idOf(authorized)).state]
         // with a batch smaller than those left to Accounting
         const found = must(manager(E + "find#FailedRefunds", {workEffortId, batchSize: 1}))
@@ -190,7 +251,7 @@ feature("refunds left to Accounting do not hide the ones after them; an approval
         settled(declined.registrationIds)
         // Accounting releases it
         gatewayBy({releaseServiceName: "alwaysApprove#PaymentRelease"})
-        system(() => call("mantle.account.PaymentServices.release#SinglePayment", {paymentId}))
+        system(() => call(PAYMENTS + "release#SinglePayment", {paymentId}))
         const released = failed(idOf(authorized))
         const recorded = again(idOf(authorized))
         return {authorized, declined, standing, found, sent, released, recorded}
