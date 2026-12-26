@@ -173,6 +173,9 @@
     ],
     // the views that find nothing for a user under the filters; read by ClosedViews.spec.js
     closed: {
-        "OrderFinds.js alone reads it, past the filters, with its callers' own scope": ["mantle.order.OrderFindView"]
+        "OrderFinds.js alone reads it, past the filters, with its callers' own scope": ["mantle.order.OrderFindView"],
+        "RecordContent.js alone reads it, past the filters: a user's files count toward the limit in every organization": [
+            "mantle.record.RecordContentUserTotal"
+        ]
     }
 })
