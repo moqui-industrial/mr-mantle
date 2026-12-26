@@ -1554,7 +1554,8 @@ along with this software (see the LICENSE.md file). If not, see
             update#EventOccurrence, for the instance that starts at instanceStart:
             - this: the instance only, an EXDATE of the series' rule (an instance changed on its own is cancelled as well);
             - following: the series ends before it (UNTIL), and the instances changed after it are cancelled (the first
-              instance's following is all);
+              instance's following is all). The series keeps that its later dates were cancelled (WorkEffortRecurrence.cancelledRule),
+              not split off, until its rule is changed again;
             - all (the default): the series and its changed instances.
             With notify Y the attendees are told (send#EventInvitations to every attendee of the series, or of the event: a
             cancel when it is cancelled, the update otherwise; one that fails is logged). cancelledWorkEffortIds are the
@@ -1649,7 +1650,12 @@ along with this software (see the LICENSE.md file). If not, see
                 } else {
                     const parts = String(recurrence.rrule).replace(/^RRULE:/i, '').split(';').filter((piece) => piece && !/^(COUNT|UNTIL)=/i.test(piece))
                     const until = seriesAllDay ? ec.l10n.format(String(key.keyMs - 43200000), 'yyyyMMdd') : new Date(key.keyMs - 1000).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')
-                    recurrence.set('rrule', parts.concat(['UNTIL=' + until]).join(';'))
+                    const rule = parts.concat(['UNTIL=' + until]).join(';')
+                    // that the dates after it are cancelled, and not in a series of their own (EventRegistrations.js calledOff); a
+                    // cancel before keeps the dates it cancelled
+                    if (!recurrence.cancelledRule || recurrence.cancelledRule !== recurrence.rrule) recurrence.set('ruleBeforeCancel', recurrence.rrule)
+                    recurrence.set('cancelledRule', rule)
+                    recurrence.set('rrule', rule)
                     eventRows.save(recurrence)
                     for (const assoc of overrides()) {
                         if (keys.startOf(assoc.recurrenceDate, seriesAllDay) < key.keyMs) continue

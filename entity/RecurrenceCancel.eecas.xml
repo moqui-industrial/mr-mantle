@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<eecas xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-entity-eca.xsd">
+    <!-- The mark that "this and following" was cancelled holds for the rule that this left (cancel#EventOccurrence). It goes away with any
+        other change of the rule, whatever writes it (the event's form, a move, a split, a feed, a phone's calendar), so that a rule that
+        ends there again for another reason, as after a split at the same date, does not bring it back. -->
+    <eeca id="RecurrenceCancelMark" entity="mantle.work.effort.WorkEffortRecurrence" on-update="true" run-before="true"
+            get-entire-entity="true" get-original-value="true">
+        <condition><expression>originalValue?.cancelledRule &amp;&amp; entityValue.rrule !== originalValue.rrule
+            &amp;&amp; entityValue.rrule !== entityValue.cancelledRule</expression></condition>
+        <actions><script>entityValue.set('cancelledRule', null).set('ruleBeforeCancel', null)</script></actions>
+    </eeca>
+</eecas>

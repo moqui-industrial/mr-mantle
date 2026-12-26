@@ -48,6 +48,14 @@ along with this software (see the LICENSE.md file). If not, see
         <link type="implements" artifact="entity:mantle.work.effort.WorkEffortRecurrenceInstance"/>
         <link type="implements" artifact="field:mantle.work.effort.WorkEffortRecurrence.rrule"/>
     </statement>
+    <statement id="d4kwt">
+        <text>A series that ends because a day and the ones after it were cancelled says so, until its rule is changed
+            again. One that ends for another reason does not.</text>
+        <link type="designs" ref="story/PlanWork#a6npx"/>
+        <link type="designs" ref="story/HoldEvents#asp3s"/>
+        <link type="implements" artifact="field:mantle.work.effort.WorkEffortRecurrence.cancelledRule"/>
+        <link type="implements" artifact="field:mantle.work.effort.WorkEffortRecurrence.ruleBeforeCancel"/>
+    </statement>
     <statement id="dmxwn">
         <text>A person sets for a meeting or task how long before they want to be reminded.</text>
         <link type="designs" ref="story/BusinessByTheClock#aiaaz"/>

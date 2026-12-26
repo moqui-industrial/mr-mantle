@@ -273,11 +273,13 @@ function startOf(offer) {
     const occurrence = workEffort ? setup().occurrenceOf(workEffort, ms(offer.occurrenceStart)) : null
     return occurrence?.start ?? ms(offer.occurrenceStart)
 }
-// What cancelling a place gives now: {allowed (online), refundPercent, late}, by the rule of its terms; or, of a date called off before
+// What cancelling a place gives now: {allowed (online), refundPercent, late}, by the rule of its terms, with why these apply to a date
+// that is called off or may be (termsWhy: began or ended, EventRegistrationsCalledOff.js howCalledOff); or, of a date called off before
 // it began, all of it: {allowed, refundPercent: 100, calledOff, termsPercent (what the rule gives)}.
 function cancelTermsOf(row, offer, at = nowMs()) {
     const terms = ruleOf(row, offer, at)
-    if (!calledOff().calledOffInTime(offer)) return terms
+    const how = calledOff().howCalledOff(offer)
+    if (how !== "certain") return how ? {...terms, termsWhy: how} : terms
     return {allowed: true, refundPercent: 100, calledOff: true, termsPercent: terms.refundPercent}
 }
 // What the rule says: {allowed, refundPercent, late}. Only a confirmed place is bound by it (one held, pending the organizer's
@@ -980,6 +982,7 @@ function getRegistration(p) {
         // give, or all of it when the date is called off
         termsRefundPercent: cancelTerms ? cancelTerms.refundPercent : null,
         calledOff: !!cancelTerms?.calledOff,
+        termsWhy: cancelTerms?.termsWhy || null,
         // a refund that failed: whether it may be sent again and with how much (EventRegistrationRefunds.js)
         failedRefund: refunds().failedRefund(row),
         canConfirm:

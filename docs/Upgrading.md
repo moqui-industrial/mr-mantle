@@ -17,6 +17,11 @@ So a refund that failed before the upgrade can be sent again only if the provide
 with Accounting, until Accounting refunds them by hand. Load the seed data for the new action `EraRefundAgain` and the new words of
 `ErfFailed` ("Refund not confirmed").
 
+A date of a series is called off for certain also when it was cancelled in the calendar with "this and following". The calendar keeps that
+now (`WorkEffortRecurrence.cancelledRule` and `ruleBeforeCancel`, both new), until the rule of the series is changed again. A series that
+was ended before the upgrade has none, so its later dates stay as they were: the terms count, and `cancel#EventRegistrations` takes such
+a date only when it is named. Where they were cancelled, name each date there, or enter 100 as the refund.
+
 An answer kept from a send that was not recorded (`PaymentGatewaySend`) is now the answer to a refund of a part of a payment only when it
 has the same operation key. An integration that asks `refund#SinglePayment` again for such a refund has to use its first key. Without one
 it goes by the amount, as before. Authorize.Net's HTTP 408 is now an answer that is not known, and is looked up.

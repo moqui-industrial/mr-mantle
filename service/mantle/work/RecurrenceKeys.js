@@ -67,5 +67,23 @@ function changedAt(seriesWorkEffortId, start, allDay) {
     return Array.from(instances.disableAuthz().list())
             .find((link) => startOf(link.recurrenceDate, allDay) === millis) ?? null
 }
+// Whether a rule gives the series the instance of a stored key: its EXDATE and RDATE values are not looked at. False when it cannot be
+// expanded.
+function ruleGives(rrule, series, stored, timeZone) {
+    const allDay = isAllDay(series)
+    const start = startOf(stored, allDay)
+    const first = allDay
+            ? millisOf(ec.l10n.parseTimestamp(String(series.allDayStart).substring(0, 10) + " 00:00:00.000", PATTERN))
+            : millisOf(series.actualStartDate || series.estimatedStartDate)
+    if (!rrule || start == null || first == null || ec.factory.getToolFactory("ICalendar") == null) return false
+    try {
+        const zone = (allDay ? null : timeZone) || ec.user.timeZone || null
+        return Array.from(ec.factory.getTool("ICalendar").expand(String(rrule), first, zone, [], [], start - DAY_MS, start + DAY_MS) || [])
+                .some((instance) => millisOf(instance) === start)
+    } catch (error) {
+        ec.logger.error("The rule " + rrule + " of series " + series.workEffortId + " is not expanded: " + error.message)
+        return false
+    }
+}
 
-;({isAllDay, keyDay, storedKey, startOf, keyMillis, feedKeyMillis, changedAt})
+;({isAllDay, keyDay, storedKey, startOf, keyMillis, feedKeyMillis, changedAt, ruleGives})

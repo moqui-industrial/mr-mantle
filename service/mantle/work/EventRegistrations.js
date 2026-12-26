@@ -225,8 +225,9 @@ function upcomingOf(workEffort, zone) {
     }))
 }
 // What the rule of a recurring event says of an offer's date, null for an event with none: {recurrence, day (the date of an all-day
-// series, in every zone), takenOut(exdates) whether these leave it out, endsBefore(rrule) whether this rule ends before it, changed()
-// the work effort of the date changed on its own, or null}.
+// series, in every zone), takenOut(exdates) whether these leave it out, endsBefore(rrule) whether this rule ends before it,
+// cancelledWithFollowing() whether the rule ends before it because an earlier date "and the following" were cancelled, for certain,
+// changed() the work effort of the date changed on its own, or null}.
 function dateInRule(workEffort, offer) {
     const recurrence = recurrenceOf(workEffort.workEffortId)
     const key = ms(offer.occurrenceStart)
@@ -238,17 +239,27 @@ function dateInRule(workEffort, offer) {
     const wall = zoneText(key, text(recurrence.timeZone) || String(ec.user.timeZone || "UTC"), "yyyyMMdd'T'HHmmss")
     const day = allDay ? keys.keyDay(key) : null
     const dayValue = day ? day.replace(/-/g, "") : wall.slice(0, 8)
+    const isIn = values =>
+        String(values || "")
+            .split(/[,\s]+/)
+            .some(value => [dayValue, wall, instant].includes(value))
+    const endsBefore = rrule => {
+        const until = /(?:^|[:;])UNTIL=([0-9TZ]+)/i.exec(String(rrule || ""))?.[1]
+        return !!until && until < (until.length === 8 ? dayValue : until.endsWith("Z") ? instant : wall)
+    }
     return {
         recurrence,
         day,
-        takenOut: exdates =>
-            String(exdates || "")
-                .split(/[,\s]+/)
-                .some(value => [dayValue, wall, instant].includes(value)),
-        endsBefore(rrule) {
-            const until = /(?:^|[:;])UNTIL=([0-9TZ]+)/i.exec(String(rrule || ""))?.[1]
-            return !!until && until < (until.length === 8 ? dayValue : until.endsWith("Z") ? instant : wall)
-        },
+        takenOut: isIn,
+        endsBefore,
+        // the mark of cancel#EventOccurrence, of the rule as it is; a date that the rule before did not give (split off earlier, or left
+        // by a changed repeat) was not cancelled by it
+        cancelledWithFollowing: () =>
+            !!recurrence.cancelledRule &&
+            recurrence.cancelledRule === recurrence.rrule &&
+            endsBefore(recurrence.rrule) &&
+            !isIn(recurrence.rdates) &&
+            keys.ruleGives(recurrence.ruleBeforeCancel, workEffort, key, text(recurrence.timeZone)),
         changed() {
             const link = keys.changedAt(workEffort.workEffortId, key, allDay)
             return link ? one(WORK_EFFORT, {workEffortId: link.workEffortId}) : null
@@ -256,9 +267,10 @@ function dateInRule(workEffort, offer) {
     }
 }
 // Whether the calendar called an offer's occurrence off, and how: "event" (the event, or the whole series, is cancelled), "occurrence"
-// (this date alone: taken out of the series' rule, or changed on its own and cancelled), "ended" (the series now ends before this
-// date: cancelled with the dates that follow, or these became a series of their own; the calendar keeps no trace of which, so a
-// person decides); null when it takes place, or is no occurrence for another reason (the event's repeat was changed).
+// (this date: taken out of the series' rule, changed on its own and cancelled, or cancelled with an earlier one "and the following"),
+// "ended" (the series now ends before this date for another reason: the dates that follow became a series of their own, the end of its
+// repeat was changed, or they were cancelled before the calendar kept that; nothing says which, so a person decides); null when it takes
+// place, or is no occurrence for another reason (the event's repeat was changed).
 function calledOff(workEffort, offer) {
     if (!workEffort) return null
     if (workEffort.statusId === "WeCancelled") return "event"
@@ -267,7 +279,8 @@ function calledOff(workEffort, offer) {
     if (date.takenOut(date.recurrence.exdates)) return "occurrence"
     const changed = date.changed()
     if (changed) return changed.statusId === "WeCancelled" ? "occurrence" : null
-    return date.endsBefore(date.recurrence.rrule) ? "ended" : null
+    if (!date.endsBefore(date.recurrence.rrule)) return null
+    return date.cancelledWithFollowing() ? "occurrence" : "ended"
 }
 // Called off for certain: such an occurrence sends no ticket or reminder and opens no door
 const isCalledOff = (workEffort, offer) => ["event", "occurrence"].includes(calledOff(workEffort, offer))

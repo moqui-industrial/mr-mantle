@@ -2,13 +2,14 @@
 // EventRegistrationsCalledOff.js): cancelling an event in the calendar changes no registration; an events manager of its organization
 // then cancels every open one and refunds what was paid in full, whatever the terms give, or by the part named; one that fails is named
 // and the rest go on, and a second run takes only it, with no second refund or message; a payment that arrives after it is refunded, or
-// leaves its place open for the step to be run again; of a recurring event only the cancelled dates count; a date that had begun when it
+// leaves its place open for the step to be run again; of a recurring event only the cancelled dates count, one cancelled with an earlier
+// date and those that follow too, while one split off into a series of its own waits for a person; a date that had begun when it
 // was cancelled is taken only when it is named, also asked for when nothing else is left, and who was checked in to it by no such step,
 // while who was checked in ahead to a date cancelled in time is cancelled as the others are; a refund that fails is told; an event restored
 // brings no registration back and says so. Nothing is sent: the messages are asserted in the queue. Standalone: a spec-local organization, users,
 // site, sending profile, test gateway, tickets and events (EventFixtures.js).
 // Run: ./moq test mr-mantle --spec EventCalledOff
-const {row, rows, system, signIn, user, as} = ec.resource.script("component://mr-mantle/test/marketing/MarketingSpecLib.js")
+const {make, row, rows, system, signIn, user, as} = ec.resource.script("component://mr-mantle/test/marketing/MarketingSpecLib.js")
 const {fixtures, must, waitFor, states, refunds, total, dayMs} = ec.resource.script(
     "component://mr-mantle/test/work/EventFixtures.js"
 )
@@ -49,6 +50,11 @@ const atHome = workEffortId =>
     Array.from(must(manager("mantle.marketing.MarketingWorkspaceServices.get#Attention", {})).rows).filter(
         found => found.recordId === workEffortId
     )
+// a date as its organizer's calendar names it, in their own zone
+const day = index => {
+    signIn(users.organizer)
+    return ec.l10n.format(new Date(start + index * 7 * dayMs), "yyyy-MM-dd HH:mm")
+}
 // the subject and the text of a cancelled place's message, as they are built for it
 const messageOf = eventRegistrationId => {
     const {messageDeliveryId} = rows("mantle.party.MessageDelivery", {
@@ -70,6 +76,19 @@ spec({
                 starts: [0, 7, 14, 21].map(days => start + days * dayMs),
                 rrule: "FREQ=WEEKLY;COUNT=6"
             })
+            ids.rest = eventFor("REST", 5, {
+                starts: [0, 7, 14].map(days => start + days * dayMs),
+                rrule: "FREQ=WEEKLY;COUNT=6",
+                offer: {refundPercent: 50}
+            })
+            // the organization's own event, which its organizer edits by their calendar: only such a one can be split
+            call("update#" + WORK_EFFORT, {workEffortId: ids.rest.workEffortId, ownerPartyId: org})
+            make("mantle.work.calendar.Calendar", {
+                calendarId: prefix + "_CAL",
+                calendarName: "Events",
+                ownerPartyId: users.organizer
+            })
+            make("mantle.work.calendar.CalendarWorkEffort", {calendarId: prefix + "_CAL", workEffortId: ids.rest.workEffortId})
             ids.held = eventFor("HELD", 5, {
                 starts: [0, 7, 14].map(days => start + days * dayMs),
                 rrule: "FREQ=WEEKLY;COUNT=6"
@@ -232,16 +251,11 @@ feature(
 )
 
 feature(
-    "of a recurring event only the cancelled dates count; a date after the series' end only when named; a restore brings none back",
+    "of a recurring event only the cancelled dates count, with those that follow them; a restore brings no registration back",
     {
         when() {
             const {workEffortId, offers} = ids.series
             const entered = offers.map(offerId => enter(offerId, 1, 1).registrationIds[0])
-            // a date as its organizer's calendar names it, in their own zone
-            const day = index => {
-                signIn(users.organizer)
-                return ec.l10n.format(new Date(start + index * 7 * dayMs), "yyyy-MM-dd HH:mm")
-            }
             cancelInCalendar(workEffortId, {scope: "this", instanceStart: day(1)})
             // no ticket is sent for the date alone that is cancelled
             must(manager(E + "change#Registrations", {action: "notify", registrationIds: [entered[1]]}))
@@ -259,8 +273,6 @@ feature(
             const live = step(workEffortId, {eventRegistrationOfferId: offers[0]})
             const certain = step(workEffortId)
             const afterCertain = states(entered)
-            const named = step(workEffortId, {eventRegistrationOfferId: offers[3]})
-            const afterNamed = states(entered)
             const restored = restoreInCalendar(workEffortId, day(1))
             // a date nobody's registration was cancelled with says nothing of them
             cancelInCalendar(workEffortId, {scope: "this", instanceStart: day(2)})
@@ -272,8 +284,6 @@ feature(
                 live,
                 certain,
                 afterCertain,
-                named,
-                afterNamed,
                 restored,
                 untouched,
                 waiting,
@@ -282,16 +292,64 @@ feature(
         },
         then(r) {
             r.ticket.statusId == "MdsSuppressed" && r.ticket.lastError == "The event is cancelled"
-            r.kinds.join() == "occurrence1,ended1"
+            r.kinds.join() == "occurrence1,occurrence1"
             code(r.live) == "EVENT_NOT_CANCELLED"
-            r.certain.cancelledCount == 1
-            r.afterCertain == "EvrConfirmed,EvrCancelled,EvrConfirmed,EvrConfirmed"
-            r.named.cancelledCount == 1
-            r.afterNamed == "EvrConfirmed,EvrCancelled,EvrConfirmed,EvrCancelled"
+            r.certain.cancelledCount == 2
+            r.afterCertain == "EvrConfirmed,EvrCancelled,EvrConfirmed,EvrCancelled"
             r.restored.message.includes("stay cancelled")
             !r.untouched.message.includes("stay cancelled")
             r.waiting == 1
-            r.afterRestore == r.afterNamed
+            r.afterRestore == r.afterCertain
+        }
+    }
+)
+
+feature(
+    "a date cancelled with the ones that follow is refunded in full; one split off goes by its terms until a person names it",
+    {
+        when() {
+            const {workEffortId, offers} = ids.rest
+            const [cancelled, split] = [offers[1], offers[2]].map(offerId => paid(offerId, 1).registrationIds[0])
+            const named = enter(offers[2], 1, 1).registrationIds[0]
+            const series = () => row("mantle.work.effort.WorkEffortRecurrence", {workEffortId})
+            const organizer = (service, parameters) =>
+                must(as(users.organizer, "mantle.work.EventServices." + service, parameters))
+            organizer("update#EventOccurrence", {
+                workEffortId,
+                scope: "following",
+                instanceStart: day(2),
+                workEffortName: "Spec event of its own"
+            })
+            cancelInCalendar(workEffortId, {scope: "following", instanceStart: day(1)})
+            const found = calledOff(workEffortId)
+            const read = [cancelled, split].map(registrationId => must(manager(E + "get#Registration", {registrationId})))
+            must(
+                manager(E + "change#Registrations", {
+                    action: "cancel",
+                    registrationIds: [cancelled, split],
+                    reason: "Asked by phone"
+                })
+            )
+            waitFor(() => refunds([cancelled, split]) === "ErfRefunded,ErfRefunded")
+            const certain = step(workEffortId)
+            const byName = step(workEffortId, {eventRegistrationOfferId: offers[2]})
+            // extended, then ended there again by a change of its repeat: nothing says that the date was cancelled
+            const ended = series().rrule
+            const kindOfFirst = () => calledOff(workEffortId).find(date => date.eventRegistrationOfferId === offers[1])?.kind
+            organizer("store#EventRecurrence", {workEffortId, rrule: "FREQ=WEEKLY;COUNT=6", timeZone: "UTC"})
+            const extended = [kindOfFirst(), series().cancelledRule]
+            organizer("store#EventRecurrence", {workEffortId, rrule: ended, timeZone: "UTC"})
+            return {found, read, cancelled, split, certain, byName, named, extended, again: kindOfFirst()}
+        },
+        then(r) {
+            r.found.map(date => date.kind + " " + date.certain).join() == "occurrence true,ended false"
+            r.read.map(out => [out.calledOff, toNumber(out.termsRefundPercent), out.termsWhy].join(" ")).join() ==
+                "true 100 ,false 50 ended"
+            const back = id =>
+                row("mantle.account.payment.Payment", {paymentId: row(R, {eventRegistrationId: id}).refundPaymentId}).amount
+            toNumber(back(r.cancelled)) == 40 && toNumber(back(r.split)) == 20
+            code(r.certain) == "DATE_REQUIRED" && r.byName.cancelledCount == 1 && states([r.named]) == "EvrCancelled"
+            r.extended.every(value => !value) && r.again == "ended"
         }
     }
 )

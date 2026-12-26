@@ -345,6 +345,8 @@ along with this software (see the LICENSE.md file). If not, see
                 named</description></parameter>
             <parameter name="calledOff" type="Boolean"><description>The date was called off before it began, so that is all of
                 it</description></parameter>
+            <parameter name="termsWhy"><description>Why the terms apply to a date that is called off, or may be: began (it had begun when
+                it was cancelled) or ended (its series ends before it, and the calendar does not say that it was cancelled)</description></parameter>
             <parameter name="failedRefund" type="Map"><description>Of a refund that failed: {state (again, done, unknown or accounting:
                 find#FailedRefunds), because (of done: refunded, released, or empty when nothing is left of the payment), amountText,
                 decidedText, refundedBeforeText (what was refunded of it before), short (the amount is all that is left of the
@@ -355,6 +357,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="canReissue" from="out.canReissue"/>
             <set field="termsRefundPercent" from="out.termsRefundPercent"/>
             <set field="calledOff" from="out.calledOff"/>
+            <set field="termsWhy" from="out.termsWhy"/>
             <set field="failedRefund" from="out.failedRefund"/>
             <set field="registration" from="out.registration"/>
             <set field="actions" from="out.actions"/>
@@ -566,8 +569,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>The cancelled dates of an event with what is left of their registrations, by date (calledOffList: the offer, kind,
             began and certain, how many are open, paid and for how much, how many were checked in to a date that had begun
             (attendedCount, not among the open), and the refunds of those cancelled with it). kind is event (the event or the whole
-            series is cancelled), occurrence (this date alone) or ended (its series now ends before it: cancelled with the dates that
-            follow, or these became a series of their own, which the calendar does not tell apart). began: the date had begun when it
+            series is cancelled), occurrence (this date, alone or with the ones that follow) or ended (its series now ends before it, and
+            the calendar does not say that it was cancelled: these dates may be a series of their own). began: the date had begun when it
             was cancelled, so it may have been held. certain is false for both: they are cancelled only when a person names the date.
             MARKETING_EVENT_MANAGE in the event's organization.</description>
         <in-parameters>
