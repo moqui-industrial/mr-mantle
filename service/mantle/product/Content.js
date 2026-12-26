@@ -8,6 +8,7 @@ const find = (n, p = {}) => helper().find(n, p),
     ms = v => helper().ms(v),
     pick = (p, f) => helper().pick(p, f)
 const personCall = () => ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js").personCall()
+const fileKinds = () => ec.resource.script("component://mr-mantle/service/mantle/record/FileKinds.js")
 // what an editor gives of a document, and with it what translations and sized images record of the one they came from
 const editable = ["description", "locale", "productStoreId", "productFeatureId", "fromDate", "thruDate", "sequenceNum"]
 const metadata = [
@@ -225,6 +226,7 @@ function retainConflict(row, c, p, currentRevision) {
             "/" +
             filename
     if (hasFile) {
+        fileKinds().check(filename, file)
         const stream = file.getInputStream()
         try {
             ec.resource.getLocationReference(location).putStream(stream)
@@ -281,6 +283,7 @@ function update(p, category = false) {
                 old = String(row.contentLocation).split("/").at(-1)
             if (name.split(".").at(-1).toLowerCase() !== old.split(".").at(-1).toLowerCase())
                 throw new Error("Add a new document when changing its file format")
+            fileKinds().check(name, file)
             const stream = file.getInputStream()
             try {
                 ref.putStream(stream)
@@ -450,6 +453,7 @@ function store(p, translation = false) {
             path: p.sourcePath
         }).resource
         if (!source || source.isDirectory) throw new Error("Source file is not available")
+        fileKinds().check(safeName(source.name), ec.resource.getLocationReference(source.location))
         const location =
                 (ec.factory.getConfValue("mantle@content-root") || "dbresource://mantle/content") +
                 "/" +

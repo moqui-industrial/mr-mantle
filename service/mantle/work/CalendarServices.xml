@@ -873,11 +873,13 @@ along with this software (see the LICENSE.md file). If not, see
                 ec.message.addError('Subscribing to a Google or Microsoft 365 account is not available yet'); return }
             if (providerEnumId !== 'CspIcsUrl') { ec.message.addError(`Unknown calendar provider ${providerEnumId}`); return }
             const text = url ? String(url).trim() : ''
-            const match = /^(https|webcal):\/\/([^\/?#:@]+)/i.exec(text)
-            if (!match) { ec.message.addError('A calendar subscription needs an https or webcal URL'); return }
+            // webcal is fetched as https, so its host is read as one
+            const {addressOf} = ec.resource.script('component://mr-mantle/service/mantle/other/WebAddress.js')
+            const host = addressOf(text.replace(/^webcal:/i, 'https:'))?.host
+            if (!host) { ec.message.addError('A calendar subscription needs an https or webcal URL with no user name in it'); return }
             const minutes = Math.max(5, Number(refreshMinutes) || 60)
             calendarId = ec.service.sync().name('create#mantle.work.calendar.Calendar').parameters({
-                calendarName: calendarName ? String(calendarName).trim() : match[2], ownerPartyId: partyId,
+                calendarName: calendarName ? String(calendarName).trim() : host, ownerPartyId: partyId,
                 calendarKindEnumId: 'CalkSubscription', color: color || '#757575', isDefault: 'N',
                 createdDate: ec.user.nowTimestamp}).call()?.calendarId
             if (ec.message.hasError()) return

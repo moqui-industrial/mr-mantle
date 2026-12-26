@@ -215,8 +215,13 @@ function qualificationRow(row, found, names, personNames, at) {
     Object.assign(out, {
         title: row.title || "",
         issuerName: row.issuerName || "",
-        // a restricted type's reference: the person's and HR's alone
-        referenceNumber: level === "full" || !restricted ? lib.readableText(row.referenceNumber) || "" : null,
+        // a restricted type's reference is the person's and HR's alone, masked for them too: the whole one comes only from
+        // get#QualificationNumber (ASVS 14.2.6)
+        referenceNumber: !restricted
+            ? lib.readableText(row.referenceNumber) || ""
+            : level === "full"
+              ? lib.masked(row.referenceNumber)
+              : null,
         submittedDateText: dateText(row.submittedDate),
         verifiedDateText: dateText(row.verifiedDate),
         decisionReason: row.decisionReason || "",
@@ -229,6 +234,7 @@ function qualificationRow(row, found, names, personNames, at) {
         (row.verificationStatusId === PENDING || row.verificationStatusId === VERIFIED)
     out.canChange = open && submits(found, restricted)
     out.canReadFiles = found.self || found.hr
+    out.canShowNumber = restricted && level === "full" && !!row.referenceNumber
     return out
 }
 // The people a list reads without a person asked for: the current employees of the employers a staff reader sees (or the one
@@ -429,10 +435,19 @@ function storeQualification(p) {
         )
             denied("RENEWAL_INVALID", "A renewal renews an earlier qualification of the same person and kind")
     }
-    // a number that could not be decrypted stays as stored until another is entered, or none: its form sends back what it was shown
+    // a number that could not be decrypted stays as stored until another is entered, or none: its form sends back what it was shown.
+    // One of an identity document or work permit was shown masked, so an empty number, or that mask, keeps it as well; it is
+    // entered again where the kind changes to one whose number other readers see.
+    const number = given(p.referenceNumber) ? text(p.referenceNumber) : ""
+    const wasRestricted = !!existing && isRestricted(existing.qualificationTypeEnumId)
     const numberStays =
         !!existing &&
-        (given(p.referenceNumber) ? text(p.referenceNumber) === lib.notReadable() : lib.isPlaceholder(existing.referenceNumber))
+        (number
+            ? number === lib.notReadable() || (wasRestricted && number === lib.masked(existing.referenceNumber))
+            : wasRestricted || (!given(p.referenceNumber) && lib.isPlaceholder(existing.referenceNumber)))
+    if (!numberStays && number.includes("•")) denied("NUMBER_MASKED", "Enter the whole number, not its masked form")
+    if (numberStays && wasRestricted && !isRestricted(typeId) && existing.referenceNumber)
+        denied("NUMBER_REQUIRED", "Enter the number again: the kind you chose shows it to more people")
     const values = {
         partyId,
         qualificationTypeEnumId: typeId,
@@ -460,6 +475,28 @@ function storeQualification(p) {
         partyQualificationId = call("create#" + QUALIFICATION, values).partyQualificationId
     }
     return {partyQualificationId, revision: stampOf(one(QUALIFICATION, {partyQualificationId}))}
+}
+// get#QualificationNumber: the whole number of one qualification, which find#Qualifications answers masked for an identity document
+// or work permit: a step of its own (ASVS 14.2.6), after a sign-in of the last five minutes. For who reads the number there
+// (PERMISSION_DENIED): of an identity document or work permit the person and HR of an employer of theirs. One not in scope is
+// refused (RECORD_UNAVAILABLE), and a number that could not be decrypted (NUMBER_UNREADABLE).
+function qualificationNumber(p) {
+    const id = text(p.partyQualificationId)
+    const row = id ? one(QUALIFICATION, {partyQualificationId: id}) : null
+    const found = row ? accessTo(people.scopeOf(), row.partyId) : {level: null}
+    if (!row || !found.level || (found.level === "staffing" && row.verificationStatusId !== VERIFIED))
+        denied("RECORD_UNAVAILABLE", "Qualification " + id + " is not available")
+    if (found.level === "staffing" || (found.level !== "full" && isRestricted(row.qualificationTypeEnumId)))
+        denied("PERMISSION_DENIED", "The number of an identity document or work permit is read by the person and HR")
+    UserSecurityChecks.assertRecentAuth()
+    if (lib.isPlaceholder(row.referenceNumber))
+        denied("NUMBER_UNREADABLE", "The number of qualification " + id + " could not be decrypted: enter it again")
+    const type = one(ENUM, {enumId: row.qualificationTypeEnumId})
+    return {
+        typeText: type?.description || row.qualificationTypeEnumId,
+        title: row.title || "",
+        referenceNumber: row.referenceNumber || ""
+    }
 }
 // verify#Qualification: a waiting qualification verified or rejected, or a verified one revoked, by an authorized verifier at the
 // revision read; the state audit-logged with the reason. Refused: one not in scope (RECORD_UNAVAILABLE); a caller who may not
@@ -1153,6 +1190,7 @@ function sendExpiryReminders() {
 
 const operations = {
     findQualifications,
+    qualificationNumber,
     storeQualification,
     verifyQualification,
     qualificationAccess,

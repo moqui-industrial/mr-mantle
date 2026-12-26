@@ -354,6 +354,14 @@
     <userPermissions userPermissionId="CONTACT_ADMIN" description="Contact Admin (delete directory contacts)"/>
     <userGroupPermissions userGroupPermissionId="SEED_UGP_0049" userGroupId="ADMIN" userPermissionId="CONTACT_ADMIN" fromDate="0"/>
 
+    <!-- Work a person asked for, run in the background as them (record/BackgroundRuns.js): anyone may run what they asked for, and
+        what it does needs their own grant of its service (inheritAuthz N), as it does in a request -->
+    <artifactGroups artifactGroupId="MantleBackgroundRuns" description="Work a person asked for, run in the background">
+        <artifacts artifactName="mantle.record.BackgroundRunServices.run#Requested" artifactTypeEnumId="AT_SERVICE" nameIsPattern="N"
+                inheritAuthz="N"/>
+        <authz artifactAuthzId="MantleBackgroundRunsALL" userGroupId="ALL_USERS" authzTypeEnumId="AUTHZT_ALLOW" authzActionEnumId="AUTHZA_ALL"/>
+    </artifactGroups>
+
     <!-- The CalDAV and CardDAV adapters (MoquiConf.xml dav-server), called as a user who logged in with an app password;
         each checks the calendar's or the contact book's access itself, as the screens do. -->
     <moqui.security.ArtifactGroup artifactGroupId="MantleDavServices" description="CalDAV and CardDAV adapters"/>

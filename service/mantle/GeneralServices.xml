@@ -266,6 +266,75 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <service verb="lookup" noun="RecordNames">
+        <description>What lookup#ById finds, for a client of the REST API: the id of the record of each kind and, in place of its
+            whole row, the fields that name it: its id, name or subject, type and status, and the few that place it (a
+            facility, a product, the parties, a date). An amount, a badge's stored value, a note and the like are read from the
+            record's own services, by their rules. The fields of each kind are in the service's list (OWASP ASVS 15.3.1).</description>
+        <in-parameters><parameter name="lookupId"/></in-parameters>
+        <out-parameters>
+            <parameter name="asset" type="Map"/>
+            <parameter name="communicationEvent" type="Map"/>
+            <parameter name="container" type="Map"/>
+            <parameter name="facility" type="Map"/>
+            <parameter name="invoice" type="Map"/>
+            <parameter name="orderHeader" type="Map"/>
+            <parameter name="returnHeader" type="Map"/>
+            <parameter name="party" type="Map"/>
+            <parameter name="partyBadge" type="Map"/>
+            <parameter name="payment" type="Map"/>
+            <parameter name="product" type="Map"/>
+            <parameter name="productList" type="List"><parameter name="product" type="Map"/></parameter>
+            <parameter name="request" type="Map"/>
+            <parameter name="shipment" type="Map"/>
+            <parameter name="workEffort" type="Map"/>
+            <parameter name="acctgTrans" type="Map"/>
+
+            <parameter name="assetId"/>
+            <parameter name="communicationEventId"/>
+            <parameter name="containerId"/>
+            <parameter name="facilityId"/>
+            <parameter name="invoiceId"/>
+            <parameter name="orderId"/>
+            <parameter name="returnId"/>
+            <parameter name="partyId"/>
+            <parameter name="partyBadgeId"/>
+            <parameter name="paymentId"/>
+            <parameter name="productId"/>
+            <parameter name="requestId"/>
+            <parameter name="shipmentId"/>
+            <parameter name="workEffortId"/>
+            <parameter name="acctgTransId"/>
+        </out-parameters>
+        <actions>
+            <service-call name="mantle.GeneralServices.lookup#ById" in-map="{lookupId:lookupId}" out-map="found"/>
+            <script><![CDATA[
+                const fieldsOf = {
+                    asset: ['assetId', 'assetName', 'assetTypeEnumId', 'statusId', 'productId', 'serialNumber', 'facilityId'],
+                    communicationEvent: ['communicationEventId', 'communicationEventTypeId', 'subject', 'statusId', 'entryDate'],
+                    container: ['containerId', 'containerTypeEnumId', 'serialNumber', 'facilityId'],
+                    facility: ['facilityId', 'pseudoId', 'facilityName', 'facilityTypeEnumId', 'ownerPartyId'],
+                    invoice: ['invoiceId', 'invoiceTypeEnumId', 'statusId', 'invoiceDate', 'dueDate', 'fromPartyId', 'toPartyId'],
+                    orderHeader: ['orderId', 'displayId', 'orderName', 'statusId', 'placedDate'],
+                    returnHeader: ['returnId', 'displayId', 'statusId', 'entryDate', 'customerPartyId', 'vendorPartyId'],
+                    party: ['partyId', 'pseudoId', 'partyTypeEnumId', 'organizationName', 'firstName', 'lastName'],
+                    partyBadge: ['partyBadgeId', 'partyId'],
+                    payment: ['paymentId', 'paymentTypeEnumId', 'statusId', 'effectiveDate', 'fromPartyId', 'toPartyId'],
+                    product: ['productId', 'pseudoId', 'productName', 'productTypeEnumId'],
+                    request: ['requestId', 'requestName', 'requestTypeEnumId', 'statusId', 'priority'],
+                    shipment: ['shipmentId', 'shipmentTypeEnumId', 'statusId', 'fromPartyId', 'toPartyId'],
+                    workEffort: ['workEffortId', 'workEffortName', 'workEffortTypeEnumId', 'purposeEnumId', 'statusId'],
+                    acctgTrans: ['acctgTransId', 'acctgTransTypeEnumId', 'organizationPartyId', 'transactionDate', 'isPosted'],
+                }
+                const named = (kind, row) => row == null ? null : Object.fromEntries(fieldsOf[kind].map((field) => [field, row[field] ?? null]))
+                for (const kind of Object.keys(fieldsOf)) context[kind] = named(kind, found[kind])
+                context.productList = Array.from(found.productList || []).map((row) => named('product', row))
+                for (const idName of ['assetId', 'communicationEventId', 'containerId', 'facilityId', 'invoiceId', 'orderId', 'returnId', 'partyId',
+                        'partyBadgeId', 'paymentId', 'productId', 'requestId', 'shipmentId', 'workEffortId', 'acctgTransId']) context[idName] = found[idName] ?? null
+            ]]></script>
+        </actions>
+    </service>
+
     <service verb="search" noun="MantleFiltered">
         <description>Marble's general search of the documents of the mantle index (an indexName is not looked at): every type of it but messages and
             wiki pages, or the documentType named (one or a comma list), each of which must be such a type (SEC-DAT-81: mail,

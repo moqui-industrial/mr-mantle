@@ -33,6 +33,7 @@ const forms = ec.resource.script("component://mr-mantle/service/mantle/party/For
 const publications = ec.resource.script("component://mr-mantle/service/mantle/party/FormPublication.js")
 const externalAccess = () => ec.resource.script("component://mr-mantle/service/mantle/party/ExternalAccess.js")
 const apps = () => ec.resource.script("component://mr-mantle/service/mantle/public/PublicApps.js")
+const {noReplyAt} = ec.resource.script("component://mr-mantle/service/mantle/other/WebAddress.js")
 const {find, one, oneWith, rows, call, uncheckedCall, denied, access, ms} = lib
 
 const FORM = "moqui.screen.form.DbForm",
@@ -434,8 +435,7 @@ function senderOf(organizationPartyId, url) {
     if (own) return own
     const account = rows("moqui.basic.email.EmailAccount", {ownerPartyId: organizationPartyId}).find(row => row.emailAddress)
     if (account) return account.emailAddress
-    const host = /^https?:\/\/([^/:]+)/.exec(String(url || ""))?.[1]
-    return host ? "no-reply@" + host : null
+    return noReplyAt(url)
 }
 const encode = value =>
     String(value ?? "")

@@ -171,7 +171,7 @@ function parseBai2(text, method, bankAccount) {
             accountNumber = fields[1]
             if (bankAccount && accountNumber !== bankAccount.accountNumber) {
                 result.fileErrors.push(
-                    `Customer account number ${accountNumber} does not match the account number of ${methodLabel(method)}`
+                    `Customer account number ${lib.masked(accountNumber)} does not match the account number of ${methodLabel(method)}`
                 )
                 accountNumber = null
             }

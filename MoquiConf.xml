@@ -60,6 +60,9 @@
         not counted, nor what the server makes, such as an issued invoice). forum-files-per-member, forum-bytes-per-member: the
         same for the files a member put in posts, waiting ones too, over all the sites. A file past either is refused. Whole
         numbers, 0 for no limit, as each ships. -->
+    <!-- request-form-min-seconds: the least time, in seconds, between a project's public request form (/r/<token>) being shown and
+        being sent (request/RequestFormTime.js; ASVS 2.4.2). A request that comes sooner makes nothing and its sender is asked to wait
+        and send it again. A whole number, 0 for none, at most 60. The forms of a PASS site have pass@form-min-seconds. -->
     <!-- rate-provider: the exchange rate provider the daily fetch job asks (fetch_ExchangeRates, run#RateFetch; Big-Reviews1
         C1-11), the service of an ExchangeRateProvider enumeration (mantle.ledger.CurrencyServices.get#EcbRates, the European
         Central Bank's reference rates). Empty, the job asks nothing; the job is also seeded paused. It proposes the day's
@@ -77,7 +80,8 @@
             forum-owner-invitations-per-day="2000" forum-archive-reads-per-day="20" forum-sender-sites="" allow-test-gateways="false"
             calendar-feed-max-bytes="2097152" rate-provider="" payment-approval-days="7"
             payment-not-done-days="30" work-commit-text-chars="20000" term-end-notice-days="14"
-            record-files-per-user="0" record-bytes-per-user="0" forum-files-per-member="0" forum-bytes-per-member="0"/>
+            record-files-per-user="0" record-bytes-per-user="0" forum-files-per-member="0" forum-bytes-per-member="0"
+            request-form-min-seconds="0"/>
     <!-- the framework's CalDAV and CardDAV servers serve Mantle's calendars, tasks and contact books (mr-moqui docs/interfaces/Sync.md) -->
     <dav-server calendar-services="mantle.work.CalendarDavServices" contact-services="mantle.party.ContactDavServices"/>
     <!-- an internal organization's own Constitution for agent runs and readers (service/mantle/party/ConstitutionServices.xml) -->

@@ -30,6 +30,39 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="RECORD_FOLLOWER_USER" unique="false"><index-field name="userId"/></index>
     </entity>
 
+    <entity entity-name="BackgroundRun" package="mantle.record" cache="never" generic-access="none">
+        <description>Work a person asked for that runs on in the background as them, since it may take longer than a request is
+            let to (BackgroundRunServices, record/BackgroundRuns.js): of what kind, for which record, by whom, and how it ended.
+            One runs at a time for its record, and a record keeps its latest: the next one's start deletes it. What it was asked
+            to do is kept until it ends.</description>
+        <field name="backgroundRunId" type="id" is-pk="true"/>
+        <field name="runKind" type="text-short"><description>A kind of BackgroundRuns.js: ChannelImport, ...</description></field>
+        <field name="recordKey" type="text-medium"><description>The ID of the record it is for</description></field>
+        <field name="statusId" type="id"/>
+        <field name="userId" type="id"/>
+        <field name="requestedDate" type="date-time"/>
+        <field name="serverInstanceId" type="id"><description>The server that has it (moqui.server.ClusterMember.instanceId): when
+            it is gone, so is the run (end#LostRuns)</description></field>
+        <field name="startedDate" type="date-time"><description>When that server began it</description></field>
+        <field name="endedDate" type="date-time"/>
+        <field name="requestJson" type="text-very-long"><description>The parameters of its service, until it ends</description></field>
+        <field name="hasProblems" type="text-indicator"><description>Y when it ended with some of it not done</description></field>
+        <field name="resultMessage" type="text-very-long"><description>What it did, for who asked, in their language</description></field>
+        <field name="failureMessage" type="text-long"><description>Why it ended without doing it</description></field>
+        <relationship type="one" title="BackgroundRun" related="moqui.basic.StatusItem" short-alias="status"/>
+        <relationship type="one-nofk" related="moqui.security.UserAccount" short-alias="user"/>
+        <index name="BACKGROUND_RUN_RECORD"><index-field name="runKind"/><index-field name="recordKey"/></index>
+        <index name="BACKGROUND_RUN_STATUS"><index-field name="statusId"/></index>
+        <seed-data>
+            <moqui.basic.StatusType statusTypeId="BackgroundRun" description="Background run"/>
+            <moqui.basic.StatusItem statusId="BgrRequested" description="Requested" sequenceNum="1" statusTypeId="BackgroundRun"/>
+            <moqui.basic.StatusItem statusId="BgrDone" description="Done" sequenceNum="2" statusTypeId="BackgroundRun"/>
+            <moqui.basic.StatusItem statusId="BgrFailed" description="Failed" sequenceNum="3" statusTypeId="BackgroundRun"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="BgrRequested" toStatusId="BgrDone" transitionName="End"/>
+            <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="BgrRequested" toStatusId="BgrFailed" transitionName="Fail"/>
+        </seed-data>
+    </entity>
+
     <entity entity-name="ConfidentialRecordType" package="mantle.record" cache="true">
         <description>A record type whose note and message notices (CommunicationServices notify#RecordMention, notify#RecordFollowers)
             go to the users they are sent to alone (directOnly: a subscription to every message of ChatterMention or RecordFollow,

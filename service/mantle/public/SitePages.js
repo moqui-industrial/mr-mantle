@@ -34,6 +34,7 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const stores = ec.resource.script("component://mr-mantle/service/mantle/product/StoreAdmin.js")
 const publicApps = ec.resource.script("component://mr-mantle/service/mantle/public/PublicApps.js")
+const {addressOf} = ec.resource.script("component://mr-mantle/service/mantle/other/WebAddress.js")
 // a page's role is stored as its PublicSitePageRole id; the operations take and answer its word (PublicWords.js)
 const words = ec.resource.script("component://mr-mantle/service/mantle/public/PublicWords.js")
 const roleWord = page => words.wordOf("pageRole", page?.pageRoleEnumId)
@@ -186,7 +187,7 @@ function imageUrlOf(value) {
     if (!url) return null
     if (url.length > 255 || /[\s"'<>\\]/.test(url)) refuse("VALUE_INVALID", "Choose an https address or a path of the site")
     if (url.startsWith("/") && !url.startsWith("//")) return url
-    if (/^https:\/\/[A-Za-z0-9.-]+(?::\d+)?(?:\/|$)/.test(url)) return url
+    if (addressOf(url)) return url
     refuse("SCHEME_REFUSED", "A social image is an https address or a path of the site")
 }
 
@@ -1064,11 +1065,13 @@ function checkDestination(ctx, typeEnumId, rawValue, forRedirect = false) {
     // SdtExternal: an https address of another website
     if (forRedirect) refuse("REDIRECT_OFF_SITE", "A redirect stays on the site; link other websites from a menu")
     if (!/^https:\/\//i.test(value)) refuse("SCHEME_REFUSED", "Only https addresses are linked")
-    const match = /^https:\/\/([A-Za-z0-9.-]+)(?::(\d+))?(\/[^\s"'<>\\]*)?$/i.exec(value)
-    if (!match || value.length > 500) refuse("DESTINATION_INVALID", "The address " + value + " is not a plain https address")
-    const path = match[3] || "/"
-    if (privatePath.test(path)) refuse("PRIVATE_LINK", "The address " + value + " is a private BOSS address")
-    return {url: value, label: match[1]}
+    const address = value.includes("'") ? null : addressOf(value)
+    if (!address || !/^(\/|$)/.test(address.tail) || value.length > 500)
+        refuse("DESTINATION_INVALID", "The address " + value + " is not a plain https address")
+    // as it is written, and as a browser asks for it (/a/../qapps)
+    if (privatePath.test(address.tail) || privatePath.test(address.path))
+        refuse("PRIVATE_LINK", "The address " + value + " is a private BOSS address")
+    return {url: value, label: address.host}
 }
 // The live url of a destination, or null when it is no longer public (live reads intersect current publication). A
 // refusal's error messages stay in their own frame, so one item that is not public never fails the visitor's read.

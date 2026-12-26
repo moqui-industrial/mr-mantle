@@ -279,9 +279,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="operationKey">
                 <set field="posting" from="ec.resource.script('component://mr-mantle/service/mantle/shipment/StockPosting.js')"/>
                 <set field="loads" from="ec.resource.script('component://mr-mantle/service/mantle/work/ShipmentLoads.js')"/>
-                <set field="begun" from="posting.begin(context, 'ShipmentLoadWave', 'SHIPMENT_LOAD_EDIT', ['facilityId',
-                        'workEffortName', 'ordersPerPicklist', 'orderParts', 'groups', 'excludeOnPicklist',
-                        'excludeNotPickLoc', 'onlyPartlyShipped', 'assigneePartyId'])"/>
+                <set field="begun" from="loads.beginWave(context)"/>
                 <set field="result" from="begun.previous"/>
                 <if condition="!result">
                     <set field="userScope" from="posting.scope()"/>

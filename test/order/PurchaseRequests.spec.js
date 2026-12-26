@@ -26,6 +26,7 @@ const R = "mantle.request.RequestServices.",
 const REQUEST = "mantle.request.Request"
 const find = (entity, conditions = {}) => ec.entity.find(entity).condition(conditions).disableAuthz()
 const one = (entity, conditions) => find(entity, conditions).one()
+const revisionOf = orderId => Number(one("mantle.order.OrderHeader", {orderId}).orderRevision)
 const rows = (entity, conditions) => Array.from(find(entity, conditions).list())
 // the approval decisions of a record of a kind (the one approval model), oldest first
 const decisionsOf = (approvalKindEnumId, recordId) =>
@@ -476,7 +477,7 @@ feature("approving a sourced purchase order converts the request's commitment, s
         const orderId = link.orderId
         const before = rows("mantle.other.budget.BudgetCommitment", {recordId: requestId, stageEnumId: "BcsRequest"})
         run(state.buyer, P + "place#PurchaseOrder", {orderId})
-        const decided = run(state.approver, P + "decide#PurchaseApproval", {orderId})
+        const decided = run(state.approver, P + "decide#PurchaseApproval", {orderId, orderRevision: revisionOf(orderId)})
         const order = rows("mantle.other.budget.BudgetCommitment", {recordId: orderId, stageEnumId: "BcsOrder"})
         const parent = one("mantle.other.budget.BudgetCommitment", {budgetCommitmentId: before[0]?.budgetCommitmentId})
         // one of the three cancelled, which leaves 2 on the line
@@ -495,7 +496,7 @@ feature("approving a sourced purchase order converts the request's commitment, s
             itemChanges: [{orderItemSeqId: link.orderItemSeqId, quantity: 4}],
             reason: "One more"
         })
-        const revised = run(state.approver, P + "decide#PurchaseApproval", {orderId})
+        const revised = run(state.approver, P + "decide#PurchaseApproval", {orderId, orderRevision: revisionOf(orderId)})
         const after = rows("mantle.other.budget.BudgetCommitment", {recordId: orderId, stageEnumId: "BcsOrder"})
         const open = [
             ...rows("mantle.other.budget.BudgetCommitment", {recordId: requestId, stageEnumId: "BcsRequest"}),

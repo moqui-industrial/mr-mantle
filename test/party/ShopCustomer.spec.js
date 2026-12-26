@@ -34,9 +34,11 @@ function system(action) {
     }
 }
 // an operation as an account (null: a visitor): {result} or {error}
-function op(username, service, input) {
+// signedIn: how many minutes ago the user signed in, for what asks a recent sign-in; an internal login is none
+function op(username, service, input, signedIn = null) {
     if (username) login(username)
     else logout()
+    if (signedIn != null) signedInAgo(signedIn)
     ec.message.pushErrors()
     try {
         const out =
@@ -478,9 +480,11 @@ feature("an account's address and card setup posts count against its requester (
         finish.includes("RATE_LIMITED")
     }
 })
-feature("a card is added through the gateway's hosted setup once; ending one names the recurring order it pays", {
+feature("v5.0.0-7.5.3: a card is added through the gateway's hosted setup once; ending one names the recurring order it pays", {
     when() {
-        const begun = op(ids.buyer, A + "begin#PaymentMethodSetup", {})
+        // a card is added and ended only after a sign-in in the last five minutes; the provider's return asks none
+        const staleAdd = op(ids.buyer, A + "begin#PaymentMethodSetup", {}, 6)
+        const begun = op(ids.buyer, A + "begin#PaymentMethodSetup", {}, 0)
         const finished = op(ids.buyer, A + "finish#PaymentMethodSetup", {setupReference: begun.result?.setupReference})
         const again = op(ids.buyer, A + "finish#PaymentMethodSetup", {setupReference: begun.result?.setupReference})
         const method = finished.result?.methods[0]
@@ -520,12 +524,20 @@ feature("a card is added through the gateway's hosted setup once; ending one nam
                 amount: "10.00"
             })
         })
-        const asked = op(ids.buyer, A + "end#PaymentMethod", {paymentMethodId: method?.paymentMethodId})
-        const otherEnd = op(ids.unverified, A + "end#PaymentMethod", {paymentMethodId: method?.paymentMethodId, confirm: "true"})
-        const ended = op(ids.buyer, A + "end#PaymentMethod", {paymentMethodId: method?.paymentMethodId, confirm: "true"})
-        return {begun, finished, again, method, oneOrder, asked, otherEnd, ended}
+        const staleEnd = op(ids.buyer, A + "end#PaymentMethod", {paymentMethodId: method?.paymentMethodId, confirm: "true"}, 6)
+        const asked = op(ids.buyer, A + "end#PaymentMethod", {paymentMethodId: method?.paymentMethodId}, 0)
+        const otherEnd = op(
+            ids.unverified,
+            A + "end#PaymentMethod",
+            {paymentMethodId: method?.paymentMethodId, confirm: "true"},
+            0
+        )
+        const ended = op(ids.buyer, A + "end#PaymentMethod", {paymentMethodId: method?.paymentMethodId, confirm: "true"}, 0)
+        return {staleAdd, staleEnd, begun, finished, again, method, oneOrder, asked, otherEnd, ended}
     },
     then(r) {
+        r.staleAdd.error.includes("reauthRequired")
+        r.staleEnd.error.includes("reauthRequired")
         r.begun.result.redirectUrl.startsWith("https://" + ids.host + "/shop/PaymentMethods/return?setup=")
         r.finished.result.added == 1
         r.again.result.added == 0

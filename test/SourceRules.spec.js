@@ -239,3 +239,149 @@ feature("v5.0.0-15.3.5: the scripts and client pages of BOSS and Mantle compare 
         strict.every(count => count == 0)
     }
 })
+
+// A host or an origin is read out of an address by the parser that an outbound call uses (WebUtilities.urlParts, by
+// other/WebAddress.js and mr-pass service/pass/WebAddress.js), not by a pattern, which reads user@host, a backslash, an IPv6
+// address or upper case another way than the call or the browser that goes there. A pattern that reads one goes on after
+// scheme:// into the host: with a class that stops at the /, a class of a host's own characters, or the host written out. One
+// that asks for the scheme only, or for an address with no space or quote in it, decides nothing by the host.
+// The control: the reader finds each such pattern, and takes those that read no host.
+// Does not prove: a host taken by split or indexOf; the browser's own scripts, which have new URL.
+const HOST_READ = /(?:https?\??|webcal|grpcs?\??|\*|\+)\)*:\\\/\\\/(?:\((?:\?[:=!])?)*(?:\[\^[^\]]*\/|\[(?!\^)|\\\[|\w)/g
+const hostReads = text => Array.from(text.matchAll(HOST_READ))
+const HOST_READ_ALLOWED = {
+    // the reader itself, which asks for scheme://
+    "mr-mantle/service/mantle/other/WebAddress.js": /^const SCHEME = /,
+    "mr-pass/service/pass/WebAddress.js": /^const SCHEME = /,
+    // finds the tracking links in a message; whose each is addressOf decides
+    "mr-mantle/service/mantle/marketing/MarketingTracking.js": /linkPattern = /,
+    // what takes a credential out of a text or masks an address that is shown
+    "mr-mantle/service/mantle/smithy/SmithyGit.js": /const found = \/\^\(\[A-Za-z\]/,
+    "mr-mantle/service/mantle/smithy/SmithyImport.js": /\.replace\(\/\(https\?:/,
+    // the first line of a Git LFS pointer file, which looks like an address
+    "mr-mantle/service/mantle/smithy/Smithy.js": /version https:/,
+    // a search box where a whole github.com address may be pasted
+    "mr-pass/screen/Smithy/GitHubSync.js": /const q = term/
+}
+const addressReader = () => ec.resource.script("component://mr-mantle/service/mantle/other/WebAddress.js")
+feature("v5.0.0-1.5.3: no script of the applications reads the host of an address by a pattern of its own", {
+    when() {
+        const found = []
+        const allowed = new Set()
+        const files = eachSource(
+            (path, text) => {
+                for (const {index} of hostReads(text)) {
+                    const line = text.slice(text.lastIndexOf("\n", index) + 1, (text + "\n").indexOf("\n", index)).trim()
+                    if (HOST_READ_ALLOWED[path]?.test(line)) allowed.add(path)
+                    else found.push(path + ":" + lineOf(text, index) + " " + line.slice(0, 120))
+                }
+            },
+            [...ROOTS, "mr-mantle/template", "mr-marble/service", "mr-marble/screen"]
+        )
+        return {
+            files,
+            found,
+            allowed: allowed.size,
+            control: [
+                "/^https?:\\/\\/([^/:]+)/.exec(url)",
+                "/^https:\\/\\/[A-Za-z0-9.-]+(?::\\d+)?/.test(url)",
+                "/^(https|webcal):\\/\\/([^\\/?#:@]+)/i",
+                "/^https:\\/\\/(accept|test)\\.pay\\.example\\//",
+                "/^(https?|grpcs?):\\/\\/(\\[[^\\]]+\\]|[^/:?#]+)/",
+                "/^https?:\\/\\/(localhost|127\\.0\\.0\\.1)/"
+            ].filter(text => !hostReads(text).length),
+            plain: [
+                "/^https?:\\/\\//i.test(url)",
+                "/^https:\\/\\/[^\\s\"'<>]+$/",
+                "/^component:\\/\\/[\\w.-]+\\//",
+                "/^(https:\\/\\/|\\/(?!\\/))/"
+            ].filter(text => hostReads(text).length)
+        }
+    },
+    then({files, found, allowed, control, plain}) {
+        found.join("\n") == ""
+        files > 300 && allowed >= 5
+        // the control
+        control.join("\n") == ""
+        plain.join("\n") == ""
+    }
+})
+feature("v5.0.0-1.5.3: a hostile address is read as the call that goes there reads it, or refused", {
+    when() {
+        const {addressOf, hostOf, policyOrigin, noReplyAt, hasUserInfo, WEB} = addressReader()
+        // PASS has the same reader in its own component, since a frontend has no Mantle
+        const own = "component://mr-pass/service/pass/WebAddress.js"
+        const pass = ec.resource.getLocationReference(own).getExists() ? ec.resource.script(own) : null
+        const apart = []
+        const read = (value, schemes) => {
+            const address = addressOf(value, schemes)
+            if (pass && JSON.stringify(pass.addressOf(value, schemes)) !== JSON.stringify(address)) apart.push(value)
+            return address
+        }
+        return {
+            apart,
+            refused: [
+                "https://shop.example@evil.example/",
+                "https://user:pw@shop.example/",
+                "https://@shop.example/",
+                "https://evil.example\\@shop.example/",
+                "https://shop.example\\.evil.example/",
+                "https:\\\\evil.example/",
+                "https:evil.example",
+                "//evil.example/",
+                "/path",
+                "javascript:alert(1)",
+                "http://shop.example/",
+                "https://shop.example/a b",
+                'https://shop.example/"x',
+                "https://shop.example/<x>",
+                "https://ev\til.example/",
+                "https:///shop.example",
+                "https://",
+                "",
+                null
+            ].filter(value => read(value) !== null),
+            hosts: [
+                "HTTPS://Shop.EXAMPLE/A",
+                "https://[::1]:8443/x",
+                "http://0x7f.1/",
+                "https://shop%2eexample/",
+                "https://shop.example?@x",
+                "https://shop.example#@evil.example"
+            ].map(value => hostOf(value)),
+            origins: [
+                "https://shop.example:443/x",
+                "https://shop.example:8443",
+                "http://shop.example:80",
+                "https://[::1]:443/"
+            ].map(value => read(value, WEB).origin),
+            raw: (({tail, path}) => ({tail, path}))(read("https://shop.example/a/../qapps/É?q=É#x")),
+            policy: [
+                policyOrigin("https://cdn.example/x.png"),
+                policyOrigin("https://cdn.example;sandbox/x.png"),
+                policyOrigin("https://[::1]/x")
+            ],
+            mail: [noReplyAt("https://Shop.example:8443/x"), noReplyAt("https://[::1]/"), noReplyAt(null)],
+            named: [
+                "https://git@host.example/x",
+                "https:\\\\user:pw@host.example/x",
+                "ssh://git@host.example/x",
+                "https://host .example@x"
+            ].map(value => hasUserInfo(value)),
+            unnamed: ["https://host.example/@scope/x", "https://host.example?a=@b"].map(value => hasUserInfo(value))
+        }
+    },
+    then({apart, refused, hosts, origins, raw, policy, mail, named, unnamed}) {
+        refused == []
+        // the controls: plain addresses are read, each as the parser of a call reads it
+        hosts == ["shop.example", "::1", "127.0.0.1", "shop.example", "shop.example", "shop.example"]
+        origins == ["https://shop.example", "https://shop.example:8443", "http://shop.example", "https://[::1]"]
+        raw.tail == "/a/../qapps/É?q=É#x"
+        raw.path == "/qapps/%C3%89"
+        policy == ["https://cdn.example", null, null]
+        mail == ["no-reply@shop.example", null, null]
+        named.every(Boolean)
+        !unnamed.some(Boolean)
+        apart == []
+    }
+})

@@ -307,8 +307,8 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- hemp: mr-mantle:process/AuthorizeReturn -->
     <service verb="decide" noun="ReturnException" allow-remote="false">
         <description>A manager's decision on an open customer return's exceptions (design Approvals; CX-APPROVAL on Purchasing's
-            decision pattern, F45): approve or refuse (a refusal needs a reason, REASON_REQUIRED) at the return's revision; a
-            stale one is refused naming the current revision (STALE_REVISION); a return needing none is refused (NO_EXCEPTION).
+            decision pattern, F45): approve or refuse (a refusal needs a reason, REASON_REQUIRED) at the revision they
+            name (REVISION_REQUIRED); a stale one is refused naming the current revision (STALE_REVISION); a return needing none is refused (NO_EXCEPTION).
             The decision is the approval engine's (kind RakReturnException; an exception nobody asked for is asked as the return's
             own and decided at once): who asked for it, entered the return or added, changed or removed a line of it does not
             decide it unless the organization's ServicePolicy.returnExceptionSelfApproval is Y (SELF_APPROVAL), nor one off the organization's staff or outside the

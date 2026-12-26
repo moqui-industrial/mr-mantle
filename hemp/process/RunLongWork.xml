@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="Long work runs on after the person who asked for it goes on" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>A store channel's import, an audience's import, a merge of lists, the start of a review cycle, a payroll exchange,
+        a repair of cost and a wave of picklists. A period's close runs by the same rules.</description>
+    <link type="implements" artifact="service:mantle.record.BackgroundRunServices.start#Run"/>
+    <link type="implements" artifact="service:mantle.record.BackgroundRunServices.run#Requested"/>
+    <link type="implements" artifact="service:mantle.record.BackgroundRunServices.get#LatestRun"/>
+    <link type="implements" artifact="service:mantle.record.BackgroundRunServices.get#RunState"/>
+    <link type="implements" artifact="service:mantle.record.BackgroundRunServices.end#LostRuns"/>
+    <link type="code" file="service/mantle/record/BackgroundRuns.js"/>
+    <link type="code" file="service/mantle/record/RequestedRuns.js"/>
+    <trigger>A person asks for work that may take longer than they should wait.</trigger>
+    <step id="t4kqa"><text>Refuse at once what cannot be done, and a second one for the same record while the first
+        runs.</text></step>
+    <step id="t8wzc"><text>Answer, and do it as that person, by what they may do.</text></step>
+    <step id="tm2pe"><text>Show on the record that it runs, and to others who asked for it.</text></step>
+    <step id="tv6hr"><text>Tell the person when it has ended; what it did, or why not, is on the record.</text></step>
+    <step id="tx9du"><text>If its server stops before the end, say so, and let it be asked for again.</text></step>
+</process-outline>

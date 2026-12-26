@@ -344,4 +344,27 @@
     <mantle.work.calendar.CalendarProjection calendarProjectionId="PeopleMyShifts" title="My shifts"
             description="Your published shifts" sequenceNum="20"
             ownerServiceName="mantle.humanres.ScheduleServices.get#ShiftProjection"/>
+
+    <!-- How long the records of applicants and of former employees are kept (humanres/RecordRetention.js; docs/security/Data-Classes.md
+        "Applicants and former employees"): paused, and 0 days, which removes nothing, until the deployer decides -->
+    <moqui.service.job.ServiceJob jobName="purge_Applicants" description="Remove the records of applicants past their days"
+            serviceName="mantle.humanres.RecordRetentionServices.purge#Applicants" cronExpression="0 10 2 * * ?" paused="Y"
+            transactionTimeout="1800">
+        <parameters parameterName="applicantDays" parameterValue="0"/>
+    </moqui.service.job.ServiceJob>
+    <moqui.server.JobRegistration jobName="purge_Applicants" ownerApp="People" title="Remove old applicants"
+            description="Removes each application refused or withdrawn longer ago than its days, with its interviews, offers, letters, files and notes, and the applicant when nothing else knows them. One who was hired, who is held or whose offer is open is kept"
+            scheduleEditable="Y" minIntervalMinutes="60" pauseEditable="Y" recipientPermission="ADMIN_OPERATION_MANAGE" sequenceNum="60"/>
+    <moqui.server.JobParameterDefinition jobName="purge_Applicants" parameterName="applicantDays"
+            title="Days kept after an application ended (0 keeps all)" valueType="integer" minValue="0" maxValue="36600" required="Y" sequenceNum="1"/>
+    <moqui.service.job.ServiceJob jobName="purge_PersonnelRecords" description="Remove the records of former employees past their days"
+            serviceName="mantle.humanres.RecordRetentionServices.purge#PersonnelRecords" cronExpression="0 25 2 * * ?" paused="Y"
+            transactionTimeout="1800">
+        <parameters parameterName="personnelDays" parameterValue="0"/>
+    </moqui.service.job.ServiceJob>
+    <moqui.server.JobRegistration jobName="purge_PersonnelRecords" ownerApp="People" title="Remove old personnel records"
+            description="Removes the reviews, goals, training, qualifications, skills, checklists, letters, files and notes of a person whose last employment ended longer ago than its days. The employment, time, leave, pay and tax stay; a person who is held or has something open is kept"
+            scheduleEditable="Y" minIntervalMinutes="60" pauseEditable="Y" recipientPermission="ADMIN_OPERATION_MANAGE" sequenceNum="61"/>
+    <moqui.server.JobParameterDefinition jobName="purge_PersonnelRecords" parameterName="personnelDays"
+            title="Days kept after the last employment ended (0 keeps all)" valueType="integer" minValue="0" maxValue="36600" required="Y" sequenceNum="1"/>
 </entity-facade-xml>

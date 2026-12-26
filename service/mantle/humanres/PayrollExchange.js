@@ -973,11 +973,12 @@ function reconciliationOf(batch) {
 // from what its sender signed off (TOTALS_DIFFER) and at least one ready row (NOTHING_READY). An export is written and stored with its
 // manifest; history's ready rows each recorded in a transaction of its own; results' employees each in a transaction of their own into
 // the period's pay run. A batch done already answers as it ended (repeated).
-function executeBatch(p) {
+// What refuses it at once, with what it reconciles to; a batch done already has none
+function checkBatch(p) {
     const userScope = readerScope()
-    let batch = batchIn(userScope, p.payrollExchangeBatchId)
+    const batch = batchIn(userScope, p.payrollExchangeBatchId)
     scopeFor(batch.exchangeKindEnumId)
-    if (batch.statusId === "PxbExecuted") return Object.assign(batchAnswer(batch), {repeated: true})
+    if (batch.statusId === "PxbExecuted") return {batch}
     if (batch.statusId !== "PxbReconciled") denied("NOT_RECONCILED", "Reconcile the batch before it is done")
     const now = reconciled(batch, false)
     if (now.revision !== batch.reconcileRevision)
@@ -991,6 +992,11 @@ function executeBatch(p) {
                     .join("; ")
         )
     if (!now.summary.readyCount) denied("NOTHING_READY", "No row of the batch is ready")
+    return {batch, now}
+}
+function executeBatch(p) {
+    let {batch, now} = checkBatch(p)
+    if (!now) return Object.assign(batchAnswer(batch), {repeated: true})
     if (batch.exchangeKindEnumId === "PxkExport") executeExport(batch, now.summary)
     else if (batch.exchangeKindEnumId === "PxkHistory") executeHistory(batch)
     else executeResults(batch)
@@ -1588,6 +1594,7 @@ const operations = {
     previewBatch,
     reconcileBatch,
     executeBatch,
+    checkBatch,
     getBatch,
     findBatches,
     findExchangeRuns,

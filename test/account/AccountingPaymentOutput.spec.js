@@ -157,7 +157,7 @@ feature("a posted payment's files are kept as issued while new files can still b
             issued = contentRows(h, paymentId).find(row => row.contentTypeEnumId === "PctReceipt"),
             replaced = h.rejected("update#PaymentContent", {
                 paymentContentId: issued.recordContentId,
-                contentFile: uploadedFile("Receipt.pdf", "Forged receipt")
+                contentFile: uploadedFile("Receipt.pdf", "%PDF-1.7 Forged receipt")
             }),
             added = h.native("create#PaymentContent", {
                 paymentId,

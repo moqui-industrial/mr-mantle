@@ -55,8 +55,10 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters>
             <parameter name="qualifications" type="List"><description>partyQualificationId, partyId, personName,
                 qualificationTypeEnumId, typeText, restricted, fromDateText, thruDateText, verificationStatusId, verificationText,
-                validity and validityText (verified ones), canVerify, canChange, canReadFiles, revision; for the person, HR and
-                development also title, issuerName, referenceNumber (null where not theirs to read), submittedDateText,
+                validity and validityText (verified ones), canVerify, canChange, canReadFiles, canShowNumber
+                (get#QualificationNumber answers the whole number), revision; for the person, HR and
+                development also title, issuerName, referenceNumber (of an identity document or work permit masked, and null for
+                development), submittedDateText,
                 verifiedDateText, decisionReason, comments, renewsQualificationId</description></parameter>
             <parameter name="qualificationsCount" type="Integer"/>
             <parameter name="qualificationsPageIndex" type="Integer"/>
@@ -71,6 +73,23 @@ along with this software (see the LICENSE.md file). If not, see
             <script>for (const key of Object.keys(found)) ec.context.put(key, found[key])</script>
         </actions>
     </service>
+    <service verb="get" noun="QualificationNumber" allow-remote="false">
+        <description>The whole number of an identity document or work permit, which find#Qualifications answers masked: a step of
+            its own (ASVS 14.2.6), for the person and HR (PEOPLE_HR_VIEW) of an employer of theirs, with a sign-in of the last
+            five minutes (mr-moqui docs/security/Recent-Auth.md). Of another kind, for whoever reads its number in the list.
+            Refuses a qualification not in scope (RECORD_UNAVAILABLE), another caller (PERMISSION_DENIED) and a number that could
+            not be decrypted (NUMBER_UNREADABLE). The framework's SecretAccessLog has who read which one by this service.</description>
+        <in-parameters><parameter name="partyQualificationId" required="true"/></in-parameters>
+        <out-parameters>
+            <parameter name="typeText"/>
+            <parameter name="title"/>
+            <parameter name="referenceNumber"/>
+        </out-parameters>
+        <actions>
+            <set field="number" from="ec.resource.script('component://mr-mantle/service/mantle/humanres/Development.js').execute('qualificationNumber', context)"/>
+            <script>for (const key of Object.keys(number)) ec.context.put(key, number[key])</script>
+        </actions>
+    </service>
     <service verb="store" noun="Qualification" allow-remote="false">
         <description>A qualification submitted (partyId, the caller's own when empty), or one waiting or rejected changed and
             submitted again (partyQualificationId, at the revision read): its type, title, issuer, reference, issued and expiry
@@ -80,7 +99,9 @@ along with this software (see the LICENSE.md file). If not, see
             in scope (RECORD_UNAVAILABLE), another caller (PERMISSION_DENIED), no type, not one or ended (TYPE_REQUIRED,
             TYPE_INVALID, VALUE_ENDED), an identity document or work permit with no expiry (EXPIRY_REQUIRED), an expiry not after
             the issue (DATES_INVALID), a renewal of another person's or kind's (RENEWAL_INVALID), a change of a verified or revoked
-            one, which is renewed instead (QUALIFICATION_DECIDED), and a revision other than the one read (REVISION_CHANGED).</description>
+            one, which is renewed instead (QUALIFICATION_DECIDED), and a revision other than the one read (REVISION_CHANGED). An
+            empty number, or its masked form, keeps the stored one of an identity document or work permit; another masked text is
+            refused (NUMBER_MASKED), and so is a change of such a document to another kind without its number (NUMBER_REQUIRED).</description>
         <in-parameters>
             <parameter name="partyQualificationId"/>
             <parameter name="partyId"/>

@@ -655,6 +655,7 @@ function changeOfferState(p) {
             String(p.evidenceFile.getName() || "")
                 .replace(/[\/\\?#%:]/g, "_")
                 .replace(/^\.+/, "") || "acceptance"
+        ec.resource.script("component://mr-mantle/service/mantle/record/FileKinds.js").check(name, p.evidenceFile)
         const root = ec.factory.getConfValue("mantle@content-large-root") || "dbresource://mantle/content"
         const location = root + "/employmentOffer/" + id + "/acceptance/" + name
         const stream = p.evidenceFile.getInputStream()

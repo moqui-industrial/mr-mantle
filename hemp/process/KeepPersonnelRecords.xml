@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<process-outline title="The records of applicants and former employees go when their time is over" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
+    <description>Off until the deployer sets the days for each. What was kept of someone's pay, tax, time and leave is not
+        part of this.</description>
+    <link type="implements" artifact="service:mantle.humanres.RecordRetentionServices.purge#Applicants"/>
+    <link type="implements" artifact="service:mantle.humanres.RecordRetentionServices.purge#PersonnelRecords"/>
+    <link type="implements" artifact="service:mantle.humanres.RecordRetentionServices.hold#PersonnelRecords"/>
+    <link type="implements" artifact="service:mantle.humanres.RecordRetentionServices.end#PersonnelRecordHold"/>
+    <link type="code" file="service/mantle/humanres/RecordRetention.js"/>
+    <trigger>Every night, once the days are set.</trigger>
+    <step id="t3hqa"><text>Take the applications refused or withdrawn longer ago than their days, and remove each with all
+        that belongs to it, and the applicant if nothing else knows them.</text></step>
+    <step id="t6vnd"><text>Take the people whose last employment ended longer ago than its days, and remove what was kept of
+        them beside their pay.</text></step>
+    <step id="t9xsr"><text>Leave whole whoever was hired since, whose records are held, or who has something open, and count
+        them with why.</text></step>
+    <step id="tc4mb"><text>Keep a person's records past their days while HR or a recruiter holds them, for a reason they
+        write down.</text></step>
+</process-outline>

@@ -184,8 +184,8 @@ along with this software (see the LICENSE.md file). If not, see
         <!-- hemp: mr-mantle:data-statement/FinancialAccount#d9ryc -->
         <field name="ownerPartyId" type="id" enable-audit-log="update"/>
         <field name="ownerChangedDate" type="date-time">
-            <description>When the account was last given to another owner (update#FinancialAccount). That owner sees its code whole only
-                with PAYMENT_NUMBER_VIEW (EntityLib.js accountCodeText).</description></field>
+            <description>When the account was last given to another owner (update#FinancialAccount). That owner asks for its
+                whole code only with PAYMENT_NUMBER_VIEW (EntityLib.js readsAccountCode).</description></field>
         <field name="postToGlAccountId" type="id"/>
         <field name="fromDate" type="date-time"/>
         <field name="thruDate" type="date-time"/>

@@ -14,7 +14,7 @@ const own = [
     ...names("ability", "PerformanceReview PersonGoal PersonTraining ReviewCycle ReviewTemplate TrainingClass TrainingSession"),
     ...names("attendance", "AttendanceCorrection AttendanceDay AttendanceImport AttendancePunch KioskBadge"),
     ...names("checklist", "ChecklistTemplate EmploymentChecklist"),
-    ...names("employment", "EmploymentAssignment EmploymentChange EmploymentDraft EmploymentLetter"),
+    ...names("employment", "EmploymentAssignment EmploymentChange EmploymentDraft EmploymentLetter PersonnelRecordHold"),
     ...names("leave", "LeaveAllocation LeaveBlockedInterval LeaveLedgerEntry LeavePolicy LeavePolicyAssignment LeaveRequest"),
     ...names("position", "EmplPosition"),
     ...names("recruitment", "ApplicationInterview EmploymentOffer JobOpening"),

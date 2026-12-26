@@ -7,6 +7,7 @@ const CONTENT = "mantle.record.RecordContent"
 const USE = "moqui.resource.ProtectedContentUse"
 const PARTY = "mantle.party.Party"
 const REQUEST = "mantle.request.Request"
+const fileKinds = () => ec.resource.script("component://mr-mantle/service/mantle/record/FileKinds.js")
 const unavailable = () => denied("RECORD_UNAVAILABLE", "Choose an available record attachment")
 const allowed = [
     "contentTypeEnumId",
@@ -200,7 +201,9 @@ function workingHash(row) {
     return ref.getExists() && ref.isFile() ? ec.resource.digest(row.contentLocation, "sha256") : null
 }
 function write(row, file) {
-    const location = pathFor(row.recordEntityName, row.recordId, row.recordContentId, file.getName?.() || file.name)
+    const name = file.getName?.() || file.name
+    fileKinds().check(name, file)
+    const location = pathFor(row.recordEntityName, row.recordId, row.recordContentId, name)
     const stream = file.getInputStream()
     try {
         ec.resource.getLocationReference(location).putStream(stream)

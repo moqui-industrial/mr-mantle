@@ -48,6 +48,8 @@
                 filterMap="({toPartyId: (filterOrgIds || [])})"/>
         <filters entityFilterId="MANTLE_HR_ORG_EmploymentLetter" entityName="mantle.humanres.employment.EmploymentLetter"
                 filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
+        <filters entityFilterId="MANTLE_HR_ORG_PersonnelRecordHold" entityName="mantle.humanres.employment.PersonnelRecordHold"
+                filterMap="({organizationPartyId: (filterOrgIds || [])})"/>
         <filters entityFilterId="MANTLE_HR_ORG_PayrollAdjCalcService" entityName="mantle.humanres.employment.PayrollAdjCalcService"
                 filterMap="({_join:'or', _list:[{organizationPartyId:(filterOrgIds || [])}, {organizationPartyId:null}]})"/>
         <filters entityFilterId="MANTLE_HR_ORG_PayrollAdjustment" emptyMeans="shared" entityName="mantle.humanres.employment.PayrollAdjustment"

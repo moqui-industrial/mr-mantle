@@ -1231,6 +1231,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <set field="docRr" from="ec.resource.getLocationReference(contentLocation)"/>
             <script>
+                ec.resource.script('component://mr-mantle/service/mantle/record/FileKinds.js').check(filename, contentFile)
                 const fileStream = contentFile.getInputStream()
                 try { docRr.putStream(fileStream) } finally { fileStream.close() }
             </script>
@@ -1320,6 +1321,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <set field="docRr" from="ec.resource.getLocationReference(contentLocation)"/>
             <script>
+                ec.resource.script('component://mr-mantle/service/mantle/record/FileKinds.js').check(filename, contentFile)
                 const fileStream = contentFile.getInputStream()
                 try { docRr.putStream(fileStream) } finally { fileStream.close() }
             </script>

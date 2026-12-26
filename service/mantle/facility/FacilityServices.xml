@@ -255,6 +255,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <set field="documentLocation" value="${contentRoot}/facility/${facilityId||'_NA_'}/certification/${facilityCertificationId}/${filename}"/>
                 <set field="docRr" from="ec.resource.getLocationReference(documentLocation)"/>
                 <script>
+                    ec.resource.script('component://mr-mantle/service/mantle/record/FileKinds.js').check(filename, documentFile)
                     const fileStream = documentFile.getInputStream()
                     try { docRr.putStream(fileStream) } finally { fileStream.close() }
                 </script>

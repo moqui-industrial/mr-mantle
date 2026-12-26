@@ -773,7 +773,13 @@ function changeApplicationStage(p) {
                 if (ids.length === 1) checkRevision(application, p.revision)
                 const problem = stageProblem(application, statusId)
                 if (problem) denied(problem[0], problem[1])
-                call("update#" + APPLICATION, {employmentApplicationId, statusId, statusId_changeReason: reason})
+                call("update#" + APPLICATION, {
+                    employmentApplicationId,
+                    statusId,
+                    statusId_changeReason: reason,
+                    // from when the days its records are kept count (RecordRetention.js)
+                    closedDate: ["EaRefused", "EaWithdrawn"].includes(statusId) ? ec.user.nowTimestamp : null
+                })
                 if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
                 done = true
             })

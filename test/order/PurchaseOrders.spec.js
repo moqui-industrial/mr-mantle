@@ -357,7 +357,7 @@ feature(
             const placed = statusOf(orderId)
             const orderApprove = run(state.orderApprover, O + "approve#Order", {orderId})
             const undecided = run(state.approver, O + "approve#Order", {orderId})
-            const self = run(state.buyerApprover, P + "decide#PurchaseApproval", {orderId})
+            const self = run(state.buyerApprover, P + "decide#PurchaseApproval", {orderId, orderRevision: revisionOf(orderId)})
             const stale = run(state.approver, P + "decide#PurchaseApproval", {orderId, orderRevision: revisionOf(orderId) + 1})
             const decided = run(state.approver, P + "decide#PurchaseApproval", {
                 orderId,

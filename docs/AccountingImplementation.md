@@ -920,7 +920,9 @@ sign, the last bucket from 4×periodDays+1 and no party role joins.
   A run that has ended closes nothing more: a year's close locks
   and checks its run before each period, and each period checks it again, and counts itself in it, in its own transaction,
   so a server that was only silent stops there and the run says how many periods it had closed. `get#CloseState` says
-  whether a run has ended, for a page that waits for it.
+  whether a run has ended, for a page that waits for it. How a run is taken, kept, ended and found lost is
+  `record/RequestedRuns.js`, which the other long work people ask for shares (`record/BackgroundRuns.js`,
+  `mantle.record.BackgroundRunServices`): a cost repair (`start#Run` with the kind CostRepair) among it.
 - **Reopen.** `reopen#Period` (FISCAL_REOPEN; a reason) calls `reopen#FinancialTimePeriod`, which refuses while the next
   or the parent period is closed, and marks the close run reopened with who, when and why.
 - **Invoice reconciliation.** `LedgerReportServices.run#InvoiceReconciliation` (report read; the organization's own

@@ -20,6 +20,15 @@
     <!-- Notification: a user mentioned in a note or message on a record, and the followers of a record (Chatter;
         mantle.party.CommunicationServices.notify#RecordMention and notify#RecordFollowers). No link template: the
         record's screen belongs to the app, so the caller passes it as recordUrl. -->
+    <!-- Long work a person asked for, run in the background, that has ended (mantle.record.BackgroundRunServices.run#Requested) -->
+    <moqui.security.user.NotificationTopic topic="BackgroundRun" inboxEnumId="NinNotifications"
+            description="Work in the background ended" typeString="info" showAlert="Y" persistOnSend="Y"
+            receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
+            titleTemplate="${title}: ${failed ? 'not finished' : problems ? 'done, but for some of it' : 'done'}"/>
+    <!-- One whose server stopped before it ended: marked failed, and who asked for it told -->
+    <moqui.service.job.ServiceJob jobName="end_LostRuns" description="End work in the background lost with its server"
+            serviceName="mantle.record.BackgroundRunServices.end#LostRuns" cronExpression="0 1/5 * * * ?" paused="N"
+            errorHistoryOnly="Y"/>
     <moqui.security.user.NotificationTopic topic="ChatterMention" description="Mentioned on a Record" typeString="info"
             showAlert="Y" persistOnSend="Y" receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
             titleTemplate="${authorName} mentioned you on ${recordName}: ${summary}" linkTemplate=""/>

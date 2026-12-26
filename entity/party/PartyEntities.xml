@@ -1894,7 +1894,9 @@ along with this software (see the LICENSE.md file). If not, see
     <entity entity-name="PartySettingType" package="mantle.party" use="configuration" cache="true">
         <field name="partySettingTypeId" type="id" is-pk="true"/>
         <field name="description" type="text-medium"/>
-        <field name="validRegexp" type="text-medium"><description>For non-enum settings, regexp to validate</description></field>
+        <field name="validRegexp" type="text-medium"><description>For non-enum settings, the regular
+            expression the whole value must match, matched in linear time (StringUtilities.regexTest): at most 1,000 characters,
+            with no look-around and no back-references. A value of a type whose pattern cannot be used is refused.</description></field>
         <field name="enumTypeId" type="id"/>
         <field name="defaultValue" type="text-medium"/>
         <relationship type="one" related="moqui.basic.EnumerationType" short-alias="type"/>
