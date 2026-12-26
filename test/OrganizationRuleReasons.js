@@ -48,6 +48,9 @@
         "only the service that sends a stored message again reads it, for one who may send that message; no generic tool does": [
             "mantle.party.StoredMessageLink"
         ],
+        "it is one person's request for work, which the service that runs it reads for them; no generic tool does": [
+            "mantle.record.BackgroundRun"
+        ],
         "the row names any kind of record and only the self-approval rule reads it": [
             "mantle.approval.ApprovalContributor"
         ],

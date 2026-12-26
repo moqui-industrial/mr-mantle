@@ -30,7 +30,7 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="RECORD_FOLLOWER_USER" unique="false"><index-field name="userId"/></index>
     </entity>
 
-    <entity entity-name="BackgroundRun" package="mantle.record" cache="never">
+    <entity entity-name="BackgroundRun" package="mantle.record" cache="never" generic-access="none">
         <description>Work a person asked for that runs on in the background as them, since it may take longer than a request is
             let to (BackgroundRunServices, record/BackgroundRuns.js): of what kind, for which record, by whom, and how it ended.
             One runs at a time for its record, and a record keeps its latest: the next one's start deletes it. What it was asked
