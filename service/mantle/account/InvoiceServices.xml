@@ -5313,8 +5313,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="request" noun="PayableApproval" allow-remote="false">
         <description>Send a reviewed bill for approval: an incoming bill with lines is received (change#InvoiceState) and
             the BillApproval notification goes to the organization's users who may approve it (INVOICE_APPROVE).
-            notifiedCount is how many they are, 0 when no one who works for the organization may: the bill is received and
-            waits all the same. Refuses a receivable, a bill that is not incoming and a stale lastUpdatedStamp. Needs
+            notifiedCount is how many they are without the caller, 0 when no one else who works for the organization may:
+            the bill is received and waits all the same. Refuses a receivable, a bill that is not incoming and a stale lastUpdatedStamp. Needs
             PAYABLE_EDIT in the organization.</description>
         <in-parameters>
             <parameter name="invoiceId" required="true"/>

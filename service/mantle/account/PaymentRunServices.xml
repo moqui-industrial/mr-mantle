@@ -89,8 +89,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="request" noun="RunApproval" allow-remote="false">
         <description>Send a proposed run with bills for approval: the PaymentRunApproval notification goes to the
-            organization's users who may approve runs (PAYMENT_RUN_APPROVE). notifiedCount is how many they are, 0 when no
-            one who works for the organization may. Needs PAYABLE_EDIT.</description>
+            organization's users who may approve runs (PAYMENT_RUN_APPROVE). notifiedCount is how many they are without
+            the caller, 0 when no one else who works for the organization may. Needs PAYABLE_EDIT.</description>
         <implements service="mantle.account.PaymentRunServices.define#RunParameters"/>
         <out-parameters>
             <parameter name="notificationMessageId"/>
