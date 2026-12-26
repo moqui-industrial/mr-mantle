@@ -4,6 +4,16 @@ The table check adds new tables and columns on start, but never changes a primar
 `docs/Run-Deploy.md`, Upgrading). A Mantle entity whose key changed needs its table rebuilt once on a database made
 before the change. A new database needs nothing.
 
+## A page tells a refusal in words (December 2026)
+
+A refused form of BOSS or Marble, in the browser and in the terminal, showed the refusal's code before its words ("Error: STATUS_FLOW_MISSING:
+A request does not move from ..."). It shows the words alone. REST, agents and their tools, the log and a script that catches the error have
+the code as before.
+
+A program of yours that posts to a page's transition and reads its JSON answer finds the codes in a new field, `reasonCodes` (a list), no longer in
+`errors`, `validationErrors` and `messageInfos`. A screen of yours that looks for a code in `ec.web.savedErrors` tests it in the transition instead (mr-moqui
+`docs/logic/Services.md`, A refusal's code in an answer).
+
 ## A work order runs where its routing's release says (December 2026)
 
 An operation of a released work order may be scheduled at the work center of its routing's release, at an alternate of it, or
