@@ -10,6 +10,7 @@ const orgA = prefix + "_A",
     orgB = prefix + "_B"
 const H = "mantle.humanres."
 const S = H + "RecordRetentionServices."
+const HOLD = "mantle.humanres.employment.PersonnelRecordHold"
 const APPLICATION = H + "employment.EmploymentApplication"
 const OLD = "2003-05-01T00:00:00Z",
     LATER = "2012-05-01T00:00:00Z",
@@ -200,6 +201,16 @@ spec({
         applied("HIRED", OLD)
         employ(prefix + "_HIRED", null)
 
+        // a hold that ended keeps nobody
+        make(HOLD, {
+            personnelRecordHoldId: prefix + "_ENDED",
+            partyId: prefix + "_PAST",
+            organizationPartyId: orgA,
+            reason: "A claim that was settled",
+            fromDate: OLD,
+            thruDate: OLD
+        })
+
         // former employees
         for (const [kind, thruDate] of [
             ["GONE", OLD],
@@ -235,6 +246,15 @@ spec({
             organizationPartyId = orgA,
             partyRelationshipId = state.GONE
         state.goneFile = filed(H + "employment.Employment", partyRelationshipId)
+        // one who applied there too is an employee to a recruiter, who neither reads nor ends HR's hold
+        make(APPLICATION, {
+            employmentApplicationId: prefix + "_A_KEPT",
+            applyingPartyId: prefix + "_KEPT",
+            organizationPartyId: orgA,
+            statusId: "EaRefused",
+            applicationDate: OLD,
+            closedDate: LATER
+        })
         const performanceReviewId = partyId + "_R"
         make(H + "ability.PerformanceReview", {performanceReviewId, partyId, organizationPartyId, statusId: "PrvReleased"})
         make(H + "ability.PerformanceReviewStep", {
@@ -351,12 +371,12 @@ feature("v5.0.0-14.2.7: HR and recruiters of the person's employer hold their re
             refused,
             made: [state.hold.error, state.applicantHold.error],
             again: code(hold(state.hr, {partyId: held})),
-            seen: [state.hr, state.reader, state.otherHr].map(who => {
+            seen: [state.hr, state.reader, state.otherHr, state.recruiter].map(who => {
                 const {mayHold, hold: found} = run(who, S + "get#PersonnelRecordHold", {partyId: held})
                 return [mayHold, found?.reason ?? null]
             }),
-            otherEnds: code(
-                run(state.otherHr, S + "end#PersonnelRecordHold", {personnelRecordHoldId: state.hold.personnelRecordHoldId})
+            otherEnds: [state.otherHr, state.recruiter].map(who =>
+                code(run(who, S + "end#PersonnelRecordHold", {personnelRecordHoldId: state.hold.personnelRecordHoldId}))
             )
         }
     },
@@ -376,9 +396,10 @@ feature("v5.0.0-14.2.7: HR and recruiters of the person's employer hold their re
             [
                 [true, "A claim"],
                 [false, null],
+                [false, null],
                 [false, null]
             ]
-        otherEnds == "RECORD_UNAVAILABLE"
+        otherEnds == ["RECORD_UNAVAILABLE", "RECORD_UNAVAILABLE"]
     }
 })
 

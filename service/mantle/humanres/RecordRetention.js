@@ -264,13 +264,18 @@ function removeApplicant(partyId) {
 }
 function removePerson(party) {
     const {partyId} = party
-    const named = removal().references(partyId, 1)[0] || removal().foreignRows(party)[0]?.getEntityName()
+    if (isHeld(partyId)) return false
+    // their holds that ended go with them
+    const named =
+        removal().references(partyId, 1)[0] ||
+        removal().foreignRows(party).find(row => row.getEntityName() !== HOLD)?.getEntityName()
     if (named) {
         ec.logger.info("Person " + partyId + " is kept: " + named + " names them")
         return false
     }
     removeFiles("mantle.party.Party", partyId)
     for (const {contentLocation} of rows("mantle.party.PartyContent", {partyId})) dropFile(contentLocation, partyId)
+    deleteAll(HOLD, {partyId})
     removal().remove(party, {contacts: true})
     return true
 }
@@ -529,7 +534,8 @@ function purgePersonnelRecords(p) {
 
 // ===== holds =====
 // Who may hold records and end a hold: HR with PEOPLE_HR_EDIT of an employer of the person, and a recruiter with
-// PEOPLE_RECRUIT_EDIT for a person who applied to it. An employer's hold keeps the person's records at every employer.
+// PEOPLE_RECRUIT_EDIT for a person who applied to it and never worked for it: an employee's hold, and its reason, are HR's. An
+// employer's hold keeps the person's records at every employer.
 const mayHold = caps => !!((caps.hrView && caps.hrEdit) || (caps.recruitView && caps.recruitEdit))
 function holdScope() {
     const userScope = people.scopeOf()
@@ -540,10 +546,13 @@ function holdScope() {
 // The employers of the caller's scope the person has or had to do with.
 function holders(userScope, partyId) {
     const {capabilities: caps} = userScope
-    const employers = caps.hrView && caps.hrEdit ? employmentsOf(partyId).map(row => row.toPartyId) : []
+    const employedBy = employmentsOf(partyId).map(row => row.toPartyId)
+    const employers = caps.hrView && caps.hrEdit ? employedBy : []
     const recruiters =
         caps.recruitView && caps.recruitEdit
-            ? rows(APPLICATION, {applyingPartyId: partyId}).map(row => row.organizationPartyId)
+            ? rows(APPLICATION, {applyingPartyId: partyId})
+                  .map(row => row.organizationPartyId)
+                  .filter(id => !employedBy.includes(id))
             : []
     return people.unique(employers.concat(recruiters).filter(id => id && userScope.organizationPartyIds.includes(id)))
 }
