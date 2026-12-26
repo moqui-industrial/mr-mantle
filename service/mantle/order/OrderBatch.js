@@ -37,6 +37,17 @@ function call(name, parameters) {
 const isInternal = partyId => !!partyId && !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
 const isPurchasePart = part => isInternal(part.customerPartyId) && !!part.vendorPartyId && !isInternal(part.vendorPartyId)
 
+// A purchase order that waits for its approval again asks its approvers, as one placed the first time does (place#PurchaseOrder):
+// its request closed when it was approved without them (approve#Order). One they approved at this revision stays decided.
+function askApproval(orderId) {
+    if (one(ORDER, {orderId})?.statusId !== "OrderPlaced") return
+    const approvals = ec.resource.script("component://mr-mantle/service/mantle/order/PurchaseApprovals.js")
+    const part = rows(PART, {orderId})[0]
+    approvals.notify(
+        approvals.orderSource({orderId, part, organizationPartyId: part.customerPartyId, supplierPartyId: part.vendorPartyId})
+    )
+}
+
 // A permission for one side does not authorize an actor who works for the other side only.
 function editPermissions(part) {
     const vendorInternal = isInternal(part.vendorPartyId),
@@ -172,10 +183,11 @@ const operations = {
     unapprove: {
         from: ["OrderApproved"],
         edit: true,
-        run: ({orderId, orderPartSeqId}) => {
+        run: ({orderId, orderPartSeqId, singlePart, purchase}) => {
             approvedOrders().requireStatus(orderId, orderPartSeqId, "OrderPlaced")
             requireNoHold(orderId, orderPartSeqId)
             call(SERVICES + "place#Order", {orderId, orderPartSeqId, requireInventory: false})
+            if (singlePart && purchase) askApproval(orderId)
             return {outcome: "placed"}
         }
     },

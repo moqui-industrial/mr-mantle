@@ -498,30 +498,32 @@ feature(
     }
 )
 
-feature("with the approval gate off, an approval of the order itself closes the request that waits, and no approver keeps its notice", {
+feature("with the approval gate off, an approval of the order itself closes the request that waits, and no approver keeps its notice; taken back to Placed, they are asked again", {
     when() {
         const gate = approvalGateEnabled =>
             call("update#mantle.order.purchase.PurchasePolicy", {purchasePolicyId: state.purchasePolicyId, approvalGateEnabled})
         const orderId = placedOrder(20)
         const before = waiting("PurchaseOrderApproval", orderId)
         gate("N")
+        const requests = () =>
+            rows("mantle.approval.Approval", {approvalKindEnumId: "PasOrder", recordId: orderId})
+                .map(row => row.statusId)
+                .sort()
+        const now = () => ({status: statusOf(orderId), requests: requests(), waiting: waiting("PurchaseOrderApproval", orderId)})
         const approved = run(state.second, O + "approve#Order", {orderId})
+        const direct = now()
+        const back = run(state.buyer, O + "apply#OrderBatchItem", {orderId, operation: "unapprove"})
+        const placed = now()
         gate("Y")
-        return {
-            before,
-            approved,
-            status: statusOf(orderId),
-            requests: rows("mantle.approval.Approval", {approvalKindEnumId: "PasOrder", recordId: orderId}).map(row => row.statusId),
-            decisions: decisionsOf("PasOrder", orderId).length,
-            after: waiting("PurchaseOrderApproval", orderId)
-        }
+        return {before, approved, direct, back, placed, decisions: decisionsOf("PasOrder", orderId).length}
     },
-    then({before, approved, status, requests, decisions, after}) {
+    then({before, approved, direct, back, placed, decisions}) {
         before.length == 2
-        approved.error == "" && status == "OrderApproved"
         // no step was decided, so none is on record as decided
-        requests == ["ApvSuperseded"] && decisions == 0
-        after.length == 0
+        approved.error == "" && direct.status == "OrderApproved" && direct.requests == ["ApvSuperseded"] && decisions == 0
+        direct.waiting.length == 0
+        back.error == "" && placed.status == "OrderPlaced"
+        placed.requests == ["ApvPending", "ApvSuperseded"] && placed.waiting == before
     }
 })
 
