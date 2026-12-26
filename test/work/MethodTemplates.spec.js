@@ -371,10 +371,11 @@ feature("a clone copies the released method as drafts; CSV imports apply the goo
                 changeReason: "Retry"
             })
             const routingCsv = [
-                "routingName,operationName,setupTime,runTime,quantityUomId,workCenterId",
-                "Paint,Prime,0.2,0.05,OTH_ea,MTT_CENTER",
-                "Paint,Coat,0.2,0.05,OTH_ea,MTT_CENTER",
-                "Pack,Box,0,0.01,OTH_ea,NO_CENTER"
+                "routingName,operationName,setupTime,runTime,quantityUomId,workCenterId,workCenterNotNeeded",
+                "Paint,Prime,0.2,0.05,OTH_ea,MTT_CENTER,",
+                "Paint,Coat,0.2,0.05,OTH_ea,,Y",
+                "Pack,Box,0,0.01,OTH_ea,NO_CENTER,",
+                "Ship,Load,0,0.01,OTH_ea,,maybe"
             ].join("\n")
             const routes = invoke(R + "import#RoutingCsv", {
                 organizationPartyId: ORG,
@@ -411,8 +412,12 @@ feature("a clone copies the released method as drafts; CSV imports apply the goo
         toDecimal(list("mantle.product.bom.ProductBomItem", {productBomId: applied.versionRows[0].recordId})[0].quantity).eq(5) == true
         list("mantle.product.bom.ProductBomItem", {productBomId: retry.versionRows[1].recordId, statusId: "PbiDraft"}).length == 2
         routes.importedCount == 1
-        routes.failedCount == 1
-        list("mantle.work.effort.WorkEffort", {parentWorkEffortId: routes.versionRows[0].recordId}).length == 2
+        routes.failedCount == 2
+        routes.versionRows[2].messages[0].includes("workCenterNotNeeded is Y or N")
+        list("mantle.work.effort.WorkEffort", {parentWorkEffortId: routes.versionRows[0].recordId})
+            .map(row => one("mantle.work.method.WorkEffortMethod", {workEffortId: row.workEffortId}).workCenterNotNeeded)
+            .sort()
+            .join(",") == "N,Y"
         reader.error.includes("edit authority")
     }
 })
@@ -516,6 +521,7 @@ feature("a draft's operation takes a work center and a place in the sequence; wh
         last.nextOperationRows[2].methodWorkCenterId == "MTT_CENTER"
         orderOf(first) == "Glue 10, Drill 20, Saw 31"
         first.nextOperationRows[0].methodWorkCenterId == null
+        first.nextOperationRows[0].methodWorkCenterNotNeeded == "N"
         orderOf(between) == "Glue 10, Saw 11, Drill 12"
         stale.error.includes("changed")
         blind.error.includes("expected revision")
@@ -556,7 +562,7 @@ feature("an arrow is one predecessor more or less; one that makes a loop is refu
             ]
             for (const [workEffortId, predecessorWorkEffortId] of loops)
                 call("create#mantle.work.method.WorkEffortMethodPredecessor", {workEffortId, predecessorWorkEffortId})
-            const looped = call(R + "validate#RoutingDraft", {workEffortId: lanesId}).valid
+            const looped = call(R + "validate#RoutingDraft", {workEffortId: lanesId}).findings
             const untied = loops.map(([operation, predecessor]) => link(operation, predecessor, "remove").error)
             return {
                 order,
@@ -571,11 +577,11 @@ feature("an arrow is one predecessor more or less; one that makes a loop is refu
                 removed,
                 looped,
                 untied,
-                valid: call(R + "validate#RoutingDraft", {workEffortId: lanesId}).valid
+                rest: call(R + "validate#RoutingDraft", {workEffortId: lanesId}).findings
             }
         })
     },
-    then({order, added, second, again, loop, self, form, foreign, other, removed, looped, untied, valid}) {
+    then({order, added, second, again, loop, self, form, foreign, other, removed, looped, untied, rest}) {
         const waits = detail => detail.nextOperationRows.map(o => o.methodPredecessorIds || "").join("|")
         order.error.includes("not a predecessor")
         waits(added) == "|" + glue + "|"
@@ -587,9 +593,78 @@ feature("an arrow is one predecessor more or less; one that makes a loop is refu
         foreign.error.includes("not in this routing")
         other.error.includes("Add or remove")
         waits(removed) == "|" + glue + "|"
-        looped == false
+        // Glue has no work center since it was put in the lane of none: that is found beside its loop, and stays
+        looped
+            .filter(f => f.recordId === glue)
+            .map(f => /cycle/.test(f.message))
+            .join(",") == "true,false"
         untied.join("|") == "||"
-        valid == true
+        rest.map(f => f.message).join("|") == 'Glue has no work center. Choose one, or tick "Needs no work center"'
+    }
+})
+feature("a routing is released only when each operation has a work center or needs none", {
+    when() {
+        const store = p => invoke(R + "store#RoutingOperation", Object.assign({changeReason: "Need"}, p))
+        const drafted = as("mtt_engineer", () => {
+            const plateTemplate = invoke(
+                R + "store#OperationTemplate",
+                Object.assign(template("Plate"), {methodWorkCenterId: null, methodWorkCenterNotNeeded: "Y"})
+            ).template
+            const id = call(R + "store#Routing", {organizationPartyId: ORG, workEffortName: "Case", changeReason: "New"}).routing
+                .workEffortId
+            const copied = invoke(R + "copy#RoutingOperations", {
+                workEffortId: id,
+                sourceWorkEffortIds: [weldId, plateTemplate.workEffortId],
+                changeReason: "From the catalogue"
+            })
+            const plate = copied.copiedOperationIds[1]
+            const marks = out => out.operationRows.map(o => o.methodWorkCenterNotNeeded).join(",")
+            const both = store({operationWorkEffortId: plate, methodWorkCenterId: "MTT_BENCH", methodWorkCenterNotNeeded: "Y"})
+            const kept = store({operationWorkEffortId: plate, description: "At the supplier"}),
+                centered = store({operationWorkEffortId: plate, methodWorkCenterId: "MTT_BENCH"})
+            store({operationWorkEffortId: plate, methodWorkCenterId: "", methodWorkCenterNotNeeded: "Y"})
+            const placed = drawn({
+                operationWorkEffortId: plate,
+                place: true,
+                previousOperationId: copied.copiedOperationIds[0],
+                methodWorkCenterId: "MTT_BENCH",
+                expectedRevision: lanesDetail({workEffortId: id}).expectedRevision
+            })
+            store({operationWorkEffortId: plate, methodWorkCenterId: "", methodWorkCenterNotNeeded: "Y"})
+            const unticked = store({operationWorkEffortId: plate, methodWorkCenterNotNeeded: "N"})
+            const requested = invoke(R + "request#RoutingRelease", {workEffortId: id, changeReason: "Ready"})
+            return {
+                id,
+                plate,
+                both,
+                requested,
+                marks: {copied, kept, centered, placed, unticked},
+                markText: [copied, kept, centered, placed, unticked].map(marks).join(" ")
+            }
+        })
+        const release = () =>
+            as("mtt_approver", () =>
+                invoke(R + "release#RoutingDraft", {
+                    workEffortId: drafted.id,
+                    expectedRevision: lanesDetail({workEffortId: drafted.id}).expectedRevision,
+                    changeReason: "Case approved"
+                })
+            )
+        const refused = release()
+        as("mtt_engineer", () => store({operationWorkEffortId: drafted.plate, methodWorkCenterNotNeeded: "Y"}))
+        // the lanes routing goes on with its Glue marked
+        as("mtt_engineer", () => store({operationWorkEffortId: glue, methodWorkCenterNotNeeded: "Y"}))
+        return {...drafted, refused, released: release()}
+    },
+    then({both, requested, markText, refused, released}) {
+        both.error.includes("Take one of the two away")
+        markText == "N,Y N,Y N,N N,N N,N"
+        requested.valid == false
+        requested.notified == false
+        requested.findings.length == 1
+        refused.error.includes('Plate has no work center. Choose one, or tick "Needs no work center"')
+        released.error == ""
+        released.releasedOperationRows.map(o => o.workCenterNotNeeded).join(",") == "N,Y"
     }
 })
 feature("nothing drawn changes a routing whose release is requested, nor an operation as released", {

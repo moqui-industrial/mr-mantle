@@ -17,6 +17,7 @@ const methodFields = {
     methodMachineSetupTime: "machineSetupTime",
     methodMachineRunTime: "machineRunTime",
     methodWorkCenterId: "workCenterFacilityId",
+    methodWorkCenterNotNeeded: "workCenterNotNeeded",
     methodSourceWorkEffortId: "sourceWorkEffortId",
     methodRequiredEvidence: "requiredEvidence",
     methodInspectionTemplateId: "inspectionTemplateId",

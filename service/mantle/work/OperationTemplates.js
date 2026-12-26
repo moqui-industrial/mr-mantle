@@ -31,7 +31,8 @@ const standards = [
     "methodMachineRunTime",
     "methodBatchQuantity",
     "methodQuantityUomId",
-    "methodWorkCenterId"
+    "methodWorkCenterId",
+    "methodWorkCenterNotNeeded"
 ]
 const qualityFields = ["methodRequiredEvidence", "methodInspectionTemplateId"]
 const templateFields = [...names, ...standards, ...qualityFields, "methodArchived"]
@@ -207,6 +208,7 @@ function storeTemplate(p) {
         pick(p, templateFields)
     )
     if (data.methodArchived === true) data.methodArchived = "Y"
+    routings().centerGiven(data, p)
     validateTemplate(data, scope)
     policy().audit(templateFields, why)
     const id = methods().store(

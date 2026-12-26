@@ -703,17 +703,57 @@ feature("an operation that runs past the range counts only its part inside it; a
     }
 })
 
+// The routing's release in effect as one from before the mark (December 2026) was: the same standards, which do not say whether an
+// operation needs a work center. The rows are written as they were then, past the guard that lets only a release end a standard.
+function olderRelease() {
+    const M = "mantle.work.method.",
+        fromDate = ec.user.nowTimestamp,
+        methodReleaseDecisionId = "PS12_OLDER"
+    const latest = Array.from(
+        find(M + "MethodReleaseDecision", {methodId: state.routeId})
+            .orderBy("-fromDate")
+            .list()
+    )[0].getMap()
+    as("john.doe", () => {
+        ec.artifactExecution.disableEntityEca()
+        call("create#" + M + "MethodReleaseDecision", {...latest, methodReleaseDecisionId, fromDate})
+        rows(M + "RoutingOperationStandard", {methodReleaseDecisionId: latest.methodReleaseDecisionId}).forEach((row, index) => {
+            const standard = row.getMap(),
+                routingOperationStandardId = "PS12_OLDER_" + index,
+                line = {
+                    lineEntityName: M + "RoutingOperationStandard",
+                    lineId: routingOperationStandardId,
+                    action: "start",
+                    fromDate
+                }
+            call("update#" + M + "RoutingOperationStandard", {
+                routingOperationStandardId: standard.routingOperationStandardId,
+                thruDate: fromDate
+            })
+            call("create#" + M + "RoutingOperationStandard", {
+                ...standard,
+                routingOperationStandardId,
+                methodReleaseDecisionId,
+                fromDate,
+                workCenterNotNeeded: null
+            })
+            call("create#" + M + "MethodReleaseItem", {methodReleaseDecisionId, itemSeqId: index + 1, ...line})
+        })
+        ec.artifactExecution.enableEntityEca()
+    })
+}
 feature("an operation whose release names no work center has none until a scheduler chooses it, whatever the draft says", {
     when() {
-        const stage = methodWorkCenterId =>
+        const stage = (methodWorkCenterId, methodWorkCenterNotNeeded) =>
             as("ps12_method", () =>
                 call(R + "store#RoutingOperation", {
                     operationWorkEffortId: state.testStep,
                     methodWorkCenterId,
+                    methodWorkCenterNotNeeded,
                     changeReason: "Spec"
                 })
             )
-        stage("")
+        stage("", "Y")
         as("ps12_method", () =>
             methods().release(R + "release#RoutingDraft", {
                 workEffortId: state.routeId,
@@ -731,13 +771,26 @@ feature("an operation whose release names no work center has none until a schedu
         const unscheduled = schedule("ps12_scheduler", test, {action: "unschedule", reason: "Spec"})
         const undated = preview({})
         const chosen = schedule("ps12_scheduler", test, {action: "apply", facilityId: line2, startDate: at(4, "06:00")})
-        // an amendment to that release keeps the choice
-        const amendment = run("ps12_planner", P + "preview#ProductionAmendment", {workEffortId: runId})
         const other = preview({facilityId: line1})
-        return {planned, none, unscheduled, undated, chosen, amendment, other, center: operation(test).workCenterFacilityId}
+        // an amendment to that release takes the choice away and tells it; one to a release that says neither keeps it
+        const amend = () => run("ps12_planner", P + "preview#ProductionAmendment", {workEffortId: runId})
+        const amendment = amend()
+        olderRelease()
+        return {
+            planned,
+            none,
+            unscheduled,
+            undated,
+            chosen,
+            amendment,
+            older: amend(),
+            other,
+            center: operation(test).workCenterFacilityId
+        }
     },
-    then({planned, none, unscheduled, undated, chosen, amendment, other, center}) {
+    then({planned, none, unscheduled, undated, chosen, amendment, older, other, center}) {
         planned.operationRows.map(row => row.workCenterFacilityId) == [line1, null]
+        planned.operationRows.map(row => row.workCenterNotNeeded) == [false, true]
         codes(none.result.refusals) == ["CENTER_REQUIRED"]
         none.result.facilityName == ""
         unscheduled.error == ""
@@ -746,7 +799,11 @@ feature("an operation whose release names no work center has none until a schedu
         undated.result.endText == ""
         chosen.error == ""
         center == line2
-        amendment.reasonCode == "NO_CHANGE"
+        amendment.operationRows.map(row => row.change) == ["unchanged", "changed"]
+        amendment.operationRows[1].workCenterFacilityId == null
+        codes(amendment.findings) == ["CENTER_NOT_NEEDED"]
+        older.reasonCode == "NO_CHANGE"
+        older.operationRows[1].workCenterFacilityId == line2
         other.result.refusals.length == 0
     }
 })

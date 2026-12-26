@@ -457,7 +457,8 @@ feature("a release keeps distinct ordered predecessors, even for operations list
             }).routing.workEffortId
             const add = (workEffortName, sequenceNum, methodPredecessorIds) =>
                 call(R + "store#RoutingOperation", {
-                    workEffortId: id, workEffortName, sequenceNum, methodPredecessorIds, changeReason: "Dependency"
+                    workEffortId: id, workEffortName, sequenceNum, methodPredecessorIds, methodWorkCenterId: "MTH_CENTER",
+                    changeReason: "Dependency"
                 }).operationWorkEffortId
             const first = add("Cut", 20, null), second = add("Weld", 30, null)
             const last = add("Inspect", 10, second + ", " + first + "," + second)
@@ -678,7 +679,8 @@ feature("routing dependency and resource changes retain dated evidence and canno
     then({equipment, cycle, refused, approved, historical, before, previousId, currentId, stamps}) {
         equipment.error == ""
         cycle.error.includes("wait for itself")
-        refused.error.includes("cycle")
+        // named by its operation, not by an id
+        refused.error.includes("cycle (Assemble)")
         approved.error == ""
         historical.error == ""
         before.releasedOperationRows[0].runTime == 12
@@ -770,6 +772,7 @@ feature("release validates the output unit against stock and every routed batch 
                 workEffortName: "Mass batch",
                 methodBatchQuantity: 1,
                 methodQuantityUomId: "WT_kg",
+                methodWorkCenterId: "MTH_CENTER",
                 changeReason: "Mass standards"
             })
             return id

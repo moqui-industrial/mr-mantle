@@ -495,6 +495,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="machineSetupTime" type="number-decimal" enable-audit-log="true"/>
         <field name="machineRunTime" type="number-decimal" enable-audit-log="true"/>
         <field name="workCenterFacilityId" type="id" enable-audit-log="true"/>
+        <field name="workCenterNotNeeded" type="text-indicator" enable-audit-log="true"><description>Y for an operation that
+            rightly has no work center, as work a supplier does, or waiting. A routing is released only when each operation has a
+            work center or this</description></field>
         <field name="sourceWorkEffortId" type="id" enable-audit-log="true"><description>For a routing operation, the
             operation template or the other routing's operation it was copied from (RoutingServices.copy#RoutingOperations);
             the copy keeps no link that changes it when the source changes</description></field>
@@ -541,6 +544,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="quantityUomId" type="id" not-null="true" create-only="true" enable-audit-log="true"/>
         <field name="timeUomId" type="id" not-null="true" create-only="true" enable-audit-log="true"/>
         <field name="workCenterFacilityId" type="id" create-only="true" enable-audit-log="true"/>
+        <field name="workCenterNotNeeded" type="text-indicator" create-only="true" enable-audit-log="true"><description>Y where the
+            release says that the operation needs no work center, else N. Empty on a release from before December 2026, which does
+            not say</description></field>
         <relationship type="one" title="Routing" related="mantle.work.effort.WorkEffort" short-alias="routing" filter-through="all">
             <key-map field-name="routingWorkEffortId"/></relationship>
         <relationship type="one" title="RoutingOperation" related="mantle.work.effort.WorkEffort" short-alias="operation">

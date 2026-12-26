@@ -24,12 +24,21 @@ one, any of the organization's: **Reschedule** on the work order's Operations, o
 
 - **The orders:** in Tools, Data, find `mantle.work.production.WorkEffortAndProduction` with `workCenterFacilityId` empty,
   `routingOperationWorkEffortId` not empty and `statusId` `WeApproved`. The Operations of each order say it too.
-- **The releases:** find `mantle.work.method.RoutingOperationStandard` with `workCenterFacilityId` and `thruDate` empty. Where one of
-  your work centers does the work, give it to the operation in the routing (`routingWorkEffortId`) and release that again. New
+- **The routings:** a routing is released only when each of its operations has a work center or the new mark **Needs no work
+  center** (`workCenterNotNeeded`), which is right for work a supplier does, or waiting. One with neither is refused at its next
+  release, and the refusal names the operations. To find them before, find `mantle.work.method.WorkEffortAndMethod` with
+  `purposeEnumId` `WepRoutingTask`, and `workCenterFacilityId` and `workCenterNotNeeded` empty. `parentWorkEffortId` is the routing. A
+  row without it is an operation template, whose copies have neither. Give each the one or the other in its form in BOSS, or with
+  `store#RoutingOperation` and `store#OperationTemplate` (`methodWorkCenterId` or `methodWorkCenterNotNeeded`), and release the routing. New
   orders take it from there, a released one with an amendment.
-- A routing is still released with such an operation, since work that a supplier does has none. Who asks for the release and who
-  approves it see the operations named.
-- An amendment to a release that names no work center leaves the one that a scheduler chose, where it took it away.
+- **What is released stays:** no release and no order changes with the upgrade. A release from before says of an operation without a
+  work center neither that it needs one nor that it needs none, and its orders still name the operation.
+- **A release that waits for approval** is refused when it is approved, where an operation has neither. The request goes on
+  waiting. The approver tells the engineer, who gives the operation a work center or the mark in its form (**Edit standards**; the lanes
+  do not move while a release waits). That ends the request, and the engineer asks for the release again.
+- **An amendment** to a release with the mark takes away the work center that the order's operation had, and its preview says so. One
+  to a release that says neither leaves the work center that a scheduler chose. Work that is started or done keeps its own.
+- **An import** (`import#RoutingCsv`) takes the mark in a new column, `workCenterNotNeeded` (`Y` or `N`).
 
 ## The tenant subscription services are gone (December 2026)
 

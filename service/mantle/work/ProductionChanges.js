@@ -482,8 +482,20 @@ function amendmentPlan(run, methodDate) {
     const byRoutingOp = new Map()
     for (const op of plan.operations) {
         const child = children.find(row => row.routingOperationWorkEffortId === op.workEffortId)
-        // a release that names no center leaves the one that was chosen for the operation
-        const workCenterFacilityId = op.workCenterFacilityId || child?.workCenterFacilityId || null
+        // a release that says the operation needs no center takes it away, which is told; one that says neither (from before
+        // December 2026) leaves the one that was chosen, and so does work started or done
+        const chosen = !op.workCenterNotNeeded || executed.get(child?.workEffortId)
+        const workCenterFacilityId = op.workCenterFacilityId || (chosen && child?.workCenterFacilityId) || null
+        if (child?.workCenterFacilityId && !workCenterFacilityId)
+            findings.push({
+                code: "CENTER_NOT_NEEDED",
+                message:
+                    "Operation " +
+                    (child.workEffortName || child.workEffortId) +
+                    " loses its work center " +
+                    (one(FACILITY, {facilityId: child.workCenterFacilityId})?.facilityName || child.workCenterFacilityId) +
+                    ": its routing's release says that it needs none"
+            })
         if (child) {
             byRoutingOp.set(op.workEffortId, child.workEffortId)
             const changed =
