@@ -12,8 +12,9 @@ You should have received a copy of the CC0 Public Domain Dedication
 along with this software (see the LICENSE.md file). If not, see
 <http://creativecommons.org/publicdomain/zero/1.0/>.
 -->
-<!-- Test runs only (test/MoquiConf.xml): the owners that the EmploymentLeaverThings spec has asked in the app's place
-    (mantle@leaver-resources-service), and People's withdrawal of an access end, for a spec that makes the change itself. -->
+<!-- Test runs only (test/MoquiConf.xml): the owners that the specs of the things a leaver owns (LeaverThingsFixtures.js) have
+    asked in the app's place (mantle@leaver-resources-service), and People's withdrawal of an access end, for a spec that makes the
+    change itself. -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
     <service verb="find" noun="LeaverResources" authenticate="anonymous-all" allow-remote="false">
         <description>The calendars of userId as steps, asked in the login of the first of askUserIds who may change their owner, and a
@@ -48,7 +49,7 @@ along with this software (see the LICENSE.md file). If not, see
         ]]></script></actions>
     </service>
     <service verb="find" noun="UnansweredThird" authenticate="anonymous-all" allow-remote="false">
-        <description>find#LeaverResources, but for the third organization of the spec, whose operator is elth.third: the owner cannot
+        <description>find#LeaverResources, but for the third organization of the spec, whose operator is lhov.third: the owner cannot
             be asked.</description>
         <implements service="mantle.party.IdentityServices.define#LeaverResources"/>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/test/service/mantle/leavertest/ButThird.js')
