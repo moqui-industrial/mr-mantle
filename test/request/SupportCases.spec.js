@@ -456,6 +456,17 @@ feature("a case type, the defaults and a queue saved again keep what is not give
         })
         const keptQueue = queue({description: "Support Spec Kept 2"})
         const anyType = queue({offeredTypeEnumIds: null})
+        // the queue's own name, parent and responsible party, on its category
+        const category = fields => {
+            queue(fields)
+            const row = one("mantle.request.RequestCategory", {requestCategoryId: made.requestCategoryId})
+            return [row.description, row.parentCategoryId, row.responsiblePartyId]
+        }
+        const categories = {
+            set: category({parentCategoryId: state.queue, responsiblePartyId: state.team}),
+            kept: category({visibilityEnumId: "SqvOrganization"}),
+            top: category({parentCategoryId: ""})
+        }
         // a case left in a queue that ends is still its organization's service managers', but not one of a restricted queue
         const leftIn = visibility => {
             const {requestCategoryId} = run(state.admin, S + "save#ServiceQueue", {
@@ -470,10 +481,13 @@ feature("a case type, the defaults and a queue saved again keep what is not give
             return [state.manager, state.agent].map(change)
         }
         const ended = {team: leftIn("SqvTeam"), restricted: leftIn("SqvRestricted")}
-        queue({end: true})
-        return {shown, unsent, noWorkflow, before, keptDefaults, noAutoClose, keptQueue, anyType, ended}
+        categories.ended = category({end: true})
+        return {shown, unsent, noWorkflow, before, keptDefaults, noAutoClose, keptQueue, anyType, categories, ended}
     },
-    then({shown, unsent, noWorkflow, before, keptDefaults, noAutoClose, keptQueue, anyType, ended}) {
+    then({shown, unsent, noWorkflow, before, keptDefaults, noAutoClose, keptQueue, anyType, categories, ended}) {
+        categories.set == ["Support Spec Kept 2", state.queue, state.team]
+        categories.kept == categories.set
+        categories.top == ["Support Spec Kept 2", null, state.team] && categories.ended == categories.top
         ended.team == ["", "RECORD_UNAVAILABLE"] && ended.restricted == ["RECORD_UNAVAILABLE", "RECORD_UNAVAILABLE"]
         shown.caseWorkflowId == "CwfDefault" && shown.customerLabel == null
         unsent.caseWorkflowId == "CwfDefault" && unsent.serviceEnabled == "Y" && unsent.defaultPriority == 5

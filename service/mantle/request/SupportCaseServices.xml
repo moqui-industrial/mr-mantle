@@ -305,8 +305,8 @@ along with this software (see the LICENSE.md file). If not, see
             already its: QUEUE_ORGANIZATION) with name, parent and responsible party, and a ServiceQueue row from its date:
             the offered types, visibility (a restricted queue needs its team: TEAM_REQUIRED), responsible team (one of the
             organization's: TEAM_UNAVAILABLE) and fallback assignee (P7: and its template, kept unless templateFormId is given,
-            empty for none). With end, ends the queue's row (not a queue new
-            intake goes to: QUEUE_IN_USE); its cases stay. Needs SUPPORT_POLICY_EDIT and the organization.</description>
+            empty for none). A field not given stays as it is, and one given empty is cleared. With end, ends the queue's row
+            (not a queue new intake goes to: QUEUE_IN_USE); its cases stay. Needs SUPPORT_POLICY_EDIT and the organization.</description>
         <implements service="mantle.request.SupportCaseServices.define#DatedSave"/>
         <in-parameters>
             <parameter name="requestCategoryId"/>

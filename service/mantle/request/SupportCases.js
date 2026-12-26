@@ -863,7 +863,7 @@ function saveQueue(p) {
     }
     const categoryFields = {}
     for (const field of ["description", "parentCategoryId", "responsiblePartyId"])
-        if (p[field] !== undefined) categoryFields[field] = p[field] || null
+        if (lib.given(p, field)) categoryFields[field] = p[field] || null
     if (!category) {
         if (!text(p.description)) denied("NAME_REQUIRED", "A queue needs a name")
         requestCategoryId = call(

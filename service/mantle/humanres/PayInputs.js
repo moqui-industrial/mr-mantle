@@ -1422,7 +1422,7 @@ function changeAdjustment(userScope, p) {
     if (series.some(input => input.statusId !== "PinProposed"))
         denied("NOT_PROPOSED", "Only an adjustment waiting for approval changes; withdraw it and make another")
     const changes = {}
-    const evidence = p.evidence === undefined ? undefined : shortText(p.evidence) || null
+    const evidence = lib.given(p, "evidence") ? shortText(p.evidence) || null : undefined
     if (evidence !== undefined) changes.evidence = evidence
     if (reason) changes.reason = reason
     if (!blank(p.amount)) {

@@ -692,7 +692,7 @@ function storeRegistration(p) {
     if (!blank(p.assetRegSeqId) && !existing) denied("RECORD_UNAVAILABLE", "That registration is not available")
     const values = {}
     for (const name of ["fromDate", "thruDate", "registrationDate", "govAgencyPartyId", "registrationNumber", "licenseNumber"])
-        if (p[name] !== undefined) values[name] = blank(p[name]) ? null : p[name]
+        if (lib.given(p, name)) values[name] = blank(p[name]) ? null : p[name]
     const merged = Object.assign({}, existing ? lib.map(existing) : {}, values)
     if (blank(merged.registrationNumber) && blank(merged.licenseNumber))
         denied("NUMBER_REQUIRED", "Give the registration or license number")

@@ -163,7 +163,7 @@ function storeStep(p) {
                 p.dueOffsetDays != null && p.dueOffsetDays !== "" ? Number(p.dueOffsetDays) : (before?.dueOffsetDays ?? null)
         }
         for (const field of stepFields)
-            next[field] = p[field] !== undefined ? (p[field] === "" ? null : p[field]) : (before?.[field] ?? null)
+            next[field] = lib.given(p, field) ? (p[field] === "" ? null : p[field]) : (before?.[field] ?? null)
         const same =
             before &&
             before.isRequired === next.isRequired &&

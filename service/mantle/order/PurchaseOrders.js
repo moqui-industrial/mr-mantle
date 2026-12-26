@@ -225,7 +225,7 @@ function update(p) {
     const po = purchaseOrder(p.orderId, true)
     requireDraft(po)
     lib.asRead(PART, {orderId: po.orderId, orderPartSeqId: po.orderPartSeqId}, p.lastUpdatedStamp, "Purchase order " + po.orderId)
-    if (Object.keys(p).includes("orderName") && p.orderName !== undefined)
+    if (lib.given(p, "orderName"))
         call("update#" + ORDER, {orderId: po.orderId, orderName: text(p.orderName)})
     if (!blank(p.facilityId)) {
         if (one("mantle.facility.Facility", {facilityId: p.facilityId})?.ownerPartyId !== po.organizationPartyId)
@@ -234,14 +234,14 @@ function update(p) {
     }
     // P9: the draft's delivery date and terms (a placed order's change through a revision)
     const terms = {}
-    if (p.estimatedDeliveryDate !== undefined)
+    if (lib.given(p, "estimatedDeliveryDate"))
         terms.estimatedDeliveryDate = blank(p.estimatedDeliveryDate) ? null : p.estimatedDeliveryDate
-    if (p.settlementTermId !== undefined) {
+    if (lib.given(p, "settlementTermId")) {
         if (!blank(p.settlementTermId) && !one("mantle.account.invoice.SettlementTerm", {settlementTermId: p.settlementTermId}))
             denied("TERM_INVALID", "Choose a payment term")
         terms.settlementTermId = text(p.settlementTermId)
     }
-    if (p.tradeTermEnumId !== undefined) {
+    if (lib.given(p, "tradeTermEnumId")) {
         if (!blank(p.tradeTermEnumId) && one("moqui.basic.Enumeration", {enumId: p.tradeTermEnumId})?.parentEnumId !== "TtInco")
             denied("TERM_INVALID", "Choose an incoterm")
         terms.tradeTermEnumId = text(p.tradeTermEnumId)
@@ -289,10 +289,10 @@ function storeItem(p) {
         if (!blank(p.quantity)) changes.quantity = decimal(p.quantity, "quantity", false)
         if (unitAmount != null) Object.assign(changes, {unitAmount, isModifiedPrice: "Y"})
         if (!blank(p.quantityUomId)) changes.quantityUomId = String(p.quantityUomId)
-        if (p.itemDescription !== undefined && (!charge || !blank(p.itemDescription)))
+        if (lib.given(p, "itemDescription") && (!charge || !blank(p.itemDescription)))
             changes.itemDescription = text(p.itemDescription)
-        if (p.requiredByDate !== undefined) changes.requiredByDate = blank(p.requiredByDate) ? null : p.requiredByDate
-        if (p.costCenterId !== undefined) changes.costCenterId = costCenterId
+        if (lib.given(p, "requiredByDate")) changes.requiredByDate = blank(p.requiredByDate) ? null : p.requiredByDate
+        if (lib.given(p, "costCenterId")) changes.costCenterId = costCenterId
         // P13 review: a line released from an agreement takes no more than its releases (another release checks the caps)
         const overRelease = agreements().releasedLineRefusal(
             po.orderId,

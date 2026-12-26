@@ -645,7 +645,7 @@ function getStoreFeed(p) {
     }
 }
 function checkValues(store, p, existing) {
-    const value = name => (p[name] !== undefined ? p[name] : existing ? existing[name] : undefined)
+    const value = name => (lib.given(p, name) ? p[name] : existing ? existing[name] : undefined)
     const feedName = text(value("feedName"))
     if (!feedName || feedName.length > 80) refuse("VALUE_INVALID[feedName]", "Name the feed, in at most 80 characters")
     const feedKey = text(value("feedKey")).toLowerCase()

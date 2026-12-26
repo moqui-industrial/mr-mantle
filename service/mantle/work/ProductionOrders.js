@@ -1138,8 +1138,8 @@ function storeOrder(p) {
     requireRevision(run, p.expectedRevision)
     const fields = {workEffortId: run.workEffortId, productionRevision: revisionOf(run) + 1}
     for (const name of ["workEffortName", "description", "estimatedStartDate", "estimatedCompletionDate"])
-        if (p[name] !== undefined) fields[name] = blank(p[name]) ? null : p[name]
-    if (p.priority !== undefined) fields.priority = blank(p.priority) ? null : Number(p.priority)
+        if (lib.given(p, name)) fields[name] = blank(p[name]) ? null : p[name]
+    if (lib.given(p, "priority")) fields.priority = blank(p.priority) ? null : Number(p.priority)
     if (fields.workEffortName === null) denied("NAME_REQUIRED", "Give the work order a name")
     const start = fields.estimatedStartDate !== undefined ? fields.estimatedStartDate : run.estimatedStartDate
     const end = fields.estimatedCompletionDate !== undefined ? fields.estimatedCompletionDate : run.estimatedCompletionDate

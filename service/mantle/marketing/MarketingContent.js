@@ -456,7 +456,7 @@ function storeContent(p) {
     call("update#" + CONTENT, {
         campaignContentId: row.campaignContentId,
         useText: p.useText != null ? useText || null : row.useText,
-        intendedDate: p.intendedDate !== undefined ? (blank(p.intendedDate) ? null : p.intendedDate) : row.intendedDate
+        intendedDate: lib.given(p, "intendedDate") ? (blank(p.intendedDate) ? null : p.intendedDate) : row.intendedDate
     })
     return {campaignContentId: row.campaignContentId, created: false}
 }
