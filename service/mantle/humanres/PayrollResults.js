@@ -812,11 +812,24 @@ function legacyView(scope, legacyKey, who) {
             group: row.isEmployerPaid === "Y" ? "employer" : "earning",
             groupText: row.isEmployerPaid === "Y" ? "Employer costs" : "Recorded lines",
             kindText: row.isEmployerPaid === "Y" ? "Employer paid" : "",
-            amountText: moneyText(row.amount, currencyUomId),
+            // the line's quantity times its amount, as the net pay counts it
+            amountText: moneyText(
+                row.amount == null
+                    ? null
+                    : ec.l10n.roundCurrency(toDecimal(row.quantity ?? 1).multiply(row.amount), currencyUomId),
+                currencyUomId
+            ),
             previousText: "",
             nowText: "",
             ruleText: "",
-            explanation: row.quantity != null ? "Quantity " + String(row.quantity) : ""
+            explanation:
+                row.quantity == null
+                    ? ""
+                    : "Quantity " +
+                      String(row.quantity) +
+                      (row.amount == null || toDecimal(row.quantity).compare(1) === 0
+                          ? ""
+                          : " at " + moneyText(row.amount, currencyUomId))
         })),
         totalsText: {
             gross: moneyText(history.payAmount, currencyUomId),

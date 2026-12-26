@@ -202,10 +202,11 @@ feature("employment and wage-and-tax info for the tax year", {
         const units = ec.entity.makeValue("mantle.humanres.employment.EmploymentPayDetail").setAll({ ...social.getMap(), quantity: 3, amount: -10 })
                 .set("employmentPayDetailId", "SPEC_PAY_UNITS").create()
         const withUnits = call("mantle.humanres.PayrollDocumentServices.get#EmploymentWageAndTaxInfo", { timePeriodId: yearId, partyRelationshipId: relId })
+        const slip = call("mantle.humanres.PayrollResultServices.get#Payslip", { legacyKey: social.employmentPayHistoryId })
         units.delete()
-        return { info, wage, withUnits }
+        return { info, wage, withUnits, slip }
     },
-    then({ info, wage, withUnits }) {
+    then({ info, wage, withUnits, slip }) {
         info.employeeFirstName == "Tess"
         info.employeeSsn == "123-45-6789"
         info.employerName == "Payroll Tax Org"
@@ -218,6 +219,8 @@ feature("employment and wage-and-tax info for the tax year", {
         // the test adjustments name the federal authority; the social tax withheld is the employee share
         n(wage.wageAndTaxInfoByTaxAuthorityId["UsaIrs"].socialTaxWithheldAmount) == 310
         n(withUnits.wageAndTaxInfoByTaxAuthorityId["UsaIrs"].socialTaxWithheldAmount) == 340
+        // and the recorded pay slip shows the line whole, with the amount of one
+        slip.items.filter(row => row.explanation.includes(" at ")).map(row => row.amountText + ", " + row.explanation) == ["-$30.00, Quantity 3 at -$10.00"]
         wage.federalTaxAuthorityIdList.includes("UsaIrs")
     },
 })
