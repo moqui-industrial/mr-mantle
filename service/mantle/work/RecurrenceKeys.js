@@ -73,13 +73,14 @@ function changedAt(seriesWorkEffortId, start, allDay) {
 // expanded.
 function ruleGives(rrule, series, stored, timeZone) {
     const allDay = isAllDay(series)
-    const start = startOf(stored, allDay)
+    // the days of an all-day series are looked at in UTC, where each has a midnight: a change of the clock may skip it in the user's zone
+    const start = keyMillis(stored, allDay)
     const first = allDay
-            ? millisOf(ec.l10n.parseTimestamp(dayText(series.allDayStart) + " 00:00:00.000", PATTERN))
+            ? Date.parse(dayText(series.allDayStart) + "T00:00:00Z")
             : millisOf(series.actualStartDate || series.estimatedStartDate)
     if (!rrule || start == null || first == null || ec.factory.getToolFactory("ICalendar") == null) return false
     try {
-        const zone = (allDay ? null : timeZone) || ec.user.timeZone || null
+        const zone = allDay ? "UTC" : timeZone || ec.user.timeZone || null
         return Array.from(ec.factory.getTool("ICalendar").expand(String(rrule), first, zone, [], [], start - DAY_MS, start + DAY_MS) || [])
                 .some((instance) => millisOf(instance) === start)
     } catch (error) {

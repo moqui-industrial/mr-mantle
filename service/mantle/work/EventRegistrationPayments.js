@@ -95,6 +95,21 @@ const paidFor = row => approvedStatuses.includes(paymentOf(row)?.statusId)
 // Whether a payment's money is only held at its gateway: it is authorized, or its approval still stands after a declined capture. That
 // is released, or taken yet. Never true of one that was taken (GatewaySends.js standing).
 const isHeld = payment => !!payment && (payment.statusId === "PmntAuthorized" || !!gatewaySends().standing(payment))
+// Whether a payment that is not taken may be yet: it is held, or its approval has expired and nobody released it, so Accounting can
+// authorize it again. Never true of one that was not approved.
+const mayBeTaken = payment =>
+    isHeld(payment) ||
+    (["PmntPromised", "PmntDeclined"].includes(payment?.statusId) &&
+        !!payment.paymentRefNum &&
+        rows(R, {paymentId: payment.paymentId, paymentOperationEnumId: "PgoAuthorize"}).some(row => gatewaySends().did(row)))
+// What the history says after a release where another payment of the place's order was taken, as after a declined capture: nothing here
+// gives that one back.
+function paidBesides({paymentId}, {orderId}) {
+    const other = (orderId ? rows(P, {orderId}) : []).find(
+        payment => payment.paymentId !== paymentId && !payment.refundForPaymentId && takenStatuses.includes(payment.statusId)
+    )
+    return other ? "; payment " + other.paymentId + " of the order was taken, and Accounting refunds that one" : ""
+}
 // A place's share of its order: its line and that line's tax, or zero for a free place. A line whose quantity a cancellation of the
 // order took to zero counts what was billed of it (follow-up 1: an invoiced order's last place).
 function shareOf(row) {
@@ -629,7 +644,7 @@ function refundPayment(p) {
         return {refundStatusId: one(REGISTRATION, {eventRegistrationId}).refundStatusId}
     }
     const taken = takenStatuses.includes(payment?.statusId)
-    if (!taken && !isHeld(payment)) return setRefund([row], "ErfNone", {}, "Nothing was taken")
+    if (!taken && !mayBeTaken(payment)) return setRefund([row], "ErfNone", {}, "Nothing was taken")
     const {paymentId, amountUomId} = payment
     const ofPayment = rows(REGISTRATION, {paymentId})
     const success = responseId => {
@@ -638,6 +653,7 @@ function refundPayment(p) {
     }
     if (!taken) {
         if (ofPayment.some(other => other.statusId !== "EvrCancelled")) return {refundStatusId: "ErfRequested", waiting: true}
+        if (!isHeld(payment)) return setRefund([row], "ErfNone", {}, "Nothing was taken")
         const requested = ofPayment.filter(other => other.refundStatusId === "ErfRequested")
         let out
         try {
@@ -653,7 +669,7 @@ function refundPayment(p) {
             )
         }
         return success(out?.paymentGatewayResponseId)
-            ? setRefund(requested, "ErfRefunded", {}, "The payment's authorization was released")
+            ? setRefund(requested, "ErfRefunded", {}, "The payment's authorization was released" + paidBesides(payment, row))
             : setRefund(requested, "ErfFailed", {}, "The release was not confirmed; Accounting finishes it")
     }
     if (shareOf(row).compare(dec(0)) <= 0) return setRefund([row], "ErfNone", {}, "A free place")
@@ -886,6 +902,7 @@ function reconcile(p) {
 ;({
     paidFor,
     isHeld,
+    mayBeTaken,
     paymentOf,
     paymentText,
     shareOf,

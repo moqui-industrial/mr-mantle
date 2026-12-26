@@ -618,7 +618,7 @@ function cancelPlaces(registrationIds, reason, operationKey = null, percentOf = 
             const row = find(REGISTRATION, {eventRegistrationId}).forUpdate(true).one()
             if (!row || !LIVE_STATES.includes(row.statusId)) continue
             // one whose money is still held at the gateway too: that is released, or refunded if it is taken yet
-            const paid = payments().paidFor(row) || payments().isHeld(payments().paymentOf(row))
+            const paid = payments().paidFor(row) || payments().mayBeTaken(payments().paymentOf(row))
             const refundPercent = paid ? (percentOf ? percentOf(row, offer) : 100) : null
             move(
                 row,

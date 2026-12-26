@@ -62,14 +62,11 @@ function madeMsOf(payment) {
     )
     return ms(first?.changedDate ?? payment.lastUpdatedStamp)
 }
-// When the first result of a place's refund was recorded, by its own history (EventRegistrationPayments.js refundPayment), or null. Of
-// one that is still to be refunded it is its first failure; a later one may come after what Accounting made for it.
-function firstResultMs(eventRegistrationId) {
-    const [first] = Array.from(
-        find(ACTION, {eventRegistrationId, actionEnumId: "EraRefunded"}).orderBy("actionDate").limit(1).list()
+// When the results of a place's refund were recorded, by its own history (EventRegistrationPayments.js refundPayment), the first one first.
+const resultsOf = eventRegistrationId =>
+    Array.from(find(ACTION, {eventRegistrationId, actionEnumId: "EraRefunded"}).orderBy("actionDate").list()).map(action =>
+        ms(action.actionDate)
     )
-    return first ? ms(first.actionDate) : null
-}
 // The refunds of a payment that no try of these places asked for (Accounting's own), the oldest first: [{left (what is not counted for
 // a place yet), madeMs, made (the money went back: not one that is promised, or waits for its provider or its approval)}]. Together
 // they are what is refunded of the payment (PaymentRuns.js refundTotal) less what the tries took.
@@ -85,9 +82,9 @@ function refundsBesides(paymentId, asked, places) {
                 made: takenStatuses.includes(refund.statusId),
                 madeMs: madeMsOf(refund)
             })),
-        // sent, and lost with its refund payment
+        // sent, and lost with its refund payment; one that was declined takes nothing, so nothing waits for it
         ...asked
-            .filter(attempt => !attempt.refundPaymentId && !tries.includes(attempt))
+            .filter(attempt => !attempt.refundPaymentId && !tries.includes(attempt) && dec(attempt.counted).compare(zero) > 0)
             .map(attempt => ({left: dec(attempt.counted), made: false, madeMs: ms(attempt.askedDate)}))
     ].sort((a, b) => a.madeMs - b.madeMs)
 }
@@ -98,7 +95,8 @@ function refundsBesides(paymentId, asked, places) {
 // worked out each time, in this order:
 // 1. for the places whose amount was decided before: those recorded as refunded, and those with a try that went through or may yet. What
 //    such a one did not get by its tries was taken off for these refunds. Those that are made come before those that wait, as no place is
-//    recorded as refunded by one that waits;
+//    recorded as refunded by one that waits, and first of all those made after its first failure and before its amount was decided: 2 gave
+//    it those, so what the others get stays the same whichever is sent first;
 // 2. for a place whose refund had failed before this one was made: Accounting made it for that place, and a second would pay it twice;
 // 3. for what the places did not get of their price by their terms, one that got nothing too: it was given on top of them, and is not
 //    taken off what another place is still to get;
@@ -154,10 +152,15 @@ function refundsOf(payment) {
     }
     if (besides.length) {
         const madeFirst = [...besides.filter(({made}) => made), ...besides.filter(({made}) => !made)]
-        for (const place of found.filter(place => isDone(place) || wentThrough(place) || mayYet(place)))
-            giveInView(madeFirst, place)
+        for (const place of found.filter(place => isDone(place) || wentThrough(place) || mayYet(place))) {
+            const results = resultsOf(place.row.eventRegistrationId)
+            const last = place.tries.find(attempt => attempt.outcome === "done" || dec(attempt.counted).compare(zero) > 0)
+            const decidedMs = last ? ms(last.askedDate) : results.at(-1)
+            const isIts = ({madeMs}) => madeMs > results[0] && madeMs < decidedMs
+            giveInView([...madeFirst.filter(isIts), ...madeFirst.filter(refund => !isIts(refund))], place)
+        }
         for (const place of found.filter(({due}) => due.compare(zero) > 0)) {
-            const failedMs = firstResultMs(place.row.eventRegistrationId)
+            const [failedMs] = resultsOf(place.row.eventRegistrationId)
             if (failedMs != null) for (const refund of besides) if (refund.madeMs > failedMs) give(refund, place)
         }
         for (const {row, decided} of found) {
