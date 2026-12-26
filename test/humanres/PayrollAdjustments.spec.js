@@ -83,6 +83,23 @@ feature("the pay detail applies the adjustments in phase order and limits the ga
     },
 })
 
+feature("a deduction of several units counts whole in the net pay and in what is left for a garnishment", {
+    when() {
+        call("create#moqui.service.ServiceRegister", { serviceRegisterId: "SPEC_UNIFORMS", serviceTypeEnumId: "PayrollAdjustmentCalc",
+                serviceName: "mantle.paytest.PayTestServices.calculate#Uniforms" })
+        call("create#mantle.humanres.employment.PayrollAdjCalcService", { adjCalcServiceId: "SPEC_UNIFORMS", organizationPartyId: orgId,
+                payrollPhaseEnumId: "PrphDeductible", serviceRegisterId: "SPEC_UNIFORMS" })
+        const detail = call("mantle.humanres.PayrollServices.get#EmploymentPayDetail", { partyRelationshipId: relId, timePeriodId: monthId })
+        call("delete#mantle.humanres.employment.PayrollAdjCalcService", { adjCalcServiceId: "SPEC_UNIFORMS" })
+        return { disposable: n(detail.disposablePayAmount), garnished: detail.adjustmentList.find(a => a.description == "Test Garnishment").amount, net: n(detail.netPayAmount) }
+    },
+    then({ disposable, garnished, net }) {
+        disposable == 4590 - 3 * 10
+        n(garnished) == -0.25 * 4560
+        net == 4560 - 1140
+    },
+})
+
 feature("process the pay: employee, tax authority and payee invoices", {
     when() {
         const out = call("mantle.humanres.PayrollServices.process#TimePeriodPay", { timePeriodId: monthId, allowClosingBeforeEnd: true })

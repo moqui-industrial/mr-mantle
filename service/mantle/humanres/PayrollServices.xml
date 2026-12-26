@@ -944,11 +944,12 @@ along with this software (see the LICENSE.md file). If not, see
             </iterate>
 
             <!-- ===== adjust garnishments for min garnish wage, disposable income ===== -->
-            <!-- calculate disposablePayAmount from payAmount and adjustments added -->
+            <!-- calculate disposablePayAmount from payAmount and adjustments added, each the total of its invoice item -->
             <set field="disposablePayAmount" from="payAmount"/>
             <iterate list="adjustmentList" entry="adjustment">
                 <if condition="adjustment.deductFromDisposable === 'Y' &amp;&amp; adjustment.isEmployerPaid !== 'Y'">
-                    <set field="disposablePayAmount" from="toDecimal(disposablePayAmount).add(adjustment.amount ?? 0)"/></if>
+                    <set field="disposablePayAmount" from="toDecimal(disposablePayAmount)
+                            .add(ec.l10n.roundCurrency(toDecimal(adjustment.quantity ?? 1).multiply(adjustment.amount ?? 0), currencyUomId))"/></if>
             </iterate>
 
             <!-- find applicable garnish minimum wage -->
@@ -975,7 +976,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <else><set field="garnishDisposableRatio" from="toDecimal('0.25')"/><!-- this is a good default for the USA, not necessarily for other places --></else>
                 </if>
                 <!-- calculate max amount from garnishMinWage (if applicable) or garnishDisposableRatio -->
-                <set field="deductionAmount" from="toDecimal(adjustment.amount ?? 0).multiply(-1)"/><!-- negate it so the code is easier to read -->
+                <set field="deductionAmount" from="toDecimal(adjustment.quantity ?? 1).multiply(adjustment.amount ?? 0).multiply(-1)"/><!-- negate it so the code is easier to read -->
                 <if condition="adjustment.garnishMinWageApplies === 'Y' &amp;&amp; garnishMinWage"><then>
                     <if condition="disposableRemaining.compare(garnishMinWage.rangeLow ?? 0) &lt;= 0">
                         <then><!-- do nothing, leave deductionAmount as-is --></then>
@@ -996,6 +997,7 @@ along with this software (see the LICENSE.md file). If not, see
                      take a rounding mode, so this rounds to 2 places (the scale of the currencies payroll runs in) -->
                 <set field="deductionAmount" from="deductionAmount.setScale(2, 'HALF_DOWN')"/>
                 <set field="adjustment.amount" from="deductionAmount.multiply(-1)"/>
+                <set field="adjustment.quantity" from="toDecimal(1)"/>
                 <set field="disposableRemaining" from="disposableRemaining.subtract(deductionAmount)"/>
             </iterate>
 
@@ -1003,7 +1005,8 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="netPayAmount" from="payAmount"/>
             <iterate list="adjustmentList" entry="adjustment">
                 <if condition="adjustment.isEmployerPaid !== 'Y'">
-                    <set field="netPayAmount" from="toDecimal(netPayAmount).add(adjustment.amount ?? 0)"/></if>
+                    <set field="netPayAmount" from="toDecimal(netPayAmount)
+                            .add(ec.l10n.roundCurrency(toDecimal(adjustment.quantity ?? 1).multiply(adjustment.amount ?? 0), currencyUomId))"/></if>
             </iterate>
 
             <!-- <log message="===== payAmount=${payAmount}, netPayAmount=${netPayAmount}, adjustmentList:\n${adjustmentList}"/> -->
