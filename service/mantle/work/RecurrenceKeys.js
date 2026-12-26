@@ -24,6 +24,8 @@ const millisOf = (value) => {
 function isAllDay(workEffort) {
     return workEffort != null && millisOf(workEffort.actualStartDate || workEffort.estimatedStartDate) == null && workEffort.allDayStart != null
 }
+// The day (yyyy-MM-dd) of a date field (allDayStart), which a script reads as its millis or its text.
+const dayText = (value) => ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js").calendarDateText(value)
 // The day (yyyy-MM-dd) of an all-day series' stored key.
 function keyDay(stored) {
     const millis = millisOf(stored)
@@ -73,7 +75,7 @@ function ruleGives(rrule, series, stored, timeZone) {
     const allDay = isAllDay(series)
     const start = startOf(stored, allDay)
     const first = allDay
-            ? millisOf(ec.l10n.parseTimestamp(String(series.allDayStart).substring(0, 10) + " 00:00:00.000", PATTERN))
+            ? millisOf(ec.l10n.parseTimestamp(dayText(series.allDayStart) + " 00:00:00.000", PATTERN))
             : millisOf(series.actualStartDate || series.estimatedStartDate)
     if (!rrule || start == null || first == null || ec.factory.getToolFactory("ICalendar") == null) return false
     try {

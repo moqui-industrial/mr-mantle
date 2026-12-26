@@ -50,11 +50,12 @@ const atHome = workEffortId =>
     Array.from(must(manager("mantle.marketing.MarketingWorkspaceServices.get#Attention", {})).rows).filter(
         found => found.recordId === workEffortId
     )
-// a date as its organizer's calendar names it, in their own zone
+// a date as its organizer's calendar names it, in their own zone, and one of an all day series
 const day = index => {
     signIn(users.organizer)
     return ec.l10n.format(new Date(start + index * 7 * dayMs), "yyyy-MM-dd HH:mm")
 }
+const dayOnly = index => new Date(start + index * 7 * dayMs).toISOString().slice(0, 10)
 // the subject and the text of a cancelled place's message, as they are built for it
 const messageOf = eventRegistrationId => {
     const {messageDeliveryId} = rows("mantle.party.MessageDelivery", {
@@ -89,6 +90,17 @@ spec({
                 ownerPartyId: users.organizer
             })
             make("mantle.work.calendar.CalendarWorkEffort", {calendarId: prefix + "_CAL", workEffortId: ids.rest.workEffortId})
+            ids.allDay = eventFor("ALLDAY", 5, {
+                starts: [0, 1].map(index => Date.parse(dayOnly(index) + "T00:00:00Z")),
+                rrule: "FREQ=WEEKLY;COUNT=6",
+                offer: {refundPercent: 50}
+            })
+            call("update#" + WORK_EFFORT, {
+                workEffortId: ids.allDay.workEffortId,
+                allDayStart: dayOnly(0),
+                estimatedStartDate: null,
+                estimatedCompletionDate: null
+            })
             ids.held = eventFor("HELD", 5, {
                 starts: [0, 7, 14].map(days => start + days * dayMs),
                 rrule: "FREQ=WEEKLY;COUNT=6"
@@ -312,6 +324,19 @@ feature(
             const [cancelled, split] = [offers[1], offers[2]].map(offerId => paid(offerId, 1).registrationIds[0])
             const named = enter(offers[2], 1, 1).registrationIds[0]
             const series = () => row("mantle.work.effort.WorkEffortRecurrence", {workEffortId})
+            // the same of an all day series: from its second date, then from its first, which cancels all of it
+            const allDay = () => {
+                const event = ids.allDay
+                const {registrationIds} = paid(event.offers[1], 1)
+                cancelInCalendar(event.workEffortId, {scope: "following", instanceStart: dayOnly(1)})
+                const kinds = calledOff(event.workEffortId).map(date => date.kind + " " + date.certain)
+                const {calledOff: isOff, termsRefundPercent} = must(
+                    manager(E + "get#Registration", {registrationId: registrationIds[0]})
+                )
+                cancelInCalendar(event.workEffortId, {scope: "following", instanceStart: dayOnly(0)})
+                const {statusId} = row(WORK_EFFORT, {workEffortId: event.workEffortId})
+                return [...kinds, isOff, toNumber(termsRefundPercent), statusId]
+            }
             const organizer = (service, parameters) =>
                 must(as(users.organizer, "mantle.work.EventServices." + service, parameters))
             organizer("update#EventOccurrence", {
@@ -339,7 +364,7 @@ feature(
             organizer("store#EventRecurrence", {workEffortId, rrule: "FREQ=WEEKLY;COUNT=6", timeZone: "UTC"})
             const extended = [kindOfFirst(), series().cancelledRule]
             organizer("store#EventRecurrence", {workEffortId, rrule: ended, timeZone: "UTC"})
-            return {found, read, cancelled, split, certain, byName, named, extended, again: kindOfFirst()}
+            return {found, read, cancelled, split, certain, byName, named, extended, again: kindOfFirst(), allDay: allDay()}
         },
         then(r) {
             r.found.map(date => date.kind + " " + date.certain).join() == "occurrence true,ended false"
@@ -350,6 +375,7 @@ feature(
             toNumber(back(r.cancelled)) == 40 && toNumber(back(r.split)) == 20
             code(r.certain) == "DATE_REQUIRED" && r.byName.cancelledCount == 1 && states([r.named]) == "EvrCancelled"
             r.extended.every(value => !value) && r.again == "ended"
+            r.allDay.join() == "occurrence true,true,100,WeCancelled"
         }
     }
 )

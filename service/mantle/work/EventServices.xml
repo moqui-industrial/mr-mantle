@@ -1607,7 +1607,8 @@ along with this software (see the LICENSE.md file). If not, see
             const overrides = () => Array.from(eventRows.find('mantle.work.effort.WorkEffortRecurrenceInstance').condition('seriesWorkEffortId', seriesId).list())
             const workEffortOf = (id) => eventRows.find('mantle.work.effort.WorkEffort').condition('workEffortId', id).one()
             const seriesAllDay = toMillis(series.actualStartDate || series.estimatedStartDate) == null && series.allDayStart != null
-            const seriesStartMs = seriesAllDay ? toMillis(ec.l10n.parseTimestamp(String(series.allDayStart).substring(0, 10) + ' 00:00:00.000', pattern))
+            const {calendarDateText} = ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
+            const seriesStartMs = seriesAllDay ? toMillis(ec.l10n.parseTimestamp(calendarDateText(series.allDayStart) + ' 00:00:00.000', pattern))
                     : toMillis(series.actualStartDate || series.estimatedStartDate)
             // the instance's start as the rule gives it, and its day (the keys of the instances changed on their own: RecurrenceKeys.js)
             const keys = ec.resource.script('component://mr-mantle/service/mantle/work/RecurrenceKeys.js')
