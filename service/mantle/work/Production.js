@@ -117,7 +117,7 @@ function chooseBom(productId, organizationPartyId, date) {
     return null
 }
 // The operations of the routings as of the date, each routing's in its sequence: the routing operation, its name,
-// sequence and work center.
+// sequence and work center, or that the release says it needs none.
 function operationsOf(routingIds, date) {
     const routings = ec.resource.script("component://mr-mantle/service/mantle/work/Routings.js")
     const out = []
@@ -140,7 +140,8 @@ function operationsOf(routingIds, date) {
                 workEffortId: op.workEffortId,
                 workEffortName: op.workEffortName || null,
                 sequenceNum: op.sequenceNum == null ? null : Number(op.sequenceNum),
-                workCenterFacilityId: op.workCenterFacilityId || null
+                workCenterFacilityId: op.workCenterFacilityId || null,
+                workCenterNotNeeded: op.workCenterNotNeeded === "Y"
             })
     }
     return out

@@ -480,20 +480,53 @@ function amendmentPlan(run, methodDate) {
     const executed = new Map(children.map(op => [op.workEffortId, operationExecuted(run, op)]))
     const operationRows = []
     const byRoutingOp = new Map()
+    const centersTaken = []
+    // whether the release that the run has now, of its own routing or a phantom's, says of a routing operation that it needs no work
+    // center
+    let standards = null
+    const neededNone = routingOperationWorkEffortId => {
+        standards ??= production()
+            .routingsOf(run, lines)
+            .flatMap(routingId =>
+                ec.resource
+                    .script("component://mr-mantle/service/mantle/work/RoutingStandards.js")
+                    .forRouting(routingId, run.productionMethodDate || run.productionReleaseDate)
+            )
+        return standards.some(
+            row => row.routingOperationWorkEffortId === routingOperationWorkEffortId && row.workCenterNotNeeded === "Y"
+        )
+    }
     for (const op of plan.operations) {
         const child = children.find(row => row.routingOperationWorkEffortId === op.workEffortId)
+        // a release that says the operation needs no center takes it away, which is told. One that says neither (from before
+        // December 2026) leaves the one that was chosen, and so does one where the run's release said it already: a scheduler
+        // chose it knowing that. Work started or done keeps its own.
+        const chosen = !op.workCenterNotNeeded || executed.get(child?.workEffortId) || neededNone(op.workEffortId)
+        const workCenterFacilityId = op.workCenterFacilityId || (chosen && child?.workCenterFacilityId) || null
+        if (child?.workCenterFacilityId && !workCenterFacilityId) {
+            centersTaken.push([child.workEffortId, child.workCenterFacilityId])
+            findings.push({
+                code: "CENTER_NOT_NEEDED",
+                message:
+                    "Operation " +
+                    (child.workEffortName || child.workEffortId) +
+                    " loses its work center " +
+                    (one(FACILITY, {facilityId: child.workCenterFacilityId})?.facilityName || child.workCenterFacilityId) +
+                    ": its routing's release says that it needs none"
+            })
+        }
         if (child) {
             byRoutingOp.set(op.workEffortId, child.workEffortId)
             const changed =
                 !executed.get(child.workEffortId) &&
                 ((op.workEffortName || null) !== (child.workEffortName || null) ||
-                    (op.workCenterFacilityId || null) !== (child.workCenterFacilityId || null))
+                    workCenterFacilityId !== (child.workCenterFacilityId || null))
             operationRows.push({
                 change: executed.get(child.workEffortId) ? "kept" : changed ? "changed" : "unchanged",
                 workEffortId: child.workEffortId,
                 routingOperationWorkEffortId: op.workEffortId,
                 workEffortName: op.workEffortName || child.workEffortName,
-                workCenterFacilityId: op.workCenterFacilityId || null,
+                workCenterFacilityId,
                 sequenceNum: op.sequenceNum,
                 statusText: opText(child.statusId)
             })
@@ -503,7 +536,7 @@ function amendmentPlan(run, methodDate) {
                 workEffortId: null,
                 routingOperationWorkEffortId: op.workEffortId,
                 workEffortName: op.workEffortName,
-                workCenterFacilityId: op.workCenterFacilityId || null,
+                workCenterFacilityId,
                 sequenceNum: op.sequenceNum,
                 statusText: ""
             })
@@ -649,6 +682,8 @@ function amendmentPlan(run, methodDate) {
         workEffortId: run.workEffortId,
         revision: revisionOf(run),
         date: lib.ms(date),
+        // one that was chosen after the amendment was asked is told before it is taken away
+        centersTaken: centersTaken.length ? centersTaken : undefined,
         lines: lineRows.map(row => [row.change, row.productionRunLineId, row.productId, row.after]),
         operations: operationRows.map(row => [row.change, row.workEffortId, row.routingOperationWorkEffortId])
     })

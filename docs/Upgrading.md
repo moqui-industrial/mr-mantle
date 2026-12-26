@@ -4,6 +4,48 @@ The table check adds new tables and columns on start, but never changes a primar
 `docs/Run-Deploy.md`, Upgrading). A Mantle entity whose key changed needs its table rebuilt once on a database made
 before the change. A new database needs nothing.
 
+## A page tells a refusal in words (December 2026)
+
+A refused form of BOSS or Marble, in the browser and in the terminal, showed the refusal's code before its words ("Error: STATUS_FLOW_MISSING:
+A request does not move from ..."). It shows the words alone. REST, agents and their tools, the log and a script that catches the error have
+the code as before.
+
+A program of yours that posts to a page's transition and reads its JSON answer finds the codes in a new field, `reasonCodes` (a list), no longer in
+`errors`, `validationErrors` and `messageInfos`. A screen of yours that looks for a code in `ec.web.savedErrors` tests it in the transition instead (mr-moqui
+`docs/logic/Services.md`, A refusal's code in an answer).
+
+## A work order runs where its routing's release says (December 2026)
+
+An operation of a released work order may be scheduled at the work center of its routing's release, at an alternate of it, or
+where it already is. Where the release named none, the work center in the routing's draft was taken, though nobody had
+released it. Now the draft says nothing of an order. An operation without a work center is not on the schedule until a scheduler chooses
+one, any of the organization's: **Reschedule** on the work order's Operations, or `schedule#ProductionOperation` with a `facilityId`
+(`CENTER_REQUIRED` without one). One that was put on the draft's work center before the upgrade stays there.
+
+- **The orders:** in Tools, Data, find `mantle.work.production.WorkEffortAndProduction` with `workCenterFacilityId` empty,
+  `routingOperationWorkEffortId` not empty and `statusId` `WeApproved`. The Operations of each order say it too.
+- **The routings:** a routing is released only when each of its operations has a work center or the new mark **Needs no work
+  center** (`workCenterNotNeeded`), which is right for work a supplier does, or waiting. One with neither is refused at its next
+  release, and the refusal names the operations. To find them before, find `mantle.work.method.WorkEffortAndMethod` with
+  `purposeEnumId` `WepRoutingTask` and `workCenterFacilityId` empty, once with `workCenterNotNeeded` empty and once with `N` (an
+  operation saved or imported since the upgrade). `parentWorkEffortId` is the routing. A row without it is an operation template, whose copies have neither. Give each the one or the other in its form in BOSS, or with
+  `store#RoutingOperation` and `store#OperationTemplate` (`methodWorkCenterId` or `methodWorkCenterNotNeeded`), and release the routing. New
+  orders take it from there, a released one with an amendment.
+- **What is released stays:** no release and no order changes with the upgrade. A release from before says of an operation without a
+  work center neither that it needs one nor that it needs none, and its orders still name the operation.
+- **A release that waits for approval** is refused when it is approved, where an operation has neither. The request goes on
+  waiting. The approver tells the engineer, who gives the operation a work center or the mark in its form (**Edit standards**; the lanes
+  do not move while a release waits). That ends the request, and the engineer asks for the release again.
+- **An amendment** to a release that has the mark, from one that had not, takes away the work center that the order's operation had, and
+  its preview says so. Any other leaves the work center that a scheduler chose. Work that is started or done keeps its own.
+- **An import** (`import#RoutingCsv`) takes the mark in a new column, `workCenterNotNeeded` (`Y` or `N`).
+
+## The tenant subscription services are gone (December 2026)
+
+`mantle.product.TenantSubscriptionServices` called tenant services that MR Moqui does not have. A `SubscriptionResource` of yours that
+names one of them (`initServiceName`, `revokeAccessServiceName`, `restoreAccessServiceName`, `destroyServiceName`) needs a
+service of your own, or none.
+
 ## The registrations of a cancelled event (December 2026)
 
 `cancel#EventOccurrence` still changes no registration. In a cancelled event, or a cancelled date of a recurring one,

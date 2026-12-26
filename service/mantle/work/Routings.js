@@ -31,6 +31,7 @@ const names = ["workEffortName", "description"],
         "methodBatchQuantity",
         "methodQuantityUomId",
         "methodWorkCenterId",
+        "methodWorkCenterNotNeeded",
         "methodPredecessorIds",
         "methodRemoved"
     ]
@@ -57,7 +58,10 @@ function ops(id) {
 function revision(r) {
     return policy().fingerprint({
         routing: pick(r, [...names, "workEffortId", "lastUpdatedStamp", "methodStamp"]),
-        operations: ops(r.workEffortId),
+        // a mark nobody has set stays out: a draft from before it keeps its revision, and so the request that waits for its release
+        operations: ops(r.workEffortId).map(o =>
+            Object.assign(o, {methodWorkCenterNotNeeded: o.methodWorkCenterNotNeeded ?? undefined})
+        ),
         resources: ops(r.workEffortId).map(o => ({
             id: o.workEffortId,
             equipment: rows("mantle.work.effort.WorkEffortAssetNeeded", {workEffortId: o.workEffortId}).map(r =>
@@ -102,7 +106,8 @@ function released(id, date, decision = decisionAt(id, date), organizationPartyId
                     "batchQuantity",
                     "quantityUomId",
                     "timeUomId",
-                    "workCenterFacilityId"
+                    "workCenterFacilityId",
+                    "workCenterNotNeeded"
                 ]),
                 {
                     predecessorWorkEffortIds: standard.predecessorIds.join(","),
@@ -256,6 +261,17 @@ function store(p) {
     author(id)
     return detail({workEffortId: id})
 }
+// The mark "Needs no work center" of an operation or a template as its caller gives it: a work center given without a word
+// about the mark takes it away.
+function centerGiven(data, given) {
+    if (given.methodWorkCenterId && given.methodWorkCenterNotNeeded == null) data.methodWorkCenterNotNeeded = "N"
+}
+// The mark as Y or N; nothing given is N.
+function centerNotNeeded(value) {
+    if (value == null || value === "" || value === "N" || value === false || value === "false") return "N"
+    if (value === "Y" || value === true || value === "true") return "Y"
+    throw new Error('Answer "Needs no work center" with Y or N')
+}
 function validateOperation(data, g) {
     if (!data.workEffortName) throw new Error("Give the operation a name")
     for (const field of ["estimatedSetupTime", "estimatedWorkTime", "methodMachineSetupTime", "methodMachineRunTime"])
@@ -265,7 +281,14 @@ function validateOperation(data, g) {
     const time = policy().unit(data.timeUomId)
     if (time.uomTypeEnumId !== "UT_TIME_FREQ_MEASURE") throw new Error("Choose a time unit for operation standards")
     policy().convert(1, data.timeUomId, "TF_hr", ec.user.nowTimestamp)
+    data.methodWorkCenterNotNeeded = centerNotNeeded(data.methodWorkCenterNotNeeded)
     if (data.methodWorkCenterId) {
+        if (data.methodWorkCenterNotNeeded === "Y")
+            throw new Error(
+                "Operation " +
+                    data.workEffortName +
+                    ' has a work center and is marked "Needs no work center". Take one of the two away'
+            )
         policy().facility(data.methodWorkCenterId, g.scope)
         if (!one(WC, {facilityId: data.methodWorkCenterId})) throw new Error("Configure the work center before selecting it")
     }
@@ -379,6 +402,7 @@ function operation(p) {
         old ? pick(old, opFields) : {},
         pick(given, opFields)
     )
+    centerGiven(data, given)
     if (data.sequenceNum == null) data.sequenceNum = 10
     validateOperation(data, g)
     const operationWorkEffortId = old?.workEffortId || ec.entity.sequencedIdPrimary(W, 0, 50)
@@ -468,7 +492,8 @@ function validate(p) {
         operations = ops(g.routing.workEffortId).filter(r => r.methodRemoved !== "Y"),
         ids = new Set(operations.map(r => r.workEffortId))
     if (!operations.length) findings.push({recordId: g.routing.workEffortId, message: "Routing requires at least one operation"})
-    for (const o of operations)
+    for (const o of operations) {
+        const name = o.workEffortName || o.workEffortId
         try {
             validateOperation(o, g)
             for (const id of methods().idsOf(o.methodPredecessorIds))
@@ -481,8 +506,16 @@ function validate(p) {
             }
             walk(o.workEffortId, [])
         } catch (e) {
-            findings.push({recordId: o.workEffortId, message: String(e.message || e)})
+            const message = String(e.message || e)
+            findings.push({recordId: o.workEffortId, message: message.includes(name) ? message : message + " (" + name + ")"})
         }
+        // a draft may be saved without either; a release says of each operation where it runs, or that it needs no work center
+        if (!o.methodWorkCenterId && o.methodWorkCenterNotNeeded !== "Y")
+            findings.push({
+                recordId: o.workEffortId,
+                message: "Operation " + name + ' has no work center. Choose one, or tick "Needs no work center"'
+            })
+    }
     return {valid: !findings.length, findings, expectedRevision: revision(g.routing)}
 }
 // A release as its history shows it: who approved it and when are its approval's decision (kind WakRoutingRelease, mantle.approval).
@@ -503,8 +536,7 @@ function release(p) {
     if (releases(g.routing.workEffortId).some(r => ms(r.fromDate) >= ms(date)))
         throw new Error("Release must follow the latest scheduled routing approval")
     const check = validate({workEffortId: g.routing.workEffortId})
-    if (!check.valid)
-        throw new Error("Routing release refused: " + check.findings.map(r => r.recordId + ": " + r.message).join("; "))
+    if (!check.valid) throw new Error("Routing release refused: " + check.findings.map(r => r.message).join("; "))
     const operations = ops(g.routing.workEffortId),
         removed = operations.filter(o => o.methodRemoved === "Y").map(o => o.workEffortId)
     // Removing a referenced operation needs a BOM release first; existing run lines never change.
@@ -576,6 +608,7 @@ function release(p) {
                 quantityUomId: op.methodQuantityUomId,
                 timeUomId: op.timeUomId,
                 workCenterFacilityId: op.methodWorkCenterId,
+                workCenterNotNeeded: op.methodWorkCenterNotNeeded === "Y" ? "Y" : "N",
                 methodReleaseDecisionId: id
             })
             const predecessors = methods().idsOf(op.methodPredecessorIds)
@@ -792,4 +825,4 @@ function access(p) {
 function execute(op, p) {
     return {list, detail, store, operation, resource, validate, release, center, rate, costBasis, access}[op](p)
 }
-;({execute, released, plannedRouting, get, ops, lock, revision, validateOperation, detail, opFields})
+;({execute, released, plannedRouting, get, ops, lock, revision, centerGiven, validateOperation, detail, opFields})

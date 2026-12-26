@@ -1026,11 +1026,12 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="get" noun="ProductionOperations" allow-remote="false">
         <description>A run's operations (design-manufacturing Operations): a released run's operation children, a draft's the
-            routing operations it will release, each with its sequence, work center, predecessors (the routing's as of the
-            method date), planned and actual dates, status, the material lines it consumes and its readiness with the reason:
-            the run not released or on hold, a predecessor not done, a line released short, else ready. A run with no routing
-            has none (routed false). Requires PRODUCTION_VIEW or PRODUCTION_OPERATE; refuses a run outside the user's
-            organizations (RECORD_UNAVAILABLE).</description>
+            routing operations it will release, each with its sequence, work center (none where the routing's release names
+            none and nobody chose one; workCenterNotNeeded where that release says it needs none), predecessors (the
+            routing's as of the method date), planned and actual dates, status, the material lines it consumes and its
+            readiness with the reason: the run not released or on hold, a predecessor not done, a line released short, else
+            ready. A run with no routing has none (routed false). Requires PRODUCTION_VIEW or PRODUCTION_OPERATE; refuses a
+            run outside the user's organizations (RECORD_UNAVAILABLE).</description>
         <in-parameters><parameter name="workEffortId" required="true"/></in-parameters>
         <out-parameters>
             <parameter name="operationRows" type="List"/>
@@ -2473,10 +2474,11 @@ along with this software (see the LICENSE.md file). If not, see
             §12.1, the amendment policy of impl-manufacturing §4): each method material line kept (issued, scrapped or on an
             executed operation: its facts and links stay), changed (quantity, product, operation or BOM line, less what
             substitutes took, never below what was issued), added or removed, and each operation kept (started or with facts),
-            changed, added or cancelled; the findings and a previewKey. allowed false with AMEND_NOT_RELEASED (a draft or
-            closed run), STRICT_RELEASE (the policy refuses amendments), METHOD_INVALID or NO_CHANGE. Requires
-            PRODUCTION_VIEW, PRODUCTION_PLAN or METHOD_APPROVE; refuses a run outside the user's organizations
-            (RECORD_UNAVAILABLE).</description>
+            changed, added or cancelled (one that needs no work center by this release, and not by the one before, loses the one
+            it had, with the finding CENTER_NOT_NEEDED); the findings and a previewKey. allowed false with
+            AMEND_NOT_RELEASED (a draft or closed run), STRICT_RELEASE (the policy refuses amendments), METHOD_INVALID or
+            NO_CHANGE. Requires PRODUCTION_VIEW, PRODUCTION_PLAN or METHOD_APPROVE; refuses a run outside the user's
+            organizations (RECORD_UNAVAILABLE).</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="methodDate" type="Timestamp"/>

@@ -110,8 +110,8 @@ function schedule(username, workEffortId, extra) {
     )
 }
 const codes = list => (list || []).map(row => row.code)
-// a released run of two pieces with its operations placed as given: [center, from, thru] for Assemble and for Test
-function releasedRun(assemble, test) {
+// a run of two pieces, a draft
+function draftRun() {
     const created = run("ps12_planner", P + "create#ProductionOrder", {
         operationKey: key(),
         organizationPartyId: org,
@@ -122,22 +122,31 @@ function releasedRun(assemble, test) {
         estimatedCompletionDate: at(0, "14:00")
     })
     if (created.error) throw new Error("Create failed: " + created.error)
+    return created.workEffortId
+}
+// the run released: its operations in their sequence
+function releasedOperations(runId) {
     const released = run("ps12_planner", P + "transition#ProductionOrder", {
         operationKey: key(),
-        workEffortId: created.workEffortId,
+        workEffortId: runId,
         action: "release",
-        expectedRevision: runRevision(created.workEffortId)
+        expectedRevision: runRevision(runId)
     })
     if (released.error) throw new Error("Release failed: " + released.error)
-    const children = rows("mantle.work.production.WorkEffortAndProduction", {rootWorkEffortId: created.workEffortId}).sort(
+    return rows("mantle.work.production.WorkEffortAndProduction", {rootWorkEffortId: runId}).sort(
         (a, b) => Number(a.operationSequenceNum) - Number(b.operationSequenceNum)
     )
+}
+// a released run with its operations placed as given: [center, from, thru] for Assemble and for Test
+function releasedRun(assemble, test) {
+    const runId = draftRun()
+    const children = releasedOperations(runId)
     ;[assemble, test].forEach(([facilityId, from, thru], index) => {
         const workEffortId = children[index].workEffortId
         call("update#mantle.work.effort.WorkEffort", {workEffortId, estimatedStartDate: from, estimatedCompletionDate: thru})
         call("update#mantle.work.production.ProductionOperation", {workEffortId, workCenterFacilityId: facilityId})
     })
-    return {runId: created.workEffortId, assemble: children[0].workEffortId, test: children[1].workEffortId}
+    return {runId, assemble: children[0].workEffortId, test: children[1].workEffortId}
 }
 
 spec({
@@ -261,7 +270,8 @@ spec({
                     changeReason: "Spec operation"
                 }).operationWorkEffortId
             const assemble = step("Assemble", 10)
-            step("Test", 20, assemble)
+            state.routeId = routeId
+            state.testStep = step("Test", 20, assemble)
             const routing = call(R + "get#RoutingDetail", {workEffortId: routeId})
             methods().release(R + "release#RoutingDraft", {
                 workEffortId: routeId,
@@ -690,5 +700,133 @@ feature("an operation that runs past the range counts only its part inside it; a
         holidays.length == 1
         holidays[0].fromMs == expected
         holidays[0].thruMs == expected + 86400000
+    }
+})
+
+// The routing's release in effect as one from before the mark (December 2026) was: the same standards, which do not say whether an
+// operation needs a work center. The rows are written as they were then, past the guard that lets only a release end a standard.
+function olderRelease() {
+    const M = "mantle.work.method.",
+        fromDate = ec.user.nowTimestamp,
+        methodReleaseDecisionId = "PS12_OLDER"
+    const latest = Array.from(
+        find(M + "MethodReleaseDecision", {methodId: state.routeId})
+            .orderBy("-fromDate")
+            .list()
+    )[0].getMap()
+    as("john.doe", () => {
+        ec.artifactExecution.disableEntityEca()
+        call("create#" + M + "MethodReleaseDecision", {...latest, methodReleaseDecisionId, fromDate})
+        rows(M + "RoutingOperationStandard", {methodReleaseDecisionId: latest.methodReleaseDecisionId}).forEach((row, index) => {
+            const standard = row.getMap(),
+                routingOperationStandardId = "PS12_OLDER_" + index,
+                line = {
+                    lineEntityName: M + "RoutingOperationStandard",
+                    lineId: routingOperationStandardId,
+                    action: "start",
+                    fromDate
+                }
+            call("update#" + M + "RoutingOperationStandard", {
+                routingOperationStandardId: standard.routingOperationStandardId,
+                thruDate: fromDate
+            })
+            call("create#" + M + "RoutingOperationStandard", {
+                ...standard,
+                routingOperationStandardId,
+                methodReleaseDecisionId,
+                fromDate,
+                workCenterNotNeeded: null
+            })
+            call("create#" + M + "MethodReleaseItem", {methodReleaseDecisionId, itemSeqId: index + 1, ...line})
+        })
+        ec.artifactExecution.enableEntityEca()
+    })
+}
+feature("an operation whose release names no work center has none until a scheduler chooses it, whatever the draft says", {
+    when() {
+        const stage = (methodWorkCenterId, methodWorkCenterNotNeeded, more = {}) =>
+            as("ps12_method", () =>
+                call(R + "store#RoutingOperation", {
+                    operationWorkEffortId: state.testStep,
+                    methodWorkCenterId,
+                    methodWorkCenterNotNeeded,
+                    ...more,
+                    changeReason: "Spec"
+                })
+            )
+        // the release that says of the test that it needs none
+        const release = more => {
+            stage("", "Y", more)
+            as("ps12_method", () =>
+                methods().release(R + "release#RoutingDraft", {
+                    workEffortId: state.routeId,
+                    expectedRevision: call(R + "get#RoutingDetail", {workEffortId: state.routeId}).expectedRevision,
+                    changeReason: "Spec"
+                })
+            )
+        }
+        release()
+        stage(line3)
+        const runId = draftRun()
+        const planned = run("ps12_planner", P + "get#ProductionOperations", {workEffortId: runId})
+        const test = releasedOperations(runId)[1].workEffortId
+        const preview = extra => schedule("ps12_scheduler", test, {action: "preview", startDate: at(4, "06:00"), ...extra})
+        const none = preview({})
+        // the same without dates, which give it no end either
+        const unscheduled = schedule("ps12_scheduler", test, {action: "unschedule", reason: "Spec"})
+        const undated = preview({})
+        const chosen = schedule("ps12_scheduler", test, {action: "apply", facilityId: line2, startDate: at(4, "06:00")})
+        const other = preview({facilityId: line1})
+        // an amendment keeps what a scheduler chose, but to the first release that says the operation needs none, which tells it
+        const amend = (workEffortId, methodDate) =>
+            run("ps12_planner", P + "preview#ProductionAmendment", {workEffortId, methodDate})
+        const same = amend(runId)
+        olderRelease()
+        const older = amend(runId)
+        const olderRunId = draftRun()
+        const olderTest = releasedOperations(olderRunId)[1].workEffortId
+        release({workEffortName: "Outside test"})
+        // the center is chosen after the amendment was looked at, which then says something else
+        const methodDate = ec.user.nowTimestamp
+        const unchosen = amend(olderRunId, methodDate)
+        const olderChosen = schedule("ps12_scheduler", olderTest, {action: "apply", facilityId: line2, startDate: at(4, "08:00")})
+        const amendment = amend(olderRunId, methodDate)
+        return {
+            planned,
+            none,
+            unscheduled,
+            undated,
+            chosen,
+            same,
+            older,
+            unchosen,
+            olderChosen,
+            amendment,
+            other,
+            center: operation(test).workCenterFacilityId
+        }
+    },
+    then({planned, none, unscheduled, undated, chosen, same, older, unchosen, olderChosen, amendment, other, center}) {
+        planned.operationRows.map(row => row.workCenterFacilityId) == [line1, null]
+        planned.operationRows.map(row => row.workCenterNotNeeded) == [false, true]
+        codes(none.result.refusals) == ["CENTER_REQUIRED"]
+        none.result.facilityName == ""
+        unscheduled.error == ""
+        undated.error == ""
+        codes(undated.result.refusals) == ["CENTER_REQUIRED"]
+        undated.result.endText == ""
+        chosen.error == ""
+        center == line2
+        amendment.operationRows.map(row => row.change) == ["unchanged", "changed"]
+        amendment.operationRows[1].workCenterFacilityId == null
+        codes(amendment.findings) == ["CENTER_NOT_NEEDED"]
+        same.reasonCode == "NO_CHANGE"
+        same.operationRows[1].workCenterFacilityId == line2
+        older.reasonCode == "NO_CHANGE"
+        older.operationRows[1].workCenterFacilityId == line2
+        unchosen.allowed && unchosen.findings.length == 0
+        olderChosen.error == ""
+        amendment.revision == unchosen.revision && amendment.previewKey != unchosen.previewKey
+        other.result.refusals.length == 0
     }
 })

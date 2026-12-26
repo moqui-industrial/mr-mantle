@@ -1420,7 +1420,7 @@ function operations(p) {
                       routingOperationWorkEffortId: standard.routingOperationWorkEffortId,
                       workEffortName: op?.workEffortName || standard.routingOperationWorkEffortId,
                       sequenceNum: standard.sequenceNum == null ? null : Number(standard.sequenceNum),
-                      workCenterFacilityId: standard.workCenterFacilityId || op?.methodWorkCenterId || null,
+                      workCenterFacilityId: standard.workCenterFacilityId || null,
                       statusId: null
                   }
               })
@@ -1478,6 +1478,7 @@ function operations(p) {
                 !draft && run.statusId === "WeInProgress" ? {ready} : {}
             ),
             workCenterName: centerName(row.workCenterFacilityId),
+            workCenterNotNeeded: comps.get(row.routingOperationWorkEffortId)?.workCenterNotNeeded === "Y",
             predecessorText: predecessors.map(pred => pred.workEffortName).join(", "),
             plannedText: [when(row.estimatedStartDate), when(row.estimatedCompletionDate)].filter(Boolean).join(" to "),
             actualText: [when(row.actualStartDate), when(row.actualCompletionDate)].filter(Boolean).join(" to "),

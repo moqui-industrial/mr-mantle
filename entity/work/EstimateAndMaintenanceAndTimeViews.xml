@@ -42,6 +42,8 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="WEM" name="draft"/>
         <alias entity-alias="WEM" name="removed"/>
         <alias entity-alias="WEM" name="archived"/>
+        <alias entity-alias="WEM" name="workCenterFacilityId"/>
+        <alias entity-alias="WEM" name="workCenterNotNeeded"/>
     </view-entity>
 
     <view-entity entity-name="MaintenanceWorkOrderDetail" package="mantle.work.maintenance">

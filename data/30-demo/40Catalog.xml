@@ -209,30 +209,6 @@
         <assocs productAssocId="DEMO_ASSOC_8" toProductId="DEMO_2_1" productAssocTypeEnumId="PatMfgBom" fromDate="1265184000000" sequenceNum="2" quantity="2"/>
     </mantle.product.Product>
 
-    <!-- A digital subscription product, was used for tenant provisioning but multi-tenant support deprecated, leaving as model for executing instance provisioning -->
-    <!--
-    <mantle.product.Product productId="DEMO_TNT" productTypeEnumId="PtDigital" chargeShipping="N"
-            returnable="Y" productName="Demo Tenant 1 Month Subscription" description=""/>
-    <mantle.product.ProductPrice productPriceId="DEMO_TNT_C" productId="DEMO_TNT"
-            pricePurposeEnumId="PppPurchase" priceTypeEnumId="PptCurrent"  fromDate="1265184000000"
-            minQuantity="1" price="9.99" priceUomId="USD"/>
-    <mantle.product.category.ProductCategoryMember productCategoryMemberId="DEMO_PCM_019" productCategoryId="PopcAllProducts" productId="DEMO_TNT"
-            fromDate="1265184000000"/>
-    <mantle.product.category.ProductCategoryMember productCategoryMemberId="DEMO_PCM_020" productCategoryId="PopcHome" productId="DEMO_TNT"
-            fromDate="1265184000000" sequenceNum="5"/>
-    <!- - NOTE: could move this to seed data, is used to configure services provided with Mantle - ->
-    <mantle.product.subscription.SubscriptionResource subscriptionResourceId="TENANT" description="Tenant System Access"
-            initServiceName="mantle.product.TenantSubscriptionServices.init#Tenant"
-            renewServiceName=""
-            revokeAccessTime="7" revokeAccessTimeUomId="TF_day"
-            revokeAccessServiceName="mantle.product.TenantSubscriptionServices.revoke#TenantAccess"
-            restoreAccessServiceName="mantle.product.TenantSubscriptionServices.restore#TenantAccess"
-            destroyTime="90" destroyTimeUomId="TF_day"
-            destroyServiceName="mantle.product.TenantSubscriptionServices.destroy#Tenant"/>
-    <mantle.product.subscription.ProductSubscriptionResource productId="DEMO_TNT" productSubscriptionResourceId="DEMO_TNT_ACCESS" subscriptionResourceId="TENANT"
-            fromDate="1265184000000" availableTime="1" availableTimeUomId="TF_mon"/>
-    -->
-
     <!-- Demo Virtual with Variants -->
     <mantle.product.Product productId="DEMO_VAR" productTypeEnumId="PtVirtual" assetTypeEnumId="" assetClassEnumId=""
             chargeShipping="Y" returnable="Y" productName="Demo with Variants" description="" ownerPartyId="ORG_ZIZI_RETAIL">
