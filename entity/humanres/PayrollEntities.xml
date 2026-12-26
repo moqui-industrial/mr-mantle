@@ -225,8 +225,10 @@ along with this software (see the LICENSE.md file). If not, see
             period type) and the first day of its first period, its explicit periods a year (the annual divisor a salary formula
             reads; never assumed), the pay date's place (days after a period's last day), how a part period is prorated (calendar
             days, working days or hours) and where hours come from, the time zone of its workweek, and the localization it is bound
-            to. liveEnabled is N in this build: no localization covers a group (the demonstration one never can) and the
-            payroll-origin projection is not built, so a group is preview only (design §8). Its policy fields are audited.</description>
+            to. liveEnabled Y makes the group pay for real: a group an external processor calculates (externalProcessing) may be
+            live, one calculated here only with a localization that covers today. The one localization that ships is the
+            demonstration, which never can, so such a group is preview only until one is added (design §8). Its policy fields are
+            audited.</description>
         <field name="payrollGroupId" type="id" is-pk="true"/>
         <field name="organizationPartyId" type="id"><description>The employer</description></field>
         <field name="groupName" type="text-medium" enable-audit-log="update"/>

@@ -367,7 +367,7 @@ const profileAt = (partyRelationshipId, payrollLocalizationId, at) =>
     rows(PROFILE, {partyRelationshipId, payrollLocalizationId}).find(row => !voided(row) && openAt(row, at)) || null
 // An employment's payroll readiness on a date (design §8 PayAssignments' readiness; HireEmployee's "missing payroll setup is a
 // visible exception, not an invented salary"): what still stops its preview run, never an amount. The group's own readiness
-// (preview only in this build) is the group's, on PayGroups.
+// (preview only or live) is the group's, on PayGroups.
 function readinessOf(facts, at) {
     const out = (state, reasonCode, message) => ({state, reasonCode, message})
     const {primary, structure, group, salary, rates, localization, requiredFields, profile} = facts
