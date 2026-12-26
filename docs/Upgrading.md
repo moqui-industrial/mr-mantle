@@ -542,6 +542,11 @@ Rules that change what some people can do from the day of the upgrade. No data h
   operation goes back to Needs attention when something waits, which its operators are told. Schedules and alerts of the
   person pause then too, once their access is ended.
 - A calendar handed to a new owner (`transfer#CalendarOwner`) loses its publish link. The new owner makes a new one.
+- The publish links of a person's calendars end when the person's account is closed for good: disabled, or past its end date
+  (`service/mantle/work/CalendarLinks.js`). Those of accounts closed before the upgrade open nothing from then on. A lock after
+  failed sign-ins ends none, and neither does the closing of one of two accounts. The link of an organization's calendar goes
+  on. For a link that people outside still need, make one on a calendar that an organization owns. An app that reads
+  `CalendarShare.publishToken` itself asks `CalendarLinks.js` `read` instead.
 - An approval of a merge request names the commit its reviewer read: `expectedHeadCommitId` of the code and Smithy services,
   `commit_id` of Smithy's Forgejo API (422 without it).
 - Tools › Data › Load, an entity sync, the generic REST, the entity tools and an ETL no longer write the tables that carry a

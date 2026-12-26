@@ -404,6 +404,7 @@ along with this software (see the LICENSE.md file). If not, see
             its permission (and thruDate) change instead. With publish=true it makes (or changes) the calendar's publish
             link instead: anyone with its publishToken may read the calendar, view or free/busy only, with the password
             when one is set (an empty password removes it; newToken=true makes a new token, so the old link stops working).
+            The links of a person's calendars end when their account is closed for good (CalendarLinks.js).
             A calendar an organization owns keeps at least one manage share.
         </description>
         <in-parameters>
@@ -623,9 +624,9 @@ along with this software (see the LICENSE.md file). If not, see
             grant = null
             // the share's row held for update to the end of the check, so tries of one link's password run one at a time: each
             // sees the wrong ones counted before it (a peek and then a count would let parallel tries all pass the peek)
-            const share = ec.entity.find('mantle.work.calendar.CalendarShare').condition('publishToken', String(publishToken))
-                    .condition(ec.entity.conditionFactory.makeConditionDate('fromDate', 'thruDate', null)).forUpdate(true).disableAuthz().one()
-            if (share == null || share.userId || share.userGroupId || share.partyId) { ec.message.addError('This calendar link is not valid'); return }
+            const share = ec.resource.script('component://mr-mantle/service/mantle/work/CalendarLinks.js')
+                    .openShare(publishToken, {forUpdate: true})
+            if (share == null) { ec.message.addError('This calendar link is not valid'); return }
             if (!share.passwordHash) return
             if (!password) { ec.message.addError(ec.l10n.localize('This calendar needs its password')); return }
             // a wrong try is counted, by the link and by the requester; past the limit nothing is checked, before the hash
@@ -666,9 +667,8 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions><script><![CDATA[
             eventList = []
-            const share = ec.entity.find('mantle.work.calendar.CalendarShare').condition('publishToken', String(publishToken))
-                    .condition(ec.entity.conditionFactory.makeConditionDate('fromDate', 'thruDate', null)).disableAuthz().one()
-            if (share == null || share.userId || share.userGroupId || share.partyId) { ec.message.addError('This calendar link is not valid'); return }
+            const share = ec.resource.script('component://mr-mantle/service/mantle/work/CalendarLinks.js').openShare(publishToken)
+            if (share == null) { ec.message.addError('This calendar link is not valid'); return }
             if (share.passwordHash && !(grant && ec.resource.checkGrant(`${share.calendarShareId}\n${share.passwordHash}`, `calendar:${share.calendarShareId}`, String(grant)))) {
                 ec.message.addError(ec.l10n.localize('This calendar needs its password')); return }
             const calendar = ec.entity.find('mantle.work.calendar.Calendar').condition('calendarId', share.calendarId).disableAuthz().one()
