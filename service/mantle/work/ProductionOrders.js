@@ -1420,7 +1420,7 @@ function operations(p) {
                       routingOperationWorkEffortId: standard.routingOperationWorkEffortId,
                       workEffortName: op?.workEffortName || standard.routingOperationWorkEffortId,
                       sequenceNum: standard.sequenceNum == null ? null : Number(standard.sequenceNum),
-                      workCenterFacilityId: standard.workCenterFacilityId || op?.methodWorkCenterId || null,
+                      workCenterFacilityId: standard.workCenterFacilityId || null,
                       statusId: null
                   }
               })

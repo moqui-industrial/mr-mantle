@@ -110,8 +110,8 @@ function schedule(username, workEffortId, extra) {
     )
 }
 const codes = list => (list || []).map(row => row.code)
-// a released run of two pieces with its operations placed as given: [center, from, thru] for Assemble and for Test
-function releasedRun(assemble, test) {
+// a run of two pieces, a draft
+function draftRun() {
     const created = run("ps12_planner", P + "create#ProductionOrder", {
         operationKey: key(),
         organizationPartyId: org,
@@ -122,22 +122,31 @@ function releasedRun(assemble, test) {
         estimatedCompletionDate: at(0, "14:00")
     })
     if (created.error) throw new Error("Create failed: " + created.error)
+    return created.workEffortId
+}
+// the run released: its operations in their sequence
+function releasedOperations(runId) {
     const released = run("ps12_planner", P + "transition#ProductionOrder", {
         operationKey: key(),
-        workEffortId: created.workEffortId,
+        workEffortId: runId,
         action: "release",
-        expectedRevision: runRevision(created.workEffortId)
+        expectedRevision: runRevision(runId)
     })
     if (released.error) throw new Error("Release failed: " + released.error)
-    const children = rows("mantle.work.production.WorkEffortAndProduction", {rootWorkEffortId: created.workEffortId}).sort(
+    return rows("mantle.work.production.WorkEffortAndProduction", {rootWorkEffortId: runId}).sort(
         (a, b) => Number(a.operationSequenceNum) - Number(b.operationSequenceNum)
     )
+}
+// a released run with its operations placed as given: [center, from, thru] for Assemble and for Test
+function releasedRun(assemble, test) {
+    const runId = draftRun()
+    const children = releasedOperations(runId)
     ;[assemble, test].forEach(([facilityId, from, thru], index) => {
         const workEffortId = children[index].workEffortId
         call("update#mantle.work.effort.WorkEffort", {workEffortId, estimatedStartDate: from, estimatedCompletionDate: thru})
         call("update#mantle.work.production.ProductionOperation", {workEffortId, workCenterFacilityId: facilityId})
     })
-    return {runId: created.workEffortId, assemble: children[0].workEffortId, test: children[1].workEffortId}
+    return {runId, assemble: children[0].workEffortId, test: children[1].workEffortId}
 }
 
 spec({
@@ -261,7 +270,8 @@ spec({
                     changeReason: "Spec operation"
                 }).operationWorkEffortId
             const assemble = step("Assemble", 10)
-            step("Test", 20, assemble)
+            state.routeId = routeId
+            state.testStep = step("Test", 20, assemble)
             const routing = call(R + "get#RoutingDetail", {workEffortId: routeId})
             methods().release(R + "release#RoutingDraft", {
                 workEffortId: routeId,
@@ -690,5 +700,44 @@ feature("an operation that runs past the range counts only its part inside it; a
         holidays.length == 1
         holidays[0].fromMs == expected
         holidays[0].thruMs == expected + 86400000
+    }
+})
+
+feature("an operation whose release names no work center has none until a scheduler chooses it, whatever the draft says", {
+    when() {
+        const stage = methodWorkCenterId =>
+            as("ps12_method", () =>
+                call(R + "store#RoutingOperation", {
+                    operationWorkEffortId: state.testStep,
+                    methodWorkCenterId,
+                    changeReason: "Spec"
+                })
+            )
+        stage("")
+        as("ps12_method", () =>
+            methods().release(R + "release#RoutingDraft", {
+                workEffortId: state.routeId,
+                expectedRevision: call(R + "get#RoutingDetail", {workEffortId: state.routeId}).expectedRevision,
+                changeReason: "Spec"
+            })
+        )
+        stage(line3)
+        const runId = draftRun()
+        const planned = run("ps12_planner", P + "get#ProductionOperations", {workEffortId: runId})
+        const test = releasedOperations(runId)[1].workEffortId
+        const preview = extra => schedule("ps12_scheduler", test, {action: "preview", startDate: at(4, "06:00"), ...extra})
+        const none = preview({})
+        const chosen = schedule("ps12_scheduler", test, {action: "apply", facilityId: line2, startDate: at(4, "06:00")})
+        // an amendment to that release keeps the choice
+        const amendment = run("ps12_planner", P + "preview#ProductionAmendment", {workEffortId: runId})
+        return {planned, none, chosen, amendment, other: preview({facilityId: line1}), center: operation(test).workCenterFacilityId}
+    },
+    then({planned, none, chosen, amendment, other, center}) {
+        planned.operationRows.map(row => row.workCenterFacilityId) == [line1, null]
+        codes(none.result.refusals) == ["CENTER_REQUIRED"]
+        chosen.error == ""
+        center == line2
+        amendment.reasonCode == "NO_CHANGE"
+        other.result.refusals.length == 0
     }
 })

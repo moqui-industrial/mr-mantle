@@ -4,6 +4,23 @@ The table check adds new tables and columns on start, but never changes a primar
 `docs/Run-Deploy.md`, Upgrading). A Mantle entity whose key changed needs its table rebuilt once on a database made
 before the change. A new database needs nothing.
 
+## A work order runs where its routing's release says (December 2026)
+
+An operation of a released work order may be scheduled at the work center of its routing's release, at an alternate of it, or
+where it already is. Where the release named none, the work center in the routing's draft was taken, though nobody had
+released it. Now the draft says nothing of an order. An operation without a work center is not on the schedule until a scheduler chooses
+one, any of the organization's: **Reschedule** on the work order's Operations, or `schedule#ProductionOperation` with a `facilityId`
+(`CENTER_REQUIRED` without one). One that was put on the draft's work center before the upgrade stays there.
+
+- **The orders:** in Tools, Data, find `mantle.work.production.WorkEffortAndProduction` with `workCenterFacilityId` empty,
+  `routingOperationWorkEffortId` not empty and `statusId` `WeApproved`. The Operations of each order say it too.
+- **The releases:** find `mantle.work.method.RoutingOperationStandard` with `workCenterFacilityId` and `thruDate` empty. Where one of
+  your work centers does the work, give it to the operation in the routing (`routingWorkEffortId`) and release that again. New
+  orders take it from there, a released one with an amendment.
+- A routing is still released with such an operation, since work that a supplier does has none. Who asks for the release and who
+  approves it see the operations named.
+- An amendment to a release that names no work center leaves the one that a scheduler chose, where it took it away.
+
 ## The tenant subscription services are gone (December 2026)
 
 `mantle.product.TenantSubscriptionServices` called tenant services that MR Moqui does not have. A `SubscriptionResource` of yours that

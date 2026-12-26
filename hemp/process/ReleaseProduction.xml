@@ -38,7 +38,8 @@ along with this software (see the LICENSE.md file). If not, see
         supervisor agrees.</text></step>
     <step id="tjbar"><text>Create the operations, and fix the lines, the standard cost and the inspections for this
         order.</text></step>
-    <step id="twoyl"><text>Plan an operation at its work center or an alternate; what conflicts with the calendar,
+    <step id="twoyl"><text>Plan an operation at the work center of the routing's release or an alternate, whatever the
+        routing's draft says; where the release names none, a scheduler chooses one. What conflicts with the calendar,
         the capacity or another operation needs a supervisor.</text></step>
     <step id="t2olv"><text>Cancel an order nothing was recorded for. Otherwise return what was issued, or finish it
         with what is left as a loss.</text></step>

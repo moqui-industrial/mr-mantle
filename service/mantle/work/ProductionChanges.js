@@ -482,18 +482,20 @@ function amendmentPlan(run, methodDate) {
     const byRoutingOp = new Map()
     for (const op of plan.operations) {
         const child = children.find(row => row.routingOperationWorkEffortId === op.workEffortId)
+        // a release that names no center leaves the one that was chosen for the operation
+        const workCenterFacilityId = op.workCenterFacilityId || child?.workCenterFacilityId || null
         if (child) {
             byRoutingOp.set(op.workEffortId, child.workEffortId)
             const changed =
                 !executed.get(child.workEffortId) &&
                 ((op.workEffortName || null) !== (child.workEffortName || null) ||
-                    (op.workCenterFacilityId || null) !== (child.workCenterFacilityId || null))
+                    workCenterFacilityId !== (child.workCenterFacilityId || null))
             operationRows.push({
                 change: executed.get(child.workEffortId) ? "kept" : changed ? "changed" : "unchanged",
                 workEffortId: child.workEffortId,
                 routingOperationWorkEffortId: op.workEffortId,
                 workEffortName: op.workEffortName || child.workEffortName,
-                workCenterFacilityId: op.workCenterFacilityId || null,
+                workCenterFacilityId,
                 sequenceNum: op.sequenceNum,
                 statusText: opText(child.statusId)
             })
@@ -503,7 +505,7 @@ function amendmentPlan(run, methodDate) {
                 workEffortId: null,
                 routingOperationWorkEffortId: op.workEffortId,
                 workEffortName: op.workEffortName,
-                workCenterFacilityId: op.workCenterFacilityId || null,
+                workCenterFacilityId,
                 sequenceNum: op.sequenceNum,
                 statusText: ""
             })
