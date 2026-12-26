@@ -881,7 +881,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- hemp: mr-mantle:process/MergeParties -->
     <service verb="merge" noun="Parties">
         <description>Merges fromPartyId into toPartyId: the merged party is disabled (mergedToPartyId) and its contact information,
-            roles, relationships, accounts, calendars, documents and history move to the kept one. The guards are here, so every caller meets them
+            roles, relationships, accounts, calendars, events, tasks, documents and history move to the kept one. The guards are here, so every caller meets them
             (mantle/party/PartyMerge.js; design-drawers-commons §6, design-sales §4, X15; impl-sales P3): a caller that disabled
             authorization or runs as the system, a contact administrator (CONTACT_ADMIN), the owner of a personal contact merging
             it, or, for an account of their organization, a Sales manager or administrator; for anyone but the system never the
@@ -1051,6 +1051,10 @@ along with this software (see the LICENSE.md file). If not, see
                 // kept party's accounts from now on (CalendarLinks.js)
                 const calendarCount = ec.resource.script('component://mr-mantle/service/mantle/work/CalendarLinks.js').merge(toPartyId, fromPartyId)
                 if (calendarCount) ec.message.addMessage(`Moved ${calendarCount} Calendars from Party ${fromPartyId} to ${toPartyId}`)
+                // the work it owns: as the organizer of an event, whose event it is, and its tasks, holidays and working hours
+                ec.resource.script('component://mr-mantle/service/mantle/work/BusinessTime.js').mergeWorkingHours(toPartyId, fromPartyId)
+                const ownWorkCount = moveAll("mantle.work.effort.WorkEffort", "ownerPartyId", "ownerPartyId")
+                if (ownWorkCount) ec.message.addMessage(`Moved ${ownWorkCount} Work Efforts from Party ${fromPartyId} to ${toPartyId}`)
 
                 // UserAccount
                 moveAll("moqui.security.UserAccount", "partyId", "partyId")
@@ -1065,6 +1069,8 @@ along with this software (see the LICENSE.md file). If not, see
                             value.partyId = toPartyId
                             value.update()
                         }
+                // the changes of its employments, which HR reads by the person
+                moveAll("mantle.humanres.employment.EmploymentChange", "partyId", "partyId")
                 // an end of an employment that is set already is of the other's account too
                 ec.resource.script('component://mr-mantle/service/mantle/party/Lifecycle.js').endsToCome(toPartyId)
 
@@ -1153,12 +1159,19 @@ along with this software (see the LICENSE.md file). If not, see
                 for (const role of roles) requestParties.transfer(role, toPartyId)
                 requestCount = roles.length
                 if (requestCount) ec.message.addMessage(`Moved ${requestCount} Request parties from Party ${fromPartyId} to ${toPartyId}`)
-                // the assignment rules' named parties (each at its place in the rule's order; a rule naming both keeps one) and
-                // fallback, and the queues' fallback, so none names a disabled party that is no longer its team's member
+                // the assignment rules' named parties (each at its place in the rule's order; a rule naming both keeps one), fallback
+                // and team, the queues' fallback and team, the team that follows up on feedback, a maintenance team's default assignee
+                // and who is responsible for a category, so none names a disabled party that is no longer its team's member, or a team
+                // that has no members any more
                 let ruleCount = moveKeyed("mantle.request.support.ServiceAssignmentRuleParty", "partyId")
                 ruleCount += moveAll("mantle.request.support.ServiceAssignmentRule", "fallbackPartyId", "fallbackPartyId")
+                ruleCount += moveAll("mantle.request.support.ServiceAssignmentRule", "eligibleTeamPartyId", "eligibleTeamPartyId")
                 ruleCount += moveAll("mantle.request.support.ServiceQueue", "fallbackAssigneePartyId", "fallbackAssigneePartyId")
-                if (ruleCount) ec.message.addMessage(`Moved ${ruleCount} assignment rule and queue parties from Party ${fromPartyId} to ${toPartyId}`)
+                ruleCount += moveAll("mantle.request.support.ServiceQueue", "responsibleTeamPartyId", "responsibleTeamPartyId")
+                ruleCount += moveAll("mantle.request.support.FeedbackDeliveryPolicy", "followUpTeamPartyId", "followUpTeamPartyId")
+                ruleCount += moveAll("mantle.request.RequestCategory", "responsiblePartyId", "responsiblePartyId")
+                ruleCount += moveAll("mantle.work.maintenance.MaintenanceTeamDefaults", "defaultAssigneePartyId", "defaultAssigneePartyId")
+                if (ruleCount) ec.message.addMessage(`Moved ${ruleCount} assignment rule, queue and team settings from Party ${fromPartyId} to ${toPartyId}`)
                 // Includes party notes filed by the _NA_ role. Keep each event and its original author.
                 commPartyCount = moveKeyed("mantle.party.communication.CommunicationEventParty", "partyId")
                 if (commPartyCount) ec.message.addMessage(`Moved ${commPartyCount} Communication Event parties from Party ${fromPartyId} to ${toPartyId}`)

@@ -8,7 +8,8 @@
 // accountChanged ends the links as the account is closed (entity/CalendarLinks.eecas.xml), whichever service or screen closed it. An
 // end date that comes is no change of the account, and an account may have been closed before links ended with it: read takes such a
 // link as ended, and it ends as the account opens again. So an account opened again makes new links.
-// The calendars of a person who is merged into another are the kept one's from then on, as the accounts are (merge).
+// The calendars of a person who is merged into another are the kept one's from then on, as the accounts are (merge), and so are those
+// that others share with them.
 const SHARE = "mantle.work.calendar.CalendarShare"
 const CALENDAR = "mantle.work.calendar.Calendar"
 const ACCOUNT = "moqui.security.UserAccount"
@@ -64,17 +65,51 @@ function endLinksOf(partyId) {
 // Whether a link of the party's calendars opens anything
 const opensFor = partyId => !ownerClosed(partyId)
 // The calendars of a party that is merged into another, before its accounts go there (DuplicateServices merge#Parties): what a closed
-// account of either ended stays ended, whatever accounts the kept party has then, and its own default calendar stays the default.
+// account of either ended stays ended, whatever accounts the kept party has then, and its own default calendar stays the default. A
+// team's working hours are on the first made of its resource calendars (TimeZones.js scheduleCalendarId): with hours of its own the kept
+// team keeps those, and a resource calendar of the merged one that was made before them stays where it is.
 function merge(toPartyId, fromPartyId) {
     for (const partyId of [toPartyId, fromPartyId]) if (ownerClosed(partyId)) endLinksOf(partyId)
     const hasDefault = find(CALENDAR, {ownerPartyId: toPartyId, isDefault: "Y"}).count() > 0
-    const calendars = Array.from(find(CALENDAR, {ownerPartyId: fromPartyId}).list())
+    const hoursId = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js").scheduleCalendarId(toPartyId)
+    const hoursMade = hoursId ? timeOf(find(CALENDAR, {calendarId: hoursId}).one().createdDate) : null
+    const calendars = Array.from(find(CALENDAR, {ownerPartyId: fromPartyId}).list()).filter(
+        row => row.calendarKindEnumId !== "CalkResource" || hoursMade == null || timeOf(row.createdDate) > hoursMade
+    )
     for (const calendar of calendars) {
         calendar.set("ownerPartyId", toPartyId)
         if (hasDefault && calendar.isDefault === "Y") calendar.set("isDefault", "N")
         calendar.update()
     }
+    mergeShares(toPartyId, fromPartyId)
     return calendars.length
+}
+// The calendars shared with the merged party by name are shared with the kept one: of two shares of a calendar the higher permission
+// stays, and a person needs none for a calendar of their own. An organization does: it opens its own calendar to its people.
+const LEVELS = ["CalpFreeBusy", "CalpView", "CalpEdit", "CalpManage"]
+function mergeShares(toPartyId, fromPartyId) {
+    const level = share => LEVELS.indexOf(share.permissionEnumId)
+    const current = partyId =>
+        Array.from(find(SHARE, {partyId}).conditionDate("fromDate", "thruDate", ec.user.nowTimestamp).list())
+    const end = share => {
+        share.set("thruDate", ec.user.nowTimestamp)
+        share.update()
+    }
+    const isPerson = !isOrganization(toPartyId)
+    const kept = new Map(current(toPartyId).map(share => [share.calendarId, share]))
+    for (const share of current(fromPartyId)) {
+        const {calendarId} = share
+        const other = kept.get(calendarId)
+        const isOwn = isPerson && find(CALENDAR, {calendarId, ownerPartyId: toPartyId}).count() > 0
+        if (isOwn || (other && level(other) >= level(share))) {
+            end(share)
+            continue
+        }
+        if (other) end(other)
+        share.set("partyId", toPartyId)
+        share.update()
+        kept.set(calendarId, share)
+    }
 }
 // After a UserAccount is made or changed. An error of this script while it ends the links undoes no closing, as they open nothing then
 // in any case; a change that the database refuses, of the links as of the account, is refused with the closing as a whole, and whoever

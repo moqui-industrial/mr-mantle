@@ -277,6 +277,20 @@ function currentSeries(target, all = false) {
         .filter(row => all || untilOf(row.recurrence?.rrule) == null)
         .sort((a, b) => Number(ms(b.effort.estimatedStartDate) || 0) - Number(ms(a.effort.estimatedStartDate) || 0))
 }
+// A person who is merged into another with working hours of their own: those are the kept person's, and the merged one's count no more
+// (DuplicateServices merge#Parties, before the work moves). A party's hours on a calendar go with the calendar.
+function mergeWorkingHours(toPartyId, fromPartyId) {
+    const {save} = ec.resource.script("component://mr-mantle/service/mantle/work/WorkRows.js")
+    const hoursOf = ownerPartyId =>
+        rows(WORK, {ownerPartyId, workEffortTypeEnumId: "WetAvailable"}).filter(
+            ({workEffortId, statusId}) => statusId !== "WeCancelled" && !rows(MEMBER, {workEffortId}).length
+        )
+    if (!hoursOf(toPartyId).length) return
+    for (const row of hoursOf(fromPartyId)) {
+        row.set("statusId", "WeCancelled")
+        save(row)
+    }
+}
 // Who may change a party's or calendar's working hours: a person their own; else an editor of its calendar
 // (check#CalendarAccess), the party's manager (a current relationship from the user to it in the Manager role), or a holder of
 // WORKING_HOURS_EDIT for a party of one of the user's organizations.
@@ -536,6 +550,7 @@ function workingHours(p) {
     elapsedMinutes,
     configuredOf,
     storeWorkingHours,
+    mergeWorkingHours,
     storeCalendarHolidays,
     workingHours,
     blank

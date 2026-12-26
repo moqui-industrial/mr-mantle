@@ -1106,7 +1106,8 @@ function peopleChange(p, kinds) {
     if (!allowed) denied("RECORD_UNAVAILABLE", "Employment change " + id + " is not available")
     return change
 }
-// The person of a change as the employment has them now: a merge moves the employment, and the change keeps whom it was made for
+// The person of a change as the employment has them now: a merge moves both (merge#Parties), but one that was done before it moved the
+// changes left them with whom they were made for
 function personOf({partyRelationshipId, partyId}) {
     const employment = partyRelationshipId ? one(RELATIONSHIP, {partyRelationshipId}) : null
     return employment?.fromPartyId || partyId
