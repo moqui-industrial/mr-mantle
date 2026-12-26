@@ -44,7 +44,8 @@
         reason. The message holds sourceEntityName, sourceId, sourceText, sourceRevision, organizationPartyId,
         organizationName, supplierName, amountText, stepText and, for an order, orderId; for an agreement, agreementId; for a
         supplier (whose record is its profile row), supplierPartyId. The app that shows
-        them sets the links (IronStone Purchasing: BossSetupData05PurchasingAndCustomerService.xml). P10 seeds PurchaseRequestApproval and P12
+        them sets the links: IronStone Purchasing the topic's own (BossSetupData05PurchasingAndCustomerService.xml), Marble one more
+        for an order, for who may not open the first (NotificationTopicLink, ZmeMarbleErpShellSeedData.xml). P10 seeds PurchaseRequestApproval and P12
         PurchaseAwardApproval the same way; an agreement's activation comes on PurchaseOrderApproval (P13). -->
     <moqui.security.user.NotificationTopic topic="PurchaseOrderApproval" inboxEnumId="NinNotifications"
             description="Purchase order to approve" typeString="info" showAlert="Y" persistOnSend="Y"
