@@ -12,8 +12,9 @@ You should have received a copy of the CC0 Public Domain Dedication
 along with this software (see the LICENSE.md file). If not, see
 <http://creativecommons.org/publicdomain/zero/1.0/>.
 -->
-<!-- Test runs only (test/MoquiConf.xml): the owners that the EmploymentLeaverThings spec has asked in the app's place
-    (mantle@leaver-resources-service), and People's withdrawal of an access end, for a spec that makes the change itself. -->
+<!-- Test runs only (test/MoquiConf.xml): the owners that the specs of the things a leaver owns (LeaverThingsFixtures.js) have
+    asked in the app's place (mantle@leaver-resources-service), and People's withdrawal of an access end, for a spec that makes the
+    change itself. -->
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
     <service verb="find" noun="LeaverResources" authenticate="anonymous-all" allow-remote="false">
         <description>The calendars of userId as steps, asked in the login of the first of askUserIds who may change their owner, and a
@@ -30,6 +31,7 @@ along with this software (see the LICENSE.md file). If not, see
             const owned = lib.inLogin(askUserId, () => Array.from(ec.service.sync()
                     .name('mantle.work.CalendarServices.find#OwnedCalendars').parameters({userId}).call().resourceList || []), () => [])
             answeredList = [{participantKey: 'spec.calendars', resourceIdList: owned.map(row => row.resourceId)}]
+            otherOrganizationIdList = owned.filter(row => !row.transferable && row.organizationPartyId).map(row => row.organizationPartyId)
             const step = {providerKey: 'spec.calendars', ownerApp: 'Spec', requiredPermission}
             if (owned.length) participantSteps.push({...step, title: 'Calendars paused', action: 'pause',
                 actionService: 'mantle.leavertest.LeaverTestServices.pause#Calendars'})
@@ -45,6 +47,27 @@ along with this software (see the LICENSE.md file). If not, see
             participantSteps = []
             unansweredList = [{participantKey: 'spec.calendars', title: 'Calendars'}]
         ]]></script></actions>
+    </service>
+    <service verb="find" noun="UnansweredThird" authenticate="anonymous-all" allow-remote="false">
+        <description>find#LeaverResources, but for the third organization of the spec, whose operator is lhov.third: the owner cannot
+            be asked.</description>
+        <implements service="mantle.party.IdentityServices.define#LeaverResources"/>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/test/service/mantle/leavertest/ButThird.js')
+            .find({userId, askUserIds}, 'find#Unanswered'))</script></actions>
+    </service>
+    <service verb="find" noun="BrokenThird" authenticate="anonymous-all" allow-remote="false">
+        <description>The same with a lookup that fails for it.</description>
+        <implements service="mantle.party.IdentityServices.define#LeaverResources"/>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/test/service/mantle/leavertest/ButThird.js')
+            .find({userId, askUserIds}, 'find#NotThere'))</script></actions>
+    </service>
+    <service verb="find" noun="LostThird" authenticate="anonymous-all" allow-remote="false">
+        <description>The same with an answer for it that is lost: a row that the database refuses at the commit undoes what was made of
+            it, as a stop of the server would.</description>
+        <implements service="mantle.party.IdentityServices.define#LeaverResources"/>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/test/service/mantle/leavertest/ButThird.js')
+            .find({userId, askUserIds}, 'find#LeaverResources', () => ec.service.sync().name('create#mantle.work.calendar.CalendarShare')
+                .parameters({calendarId: 'NO_SUCH_CALENDAR'}).disableAuthz().call()))</script></actions>
     </service>
     <service verb="pause" noun="Calendars" allow-remote="false">
         <description>Nothing of a calendar runs: what the pause says of who asked is kept as the description of those userId's person owns.</description>

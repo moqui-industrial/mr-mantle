@@ -491,6 +491,11 @@ function employee360(p) {
         employments: rows.map((row, index) => {
             const out = Object.assign({}, row)
             if (!idShown(employments[index])) delete out.partyRelationshipId
+            // to its HR the kinds of what waits for a new owner after a fixed term's end, never a thing's name, as beside a separation
+            if (hrRow(row) && row.state === "ended")
+                out.resourcesWaitText = ec.resource
+                    .script("component://mr-mantle/service/mantle/party/Lifecycle.js")
+                    .termResourcesWaiting(row.partyRelationshipId)
             return out
         }),
         managers: managerIds.map(partyId => ({partyId, personName: managerNames[partyId] || partyId})),

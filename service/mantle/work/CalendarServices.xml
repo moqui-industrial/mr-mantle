@@ -404,6 +404,7 @@ along with this software (see the LICENSE.md file). If not, see
             its permission (and thruDate) change instead. With publish=true it makes (or changes) the calendar's publish
             link instead: anyone with its publishToken may read the calendar, view or free/busy only, with the password
             when one is set (an empty password removes it; newToken=true makes a new token, so the old link stops working).
+            The links of a person's calendars end when their account is closed for good (CalendarLinks.js), and none is made then.
             A calendar an organization owns keeps at least one manage share.
         </description>
         <in-parameters>
@@ -436,6 +437,8 @@ along with this software (see the LICENSE.md file). If not, see
                 if (userId || userGroupId || partyId) {
                     ec.message.addError('A publish link is for anyone with the link; share with a user, group or party apart from it'); return }
                 if (!['CalpFreeBusy', 'CalpView'].includes(permissionEnumId)) { ec.message.addError('A publish link gives view or free/busy only'); return }
+                if (!ec.resource.script('component://mr-mantle/service/mantle/work/CalendarLinks.js').opensFor(calendar.ownerPartyId)) {
+                    ec.message.addError(ec.l10n.localize("The account of this calendar's owner is closed, so a link would open nothing. Hand the calendar on first.")); return }
                 const existing = current.find((share) => share.publishToken && !share.userId && !share.userGroupId && !share.partyId)
                 const hash = password == null ? undefined : (String(password) ? ec.user.hashPassword(String(password)) : null)
                 if (existing != null) {
@@ -470,14 +473,17 @@ along with this software (see the LICENSE.md file). If not, see
                 if (partyId === calendar.ownerPartyId && ec.entity.find('moqui.security.UserAccount').condition('partyId', partyId)
                         .disableAuthz().count() > 0) { ec.message.addError('That party owns the calendar'); return }
             }
-            const existing = current.find((share) => userId ? share.userId === userId : userGroupId ? share.userGroupId === userGroupId
+            // a party may have two after a merge, of which one ends sooner: from now on one
+            const theirs = current.filter((share) => userId ? share.userId === userId : userGroupId ? share.userGroupId === userGroupId
                     : share.partyId === partyId)
+            const existing = theirs[0]
             if (existing != null) {
                 const ownerHasUser = calendar.ownerPartyId && ec.entity.find('moqui.security.UserAccount')
                         .condition('partyId', calendar.ownerPartyId).disableAuthz().count() > 0
-                if (!ownerHasUser && existing.permissionEnumId === 'CalpManage' && permissionEnumId !== 'CalpManage'
-                        && !current.some((share) => share !== existing && share.permissionEnumId === 'CalpManage' && !share.publishToken)) {
+                if (!ownerHasUser && theirs.some((share) => share.permissionEnumId === 'CalpManage') && permissionEnumId !== 'CalpManage'
+                        && !current.some((share) => !theirs.includes(share) && share.permissionEnumId === 'CalpManage' && !share.publishToken)) {
                     ec.message.addError('A calendar an organization owns keeps at least one manage share'); return }
+                for (const share of theirs.slice(1)) { share.set('thruDate', now); share.update() }
                 existing.set('permissionEnumId', permissionEnumId)
                 existing.set('thruDate', thruDate)
                 existing.update()
@@ -530,7 +536,7 @@ along with this software (see the LICENSE.md file). If not, see
             The current user's calendars for the calendar rail: group mine (owned by the user's party; the default first),
             subscription (the user's subscriptions, with the feed's last fetch and status) and shared (shared with the user,
             the user's groups, party or organizations), each with its color, kind, the user's permission and, for a calendar
-            the user manages, its share count and whether it has a publish link. The default calendar is made first when the
+            the user manages, its share count and whether it has a publish link that opens it. The default calendar is made first when the
             user has none (ensureDefault).
         </description>
         <in-parameters><parameter name="ensureDefault" type="Boolean" default="true"/></in-parameters>
@@ -565,6 +571,7 @@ along with this software (see the LICENSE.md file). If not, see
             const access = shared.length ? ec.service.sync().name('mantle.work.CalendarServices.check#CalendarAccess')
                     .parameters({calendarIdList: sharedIds}).call() : {permissionMap: {}}
             if (ec.message.hasError()) return
+            const links = ec.resource.script('component://mr-mantle/service/mantle/work/CalendarLinks.js')
             const ownerNames = new Map()
             const ownerName = (id) => {
                 if (!id) return null
@@ -583,7 +590,8 @@ along with this software (see the LICENSE.md file). If not, see
                     const shares = Array.from(ec.entity.find('mantle.work.calendar.CalendarShare').condition('calendarId', row.calendarId)
                             .condition(cf.makeConditionDate('fromDate', 'thruDate', null)).list())
                     entry.shareCount = shares.filter((share) => share.userId || share.userGroupId || share.partyId).length
-                    entry.hasPublishLink = shares.some((share) => share.publishToken && !share.userId && !share.userGroupId && !share.partyId)
+                    entry.hasPublishLink = shares.some((share) => share.publishToken && !share.userId && !share.userGroupId && !share.partyId) &&
+                            links.opensFor(row.ownerPartyId)
                 }
                 if (row.calendarKindEnumId === 'CalkSubscription') {
                     const subscription = ec.entity.find('mantle.work.calendar.CalendarSubscription').condition('calendarId', row.calendarId).one()
@@ -623,9 +631,9 @@ along with this software (see the LICENSE.md file). If not, see
             grant = null
             // the share's row held for update to the end of the check, so tries of one link's password run one at a time: each
             // sees the wrong ones counted before it (a peek and then a count would let parallel tries all pass the peek)
-            const share = ec.entity.find('mantle.work.calendar.CalendarShare').condition('publishToken', String(publishToken))
-                    .condition(ec.entity.conditionFactory.makeConditionDate('fromDate', 'thruDate', null)).forUpdate(true).disableAuthz().one()
-            if (share == null || share.userId || share.userGroupId || share.partyId) { ec.message.addError('This calendar link is not valid'); return }
+            const share = ec.resource.script('component://mr-mantle/service/mantle/work/CalendarLinks.js')
+                    .openShare(publishToken, {forUpdate: true})
+            if (share == null) { ec.message.addError('This calendar link is not valid'); return }
             if (!share.passwordHash) return
             if (!password) { ec.message.addError(ec.l10n.localize('This calendar needs its password')); return }
             // a wrong try is counted, by the link and by the requester; past the limit nothing is checked, before the hash
@@ -666,9 +674,8 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions><script><![CDATA[
             eventList = []
-            const share = ec.entity.find('mantle.work.calendar.CalendarShare').condition('publishToken', String(publishToken))
-                    .condition(ec.entity.conditionFactory.makeConditionDate('fromDate', 'thruDate', null)).disableAuthz().one()
-            if (share == null || share.userId || share.userGroupId || share.partyId) { ec.message.addError('This calendar link is not valid'); return }
+            const share = ec.resource.script('component://mr-mantle/service/mantle/work/CalendarLinks.js').openShare(publishToken)
+            if (share == null) { ec.message.addError('This calendar link is not valid'); return }
             if (share.passwordHash && !(grant && ec.resource.checkGrant(`${share.calendarShareId}\n${share.passwordHash}`, `calendar:${share.calendarShareId}`, String(grant)))) {
                 ec.message.addError(ec.l10n.localize('This calendar needs its password')); return }
             const calendar = ec.entity.find('mantle.work.calendar.Calendar').condition('calendarId', share.calendarId).disableAuthz().one()

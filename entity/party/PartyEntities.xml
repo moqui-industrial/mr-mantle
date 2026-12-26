@@ -436,8 +436,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="userLifecycleOperationId" type="id" is-pk="true"/>
         <field name="userId" type="id"><description>The account the operation is about.</description></field>
         <field name="partyId" type="id"/>
-        <field name="kindEnumId" type="id"><description>UlkDisable, UlkOrgRemoval, UlkRestore, or UlkProvision (a People hire's
-            provisioning, request#Provisioning: userId empty until the person has an account).</description></field>
+        <field name="kindEnumId" type="id"><description>UlkDisable, UlkOrgRemoval, UlkRestore, UlkProvision (a People hire's
+            provisioning, request#Provisioning: userId empty until the person has an account), or UlkHandOver (one organization's
+            own things of a person, handed on with no change of the account, read#LeaverResources).</description></field>
         <field name="isGlobal" type="text-indicator"><description>Y for an account-wide operation (disable, restore), N for one
             organization's removal.</description></field>
         <field name="organizationPartyId" type="id"/>
@@ -455,7 +456,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="waitsForUserIds" type="text-long"><description>The users who were told that its steps wait for them (the
             IdentityOperatorRequest topic), separated by commas: the People record of a separation names them.</description></field>
         <field name="resourcesReadDate" type="date-time"><description>When what the person owns was last looked up for the
-            operation of a separation or a fixed term's end (read#LeaverResources); before its date it is looked up again on it.</description></field>
+            operation of a separation or a fixed term's end (read#LeaverResources); before its date it is looked up again on it. Empty
+            while another organization of the instance owns something of who left: it is looked up again each day.</description></field>
         <relationship type="one" related="moqui.security.UserAccount"/>
         <relationship type="one" related="mantle.party.Party" short-alias="organization">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>

@@ -175,10 +175,9 @@ along with this software (see the LICENSE.md file). If not, see
             const calendarLevel = new Map()
             const calendarOrder = []
             if (publishToken) {
-                const share = ec.entity.find('mantle.work.calendar.CalendarShare').condition('publishToken', String(publishToken))
-                        .condition(cf.makeConditionDate('fromDate', 'thruDate', null)).disableAuthz().one()
+                const share = ec.resource.script('component://mr-mantle/service/mantle/work/CalendarLinks.js').openShare(publishToken)
                 // a link with a password takes the grant its open gave (open#PublishedCalendar counts the wrong tries), never a password
-                const valid = share != null && !share.userId && !share.userGroupId && !share.partyId && (!share.passwordHash
+                const valid = share != null && (!share.passwordHash
                         || (publishGrant && ec.resource.checkGrant(`${share.calendarShareId}\n${share.passwordHash}`, `calendar:${share.calendarShareId}`, String(publishGrant))))
                 if (!valid) { ec.message.addError('This calendar link is not valid'); return }
                 calendarLevel.set(share.calendarId, Math.min(levels[share.permissionEnumId] || 1, 2))

@@ -317,6 +317,8 @@
     <!-- impl-people P7: a People hire's provisioning (IdentityServices.request#Provisioning; design-admin §4.1 Provisioning from
         People): the membership, the account or invitation, the grants and the notice -->
     <moqui.basic.Enumeration enumId="UlkProvision" enumTypeId="UserLifecycleKind" description="Provisioning" sequenceNum="4"/>
+    <!-- one organization's own things of a person, handed on with no change of the account (IdentityServices.read#LeaverResources) -->
+    <moqui.basic.Enumeration enumId="UlkHandOver" enumTypeId="UserLifecycleKind" description="Hand-over" sequenceNum="5"/>
 
     <moqui.basic.StatusType statusTypeId="UserLifecycleOperation" description="Account lifecycle operation"/>
     <moqui.basic.StatusItem statusId="UlopCompleted" statusTypeId="UserLifecycleOperation" description="Completed" sequenceNum="1"/>
