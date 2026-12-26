@@ -466,16 +466,73 @@ feature("the party who triages a project's requests or approves its work is the 
     }
 })
 
+feature("a merged person's calendars are the survivor's: their links end with the account that came with them", {
+    when() {
+        const CALENDAR = "mantle.work.calendar.Calendar",
+            SHARE = "mantle.work.calendar.CalendarShare",
+            ACCOUNT = "moqui.security.UserAccount"
+        const links = ec.resource.script("component://mr-mantle/service/mantle/work/CalendarLinks.js")
+        // a default calendar of the party's own with a link, and an account
+        const calendar = (partyId, account = {}) => {
+            call("create#" + CALENDAR, {
+                calendarId: partyId,
+                calendarName: "Calendar",
+                calendarKindEnumId: "CalkPersonal",
+                ownerPartyId: partyId,
+                isDefault: "Y"
+            })
+            call("create#" + ACCOUNT, {userId: partyId, username: partyId, partyId, ...account})
+            call("create#" + SHARE, {
+                calendarId: partyId,
+                permissionEnumId: "CalpView",
+                publishToken: "token-" + partyId,
+                fromDate: 0
+            })
+        }
+        const link = partyId => {
+            const {share, ended} = links.read("token-" + partyId)
+            return [ended ? "ended" : "open", share.thruDate != null].join()
+        }
+        // the merged one's account is open in the first pair, and past its end date in the second
+        const open = pair("CAL"),
+            over = pair("CALOVER")
+        for (const {fromPartyId, toPartyId} of [open, over]) {
+            calendar(fromPartyId, fromPartyId === over.fromPartyId ? {terminateDate: now - 86400000} : {})
+            calendar(toPartyId)
+        }
+        const refusal = merge(open) + merge(over)
+        const calendars = [open, over].map(({toPartyId}) =>
+            Array.from(ec.entity.find(CALENDAR).condition({ownerPartyId: toPartyId}).orderBy("calendarId").useCache(false).list())
+                .map(row => row.calendarId.slice(-1) + row.isDefault)
+                .join()
+        )
+        const merged = [open.fromPartyId, open.toPartyId, over.fromPartyId, over.toPartyId].map(link)
+        for (const userId of [open.fromPartyId, open.toPartyId]) call("update#" + ACCOUNT, {userId, disabled: "Y"})
+        return {refusal, calendars, merged, closed: [link(open.fromPartyId), link(open.toPartyId)]}
+    },
+    then({refusal, calendars, merged, closed}) {
+        refusal == ""
+        calendars == ["AN,BY", "AN,BY"]
+        merged == ["open,false", "open,false", "ended,true", "open,false"]
+        closed == ["ended,true", "ended,true"]
+    }
+})
+
 feature("an assignment rule's named parties and fallback are the survivor after a merge, each at its place, a rule naming both kept once", {
     when() {
         const {fromPartyId, toPartyId} = pair("RULE")
         const other = "PMRG_RULE_OTHER"
         call("create#mantle.party.Party", {partyId: other, partyTypeEnumId: "PtyPerson"})
         const RULE = "mantle.request.support.ServiceAssignmentRule",
-            NAMED = "mantle.request.support.ServiceAssignmentRuleParty"
+            NAMED = "mantle.request.support.ServiceAssignmentRuleParty",
+            QUEUE = "mantle.request.support.ServiceQueue"
         for (const assignmentRuleId of ["PMRG_RULE_1", "PMRG_RULE_2"])
             call("create#" + RULE, {assignmentRuleId, organizationPartyId: org, ruleName: assignmentRuleId, fromDate: now})
         call("update#" + RULE, {assignmentRuleId: "PMRG_RULE_1", fallbackPartyId: fromPartyId})
+        // and the fallback of a queue
+        const queue = {requestCategoryId: "PMRG_QUEUE"}
+        call("create#mantle.request.RequestCategory", {...queue, description: "Merge queue", ownerPartyId: org})
+        call("create#" + QUEUE, {...queue, serviceQueueId: "PMRG_QUEUE", fallbackAssigneePartyId: fromPartyId, fromDate: now})
         for (const [assignmentRuleId, partyId, sequenceNum] of [
             ["PMRG_RULE_1", other, 1],
             ["PMRG_RULE_1", fromPartyId, 2],
@@ -496,14 +553,16 @@ feature("an assignment rule's named parties and fallback are the survivor after 
             first: named("PMRG_RULE_1"),
             second: named("PMRG_RULE_2"),
             fallback: ec.entity.find(RULE).condition({assignmentRuleId: "PMRG_RULE_1"}).useCache(false).one().fallbackPartyId,
+            queueFallback: ec.entity.find(QUEUE).condition(queue).useCache(false).one().fallbackAssigneePartyId,
             left: ec.entity.find(NAMED).condition({partyId: fromPartyId}).useCache(false).count()
         }
     },
-    then({refusal, toPartyId, other, first, second, fallback, left}) {
+    then({refusal, toPartyId, other, first, second, fallback, queueFallback, left}) {
         refusal == ""
         first == [other + ":1", toPartyId + ":2"].join()
         second == toPartyId + ":1"
         fallback == toPartyId
+        queueFallback == toPartyId
         left == 0
     }
 })

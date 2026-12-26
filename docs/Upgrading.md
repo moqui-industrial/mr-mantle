@@ -555,6 +555,9 @@ Rules that change what some people can do from the day of the upgrade. No data h
   failed sign-ins ends none, and neither does the closing of one of two accounts. The link of an organization's calendar goes
   on. For a link that people outside still need, make one on a calendar that an organization owns. An app that reads
   `CalendarShare.publishToken` itself asks `CalendarLinks.js` `read` instead.
+- A merge of two persons (`merge#Parties`) gives the calendars of the merged one to the kept one, as it does the accounts. The
+  queues whose fallback the merged person was get the kept one too. A merge done before the upgrade left both where they were:
+  set `Calendar.ownerPartyId`, and choose the fallback of the queue again.
 - An approval of a merge request names the commit its reviewer read: `expectedHeadCommitId` of the code and Smithy services,
   `commit_id` of Smithy's Forgejo API (422 without it).
 - Tools › Data › Load, an entity sync, the generic REST, the entity tools and an ETL no longer write the tables that carry a

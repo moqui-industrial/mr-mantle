@@ -8,6 +8,7 @@
 // accountChanged ends the links as the account is closed (entity/CalendarLinks.eecas.xml), whichever service or screen closed it. An
 // end date that comes is no change of the account, and an account may have been closed before links ended with it: read takes such a
 // link as ended, and it ends as the account opens again. So an account opened again makes new links.
+// The calendars of a person who is merged into another are the kept one's from then on, as the accounts are (merge).
 const SHARE = "mantle.work.calendar.CalendarShare"
 const CALENDAR = "mantle.work.calendar.Calendar"
 const ACCOUNT = "moqui.security.UserAccount"
@@ -60,8 +61,25 @@ function endLinksOf(partyId) {
     }
     return links.length
 }
-// After a UserAccount is made or changed. A closing stands whatever comes of the links, which open nothing then in any case; an
-// account opens again only with those of before ended, and so does a new one of a person whose others are all closed.
+// Whether a link of the party's calendars opens anything
+const opensFor = partyId => !ownerClosed(partyId)
+// The calendars of a party that is merged into another, before its accounts go there (DuplicateServices merge#Parties): what a closed
+// account of either ended stays ended, whatever accounts the kept party has then, and its own default calendar stays the default.
+function merge(toPartyId, fromPartyId) {
+    for (const partyId of [toPartyId, fromPartyId]) if (ownerClosed(partyId)) endLinksOf(partyId)
+    const hasDefault = find(CALENDAR, {ownerPartyId: toPartyId, isDefault: "Y"}).count() > 0
+    const calendars = Array.from(find(CALENDAR, {ownerPartyId: fromPartyId}).list())
+    for (const calendar of calendars) {
+        calendar.set("ownerPartyId", toPartyId)
+        if (hasDefault && calendar.isDefault === "Y") calendar.set("isDefault", "N")
+        calendar.update()
+    }
+    return calendars.length
+}
+// After a UserAccount is made or changed. An error of this script while it ends the links undoes no closing, as they open nothing then
+// in any case; a change that the database refuses, of the links as of the account, is refused with the closing as a whole, and whoever
+// closes the account is told. An account opens again only with the links of before ended, and so does a new one of a person whose
+// others are all closed.
 function accountChanged(value, before) {
     const after = name => (value.isFieldGiven(name) ? value.get(name) : before?.[name])
     const partyId = after("partyId")
@@ -83,4 +101,4 @@ function accountChanged(value, before) {
     }
 }
 
-;({read, openShare, accountChanged})
+;({read, openShare, accountChanged, opensFor, merge})
