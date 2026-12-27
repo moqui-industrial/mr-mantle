@@ -200,13 +200,18 @@ feature("a sign-in the server made as the user is not the last sign-in, and the 
             })
         signIn(0, null)
         signIn(30, "LmfScreenshot")
+        const accessEnds = terminateDate => call("update#moqui.security.UserAccount", {userId: users.One, terminateDate})
+        accessEnds("2037-12-28T12:00:00.000Z")
         const out = as("sid.operator", () => ({
             found: result(S + "find#Users", {text: "sid."}).userList.find(row => row.userId == users.One),
             events: result(S + "get#AccountHistory", {userId: users.One}).eventList
         }))
+        accessEnds(null)
         return {at, out}
     },
     then({at, out}) {
+        // a date of a change is a time as the page shows them, not the text it was written with
+        out.events.some(row => row.event == "Access ends changed" && /^ → 2037-12-2[89] \d\d:\d\d$/.test(row.detail))
         Number(out.found.lastLoginDate) == at
         out.events.some(row => row.event == "Signed in by the server" && row.detail == "A screenshot for Assist" && !row.actor)
         out.events.some(row => row.event == "Signed in" && row.time == at && row.actor)

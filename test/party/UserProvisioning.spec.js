@@ -143,6 +143,11 @@ feature(
                     )
             const notices = told(state.operator.userId)
             out.told = [notices.length, notices[0]?.titleText || "", told(state.hr.userId).length]
+            const unread = () =>
+                rows("moqui.security.user.NotificationMessageUser", {
+                    notificationMessageId: notices[0].notificationMessageId
+                }).filter(row => !row.viewedDate).length
+            out.unread = [unread() > 0]
             out.recorded =
                 one("mantle.humanres.employment.EmploymentChange", {employmentChangeId: changeId}).accessOperationId ===
                 first.operationId
@@ -158,6 +163,7 @@ feature(
             })
             out.retried = [retried.error, retried.applied]
             out.after = steps(first.operationId)
+            out.unread.push(unread())
             const invitation = rows("mantle.party.UserInvitation", {partyId: hired.partyId})[0]
             out.invitation = invitation
                 ? [
@@ -192,6 +198,8 @@ feature(
             out.operations === 1
             out.retried.join("|") === "|true"
             out.after.startsWith("membership:Done,invite:Done,grants:Skipped,notify:")
+            // done by one, it is read for the others who were told
+            out.unread == [true, 0]
             out.invitation.join("|") === "hired.uprov@example.com|true|" + prefix + "_STAFF|true"
             out.again === true
             out.invitations === 1

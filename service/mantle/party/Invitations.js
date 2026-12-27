@@ -86,6 +86,8 @@ function requirePermission(permission) {
 }
 // a party's name, another user's personal contact by its ID (EntityLib partyName)
 const partyName = partyId => lib.partyName(partyId)
+// a person's or an invitation's first and last name
+const fullName = named => [named?.firstName, named?.lastName].filter(Boolean).join(" ")
 function userName(userId) {
     const account = userId ? one(ACCOUNT, {userId}) : null
     return account ? account.userFullName || account.username : ""
@@ -804,7 +806,7 @@ function findInvitations(p) {
     const limit = Math.max(1, Math.min(200, Number(p.pageSize || 50)))
     const offset = Math.max(0, Number(p.pageIndex || 0)) * limit
     const invitationList = all.slice(offset, offset + limit).map(({row, state}) => {
-        const person = row.partyId ? partyName(row.partyId) : [row.firstName, row.lastName].filter(Boolean).join(" ")
+        const person = row.partyId ? partyName(row.partyId) : fullName(row)
         return {
             invitationId: row.userInvitationId,
             emailAddress: row.emailAddress,
@@ -1061,7 +1063,7 @@ function getInvitationSummary(p) {
     return Object.assign(out, {
         inviterName: userName(row.inviterUserId),
         emailAddress: row.emailAddress,
-        personName: row.partyId ? own(row.partyId) : [row.firstName, row.lastName].filter(Boolean).join(" "),
+        personName: row.partyId ? own(row.partyId) : fullName(row),
         bundleList: bundleSummary(ids),
         expireDate: ms(row.expireDate),
         accountMode,
@@ -1144,7 +1146,8 @@ function acceptInvitation(p) {
             partyId,
             username,
             emailAddress: row.emailAddress,
-            userFullName: displayName || [row.firstName, row.lastName].filter(Boolean).join(" ") || null,
+            // left empty, it is the person's own name: of a person known before, the invitation has none
+            userFullName: displayName || fullName(row) || fullName(one("mantle.party.Person", {partyId})) || null,
             newPassword: String(p.newPassword),
             newPasswordVerify: String(p.newPasswordVerify)
         }).userId
