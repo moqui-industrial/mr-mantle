@@ -30,8 +30,9 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="get" noun="Home" allow-remote="false" read-only="true">
         <description>Home's MarketingCards for the organization named or each of the caller's: one card per source (running
             campaigns, pending approvals, sends due, failed or uncertain deliveries, registrations against capacity, audience
-            changes), each with its cardKey, title, state (available with its value and linkPath; notAvailable until its phase
-            builds its records, never zero; failed when it could not be read) and message; failedSources names each that failed,
+            changes), each with its cardKey, title, state (available with its value, its linkPath and the
+            parameters its list takes to show what was counted; notAvailable until its phase builds its records, never zero; failed
+            when it could not be read) and message; failedSources names each that failed,
             the others still answered. Refuses a caller who reads nothing of Marketing (PERMISSION_DENIED) and an organization
             outside the scope (ORGANIZATION_DENIED).</description>
         <implements service="mantle.marketing.MarketingWorkspaceServices.define#ScopeParameters"/>
@@ -48,7 +49,9 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="get" noun="Upcoming" allow-remote="false" read-only="true">
         <description>Home's Upcoming: the planned activity of the organization named or each of the caller's (campaign windows,
             scheduled sends, events and approved publication dates of the next 60 days, the last two the campaign calendar's sources,
-            MarketingCalendar.js), rows of kind, title, date, zone, state, owner and linkPath merged by date,
+            MarketingCalendar.js), rows of kind, title, date, zone, state, owner and linkPath merged by date, an event's with
+            registeredCount and capacity as numbers (the places taken and the seats of its occurrence's published offer; null
+            without one),
             and each source's state (notAvailable until its phase, failed when it could not be read; failedSources names those).
             Refuses as get#Home.</description>
         <implements service="mantle.marketing.MarketingWorkspaceServices.define#ScopeParameters"/>

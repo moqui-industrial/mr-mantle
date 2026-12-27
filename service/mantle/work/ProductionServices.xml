@@ -719,6 +719,7 @@ along with this software (see the LICENSE.md file). If not, see
             product, planned and good quantity, what is left, due date, facility, status and readiness, as display text. Open
             runs by default (statusId all, or a comma list, for others); a plant takes the lines under it. The saved finds'
             filters: ready (released, no short line), late (open and past due), blocked (on hold or a line released short),
+            short (its material lines are not covered by free stock: the runs of get#ProductionShortages),
             mine (the user assigned on the run or an operation), productId (By product); also assigneePartyId, demandOrderId (a
             sales order's supplying runs), text (id or name, ignoring case) and the due range. Requires PRODUCTION_VIEW
             (PERMISSION_DENIED).</description>
@@ -734,6 +735,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="late"/>
             <parameter name="ready"/>
             <parameter name="blocked"/>
+            <parameter name="short"/>
             <parameter name="dueFrom" type="Timestamp"/>
             <parameter name="dueThru" type="Timestamp"><description>Exclusive</description></parameter>
             <parameter name="orderByField"/>

@@ -44,56 +44,8 @@ const routes = {
 }
 // ===== Marketing P9: the sends' cards, upcoming and attention rows =====
 const SEND = "mantle.marketing.campaign.CampaignSend"
-// The sends of the organizations released and waiting for their time or sending now, due within a day.
-function dueSends(context) {
-    if (!context.organizationPartyIds.length) return []
-    const until = new Date(lib.ms(ec.user.nowTimestamp) + dayMs)
-    const cf = ec.entity.conditionFactory
-    return Array.from(
-        find(SEND)
-            .condition("organizationPartyId", "in", context.organizationPartyIds)
-            .condition(
-                cf.makeCondition(
-                    [
-                        cf.makeCondition("statusId", "equals", "CsSending"),
-                        cf.makeCondition(
-                            [
-                                cf.makeCondition("statusId", "equals", "CsScheduled"),
-                                cf.makeCondition("scheduledDate", "<=", until)
-                            ],
-                            "and"
-                        )
-                    ],
-                    "or"
-                )
-            )
-            .orderBy("scheduledDate")
-            .limit(100)
-            .list()
-    )
-}
-// The released sends of the organizations with a failed or uncertain delivery: {row, failed, uncertain}, the most recent first.
-function troubledSends(context) {
-    if (!context.organizationPartyIds.length) return []
-    const found = []
-    for (const row of Array.from(
-        find(SEND)
-            .condition("organizationPartyId", "in", context.organizationPartyIds)
-            .condition("statusId", "in", ["CsSending", "CsPaused", "CsSampleSent", "CsCompletedFailures"])
-            .orderBy("-releasedDate")
-            .limit(100)
-            .list()
-    )) {
-        const count = state =>
-            find("mantle.party.MessageDelivery", {sourceEnumId: "MdsrcCampaignSend", statusId: state})
-                .condition("eventKey", "like", "CampaignSend:" + row.campaignSendId + ":%")
-                .count()
-        const failed = count("MdsFailed"),
-            uncertain = count("MdsUncertain")
-        if (failed || uncertain) found.push({row, failed, uncertain})
-    }
-    return found
-}
+// loaded when a sends card or row runs
+const sends = () => ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingSends.js")
 // ===== end of Marketing P9 =====
 // loaded when the sending readiness runs (P6)
 const sendingProfiles = () => ec.resource.script("component://mr-mantle/service/mantle/party/MessageSendingProfiles.js")
@@ -171,7 +123,8 @@ const cardSources = [
                       .condition("statusId", "MKTG_CAMP_INPROGRESS")
                       .count()
                 : 0,
-            linkPath: routes.campaigns
+            linkPath: routes.campaigns,
+            parameters: {statusId: "MKTG_CAMP_INPROGRESS"}
         })
     },
     {
@@ -185,15 +138,22 @@ const cardSources = [
         key: "dueSends",
         title: "Sends due",
         phase: "P8",
-        run: context => ({value: dueSends(context).length, linkPath: routes.sends})
+        run: context => ({
+            value: sends().dueSends(context.organizationPartyIds).count(),
+            linkPath: routes.sends,
+            parameters: {attention: "due"}
+        })
     },
     {
         key: "failedDeliveries",
         title: "Failed or uncertain deliveries",
         phase: "P9",
         run: context => ({
-            value: troubledSends(context).reduce((total, found) => total + found.failed + found.uncertain, 0),
-            linkPath: routes.sends
+            value: sends()
+                .troubledSends(context.organizationPartyIds)
+                .reduce((total, found) => total + found.failed + found.uncertain, 0),
+            linkPath: routes.sends,
+            parameters: {attention: "troubled"}
         })
     },
     // P17: the places taken (held, pending the organizer, confirmed) against the seats of the published offers still to come
@@ -276,7 +236,8 @@ function home(p) {
         cardKey: source.key,
         title: source.title,
         value: found?.value ?? null,
-        linkPath: found?.linkPath || null
+        linkPath: found?.linkPath || null,
+        parameters: found?.parameters || null
     }))
     return {cards: answered, failedSources}
 }
@@ -463,7 +424,8 @@ const attentionSources = [
         phase: "P9",
         admits: context => context.userScope.capabilities.dispatch,
         run: context => ({
-            rows: troubledSends(context)
+            rows: sends()
+                .troubledSends(context.organizationPartyIds)
                 .slice(0, 50)
                 .map(({row, failed, uncertain}) => ({
                     recordKind: "send",

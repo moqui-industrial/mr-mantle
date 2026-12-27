@@ -616,8 +616,9 @@ feature("a shortfall with held stock issues nothing, even where issue beyond on 
             quantity: 1
         })
         const shortages = run("pm5_reader", P + "get#ProductionShortages", {facilityId: plant})
+        const shortList = run("pm5_reader", P + "find#ProductionOrders", {facilityId: plant, short: "Y"})
         const noView = run("pm5_issuer", P + "get#ProductionShortages", {facilityId: plant})
-        return {workEffortId, notices, recipients, preview, confirm, heldIssue, shortages, noView}
+        return {workEffortId, notices, recipients, preview, confirm, heldIssue, shortages, shortList, noView}
     },
     then(r) {
         r.notices.length == 1
@@ -632,6 +633,10 @@ feature("a shortfall with held stock issues nothing, even where issue beyond on 
         r.heldIssue.error.includes("LINE_STAGED_SHORT") || r.heldIssue.error.includes("HELD_STOCK")
         r.shortages.error == ""
         r.shortages.shortRows.some(row => row.workEffortId === r.workEffortId && row.shortageText.includes("PM5_SF_A"))
+        // the list's short filter has the same runs, so Home's count opens them
+        r.shortList.orderRowsCount == r.shortages.shortRunCount
+        Array.from(r.shortList.orderRows, row => row.workEffortId).sort() ==
+            r.shortages.shortRows.map(row => row.workEffortId).sort()
         r.noView.error.includes("PERMISSION_DENIED")
     }
 })

@@ -72,6 +72,7 @@ const when = value => lib.dateText(value)
 const production = () => ec.resource.script("component://mr-mantle/service/mantle/work/Production.js")
 const productionPolicy = () => ec.resource.script("component://mr-mantle/service/mantle/work/ProductionPolicy.js")
 const payables = () => ec.resource.script("component://mr-mantle/service/mantle/account/Payables.js")
+const productionMaterials = () => ec.resource.script("component://mr-mantle/service/mantle/work/ProductionMaterials.js")
 const quantities = () => ec.resource.script("component://mr-mantle/service/mantle/work/ProductionQuantities.js")
 // impl-manufacturing P8: the run's quality gates
 const productionQuality = () => ec.resource.script("component://mr-mantle/service/mantle/work/ProductionQuality.js")
@@ -526,7 +527,7 @@ function apply(run, action, p, key, gate) {
         for (const short of gate.shortages || [])
             call("update#" + LINE, {productionRunLineId: short.productionRunLineId, stagedShortQuantity: short.short})
         // the shortage notice to the planners (impl-manufacturing P5b)
-        ec.resource.script("component://mr-mantle/service/mantle/work/ProductionMaterials.js").notifyShortage(run, gate.shortages)
+        productionMaterials().notifyShortage(run, gate.shortages)
         clearStagedRequests(run)
         notifySupervisors("ProductionRelease", run, {
             organizationPartyId: run.organizationPartyId,
@@ -971,6 +972,11 @@ function findOrders(p) {
     if (!blank(p.productId)) narrow(idsWhere(LINE, {productId: p.productId, lineRoleEnumId: "PrlrOutput"}))
     if (!blank(p.demandOrderId)) query = query.condition("demandOrderId", p.demandOrderId)
     if (!blank(p.assigneePartyId)) narrow(runIdsOfParty(p.assigneePartyId))
+    // short of material: the rows of get#ProductionShortages at the facility, which looks at the earliest due ones
+    if (yes(p.short))
+        narrow(
+            Array.from(productionMaterials().execute("shortages", {facilityId: p.facilityId}).shortRows, row => row.workEffortId)
+        )
     if (yes(p.mine)) narrow(ec.user.userAccount?.partyId ? runIdsOfParty(ec.user.userAccount.partyId) : [])
     if (yes(p.late))
         query = query.condition("statusId", "in", openStatuses).condition("estimatedCompletionDate", "less-than", now)

@@ -9,6 +9,7 @@
         "the same for every organization": [
             "ironstone.admin.LifecycleParticipant", "ironstone.insights.AttentionProvider", "ironstone.insights.DatasetClass",
             "ironstone.insights.FlowTarget", "ironstone.insights.MetricRegistration", "ironstone.insights.ReportCatalogEntry",
+            "ironstone.three.WorldSign",
             "mantle.account.financial.FinancialAccountType", "mantle.account.invoice.SettlementTerm",
             "mantle.approval.ApprovalKind", "mantle.edi.EdiProfile", "mantle.edi.EdiProfileCode",
             "mantle.edi.EdiProfileDocument", "mantle.facility.FacilityGroup", "mantle.humanres.employment.BenefitType",
@@ -38,6 +39,9 @@
             "mantle.work.effort.WorkFlow", "mantle.work.effort.WorkFlowMoveRole", "mantle.work.effort.WorkFieldRule",
             "mantle.work.effort.WorkFieldRuleRole",
             "mantle.work.maintenance.MaintenanceLookupApplicability", "mantle.work.measurement.MeasurementType"
+        ],
+        "it is what is usual of a count, which only an administrator reads and the count's own service is asked before it is used": [
+            "ironstone.three.WorldSourceNormal"
         ],
         "no page or service of a person finds it": [
             "mantle.request.support.ServiceAssignmentCursor",

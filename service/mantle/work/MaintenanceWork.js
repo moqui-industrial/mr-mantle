@@ -22,6 +22,9 @@
 //   organization) and the people (Assignee, the organization's employees or agents), with the planned window. A new assignee is
 //   told on MaintenanceWork after the write. P8 (MaintenanceDispatch.js): the people added and Start's assignees are checked on
 //   the work's qualifications, a warning or, under the policy's block, a refusal; the bulk form assigns or schedules each order.
+// - A technician takes work that has no technician themself (take#MaintenanceWorkOrder, MAINTENANCE_EXECUTE): the one assignment
+//   made without a planner, to nobody but the caller, and never over another's (MaintenanceAccess.js freeWork, which also lets a
+//   technician with the assigned view read what they may take).
 // - Time (F66): the time services check no work access, so the work order's own entry points check the caller's assignment,
 //   the work in progress and no template, then call TimesheetServices start#Timer and stop#Timer and TimeServices.store#TimeEntry
 //   unchanged. A root's totals are the sum of the distinct TimeEntry rows of its tree, never a parent's rolled-up time plus its
@@ -392,11 +395,14 @@ function requireTeam(organizationPartyId, partyId) {
     return partyId
 }
 const {requireMember} = maintenanceAccess
+// Who is on work and has not declined it or been taken off it: a condition of a find of its parties. One who declined leaves it
+// without a technician everywhere: in its count, its list, on its row and to who may take it.
+const stillOn = () => factory().makeCondition("statusId", "not-in", ["WeptDeclined", "WeptUnassigned"], true)
 function currentParties(workEffortId, roleTypeId) {
     return Array.from(
         find(PARTY, {workEffortId, roleTypeId})
             .conditionDate("fromDate", "thruDate", ec.user.nowTimestamp)
-            .condition(factory().makeCondition("statusId", "not-in", ["WeptDeclined", "WeptUnassigned"], true))
+            .condition(stillOn())
             .list()
     )
 }
@@ -958,10 +964,15 @@ function auditWork(root, fields) {
     }
 }
 
+// The two writers of a work order's people take its row first, and read who has it after: a planner who assigns it and a
+// technician who takes it, at one time, come one after the other.
+const lockOrder = workEffortId => workEffortId && find(ORDER, {workEffortId}).forNoKeyUpdate(true).one()
+
 // ===== schedule#MaintenanceWorkOrder =====
 // One work order's team, people and planned window; the generic WorkEffortParty writers refuse managed work.
 function scheduleWorkOrder(p) {
     const userScope = scopeWithAny(["plan", "supervise"])
+    lockOrder(text(p.workEffortId))
     const {root, order, organizationPartyId} = readOrder(userScope, p.workEffortId)
     if (root.workEffortId !== text(p.workEffortId)) unavailable(p.workEffortId)
     requireRevision(order, p.expectedRevision)
@@ -1060,6 +1071,42 @@ function scheduleWorkOrder(p) {
     // P14 review: a plan's work reminds the people assigned to it a day before its due date
     if (order.maintenanceScheduleId) remindAssignees(root.workEffortId, added, removed)
     return {workEffortId: root.workEffortId, revision, addedPartyIds: added, removedPartyIds: removed, qualificationWarnings}
+}
+// ===== take#MaintenanceWorkOrder =====
+// The caller made the technician of an open work order that has none, checked as schedule's additions are: of the organization,
+// and on the work's qualifications. The work order's row is locked first and the technicians read after it, so of two who
+// take one at once the second is told that it has a technician.
+function takeWorkOrder(p) {
+    const userScope = scopeWithAny(["execute"])
+    const partyId = userScope.partyId
+    if (!partyId) denied("ASSIGNEE_UNAVAILABLE", "Your user is not a person who can be given work")
+    const id = text(p.workEffortId)
+    lockOrder(id)
+    let read
+    try {
+        read = readOrder(userScope, id)
+    } catch (error) {
+        // it is no longer theirs to read once another has it, so it is not said who
+        if (lib.reasonCode(error) === "NOT_ASSIGNED" && currentParties(id, assigneeRole).length)
+            denied("WORK_TAKEN", "Work order " + id + " has a technician now")
+        throw error
+    }
+    const {root, order, organizationPartyId} = read
+    if (root.workEffortId !== id) unavailable(id)
+    requireOpen(root)
+    const current = currentParties(id, assigneeRole)
+    if (current.some(row => row.partyId === partyId)) denied("WORK_YOURS", "Work order " + id + " is yours already")
+    if (current.length) denied("WORK_TAKEN", "Work order " + id + " has a technician now")
+    if (!maintenanceAccess.freeWork(userScope, [id]).length)
+        denied("WORK_OF_TEAM", "Work order " + id + " is for its team's members to take")
+    requireRevision(order, p.expectedRevision)
+    maintenanceAccess.requireMember(organizationPartyId, partyId)
+    const now = ec.user.nowTimestamp
+    const qualificationWarnings = dispatch().checkQualified(organizationPartyId, id, [partyId], root.estimatedStartDate ?? now)
+    call("create#" + PARTY, {workEffortId: id, partyId, roleTypeId: assigneeRole, fromDate: now, statusId: "WeptAssigned"})
+    const revision = bump(order)
+    if (order.maintenanceScheduleId) remindAssignees(id, [partyId], [])
+    return {workEffortId: id, revision, qualificationWarnings}
 }
 // The due reminders of a plan's work order (design §5.1, impl-maintenance P14 review): each person newly assigned to its root gets
 // a reminder a day before its due date (the root's planned finish; the reminder job, EventServices send#DueReminders, sends it on
@@ -1614,6 +1661,8 @@ function getWorkOrder(p) {
                 : []
         ),
         canEdit: (caps.plan || caps.supervise) && open,
+        // the caller may make it theirs (take#MaintenanceWorkOrder)
+        canTake: maintenanceAccess.freeWork(userScope, [root.workEffortId]).length > 0,
         canSchedule: (caps.plan || caps.supervise) && open,
         canLogTime: !!canLogTime,
         assigned: !!assignment.root,
@@ -1688,7 +1737,7 @@ function assignedRootIds(partyId, roleTypeId = assigneeRole) {
         Array.from(
             find(PARTY, {partyId, roleTypeId})
                 .conditionDate("fromDate", "thruDate", ec.user.nowTimestamp)
-                .condition(factory().makeCondition("statusId", "not-in", ["WeptDeclined", "WeptUnassigned"], true))
+                .condition(stillOn())
                 .selectField("workEffortId")
                 .list()
         ).map(row => row.workEffortId)
@@ -1702,9 +1751,13 @@ function scopedQuery(userScope, p) {
     const scoped = listScope(userScope)
     if (scoped.organizationPartyIds != null)
         query = query.condition("organizationPartyId", "in", Array.from(scoped.organizationPartyIds).concat(["_NA_"]))
-    // a technician with the assigned view reads only their own
+    // a technician with the assigned view reads only their own and what they may take
     if (!userScope.capabilities.view)
-        query = query.condition("workEffortId", "in", assignedRootIds(userScope.partyId).concat(["_NA_"]))
+        query = query.condition(
+            "workEffortId",
+            "in",
+            assignedRootIds(userScope.partyId).concat(maintenanceAccess.freeWork(scoped), ["_NA_"])
+        )
     const term = text(p.text)
     if (term) query = query.condition(anyOf([has("workEffortId", term), has("workEffortName", term)]))
     const organizationId = text(p.organizationPartyId)
@@ -1746,7 +1799,7 @@ function scopedQuery(userScope, p) {
                       find(PARTY, {roleTypeId: assigneeRole})
                           .condition("workEffortId", "in", candidates)
                           .conditionDate("fromDate", "thruDate", ec.user.nowTimestamp)
-                          .condition(factory().makeCondition("statusId", "not-in", ["WeptDeclined", "WeptUnassigned"], true))
+                          .condition(stillOn())
                           .selectField("workEffortId")
                           .list()
                   ).map(row => row.workEffortId)
@@ -1775,14 +1828,16 @@ function scopedQuery(userScope, p) {
     return query
 }
 // The display rows of a page of work orders, their names, assignees and teams read in one query each.
-function displayRows(rowsList) {
+function displayRows(rowsList, userScope) {
     const workIds = rowsList.map(row => row.workEffortId)
+    const free = new Set(maintenanceAccess.freeWork(userScope, workIds))
     const parties = workIds.length
         ? Array.from(
               find(PARTY)
                   .condition("workEffortId", "in", workIds)
                   .condition("roleTypeId", "in", [assigneeRole, teamRole])
                   .conditionDate("fromDate", "thruDate", ec.user.nowTimestamp)
+                  .condition(stillOn())
                   .list()
           )
         : []
@@ -1843,6 +1898,7 @@ function displayRows(rowsList) {
             blockingText: row.statusId === "WeOnHold" ? enums.get(row.holdReasonEnumId) || "On hold" : "",
             assigneeNames: assignees.join(", "),
             unassigned: !assignees.length,
+            canTake: free.has(row.workEffortId),
             teamPartyId: team?.partyId || null,
             teamName: team ? names[team.partyId] || team.partyId : "",
             estimatedStartDate: row.estimatedStartDate,
@@ -1860,12 +1916,12 @@ function findWorkOrders(p) {
     const query = scopedQuery(userScope, p).orderBy(["priority", "estimatedCompletionDate", "workEffortId"])
     const count = scopedQuery(userScope, p).count()
     const paged = lib.page(query, p, "workOrderList", count, {noLimitCap: 1000})
-    return Object.assign({}, paged, {rows: undefined, records: undefined, workOrderList: displayRows(paged.rows)})
+    return Object.assign({}, paged, {rows: undefined, records: undefined, workOrderList: displayRows(paged.rows, userScope)})
 }
 
 // ===== get#MaintenanceHome =====
 // Home's counters, the caller's work and the teams' (design §3 Home): over the scope (a chosen organization or facility), read
-// in a few queries (F96). A technician's counters are over their own work and they get no team totals. The overdue plans and
+// in a few queries (F96). A technician's counters are over their own work and the work they may take, and they get no team totals. The overdue plans and
 // unknown meter readings (P14) are a reader of work's, null for anyone else (never zero); downtime is P5's.
 function home(p) {
     const userScope = scopeWithAny(["workRead"])
@@ -1883,6 +1939,7 @@ function home(p) {
                   .condition("workEffortId", "in", workIds)
                   .condition("roleTypeId", "in", [assigneeRole, teamRole])
                   .conditionDate("fromDate", "thruDate", ec.user.nowTimestamp)
+                  .condition(stillOn())
                   .list()
           )
         : []
@@ -1951,6 +2008,7 @@ const operations = {
     createWorkOrder,
     storeWorkOrder,
     scheduleWorkOrder,
+    takeWorkOrder,
     transitionWorkOrder,
     actWorkOrders,
     adoptRecord,

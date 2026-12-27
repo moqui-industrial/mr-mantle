@@ -27,7 +27,7 @@
         list. FACILITY_EDIT, which facility writes check (FacilityServices.store#Facility), is in 15-seed-initial/Access.xml. -->
     <moqui.security.UserPermission userPermissionId="MAINTENANCE_VIEW" description="Maintenance View (work orders, equipment and reports of the user's organizations)"/>
     <moqui.security.UserGroupPermission userGroupPermissionId="SEED_UGP_0089" userGroupId="ADMIN" userPermissionId="MAINTENANCE_VIEW" fromDate="0"/>
-    <moqui.security.UserPermission userPermissionId="MAINTENANCE_ASSIGNED_VIEW" description="Maintenance Assigned View (the work and steps assigned to the user)"/>
+    <moqui.security.UserPermission userPermissionId="MAINTENANCE_ASSIGNED_VIEW" description="Maintenance Assigned View (the work and steps assigned to the user, and with Maintenance Execute the work they may take)"/>
     <moqui.security.UserGroupPermission userGroupPermissionId="SEED_UGP_0078" userGroupId="ADMIN" userPermissionId="MAINTENANCE_ASSIGNED_VIEW" fromDate="0"/>
     <moqui.security.UserPermission userPermissionId="MAINTENANCE_REQUEST" description="Maintenance Request (report a problem)"/>
     <moqui.security.UserGroupPermission userGroupPermissionId="SEED_UGP_0083" userGroupId="ADMIN" userPermissionId="MAINTENANCE_REQUEST" fromDate="0"/>
@@ -35,7 +35,7 @@
     <moqui.security.UserGroupPermission userGroupPermissionId="SEED_UGP_0084" userGroupId="ADMIN" userPermissionId="MAINTENANCE_REQUEST_VIEW_OWN" fromDate="0"/>
     <moqui.security.UserPermission userPermissionId="MAINTENANCE_PLAN" description="Maintenance Plan (create, triage, assign, schedule and generate work)"/>
     <moqui.security.UserGroupPermission userGroupPermissionId="SEED_UGP_0082" userGroupId="ADMIN" userPermissionId="MAINTENANCE_PLAN" fromDate="0"/>
-    <moqui.security.UserPermission userPermissionId="MAINTENANCE_EXECUTE" description="Maintenance Execute (record assigned work, evidence and own time)"/>
+    <moqui.security.UserPermission userPermissionId="MAINTENANCE_EXECUTE" description="Maintenance Execute (record assigned work, evidence and own time, and take work that has no technician)"/>
     <moqui.security.UserGroupPermission userGroupPermissionId="SEED_UGP_0080" userGroupId="ADMIN" userPermissionId="MAINTENANCE_EXECUTE" fromDate="0"/>
     <moqui.security.UserPermission userPermissionId="MAINTENANCE_SUPERVISE" description="Maintenance Supervise (approve, waive, accept, close, cancel and correct)"/>
     <moqui.security.UserGroupPermission userGroupPermissionId="SEED_UGP_0088" userGroupId="ADMIN" userPermissionId="MAINTENANCE_SUPERVISE" fromDate="0"/>

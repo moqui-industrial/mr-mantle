@@ -485,6 +485,50 @@ function sendRow(row, extra = {}) {
 }
 
 // ===== find#Sends =====
+// What waits of the sends (Home's cards, and the list's attention filter): those of the organizations sending now or scheduled
+// within a day, as a find; and the released ones with a failed or uncertain delivery, {row, failed, uncertain}, the most recent
+// hundred first.
+function dueSends(organizationPartyIds) {
+    const factory = ec.entity.conditionFactory
+    return find(SEND)
+        .condition("organizationPartyId", "in", organizationPartyIds.length ? organizationPartyIds : ["_NA_"])
+        .condition(dueCondition(factory))
+}
+const dueCondition = factory =>
+    factory.makeCondition(
+        [
+            factory.makeCondition("statusId", "equals", "CsSending"),
+            factory.makeCondition(
+                [
+                    factory.makeCondition("statusId", "equals", "CsScheduled"),
+                    factory.makeCondition("scheduledDate", "<=", new Date(ms(ec.user.nowTimestamp) + 24 * 60 * 60 * 1000))
+                ],
+                "and"
+            )
+        ],
+        "or"
+    )
+function troubledSends(organizationPartyIds) {
+    if (!organizationPartyIds.length) return []
+    const found = []
+    for (const row of Array.from(
+        find(SEND)
+            .condition("organizationPartyId", "in", organizationPartyIds)
+            .condition("statusId", "in", ["CsSending", "CsPaused", "CsSampleSent", "CsCompletedFailures"])
+            .orderBy("-releasedDate")
+            .limit(100)
+            .list()
+    )) {
+        const count = state =>
+            find("mantle.party.MessageDelivery", {sourceEnumId: "MdsrcCampaignSend", statusId: state})
+                .condition("eventKey", "like", "CampaignSend:" + row.campaignSendId + ":%")
+                .count()
+        const failed = count("MdsFailed"),
+            uncertain = count("MdsUncertain")
+        if (failed || uncertain) found.push({row, failed, uncertain})
+    }
+    return found
+}
 function findSends(p) {
     const userScope = readScope()
     const ids = marketingAccess.organizationIds(userScope)
@@ -494,7 +538,18 @@ function findSends(p) {
     const scoped = organizationPartyId ? [organizationPartyId] : ids
     if (!scoped.length) return lib.pageList([], p, "sendList")
     let query = find(SEND).condition("organizationPartyId", "in", scoped)
-    const statusId = text(p.statusId)
+    const attention = text(p.attention)
+    // what waits has states of its own: open is not asked for with it
+    const statusId = text(p.statusId) || (attention ? "all" : "")
+    if (attention === "due") query = query.condition(dueCondition(ec.entity.conditionFactory))
+    if (attention === "troubled")
+        query = query.condition(
+            "campaignSendId",
+            "in",
+            troubledSends(scoped)
+                .map(found => found.row.campaignSendId)
+                .concat("_NA_")
+        )
     if (!statusId || statusId === "open") query = query.condition("statusId", "in", openStatuses)
     else if (statusId !== "all") query = query.condition("statusId", statusId)
     // P11: a send step's content (an automation's, CsAutomation) is the automation's, never listed among the sends
@@ -1503,6 +1558,9 @@ const operations = {
         eligibleCountOf,
         approvedCampaignStatuses
     },
+    // what waits of the sends, for Home (MarketingWorkspace.js)
+    dueSends,
+    troubledSends,
     // P10: what a send's experiment (MarketingExperiments.js) shares
     forExperiments: {
         readScope,
