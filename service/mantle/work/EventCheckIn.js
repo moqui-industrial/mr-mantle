@@ -59,8 +59,12 @@ const reasonTexts = {
 }
 const OVERRIDABLE = ["PENDING", "UNCONFIRMED"]
 
-const {blank, textOrNull: text, yes} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
-const nowMs = () => Number(ms(ec.user.nowTimestamp))
+const {
+    blank,
+    textOrNull: text,
+    yes,
+    nowMillis: nowMs
+} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const L = words => ec.l10n.localize(words)
 const revisionOf = row => String(ms(row.lastUpdatedStamp) ?? "")
 const zoneText = (value, zone) =>

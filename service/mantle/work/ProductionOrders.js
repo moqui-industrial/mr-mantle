@@ -39,7 +39,6 @@ const WORK = "mantle.work.effort.WorkEffort",
     ASSET = "mantle.product.asset.Asset",
     PRODUCT = "mantle.product.Product",
     FACILITY = "mantle.facility.Facility",
-    STATUS = "moqui.basic.StatusItem",
     AUDIT = "moqui.entity.EntityAuditLog"
 const openStatuses = ["WeInPlanning", "WeApproved", "WeInProgress", "WeOnHold"]
 const stockTypes = ["AstTpInventory", "AstTpSupplies"]
@@ -66,8 +65,7 @@ const blockedReasons = [
     "OPERATION_UNREPORTED"
 ]
 const zero = () => toDecimal(0)
-const dec = value => toDecimal(value ?? 0)
-const {blank, yes} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {blank, yes, dec, statusText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const str = value => (blank(value) ? null : String(value))
 const text = value => (value == null ? null : dec(value).compare(0) === 0 ? "0" : String(dec(value).toNumber()))
 const when = value => lib.dateText(value)
@@ -77,7 +75,6 @@ const payables = () => ec.resource.script("component://mr-mantle/service/mantle/
 const quantities = () => ec.resource.script("component://mr-mantle/service/mantle/work/ProductionQuantities.js")
 // impl-manufacturing P8: the run's quality gates
 const productionQuality = () => ec.resource.script("component://mr-mantle/service/mantle/work/ProductionQuality.js")
-const statusText = statusId => (statusId ? one(STATUS, {statusId})?.description || statusId : "")
 // a work order's and an operation's status in Manufacturing's words (StatusLabels.js: Draft, Released, Running; Ready, Paused, Done)
 const statusLabels = () => ec.resource.script("component://mr-mantle/service/mantle/other/StatusLabels.js")
 const runText = statusId => statusLabels().statusLabel(statusId, "productionRun")
