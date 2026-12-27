@@ -1697,7 +1697,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script><![CDATA[
                 const purchase = ec.resource.script('component://mr-mantle/service/mantle/order/PurchaseRemainders.js')
                 const lib = ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
-                const dec = value => toDecimal(value ?? 0)
+                const {dec} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
                 // one lock order (P7 review B1): the open receipts by id first, found without locks, then the parts
                 const receiptIds = [...new Set(Array.from(parts).map(part => receiving.openReceipt(orderId,
                     part.orderPartSeqId, null)).filter(Boolean))].sort()

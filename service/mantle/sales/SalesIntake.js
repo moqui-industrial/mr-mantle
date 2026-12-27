@@ -43,10 +43,14 @@ const plusTagSetting = "SalesIntakePlusTag"
 const sourceSetting = "SalesIntakeSource"
 const projectionLimit = 2000
 
-const {blank, textOrNull: text, yes: flag} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {
+    blank,
+    textOrNull: text,
+    yes: flag,
+    nowMillis: nowMs,
+    dayText
+} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const L = value => ec.l10n.localize(value)
-const nowMs = () => ms(ec.user.nowTimestamp)
-const dayText = value => (value == null || value === "" ? "" : ec.l10n.format(new Date(ms(value)), "d MMM yyyy"))
 const lower = value => (blank(value) ? null : String(value).trim().toLowerCase())
 const limited = (value, length) => (blank(value) ? null : String(value).trim().substring(0, length))
 const isSystem = () => !ec.user.userId || ec.artifactExecution.authzDisabled()

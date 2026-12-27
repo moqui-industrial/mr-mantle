@@ -47,13 +47,12 @@ const invoiceStatuses = ec.resource.script("component://mr-mantle/service/mantle
 const dealLimit = 2000
 const dayMs = 24 * 60 * 60 * 1000
 
-const {blank, textOrNull: text, yes: flag} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {blank, textOrNull: text, yes: flag, dayText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const L = value => ec.l10n.localize(value)
 const zero = () => toDecimal(0)
 const moneyText = (value, currencyUomId) =>
     value == null ? "" : ec.l10n.formatCurrency(ec.l10n.roundCurrency(toDecimal(value), currencyUomId), currencyUomId)
 const percentText = value => (value == null ? "" : Number(String(value)) + " %")
-const dayText = value => (value == null || value === "" ? "" : ec.l10n.format(new Date(ms(value)), "d MMM yyyy"))
 const partyName = partyId => (partyId ? lib.partyNames([partyId])[partyId] || partyId : "")
 // A query's rows up to the limit; past it the read is refused naming what to narrow, never counted short (a measure over the
 // first rows only would undercount without saying so).
