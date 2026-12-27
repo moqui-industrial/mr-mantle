@@ -217,7 +217,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- a person's call (Marble's validateAddress) writes the cleansed address for the party or facility: the right to
                 an owner of the address (the party or facility named, which must own it, or with an order or shipment named whose
                 party it is, that order's or shipment's checks; with none named, any of its owners), and a gateway named only one
-                of the shipment's or of the caller's organizations (mr-moqui plans/Big-Reviews1.md 2.1, E:C1-9 NEW-1); asked
+                of the shipment's or of the caller's organizations (mr-moqui plans/archive/Big-Reviews1.md 2.1, E:C1-9 NEW-1); asked
                 before the gateway call -->
             <script><![CDATA[
                 if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())
@@ -278,7 +278,7 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="${validateAddressServiceName}" out-map="context" in-map="context"/>
 
             <!-- a corrected address goes to the order's parts or the shipment's segments that had the original only through
-                their own services, which check the order or the shipment (mr-moqui plans/Big-Reviews1.md 2.1); a closed part
+                their own services, which check the order or the shipment (mr-moqui plans/archive/Big-Reviews1.md 2.1); a closed part
                 or a shipped shipment keeps the address it went to (openOnly), so the cleansing stays -->
             <if condition="contactMechId !== origContactMechId">
                 <if condition="orderId">
@@ -449,7 +449,8 @@ along with this software (see the LICENSE.md file). If not, see
 
                 <if condition="(!markupMultiplier.isZero() || !markupAmount.isZero())">
                     <if condition="shippingTotal != null &amp;&amp; !toDecimal(shippingTotal).isZero()">
-                        <set field="shippingTotal" from="toDecimal(shippingTotal).add(markupAmount).add(markupMultiplier.multiply(shippingTotal).setScale(2, 'HALF_UP'))"/>
+                        <set field="shippingTotal" from="ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipLabelMarkup.js')
+                                .markedUp(shippingTotal, markupAmount, markupMultiplier, orderHeader.currencyUomId)"/>
                     </if>
                     <!-- if an OrderItem was created update it too -->
                     <if condition="createOrderItem">
@@ -460,7 +461,8 @@ along with this software (see the LICENSE.md file). If not, see
                         <iterate list="shippingItemList" entry="shippingItem">
                             <if condition="shippingItem.unitAmount != null &amp;&amp; !toDecimal(shippingItem.unitAmount).isZero()">
                                 <set field="shippingItem.standardCost" from="shippingItem.unitAmount"/>
-                                <set field="shippingItem.unitAmount" from="toDecimal(shippingItem.unitAmount).add(markupAmount).add(markupMultiplier.multiply(shippingItem.unitAmount).setScale(2, 'HALF_UP'))"/>
+                                <set field="shippingItem.unitAmount" from="ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipLabelMarkup.js')
+                                        .markedUp(shippingItem.unitAmount, markupAmount, markupMultiplier, orderHeader.currencyUomId)"/>
                                 <entity-update value-field="shippingItem"/>
                             </if>
                         </iterate>
@@ -579,20 +581,8 @@ along with this software (see the LICENSE.md file). If not, see
                                     productStoreId:productStoreId, vendorPartyId:orderPart.vendorPartyId,
                                     currencyUomId:orderHeader.currencyUomId}"/>
                     <iterate list="bulkOut.shippingRateInfoList" entry="shippingRateInfo">
-                        <if condition="productStore?.markupOrderShipLabels === 'Y' || ec.user.getPreference('AllStoresMarkupLabelOrder') === 'true'">
-                            <service-call name="mantle.shipment.CarrierServices.get#ShipLabelMarkup" out-map="markupOut" out-map-add-to-existing="false"
-                                    in-map="{productStoreId:productStore.productStoreId, carrierPartyId:shippingRateInfo.carrierPartyId,
-                                        shipmentMethodEnumId:shippingRateInfo.shipmentMethodEnumId}"/>
-
-                            <set field="markupAmount" from="toDecimal(markupOut?.markupAmount ?? 0)"/>
-                            <set field="markupMultiplier" from="toDecimal(markupOut?.markupMultiplier ?? 0)"/>
-
-                            <if condition="(!markupMultiplier.isZero() || !markupAmount.isZero()) &amp;&amp; shippingRateInfo.shippingTotal != null &amp;&amp; !toDecimal(shippingRateInfo.shippingTotal).isZero()">
-                                <set field="shippingRateInfo.shippingTotal" from="toDecimal(shippingRateInfo.shippingTotal).add(markupAmount).add(markupMultiplier.multiply(shippingRateInfo.shippingTotal).setScale(2, 'HALF_UP'))"/>
-                            </if>
-                        </if>
-
-                        <script>shippingRateInfoList.push(shippingRateInfo)</script>
+                        <script>shippingRateInfoList.push(ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipLabelMarkup.js')
+                                .markUpQuote(shippingRateInfo, productStore, orderHeader.currencyUomId))</script>
                     </iterate>
 
 
@@ -614,8 +604,9 @@ along with this software (see the LICENSE.md file). If not, see
                                     postalContactMechId:postalContactMechId, packageInfoList:packageInfoList}"/>
                         <!-- <log message="${shippingGatewayConfigId} - ${shippingGatewayConfig.getOrderRateServiceName} singleOut ${singleOut}"/> -->
                         <!-- a method the store's local rates do not deliver has no rate (impl-commerce P6), so it is left out -->
-                        <script>if (!singleOut.rateUnavailable) shippingRateInfoList.push(Object.assign({}, singleOut, {carrierPartyId:curCarrierMethod.carrierPartyId,
-                                shipmentMethodEnumId:curCarrierMethod.shipmentMethodEnumId}))</script>
+                        <script>if (!singleOut.rateUnavailable) shippingRateInfoList.push(ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipLabelMarkup.js')
+                                .markUpQuote(Object.assign({}, singleOut, {carrierPartyId:curCarrierMethod.carrierPartyId,
+                                    shipmentMethodEnumId:curCarrierMethod.shipmentMethodEnumId}), productStore, orderHeader.currencyUomId))</script>
                     </iterate>
                 </if>
             </iterate>
@@ -711,7 +702,9 @@ along with this software (see the LICENSE.md file). If not, see
                                     <set field="packageRouteSeg.estimatedAmount" from="packageRouteSeg.baseAmount"/></if>
                                 <if condition="packageRouteSeg.baseAmount == null">
                                     <set field="packageRouteSeg.baseAmount" from="packageRouteSeg.estimatedAmount"/></if>
-                                <set field="packageRouteSeg.estimatedAmount" from="toDecimal(packageRouteSeg.baseAmount).add(markupAmount).add(markupMultiplier.multiply(packageRouteSeg.baseAmount).setScale(2, 'HALF_UP'))"/>
+                                <set field="packageRouteSeg.estimatedAmount" from="ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipLabelMarkup.js')
+                                        .markedUp(packageRouteSeg.baseAmount, markupAmount, markupMultiplier,
+                                            packageRouteSeg.gatewayAmountUomId || routeSegment.costUomId || shipment.costUomId)"/>
                             </if>
                             <!-- normalize and calc RETURN label amounts -->
                             <if condition="packageRouteSeg.returnEstimatedAmount != null || packageRouteSeg.returnBaseAmount != null">
@@ -719,7 +712,9 @@ along with this software (see the LICENSE.md file). If not, see
                                     <set field="packageRouteSeg.returnEstimatedAmount" from="packageRouteSeg.returnBaseAmount"/></if>
                                 <if condition="packageRouteSeg.returnBaseAmount == null">
                                     <set field="packageRouteSeg.returnBaseAmount" from="packageRouteSeg.returnEstimatedAmount"/></if>
-                                <set field="packageRouteSeg.returnEstimatedAmount" from="toDecimal(packageRouteSeg.returnBaseAmount).add(markupAmount).add(markupMultiplier.multiply(packageRouteSeg.returnBaseAmount).setScale(2, 'HALF_UP'))"/>
+                                <set field="packageRouteSeg.returnEstimatedAmount" from="ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipLabelMarkup.js')
+                                        .markedUp(packageRouteSeg.returnBaseAmount, markupAmount, markupMultiplier,
+                                            packageRouteSeg.returnGatewayAmountUomId || routeSegment.costUomId || shipment.costUomId)"/>
                             </if>
                             <!-- save it -->
                             <entity-update value-field="packageRouteSeg"/>
@@ -735,6 +730,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="carrierPartyId" required="true"/>
             <parameter name="shipmentMethodEnumId" required="true"/>
             <parameter name="baseAmount" type="BigDecimal"><description>If specified will use to calculate markedUpAmount</description></parameter>
+            <parameter name="currencyUomId"><description>The currency of baseAmount, whose digits markedUpAmount is rounded to; two
+                when not given</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="markupAmount" type="BigDecimal"/>
@@ -771,7 +768,8 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="markupMultiplier" from="markupPercent.isZero() ? toDecimal(0) : markupPercent.divide(100).setScale(4, 'HALF_UP')"/>
 
             <if condition="baseAmount != null">
-                <set field="markedUpAmount" from="toDecimal(baseAmount).add(markupAmount).add(markupMultiplier.multiply(baseAmount).setScale(2, 'HALF_UP'))"/>
+                <set field="markedUpAmount" from="ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipLabelMarkup.js')
+                        .markedUp(baseAmount, markupAmount, markupMultiplier, currencyUomId)"/>
             </if>
         </actions>
     </service>

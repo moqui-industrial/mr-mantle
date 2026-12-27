@@ -53,10 +53,9 @@ function notesMatched(text, limits = {}) {
     if (!admin && !organizations.length) return none
     const noteLimit = limits.noteLimit ?? 500,
         partyLimit = limits.partyLimit ?? 200
-    const pattern = "%" + term.replace(/[\\%_]/g, c => "\\" + c) + "%"
     const events = Array.from(
         notes()
-            .condition(ec.entity.conditionFactory.makeCondition("body", "like", pattern).ignoreCase())
+            .condition(ec.entity.conditionFactory.makeCondition("body", "contains", term).ignoreCase())
             .selectField("communicationEventId")
             .selectField("partyId")
             .selectField("entryDate")

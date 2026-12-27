@@ -143,13 +143,7 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions><script><![CDATA[
             const cf = ec.entity.conditionFactory
-            const toMillis = (value) => {
-                if (value == null || value === '') return null
-                if (typeof value === 'number') return value
-                if (value instanceof Date) return value.getTime()
-                const number = Number(value)
-                return Number.isNaN(number) ? new Date(String(value)).getTime() : number
-            }
+            const {toMillis} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             // newest first: by consentDate, then by id (sequenced, so a later row has the larger id)
             const idOrder = (a, b) => (a.length - b.length) || (a < b ? -1 : a > b ? 1 : 0)
             const newestFirst = (a, b) => ((toMillis(b.consentDate) ?? 0) - (toMillis(a.consentDate) ?? 0)) ||
@@ -306,13 +300,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script><![CDATA[
             const cf = ec.entity.conditionFactory
             const CLP = 'mantle.marketing.contact.ContactListParty'
-            const toMillis = (value) => {
-                if (value == null || value === '') return null
-                if (typeof value === 'number') return value
-                if (value instanceof Date) return value.getTime()
-                const number = Number(value)
-                return Number.isNaN(number) ? new Date(String(value)).getTime() : number
-            }
+            const {toMillis} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             const idOrder = (a, b) => (a.length - b.length) || (a < b ? -1 : a > b ? 1 : 0)
             const newestFirst = (a, b) => ((toMillis(b.consentDate) ?? 0) - (toMillis(a.consentDate) ?? 0)) ||
                     idOrder(String(b.partyConsentId), String(a.partyConsentId))
@@ -476,13 +464,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="historyListPageRangeHigh" type="Integer"/>
         </out-parameters>
         <actions><script><![CDATA[
-            const toMillis = (value) => {
-                if (value == null || value === '') return null
-                if (typeof value === 'number') return value
-                if (value instanceof Date) return value.getTime()
-                const number = Number(value)
-                return Number.isNaN(number) ? new Date(String(value)).getTime() : number
-            }
+            const {toMillis} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             const idOrder = (a, b) => (a.length - b.length) || (a < b ? -1 : a > b ? 1 : 0)
             const newestFirst = (a, b) => ((toMillis(b.consentDate) ?? 0) - (toMillis(a.consentDate) ?? 0)) ||
                     idOrder(String(b.partyConsentId), String(a.partyConsentId))
@@ -609,13 +591,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script><![CDATA[
             const cf = ec.entity.conditionFactory
             const CLP = 'mantle.marketing.contact.ContactListParty'
-            const toMillis = (value) => {
-                if (value == null || value === '') return null
-                if (typeof value === 'number') return value
-                if (value instanceof Date) return value.getTime()
-                const number = Number(value)
-                return Number.isNaN(number) ? new Date(String(value)).getTime() : number
-            }
+            const {toMillis} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             const idOrder = (a, b) => (a.length - b.length) || (a < b ? -1 : a > b ? 1 : 0)
             const newestFirst = (a, b) => ((toMillis(b.consentDate) ?? 0) - (toMillis(a.consentDate) ?? 0)) ||
                     idOrder(String(b.partyConsentId), String(a.partyConsentId))
@@ -859,13 +835,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script><![CDATA[
             const cf = ec.entity.conditionFactory
             const CLP = 'mantle.marketing.contact.ContactListParty'
-            const toMillis = (value) => {
-                if (value == null || value === '') return null
-                if (typeof value === 'number') return value
-                if (value instanceof Date) return value.getTime()
-                const number = Number(value)
-                return Number.isNaN(number) ? new Date(String(value)).getTime() : number
-            }
+            const {toMillis} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             const idOrder = (a, b) => (a.length - b.length) || (a < b ? -1 : a > b ? 1 : 0)
             const newestFirst = (a, b) => ((toMillis(b.consentDate) ?? 0) - (toMillis(a.consentDate) ?? 0)) ||
                     idOrder(String(b.partyConsentId), String(a.partyConsentId))
@@ -1190,13 +1160,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script><![CDATA[
             const cf = ec.entity.conditionFactory
             const CLP = 'mantle.marketing.contact.ContactListParty'
-            const toMillis = (value) => {
-                if (value == null || value === '') return null
-                if (typeof value === 'number') return value
-                if (value instanceof Date) return value.getTime()
-                const number = Number(value)
-                return Number.isNaN(number) ? new Date(String(value)).getTime() : number
-            }
+            const {toMillis} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             const idOrder = (a, b) => (a.length - b.length) || (a < b ? -1 : a > b ? 1 : 0)
             const newestFirst = (a, b) => ((toMillis(b.consentDate) ?? 0) - (toMillis(a.consentDate) ?? 0)) ||
                     idOrder(String(b.partyConsentId), String(a.partyConsentId))
@@ -1460,13 +1424,7 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions><script><![CDATA[
             const cf = ec.entity.conditionFactory
-            const toMillis = (value) => {
-                if (value == null || value === '') return null
-                if (typeof value === 'number') return value
-                if (value instanceof Date) return value.getTime()
-                const number = Number(value)
-                return Number.isNaN(number) ? new Date(String(value)).getTime() : number
-            }
+            const {toMillis} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             token = null
             if (messageId) {
                 // the delivery of the outbound ledger that went out with the Message-ID (plans/archive/Data-Model-Review.md 12 #47): its list,
@@ -1559,13 +1517,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="routeContext" type="Map"/>
         </out-parameters>
         <actions><script><![CDATA[
-            const toMillis = (value) => {
-                if (value == null || value === '') return null
-                if (typeof value === 'number') return value
-                if (value instanceof Date) return value.getTime()
-                const number = Number(value)
-                return Number.isNaN(number) ? new Date(String(value)).getTime() : number
-            }
+            const {toMillis} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             valid = false
             routeContext = null
             const tokenText = token == null ? '' : String(token).trim()
@@ -1613,13 +1565,7 @@ along with this software (see the LICENSE.md file). If not, see
             </parameter></parameter>
         </out-parameters>
         <actions><script><![CDATA[
-            const toMillis = (value) => {
-                if (value == null || value === '') return null
-                if (typeof value === 'number') return value
-                if (value instanceof Date) return value.getTime()
-                const number = Number(value)
-                return Number.isNaN(number) ? new Date(String(value)).getTime() : number
-            }
+            const {toMillis} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             listList = []
             // every lookup counts against the requester first, as a link's (ExternalAccess.js tokenCapability) does, so a
             // requester over its limit is refused whether its token is good or not (SEC-PSS-44)
@@ -1703,13 +1649,7 @@ along with this software (see the LICENSE.md file). If not, see
                 skipped: it needs the preference page's sign-in (SEC-PSS-44)</description></parameter>
         </out-parameters>
         <actions><script><![CDATA[
-            const toMillis = (value) => {
-                if (value == null || value === '') return null
-                if (typeof value === 'number') return value
-                if (value instanceof Date) return value.getTime()
-                const number = Number(value)
-                return Number.isNaN(number) ? new Date(String(value)).getTime() : number
-            }
+            const {toMillis} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             changedList = []; failedContactListIds = []; marketingWithdrawn = false; unsubscribePending = false; verifyEmailSent = false
             signInRequired = false
             const links = ec.resource.script('component://mr-mantle/service/mantle/party/ListLinks.js')

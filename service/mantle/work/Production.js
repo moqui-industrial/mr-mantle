@@ -44,8 +44,7 @@ const WORK = "mantle.work.effort.WorkEffort",
 const releasedStatuses = ["WeApproved", "WeInProgress"]
 const closedStatuses = ["WeClosed", "WeCancelled"]
 const zero = () => toDecimal(0)
-const dec = value => toDecimal(value ?? 0)
-const {blank} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {blank, dec} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const str = value => (blank(value) ? null : String(value))
 const text = value => (value == null ? null : dec(value).compare(0) === 0 ? "0" : String(dec(value).toNumber()))
 const day = value => (value == null ? "" : ec.l10n.format(new Date(lib.ms(value)), "yyyy-MM-dd HH:mm"))

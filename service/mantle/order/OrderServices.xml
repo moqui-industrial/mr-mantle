@@ -239,7 +239,7 @@ General Order Placement and eCommerce Usage
             <!-- a person's call (Order Detail, Order Items, REST): the order's organization and the edit permission of the
                 part's direction, no status (its own actions change it), and for its ship-to a part still editable and an
                 address of its parties, and on an approved order only how it is handled; a customer's own cart only its shipping
-                (OrderNotes.js requirePartChange; mr-moqui plans/Big-Reviews1.md 2.1); Mantle's own callers beneath pass. The
+                (OrderNotes.js requirePartChange; mr-moqui plans/archive/Big-Reviews1.md 2.1); Mantle's own callers beneath pass. The
                 fields given are the parameters given. -->
             <set field="termsStand" from="false"/>
             <script><![CDATA[
@@ -268,7 +268,7 @@ General Order Placement and eCommerce Usage
     <service verb="get" noun="OrderItemTotal">
         <description>The line's amount and quantity, and its total rounded half up to the digits of the order's currency (two for
             USD and EUR, three for KWD, none for JPY), so that the part, the order, the checkout and the invoice add the same
-            amounts (mr-moqui plans/Big-Reviews1.md 3.6).</description>
+            amounts (mr-moqui plans/archive/Big-Reviews1.md 3.6).</description>
         <in-parameters>
             <parameter name="orderItem" type="EntityValue"><description>Can be a view-entity with OrderItem and at least
                 the fields orderId, orderItemSeqId, unitAmount, quantity, selectedAmount.</description></parameter>
@@ -327,7 +327,7 @@ General Order Placement and eCommerce Usage
     <service verb="get" noun="OrderTotals" allow-remote="false">
         <description>An order's totals by kind, each the sum of its lines' totals as get#OrderItemTotal rounds them to the
             order's currency, so they add up to the part totals and the grandTotal the order keeps, and a checkout asks what
-            the order records (mr-moqui plans/Big-Reviews1.md 3.6). A line is tax (ItemSalesTax, ItemVatTax), shipping
+            the order records (mr-moqui plans/archive/Big-Reviews1.md 3.6). A line is tax (ItemSalesTax, ItemVatTax), shipping
             (ItemShipping), a discount (a promotion's line, ItemDiscount, ItemDiscountAppease, ItemPromoDiscount or
             ItemCouponCredit) or a product (any other line), by OrderItemKinds.js. One part's when
             orderPartSeqId is given. It checks no access: the caller has reached the order.</description>
@@ -1220,7 +1220,7 @@ General Order Placement and eCommerce Usage
                 direction, for its ship-to a part still editable and an address of its parties or facility, and the payment's
                 methods only while it is promised: a paying one of its customer or bill-to party, a receiving one of its seller
                 (a supplier's current bank account) (OrderNotes.js requirePartChange, PaymentRuns.js requireMethods; mr-moqui
-                plans/Big-Reviews1.md 2.1); a blank leaves a field as it is here. Mantle's own callers beneath (checkout,
+                plans/archive/Big-Reviews1.md 2.1); a blank leaves a field as it is here. Mantle's own callers beneath (checkout,
                 returns) pass -->
             <set field="termsStand" from="false"/>
             <script>if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())
@@ -1428,7 +1428,9 @@ General Order Placement and eCommerce Usage
             <set field="amount" from="toDecimal(amount ?? orderPart?.partTotal ?? 0)"/>
             <if condition="amount.isZero()"><return message="Amount is 0.00, not creating Payments"/></if>
 
-            <set field="advanceAmount" from="amount.divide(2).setScale(amount.scale(), 'HALF_UP')"/>
+            <!-- halves in the order's currency, whatever decimals the amount is written with -->
+            <entity-find-one entity-name="mantle.order.OrderHeader" value-field="orderHeader"/>
+            <set field="advanceAmount" from="ec.l10n.roundCurrency(amount.divide(2), orderHeader?.currencyUomId || null)"/>
             <set field="remainingAmount" from="amount.subtract(advanceAmount)"/>
 
             <service-call name="mantle.account.PaymentServices.create#Payment" out-map="advanceOut"
@@ -1727,7 +1729,7 @@ General Order Placement and eCommerce Usage
                 .approveRefusal(orderId, orderPartSeqId)"/>
             <if condition="approveRefusal"><return error="true" message="${approveRefusal}"/></if>
             <!-- a person approves an order of their own organizations only, after the permission's own refusal
-                (PurchaseOrders.js approveScopeRefusal; mr-moqui plans/Big-Reviews1.md B-4) -->
+                (PurchaseOrders.js approveScopeRefusal; mr-moqui plans/archive/Big-Reviews1.md B-4) -->
             <if condition="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall()">
                 <set field="approveScope" from="ec.resource.script('component://mr-mantle/service/mantle/order/PurchaseOrders.js')
                     .approveScopeRefusal(orderId, orderPartSeqId)"/>
@@ -1915,7 +1917,7 @@ General Order Placement and eCommerce Usage
             Change, Purchase or Payment reason is released only by a user who works for the order's organization (HOLD_UNAVAILABLE
             otherwise, as for a missing reason); a Credit reason only through its owner, release#CreditHold, which records the
             approval and checks the approver and the organization: a person's call of this service is refused one
-            (HOLD_TYPE_DENIED; mr-moqui plans/Big-Reviews1.md B-4). A call with no user is its caller's to check.</description>
+            (HOLD_TYPE_DENIED; mr-moqui plans/archive/Big-Reviews1.md B-4). A call with no user is its caller's to check.</description>
         <in-parameters>
             <parameter name="orderHoldReasonId" required="true"/>
             <parameter name="releaseComment" required="true"/>
@@ -1986,7 +1988,7 @@ General Order Placement and eCommerce Usage
         <description>Release one hold reason a person places, Manual, Change or Purchase, through release#OrderHold and its checks
             (the type's permission, the order's organization, the comment); a Credit or Payment hold is refused (HOLD_TYPE_DENIED),
             as apply#OrderBatch's release refuses it: Credit is release#CreditHold's, Payment the order page's. Assist's
-            order_release_hold tool (mr-moqui plans/Big-Reviews1.md B-4).</description>
+            order_release_hold tool (mr-moqui plans/archive/Big-Reviews1.md B-4).</description>
         <in-parameters>
             <parameter name="orderHoldReasonId" required="true"/>
             <parameter name="releaseComment" required="true"/>
@@ -2158,7 +2160,7 @@ General Order Placement and eCommerce Usage
             <script>ec.resource.script('component://mr-mantle/service/mantle/order/OrderNotes.js').execute('removePartParty', context)</script>
         </actions>
     </service>
-    <!-- An order's ship-to (mr-moqui plans/Big-Reviews1.md 2.1, G:B2-5): the party's contact services no longer change an
+    <!-- An order's ship-to (mr-moqui plans/archive/Big-Reviews1.md 2.1, G:B2-5): the party's contact services no longer change an
         order; Order Detail's address dialog and validate#PostalAddress's correction set it here -->
     <service verb="set" noun="OrderPartAddress" allow-remote="false">
         <description>An order's ship-to address (OrderPart.postalContactMechId): on the part named, and on each part that had

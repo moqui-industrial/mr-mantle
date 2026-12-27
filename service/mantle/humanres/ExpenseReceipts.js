@@ -64,6 +64,9 @@ function extract(invoiceId, row) {
         if (file.getExists()) file.delete()
     }
 }
+// The bytes of a receipt that is a photo, by its name (Expense.js takes the names of a photo, a PDF or a text file), else null.
+const photo = (invoiceId, row) =>
+    /\.(jpe?g|png|gif|webp|heic|heif|bmp|tiff?)$/i.test(String(row.description || "")) ? bytesOf(invoiceId, row) : null
 function lines(invoiceId) {
     const byContent = new Map()
     for (const item of rows(CLAIM + "Item", {invoiceId})) {
@@ -170,4 +173,4 @@ function guard(row, operation) {
     )
         unavailable()
 }
-;({snapshot, selection, read, verify, retire, extract, guard})
+;({snapshot, selection, read, verify, retire, extract, photo, guard})

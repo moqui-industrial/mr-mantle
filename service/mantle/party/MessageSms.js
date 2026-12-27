@@ -14,18 +14,23 @@
  *   it for every sender, a campaign's dispatch running as the system included; mr-moqui docs/tools/Comms.md "Provider hooks"): the hook
  *   carries the two numbers only, so the topic is the ledger's to check (MessageDeliveries.js consentOf); this answers yes only when a
  *   party holding toNumber has PcpSms granted with an organization that owns fromNumber (its organization's row, else the global one,
- *   or one of its topics' latest rows; no global or organization withdrawal) and the number has no SMS suppression of every
- *   organization or that one; no otherwise.
+ *   or one of its topics' latest rows; no global or organization withdrawal; a consent given for a number is for that number only)
+ *   and the number has no SMS suppression of every organization or that one; no otherwise.
  * - STOP (note#SmsKeyword, the EECA SmsOptOut.eecas.xml on the framework's moqui.call.SmsOptOut): a STOP to one of an organization's
  *   numbers withdraws PcpSms with that organization for every party holding the number (once: a party already withdrawn there is left)
  *   and adds an SMS suppression of the number for it (never doubled). A START ends neither: new consent needs new evidence.
+ * - Notices (queue#NoticeText, Big-Reviews1 D-11): a transactional text beside a notice's email, for an organization with a ready
+ *   profile for transactional texts.
  * Reads and writes are the authority's own (authorization disabled); only Mantle services and the framework's hook call these.
  */
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {find, one, call, ms} = lib
+const {find, one, call, uncheckedCall, ms} = lib
 const suppressions = ec.resource.script("component://mr-mantle/service/mantle/party/MessageSuppressions.js")
+// loaded when a notice asks for its profile, as that module loads this one for a text message profile
+const profiles = () => ec.resource.script("component://mr-mantle/service/mantle/party/MessageSendingProfiles.js")
 const NUMBER = "moqui.call.PhoneNumber"
 const BRIDGE = "moqui.chat.ChatBridge"
+const DELIVERY = "mantle.party.MessageDelivery"
 const {text, blank} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const fixRoutes = {profile: "marketingSendingProfiles", numbers: "voiceNumbers"}
 
@@ -66,6 +71,8 @@ function e164Of(number) {
     if (local.trim().startsWith("+")) return e164Text(local)
     return e164Text(digits)
 }
+// The number of a contact mechanism in E.164.
+const numberOf = contactMechId => e164Of(one("mantle.party.contact.TelecomNumber", {contactMechId}))
 // The parties with a current telecom number that is phoneNumber (E.164): candidates by its last seven digits, as stored or written
 // 123-4567 (much of Mantle's data has the dash), kept when the whole number is it.
 function partiesWith(phoneNumber) {
@@ -209,7 +216,8 @@ function estimate(body, profile, recipientCount) {
         estimateText: parts.join(", ")
     })
 }
-// The words a promotional text ends with, so the person knows how to stop it (carrier rules); added when the text has no STOP.
+// The words a promotional text and a notice end with, so the person knows how to stop them (carrier rules); added when the text has
+// no STOP.
 const optOutLine = () => ec.l10n.localize("Reply STOP to opt out")
 const withOptOut = body => {
     const value = text(body)
@@ -220,14 +228,19 @@ const withOptOut = body => {
 // ===== the sms-consent answer =====
 // The PcpSms state of a party with an organization from its rows newest first: withdrawn when its latest global row or its latest row
 // of the organization withdraws; granted when not withdrawn and the organization's row (else the global one) grants, or the latest
-// row of one of the organization's topics (a list it owns) grants.
-function smsConsentWith(partyId, organizationPartyId) {
+// row of one of the organization's topics (a list it owns) grants. For a text to phoneNumber, a grant given for another number is
+// left out (Big-Reviews1 D-11), while a withdrawal counts whatever its number; with no phoneNumber the rows count as they are.
+// consentCountsFor is the same rule by contact mechanism, for who may get a campaign (MarketingEligibility.js).
+function smsConsentWith(partyId, organizationPartyId, phoneNumber = null) {
+    const to = e164Text(phoneNumber)
+    const forNumber = row =>
+        !phoneNumber || row.statusId !== "PconGranted" || !row.contactMechId || (!!to && numberOf(row.contactMechId) === to)
     const all = Array.from(
         find("mantle.party.PartyConsent", {partyId, purposeEnumId: "PcpSms"})
             .orderBy("-consentDate")
             .orderBy("-partyConsentId")
             .list()
-    ).filter(row => (ms(row.consentDate) ?? 0) <= ms(ec.user.nowTimestamp))
+    ).filter(row => (ms(row.consentDate) ?? 0) <= ms(ec.user.nowTimestamp) && forNumber(row))
     const rows = all.filter(row => !row.contactListId)
     const global = rows.find(row => !row.organizationPartyId) || null
     const scoped = rows.find(row => row.organizationPartyId === organizationPartyId) || null
@@ -243,6 +256,12 @@ function smsConsentWith(partyId, organizationPartyId) {
             return {withdrawn: false, granted: true}
     return {withdrawn: false, granted: false}
 }
+// Whether a consent row counts for an address of its party: one with no address for each of them, one with an address for that one,
+// and a withdrawal of texts, given for any number, for them all.
+const consentCountsFor = (row, contactMechId) =>
+    !row.contactMechId ||
+    row.contactMechId === contactMechId ||
+    (row.purposeEnumId === "PcpSms" && row.statusId === "PconWithdrawn")
 // check#SmsConsent: {consent} for a promotional text from fromNumber to toNumber.
 function consent(p) {
     const from = e164Text(p.fromNumber)
@@ -253,51 +272,64 @@ function consent(p) {
     const holders = partiesWith(to)
     for (const org of owners) {
         if (suppressions.suppressedOf("MdcSms", [to], org, false).suppressed.length) continue
-        if (holders.some(partyId => smsConsentWith(partyId, org).granted)) return {consent: true}
+        if (holders.some(partyId => smsConsentWith(partyId, org, to).granted)) return {consent: true}
     }
     return {consent: false}
 }
 
 // ===== Big-Reviews1 6.11 (Easy-Wins D-11): texts for transactional notices =====
-// Whether this install can text at all: the framework's system sender is set up (a number with a messaging bridge that is on).
-function textingAvailable() {
-    try {
-        return call("org.moqui.SmsServices.check#SystemSender", {}).available === true
-    } catch (error) {
-        ec.message.clearErrors()
-        return false
-    }
-}
-// The number a party's notices are texted to: their current mobile number (PhoneMobile) that does not refuse solicitation, as
-// E.164; null without one.
-function noticeNumberOf(partyId) {
+// The sending profile an organization's notices go by: {profile}, or the reason there is none. Its number, quiet hours, throttle and
+// cost are the profile's, and having one is how the organization turns these texts on, so one with no purpose set, a campaign's
+// too, does not: a text message profile in effect for transactional messages, ready (readinessOf). NO_PROFILE with none,
+// SMS_UNAVAILABLE when none of them is ready.
+function noticeProfile(organizationPartyId) {
     const rows = Array.from(
+        find("mantle.party.MessageSendingProfile", {
+            organizationPartyId,
+            channelEnumId: "MdcSms",
+            purposeEnumId: "MtpTransactional"
+        })
+            .conditionDate("fromDate", "thruDate", ec.user.nowTimestamp)
+            .orderBy("messageSendingProfileId")
+            .list()
+    )
+    if (!rows.length) return {reasonCode: "NO_PROFILE"}
+    const profile = rows.find(row => profiles().readinessOf(row).ready)
+    return profile ? {profile} : {reasonCode: "SMS_UNAVAILABLE"}
+}
+// The numbers a party's notices may be texted to: their current mobile numbers (PhoneMobile) that do not refuse solicitation, as
+// E.164, the newest first.
+const noticeNumbersOf = partyId =>
+    Array.from(
         find("mantle.party.contact.PartyContactMechTelecomNumber", {partyId, contactMechPurposeId: "PhoneMobile"})
             .conditionDate("fromDate", "thruDate", ec.user.nowTimestamp)
             .orderBy("-fromDate")
             .list()
     )
-    for (const row of rows) if (row.allowSolicitation !== "N" && e164Of(row)) return e164Of(row)
-    return null
-}
+        .filter(row => row.allowSolicitation !== "N")
+        .map(e164Of)
+        .filter(Boolean)
 // queue#NoticeText: a transactional notice (a party's own order, invoice or case) as a text through the delivery ledger, beside its
-// email, only when the install can text (else SMS_UNAVAILABLE, nothing queued), the recipient has a mobile number (NO_NUMBER) and
-// has recorded consent to texts with the organization (PcpSms granted, not withdrawn; NO_CONSENT), and the number is not suppressed
-// for it (SUPPRESSED). The ledger checks the consent again when it hands the text off. {queued, reasonCode, deliveryId, statusId}
-// Unwired on purpose: no notice calls it yet; which notices go by text, and their throttling, are the owner's to decide.
+// email, by the organization's sending profile (else nothing is queued: NO_PROFILE, SMS_UNAVAILABLE), only when the recipient has a
+// mobile number (NO_NUMBER) and has recorded consent to texts with the organization for it (PcpSms granted, not withdrawn;
+// NO_CONSENT), and the number is not suppressed for it (SUPPRESSED). The ledger checks the consent again when it hands the text off,
+// outside the profile's quiet hours and within its throttle. A text of the event that was suppressed was not sent, so it is put back
+// (a shipment taken back while its text waited ships again). {queued, reasonCode, deliveryId, statusId}
 function queueNotice(p) {
     const recipientPartyId = text(p.recipientPartyId)
     const organizationPartyId = text(p.organizationPartyId)
     const smsText = text(p.smsText)
     if (!text(p.eventKey) || !recipientPartyId || !organizationPartyId || !smsText)
         throw new Error("A notice's text needs its event, recipient, organization and text")
-    if (!textingAvailable()) return {queued: false, reasonCode: "SMS_UNAVAILABLE"}
-    const number = noticeNumberOf(recipientPartyId)
-    if (!number) return {queued: false, reasonCode: "NO_NUMBER"}
-    if (!smsConsentWith(recipientPartyId, organizationPartyId).granted) return {queued: false, reasonCode: "NO_CONSENT"}
+    const {profile, reasonCode} = noticeProfile(organizationPartyId)
+    if (!profile) return {queued: false, reasonCode}
+    const numbers = noticeNumbersOf(recipientPartyId)
+    if (!numbers.length) return {queued: false, reasonCode: "NO_NUMBER"}
+    const number = numbers.find(value => smsConsentWith(recipientPartyId, organizationPartyId, value).granted)
+    if (!number) return {queued: false, reasonCode: "NO_CONSENT"}
     if (suppressions.suppressedOf("MdcSms", [number], organizationPartyId, false).suppressed.length)
         return {queued: false, reasonCode: "SUPPRESSED"}
-    const out = call("mantle.party.MessageServices.queue#Delivery", {
+    const out = uncheckedCall("mantle.party.MessageServices.queue#Delivery", {
         eventKey: text(p.eventKey),
         sourceEnumId: "MdsrcNoticeText",
         recipientPartyId,
@@ -305,13 +337,48 @@ function queueNotice(p) {
         channelEnumId: "MdcSms",
         templateKey: text(p.noticeKey) || "notice",
         organizationPartyId,
+        sendingProfileId: profile.messageSendingProfileId,
         transactional: true,
-        bodyParameters: {smsText},
+        bodyParameters: {smsText: withOptOut(smsText)},
         recordEntityName: text(p.recordEntityName) || null,
         recordId: text(p.recordId) || null,
         sendNow: p.sendNow === true || p.sendNow === "true"
     })
-    return {queued: true, reasonCode: null, deliveryId: out.deliveryId, statusId: out.statusId}
+    const statusId = out.created
+        ? out.statusId
+        : putBack(out.deliveryId, {
+              toAddress: number,
+              messageSendingProfileId: profile.messageSendingProfileId,
+              parametersJson: JSON.stringify({smsText: withOptOut(smsText)})
+          })
+    return {queued: true, reasonCode: null, deliveryId: out.deliveryId, statusId}
+}
+// A suppressed notice queued again with what its event tells now; one in any other state is left as it is. Under the delivery's lock,
+// as an attempt may be suppressing it now.
+function putBack(messageDeliveryId, values) {
+    return ec.transaction.runRequireNew(null, "The text " + messageDeliveryId + " was not queued again", () => {
+        const delivery = find(DELIVERY, {messageDeliveryId}).forUpdate(true).one()
+        if (delivery?.statusId !== "MdsSuppressed") return delivery?.statusId || null
+        const statusId = "MdsQueued"
+        uncheckedCall("update#" + DELIVERY, {
+            ...values,
+            messageDeliveryId,
+            statusId,
+            nextAttemptDate: ec.user.nowTimestamp,
+            lastError: null
+        })
+        return statusId
+    })
+}
+// build#NoticeText, the ledger's at each attempt: the text as queued, or suppress when what it tells holds no longer: a shipment
+// taken back from shipped while the text waited for the end of the quiet hours.
+function buildNotice(p) {
+    const delivery = one(DELIVERY, {messageDeliveryId: p.deliveryId})
+    if (delivery?.recordEntityName === "mantle.shipment.Shipment") {
+        const statusId = one(delivery.recordEntityName, {shipmentId: delivery.recordId})?.statusId
+        if (!["ShipShipped", "ShipDelivered"].includes(statusId)) return {suppress: "The shipment is not shipped"}
+    }
+    return {smsText: lib.json(delivery?.parametersJson, {}).smsText}
 }
 
 // ===== STOP =====
@@ -366,8 +433,9 @@ function noteKeyword(p) {
     consent,
     noteKeyword,
     smsConsentWith,
+    consentCountsFor,
     execute: (op, parameters) => {
-        const operations = {consent, noteKeyword, queueNotice, estimate: p => estimate(p.body, null, null)}
+        const operations = {consent, noteKeyword, queueNotice, buildNotice, estimate: p => estimate(p.body, null, null)}
         if (!Object.hasOwn(operations, op)) throw new Error("Unknown text message operation " + op)
         return operations[op](parameters || {})
     }

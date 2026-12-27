@@ -273,3 +273,25 @@ feature("1099-MISC form data for the same employment and a payroll invoice made 
         invoice.currencyUomId == "USD"
     },
 })
+
+// Big-Reviews1 3.6: at an exact half the smaller amount, by the currency's digits
+feature("a garnishment of pay in dinars is limited to three decimals, and never rounds a half up over its percentage", {
+    when() {
+        const paid = call("mantle.party.PartyServices.create#Person", { firstName: "Dina", lastName: "Dinar", roleTypeId: "Employee" }).partyId
+        call("create#mantle.humanres.employment.Employee", { partyId: paid })
+        call("mantle.party.ContactServices.store#PartyContactInfo", { partyId: paid, postalContactMechPurposeId: "PostalHome", address1: "6 Home St", city: "Orem",
+                stateProvinceGeoId: "USA_UT", postalCode: "84057", countryGeoId: "USA" })
+        const position = call("create#mantle.humanres.position.EmplPosition", { organizationPartyId: orgId, emplPositionClassId: "Programmer", salaryFlag: "Y", fromDate: day(year - 1, 1, 1) }).emplPositionId
+        const partyRelationshipId = call("mantle.humanres.EmploymentServices.create#Employment", { fromPartyId: paid, toPartyId: orgId, fromDate: day(year - 1, 1, 1),
+                emplPositionId: position, timePeriodTypeId: "PayrollMonth" }).partyRelationshipId
+        call("mantle.humanres.EmploymentServices.create#EmploymentSalary", { partyRelationshipId, amount: "1000.023", currencyUomId: "KWD", fromDate: day(year - 1, 1, 1) })
+        const detail = call("mantle.humanres.PayrollServices.get#EmploymentPayDetail", { partyRelationshipId, timePeriodId: monthId })
+        return { disposable: n(detail.disposablePayAmount), garnished: n(detail.adjustmentList.find(a => a.description == "Test Garnishment").amount), net: n(detail.netPayAmount) }
+    },
+    then({ disposable, garnished, net }) {
+        // 1000.023 less 62.001 and 100; a quarter is 209.5055
+        disposable == 838.022
+        garnished == -209.505
+        net == 628.517
+    },
+})

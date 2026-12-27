@@ -4,6 +4,65 @@ Defects found here in behaviour that Mantle carries over from the Java component
 [mantle-udm](https://github.com/moqui/mantle-udm) and [mantle-usl](https://github.com/moqui/mantle-usl), with what was
 changed here. Each is a candidate to take back upstream. Add one entry per fix, newest first.
 
+## Depreciation years that never moved, negative months and the last cents (Dec 27, 2026)
+
+- **Behavior:** `calculate#FixedAssetDepreciation` compared days of the year. By the sum of the years' digits `yearsRemaining` went
+  to 0 and below after the end of life, so an asset with a rest got negative months from a year after it on. `isLastYearPeriod` was
+  never true for a life that ends in January or on the last days or, but for some leap years, the first (in some years also the second) of a month, so
+  `Asset.yearBeginDepreciation` never moved: double declining kept its first year's amount (an asset of three years was used up
+  in 19 months). For an end on the first of a month the sum of the years' digits gave each year's twelfth month the next year's
+  digits, and the last month nothing. The day a month was posted on changed the year too: on a day before the one the asset was
+  acquired on, a year moved a month late or once more in the first month. In currencies of two decimals the cents that rounding left
+  stayed after the last month.
+- **Fixed here:** a year runs between the anniversaries of the end of life and is counted in months, on any posting day
+  (`ledger/DepreciationYears.js`), `yearsRemaining` is 0 from the month of the end of life on, and the last month takes the rounding's
+  rest in every currency. An asset with an earlier year whose last month did not move it begins its year with what was posted before it.
+  A disposal no longer waits for months that post nothing.
+- **Not changed:** months posted, and months never posted, which the last month does not catch up. The useful life is still the
+  difference of the calendar years, so a life ending on Dec 31 of an asset acquired on Jan 1 counts one year less.
+- **Verification:** Mantle `AccountingFixedAssets`; whole lives of one to ten years by the three methods, month by month against
+  the old calculation: 12 months a year that add up to the cost less the residual, and the same months where the old ones were right.
+- **Upstream candidate:** the same date arithmetic in the service's script and the last month's rest; no schema change.
+
+## Delivery quotes without the store's label markup (Dec 27, 2026)
+
+- **Behavior:** `get#OrderShippingRatesBulk` added the store's markup to the rates of a gateway's bulk service, not to those it asks
+  for one method at a time (`getOrderRateServiceName`, as the local gateway has), though `calculate#OrderPartShipping` charges it: a
+  quote of 1.005 was charged as 1.106.
+- **Fixed here:** one function (`shipment/ShipLabelMarkup.js`, `markUpQuote`) marks up both.
+- **Verification:** Mantle `StoreShippingRates` (the quote, the charge and its line, in dinars and dollars) and `CarrierServices`.
+- **Upstream candidate:** the same markup in the loop over the single methods; no schema change.
+
+## Invoice adjustments and grouped time were not rounded, financial accounts to two decimals (Dec 27, 2026)
+
+- **Behavior:** `post#InvoiceAdjustment` posted quantity times amount unrounded and counted a quantity of 0 as 1, while
+  `get#InvoiceTotal` rounds the line and counts nothing, so the receivable and the invoice could differ. `create#TimeEntryInvoiceItems`
+  added unrounded entries when it billed them in one line. `deposit#`, `withdraw#` and `adjust#FinancialAccount` rounded to two decimals
+  in every currency, and `create#OrderPayments50Split` to as many as the amount given had (101 became 51 and 50).
+- **Fixed here:** an adjustment is posted at what the invoice's total counts for it, each entry is rounded by the invoice's currency
+  and then added, a financial account rounds by its own currency and the split by its order's.
+- **Verification:** Mantle `InvoicePaymentMisc`, `OrderLifecycle`, `WorkManualTimeBilling` and `FinancialAccountServices`.
+- **Upstream candidate:** round by `ec.l10n.roundCurrency` at these sites; no schema change.
+
+## Bank files, depreciation and shipping markups at two decimals in every currency (Dec 27, 2026)
+
+- **Behavior:** `import#BaiVersion2` divided every BAI2 amount by 100, though the format has no decimal point and the
+  currency says how many digits are decimals: 5,000 yen became 50.00 and 5.000 dinars 50.00.
+  `calculate#FixedAssetDepreciation` rounded the year and the month to two decimals. A store's shipping markup
+  (`CarrierServices`, `ShipmentInfoServices`, six copies in the first and one in the second) rounded the percentage alone to two
+  decimals and left the rest of the charge as it was.
+- **Fixed here:** a BAI2 amount is read by the digits of its account's currency (`account/BankReconciliation.js`), its key
+  still made of the amount as cents, so a file imported before adds nothing. Depreciation rounds by
+  `ec.l10n.roundCurrency`; in a currency without two decimals the last month takes what the rounding of the months before
+  left (28 yen of 1,000,000 over nine years, by the straight line). One function (`shipment/ShipLabelMarkup.js`) rounds the whole marked
+  up charge to its currency.
+- **Changed later:** in a currency of two decimals the rounding of the months still left some cents after an asset's last
+  month; the last month takes them too now (the entry on depreciation years).
+- **Verification:** Mantle `AccountingBankReconciliation` (yen and dinar files, imported again), `AccountingFixedAssets`
+  (yen, dinars and dollars; the last month by each method), `StoreShippingRates` and `CarrierServices` (markups).
+- **Upstream candidate:** the same rounding by currency at these places; lines already imported in such a currency need
+  their amounts corrected (docs/Upgrading.md). No schema change.
+
 ## Order and invoice lines rounded to two decimals in every currency (Dec 17, 2026)
 
 - **Behavior:** an order's and an invoice's line amounts rounded to a literal two decimals in every currency (the
@@ -19,8 +78,8 @@ changed here. Each is a candidate to take back upstream. Add one entry per fix, 
   so its total stays its posted receivable (`account/InvoiceRounding.js`; docs/Upgrading.md). A new `get#OrderTotals`
   gives an order's totals by kind over `get#OrderItemTotal`; the shop's checkout asks that total, which a price of three
   decimals had left a cent from the order's own.
-- **Not changed:** shipping rate markups (`CarrierServices`, `ShipmentInfoServices`), time entry and project billing
-  amounts (`InvoiceServices` time entries, `ProjectServices`) and asset depreciation still round to two.
+- **Changed later:** time entry and project billing amounts, shipping rate markups and asset depreciation (the two entries of
+  Dec 27, 2026).
 - **Verification:** Mantle `OrderLifecycle` (a three-decimal price in USD with its print, a KWD order and invoice, a KWD
   order with a discount shipped, invoiced and paid, an invoice posted at two digits) and `ShopCheckout` (the checkout's
   due amount and payment equal to the order's total).

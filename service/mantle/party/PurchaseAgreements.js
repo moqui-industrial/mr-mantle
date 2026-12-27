@@ -77,12 +77,12 @@ const {
     textOrNull: text,
     quantityText,
     enumText,
-    statusText
+    statusText,
+    dec
 } = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 // a field the caller gave: an empty text clears it, a missing one (undefined or null, as a screen passes a field its form
 // does not have) leaves it
 const given = (p, field) => p[field] !== undefined && p[field] !== null
-const dec = value => toDecimal(value ?? 0)
 const now = () => Number(ec.user.nowTimestamp)
 const nonNegative = value => (value.compare(0) < 0 ? toDecimal(0) : value)
 const revisionOf = agreement => Number(agreement.agreementRevision ?? 1)

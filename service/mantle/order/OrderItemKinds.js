@@ -1,4 +1,4 @@
-// The kinds of an order's lines, which its totals add up by (get#OrderTotals; mr-moqui plans/Big-Reviews1.md 3.6): tax,
+// The kinds of an order's lines, which its totals add up by (get#OrderTotals; mr-moqui plans/archive/Big-Reviews1.md 3.6): tax,
 // shipping, a discount (a promotion's line or a discount type) and a product (any other line). One list of each for every
 // module that groups lines.
 const taxTypes = ["ItemSalesTax", "ItemVatTax"]

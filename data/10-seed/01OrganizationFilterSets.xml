@@ -151,7 +151,7 @@
                 filterMap="({_join:'or', _list:[{payrollOrigin:null}, {payrollOrigin:'Y', _comp:'!='}]})"/>
     </moqui.security.EntityFilterSet>
 
-    <!-- An internal note on a record two organizations share is its writer's organization's (mr-moqui plans/Big-Reviews1.md
+    <!-- An internal note on a record two organizations share is its writer's organization's (mr-moqui plans/archive/Big-Reviews1.md
         2.6, Q5); a note for the other side, or one with no writer's organization, keeps the record's visibility. Seed, not
         seed-initial with the sets' other filters (15-seed-initial/OrganizationFilters.xml), so a seed load adds them to a
         database made before them. -->

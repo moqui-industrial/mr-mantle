@@ -4,7 +4,7 @@
 // its author or a holder of RECORD_NOTE_ADMIN, and an empty one is refused; a party is added to a part once by a holder of
 // the edit permission of the part's direction (the other direction's holder refused) and removed while it is there. An order
 // is approved by an approver of its organization, and another organization's is answered as missing (approve#Order, which
-// Assist's order_approve tool calls; mr-moqui plans/Big-Reviews1.md B-4). A person releases a Credit hold only through its
+// Assist's order_approve tool calls; mr-moqui plans/archive/Big-Reviews1.md B-4). A person releases a Credit hold only through its
 // owner (release#CreditHold), never release#OrderHold, a Payment hold only of their organization, and release#PersonOrderHold
 // (Assist's order_release_hold) only a Manual, Change or Purchase hold.
 // Standalone: spec-local organizations, users and orders.

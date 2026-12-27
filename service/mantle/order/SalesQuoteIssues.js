@@ -61,12 +61,19 @@ const responseTypes = {accept: "SqrAccept", decline: "SqrDecline"}
 const ends = {revised: "SqeRevised", withdrawn: "SqeWithdrawn", declined: "SqeDeclined", superseded: "SqeSuperseded"}
 const dayMs = 24 * 60 * 60 * 1000
 
-const {blank, textOrNull: text, yes: flag, enumText, statusText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {
+    blank,
+    textOrNull: text,
+    yes: flag,
+    enumText,
+    statusText,
+    nowMillis: nowMs,
+    dayText,
+    quantityText
+} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const L = value => ec.l10n.localize(value)
-const nowMs = () => ms(ec.user.nowTimestamp)
 const revisionOf = order => Number(order?.orderRevision ?? 1)
 const partyName = partyId => (partyId ? lib.partyNames([partyId])[partyId] || partyId : "")
-const dayText = value => (value == null || value === "" ? "" : ec.l10n.format(new Date(ms(value)), "d MMM yyyy"))
 const moneyText = (value, currencyUomId) =>
     value == null ? "" : ec.l10n.formatCurrency(ec.l10n.roundCurrency(toDecimal(value), currencyUomId), currencyUomId)
 // The order's totals by kind (get#OrderTotals: each line rounded to the currency, as the order's grandTotal); a quote's
@@ -79,7 +86,6 @@ function totalsOf(orderId) {
         tax: toDecimal(out.taxTotal ?? 0)
     }
 }
-const quantityText = value => (value == null ? "" : ec.l10n.format(toDecimal(value), "#,##0.###"))
 // a quote's and its order's status in Sales' words (StatusLabels.js)
 const statusLabels = () => ec.resource.script("component://mr-mantle/service/mantle/other/StatusLabels.js")
 // A response's result in Sales' words: a decline's quote is Declined; an acceptance's order Awaiting approval, Approved or On hold.

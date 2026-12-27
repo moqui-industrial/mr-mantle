@@ -55,10 +55,7 @@ const plusTagSetting = "MntIntakePlusTag"
 
 const {blank, textOrNull: text, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const factory = () => ec.entity.conditionFactory
-const like = (field, term) =>
-    factory()
-        .makeCondition(field, "like", "%" + String(term).replace(/[\\%_]/g, c => "\\" + c) + "%")
-        .ignoreCase()
+const has = (field, term) => factory().makeCondition(field, "contains", term).ignoreCase()
 const anyOf = conditions => factory().makeCondition(conditions, "or")
 const dateText = value => (value == null || value === "" ? "" : lib.dateText(value))
 // a status in Maintenance's words (MaintenanceAccess.js workStatusText: In planning, On hold)
@@ -285,13 +282,13 @@ function reportTargets(p) {
     const inFacilities = facilityIds.length ? factory().makeCondition("facilityId", "in", facilityIds) : null
     const where = [owned, inFacilities].filter(Boolean)
     if (organizationPartyIds != null) equipment.condition(where.length ? anyOf(where) : owned)
-    if (term) equipment.condition(anyOf([like("assetName", term), like("assetId", term), like("serialNumber", term)]))
+    if (term) equipment.condition(anyOf([has("assetName", term), has("assetId", term), has("serialNumber", term)]))
     for (const row of Array.from(equipment.list()))
         if (covers(organizationPartyIds, maintenanceAccess.assetOrganization(row.assetId)))
             options.push({value: "asset:" + row.assetId, label: (row.assetName || row.assetId) + " (equipment)"})
     if (facilityIds.length) {
         const facilities = find(FACILITY).condition("facilityId", "in", facilityIds).orderBy("facilityName").limit(choiceLimit)
-        if (term) facilities.condition(anyOf([like("facilityName", term), like("facilityId", term)]))
+        if (term) facilities.condition(anyOf([has("facilityName", term), has("facilityId", term)]))
         for (const row of Array.from(facilities.list()))
             options.push({value: "facility:" + row.facilityId, label: (row.facilityName || row.facilityId) + " (facility)"})
     }
@@ -443,7 +440,7 @@ function findRequests(p) {
     }
     if (!blank(p.requestId)) query.condition("requestId", text(p.requestId))
     const term = text(p.text)
-    if (term) query.condition(anyOf([like("requestId", term), like("requestName", term)]))
+    if (term) query.condition(anyOf([has("requestId", term), has("requestName", term)]))
     const status = text(p.statusId) || "open"
     if (status === "open") query.condition("statusId", "in", openStatuses)
     else if (status === "untriaged") query.condition("statusId", "ReqSubmitted")

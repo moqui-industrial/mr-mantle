@@ -27,8 +27,13 @@ const ORDER = "mantle.work.maintenance.MaintenanceWorkOrder"
 const minuteMs = 60 * 1000
 const valueCap = 500
 
-const {blank, textOrNull: text, yes: flag, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
-const nowMs = () => ms(ec.user.nowTimestamp)
+const {
+    blank,
+    textOrNull: text,
+    yes: flag,
+    enumText,
+    nowMillis: nowMs
+} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const stampOf = row => ms(row?.lastUpdatedStamp) ?? 0
 const dateText = value => (value == null || value === "" ? "" : lib.dateText(value))
 const organizationName = partyId => one("mantle.party.Organization", {partyId})?.organizationName || partyId

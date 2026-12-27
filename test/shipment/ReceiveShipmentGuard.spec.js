@@ -1,5 +1,5 @@
 // receive#ShipmentProduct and receive#EntireShipment for a person's call (Marble's Shipment Detail Receive and Receive All, Find
-// Shipment's bulk receive; plans/Big-Reviews1.md 1.4): the receive permission (STOCK_RECEIVE), an incoming shipment that is not
+// Shipment's bulk receive; plans/archive/Big-Reviews1.md 1.4): the receive permission (STOCK_RECEIVE), an incoming shipment that is not
 // one of the kinds with a guarded receipt of their own (a purchase receipt, a customer return, a transfer), and the facility
 // received into, the shipment's destination, one of the user's organizations (ShipmentRecords.js requirePersonReceive). Mantle's
 // own receipts beneath (receive#ShipmentStock, receive#EntireShipment's lines) and a call with no user pass. A receiver of the

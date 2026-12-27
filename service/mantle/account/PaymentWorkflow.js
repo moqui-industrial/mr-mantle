@@ -141,26 +141,51 @@ function query(scope, kind, filters = {}) {
                   )
                 : q.condition("effectiveDate", "less-equals", end)
         }
-        const today = lib.policy.todayOf(org)
-        if (filters.dueBucket === "overdue" && invoice) q = q.condition("dueDate", "less", today)
-        if (filters.dueBucket === "current" && invoice)
-            q = q.condition(
-                cf.makeCondition(
-                    [cf.makeCondition("dueDate", "greater-equals", today), cf.makeCondition("dueDate", "is-null", null)],
-                    "or"
-                )
-            )
         if (filters.text)
             q = q.condition(
                 cf.makeCondition(
                     (invoice ? ["invoiceId", "referenceNumber", "description"] : ["paymentId", "paymentRefNum", "comments"]).map(
-                        field => cf.makeCondition(field, "like", "%" + filters.text + "%").ignoreCase()
+                        field => cf.makeCondition(field, "contains", filters.text).ignoreCase()
                     ),
                     "or"
                 )
             )
     }
     return q
+}
+// The Due filter of open items (dueBucket overdue or current) for a kind, as a condition of its query, or null when it leaves
+// all: the overdue invoices as Aging.overdue has them, by an earlier instalment or the invoice day too, and as current every
+// other one. A credit is never overdue. incomplete as Aging.overdue's.
+function dueFilter(scope, kind, filters) {
+    const bucket = filters.dueBucket
+    if (!["overdue", "current"].includes(bucket) || !["invoice", "credit"].includes(kind)) return null
+    const cf = ec.entity.conditionFactory
+    // every credit is in the current list and none in the overdue one, so no invoice is read for them
+    if (kind === "credit")
+        return bucket === "current"
+            ? null
+            : {condition: cf.makeCondition("invoiceId", "is-null", null), incomplete: false}
+    const overdue = ec.resource
+        .script("component://mr-mantle/service/mantle/ledger/Aging.js")
+        .overdue(() => query(scope, kind, filters), scope.organizationPartyId, {
+            direction: scope.direction,
+            partyId: scope.partyId,
+            statuses: invoiceStatuses(scope.direction, kind)
+        })
+    if (bucket === "overdue") return overdue
+    const notDue = cf.makeCondition(
+        [
+            cf.makeCondition("dueDate", "greater-equals", lib.policy.todayOf(scope.organizationPartyId)),
+            cf.makeCondition("dueDate", "is-null", null)
+        ],
+        "or"
+    )
+    return {
+        condition: overdue.ids.length
+            ? cf.makeCondition([notDue, cf.makeCondition("invoiceId", "not-in", overdue.ids)], "and")
+            : notDue,
+        incomplete: overdue.incomplete
+    }
 }
 function applications(records) {
     const invoiceIds = records.filter(row => row.invoiceId).map(row => row.invoiceId),
@@ -311,9 +336,12 @@ function openItems(p) {
         const paging = Object.assign({}, p, p.pageByKind?.[kind] || {})
         const filters = Object.assign({}, p, {asOfDate: result.selectionThroughDate})
         try {
-            const count = query(scope, kind, filters).count()
+            const due = dueFilter(scope, kind, filters)
+            if (due?.incomplete) result.incomplete = true
+            const open = () => (due ? query(scope, kind, filters).condition(due.condition) : query(scope, kind, filters))
+            const count = open().count()
             const page = lib.page(
-                query(scope, kind, filters).orderBy(
+                open().orderBy(
                     kind === "invoice" || kind === "credit" ? "dueDate,invoiceDate,invoiceId" : "effectiveDate,paymentId"
                 ),
                 paging,
@@ -497,7 +525,7 @@ function paymentQuery(scope, p = {}) {
                     "toOrganizationName",
                     "toFirstName",
                     "toLastName"
-                ].map(field => cf.makeCondition(field, "like", "%" + String(p.text).trim().slice(0, 200) + "%").ignoreCase()),
+                ].map(field => cf.makeCondition(field, "contains", String(p.text).trim().slice(0, 200)).ignoreCase()),
                 "or"
             )
         )

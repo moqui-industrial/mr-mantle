@@ -662,7 +662,7 @@ function holdScopeRefusal(orderId, orderPartSeqId, holdTypeEnumId) {
 // approve#Order's organization check for a person's call (EntityLib.personCall, asked by the service): the order (or the part)
 // is one of the user's organizations' (holdScopeRefusal), else ORDER_UNAVAILABLE as for a missing order; Sales' own approval of
 // an accepted net-terms order as the system (SalesOrders.js systemApproval) is its own. Assist's order_approve tool calls the
-// service as the user (mr-moqui plans/Big-Reviews1.md B-4).
+// service as the user (mr-moqui plans/archive/Big-Reviews1.md B-4).
 function approveScopeRefusal(orderId, orderPartSeqId) {
     if (salesOrders().systemApproval(orderId)) return null
     return holdScopeRefusal(orderId, orderPartSeqId, null)

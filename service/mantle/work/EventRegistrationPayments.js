@@ -58,8 +58,12 @@ const placedStatuses = ["OrderPlaced", "OrderProcessing", "OrderApproved", "Orde
 const addressPurposes = ["PostalShippingOrigin", "PostalPrimary", "PostalBilling", "PostalAddress"]
 const limits = {lookupEveryMs: 2000, placementTries: 5, batch: 200}
 
-const {blank, textOrNull: text, dec} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
-const nowMs = () => Number(ms(ec.user.nowTimestamp))
+const {
+    blank,
+    textOrNull: text,
+    dec,
+    nowMillis: nowMs
+} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const L = words => ec.l10n.localize(words)
 const moneyText = (amount, currencyUomId) => ec.l10n.formatCurrency(dec(amount), currencyUomId)
 const roundMoney = (amount, currencyUomId) =>

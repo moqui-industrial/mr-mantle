@@ -363,7 +363,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <entity-find-one entity-name="mantle.order.OrderItem" value-field="orderItem"/>
             <if condition="orderItem == null"><return error="true" message="Could not find Order Item ${orderId}:${orderItemSeqId}"/></if>
-            <!-- the order's currency, which each line's total rounds to (mr-moqui plans/Big-Reviews1.md 3.6) -->
+            <!-- the order's currency, which each line's total rounds to (mr-moqui plans/archive/Big-Reviews1.md 3.6) -->
             <entity-find-one entity-name="mantle.order.OrderHeader" value-field="returnOrderHeader" disable-authz="true">
                 <select-field field-name="currencyUomId"/></entity-find-one>
             <set field="returnCurrencyUomId" from="returnOrderHeader?.currencyUomId || null"/>

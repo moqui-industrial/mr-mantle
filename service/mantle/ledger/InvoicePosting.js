@@ -36,16 +36,15 @@ function reposted(invoice, removed, postings) {
     tellKept(Array.from(postings).filter(tx => ofInvoice(tx) && !taken.has(tx.acctgTransId)), "Invoice " + invoiceId,
         {date: invoiceDate, amount, currencyUomId}, rounding.postingTotal)
 }
-// What an adjustment line comes to, a zero quantity counted as 1; of nothing it is not posted
-const adjustmentTotal = ({amount, quantity}) =>
-    toDecimal(amount ?? 0).multiply(quantity != null && !toDecimal(quantity).isZero() ? quantity : 1)
+// What an adjustment line comes to, as the invoice's total counts it (InvoiceRounding.js); of nothing it is not posted
+const adjustmentTotal = ({invoiceId, currencyUomId}, item) => rounding.lineTotal(item, rounding.lineDigits(invoiceId, currencyUomId))
 // After an adjustment's repost, which took some of its postings out (removed): it is in the books that its invoice is in, or in the
 // invoice's both where that is in none
 function adjustmentReposted(invoice, item, removed, postings) {
     const {requireAgain} = ec.resource.script("component://mr-mantle/service/mantle/ledger/BookSides.js")
     const issued = standingOf(invoice.invoiceId).map(tx => tx.organizationPartyId)
     const expected = Object.values(books(invoice)).filter(partyId => !issued.length || issued.includes(partyId))
-    requireAgain(removed, postings, adjustmentTotal(item).isZero() ? [] : expected)
+    requireAgain(removed, postings, adjustmentTotal(invoice, item).isZero() ? [] : expected)
 }
 // Keeps with each organization's side of the invoice whether its book has it, in another company's name for that company's side
 function result(invoiceId, from, to) {

@@ -52,7 +52,7 @@ const fail = (kind, message) => {
     throw error
 }
 const unavailable = () => fail("NotFound", "This page is not available")
-const {blank, textOrNull: text, dec} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {blank, textOrNull: text, dec, quantityText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 // A service's parameters without the ones not given: Mantle's store verbs set a field that is passed, even as null.
 const given = values => Object.fromEntries(Object.entries(values).filter(([, value]) => value != null))
 // a party's name on the supplier's own pages: the supplier and the buyer as the documents to the supplier name them, a
@@ -60,7 +60,6 @@ const given = values => Object.fromEntries(Object.entries(values).filter(([, val
 const partyName = partyId => lib.partyName(partyId, {own: true})
 const day = value => (value == null || value === "" ? null : dateText(value).slice(0, 10))
 const dayValue = value => (value == null || value === "" ? null : ec.l10n.format(new Date(ms(value)), "yyyy-MM-dd"))
-const quantityText = value => (value == null ? "" : ec.l10n.format(dec(value), "#,##0.###"))
 const moneyText = (value, currencyUomId) =>
     value == null ? null : ec.l10n.formatCurrency(lib.money(value, currencyUomId), currencyUomId)
 const uomText = uomId => (uomId ? one("moqui.basic.Uom", {uomId})?.abbreviation || uomId : "")

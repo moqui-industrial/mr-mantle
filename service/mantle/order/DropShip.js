@@ -40,8 +40,7 @@ const deliverStatuses = ["OrderApproved", "OrderSent", "OrderProcessing"]
 const routeStatuses = ["OrderOpen", "OrderPlaced", "OrderProcessing", "OrderApproved", "OrderSent"]
 const deadStatuses = ["OrderCancelled", "OrderRejected"]
 const shippedStatuses = ["ShipShipped", "ShipDelivered"]
-const {blank, textOrNull: text, statusText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
-const dec = value => toDecimal(value ?? 0)
+const {blank, textOrNull: text, statusText, dec} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const zero = () => toDecimal(0)
 const unique = list => [...new Set(list.filter(value => value != null))]
 const byId = (list, key) => Object.fromEntries(Array.from(list).map(row => [row[key], row]))

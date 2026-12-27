@@ -27,8 +27,7 @@ const openReceiptStatuses = ["ShipInput", "ShipScheduled", "ShipShipped"]
 const receivingStatuses = ["ShipInput", "ShipScheduled", "ShipShipped"]
 const stockProductTypes = ["PtAsset", "PtPickAssembly"]
 const zero = () => toDecimal(0)
-const dec = value => toDecimal(value ?? 0)
-const {blank} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {blank, dec} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const text = value => (dec(value).compare(0) === 0 ? "0" : String(dec(value).toNumber()))
 
 // ===== the purchase part and its open receipt =====
@@ -615,7 +614,6 @@ function patternValues(parts, start, count) {
 // The sequence after the highest value already made from the pattern: of the product's serials, or of the lots (the
 // manufacturer's when given), so generating again goes on rather than starting at 1 (P7 review B3).
 function nextSequence(parts, kind, productId, mfgPartyId) {
-    const like = parts.prefix.replace(/[\\%_]/g, c => "\\" + c) + "%"
     const field = kind === "serial" ? "serialNumber" : "lotNumber"
     let query =
         kind === "serial"
@@ -624,7 +622,7 @@ function nextSequence(parts, kind, productId, mfgPartyId) {
               ? find("mantle.product.asset.Lot", {mfgPartyId})
               : find("mantle.product.asset.Lot")
     query = query
-        .condition(field, "like", parts.prefix ? like : "%")
+        .condition(field, "begins", parts.prefix)
         .selectField(field)
         .orderBy("-" + field)
         .limit(5000)

@@ -23,7 +23,7 @@ const decidedInspection = ["QiSubmitted", "QiVerified", "QiDisposed"]
 const lineCap = 2000
 const DAY = 86400000
 
-const dec = value => toDecimal(value ?? 0)
+const {dec, unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const zero = () => toDecimal(0)
 const groupBy = (values, keyOf) => {
     const groups = new Map()
@@ -34,7 +34,6 @@ const groupBy = (values, keyOf) => {
     }
     return groups
 }
-const unique = values => [...new Set(values.filter(value => value != null && value !== ""))]
 const text = value => ec.l10n.format(dec(value), "#,##0.###")
 const internalIds = () => rows("mantle.party.PartyRole", {roleTypeId: "OrgInternal"}).map(row => row.partyId)
 const productItemTypes = () =>

@@ -470,7 +470,7 @@ kit => {
         if (p.authorHandle) filters.push(cond("reporterPartyId", "equals", partyOfHandle(p.siteId, p.authorHandle) || "_NONE_"))
         if (p.query)
             filters.push(
-                cf().makeCondition("workEffortName", "like", "%" + text(p.query).replace(/[%_\\]/g, "_") + "%", false, true)
+                cf().makeCondition("workEffortName", "contains", text(p.query), false, true)
             )
         if (p.confidential === "only") filters.push(cond("confidential", "equals", "Y"))
         const byRepository = new Map(trackers.map(r => [r.repo.repositoryId, r]))

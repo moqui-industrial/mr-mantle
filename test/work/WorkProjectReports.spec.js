@@ -34,7 +34,7 @@ spec({
     cleanupSpec() {
         ec.artifactExecution.disableAuthz()
         try {
-            for (const id of ["RPT", "RPX"]) {
+            for (const id of ["RPT", "RPX", "RPTT"]) {
                 const project = one("mantle.work.effort.WorkEffort", { workEffortId: id })
                 if (project) { project.statusId = "WeCancelled"; project.update() }
             }
@@ -335,5 +335,24 @@ feature("get#ProjectStats: actual and remaining past the estimate is a danger on
         none.projectDanger == false && none.actualPlusRemainingOverEstimated == false
         over.projectDanger == true && over.actualPlusRemainingOverEstimated == true
         under.projectDanger == false
+    },
+})
+
+feature("a template is no project of the portfolio, the profitability, the work item counts and the team planner", {
+    when() {
+        call(`${PROJECT}.create#Project`, { workEffortId: "RPTT", workEffortName: "Reports template", visibilityEnumId: "WevWorkGroup", isTemplate: "Y",
+            assignToPartyId: "ORG_ZIZI_JD", assignRoleTypeId: "Programmer" })
+        call(`${TASK}.create#Task`, { rootWorkEffortId: "RPTT", workEffortName: "A step to copy", purposeEnumId: "WepTask" })
+        const ids = (list) => Array.from(list, (row) => row.workEffortId)
+        const items = (rootWorkEffortId) => call(`${REPORT}.get#WorkItemSummary`, { rootWorkEffortId }).itemCount
+        const { plan } = call("mantle.work.ResourceServices.get#TeamPlan", { weeks: 1, partyIdList: ["ORG_ZIZI_JD"] })
+        return { portfolio: ids(call(`${REPORT}.get#PortfolioStatus`, {}).projectList), profitability: ids(call(`${REPORT}.get#ProjectProfitability`, {}).projectList),
+            templateItems: items("RPTT"), items: items("RPT"), planned: Array.from(plan.options.projectOptions, (option) => option.value) }
+    },
+    then({ portfolio, profitability, templateItems, items, planned }) {
+        portfolio.includes("RPT") && !portfolio.includes("RPTT")
+        profitability.includes("RPT") && !profitability.includes("RPTT")
+        templateItems == 0 && items > 0
+        planned.includes("RPT") && !planned.includes("RPTT")
     },
 })

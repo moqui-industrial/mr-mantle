@@ -24,8 +24,7 @@ const BAND = "mantle.humanres.rate.PayGradeSalary"
 const gradeCap = 2000
 
 const ms = lib.ms
-const nowMs = () => ms(ec.user.nowTimestamp)
-const {text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {text, nowMillis: nowMs} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 // a parameter given: null (as an unpassed one) leaves a field as it is, an empty text clears it
 const given = value => value != null
 const effective = value => (value == null || value === "" ? nowMs() : ec.user.timestampMillis(value))

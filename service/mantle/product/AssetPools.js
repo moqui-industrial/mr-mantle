@@ -7,11 +7,7 @@ const P = "mantle.product.",
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {find, one, rows, map, ms, denied, access} = lib
 const policy = ec.resource.script("component://mr-mantle/service/mantle/facility/WarehousePolicy.js")
-const call = (name, parameters = {}) => {
-    const out = ec.service.sync().name(name).parameters(parameters).disableAuthz().call() || {}
-    if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
-    return out
-}
+const {uncheckedCall: call} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const listLimit = 100,
     previewLimit = 200
 const roles = ["Vendor", "Customer"]
@@ -61,11 +57,10 @@ function findPools(p) {
     if (p.ownerPartyId) query = query.condition("ownerPartyId", p.ownerPartyId)
     const term = String(p.term || "").trim()
     if (term) {
-        const cf = ec.entity.conditionFactory,
-            like = "%" + term.replace(/[\\%_]/g, c => "\\" + c) + "%"
+        const cf = ec.entity.conditionFactory
         query = query.condition(
             cf.makeCondition(
-                ["assetPoolId", "pseudoId", "description"].map(field => cf.makeCondition(field, "like", like).ignoreCase()),
+                ["assetPoolId", "pseudoId", "description"].map(field => cf.makeCondition(field, "contains", term).ignoreCase()),
                 "or"
             )
         )

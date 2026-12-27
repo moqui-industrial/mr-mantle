@@ -45,11 +45,10 @@ const filterLimits = {depth: 3, conditions: 20, values: 50}
 const placedStatuses = ["OrderPlaced", "OrderApproved", "OrderProcessing", "OrderSent", "OrderCompleted"]
 const dayMs = 24 * 60 * 60 * 1000
 
-const {text, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {text, enumText, unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const blank = value => value == null || value === ""
 const organizationName = partyId => (partyId ? one("mantle.party.Organization", {partyId})?.organizationName || partyId : "")
 const idOrder = (a, b) => a.length - b.length || (a < b ? -1 : a > b ? 1 : 0)
-const unique = values => Array.from(new Set(Array.from(values || []).filter(Boolean)))
 const listOf = value =>
     value == null
         ? []
@@ -926,7 +925,7 @@ function findSegments(p) {
         query = query.condition(
             factory.makeCondition(
                 ["marketSegmentId", "segmentName", "description"].map(field =>
-                    factory.makeCondition(field, "like", "%" + text(p.text) + "%").ignoreCase()
+                    factory.makeCondition(field, "contains", text(p.text)).ignoreCase()
                 ),
                 "or"
             )

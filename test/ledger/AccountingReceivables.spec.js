@@ -695,6 +695,55 @@ feature("appending approved time preserves the original draft author", {
         stored.draftedByUserId != f.users.ar
     }
 })
+// Big-Reviews1 3.6: each entry is rounded, then added, in the list and on the invoice
+feature("approved time of part cents comes to the same in the list and on its invoice, lines by #grouping", {
+    where: [
+        {grouping: "worker", workEffortId: "NATIVE_AR_CENTS_W"},
+        {grouping: "entry", workEffortId: "NATIVE_AR_CENTS_E"}
+    ],
+    when({grouping, workEffortId}) {
+        const sheet = helper().lib.one("mantle.work.time.Timesheet", {timesheetId: "NATIVE_AR_SHEET"})
+        helper().call("create#mantle.work.effort.WorkEffort", {
+            workEffortId,
+            workEffortTypeEnumId: "WetProject",
+            ownerPartyId: f.org,
+            workEffortName: "Native part cents"
+        })
+        for (const [partyId, roleTypeId] of [
+            [f.org, "Vendor"],
+            [f.customer, "Customer"]
+        ])
+            helper().call("create#mantle.work.effort.WorkEffortParty", {workEffortId, partyId, roleTypeId, fromDate: 0})
+        for (const number of [1, 2, 3])
+            helper().call("create#mantle.work.time.TimeEntry", {
+                timeEntryId: workEffortId + number,
+                timesheetId: sheet.timesheetId,
+                partyId: sheet.partyId,
+                vendorPartyId: f.org,
+                clientPartyId: f.customer,
+                workEffortId,
+                fromDate: sheet.fromDate,
+                thruDate: sheet.thruDate,
+                hours: "0.5",
+                clientHourRate: "33.33",
+                hasModifiedRates: "Y"
+            })
+        login(f.users.ar)
+        const ready = native("find#ApprovedTimeBilling", {organizationPartyId: f.org, workEffortId})
+        const made = native("create#InvoiceFromApprovedTime", {
+            organizationPartyId: f.org,
+            workEffortId,
+            entryGrouping: grouping,
+            operationKey: "native-part-cents-" + grouping
+        })
+        return {ready, invoice: helper().lib.one(helper().lib.invoiceEntity, {invoiceId: made.invoiceId})}
+    },
+    then({ready, invoice}) {
+        ready.records.length == 1
+        toDecimal(invoice.invoiceTotal).eq("50.01")
+        ready.records[0].approvedAmount.eq("50.01")
+    }
+})
 feature("fully applied invoices with a retained sent status stay outside unpaid and overdue queues", {
     when() {
         login(f.users.ar)

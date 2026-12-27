@@ -4,6 +4,142 @@ The table check adds new tables and columns on start, but never changes a primar
 `docs/Run-Deploy.md`, Upgrading). A Mantle entity whose key changed needs its table rebuilt once on a database made
 before the change. A new database needs nothing.
 
+## Depreciation years, and the last month of an asset (December 2026)
+
+Some fixed assets post other amounts from the next month on. Months already posted stay as they are. A depreciation year now
+runs between the anniversaries of the asset's expected end of life and is counted in months: twelve for each year, on whatever day of
+the month a run is dated. These change:
+
+- **The double declining balance**, for a life that ends in January or on one of the first two or the last few days of a month: the
+  year's rate never went down, so each month posted the first year's amount and the asset was at its residual value long before its
+  end. Each year now takes its own amount.
+- **The sum of the years' digits**, for a life that ends on the first of a month (or on the second, in some years): the last month of
+  each year took the next year's smaller amount, and the last month of all nothing. Each now takes its own year's.
+- **The sum of the years' digits after the end of life**: nothing is posted any more. An asset with a rest got negative months from a
+  year after its end on. Straight line and double declining still go on after the end of life, but only while the asset's
+  `yearBeginDepreciation` is below its cost less its residual value.
+- **Months posted on another day than the month's last**, for a life that ends on a later day of the month than the runs are dated: a
+  year could move a month late, or once more in the month acquired. A run of all assets
+  (`calculateAndPost#AllFixedAssetDepreciations`) is dated the day before the month's last for an organization behind UTC. The year now
+  moves with its own last month.
+- **The last month in dollars, euros and other currencies of two decimals** takes the few cents that the rounding of the months before
+  left, as in the other currencies.
+
+**An asset in service whose year never moved** is put right by itself: when it has posted months of an earlier depreciation year
+whose last month is not marked as one (`AssetDepreciation.isLastYearPeriod`), the year begins with what was posted before it, and the
+next month posted stores that as `Asset.yearBeginDepreciation`. By the double declining balance its months become smaller. What it posted
+too much before is not taken back, so it may still end early. An asset without posted months of an earlier year keeps the
+`yearBeginDepreciation` it was given: check it for assets that were imported. A year whose last month was not posted moves when that
+month is.
+
+**A depreciation run calculated before the upgrade** and not yet posted may have other amounts: calculate it again.
+
+**What a person does:**
+
+- *A rest that earlier months left* by the sum of the years' digits (the amounts missing in the years' last months) is not posted by
+  itself. Disposing of the asset takes it into the gain or loss, and no longer waits for months that post nothing. If the asset stays in
+  use, set its depreciation type to straight line at its end of life: the months after take this rest. A rest of a few cents stays until
+  the disposal.
+- *A rest from months never posted*, by any method, is mostly not posted after the last month: the years moved by their whole amounts, so
+  `yearBeginDepreciation` is the whole cost less the residual value and straight line has nothing to take either. The same is so for an
+  asset whose year moved in the month it was acquired, which stops a year early. Dispose of the asset, or correct it after its end of
+  life: have an administrator set `yearBeginDepreciation` to the asset's `depreciation`, and the type to straight line
+  (`update#Asset`). The months after take the rest in about a year.
+- *A negative month already posted* lowered the asset's accumulated depreciation, so the asset has more left than it should. Look for
+  rows of `AssetDepreciation` with a `monthlyDepreciation` below zero. A disposal takes that into the gain or loss too. To correct an asset that
+  stays, reverse the transaction of each such row (`post#ReverseAcctgTrans`), then have an administrator add what these rows took off
+  back to the asset's `depreciation` and set `yearBeginDepreciation` to the same amount (`update#Asset`).
+
+## Shipping quotes include the store's label markup (December 2026)
+
+A store that marks up its orders' shipping (`ProductStore.markupOrderShipLabels`) quoted some delivery options without the markup and then
+charged them with it: those of a gateway asked for one method at a time, such as the local rates. The quote is now what the order is
+charged, so customers of such a store see higher delivery prices at the checkout. The charges are the same as before. A caller of
+`get#OrderShippingRatesBulk` or `get#StoreShippingOptions` that added the markup to these quotes itself stops doing so.
+
+## BAI2 bank files in currencies without two decimals (December 2026)
+
+An amount in a BAI2 file has no decimal point, and the currency of the account's record says how many of its digits are
+decimals. Every amount was read as cents. In a bank account in yen or another currency without decimals the lines, balances and control
+totals came out a hundredth of what they are (5,000 yen as 50.00), and in Kuwaiti dinars or another of three decimals ten times as much
+(5.000 as 50.00). They are read by the currency now. A file whose currency is not the bank account's is refused, as an OFX file is
+(`STATEMENT_FILE_INVALID`): if your bank's files are refused so, set the bank account's currency right. The upgrade corrects nothing that is stored:
+
+- **The lines imported before** keep their wrong amounts. They keep their keys too (`fitId`, which begins with `B2`), so importing the file again
+  adds no line and corrects none. Correct them before the first import on the new version, when every line of such an account
+  (`mantle.account.method.PaymentMethodTrans`) whose `fitId` begins with `B2` is an old one. The right amount is the stored one times 100 without
+  decimals and divided by 10 with three: set it once with `update#PaymentMethodTrans` (`transAmount`), and note which lines you have
+  corrected. It refuses a line that a finished statement cleared: that one stays, so look through what it was agreed with.
+- **Lines imported since the upgrade** have the same kind of key and the right amount already: leave them as they are. After such an import, a line with a
+  `statementImportId` is an old one if that `StatementImport` has a `createdDate` before the upgrade. One without (from
+  `import#BaiVersion2`) is old if its `lastUpdatedStamp` is before the upgrade; a later stamp may also be of an old line that was reconciled or
+  corrected since, so compare its amount with the bank's file.
+- **What was made from such a line**, a fee, interest or a receipt recorded from it, has the wrong amount as well and is corrected as any
+  payment is.
+- **The balances** of the account (`PaymentMethod.ledgerBalance` and `availableBalance`) are right again with the next newer file.
+- **A file reviewed and not yet imported** keeps the amounts of its review: review it again instead of importing it.
+
+## Depreciation, markups and tax in currencies without two decimals (December 2026)
+
+In dollars, euros and other currencies of two decimals only a shipping charge marked up from an amount of more than two changes: the whole
+charge is rounded now, no longer the percentage alone. (Their depreciation changes too, by the section on depreciation years above.)
+
+**Depreciation.** A month's depreciation of a fixed asset has the digits of its cost's currency: whole yen, three decimals in dinars. The
+months posted before stay as they are. The last month of an asset's life also takes what the rounding of its months left, in every
+currency, so the asset ends at its residual value; that month may have a fraction of a yen from the months posted with decimals. A
+larger rest, from months that were never posted, is not taken, and an asset whose last month is already posted keeps what it had left.
+
+**Shipping markups.** A store's markup of a shipping charge has the digits of the charge's currency. Orders and labels from before keep what
+they have. A caller of `get#ShipLabelMarkup` with a `baseAmount` passes its `currencyUomId`; without one `markedUpAmount` has two decimals.
+
+**Tax, garnishments and claims.** The tax base of a line of an order without a store and a garnishment's limit have their currency's digits,
+and an expense claim's approval request names its total with them. Orders taxed, pay runs and requests from before keep what they have.
+
+## The Due filter of open items (December 2026)
+
+The **Due** filter of the settlement workbench (`find#OpenItems`, `dueBucket`) goes by the rule of the overdue queues: an invoice is
+**Overdue** also by an unpaid earlier instalment, or, with no due date, by its invoice day. Every other one is **Not overdue**, as every credit
+is: an old credit was listed as overdue. With more than 5,000 invoices of the counterparty to check, the answer is `incomplete`.
+
+## Ending a rule, a level or a policy with true (December 2026)
+
+`store#Rule` of the bank rules, `store#Level`, and `store#Policy` and `store#Defaults` of customer credit take `ended`, and `store#Promise` takes
+`cancel`, as true as well as `Y`. True was taken as not given, so the call was refused or saved a change instead of the end. Where a
+service of yours sent it, look at what is still in effect, and end it.
+
+## A shipped order by text, and which number a consent to texts is for (December 2026)
+
+A customer can be told by text that an order shipped, beside the store's email. It is off until the store's organization has a
+sending profile for text messages whose purpose is **Transactional**. **An organization that has a ready one already begins with
+the upgrade**, and each text costs money: before you upgrade, set the profile's quiet hours and throttle, or its purpose to Promotional. One
+with the purpose Promotional, or with none, sends no notices. Use another number than the system's (System, Voice, Fraud), which
+sends the sign-in codes. A text goes only to a mobile number whose holder agreed to texts from the organization (a consent for
+SMS). mr-moqui `docs/interfaces/SMS.md`, The system's texts, has the rest.
+
+A consent for SMS that was recorded with a number now counts for that number only, for notices and campaigns alike. Until now it
+let a text go to any number of the person. One recorded with no number counts for each of them, and a withdrawal for one number
+still stops all texts. Where a person's number changed since, record a consent for the new one if they gave it. To find the
+consents: in Tools, Data, `mantle.party.PartyConsent` with `purposeEnumId` `PcpSms` and `statusId` `PconGranted`, whose
+`contactMechId` is no longer a current `PhoneMobile` of the party in `mantle.party.contact.PartyContactMech`. BOSS put a consent
+recorded with no number chosen on the primary phone; it goes on the mobile phone now.
+
+A campaign's text goes to the mobile phone too, before the primary phone, for a person with both whose membership of the list names no
+number. It went to the one that was recorded first. So a person whose consent is for the primary phone is left out of campaigns (Needs
+evidence) until one for the mobile phone is recorded. A text send that was prepared before the upgrade skips the people whose number
+changes: prepare it again.
+
+An email or a text whose sending profile has ended, or is not ready, at its first try is tried five times in about half an hour, and
+then fails with the reason. Until now that first try ended in an error, and it was made again at each run until the profile was
+ready, perhaps weeks later. This needs a status change that is seed data, and so does the check that a shipment is still
+shipped when its text goes out after quiet hours. With the server stopped:
+
+```
+moqui load types=seed
+```
+
+`queue#NoticeText` of `mantle.party.MessageSmsServices` answers `NO_PROFILE` when the organization has no such profile, and
+`SMS_UNAVAILABLE` when it has one that is not ready. It no longer asks for the system's number.
+
 ## A page tells a refusal in words (December 2026)
 
 A refused form of BOSS or Marble, in the browser and in the terminal, showed the refusal's code before its words ("Error: STATUS_FLOW_MISSING:
@@ -894,6 +1030,27 @@ In a currency of three digits (KWD, BHD, JOD, OMR, TND) or none (JPY, KRW), reco
 each currency whose digits are not two, the invoices with a posting (stored, recomputed and posted totals, the digits their
 lines keep) and the orders whose stored total is not their lines' total. Run it after the upgrade; review an order it
 names before changing its lines, and settle a difference against its payment by hand.
+
+## Adjustments, time in one line and project billing round as the invoice does (Big-Reviews1 3.6, December 2026)
+
+These amounts now round as the lines of the invoice do. Nothing stored is changed. In every currency, USD too:
+
+- **An adjustment is posted at the amount the invoice's total counts.** Its quantity times its amount was posted unrounded, so 3 at 0.335
+  put 1.005 in the receivable and 1.01 in the invoice's total. An adjustment of quantity 0 is posted nowhere; it was posted as one of
+  quantity 1, while the total counted nothing. An adjustment posted before keeps its entries until
+  `mantle.ledger.InvoiceAutoPostServices.repost#InvoiceAdjustment` is run for it.
+- **Time billed in one line, for all or for each worker, adds rounded entries.** Each entry is rounded and then added, as the unbilled list of
+  projects and the invoice's time detail add them; the unrounded amounts were added before, so a new invoice can differ by a cent or more
+  from what one of the same time came to. The approved time to bill by project and worker (`find#ApprovedTimeBilling`, Accounting's billing
+  queue) adds them so too.
+- **The two payments of a 50/50 split are halves in the order's currency.** An amount given as `101` was split into 51 and 50, not 50.50 twice.
+- **A project's order line counts its selected amount**, in its estimate and its milestones' shares, as the order does.
+- **A milestone's share already billed counts at what its invoice line says**, also after that line is edited, so a share billed before keeps
+  its amount and the rest of its order line can still be shared.
+
+In a currency of three digits or none, milestone shares, the project estimate, unbilled time, an invoice's time detail and the deposits,
+withdrawals and adjustments of a financial account round to its digits, where they rounded to two. The movements a financial account
+has keep their amounts.
 
 ## Data model review changes (December 2026)
 

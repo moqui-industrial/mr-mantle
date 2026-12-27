@@ -713,18 +713,18 @@ along with this software (see the LICENSE.md file). If not, see
             const words = text ? String(text).trim() : ''
             if (words) {
                 // the members matching by name, or by a current email or phone (one view row per contact mechanism)
-                const like = (field, value) => cf.makeCondition(field, 'like', `%${value}%`, false, true)
+                const has = (field, value) => cf.makeCondition(field, 'contains', value, false, true)
                 const currentPcm = cf.makeConditionDate('pcmFromDate', 'pcmThruDate', null)
                 const named = ec.resource.script('component://mr-mantle/service/mantle/party/PartyNames.js')
                         .nameCondition(['firstName', 'lastName', 'nickname', 'organizationName', 'pseudoId'], words)
                 const textConditions = [named]
                 textConditions.push(cf.makeCondition([cf.makeCondition('contactMechTypeEnumId', 'equals', 'CmtEmailAddress'),
-                    like('infoString', words), currentPcm].concat(personPrivacy.searchLimits((find) =>
-                        find.condition(like('emailAddress', words)).condition('contactMechTypeEnumId', 'CmtEmailAddress'),
+                    has('infoString', words), currentPcm].concat(personPrivacy.searchLimits((find) =>
+                        find.condition(has('emailAddress', words)).condition('contactMechTypeEnumId', 'CmtEmailAddress'),
                         'contactMechPurposeId')), 'and'))
                 const digits = words.replace(/\D/g, '')
                 if (digits.length >= 3) {
-                    const lastDigits = like('contactNumber', digits.length > 4 ? digits.slice(-4) : digits)
+                    const lastDigits = has('contactNumber', digits.length > 4 ? digits.slice(-4) : digits)
                     textConditions.push(cf.makeCondition([lastDigits, currentPcm].concat(
                             personPrivacy.searchLimits((find) => find.condition(lastDigits), 'contactMechPurposeId')), 'and'))
                 }
@@ -744,7 +744,7 @@ along with this software (see the LICENSE.md file). If not, see
                         if (byName.has(id)) return true
                         const emailHit = matchedPrivacy.shown(ec.entity.find('mantle.party.contact.PartyContactMechInfo').condition('partyId', id)
                                 .condition('contactMechTypeEnumId', 'CmtEmailAddress').condition(cf.makeConditionDate('fromDate', 'thruDate', null))
-                                .condition(like('infoString', words)).list()).length > 0
+                                .condition(has('infoString', words)).list()).length > 0
                         if (emailHit) return true
                         return matchedPrivacy.shown(ec.entity.find('mantle.party.contact.PartyContactMechTelecomNumber').condition('partyId', id)
                                 .condition(cf.makeConditionDate('fromDate', 'thruDate', null)).list())

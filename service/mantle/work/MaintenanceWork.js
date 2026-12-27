@@ -88,14 +88,16 @@ const facilityDepth = 12
 const homeLimit = 2000
 const minuteMs = 60 * 1000
 
-const {blank, textOrNull: text, yes: flag, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {
+    blank,
+    textOrNull: text,
+    yes: flag,
+    enumText,
+    nowMillis: nowMs
+} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const factory = () => ec.entity.conditionFactory
-const like = (field, term) =>
-    factory()
-        .makeCondition(field, "like", "%" + String(term).replace(/[\\%_]/g, c => "\\" + c) + "%")
-        .ignoreCase()
+const has = (field, term) => factory().makeCondition(field, "contains", term).ignoreCase()
 const anyOf = conditions => factory().makeCondition(conditions, "or")
-const nowMs = () => ms(ec.user.nowTimestamp)
 const stamp = millis => (millis == null ? null : new Date(millis))
 const dateText = value => (value == null || value === "" ? "" : lib.dateText(value))
 const number = value => (value == null || value === "" ? null : Number(String(value)))
@@ -1757,7 +1759,7 @@ function scopedQuery(userScope, p) {
             assignedRootIds(userScope.partyId).concat(maintenanceAccess.freeWork(scoped), ["_NA_"])
         )
     const term = text(p.text)
-    if (term) query = query.condition(anyOf([like("workEffortId", term), like("workEffortName", term)]))
+    if (term) query = query.condition(anyOf([has("workEffortId", term), has("workEffortName", term)]))
     const organizationId = text(p.organizationPartyId)
     if (organizationId) {
         if (!maintenanceAccess.covers(userScope, organizationId)) query = query.condition("organizationPartyId", "_NA_")

@@ -23,7 +23,7 @@
 //   Confirmation), once to a recipient for what it tells (OrderNotices.js); a store order keeps its store mail.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const salesAccess = ec.resource.script("component://mr-mantle/service/mantle/sales/SalesAccess.js")
-const {find, one, rows, denied, call, ms} = lib
+const {find, one, rows, denied, call} = lib
 const orderFacts = ec.resource.script("component://mr-mantle/service/mantle/order/OrderFacts.js")
 const lineUnits = ec.resource.script("component://mr-mantle/service/mantle/order/LineUnits.js")
 const customFinds = ec.resource.script("component://mr-mantle/service/mantle/record/CustomFieldFind.js")
@@ -74,7 +74,8 @@ const {
     textOrNull: text,
     yes: flag,
     enumText,
-    statusText
+    statusText,
+    dayText
 } = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const L = value => ec.l10n.localize(value)
 const revisionOf = order => Number(order?.orderRevision ?? 1)
@@ -85,7 +86,6 @@ const orderText = (statusId, context) => statusLabels().statusLabel(statusId, "s
 const moneyText = (value, currencyUomId) =>
     value == null ? "" : ec.l10n.formatCurrency(ec.l10n.roundCurrency(toDecimal(value), currencyUomId), currencyUomId)
 const quantityText = value => (value == null ? "" : String(Number(String(value))))
-const dayText = value => (value == null || value === "" ? "" : ec.l10n.format(new Date(ms(value)), "d MMM yyyy"))
 
 // ===== the seller's approval setting =====
 const isSalesPart = part =>

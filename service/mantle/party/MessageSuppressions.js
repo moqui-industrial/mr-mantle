@@ -128,9 +128,7 @@ function findSuppressions(p) {
     if (text(p.reasonEnumId)) query = query.condition("reasonEnumId", p.reasonEnumId)
     // the destination searched only by a reader who sees it, so a masked reader cannot find an address by guessing
     if (text(p.text) && scope.unmasked)
-        query = query.condition(
-            factory.makeCondition("destinationKey", "like", "%" + text(p.text).toLowerCase() + "%").ignoreCase()
-        )
+        query = query.condition(factory.makeCondition("destinationKey", "contains", text(p.text)).ignoreCase())
     const state = text(p.state) || "active"
     const now = ec.user.nowTimestamp
     if (state === "active")
