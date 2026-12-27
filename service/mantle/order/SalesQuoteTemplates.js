@@ -37,14 +37,17 @@ const fixedSources = ["manual", "free"]
 const stateTexts = {draft: "Draft", scheduled: "Scheduled", current: "Published", ended: "Ended"}
 const stateNames = ["open", "current", "draft", "scheduled", "ended", "all"]
 
-const {blank, textOrNull: text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {
+    blank,
+    textOrNull: text,
+    dayText,
+    nowMillis: nowMs
+} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const L = value => ec.l10n.localize(value)
-const dayText = value => (value == null || value === "" ? "" : ec.l10n.format(new Date(ms(value)), "d MMM yyyy"))
 const moneyText = (value, currencyUomId) =>
     value == null ? "" : ec.l10n.formatCurrency(ec.l10n.roundCurrency(toDecimal(value), currencyUomId), currencyUomId)
 const quantityText = value => (value == null ? "" : String(Number(String(value))))
 const partyName = partyId => (partyId ? lib.partyNames([partyId])[partyId] || partyId : "")
-const nowMs = () => ms(ec.user.nowTimestamp)
 
 function revisionOf(order) {
     return Number(order.orderRevision ?? 1)

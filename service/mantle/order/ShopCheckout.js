@@ -108,8 +108,7 @@ const changeTexts = {
 }
 
 // ===== values =====
-const {text, dec, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
-const nowMs = () => ms(ec.user.nowTimestamp)
+const {text, dec, enumText, nowMillis: nowMs} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const yes = value => value === true || value === "true" || value === "Y" || value === "on"
 const no = value => value === false || value === "false" || value === "N"
 function refuse(kind, code, message, field) {

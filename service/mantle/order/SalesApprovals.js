@@ -111,9 +111,14 @@ const minuteMs = 60 * 1000
 // follow-up 5: the facility types a Sales order part ships from
 const shippingFacilityTypes = ["FcTpWarehouse", "FcTpRetailStore", "FcTpPlant"]
 
-const {blank, textOrNull: text, yes: flag, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {
+    blank,
+    textOrNull: text,
+    yes: flag,
+    enumText,
+    nowMillis: nowMs
+} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const L = value => ec.l10n.localize(value)
-const nowMs = () => ms(ec.user.nowTimestamp)
 const partyName = partyId => (partyId ? lib.partyNames([partyId])[partyId] || partyId : "")
 const userName = userId => {
     if (!userId) return ""

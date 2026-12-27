@@ -38,12 +38,17 @@ const defaultResponses = ["RrspCredit", "RrspRefund", "RrspReplace"]
 const defaultAuthorizationDays = 30
 const dayMs = 86400000
 
-const {blank, textOrNull: text, yes: flag, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {
+    blank,
+    textOrNull: text,
+    yes: flag,
+    enumText,
+    dec,
+    nowMillis: nowMs
+} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const yn = (value, fallback = "N") => (value === true || value === "Y" || value === "true" ? "Y" : blank(value) ? fallback : "N")
-const dec = value => toDecimal(value ?? 0)
 const zero = () => toDecimal(0)
 const qty = value => (dec(value).compare(0) === 0 ? "0" : ec.l10n.format(dec(value), "#,##0.###"))
-const nowMs = () => Number(ms(ec.user.nowTimestamp))
 const msOf = value => (value == null || value === "" ? null : Number(ms(value)))
 const stamp = millis => (millis == null ? null : new Date(Number(millis)))
 // a return's status in Customer Service's words (StatusLabels.js return): Authorized, Manual response, never "Approved"
@@ -514,7 +519,7 @@ function evaluateLine(organizationPartyId, base, line, date) {
         date
     )
     const exceptions = []
-    const requested = line.quantity != null ? dec(line.quantity) : null
+    const requested = blank(line.quantity) ? null : dec(line.quantity)
     let windowEndMs = null
     if (!facts) exceptions.push("UNREFERENCED")
     if (policy && facts) {

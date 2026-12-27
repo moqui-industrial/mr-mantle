@@ -78,12 +78,16 @@ const retryableCodes = [
 ]
 const dayMs = 24 * 60 * 60 * 1000
 
-const {blank, textOrNull: text, dec, yes: truthy, statusText} = ec.resource.script(
-    "component://framework/service/org/moqui/ScriptLib.js"
-)
+const {
+    blank,
+    textOrNull: text,
+    dec,
+    yes: truthy,
+    statusText,
+    quantityText
+} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const zero = () => toDecimal(0)
 const qty = value => (value == null ? "" : dec(value).compare(0) === 0 ? "0" : String(dec(value).toNumber()))
-const quantityText = value => (value == null ? "" : ec.l10n.format(dec(value), "#,##0.###"))
 const plain = (value, scale = 6) => (value == null ? "" : String(dec(value).setScale(scale, "HALF_UP").toNumber()))
 const partyName = partyId => (partyId ? lib.partyNames([partyId])[partyId] || partyId : "")
 const money = (value, currencyUomId) =>

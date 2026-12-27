@@ -17,7 +17,7 @@ const ORDER = "mantle.order.OrderHeader",
     PART = "mantle.order.OrderPart"
 const openStatuses = ["OrderApproved", "OrderSent"]
 const zero = () => toDecimal(0)
-const dec = value => toDecimal(value ?? 0)
+const {dec} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 
 // The product item types (EngItemsProduct), whose lines are received.
 function productItemTypes() {

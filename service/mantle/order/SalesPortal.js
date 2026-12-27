@@ -40,10 +40,8 @@ const RECORD_TYPE = "SalesOrder"
 const POST_LIMIT = 30
 const LIST_CAP = 50
 
-const {blank, textOrNull: text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {blank, textOrNull: text, dayText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const L = words => ec.l10n.localize(words)
-const nowMs = () => Number(ms(ec.user.nowTimestamp))
-const dayText = value => (value == null || value === "" ? "" : ec.l10n.format(new Date(Number(ms(value))), "d MMM yyyy"))
 const dateText = value => (value == null || value === "" ? "" : ec.l10n.format(new Date(Number(ms(value))), "d MMM yyyy HH:mm"))
 const partyName = partyId => (partyId ? lib.partyNames([partyId])[partyId] || partyId : "")
 const fail = (kind, message) => {
