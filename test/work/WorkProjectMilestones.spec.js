@@ -434,3 +434,31 @@ feature("a project in dinars: the estimate, the order line, its shares and the i
         toDecimal(kept.amount).eq("1.11") && toDecimal(keptLine.billedAmount).eq("1.11")
     },
 })
+
+// Big-Reviews1 3.6: a line's selected amount was once left out of its shares
+feature("a share billed at the old total of a line with a selected amount counts at what its invoice says, and the rest of the line stays open", {
+    when() {
+        const { orderId } = call("mantle.order.OrderServices.create#Order", { customerPartyId: CLIENT, vendorPartyId: "ORG_ZIZI_SERVICES", currencyUomId: "USD", orderName: "Selected amount" })
+        const { orderItemSeqId } = call("mantle.order.OrderServices.create#OrderItem", { orderId, orderPartSeqId: one("mantle.order.OrderPart", { orderId }).orderPartSeqId,
+            itemTypeEnumId: "ItemServiceProduct", itemDescription: "Selected amount", quantity: 1, unitAmount: 100, selectedAmount: 2 })
+        call(`${PROJECT}.link#ProjectOrderItem`, { workEffortId: "TMS", orderId, orderItemSeqId })
+        const [first, rest] = ["Selected, first", "Selected, rest"].map((workEffortName) => call(`${PROJECT}.create#Milestone`, { rootWorkEffortId: "TMS", workEffortName, statusId: "WeInProgress" }).workEffortId)
+        call(`${PROJECT}.store#MilestoneShare`, { workEffortId: first, orderId, orderItemSeqId, invoicePercent: 30 })
+        call(`${PROJECT}.update#Milestone`, { workEffortId: first, statusId: "WeComplete" })
+        const { invoiceId, amount } = call(`${INVOICE}.create#MilestoneInvoiceItems`, { workEffortId: first, invoiceDate: NOW })
+        const item = one("mantle.account.invoice.InvoiceItem", { invoiceId })
+        call(`${INVOICE}.update#InvoiceItem`, { invoiceId, invoiceItemSeqId: item.invoiceItemSeqId, amount: 30, lastUpdatedStamp: item.lastUpdatedStamp })
+        const line = billing({ orderId }).lineList[0]
+        const over = errorOf(`${PROJECT}.store#MilestoneShare`, { workEffortId: rest, orderId, orderItemSeqId, invoiceAmount: "170.01" })
+        const within = errorOf(`${PROJECT}.store#MilestoneShare`, { workEffortId: rest, orderId, orderItemSeqId, invoiceAmount: 170 })
+        return { amount, share: shareOf(first), line, over, within, summary: call(`${PROJECT}.get#ProjectMoneySummary`, { workEffortId: "TMS" }).summary }
+    },
+    then({ amount, share, line, over, within, summary }) {
+        dec(amount) == "60.00"
+        share.billed == true && dec(share.amount) == "30.00"
+        dec(line.total) == "200.00" && dec(line.sharedAmount) == "30.00" && dec(line.billedAmount) == "30.00"
+        dec(summary.sharesBilled) == "30.00"
+        over.includes("pass its total")
+        within == null
+    },
+})

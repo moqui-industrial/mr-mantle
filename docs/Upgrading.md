@@ -908,10 +908,12 @@ These amounts now round as the lines of the invoice do. Nothing stored is change
   the same time came to.
 - **The two payments of a 50/50 split are halves in the order's currency.** An amount given as `101` was split into 51 and 50, not 50.50 twice.
 - **A project's order line counts its selected amount**, in its estimate and its milestones' shares, as the order does.
+- **A milestone's share already billed counts at what its invoice line says**, also after that line is edited, so a share billed before keeps
+  its amount and the rest of its order line can still be shared.
 
 In a currency of three digits or none, milestone shares, the project estimate, unbilled time, an invoice's time detail and the deposits,
-withdrawals and adjustments of a financial account round to its digits, where they rounded to two. A milestone's share already billed stays what
-its invoice line says, and the movements a financial account has keep their amounts.
+withdrawals and adjustments of a financial account round to its digits, where they rounded to two. The movements a financial account
+has keep their amounts.
 
 ## Data model review changes (December 2026)
 

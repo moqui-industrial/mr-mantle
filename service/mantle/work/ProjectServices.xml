@@ -4304,7 +4304,8 @@ along with this software (see the LICENSE.md file). If not, see
             each OrderItemWorkEffort of a milestone (one milestone by workEffortId, a project's by rootWorkEffortId, an order's by orderId)
             with invoicePercent or invoiceAmount: the milestone (name, status, reached date, gate required and approved), the order line
             (orderId, orderItemSeqId, description, its total, currency, the order's status), the share (percent, amount: the fixed amount,
-            else the percent of the line's total, rounded to the digits of the order's currency), billed (invoiceId, invoiceItemSeqId, invoice status: a
+            else the percent of the line's total, rounded to the digits of the order's currency; of a billed share, what its invoice line
+            comes to), billed (invoiceId, invoiceItemSeqId, invoice status: a
             WorkEffortBilling not cancelled with the line's OrderItemBilling) and due (reached, its gate approved when required, not
             billed). lineList: the order lines linked to the project or the milestones (orderId, orderItemSeqId, description, total,
             sharedPercent, sharedAmount, billedAmount). For those who manage money (ADMIN, TIME_ENTRY_RATE) and see the project; else an
@@ -4380,11 +4381,11 @@ along with this software (see the LICENSE.md file). If not, see
                         const invoice = ec.entity.find('mantle.account.invoice.Invoice').condition('invoiceId', web.invoiceId).one()
                         if (!invoice || invoice.statusId === 'InvoiceCancelled') continue
                         billed = {invoiceId: web.invoiceId, invoiceItemSeqId: web.invoiceItemSeqId, statusId: invoice.statusId, statusText: statusText(invoice.statusId)}
-                        // in a currency of more or fewer than two digits, one billed before shares rounded by it was billed at two: it is
-                        // what its invoice line says
-                        if (ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceRounding.js').digitsOf(line.currencyUomId) !== 2) {
-                            const billedItem = ec.entity.find('mantle.account.invoice.InvoiceItem').condition({invoiceId: web.invoiceId, invoiceItemSeqId: web.invoiceItemSeqId}).one()
-                            if (billedItem?.amount != null) amount = toDecimal(billedItem.quantity ?? 1).multiply(billedItem.amount)
+                        // what its invoice line comes to: the order line's total may have changed since, or been counted otherwise when it was billed
+                        const billedItem = ec.entity.find('mantle.account.invoice.InvoiceItem').condition({invoiceId: web.invoiceId, invoiceItemSeqId: web.invoiceItemSeqId}).one()
+                        if (billedItem?.amount != null) {
+                            const rounding = ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceRounding.js')
+                            amount = rounding.lineTotal(billedItem, rounding.lineDigits(web.invoiceId, invoice.currencyUomId))
                         }
                         break
                     }
