@@ -245,6 +245,7 @@ spec({
                     methodWorkCenterId: plant,
                     changeReason: "Spec operation"
                 }).operationWorkEffortId
+            state.routeId = routeId
             state.cut = operation("Cut", 10)
             state.assemble = operation("Assemble", 20)
             const routing = call(R + "get#RoutingDetail", {workEffortId: routeId})
@@ -1147,5 +1148,62 @@ feature("one who holds both reviews gives both in one call, but never of their o
         x.selfApproval.approval.requestedByUserId === "PCH_BOTH"
         x.selfApproval.decisions.length === 2
         x.selfApproval.decisions.every(row => row.isSelfApproved === "Y")
+    }
+})
+
+// the output is received with the last operation of the routing that the run has now, but stays with one that is done
+feature("an amendment to a routing with a later last operation receives the output with it, unless the one it has is done", {
+    when() {
+        const open = released(3, {facilityId: selfPlant})
+        const done = released(3, {facilityId: selfPlant, start: true})
+        for (const op of opsOf(done))
+            for (const statusId of ["WeInProgress", "WeComplete"]) call("update#" + WORK, {workEffortId: op.workEffortId, statusId})
+        const before = outputOf(open)
+        tick()
+        as("pch_method", () => {
+            state.pack = call(R + "store#RoutingOperation", {
+                workEffortId: state.routeId,
+                workEffortName: "Pack",
+                sequenceNum: 30,
+                estimatedWorkTime: 6,
+                timeUomId: "TF_min",
+                methodBatchQuantity: 1,
+                methodQuantityUomId: "OTH_ea",
+                methodWorkCenterNotNeeded: "Y",
+                changeReason: "Spec last operation"
+            }).operationWorkEffortId
+            methods().release(R + "release#RoutingDraft", {
+                workEffortId: state.routeId,
+                expectedRevision: call(R + "get#RoutingDetail", {workEffortId: state.routeId}).expectedRevision,
+                changeReason: "Spec second routing release"
+            })
+        })
+        tick()
+        const amend = workEffortId => {
+            const preview = run("pch_both", P + "preview#ProductionAmendment", {workEffortId})
+            const amended = run("pch_both", P + "amend#ProductionOrder", {
+                operationKey: key(),
+                workEffortId,
+                expectedRevision: revision(workEffortId),
+                methodDate: preview.methodDate,
+                previewKey: preview.previewKey,
+                reason: "Second routing release"
+            })
+            return {preview, amended, output: outputOf(workEffortId), operations: opsOf(workEffortId)}
+        }
+        return {before, open: amend(open), done: amend(done)}
+    },
+    then(x) {
+        const pack = x.open.operations.find(op => op.routingOperationWorkEffortId === state.pack)
+        x.open.amended.error === ""
+        x.open.amended.result.resultCode === "APPLIED"
+        x.before.routingOperationWorkEffortId === state.assemble
+        x.open.output.routingOperationWorkEffortId === state.pack
+        x.open.output.operationWorkEffortId === pack.workEffortId
+        n(x.open.output.stockQuantity) === n(x.before.stockQuantity)
+        x.open.preview.findings.some(row => row.message.includes("received with Pack") && row.message.includes("no longer with Assemble"))
+        x.done.amended.error === ""
+        x.done.output.routingOperationWorkEffortId === state.assemble
+        !x.done.preview.findings.some(row => row.code === "OUTPUT_OPERATION_MOVED")
     }
 })

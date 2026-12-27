@@ -81,6 +81,7 @@ const outcomeColors = {
     staged: "grey-7"
 }
 const errorOutcomes = ["refused", "invalid", "failed"]
+// what an import alone refuses; the rest are the words of a request (MarketingAudiences.js reasonText)
 const reasonTexts = {
     INVALID_ADDRESS: "The address is not valid",
     MISSING_ADDRESS: "No address of the list's channel",
@@ -88,17 +89,10 @@ const reasonTexts = {
     EVIDENCE_DATE_INVALID: "The evidence date is not a date in the past",
     EVIDENCE_DATE_REQUIRED: "No evidence date for the row",
     DUPLICATE_IN_FILE: "The address is on an earlier row",
-    EMPTY_ROW: "Nothing to import",
-    SUPPRESSED: "The address is suppressed and stays so",
-    ALREADY_MEMBER: "Already on the list",
-    WITHDRAWN: "Withdrawn after the evidence: not regranted",
-    CONSENT_WITHDRAWN: "The person withdrew the purpose: only their own confirmation renews it",
-    MISSING_DESTINATION: "No address of the list's channel",
-    RECORD_UNAVAILABLE: "The contact is not available",
-    ALREADY_PENDING: "Already pending confirmation",
-    CONFIRMATION_REQUIRED: "Each person confirms for this list: staff accept nobody",
-    FAILED: "Failed: retry it"
+    EMPTY_ROW: "Nothing to import"
 }
+const reasonTextOf = code =>
+    code ? (reasonTexts[code] ? ec.l10n.localize(reasonTexts[code]) : messages().askLine(code) || audience.reasonText(code)) : ""
 
 const {text, yes, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const blank = value => value == null || value === ""
@@ -813,7 +807,7 @@ function itemRow(item, names) {
         outcomeText: outcomeTexts[item.outcomeCode] || item.outcomeCode,
         outcomeColor: outcomeColors[item.outcomeCode] || "grey-7",
         reasonCode: reason,
-        reasonText: reason ? reasonTexts[reason] || messages().askLine(reason) || reason : "",
+        reasonText: reasonTextOf(reason),
         attemptCount: Number(item.attemptCount || 0)
     }
 }
@@ -942,10 +936,11 @@ function getAudienceImportErrors(p) {
     )) {
         const values = sources.get(Number(item.rowNumber))?.values || {}
         const reason = item.reasonCode || item.exclusionCode || ""
+        const reasonText = reasonTextOf(reason)
         lines.push(
             columns
                 .map(column => values[column])
-                .concat([item.rowNumber, reason + (reasonTexts[reason] ? ": " + reasonTexts[reason] : "")])
+                .concat([item.rowNumber, reason + (reasonText !== reason ? ": " + reasonText : "")])
                 .map(cell)
                 .join(",")
         )

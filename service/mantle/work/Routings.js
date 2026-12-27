@@ -410,6 +410,8 @@ function operation(p) {
     // validate, and a predecessor can always be taken away
     const had = methods().idsOf(old?.methodPredecessorIds),
         added = methods().idsOf(data.methodPredecessorIds).filter(id => !had.includes(id))
+    const stranger = added.find(id => !operations.some(o => o.workEffortId === id))
+    if (stranger) throw new Error("Predecessor " + stranger + " is not in this routing")
     if (
         data.methodRemoved !== "Y" &&
         (added.length || old?.methodRemoved === "Y") &&

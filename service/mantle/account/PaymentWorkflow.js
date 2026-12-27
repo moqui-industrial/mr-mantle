@@ -963,6 +963,12 @@ function methodScope(p) {
     if (!scope.broad) denied("PERMISSION_DENIED", "Payment method choices require payment view authority")
     return {organizationPartyId: scope.organizationPartyId}
 }
+// The moment a payment's methods must be active: now for a payment of today, whose date is the day's start, so an account or a
+// card added today is there for it; else the payment's own date.
+function methodDate(date, organizationPartyId) {
+    const {bookDay, todayOf} = lib.policy
+    return date && bookDay(null, date, organizationPartyId) === todayOf(organizationPartyId) ? ec.user.nowTimestamp : date
+}
 // Masked rows of the given payment methods, for a service's paymentMethodList.
 function maskedMethods(p) {
     return {methodRows: methodRows(Array.from(p.paymentMethodList || []))}
@@ -1231,6 +1237,7 @@ const paymentDetail = paymentDetailRead
     bankIdentityFields,
     cardIdentityFields,
     methodIdentities,
+    methodDate,
     methodRows,
     paymentDetail,
     manualInstruments

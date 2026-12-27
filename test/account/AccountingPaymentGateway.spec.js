@@ -346,18 +346,37 @@ feature("gateway transactions list the organization's responses by payment, acti
             pending = h.native("find#PaymentGatewayTransactions", {organizationPartyId: f.org, paymentId, outcome: "pending"}),
             captures = h.native("find#PaymentGatewayTransactions", {organizationPartyId: f.org, action: "capture"}),
             paged = h.native("find#PaymentGatewayTransactions", {organizationPartyId: f.org, pageSize: 2}),
+            // paid on the provider's page: authorized and captured in one operation
+            onPage = promised("pending"),
+            sale = ec.service
+                .sync()
+                .name("create#mantle.account.method.PaymentGatewayResponse")
+                .parameters({
+                    paymentId: onPage,
+                    paymentGatewayConfigId: f.gateways.pending,
+                    paymentOperationEnumId: "PgoAuthAndCapture",
+                    transactionDate: ec.user.nowTimestamp
+                })
+                .call(),
+            sales = h.native("find#PaymentGatewayTransactions", {
+                organizationPartyId: f.org,
+                paymentId: onPage,
+                action: "authorize"
+            }),
             providers = h.native("find#PaymentGatewayProviders", {
                 organizationPartyId: f.org,
                 selectedIdList: [f.gateways.pending]
             })
-        return {all, pending, captures, paged, providers}
+        return {all, pending, captures, paged, sale, sales, providers}
     },
-    then({all, pending, captures, paged, providers}) {
+    then({all, pending, captures, paged, sale, sales, providers}) {
         all.rows.every(row => row.paymentId == all.rows[0].paymentId)
         all.rows.some(row => row.action == "authorize" && row.outcome == "accepted")
         pending.rows.length == 1 && pending.rows[0].action == "capture"
         captures.rows.every(row => row.paymentOperationEnumId == "PgoCapture")
         paged.rows.length == 2 && paged.recordCount > 2 && paged.pageMaxIndex > 0
+        sales.rows.length == 1 && sales.rows[0].paymentGatewayResponseId == sale.paymentGatewayResponseId
+        sales.rows[0].action == "authorize"
         providers.rows.map(row => row.paymentGatewayConfigId).join() == f.gateways.approve
         providers.selectedRows[0].description == "Test gateway pending"
     }

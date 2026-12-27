@@ -398,6 +398,7 @@ function requestApproval(p) {
     if (!selected.length) denied("RUN_EMPTY", "Select at least one bill")
     return ec.resource.script("component://mr-mantle/service/mantle/account/Payables.js").execute("notify", {
         topic: "PaymentRunApproval",
+        reason: "approval",
         permission: "PAYMENT_RUN_APPROVE",
         organizationPartyId: run.organizationPartyId,
         recordEntityName: R,

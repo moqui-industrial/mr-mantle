@@ -399,7 +399,8 @@ function validate(p) {
                 throw new Error("Consuming operation is not released in the selected routing at this date")
             if (row.allocationShare != null) allocated = allocated.add(row.allocationShare)
         } catch (e) {
-            add(row.productBomItemId, e)
+            const recordName = one("mantle.product.Product", {productId: row.productId})?.productName || row.productId
+            findings.push({recordId: row.productBomItemId, recordName, message: String(e.message || e)})
         }
     if (allocated.compare(1) > 0) add(g.bom.productBomId, "By-product allocation shares exceed one")
     // Test every known future boundary too: a scheduled component change must not introduce a cycle later.

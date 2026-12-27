@@ -539,7 +539,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- follow-up 1: a new entry code by staff (the revision raised, the earlier code revoked) and a refund set against the terms -->
             <moqui.basic.Enumeration description="New entry code issued" enumId="EraCodeReissued" enumTypeId="EventRegistrationAction" sequenceNum="17"/>
             <moqui.basic.Enumeration description="Refund set against the terms" enumId="EraRefundOverride" enumTypeId="EventRegistrationAction" sequenceNum="18"/>
-            <moqui.basic.Enumeration description="Order invoiced and its payment captured" enumId="EraInvoiced" enumTypeId="EventRegistrationAction" sequenceNum="19"/>
+            <moqui.basic.Enumeration description="Order invoiced" enumId="EraInvoiced" enumTypeId="EventRegistrationAction" sequenceNum="19"/>
             <moqui.basic.Enumeration description="Refund sent again" enumId="EraRefundAgain" enumTypeId="EventRegistrationAction" sequenceNum="20"/>
         </seed-data>
         <relationship type="one" title="Organization" related="mantle.party.Party" short-alias="organization">
