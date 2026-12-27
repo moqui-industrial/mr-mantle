@@ -60,6 +60,23 @@ spec({
         ids.event = event.workEffortId
         system(() => {
             make("mantle.work.registration.RegistrationEvent", {workEffortId: ids.event, organizationPartyId: orgA})
+            // its published offer of twelve seats, with one place confirmed, one held that has run out and one cancelled
+            const offerId = prefix + "_OFFER"
+            const occurrenceStart = ec.entity.find("mantle.work.effort.WorkEffort").condition({workEffortId: ids.event}).one().estimatedStartDate
+            make("mantle.work.registration.EventRegistrationOffer", {
+                eventRegistrationOfferId: offerId,
+                workEffortId: ids.event,
+                occurrenceStart,
+                occurrenceEnd: new Date(Date.now() + 5 * dayMs + 2 * 3600000),
+                organizationPartyId: orgA,
+                statusId: "EroPublished",
+                totalSeats: 12
+            })
+            const place = (statusId, more) =>
+                make("mantle.work.registration.EventRegistration", Object.assign({eventRegistrationOfferId: offerId, statusId}, more))
+            place("EvrConfirmed")
+            place("EvrHeld", {holdExpireDate: new Date(Date.now() - 3600000)})
+            place("EvrCancelled")
             const send = (campaignSendId, marketingCampaignId, organizationPartyId, sendName, scheduledDate) =>
                 make("mantle.marketing.campaign.CampaignSend", {
                     campaignSendId,
@@ -175,6 +192,10 @@ feature("Home's Upcoming answers its events and publication dates from the calen
         Array.from(upcoming.rows).some(
             row => row.recordId === ids.event && row.route === "marketingEvent" && row.title === "Calendar workshop"
         )
+        // the places taken and the seats, as numbers; none where nothing is registered for
+        const event = Array.from(upcoming.rows).find(row => row.recordId === ids.event)
+        event.registeredCount === 1 && event.capacity === 12
+        Array.from(upcoming.rows).every(row => row === event || row.capacity == null)
         !Array.from(upcoming.rows).some(row => String(row.title).includes("Calendar other"))
         Array.from(upcoming.rows).some(row => row.recordId === ids.endsToday && row.kind === "Campaign ends")
     }
