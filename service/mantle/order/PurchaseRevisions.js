@@ -652,7 +652,8 @@ function apply(p) {
                 (bySeq[row.orderItemSeqId] = bySeq[row.orderItemSeqId] || {})[row.field] = row.newValue
             for (const [orderItemSeqId, values] of Object.entries(bySeq)) {
                 const changes = Object.assign({orderId: po.orderId, orderItemSeqId}, values)
-                if (Object.hasOwn(values, "unitAmount")) changes.isModifiedPrice = "Y"
+                // the reason given for the price before is not the new one's; the revision has its own
+                if (Object.hasOwn(values, "unitAmount")) Object.assign(changes, {isModifiedPrice: "Y", priceOverrideReason: null})
                 if (Object.hasOwn(values, "productId")) changes.productPriceId = null
                 call("update#" + ITEM, changes)
             }

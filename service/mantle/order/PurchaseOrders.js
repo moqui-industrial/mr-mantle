@@ -288,7 +288,9 @@ function storeItem(p) {
             changes.itemTypeEnumId = requireItemType(text(p.itemTypeEnumId), charge ? chargeTypes : productTypes)
         if (!blank(p.quantity)) changes.quantity = decimal(p.quantity, "quantity", false)
         if (unitAmount != null) Object.assign(changes, {unitAmount, isModifiedPrice: "Y"})
-        if (unitAmount != null && !blank(p.priceOverrideReason)) changes.priceOverrideReason = text(p.priceOverrideReason)
+        // the reason is of the price: another price takes its own or none
+        if (unitAmount != null && (!blank(p.priceOverrideReason) || unitAmount.compare(toDecimal(item.unitAmount || 0)) !== 0))
+            changes.priceOverrideReason = text(p.priceOverrideReason)
         if (!blank(p.quantityUomId)) changes.quantityUomId = String(p.quantityUomId)
         if (lib.given(p, "itemDescription") && (!charge || !blank(p.itemDescription)))
             changes.itemDescription = text(p.itemDescription)
