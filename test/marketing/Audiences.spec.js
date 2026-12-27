@@ -143,10 +143,13 @@ feature("a request is pending without confirmation; one without an address is re
                 evidenceDate: ago(2),
                 evidenceText: "Met at the fair"
             }),
-            members: as(users.editor, L + "find#Members", {contactListId: listId, memberStatus: "pending"})
+            members: as(users.editor, L + "find#Members", {contactListId: listId, memberStatus: "pending"}),
+            // the first and the last name typed together
+            named: as(users.editor, L + "find#Members", {contactListId: listId, memberStatus: "pending", text: "Ana Audiencespec"})
         }
     },
-    then({out, again, noEvidence, personal, foreign, members}) {
+    then({out, again, noEvidence, personal, foreign, members, named}) {
+        Array.from(named.memberList).map(row => row.partyId) == [party.Ana]
         outcomes(foreign) == ["refused:RECORD_UNAVAILABLE", "refused:RECORD_UNAVAILABLE"]
         Array.from(foreign.results).map(result => result.partyName) == [party.Oli, orgB]
         status(listId, party.Oli) == null

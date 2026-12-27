@@ -550,17 +550,9 @@ function findMembers(p) {
     const statuses = memberStatusFilters[filter] || (statusTexts[filter] ? [filter] : null)
     if (statuses) query = query.condition("statusId", "in", statuses)
     if (text(p.text)) {
-        const factory = ec.entity.conditionFactory
         const matches = Array.from(
             find("mantle.party.PartyDetail")
-                .condition(
-                    factory.makeCondition(
-                        ["partyId", "firstName", "lastName", "organizationName"].map(field =>
-                            factory.makeCondition(field, "like", "%" + text(p.text) + "%").ignoreCase()
-                        ),
-                        "or"
-                    )
-                )
+                .condition(lib.nameCondition(["partyId", "firstName", "lastName", "organizationName"], text(p.text)))
                 .selectField("partyId")
                 .limit(500)
                 .list()
