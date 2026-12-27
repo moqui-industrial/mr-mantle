@@ -980,7 +980,7 @@ retry answers the first.
   (else Unreceived Fixed Asset) for an asset not received (a received one is reclassified only when the class's asset
   account differs; one whose receipt has not posted is refused). `adjust#AssetBook` changes cost (posted
   `AttAssetBookAdjust` against the same clearing), life and residual from a day forward. `dispose#Asset` (scrap or sale;
-  refused while a month before it is not depreciated, `DEPRECIATION_DUE`) posts `AttAssetDisposal`: cost and accumulated
+  refused while a month before it that has an amount to post is not depreciated, `DEPRECIATION_DUE`) posts `AttAssetDisposal`: cost and accumulated
   depreciation out, proceeds to the asset's Unissued Fixed Asset account, the gain or loss, and ends the asset's life on
   the day. `reverse#AssetBookEvent` reverses the asset's latest event in force (`post#ReverseAcctgTrans`) and restores
   its basis; a capitalization or adjustment that depreciation used is not reversed (`EVENT_DEPRECIATED`).
@@ -995,7 +995,10 @@ retry answers the first.
   refused (rolling back the transaction and its row) when it did not post or its amount changed from the run's. Disposed
   assets, and assets a posted invoice sells (whose posting now ends their life), are left out.
   `post#FixedAssetDepreciation` records no depreciation row or amount for a transaction that did not post, and deletes
-  that transaction (F38, F260). `preview#Depreciation` (a class or assets), `get#DepreciationPreview` (each asset's
+  that transaction (F38, F260). A depreciation year runs between the anniversaries of the expected end of life
+  (`ledger/DepreciationYears.js`): the month acquired is posted and the month of the end of life is not. The last month takes
+  what rounding left. After the end of life the sum of the years' digits posts nothing; the other methods go on to the
+  residual. `preview#Depreciation` (a class or assets), `get#DepreciationPreview` (each asset's
   cost, residual, depreciation before, the month and the net book after) and `post#Depreciation` are the screen's calls
   over `PeriodRunServices`.
 - **Seed.** `10-seed/Accounting.xml`: the event types (`AbeCapitalize`, `AbeAdjust`, `AbeDispose`, `AbeReversal`,

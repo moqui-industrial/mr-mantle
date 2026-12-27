@@ -623,7 +623,7 @@ feature("a yen asset depreciates in whole yen and a dinar asset to three decimal
     }
 })
 
-feature("the last month of a yen asset takes what whole yen left of the months before, not of months never posted", {
+feature("an asset's last month takes what rounding left of the months before, not of months never posted", {
     when() {
         // acquired in June 2026 and ending in June: May of its last year is its last month, the months before are posted
         const last = (id, acquireCostUomId, acquireCost, years, method, yearBeginDepreciation, depreciation, year = 2026 + years) => {
@@ -650,7 +650,6 @@ feature("the last month of a yen asset takes what whole yen left of the months b
             twoYears: last("YEN_DDB2", "JPY", "100000", 2, "DtpDoubleDeclining", "0", "91663", 2027),
             // two months of the last year were not posted
             missed: last("YEN_MISSED", "JPY", "1000000", 9, "DtpStraightLine", "888888", "972195"),
-            // two decimals: the cents stay
             dollar: last("DOLLAR_SL", "USD", "1000000", 7, "DtpStraightLine", "857142.84", "988095.08")
         }
     },
@@ -660,6 +659,147 @@ feature("the last month of a yen asset takes what whole yen left of the months b
         digits == "true,1519,1519"
         twoYears == "true,8337,8337"
         missed == "true,9259,27805"
-        dollar == "true,11904.76,11904.92"
+        dollar == "true,11904.92,11904.92"
+    }
+})
+
+feature("a depreciation year runs between the anniversaries of the end of life, wherever it is in the month and the year", {
+    when() {
+        const {yearOf} = ec.resource.script("component://mr-mantle/service/mantle/ledger/DepreciationYears.js")
+        // the months posted on their last day with each number of years remaining, and the last months of the years
+        const life = (acquiredDay, endDay) => {
+            const [year, month] = acquiredDay.split("-").map(Number)
+            const months = {},
+                lastMonths = []
+            for (let i = 0; i < 40; i++) {
+                const day = new Date(Date.UTC(year, month + i, 0)).toISOString().slice(0, 10)
+                const {yearsRemaining, isLastYearPeriod} = yearOf(acquiredDay, endDay, day)
+                months[yearsRemaining] = (months[yearsRemaining] || 0) + 1
+                if (isLastYearPeriod) lastMonths.push(day.slice(2, 7))
+            }
+            return [months[3], months[2], months[1], months[0]].join() + " " + lastMonths.join()
+        }
+        return {
+            middle: life("2026-06-15", "2029-06-15"),
+            january: life("2026-01-15", "2029-01-15"),
+            first: life("2026-07-01", "2029-07-01"),
+            last: life("2026-12-31", "2029-12-31"),
+            leapDay: life("2029-02-28", "2032-02-29"),
+            fifteenth: yearOf("2026-07-01", "2029-07-01", "2027-06-15")
+        }
+    },
+    then({middle, january, first, last, leapDay, fifteenth}) {
+        middle == "12,12,12,4 27-05,28-05,29-05"
+        january == "12,12,12,4 26-12,27-12,28-12"
+        first == "12,12,12,4 27-06,28-06,29-06"
+        last == "12,12,12,4 27-11,28-11,29-11"
+        leapDay == "12,12,12,4 30-01,31-01,32-01"
+        fifteenth.yearsRemaining == 3 && fifteenth.isLastYearPeriod
+    }
+})
+
+feature("a year's last month keeps its year's digits, and by them nothing is posted after the end of life", {
+    when() {
+        newAsset("P12_DIGITS", {
+            acquireCost: "60000",
+            acquireCostUomId: "USD",
+            acquiredDate: ec.l10n.parseTimestamp("2026-07-01 12:00:00", "yyyy-MM-dd HH:mm:ss"),
+            expectedEndOfLife: "2029-07-01",
+            depreciationTypeEnumId: "DtpSumYearsDigits",
+            yearBeginDepreciation: "50000",
+            depreciation: "58000"
+        })
+        const month = day => {
+            const out = call("mantle.ledger.AssetAutoPostServices.calculate#FixedAssetDepreciation", {
+                assetId: "P12_DIGITS",
+                transactionDate: ec.l10n.parseTimestamp(day + " 12:00:00", "yyyy-MM-dd HH:mm:ss")
+            })
+            return [out.yearsRemaining, out.isLastYearPeriod, toDecimal(out.monthlyDepreciation).toNumber()].join()
+        }
+        return {last: month("2029-06-30"), after: month("2029-07-31"), yearsAfter: month("2031-07-31")}
+    },
+    then({last, after, yearsAfter}) {
+        last == "1,true,833.33"
+        after == "0,false,0"
+        yearsAfter == "0,false,0"
+    }
+})
+
+feature("an asset whose earlier years never moved its year's begin declines from what was posted; others keep theirs", {
+    when() {
+        // five years by the double declining balance, whose third year begins with this month
+        const begin = f.day.slice(0, 8) + "01"
+        const declining = (id, yearBeginDepreciation, depreciation, months) => {
+            const assetId = "P12_" + id
+            newAsset(assetId, {
+                acquireCost: "10000",
+                acquireCostUomId: "USD",
+                acquiredDate: ec.l10n.parseTimestamp(yearsLater(begin, -2) + " 12:00:00", "yyyy-MM-dd HH:mm:ss"),
+                expectedEndOfLife: yearsLater(begin, 3),
+                depreciationTypeEnumId: "DtpDoubleDeclining",
+                yearBeginDepreciation,
+                depreciation
+            })
+            for (const [timePeriodId, isLastYearPeriod] of months)
+                call("create#mantle.product.asset.AssetDepreciation", {
+                    assetId,
+                    timePeriodId,
+                    monthlyDepreciation: "333.33",
+                    annualDepreciation: "4000",
+                    isLastYearPeriod
+                })
+            const out = call("mantle.ledger.AssetAutoPostServices.calculate#FixedAssetDepreciation", {
+                assetId,
+                transactionDate: f.timestamp
+            })
+            return [
+                out.yearsRemaining,
+                toDecimal(out.annualDepreciation).toNumber(),
+                toDecimal(out.monthlyDepreciation).toNumber()
+            ].join()
+        }
+        const notMoved = declining("NOT_MOVED", "0", "8000", [[f.lastMonthId, "N"]])
+        const inYear = declining("IN_YEAR", "0", "8333.33", [
+            [f.lastMonthId, "N"],
+            [f.monthId, "N"]
+        ])
+        const moved = declining("MOVED", "6400", "7000", [[f.lastMonthId, "Y"]])
+        const given = declining("GIVEN", "6400", "7000", [])
+        call("mantle.ledger.AssetAutoPostServices.calculateAndPost#FixedAssetDepreciation", {
+            assetId: "P12_NOT_MOVED",
+            timePeriodId: f.monthId
+        })
+        const row = one("mantle.product.asset.AssetDepreciation", {assetId: "P12_NOT_MOVED", timePeriodId: f.monthId})
+        return {notMoved, inYear, moved, given, posted: asset("P12_NOT_MOVED"), row}
+    },
+    then({notMoved, inYear, moved, given, posted, row}) {
+        notMoved == "3,800,66.67"
+        inYear == notMoved
+        moved == "3,1440,120" && given == moved
+        toDecimal(posted.yearBeginDepreciation).toNumber() == 8000 && toDecimal(posted.depreciation).toNumber() == 8066.67
+        toDecimal(row.yearBeginDepreciation).toNumber() == 8000
+    }
+})
+
+feature("a disposal does not wait for months that post nothing: it takes what the asset had left at its end of life", {
+    when() {
+        call("update#mantle.product.asset.Asset", {
+            assetId: "P12_OLD",
+            acquiredDate: f.twoYearsAgo,
+            expectedEndOfLife: f.lastMonthDay,
+            depreciationTypeEnumId: "DtpSumYearsDigits",
+            depreciation: "1900"
+        })
+        return asUser(f.users.gl, () =>
+            call(books + "dispose#Asset", {
+                assetId: "P12_OLD",
+                disposalTypeEnumId: "AdtScrap",
+                changeReason: "Scrapped",
+                operationKey: "p12-scrap-old-ended"
+            })
+        )
+    },
+    then(scrap) {
+        scrap.gainLossAmount.toNumber() == -100
     }
 })

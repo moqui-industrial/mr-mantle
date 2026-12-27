@@ -4,6 +4,23 @@ Defects found here in behaviour that Mantle carries over from the Java component
 [mantle-udm](https://github.com/moqui/mantle-udm) and [mantle-usl](https://github.com/moqui/mantle-usl), with what was
 changed here. Each is a candidate to take back upstream. Add one entry per fix, newest first.
 
+## Depreciation years that never moved, negative months and the last cents (Dec 27, 2026)
+
+- **Behavior:** `calculate#FixedAssetDepreciation` compared days of the year. By the sum of the years' digits `yearsRemaining` went
+  to 0 and below after the end of life, so an asset with a rest got negative months from a year after it on. `isLastYearPeriod` was
+  never true for a life that ends in January or on the last days or, but for some leap years, the first of a month, so
+  `Asset.yearBeginDepreciation` never moved: double declining kept its first year's amount (an asset of three years was used up
+  in 19 months). For an end on the first of a month the sum of the years' digits gave each year's twelfth month the next year's
+  digits, and the last month nothing. In currencies of two decimals the cents that rounding left stayed after the last month.
+- **Fixed here:** a year runs between the anniversaries of the end of life (`ledger/DepreciationYears.js`), `yearsRemaining` is 0
+  from the end of life on, and the last month takes the rounding's rest in every currency. An asset whose earlier years never moved
+  begins its year with what was posted before it. A disposal no longer waits for months that post nothing.
+- **Not changed:** months posted, and months never posted, which the last month does not catch up. The useful life is still the
+  difference of the calendar years, so a life ending on Dec 31 of an asset acquired on Jan 1 counts one year less.
+- **Verification:** Mantle `AccountingFixedAssets`; whole lives of one to ten years by the three methods, month by month against
+  the old calculation: 12 months a year that add up to the cost less the residual, and the same months where the old ones were right.
+- **Upstream candidate:** the same date arithmetic in the service's script and the last month's rest; no schema change.
+
 ## Delivery quotes without the store's label markup (Dec 27, 2026)
 
 - **Behavior:** `get#OrderShippingRatesBulk` added the store's markup to the rates of a gateway's bulk service, not to those it asks
@@ -36,8 +53,8 @@ changed here. Each is a candidate to take back upstream. Add one entry per fix, 
   `ec.l10n.roundCurrency`; in a currency without two decimals the last month takes what the rounding of the months before
   left (28 yen of 1,000,000 over nine years, by the straight line). One function (`shipment/ShipLabelMarkup.js`) rounds the whole marked
   up charge to its currency.
-- **Not changed:** in a currency of two decimals the rounding of the months may leave some cents after an asset's last
-  month, as upstream.
+- **Changed later:** in a currency of two decimals the rounding of the months still left some cents after an asset's last
+  month; the last month takes them too now (the entry on depreciation years).
 - **Verification:** Mantle `AccountingBankReconciliation` (yen and dinar files, imported again), `AccountingFixedAssets`
   (yen, dinars and dollars; the last month by each method), `StoreShippingRates` and `CarrierServices` (markups).
 - **Upstream candidate:** the same rounding by currency at these places; lines already imported in such a currency need

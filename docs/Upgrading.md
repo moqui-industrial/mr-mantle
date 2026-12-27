@@ -4,6 +4,40 @@ The table check adds new tables and columns on start, but never changes a primar
 `docs/Run-Deploy.md`, Upgrading). A Mantle entity whose key changed needs its table rebuilt once on a database made
 before the change. A new database needs nothing.
 
+## Depreciation years, and the last month of an asset (December 2026)
+
+Some fixed assets post other amounts from the next month on. Months already posted stay as they are. A depreciation year now
+runs between the anniversaries of the asset's expected end of life, in every month and on every day of it. These change:
+
+- **The double declining balance**, for a life that ends in January or on one of the first two or the last few days of a month: the
+  year's rate never went down, so each month posted the first year's amount and the asset was at its residual value long before its
+  end. Each year now takes its own amount.
+- **The sum of the years' digits**, for a life that ends on the first of a month (or on the second, in some years): the last month of
+  each year took the next year's smaller amount, and the last month of all nothing. Each now takes its own year's.
+- **The sum of the years' digits after the end of life**: nothing is posted any more. An asset with a rest got negative months from a
+  year after its end on. Straight line and double declining go on after the end of life until the residual value, as before.
+- **The last month in dollars, euros and other currencies of two decimals** takes the few cents that the rounding of the months before
+  left, as in the other currencies.
+
+**An asset in service whose year never moved** is put right by itself: when it has posted months of an earlier depreciation year
+that has no last month (`AssetDepreciation.isLastYearPeriod`), the year begins with what was posted before it, and the next
+month posted stores that as `Asset.yearBeginDepreciation`. By the double declining balance its months become smaller. What it posted
+too much before is not taken back, so it may still end early. An asset without posted months of an earlier year keeps the
+`yearBeginDepreciation` it was given: check it for assets that were imported.
+
+**A depreciation run calculated before the upgrade** and not yet posted may have other amounts: calculate it again.
+
+**What a person does:**
+
+- *A rest that earlier months left* by the sum of the years' digits (the amounts missing in the years' last months) is not posted by
+  itself. Disposing of the asset takes it into the gain or loss, and no longer waits for months that post nothing. If the asset stays in
+  use, set its depreciation type to straight line at its end of life: the months after take the rest. A rest of a few cents stays until the
+  disposal.
+- *A negative month already posted* lowered the asset's accumulated depreciation, so the asset has more left than it should. Look for
+  rows of `AssetDepreciation` with a `monthlyDepreciation` below zero. A disposal takes that into the gain or loss too. To correct an asset that
+  stays, reverse the transaction of each such row (`post#ReverseAcctgTrans`), then have an administrator add what these rows took off
+  back to the asset's `depreciation` and set `yearBeginDepreciation` to the same amount (`update#Asset`).
+
 ## Shipping quotes include the store's label markup (December 2026)
 
 A store that marks up its orders' shipping (`ProductStore.markupOrderShipLabels`) quoted some delivery options without the markup and then
@@ -36,14 +70,12 @@ totals came out a hundredth of what they are (5,000 yen as 50.00), and in Kuwait
 ## Depreciation, markups and tax in currencies without two decimals (December 2026)
 
 In dollars, euros and other currencies of two decimals only a shipping charge marked up from an amount of more than two changes: the whole
-charge is rounded now, no longer the percentage alone.
+charge is rounded now, no longer the percentage alone. (Their depreciation changes too, by the section on depreciation years above.)
 
 **Depreciation.** A month's depreciation of a fixed asset has the digits of its cost's currency: whole yen, three decimals in dinars. The
-months posted before stay as they are. In a currency without two decimals the last month of an asset's life also takes what the
-rounding of its months left, so the asset ends at its residual value; that month may have a fraction of a yen from the months posted with
-decimals. Only by the sum of the years' digits, for a life that ends in January or on the first or last day of a month, may a rest be left, as
-before. A larger rest, from months that were never posted, is not taken, and an asset whose last month is already posted keeps what it had
-left. In dollars and other currencies of two decimals a few cents may still be left after the last month, as before.
+months posted before stay as they are. The last month of an asset's life also takes what the rounding of its months left, in every
+currency, so the asset ends at its residual value; that month may have a fraction of a yen from the months posted with decimals. A
+larger rest, from months that were never posted, is not taken, and an asset whose last month is already posted keeps what it had left.
 
 **Shipping markups.** A store's markup of a shipping charge has the digits of the charge's currency. Orders and labels from before keep what
 they have. A caller of `get#ShipLabelMarkup` with a `baseAmount` passes its `currencyUomId`; without one `markedUpAmount` has two decimals.

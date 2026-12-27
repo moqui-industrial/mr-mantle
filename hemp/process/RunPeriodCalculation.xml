@@ -23,6 +23,7 @@ along with this software (see the LICENSE.md file). If not, see
     <link type="implements" artifact="service:mantle.ledger.AssetBookServices.post#DepreciationRun"/>
     <link type="code" file="service/mantle/ledger/PeriodRuns.js"/>
     <link type="code" file="service/mantle/ledger/FixedAssets.js"/>
+    <link type="code" file="service/mantle/ledger/DepreciationYears.js"/>
     <trigger>Accountant asks for the depreciation of an open period.</trigger>
     <step id="tw4xk"><text>Work out for each asset in use what it lost in the period, by its life, its residual
         value and its method.</text></step>
