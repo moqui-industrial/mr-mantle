@@ -672,8 +672,11 @@ Rules that change what some people can do from the day of the upgrade. No data h
   payroll. Where a user account is one of the two, an account administrator is needed as before. The system's own merges and those
   of an app that turns authorization off are not asked. Give a contact administrator who merged employees until now the
   permissions of HR, or leave those merges to HR.
-- `TimeEntry` has a new field `partyRelationshipId`, the employment that an hour is of. A merge alone writes it, for the days on
-  which both people were employed, and payroll reads it. The time services do not take it.
+- `TimeEntry` has two new fields that a merge alone writes, on the hours of days on which the other person was employed, so that
+  each hour is paid as it was before: `partyRelationshipId`, the employment that an hour is of, and `isOutsideEmployment`, `Y` for
+  what somebody did in no employment (it is on a worker's bill, or for an employer that does not employ the kept person). Payroll
+  reads both, and the time services take neither. Another person on the entry clears them, and a day on which that employment is
+  not open clears the first, whatever writes the entry.
 - What a step of a request remembers of an approval rule for one person (`ApprovalPolicy.subjectPartyId`) no longer says for whom, so that it holds after
   a merge. A request that waits at the upgrade and was asked under such a rule before asks that rule's approver again, also where they
   had approved it. Decide these requests before the upgrade, or tell their approvers.

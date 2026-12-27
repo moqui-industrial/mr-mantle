@@ -25,6 +25,13 @@ along with this software (see the LICENSE.md file). If not, see
         <link type="implements" artifact="field:mantle.work.time.TimeEntry.clientHourRate"/>
         <link type="implements" artifact="field:mantle.work.time.TimeEntry.vendorHourRate"/>
     </statement>
+    <statement id="dm7ew">
+        <text>Of a person two records were merged for, an entry says which employment it is of, or that it was done in
+            none, so that each hour is paid once and by whom it was for.</text>
+        <link type="designs" ref="story/RecordAttendance#agtoe"/>
+        <link type="implements" artifact="field:mantle.work.time.TimeEntry.partyRelationshipId"/>
+        <link type="implements" artifact="field:mantle.work.time.TimeEntry.isOutsideEmployment"/>
+    </statement>
     <statement id="dxwht">
         <text>It names the invoice item that billed it, so it is billed once.</text>
         <link type="designs" ref="story/BillCustomers#auro8"/>

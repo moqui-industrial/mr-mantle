@@ -8,8 +8,9 @@
 // no amount, date or state of theirs: what was paid, taxed, worked or decided stays the evidence it was, also where the two were
 // employed at one time in the past. Two rows that one person has once are joined: a skill, a reminder, the tax details and an open
 // week of time. Two holds of one employer stay two, as each has its own reason, and the records are held until both have ended.
-// Pay finds the employment of an hour and of a rate by the person. For the time in which both were employed the merge writes it on
-// them (nameEmployments), so that each employment is paid its own hours at its own rate.
+// Pay finds the employment of an hour and of a rate by the person. For the time in which the other one was employed the merge writes it
+// on them (nameEmployments), or on an hour that it was done outside an employment, so that each employment is paid its own hours at its
+// own rate, and an hour that no payroll paid is paid by none.
 // hemp: mr-mantle:process/MergeParties
 const {find, one, text, unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const {ms, denied, reasonCode} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
@@ -147,40 +148,61 @@ function employerOf(rate, employments) {
     const another = employments.some(row => row.fromPartyId !== rate.partyId && row.toPartyId !== ids[0])
     return ids.length === 1 && another ? ids[0] : null
 }
-// Before the relationships move: writes the employment on each hour of a day on which the other person was employed too, as payroll
-// finds it now (PayInputs.js ownerOf), and the employer on each pay rate (employerOf).
+// Before the relationships move, so that nobody is paid otherwise after the merge: writes on each hour of a day on which the other
+// person was employed whose it is (hourOf), and on each pay rate its employer (employerOf).
 function nameEmployments(toPartyId, fromPartyId) {
     const parties = [toPartyId, fromPartyId]
-    const employments = employmentsOf({fromPartyId: parties})
-    if (!parties.every(partyId => employments.some(row => row.fromPartyId === partyId))) return
-    for (const rate of rowsWhere(RATE, {partyId: parties, organizationPartyId: null}).filter(paysBy)) {
-        const organizationPartyId = employerOf(rate, recorded(employments))
-        if (!organizationPartyId) continue
-        rate.set("organizationPartyId", organizationPartyId)
-        rate.update()
-    }
+    const employments = recorded(employmentsOf({fromPartyId: parties}))
+    if (parties.every(partyId => employments.some(row => row.fromPartyId === partyId)))
+        for (const rate of rowsWhere(RATE, {partyId: parties, organizationPartyId: null}).filter(paysBy)) {
+            const organizationPartyId = employerOf(rate, employments)
+            if (!organizationPartyId) continue
+            rate.set("organizationPartyId", organizationPartyId)
+            rate.update()
+        }
     const day = 86400000
     const openAt = (row, at) => (ms(row.fromDate) ?? -Infinity) <= at && endOf(row) > at
+    const days = script("humanres/PayInputs.js").employmentDays(employments)
     const rulesWereOff = ec.artifactExecution.disableEntityEca()
     try {
         for (const partyId of parties) {
             const own = employments.filter(row => row.fromPartyId === partyId)
             const others = employments.filter(row => row.fromPartyId !== partyId)
-            if (!own.some(a => others.some(b => overlaps(a, b)))) continue
-            for (const entry of rowsWhere(TIME_ENTRY, {partyId, partyRelationshipId: null})) {
+            if (!others.length) continue
+            for (const entry of rowsWhere(TIME_ENTRY, {partyId, partyRelationshipId: null, isOutsideEmployment: null})) {
                 const at = ms(entry.fromDate)
                 // a day either way, as payroll reads the day in its group's zone
                 if (at == null || !others.some(row => [at - day, at, at + day].some(time => openAt(row, time)))) continue
-                const open = own.filter(row => openAt(row, at))
-                const [mine, second] = open.length > 1 ? open.filter(row => row.toPartyId === entry.vendorPartyId) : open
-                if (!mine || second) continue
-                entry.set("partyRelationshipId", mine.partyRelationshipId)
+                const written = hourOf(entry, own, others, days)
+                if (!written) continue
+                for (const [name, value] of Object.entries(written)) entry.set(name, value)
                 entry.update()
             }
         }
     } finally {
         if (!rulesWereOff) ec.artifactExecution.enableEntityEca()
     }
+}
+// What to write on an hour of one person, the other being employed that day, or null to leave it to who employs them then:
+// - payroll paid it by an employment of its own person: that one, unless it does not tell between two;
+// - no payroll paid it. It is on a worker's bill, or for somebody who does not employ the other: outside an employment. It is for an
+//   employer of the other: left, as that one owes it. It says nothing: the employment of its person nearest in time, where that is of
+//   an employer that does not employ the other then; else left, as it is one person's time at their one employer.
+function hourOf(entry, own, others, {openOn}) {
+    const {isOutside, payersOf} = script("humanres/PayInputs.js")
+    const at = ms(entry.fromDate)
+    const open = own.filter(row => openOn(row, at))
+    if (open.length) {
+        const mine = open.length > 1 ? open.filter(row => row.toPartyId === entry.vendorPartyId) : open
+        return mine.length === 1 ? {partyRelationshipId: mine[0].partyRelationshipId} : null
+    }
+    const employerIds = others.filter(row => openOn(row, at)).map(row => row.toPartyId)
+    if (!employerIds.length) return null
+    if (isOutside(entry, employerIds)) return {isOutsideEmployment: "Y"}
+    if (payersOf(entry).length) return null
+    const away = row => Math.max((ms(row.fromDate) ?? -Infinity) - at, at - endOf(row), 0)
+    const [nearest] = own.filter(row => endOf(row) > (ms(row.fromDate) ?? -Infinity)).sort((a, b) => away(a) - away(b))
+    return nearest && !employerIds.includes(nearest.toPartyId) ? {partyRelationshipId: nearest.partyRelationshipId} : null
 }
 
 // ===== who may =====
