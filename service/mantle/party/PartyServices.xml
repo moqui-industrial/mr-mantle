@@ -2121,6 +2121,10 @@ along with this software (see the LICENSE.md file). If not, see
         <description>
             Like the 'org.moqui.impl.EntityServices.send#DataDocumentNotifications' but also looks for partyId/fromPartyId/toPartyId
             fields in the DataDocument and looks up their UserAccount.userId values if there are any to notify those users.
+            Not the user who made the change, whom a feed's delivery runs as; and of a project's task (MantleTask) not its
+            assignees, whom Mantle tells of the assignment (WorkItemAssigned, or the topic of People's or Maintenance's work) and
+            of each change (WorkItemChanged), nor of a case (MantleRequest) whom it was assigned to a moment ago
+            (SupportCaseAssigned).
         </description>
         <implements service="org.moqui.EntityServices.receive#DataFeed"/>
         <actions>
@@ -2136,6 +2140,23 @@ along with this software (see the LICENSE.md file). If not, see
                         }
                     }
                 }
+                // the parties whom a notice of its own tells: the assignees of a project's task, and a case's new assignee
+                function toldPartyIds(document) {
+                    if (document._type === 'MantleRequest') {
+                        const requestId = document._id
+                        if (!ec.entity.find('mantle.request.support.CaseProfile').condition({requestId}).disableAuthz().count()) return []
+                        return Array.from(ec.entity.find('mantle.request.RequestParty').condition({requestId, roleTypeId: 'Assignee'})
+                                .condition('fromDate', 'greater-equals', new Date(Number(ec.user.nowTimestamp) - 60000))
+                                .disableAuthz().list(), row => row.partyId)
+                    }
+                    if (document._type !== 'MantleTask') return []
+                    const task = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', document._id)
+                            .disableAuthz().one()
+                    if (!task?.rootWorkEffortId) return []
+                    return Array.from(ec.entity.find('mantle.work.effort.WorkEffortParty')
+                            .condition({workEffortId: task.workEffortId, roleTypeId: 'Assignee'})
+                            .conditionDate('fromDate', 'thruDate', null).disableAuthz().list(), row => row.partyId)
+                }
             ]]></script>
             <iterate list="documentList" entry="document">
                 <set field="userIdSet" from="[]"/>
@@ -2147,6 +2168,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <script>findAllFieldsNestedMap("partyId", document, partyIdSet)</script>
                 <script>findAllFieldsNestedMap("fromPartyId", document, partyIdSet)</script>
                 <script>findAllFieldsNestedMap("toPartyId", document, partyIdSet)</script>
+                <script>const toldIds = toldPartyIds(document)
+                    partyIdSet = partyIdSet.filter(partyId => !toldIds.includes(partyId))</script>
                 <iterate list="partyIdSet" entry="partyId">
                     <if condition="!partyId"><continue/></if>
                     <entity-find entity-name="moqui.security.UserAccount" list="userAccountList">
@@ -2154,6 +2177,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <iterate list="userAccountList" entry="userAccount">
                         <script>if (!userIdSet.includes(userAccount.userId)) userIdSet.push(userAccount.userId)</script></iterate>
                 </iterate>
+                <script>userIdSet = userIdSet.filter(userId => userId !== ec.user.userId)</script>
 
                 <!-- don't do this, send notifications even if no user IDs so that subscribers to all notifications on the topic still get them:
                 <if condition="userIdSet.length == 0">
