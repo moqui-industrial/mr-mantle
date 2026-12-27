@@ -16,7 +16,8 @@ const EVENT = "mantle.work.production.ProductionCostEvent",
     WORK = "mantle.work.effort.WorkEffort"
 const org = "PCC_ORG",
     other = "PCC_OTHER",
-    plant = "PCC_PLANT"
+    plant = "PCC_PLANT",
+    line = "PCC_LINE"
 const accounts = {
     GatLaborApplied: "517000000",
     GatOverheadApplied: "519100000",
@@ -277,6 +278,13 @@ spec({
             facilityName: "Cost close plant",
             ownerPartyId: org
         })
+        call("create#mantle.facility.Facility", {
+            facilityId: line,
+            facilityTypeEnumId: "FcTpWarehouse",
+            facilityName: "Cost close line",
+            parentFacilityId: plant,
+            ownerPartyId: org
+        })
         call("create#mantle.facility.FacilityLocation", {
             facilityId: plant,
             locationSeqId: "PICK1",
@@ -312,7 +320,8 @@ spec({
         ec.artifactExecution.enableAuthz()
         // the method: one operation consuming one PCC_RM1 per PCC_FIN and yielding 0.2 PCC_BY
         as("pcc_method", () => {
-            call(R + "store#WorkCenter", {organizationPartyId: org, facilityId: plant, changeReason: "Spec work center"})
+            for (const facilityId of [plant, line])
+                call(R + "store#WorkCenter", {organizationPartyId: org, facilityId, changeReason: "Spec work center"})
             const routeId = call(R + "store#Routing", {
                 organizationPartyId: org,
                 workEffortName: "Cost close routing",
@@ -326,7 +335,7 @@ spec({
                 timeUomId: "TF_min",
                 methodBatchQuantity: 1,
                 methodQuantityUomId: "OTH_ea",
-                methodWorkCenterId: plant,
+                methodWorkCenterId: line,
                 changeReason: "Spec operation"
             }).operationWorkEffortId
             const routing = call(R + "get#RoutingDetail", {workEffortId: routeId})
@@ -367,17 +376,21 @@ spec({
         login("john.doe")
         ec.artifactExecution.disableAuthz()
         state.rm1 = stock("PCC_RM1", 200, 2)
-        // the plant's overhead: 10 an hour
-        call("create#mantle.work.production.WorkCenterRate", {
-            workCenterRateId: "PCC_OVERHEAD",
-            facilityId: plant,
-            componentTypeEnumId: "PccOverhead",
-            rateAmount: 10,
-            priceUomId: "USD",
-            fromDate: since,
-            statusId: "WcrApproved",
-            changeReason: "Spec rate"
-        })
+        // the overhead of the line the operation is on, 10 an hour, and of the plant
+        for (const [workCenterRateId, facilityId, rateAmount] of [
+            ["PCC_OVERHEAD", line, 10],
+            ["PCC_OVERHEAD_PL", plant, 7]
+        ])
+            call("create#mantle.work.production.WorkCenterRate", {
+                workCenterRateId,
+                facilityId,
+                componentTypeEnumId: "PccOverhead",
+                rateAmount,
+                priceUomId: "USD",
+                fromDate: since,
+                statusId: "WcrApproved",
+                changeReason: "Spec rate"
+            })
         ec.artifactExecution.enableAuthz()
     },
     setup() {
@@ -488,7 +501,7 @@ feature(
             posterPreview.canPost == true
             previewed.absorptionRows.length == 3
             previewed.absorptionRows.map(row => n(row.amount)).sort((a, b) => a - b) == [15, 20, 30]
-            // overhead on the machine hours at the plant's rate (the operation has machine runtime, so not on its labor)
+            // overhead on the machine hours at the rate of the operation's own work center (the operation has machine runtime, so not on its labor)
             previewed.overheadRows.length == 1
             n(previewed.overheadRows[0].amount) == 20
             n(previewed.overheadRows[0].basisQuantity) == 2

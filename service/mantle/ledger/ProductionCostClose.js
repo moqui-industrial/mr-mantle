@@ -382,7 +382,8 @@ function overheadOf(run, absorbed, allEvents, policy, currency, warnings) {
         const hours = hoursOf(line.event)
         if (hours == null || hours.isZero()) continue
         const operation = line.operationWorkEffortId ? one(RUN_WORK, {workEffortId: line.operationWorkEffortId}) : null
-        const facilityId = operation?.facilityId || run.facilityId
+        // the operation's own work center, as its facilityId is the plant; the plant for one without
+        const facilityId = operation?.workCenterFacilityId || run.facilityId
         const rate = facilityId ? centerRate(facilityId, line.event.eventDate || ec.user.nowTimestamp) : null
         const rateAmount = rate ? dec(rate.rateAmount) : policy.overheadRate != null ? dec(policy.overheadRate) : null
         if (rateAmount == null) {
