@@ -13,7 +13,7 @@
 const SHARE = "mantle.work.calendar.CalendarShare"
 const CALENDAR = "mantle.work.calendar.Calendar"
 const ACCOUNT = "moqui.security.UserAccount"
-const find = (entityName, conditions) => ec.entity.find(entityName).condition(conditions).disableAuthz()
+const {find} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const timeOf = value => (value == null || value === "" ? null : ec.user.timestampMillis(value))
 const now = () => timeOf(ec.user.nowTimestamp)
 
