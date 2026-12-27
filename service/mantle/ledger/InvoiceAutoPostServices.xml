@@ -450,7 +450,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <return/>
             </if>
             <!-- an adjustment of nothing is in no book -->
-            <set field="itemTotal" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/InvoicePosting.js').adjustmentTotal(invoiceItem)"/>
+            <set field="itemTotal" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/InvoicePosting.js').adjustmentTotal(invoice, invoiceItem)"/>
             <if condition="itemTotal.isZero()"><return/></if>
 
             <if condition="!bookSide">

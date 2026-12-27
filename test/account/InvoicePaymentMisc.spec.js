@@ -292,3 +292,32 @@ feature("repost a delivered payment and its applications", {
         after.every(t => t.isPosted == "Y")
     },
 })
+
+// Big-Reviews1 3.6: an adjustment is a line as the others are, so what is posted for it is what the invoice total counts
+const adjustments = (id) => Array.from(ec.entity.find("mantle.ledger.transaction.AcctgTrans")
+    .condition({ invoiceId: id, acctgTransTypeEnumId: "AttInvoiceAdjust" }).list())
+feature("an adjustment of part cents is posted as the invoice counts it, to the cent, and one of quantity 0 is posted nowhere", {
+    when() {
+        const id = call("mantle.account.InvoiceServices.create#Invoice", { fromPartyId: orgId, toPartyId: customerId, invoiceTypeEnumId: "InvoiceSales",
+                invoiceDate: effectiveTime, currencyUomId: "USD" }).invoiceId
+        call("mantle.account.InvoiceServices.create#InvoiceItem", { invoiceId: id, itemTypeEnumId: "ItemProduct", quantity: 1, amount: 1, description: "Gadget" })
+        call("update#mantle.account.invoice.Invoice", { invoiceId: id, lastUpdatedStamp: invoice(id).lastUpdatedStamp, statusId: "InvoiceFinalized" })
+        call("mantle.account.InvoiceServices.adjust#Invoice", { invoiceId: id, description: "Charge", quantity: 3, amount: "0.335" })
+        const charged = invoice(id).invoiceTotal
+        const postings = adjustments(id)
+        const entries = Array.from(ec.entity.find("mantle.ledger.transaction.AcctgTransEntry").condition("acctgTransId", postings[0].acctgTransId).list())
+        call("mantle.account.InvoiceServices.adjust#Invoice", { invoiceId: id, description: "Of nothing", quantity: 0, amount: 7 })
+        const nothing = { total: invoice(id).invoiceTotal, postings: adjustments(id).length }
+        // 3 at 0.6715 is 2.0145: 2.01, all that is unpaid
+        const refused = errorOf("mantle.account.InvoiceServices.adjust#Invoice", { invoiceId: id, description: "Discount", quantity: 3, amount: "-0.6715" })
+        return { charged, postings, entries, nothing, refused, unpaid: invoice(id).unpaidTotal }
+    },
+    then({ charged, postings, entries, nothing, refused, unpaid }) {
+        n(charged) == 2.01
+        postings.length == 1
+        entries.length == 2 && entries.every(entry => n(entry.amount) == 1.01)
+        n(nothing.total) == 2.01 && nothing.postings == 1
+        refused == null
+        n(unpaid) == 0
+    },
+})

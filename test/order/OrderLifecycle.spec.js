@@ -347,10 +347,15 @@ feature("invoices posted at two digits before lines rounded by currency keep the
             return { invoiceId, invoice: invoiceOf(invoiceId), trans, posted: rounding.postedTotal(invoiceId),
                     threeDigits: rounding.sumOf(Array.from(ec.entity.find("mantle.account.invoice.InvoiceItem").condition("invoiceId", invoiceId).list()), 3) }
         })
+        // an adjustment of such an invoice, 3 at 0.1255, is posted at its two digits too
+        call("mantle.account.InvoiceServices.adjust#Invoice", { invoiceId: made[0], description: "Charge", quantity: 3, amount: "0.1255" })
+        const charge = ec.entity.find("mantle.ledger.transaction.AcctgTrans").condition({ invoiceId: made[0], acctgTransTypeEnumId: "AttInvoiceAdjust" }).one()
+        const charged = { total: invoiceOf(made[0]).invoiceTotal, amounts: Array.from(ec.entity.find("mantle.ledger.transaction.AcctgTransEntry")
+                .condition("acctgTransId", charge.acctgTransId).list()).map(entry => entry.originalCurrencyAmount ?? entry.amount) }
         const review = call("mantle.ledger.CurrencyServices.find#PrecisionReviewRecords", { organizationPartyId: vendorPartyId })
-        return { converted: out[0], discounted: out[1], review }
+        return { converted: out[0], discounted: out[1], charged, review }
     },
-    then({ converted, discounted, review }) {
+    then({ converted, discounted, charged, review }) {
         converted.trans.amountUomId == "USD"
         converted.trans.originalCurrencyUomId == "KWD"
         dec(converted.threeDigits).eq(dec("1.612"))
@@ -359,6 +364,8 @@ feature("invoices posted at two digits before lines rounded by currency keep the
         dec(discounted.threeDigits).eq(dec("0.735"))
         dec(discounted.posted).eq(dec("0.73"))
         dec(discounted.invoice.invoiceTotal).eq(dec("0.73"))
+        dec(charged.total).eq(dec("1.99"))
+        charged.amounts.length == 2 && charged.amounts.every(amount => dec(amount).eq(dec("0.38")))
         review.currencyUomIds.includes("KWD") && !review.currencyUomIds.includes("USD")
         review.invoiceRows.some(row => row.invoiceId == converted.invoiceId && row.lineDigits == 2 && row.differs == false)
         review.invoiceRows.some(row => row.invoiceId == discounted.invoiceId && row.lineDigits == 2 && row.differs == false)

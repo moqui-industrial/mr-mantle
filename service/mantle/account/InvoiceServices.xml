@@ -1023,8 +1023,10 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="invoiceItem.isAdjustment !== 'Y'">
                 <return error="true" message="Invoice Item with ID ${invoiceId}:${invoiceItemSeqId} is not an Adjustment item"/></if>
 
-            <set field="origTotal" from="toDecimal(invoiceItem.amount ?? 0).multiply(invoiceItem.quantity ?? 1)"/>
-            <set field="newTotal" from="toDecimal(amount != null ? amount : (invoiceItem.amount ?? 0)).multiply(quantity != null ? quantity : (invoiceItem.quantity ?? 1))"/>
+            <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice"/>
+            <set field="posting" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/InvoicePosting.js')"/>
+            <set field="origTotal" from="posting.adjustmentTotal(invoice, invoiceItem)"/>
+            <set field="newTotal" from="posting.adjustmentTotal(invoice, {amount:amount ?? invoiceItem.amount, quantity:quantity ?? invoiceItem.quantity})"/>
             <set field="amountDiff" from="newTotal.subtract(origTotal)"/>
             <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('adjustmentChange', context)</script>
             <!-- make sure doesn't make unpaid total negative -->
@@ -1140,7 +1142,9 @@ along with this software (see the LICENSE.md file). If not, see
                 <return error="true" message="Invoices may only be adjusted in the Finalized, Sent, or Acknowledged statuses for receivables, and the Approved status for payables; invoice ${invoiceId} is in status ${invoice.status?.description}"/></if>
 
             <if condition="itemDate == null"><set field="itemDate" from="invoice.invoiceDate"/></if>
-            <set field="adjustTotal" from="toDecimal(amount ?? 0).multiply(quantity ?? 1)"/>
+            <!-- as the invoice's total counts the line, and its posting -->
+            <set field="adjustTotal" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/InvoicePosting.js')
+                    .adjustmentTotal(invoice, {amount, quantity})"/>
 
             <!-- if adjustment is negative, have enough unpaid for it? -->
             <if condition="adjustTotal.compare(0) &lt; 0">
