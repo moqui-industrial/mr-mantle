@@ -360,7 +360,7 @@ function reader(visible) {
         // who is on a component by default is its lead
         role: id =>
             known("role|" + id, () =>
-                L(id === LEAD ? "Lead" : one("mantle.party.RoleType", {roleTypeId: id})?.description || id)
+                L(id === LEAD ? "Lead##Team" : one("mantle.party.RoleType", {roleTypeId: id})?.description || id)
             ),
         label: id =>
             known(
