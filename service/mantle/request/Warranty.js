@@ -77,12 +77,17 @@ const closedMaintenance = ["AsMntCompleted", "AsMntCancelled"]
 // the time units a warranty feature's term may be in, as calendar steps
 const termUnits = {TF_day: ["day", 1], TF_wk: ["day", 7], TF_mon: ["month", 1], TF_yr: ["month", 12]}
 
-const {blank, textOrNull: text, statusText, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {
+    blank,
+    textOrNull: text,
+    statusText,
+    enumText,
+    nowMillis: nowMs
+} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const number = value => (value == null || value === "" ? 0 : Number(String(value)))
 const has = permission => access.has(permission)
 const hasAny = permissions => permissions.some(has)
 const now = () => ec.user.nowTimestamp
-const nowMs = () => Number(ms(ec.user.nowTimestamp))
 const stamp = millis => (millis == null ? null : new Date(Number(millis)))
 // a day (yyyy-MM-dd) in a time zone (none: the user's)
 const dayText = (millis, zone) => (millis == null ? "" : time.dayIn(millis, zone || null))

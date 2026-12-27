@@ -33,9 +33,8 @@ const recordDefaults = {
     OrganizationTimeZone: () => value => zones.isZone(value)
 }
 const ms = lib.ms
-const nowMs = () => ms(ec.user.nowTimestamp)
 const iso = value => (value == null ? null : new Date(value).toISOString())
-const {text, refusal: refused} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {text, refusal: refused, nowMillis: nowMs} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const stamp = row => String(ms(row?.lastUpdatedStamp) ?? "")
 const openAt = lib.active
 const isInternal = partyId => !!partyId && !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})

@@ -682,13 +682,7 @@ along with this software (see the LICENSE.md file). If not, see
             const cf = ec.entity.conditionFactory
             const DELIVERY = ['MessageTo', 'MessageCc', 'MessageMailbox']
             let TYPES = ['Message', 'Comment']
-            const toMillis = (value) => {
-                if (value == null || value === '') return null
-                if (typeof value === 'number') return value
-                if (value instanceof Date) return value.getTime()
-                const number = Number(value)
-                return Number.isNaN(number) ? new Date(String(value)).getTime() : number
-            }
+            const {toMillis} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             threadList = []
             hasMore = false
             nextBeforeDate = null
@@ -1479,13 +1473,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="termList" type="List"><description>The operators of searchText, each {operator, value, negate}</description></parameter>
         </out-parameters>
         <actions><script><![CDATA[
-            const toMillis = (value) => {
-                if (value == null || value === '') return null
-                if (typeof value === 'number') return value
-                if (value instanceof Date) return value.getTime()
-                const number = Number(value)
-                return Number.isNaN(number) ? new Date(String(value)).getTime() : number
-            }
+            const {toMillis} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             threadList = []
             hasMore = false
             nextCursor = null
@@ -3887,13 +3875,7 @@ along with this software (see the LICENSE.md file). If not, see
             recordEntityName = info.recordEntityName
 
             const cf = ec.entity.conditionFactory
-            const toMillis = (value) => {
-                if (value == null || value === '') return null
-                if (typeof value === 'number') return value
-                if (value instanceof Date) return value.getTime()
-                const number = Number(value)
-                return Number.isNaN(number) ? new Date(String(value)).getTime() : number
-            }
+            const {toMillis} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             const kindNames = {message: 'message', messages: 'message', note: 'note', notes: 'note', activity: 'activity',
                 activities: 'activity', change: 'change', changes: 'change', file: 'file', files: 'file', chat: 'chat', time: 'time',
                 commit: 'commit', commits: 'commit'}
@@ -5298,15 +5280,7 @@ along with this software (see the LICENSE.md file). If not, see
                     assignToPartyId: assignToPartyId || myPartyId, ownerPartyId: myPartyId}
                 if (allDayStart) Object.assign(fields, {allDayStart: allDayStart, allDayEnd: allDayEnd || null})
                 else {
-                    const toMillis = (value) => {
-                        if (value == null || value === '') return null
-                        if (typeof value === 'number') return value
-                        if (value instanceof Date) return value.getTime()
-                        const text = String(value)
-                        if (/^-?\d+$/.test(text)) return Number(text)
-                        const parsed = Date.parse(text)
-                        return Number.isNaN(parsed) ? null : parsed
-                    }
+                    const {toMillis} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
                     // with no start, the next whole hour
                     const startMs = toMillis(estimatedStartDate) ?? Math.floor(toMillis(ec.user.nowTimestamp) / 3600000) * 3600000 + 3600000
                     let endMs = toMillis(estimatedCompletionDate)

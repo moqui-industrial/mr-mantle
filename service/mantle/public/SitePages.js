@@ -86,9 +86,8 @@ const sitePathPattern = /^\/(?:[A-Za-z0-9._~-]+(?:\/[A-Za-z0-9._~-]+)*)?\/?$/
 const pastSlackMs = 60 * 1000
 
 // ===== values =====
-const {text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {text, nowMillis: nowMs} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const ms = lib.ms
-const nowMs = () => ms(ec.user.nowTimestamp)
 const given = (p, name) => p[name] !== undefined && p[name] !== null
 function refuse(code, message, kind) {
     const error = new Error(code + ": " + message)
