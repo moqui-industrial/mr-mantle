@@ -20,6 +20,11 @@ consents: in Tools, Data, `mantle.party.PartyConsent` with `purposeEnumId` `PcpS
 `contactMechId` is no longer a current `PhoneMobile` of the party in `mantle.party.contact.PartyContactMech`. BOSS put a consent
 recorded with no number chosen on the primary phone; it goes on the mobile phone now.
 
+A campaign's text goes to the mobile phone too, before the primary phone, for a person with both whose membership of the list names no
+number. It went to the one that was recorded first. So a person whose consent is for the primary phone is left out of campaigns (Needs
+evidence) until one for the mobile phone is recorded. A text send that was prepared before the upgrade skips the people whose number
+changes: prepare it again.
+
 `queue#NoticeText` of `mantle.party.MessageSmsServices` answers `NO_PROFILE` when the organization has no such profile, and
 `SMS_UNAVAILABLE` when it has one that is not ready. It no longer asks for the system's number.
 

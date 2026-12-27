@@ -277,13 +277,14 @@ function consentOf(delivery) {
 // The recipient's consent rows newest first: withdrawn when the purpose's latest global row or latest row of the organization
 // withdraws, the topic's latest list row withdraws, or the address's solicitation is refused (its marketing purposes' latest global
 // rows grant none: the consent allowSolicitation is derived from, 12 #26); else granted when the topic's list row grants (of the purpose, or of none) or the purpose's row
-// of the organization (else the global one) grants. A row of another address does not count.
+// of the organization (else the global one) grants. A row of another address does not count, but for a withdrawal of texts.
 // the purposes that solicit through each kind of address (record#PartyConsent's)
 const solicitationPurposes = {CmtEmailAddress: ["PcpMarketingEmail"], CmtTelecomNumber: ["PcpSms", "PcpPhone"]}
 function organizationTopicConsent(delivery, queued, purposeEnumId) {
     const org = queued.organizationPartyId
     const mechId = queued.contactMechId || null
-    const forAddress = row => !row.contactMechId || !mechId || row.contactMechId === mechId
+    const {consentCountsFor} = ec.resource.script("component://mr-mantle/service/mantle/party/MessageSms.js")
+    const forAddress = row => !mechId || consentCountsFor(row, mechId)
     const consents = Array.from(
         find("mantle.party.PartyConsent", {partyId: delivery.recipientPartyId})
             .orderBy("-consentDate")

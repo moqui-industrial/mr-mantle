@@ -229,6 +229,7 @@ const withOptOut = body => {
 // of the organization withdraws; granted when not withdrawn and the organization's row (else the global one) grants, or the latest
 // row of one of the organization's topics (a list it owns) grants. For a text to phoneNumber, a grant given for another number is
 // left out (Big-Reviews1 D-11), while a withdrawal counts whatever its number; with no phoneNumber the rows count as they are.
+// consentCountsFor is the same rule by contact mechanism, for who may get a campaign (MarketingEligibility.js).
 function smsConsentWith(partyId, organizationPartyId, phoneNumber = null) {
     const to = e164Text(phoneNumber)
     const forNumber = row =>
@@ -254,6 +255,12 @@ function smsConsentWith(partyId, organizationPartyId, phoneNumber = null) {
             return {withdrawn: false, granted: true}
     return {withdrawn: false, granted: false}
 }
+// Whether a consent row counts for an address of its party: one with no address for each of them, one with an address for that one,
+// and a withdrawal of texts, given for any number, for them all.
+const consentCountsFor = (row, contactMechId) =>
+    !row.contactMechId ||
+    row.contactMechId === contactMechId ||
+    (row.purposeEnumId === "PcpSms" && row.statusId === "PconWithdrawn")
 // check#SmsConsent: {consent} for a promotional text from fromNumber to toNumber.
 function consent(p) {
     const from = e164Text(p.fromNumber)
@@ -386,6 +393,7 @@ function noteKeyword(p) {
     consent,
     noteKeyword,
     smsConsentWith,
+    consentCountsFor,
     execute: (op, parameters) => {
         const operations = {consent, noteKeyword, queueNotice, estimate: p => estimate(p.body, null, null)}
         if (!Object.hasOwn(operations, op)) throw new Error("Unknown text message operation " + op)
