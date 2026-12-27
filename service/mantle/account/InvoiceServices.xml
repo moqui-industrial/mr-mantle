@@ -423,7 +423,7 @@ along with this software (see the LICENSE.md file). If not, see
                     }
                     const itemQuantity = toDecimal(invoiceItem.quantity != null ? invoiceItem.quantity : 1)
                     itemTypeSummaryMap.quantity = itemTypeSummaryMap.quantity.add(itemQuantity)
-                    itemTypeSummaryMap.total = itemTypeSummaryMap.total.add(itemQuantity.multiply(invoiceItem.amount != null ? invoiceItem.amount : 0))
+                    itemTypeSummaryMap.total = itemTypeSummaryMap.total.add(invoiceRounding.lineTotal(invoiceItem, lineDigits))
                 ]]></script>
             </iterate>
             <set field="itemTypeSummaryMapList" from="Object.values(itemTypeSummaryMapMap)"/>

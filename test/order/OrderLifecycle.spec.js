@@ -270,6 +270,8 @@ feature("a price of three decimals rounds each line to the cent; the totals, the
         dec(invoice.invoiceTotal).eq(dec(header.grandTotal))
         dec(print.noAdjustmentTotal).eq(dec("1.77"))
         dec(print.invoiceTotal).eq(dec("1.77"))
+        // the summary by item type too: two lines of 0.38, and 1.01
+        print.itemTypeSummaryMapList.map(row => row.itemTypeEnumId + " " + n(row.total)).sort() == ["ItemProduct 0.76", "ItemShipping 1.01"]
     },
 })
 
