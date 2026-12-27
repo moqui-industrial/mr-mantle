@@ -27,7 +27,8 @@ In dollars, euros and other currencies of two decimals only a shipping charge ma
 charge is rounded now, no longer the percentage alone.
 
 **Depreciation.** A month's depreciation of a fixed asset has the digits of its cost's currency: whole yen, three decimals in dinars. The
-months posted before stay as they are. What their decimals left is posted with the last month, which may therefore have a fraction of a yen.
+months posted before stay as they are. By the straight line, what their decimals left is posted with the last month, which may
+therefore have a fraction of a yen.
 
 **Shipping markups.** A store's markup of a shipping charge has the digits of the charge's currency. Orders and labels from before keep what
 they have. A caller of `get#ShipLabelMarkup` with a `baseAmount` passes its `currencyUomId`; without one `markedUpAmount` has two decimals.
