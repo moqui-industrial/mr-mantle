@@ -95,7 +95,8 @@ const decimalText = value => String(value)
 // accounts (03) of its account number; each transaction detail (16) and its continuations (88) is a line, keyed by
 // its source row since the format has no transaction id. A control total that does not match is a warning.
 // An amount has no decimal point: the currency of its account's record (03; without one the group's, 02, else the bank
-// account's) says how many of its digits are decimals, two for USD, none for JPY, three for KWD.
+// account's) says how many of its digits are decimals, two for USD, none for JPY, three for KWD. A file in another currency
+// than the bank account's is refused, as an OFX file is: a bank line has no currency of its own.
 const baiTypes = {
     108: "PMTT_CREDIT",
     409: "PMTT_DEBIT",
@@ -184,6 +185,10 @@ function parseBai2(text, method, bankAccount) {
                 accountNumber = null
             }
             const currencyUomId = fields[2] || groupCurrency
+            if (accountNumber && currencyUomId && method.currencyUomId && currencyUomId !== method.currencyUomId)
+                result.fileErrors.push(
+                    `BAI currency [${currencyUomId}] does not match the currency ${method.currencyUomId} of ${methodLabel(method)}`
+                )
             if (currencyUomId) result.currencyUomId = currencyUomId
             digits = digitsOf(currencyUomId || method.currencyUomId)
             parseStatusCodes(fields.slice(3))

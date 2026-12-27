@@ -9,13 +9,18 @@ before the change. A new database needs nothing.
 An amount in a BAI2 file has no decimal point, and the currency of the account's record says how many of its digits are
 decimals. Every amount was read as cents. In a bank account in yen or another currency without decimals the lines, balances and control
 totals came out a hundredth of what they are (5,000 yen as 50.00), and in Kuwaiti dinars or another of three decimals ten times as much
-(5.000 as 50.00). They are read by the currency now. The upgrade corrects nothing that is stored:
+(5.000 as 50.00). They are read by the currency now. A file whose currency is not the bank account's is refused, as an OFX file is
+(`STATEMENT_FILE_INVALID`): if your bank's files are refused so, set the bank account's currency right. The upgrade corrects nothing that is stored:
 
 - **The lines imported before** keep their wrong amounts. They keep their keys too (`fitId`, which begins with `B2`), so importing the file again
-  adds no line and corrects none. To find them, find `mantle.account.method.PaymentMethodTrans` of such an account whose `fitId` begins with
-  `B2`. The right amount is the stored one times 100 without decimals and divided by 10 with three: set it with
-  `update#PaymentMethodTrans` (`transAmount`). It refuses a line that a finished statement cleared: that one stays, so look through what it
-  was agreed with.
+  adds no line and corrects none. Correct them before the first import on the new version, when every line of such an account
+  (`mantle.account.method.PaymentMethodTrans`) whose `fitId` begins with `B2` is an old one. The right amount is the stored one times 100 without
+  decimals and divided by 10 with three: set it once with `update#PaymentMethodTrans` (`transAmount`), and note which lines you have
+  corrected. It refuses a line that a finished statement cleared: that one stays, so look through what it was agreed with.
+- **Lines imported since the upgrade** have the same kind of key and the right amount already: leave them as they are. After such an import, a line with a
+  `statementImportId` is an old one if that `StatementImport` has a `createdDate` before the upgrade. One without (from
+  `import#BaiVersion2`) is old if its `lastUpdatedStamp` is before the upgrade; a later stamp may also be of an old line that was reconciled or
+  corrected since, so compare its amount with the bank's file.
 - **What was made from such a line**, a fee, interest or a receipt recorded from it, has the wrong amount as well and is corrected as any
   payment is.
 - **The balances** of the account (`PaymentMethod.ledgerBalance` and `availableBalance`) are right again with the next newer file.

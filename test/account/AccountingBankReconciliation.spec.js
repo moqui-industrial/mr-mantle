@@ -174,7 +174,7 @@ feature("a statement over 10 MB is refused, and a long amount is a rejected row"
     }
 })
 
-feature("the same BAI2 file imported twice adds nothing the second time, through review and through import#BaiVersion2", {
+feature("the same BAI2 file imported twice adds nothing the second time, and a file of another account or currency is refused", {
     when() {
         const text = bai("BAI-REF-1")
         const review = native("review#StatementImport", {paymentMethodId: f.bankId, formatEnumId: "SifBai2", statementText: text})
@@ -188,13 +188,20 @@ feature("the same BAI2 file imported twice adds nothing the second time, through
             formatEnumId: "SifBai2",
             statementText: text.replace("02,111000025", "02,999999999")
         })
-        return {review, again, before, after: lines(f.bankId), other}
+        // of the account's record, else of the group's
+        const refusedIn = statementText =>
+            rejected("review#StatementImport", {paymentMethodId: f.bankId, formatEnumId: "SifBai2", statementText})
+        const yen = refusedIn(bai("BAI-REF-1", "5000", "123456789", "JPY"))
+        const euro = refusedIn(text.replace("2359,USD", "2359,EUR").replace("123456789,USD", "123456789,"))
+        return {review, again, before, after: lines(f.bankId), other, yen, euro}
     },
-    then({review, again, before, after, other}) {
+    then({review, again, before, after, other, yen, euro}) {
         review.newCount == 2
         again.newCount == 0 && again.duplicateCount == 2
         after == before
         other.includes("STATEMENT_FILE_INVALID")
+        yen.includes("STATEMENT_FILE_INVALID") && yen.includes("[JPY] does not match the currency USD")
+        euro.includes("[EUR] does not match the currency USD")
     }
 })
 // a BAI2 amount has no decimal point: the account's currency says how many of its digits are decimals

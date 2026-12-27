@@ -761,7 +761,8 @@ check `check#BankAccess` first; those services keep running for the statement me
 - **Line identity.** A bank line's key (`fitId`) is the bank's FIT id in OFX, and a source-row key in BAI2 and CSV
   (a hash of the row and its occurrence in the file), so a file imported again adds nothing (F33). A BAI2 amount has no
   decimal point and is read by the digits of its account's currency (the 03 record's, else the 02's, else the bank
-  account's); its key keeps the amount as cents, as every currency was read before December 2026.
+  account's), and refused when that is not the bank account's currency; its key keeps the amount as cents, as every
+  currency was read before December 2026.
   `account/BankReconciliation.js` reads the three formats; `import#BaiVersion2` and `import#OfxVersion1` use it and
   skip known lines.
 - **Statement import.** `preview#CsvStatement` shows a CSV with its column mapping. `review#StatementImport` keeps a
