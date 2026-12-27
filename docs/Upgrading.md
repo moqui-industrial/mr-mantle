@@ -655,9 +655,11 @@ Rules that change what some people can do from the day of the upgrade. No data h
   - Do it while no pay run of theirs is approved or being paid. Calculate a run in preparation again afterwards, and prepare
     the inputs of its time again. A request that waits for approval has to be asked for again when the `lastUpdatedStamp` of its
     record changes, as it does unless you write it in SQL.
-- `run#Vendor1099Statements` makes one statement a year for a party. Where a year's statement was made for one of two duplicates
-  and not for the other, make the other's before you merge them. After the merge the kept one has a statement of that year, so
-  the run makes none for the rest. With none made for either, merge first: one statement then has the payments of both.
+- `run#Vendor1099Statements` makes one statement a year for a party, and none for the rest once there is one. It now names among
+  its `failures` a party that was paid more than its statement reports (`STATEMENT_INCOMPLETE`), as after a merge or a later
+  payment; until now it was among those skipped. Where one of two duplicates has the year's statement and the other was paid too, delete the statement
+  if it was not exported and run the year again after the merge: one statement then has the payments of both. If it was exported,
+  run the year for the other before the merge, with a threshold (`amountThreshold`) no higher than what they were paid.
 - An approval of a merge request names the commit its reviewer read: `expectedHeadCommitId` of the code and Smithy services,
   `commit_id` of Smithy's Forgejo API (422 without it).
 - Tools › Data › Load, an entity sync, the generic REST, the entity tools and an ETL no longer write the tables that carry a
