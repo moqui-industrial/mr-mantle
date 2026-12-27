@@ -635,7 +635,8 @@ feature("a shortfall with held stock issues nothing, even where issue beyond on 
         r.shortages.shortRows.some(row => row.workEffortId === r.workEffortId && row.shortageText.includes("PM5_SF_A"))
         // the list's short filter has the same runs, so Home's count opens them
         r.shortList.orderRowsCount == r.shortages.shortRunCount
-        Array.from(r.shortList.orderRows, row => row.workEffortId).sort() == r.shortages.shortRows.map(row => row.workEffortId).sort()
+        Array.from(r.shortList.orderRows, row => row.workEffortId).sort() ==
+            r.shortages.shortRows.map(row => row.workEffortId).sort()
         r.noView.error.includes("PERMISSION_DENIED")
     }
 })
