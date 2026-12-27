@@ -267,7 +267,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="invoiceId"/></entity-find>
             <!-- each line rounded to the invoice currency's digits, as its order's lines and its GL entries are, so order,
                 invoice and payment agree; one posted at two digits before keeps them (InvoiceRounding.js; mr-moqui
-                plans/Big-Reviews1.md 3.6) -->
+                plans/archive/Big-Reviews1.md 3.6) -->
             <set field="invoiceTotal" from="ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceRounding.js')
                     .sumOf(Array.from(invoiceItemList), ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceRounding.js')
                     .lineDigits(invoiceId, totalInvoice?.currencyUomId, invoiceItemList))"/>
@@ -395,7 +395,7 @@ along with this software (see the LICENSE.md file). If not, see
             </entity-find>
 
             <!-- the rounded lines added, as get#InvoiceTotal adds them, so the print's totals are the invoice's (mr-moqui
-                plans/Big-Reviews1.md 3.6) -->
+                plans/archive/Big-Reviews1.md 3.6) -->
             <script>
                 const invoiceRounding = ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceRounding.js')
                 const lineDigits = invoiceRounding.lineDigits(invoiceId, invoice?.currencyUomId, Array.from(invoiceItemList).concat(Array.from(adjustmentItemList)))
@@ -423,7 +423,7 @@ along with this software (see the LICENSE.md file). If not, see
                     }
                     const itemQuantity = toDecimal(invoiceItem.quantity != null ? invoiceItem.quantity : 1)
                     itemTypeSummaryMap.quantity = itemTypeSummaryMap.quantity.add(itemQuantity)
-                    itemTypeSummaryMap.total = itemTypeSummaryMap.total.add(itemQuantity.multiply(invoiceItem.amount != null ? invoiceItem.amount : 0))
+                    itemTypeSummaryMap.total = itemTypeSummaryMap.total.add(invoiceRounding.lineTotal(invoiceItem, lineDigits))
                 ]]></script>
             </iterate>
             <set field="itemTypeSummaryMapList" from="Object.values(itemTypeSummaryMapMap)"/>
@@ -1023,8 +1023,10 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="invoiceItem.isAdjustment !== 'Y'">
                 <return error="true" message="Invoice Item with ID ${invoiceId}:${invoiceItemSeqId} is not an Adjustment item"/></if>
 
-            <set field="origTotal" from="toDecimal(invoiceItem.amount ?? 0).multiply(invoiceItem.quantity ?? 1)"/>
-            <set field="newTotal" from="toDecimal(amount != null ? amount : (invoiceItem.amount ?? 0)).multiply(quantity != null ? quantity : (invoiceItem.quantity ?? 1))"/>
+            <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice"/>
+            <set field="posting" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/InvoicePosting.js')"/>
+            <set field="origTotal" from="posting.adjustmentTotal(invoice, invoiceItem)"/>
+            <set field="newTotal" from="posting.adjustmentTotal(invoice, {amount:amount ?? invoiceItem.amount, quantity:quantity ?? invoiceItem.quantity})"/>
             <set field="amountDiff" from="newTotal.subtract(origTotal)"/>
             <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('adjustmentChange', context)</script>
             <!-- make sure doesn't make unpaid total negative -->
@@ -1140,7 +1142,9 @@ along with this software (see the LICENSE.md file). If not, see
                 <return error="true" message="Invoices may only be adjusted in the Finalized, Sent, or Acknowledged statuses for receivables, and the Approved status for payables; invoice ${invoiceId} is in status ${invoice.status?.description}"/></if>
 
             <if condition="itemDate == null"><set field="itemDate" from="invoice.invoiceDate"/></if>
-            <set field="adjustTotal" from="toDecimal(amount ?? 0).multiply(quantity ?? 1)"/>
+            <!-- as the invoice's total counts the line, and its posting -->
+            <set field="adjustTotal" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/InvoicePosting.js')
+                    .adjustmentTotal(invoice, {amount, quantity})"/>
 
             <!-- if adjustment is negative, have enough unpaid for it? -->
             <if condition="adjustTotal.compare(0) &lt; 0">
@@ -2309,6 +2313,10 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.work.effort.WorkEffort" value-field="workEffort" disable-authz="true"/>
             <entity-find-one entity-name="mantle.party.PartyDetail" value-field="workerParty">
                 <field-map field-name="partyId" from="workerPartyId"/></entity-find-one>
+            <!-- time in one line: each entry is rounded, then added, as the unbilled list (get#UnbilledSummary) and the time
+                detail add them (mr-moqui plans/archive/Big-Reviews1.md 3.6) -->
+            <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="timeInvoice" disable-authz="true">
+                <field-map field-name="invoiceId"/><select-field field-name="currencyUomId"/></entity-find-one>
 
             <if condition="workEffortId">
                 <set field="workEffortIdSet" from="[workEffortId]"/>
@@ -2409,7 +2417,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <iterate list="timeEntryList" entry="timeEntry">
                     <service-call name="mantle.work.TimeServices.get#TimeEntryAmount" out-map="getTeaOut" out-map-add-to-existing="false"
                             in-map="{timeEntryId:timeEntry.timeEntryId, timeEntry:timeEntry, ratePurposeEnumId:ratePurposeEnumId}"/>
-                    <set field="amountTotal" from="amountTotal.add(getTeaOut.amountTotal ?? 0)"/>
+                    <set field="amountTotal" from="amountTotal.add(ec.l10n.roundCurrency(getTeaOut.amountTotal ?? 0, timeInvoice?.currencyUomId || null))"/>
                     <if condition="getTeaOut.rated">
                         <script>ratedTimeEntryList.push(timeEntry)</script>
                     </if>
@@ -2445,7 +2453,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <iterate list="curWorkerEntryList" entry="timeEntry">
                         <service-call name="mantle.work.TimeServices.get#TimeEntryAmount" out-map="getTeaOut" out-map-add-to-existing="false"
                                 in-map="{timeEntryId:timeEntry.timeEntryId, timeEntry:timeEntry, ratePurposeEnumId:ratePurposeEnumId}"/>
-                        <set field="amountTotal" from="amountTotal.add(getTeaOut.amountTotal ?? 0)"/>
+                        <set field="amountTotal" from="amountTotal.add(ec.l10n.roundCurrency(getTeaOut.amountTotal ?? 0, timeInvoice?.currencyUomId || null))"/>
                         <if condition="getTeaOut.rated">
                             <script>ratedTimeEntryList.push(timeEntry)</script>
                         </if>
@@ -2504,7 +2512,7 @@ along with this software (see the LICENSE.md file). If not, see
             detail; impl-projects.md P8a): the time entries billed on it, by TimeEntry.invoiceId (a client invoice) or
             vendorInvoiceId (a worker's), each with its item, person, work item and project, day, hours, the hour rate it was
             billed at (the entry's own rate, else its RateAmount's, as get#TimeEntryAmount reads it) and the amount (hours times
-            the rate, to the cent), and its comment; the items' totals (hours, amount, entryCount by invoiceItemSeqId); the work
+            the rate, rounded as the invoice's lines are), and its comment; the items' totals (hours, amount, entryCount by invoiceItemSeqId); the work
             items and the projects the time is on. A person who calls it with authorization on has to find the invoice; with it
             off the caller decides who sees an invoice's time. All of its time is in the list and the totals, whatever the
             user's filters find; the entry of a work item the user does not see is other work, without its item, project, type
@@ -2545,6 +2553,8 @@ along with this software (see the LICENSE.md file). If not, see
                     .orderBy('fromDate').orderBy('timeEntryId').disableAuthz().list()) : clientRows
             if (!rows.length) { workerInvoice = false; return }
             const workIds = rows.map((row) => row.workEffortId).filter((id) => id)
+            const invoice = ec.entity.find('mantle.account.invoice.Invoice').condition('invoiceId', invoiceId).disableAuthz().one()
+            const digits = ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceRounding.js').lineDigits(invoiceId, invoice?.currencyUomId)
             const seen = person && !wholeWork
                     ? ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js').seenByUser(workIds) : new Set(workIds)
             const names = {}
@@ -2563,7 +2573,7 @@ along with this software (see the LICENSE.md file). If not, see
                 const rateAmountId = workerInvoice ? row.vendorRateAmountId : row.rateAmountId
                 const rateAmount = ownRate == null && rateAmountId ? ec.entity.find('mantle.humanres.rate.RateAmount').condition('rateAmountId', rateAmountId).useCache(true).disableAuthz().one() : null
                 const rate = ownRate != null ? toDecimal(ownRate) : (rateAmount?.rateAmount != null ? toDecimal(rateAmount.rateAmount) : null)
-                const entryAmount = rate == null ? null : entryHours.multiply(rate).setScale(2, 'HALF_UP')
+                const entryAmount = rate == null ? null : entryHours.multiply(rate).setScale(digits, 'HALF_UP')
                 const seqId = (workerInvoice ? row.vendorInvoiceItemSeqId : row.invoiceItemSeqId) || ''
                 const project = row.workEffortTypeEnumId === 'WetProject' ? row.workEffortId : (row.rootWorkEffortId || null)
                 const shown = !row.workEffortId || seen.has(row.workEffortId)

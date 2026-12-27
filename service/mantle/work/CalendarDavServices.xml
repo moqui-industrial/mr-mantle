@@ -45,13 +45,7 @@ along with this software (see the LICENSE.md file). If not, see
                 for (let i = 0; i < text.length; i++) { const c = text.charCodeAt(i); a = Math.imul(a ^ c, 16777619); b = Math.imul(b ^ c, 2246822519) }
                 return (a >>> 0).toString(16).padStart(8, '0') + (b >>> 0).toString(16).padStart(8, '0')
             }
-            const millis = (value) => {
-                if (value == null || value === '') return null
-                if (typeof value === 'number') return value
-                if (value instanceof Date) return value.getTime()
-                const text = String(value)
-                return /^-?\d+$/.test(text) ? Number(text) : Date.parse(text)
-            }
+            const {toMillis: millis} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             const rows = Array.from(ec.entity.find('mantle.work.calendar.CalendarWorkEffortDetail').condition('calendarId', calendarId)
                     .condition(cf.makeCondition('statusId', 'not-equals', 'WeCancelled', true)).list())
             objectList = []
@@ -123,7 +117,7 @@ along with this software (see the LICENSE.md file). If not, see
                 for (let i = 0; i < text.length; i++) { const c = text.charCodeAt(i); a = Math.imul(a ^ c, 16777619); b = Math.imul(b ^ c, 2246822519) }
                 return (a >>> 0).toString(16).padStart(8, '0') + (b >>> 0).toString(16).padStart(8, '0')
             }
-            const millis = (value) => value == null || value === '' ? null : (value instanceof Date ? value.getTime() : (/^-?\d+$/.test(String(value)) ? Number(String(value)) : Date.parse(String(value))))
+            const {toMillis: millis} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             objectList = []
             const partyId = ec.user.userAccount?.partyId
             if (!partyId) { ctag = hash('none'); return }
@@ -292,7 +286,7 @@ along with this software (see the LICENSE.md file). If not, see
             const names = objectNameList ? new Set(Array.from(objectNameList).map(String)) : null
             const tool = withData ? ec.factory.getTool('ICalendar') : null
             if (withData && tool == null) { ec.message.addError('The ICalendar tool is not available'); return }
-            const millis = (value) => value == null || value === '' ? null : (value instanceof Date ? value.getTime() : (/^-?\d+$/.test(String(value)) ? Number(String(value)) : Date.parse(String(value))))
+            const {toMillis: millis} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             // a projected collection (P12): its owner's events, read only
             if (String(collectionId).startsWith('projected-')) {
                 if (componentType && componentType !== 'VEVENT') return
@@ -502,7 +496,7 @@ along with this software (see the LICENSE.md file). If not, see
             // a new time for an event that holds a meeting room or equipment, checked as a move on the screens is before anything
             // is stored: a clash with another booking of it refuses the change (409)
             const moved = []
-            const millis = (value) => value == null || value === '' ? null : (value instanceof Date ? value.getTime() : (/^-?\d+$/.test(String(value)) ? Number(String(value)) : Date.parse(String(value))))
+            const {toMillis: millis} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             const seriesRow = Array.from(eventRows.find('mantle.work.calendar.CalendarWorkEffortDetail').condition('calendarId', collectionId).condition('universalId', uid).list())
                     .find((row) => eventRows.find('mantle.work.effort.WorkEffortRecurrenceInstance').condition('workEffortId', row.workEffortId).count() === 0) ?? null
             // an event of the calendar the user may not change (one it only shows, one its organizer or an application keeps) is
@@ -535,7 +529,7 @@ along with this software (see the LICENSE.md file). If not, see
                         return {estimatedStartDate: null, estimatedCompletionDate: null, allDayStart: startDay, allDayEnd: endDay && endDay > startDay ? endDay : null}
                     }
                     const start = millis(event.start), end = millis(event.end)
-                    return {estimatedStartDate: start == null || Number.isNaN(start) ? null : new Date(start), estimatedCompletionDate: end == null || Number.isNaN(end) ? null : new Date(end),
+                    return {estimatedStartDate: start == null ? null : new Date(start), estimatedCompletionDate: end == null ? null : new Date(end),
                         allDayStart: null, allDayEnd: null}
                 }
                 const spanOf = (workEffort) => ec.service.sync().name('mantle.work.WorkEffortServices.get#WorkEffortStartEnd')

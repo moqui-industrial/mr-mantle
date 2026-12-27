@@ -73,15 +73,13 @@ const policyFields = [
     "description"
 ]
 const ruleFields = ["productCategoryId", "facilityId"]
-const {blank, textOrNull: text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
-const dec = value => toDecimal(value ?? 0)
+const {blank, textOrNull: text, dec, unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const now = () => ms(ec.user.nowTimestamp)
 const partyName = partyId => lib.partyNames([partyId])[partyId] || partyId || ""
 const userName = userId => (userId ? one("moqui.security.UserAccount", {userId})?.userFullName || userId : "")
 const quorumOf = step => Math.max(1, Number(step.quorum || 1))
 const money = (value, currencyUomId) =>
     value == null ? "" : currencyUomId ? ec.l10n.formatCurrency(lib.money(value, currencyUomId), currencyUomId) : String(value)
-const unique = values => [...new Set(values.filter(Boolean))]
 
 function requirePermission(...permissions) {
     if (!permissions.some(permission => access.has(permission)))

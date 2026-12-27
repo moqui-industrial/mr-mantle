@@ -54,17 +54,13 @@ const FACTOR_WINDOW = DAY
 const DONE_WINDOW = 15 * MINUTE
 const NOT_VALID = "This invitation is no longer valid"
 
-const ms = value =>
-    value == null || value === ""
-        ? null
-        : value instanceof Date
-          ? value.getTime()
-          : /^-?\d+$/.test(String(value))
-            ? Number(value)
-            : Date.parse(String(value))
-const nowMs = () => ms(ec.user.nowTimestamp)
 const iso = value => (value == null ? null : new Date(value).toISOString())
-const {text, refusal: refused} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {
+    text,
+    refusal: refused,
+    nowMillis: nowMs,
+    toMillis: ms
+} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const stamp = row => String(ms(row?.lastUpdatedStamp) ?? "")
 const openAt = lib.active
 const validToken = token => /^[A-Za-z0-9_-]{8,128}$/.test(String(token ?? ""))

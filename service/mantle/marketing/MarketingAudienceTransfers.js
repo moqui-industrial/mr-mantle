@@ -94,9 +94,8 @@ const reasonTexts = {
 const reasonTextOf = code =>
     code ? (reasonTexts[code] ? ec.l10n.localize(reasonTexts[code]) : messages().askLine(code) || audience.reasonText(code)) : ""
 
-const {text, yes, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {text, yes, enumText, nowMillis: nowMs} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const blank = value => value == null || value === ""
-const nowMs = () => lib.ms(ec.user.nowTimestamp)
 const userName = userId =>
     userId
         ? one("moqui.security.UserAccount", {userId})?.userFullName ||

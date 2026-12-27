@@ -101,7 +101,7 @@ function localStore(name) {
 }
 let orderCount = 0
 // an open order of the store: one part going to an address (its state and country), quantity units of the 2 lb product
-function order(productStoreId, stateProvinceGeoId, countryGeoId, quantity = 1, unitAmount = 20, productId = ids.product) {
+function order(productStoreId, stateProvinceGeoId, countryGeoId, quantity = 1, unitAmount = 20, productId = ids.product, currencyUomId = "USD") {
     const orderId = prefix + "_SO_" + ++orderCount
     system(() => {
         const contactMechId = prefix + "_ADDR_" + orderCount
@@ -117,7 +117,7 @@ function order(productStoreId, stateProvinceGeoId, countryGeoId, quantity = 1, u
         make("mantle.order.OrderHeader", {
             orderId,
             productStoreId,
-            currencyUomId: "USD",
+            currencyUomId,
             statusId: "OrderOpen",
             entryDate: ec.user.nowTimestamp
         })
@@ -429,5 +429,32 @@ feature("a change of a rate in effect ends it and starts its successor; an ended
                 row.fieldText == "Shipping rate " + r.changed.shippingRateId + ": Ended" &&
                 row.changeReason == "Closing local delivery"
         )
+    }
+})
+
+// Big-Reviews1 3.6: a store's label markup on its orders' shipping
+feature("a store's markup on an order's shipping has the order currency's digits, in the quote, the charge and its line", {
+    when() {
+        const marked = localStore("Rates marked up")
+        const rates = [["KWD", "1.005"], ["USD", "1.01"]].map(([currencyUomId, shippingAmount]) =>
+            code(rate(marked, {geoId: "USCN", shippingAmount, currencyUomId})))
+        system(() => {
+            call("update#" + S + "ProductStore", {productStoreId: marked, markupOrderShipLabels: "Y"})
+            make(S + "ProductStoreSetting", {productStoreId: marked, settingTypeEnumId: "PsstShipLabelMarkup", fromDate: 0, settingValue: "10"})
+        })
+        const charge = currencyUomId => {
+            const orderId = order(marked, "USA_TX", "USA", 1, 20, ids.product, currencyUomId)
+            const quote = run("john.doe", C + "get#OrderShippingRatesBulk", {orderId, orderPartSeqId: "01"}).shippingRateInfoList
+                .find(info => info.shipmentMethodEnumId == "ShMthGround")
+            const out = run("john.doe", C + "calculate#OrderPartShipping", {orderId, orderPartSeqId: "01"})
+            const items = list("mantle.order.OrderItem", {orderId, itemTypeEnumId: "ItemShipping"})
+            return [quote.shippingTotal, out.shippingTotal, ...items.map(row => row.unitAmount)].map(num).join()
+        }
+        return {rates, dinar: charge("KWD"), dollar: charge("USD")}
+    },
+    then({rates, dinar, dollar}) {
+        rates == ["", ""]
+        dinar == "1.106,1.106,1.106"
+        dollar == "1.11,1.11,1.11"
     }
 })

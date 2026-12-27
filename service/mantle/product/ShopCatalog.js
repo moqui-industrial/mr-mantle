@@ -68,9 +68,7 @@ const sorts = {
 const roles = {browse: "PsctBrowseRoot", featured: "PsctFeatured", newProducts: "PsctNewProducts", home: "PsctHomePage"}
 
 // ===== values =====
-const {text, rowsIn} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
-const unique = list => Array.from(new Set(list.filter(Boolean)))
-const nowMs = () => ms(ec.user.nowTimestamp)
+const {text, rowsIn, unique, nowMillis: nowMs} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const activeAt = lib.active
 // The decorative slug of a name (the same as SitePages.js destinations, so menu links and canonical URLs agree).
 const slug = name =>

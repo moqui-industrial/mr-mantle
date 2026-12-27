@@ -214,6 +214,7 @@ function list(p) {
                       .list()
               ).map(row => row.partyId)
           )
+    const currency = lib.policy.preference(p.organizationPartyId).baseCurrencyUomId
     const group = {}
     for (const entry of list) {
         const projectId = entry.workEffortTypeEnumId === "WetProject" ? entry.workEffortId : entry.rootWorkEffortId
@@ -236,10 +237,10 @@ function list(p) {
         item.approvedHours = item.approvedHours.add(entry.hours || 0)
         const rate = p.direction === "payable" ? entry.vendorHourRate : entry.clientHourRate
         if (rate == null) item.missingRateCount++
-        else item.approvedAmount = item.approvedAmount.add(toDecimal(entry.hours || 0).multiply(rate))
+        // rounded, then added, as the invoice made from the row adds it (create, in the same currency)
+        else item.approvedAmount = item.approvedAmount.add(ec.l10n.roundCurrency(toDecimal(entry.hours || 0).multiply(rate), currency))
         item.entryCount++
     }
-    const currency = lib.policy.preference(p.organizationPartyId).baseCurrencyUomId
     for (const expense of expenses(p, ids)) {
         const customerPartyId = customers[expense.workEffortId]
         if (!visibleCustomers.has(customerPartyId) || (p.customerPartyId && p.customerPartyId !== customerPartyId)) continue

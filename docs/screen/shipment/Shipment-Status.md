@@ -63,6 +63,8 @@ The shipment has been scheduled for shipping (with label, tracking code, etc) an
 
 If a Shipment Shipped email is configured on the store associated with an order on the Shipment then it will be sent when this status is reached.
 
+The customer is also told by text message, once a shipment, if the store's organization has a ready sending profile for text messages with the purpose Transactional, and the customer has a mobile number and agreed to text messages from the organization. A text message that waits for the end of the profile's quiet hours is not sent if the shipment is taken back to Packed in the meantime; it is sent when the shipment ships again.
+
 #### Delivered
 
 The shipment has been delivered to the To party. For incoming shipments this denotes the shipment has been fully received.

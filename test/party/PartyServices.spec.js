@@ -59,6 +59,31 @@ feature("find#Party by name, email and role", {
     },
 })
 
+feature("find#Party takes % and _ in a text as those characters", {
+    when() {
+        const percentId = call("mantle.party.PartyServices.create#Person", { firstName: "Percy", lastName: "Customer_5%off" }).partyId
+        // the last name keeps other people out of the first page
+        const found = (params) => call("mantle.party.PartyServices.find#Party", { lastName: "Customer", ...params }).partyIdList
+        return {
+            percentId,
+            plain: found({ anyField: "ustom", leadingWildcard: true }),
+            percent: found({ anyField: "%", leadingWildcard: true }),
+            typed: found({ anyField: "r_5%", leadingWildcard: true }),
+            start: found({ anyField: "Customer_" }),
+            anyLetter: found({ firstName: "C_thy" }),
+        }
+    },
+    then({ percentId, plain, percent, typed, start, anyLetter }) {
+        plain.includes(customerId)
+        plain.includes(percentId)
+        percent.includes(percentId)
+        !percent.includes(customerId)
+        typed == [percentId]
+        start == [percentId]
+        anyLetter == []
+    },
+})
+
 feature("update#PartyDetail and ensure#PartyRole", {
     when() {
         call("mantle.party.PartyServices.update#PartyDetail", { partyId: customerId, firstName: "Catherine", comments: "VIP" })

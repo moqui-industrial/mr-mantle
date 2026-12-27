@@ -9,6 +9,7 @@ const offers = () => ec.resource.script("component://mr-mantle/service/mantle/hu
 const payRuns = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/PayrollRuns.js")
 const engine = () => ec.resource.script("component://mr-mantle/service/mantle/approval/Approvals.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const rounding = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceRounding.js")
 const {find, one, rows} = lib
 const ms = lib.ms
 
@@ -221,9 +222,9 @@ const kinds = {
                     {
                         invoiceId: recordId,
                         summary: "Claim total",
-                        amount: ec.l10n
-                            .roundCurrency(toDecimal(invoice?.invoiceTotal ?? 0), currencyUomId)
-                            .setScale(2, "HALF_UP")
+                        // with all of its currency's decimals: 40.00 in USD, 1200 in JPY
+                        amount: toDecimal(invoice?.invoiceTotal ?? 0)
+                            .setScale(rounding.digitsOf(currencyUomId), "HALF_UP")
                             .toString(),
                         currencyUomId,
                         partyId: claim.partyId,

@@ -286,7 +286,7 @@ feature("the labels are localized in the user's language", {
     }
 })
 
-// The statusColor seed (Big-Reviews1 5.1, Q8; plans/big-reviews1/status-colors.tsv): a status the maps agreed on keeps its
+// The statusColor seed (Big-Reviews1 5.1, Q8; plans/archive/big-reviews1/status-colors.tsv): a status the maps agreed on keeps its
 // color where the framework's word guess differs, the ones the maps disagreed on take the rule, and cancelled is grey.
 feature("Mantle's statuses carry the seeded colors, which win over the word guess", {
     when() {

@@ -47,9 +47,13 @@ const proposalLimit = 500
 // A refusal's code, also from a probe's error text ("Error: CODE: message"), and its message without the code.
 const codeOf = error => lib.reasonCode(error) || (/([A-Z][A-Z0-9_]+):/.exec(String(error?.message ?? error)) || [])[1] || "ERROR"
 const messageOf = error => String(error?.message ?? error).replace(/^(Error: )?([A-Z][A-Z0-9_]+: )?/, "")
-const {text, enumText, rowsIn} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
-const unique = list => Array.from(new Set(list.filter(Boolean)))
-const nowMs = () => ms(ec.user.nowTimestamp)
+const {
+    text,
+    enumText,
+    rowsIn,
+    unique,
+    nowMillis: nowMs
+} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const isTrue = value => value === true || value === "true" || value === "Y"
 const listOf = value =>
     value == null || value === ""

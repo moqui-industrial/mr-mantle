@@ -41,9 +41,7 @@ const WORK = "mantle.work.effort.WorkEffort",
     ASSET = "mantle.product.asset.Asset",
     PRODUCT = "mantle.product.Product",
     FACILITY = "mantle.facility.Facility",
-    STANDARD = "mantle.product.cost.ProductStandardCost",
-    STATUS = "moqui.basic.StatusItem",
-    ENUM = "moqui.basic.Enumeration"
+    STANDARD = "mantle.product.cost.ProductStandardCost"
 const releasedStatuses = ["WeApproved", "WeInProgress"]
 const openStatuses = ["WeApproved", "WeInProgress", "WeOnHold"]
 const heldStatuses = ["AstQuarantine", "AstOnHold", "AstDefective"]
@@ -65,8 +63,7 @@ const estimateReaders = [
 ]
 
 const zero = () => toDecimal(0)
-const dec = value => toDecimal(value ?? 0)
-const {blank, yes} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {blank, yes, dec, statusText, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const str = value => (blank(value) ? null : String(value).trim())
 const text = value => (value == null ? null : dec(value).compare(0) === 0 ? "0" : String(dec(value).toNumber()))
 const atLeastZero = value => (value.compare(0) > 0 ? value : zero())
@@ -76,12 +73,10 @@ const productionPolicy = () => ec.resource.script("component://mr-mantle/service
 const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/work/ProductionApprovals.js")
 const LOSS_KIND = "WakProductionLoss",
     OVER_KIND = "WakOverproduction"
-const statusText = statusId => (statusId ? one(STATUS, {statusId})?.description || statusId : "")
 // a work order's and an operation's status in Manufacturing's words (StatusLabels.js productionRun, productionOperation)
 const statusLabels = () => ec.resource.script("component://mr-mantle/service/mantle/other/StatusLabels.js")
 const runText = statusId => statusLabels().statusLabel(statusId, "productionRun")
 const opText = statusId => statusLabels().statusLabel(statusId, "productionOperation")
-const enumText = enumId => (enumId ? one(ENUM, {enumId})?.description || enumId : "")
 const productName = productId => (productId ? one(PRODUCT, {productId})?.productName || productId : "")
 const sum = (list, value) => list.reduce((total, row) => total.add(dec(value(row))), zero())
 

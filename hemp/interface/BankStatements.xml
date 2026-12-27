@@ -43,7 +43,8 @@ along with this software (see the LICENSE.md file). If not, see
         <link type="maps" artifact="field:mantle.account.method.BankAccount.accountNumber"/>
     </field>
     <field id="f6h46" label="Amount">
-        <description>with its sign: money in or out</description>
+        <description>with its sign: money in or out; a BAI2 file has no decimal point, so the currency of the account says
+            where it is; a file in another currency than the bank account's is refused</description>
         <link type="maps" artifact="field:mantle.account.method.PaymentMethodTrans.transAmount"/>
     </field>
     <field id="fei3o" label="Posted date">

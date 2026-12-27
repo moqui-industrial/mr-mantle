@@ -1242,18 +1242,11 @@ kit => {
             let query = find(M + "SmithyRepository", {siteId: p.siteId}).condition("componentName", "not-equals", null)
             if (under) query = query.condition("repositoryPath", "like", under + "%")
             if (given(p.query))
-                query = query.condition(
-                    any(
-                        ["componentName", "repositoryPath"].map(field =>
-                            cf().makeCondition(field, "like", kit.likeOf(p.query)).ignoreCase()
-                        )
-                    )
-                )
+                query = query.condition(kit.contains(p.query, "componentName", "repositoryPath"))
             return kit.narrowed(query, scope, "repository").orderBy("componentName,repositoryPath")
         }
         const found = kit.scan(build, pg, row => {
             if (!text(row.repositoryPath).startsWith(under)) return null
-            if (given(p.query) && !kit.contains(p.query, row.componentName, row.repositoryPath)) return null
             return core.repositoryViewable(row, a) ? row : null
         })
         return {
@@ -1437,7 +1430,7 @@ kit => {
             const rows = Array.from(
                 find(M + "SmithyIssueTask", {siteId: place.siteId, rootStatusId: "FpsApproved"})
                     .condition("repositoryId", "in", [...byId.keys()])
-                    .condition(cf().makeCondition("workEffortName", "like", kit.likeOf(place.query)).ignoreCase())
+                    .condition(kit.contains(place.query, "workEffortName"))
                     .orderBy("-createdDate,-issueNumber")
                     .limit(500)
                     .list()
@@ -1445,7 +1438,6 @@ kit => {
             for (const row of rows) {
                 if (out.length >= place.limit) break
                 const r = byId.get(row.repositoryId)
-                if (!kit.contains(place.query, row.workEffortName)) continue
                 const access = core.issueAccess(r, row, place.a, null)
                 if (!access.canRead || seen++ < place.offset) continue
                 out.push({
@@ -1469,14 +1461,13 @@ kit => {
                 find(GMR)
                     .condition("repositoryId", "in", [...byId.keys()])
                     .condition("hiddenDate", null)
-                    .condition(cf().makeCondition("title", "like", kit.likeOf(place.query)).ignoreCase())
+                    .condition(kit.contains(place.query, "title"))
                     .orderBy("-createdDate")
                     .limit(500)
                     .list()
             )) {
                 if (out.length >= place.limit) break
                 const r = byId.get(mr.repositoryId)
-                if (!kit.contains(place.query, mr.title)) continue
                 const held = kit.reviews.heldRequest(r, mr, place.a)
                 if (!held || held.pending || seen++ < place.offset) continue
                 out.push({
@@ -1613,13 +1604,7 @@ kit => {
         let query = find(M + "SmithyRedirect", {siteId: p.siteId})
         if (given(p.source)) query = query.condition("sourceEnumId", SOURCES[p.source])
         if (given(p.query))
-            query = query.condition(
-                any(
-                    ["oldHost", "oldPath", "targetPath"].map(field =>
-                        cf().makeCondition(field, "like", kit.likeOf(p.query)).ignoreCase()
-                    )
-                )
-            )
+            query = query.condition(kit.contains(p.query, "oldHost", "oldPath", "targetPath"))
         const found = Array.from(
             query
                 .orderBy("oldHost,oldPath")

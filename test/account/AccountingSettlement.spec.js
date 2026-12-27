@@ -642,3 +642,78 @@ feature("a clerk adds a charge and a small reduction to an issued invoice, and a
         toDecimal(total).eq(10)
     }
 })
+
+// Big-Reviews1 1.12: the Due filter goes by Aging.overdue, as the receivables and payables queues do
+feature("open items due are overdue by an earlier instalment or the invoice day too, and each is in one of the two lists", {
+    when() {
+        const h = helper(),
+            today = h.lib.policy.todayOf(f.org),
+            days = offset => h.lib.entityLib.addDays(today, offset)
+        const partyId = f.org + "_DUE"
+        h.call("create#mantle.party.Party", {partyId, partyTypeEnumId: "PtyOrganization"})
+        h.call("create#mantle.party.PartyRole", {partyId, roleTypeId: "Customer"})
+        // an issued invoice (or a bill) with the due and book days given and the due schedule of the portions given
+        const made = (dueDate, portions = [], direction = "receivable", accountingDate = today, customer = partyId) => {
+            const invoiceId = h.invoice(Object.assign({}, f, {customer}), "100", direction)
+            const wasDisabled = ec.artifactExecution.disableEntityEca()
+            try {
+                const stored = ec.entity.find("mantle.account.invoice.Invoice").condition({invoiceId}).disableAuthz().one()
+                stored.set("dueDate", dueDate)
+                stored.set("accountingDate", accountingDate)
+                stored.update()
+            } finally {
+                if (!wasDisabled) ec.artifactExecution.enableEntityEca()
+            }
+            const schedule = "mantle.account.invoice.InvoiceDueSchedule"
+            for (const row of h.lib.rows(schedule, {invoiceId}))
+                h.call("delete#" + schedule, {invoiceId, dueScheduleSeqId: row.dueScheduleSeqId})
+            portions.forEach((offset, index) =>
+                h.call("create#" + schedule, {invoiceId, dueScheduleSeqId: "0" + (index + 1), dueDate: days(offset), amount: 100 / portions.length})
+            )
+            return invoiceId
+        }
+        const ids = {
+            past: made(days(-5)),
+            today: made(today),
+            instalment: made(days(20), [-10, 20]),
+            later: made(days(20), [5, 20]),
+            undatedOld: made(null, [], "receivable", days(-3)),
+            undatedNew: made(null)
+        }
+        const bills = {instalment: made(days(20), [-10, 20], "payable"), later: made(days(20), [], "payable")}
+        // another customer's instalment is not read, so it does not count toward the limit of a counterparty's list
+        made(days(20), [-10, 20], "receivable", today, f.customer)
+        const ofParty = ec.resource.script("component://mr-mantle/service/mantle/ledger/Aging.js")
+            .overdue(() => h.lib.find("mantle.account.invoice.InvoiceAndOrganization", {organizationPartyId: f.org, direction: "receivable"}), f.org, {
+                direction: "receivable",
+                partyId
+            })
+        const listed = (dueBucket, direction = "receivable") => {
+            login(direction === "receivable" ? f.users.ar : f.users.ap)
+            const found = h.native("find#OpenItems", Object.assign(h.scope(f, direction), {partyId, dueBucket, pageSize: 50}))
+            login("john.doe")
+            return {count: found.pageInfo.invoice.recordCount, ids: found.invoiceRows.map(row => row.sourceId).sort().join(), complete: found.complete, incomplete: found.incomplete}
+        }
+        // a credit is never overdue, whatever its day
+        const creditId = h.credit(Object.assign({}, f, {customer: partyId}), ids.past)
+        const creditRow = ec.entity.find("mantle.account.invoice.Invoice").condition({invoiceId: creditId}).disableAuthz().one()
+        creditRow.set("dueDate", days(-5)).update()
+        const credits = dueBucket =>
+            h.native("find#OpenItems", Object.assign(h.scope(f), {partyId, dueBucket, sourceKind: "credit"})).creditRows.map(row => row.sourceId).join()
+        return {
+            ids, bills, creditId, instalmentIds: Array.from(ofParty.ids).filter(id => id !== ids.undatedOld).join(),
+            all: listed(""), overdue: listed("overdue"), current: listed("current"),
+            billsOverdue: listed("overdue", "payable"), billsCurrent: listed("current", "payable"),
+            creditsOverdue: credits("overdue"), creditsCurrent: credits("current")
+        }
+    },
+    then({ids, bills, creditId, instalmentIds, all, overdue, current, billsOverdue, billsCurrent, creditsOverdue, creditsCurrent}) {
+        all.count == 6
+        overdue.ids == [ids.past, ids.instalment, ids.undatedOld].sort().join() && overdue.count == 3
+        current.ids == [ids.today, ids.later, ids.undatedNew].sort().join() && current.count == 3
+        [overdue, current].every(found => found.complete == true && found.incomplete == false)
+        instalmentIds == ids.instalment
+        billsOverdue.ids == bills.instalment && billsCurrent.ids == bills.later
+        creditsOverdue == "" && creditsCurrent == creditId
+    }
+})

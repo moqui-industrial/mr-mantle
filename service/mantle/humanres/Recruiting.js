@@ -82,11 +82,15 @@ const openingColors = {JoDraft: "warning", JoOpen: "positive", JoClosed: "grey"}
 const listCap = 2000
 const hourMs = 60 * 60 * 1000
 
-const {text, blank, yes: truthy} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
-const nowMs = () => Number(ms(ec.user.nowTimestamp))
+const {
+    text,
+    blank,
+    yes: truthy,
+    nowMillis: nowMs,
+    unique
+} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const stamp = millis => (millis == null ? null : new Date(Number(millis)))
 const stampOf = row => ms(row?.lastUpdatedStamp) ?? 0
-const unique = values => Array.from(new Set(values.filter(value => value != null && value !== "")))
 const listOf = value =>
     (Array.isArray(value)
         ? value

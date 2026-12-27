@@ -411,12 +411,12 @@ along with this software (see the LICENSE.md file). If not, see
         </out-parameters>
         <actions>
             <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/AccountingPolicy.js').requirePersonFinancialAccount(finAccountId)</script>
-            <set field="amount" from="toDecimal(amount).setScale(2, 'HALF_UP')"/>
             <set field="performedByUserId" from="ec.user.userId"/>
 
             <!-- do a for-update query to lock the FinancialAccount record -->
             <entity-find-one entity-name="mantle.account.financial.FinancialAccount" value-field="financialAccount"
                     for-update="true"/>
+            <set field="amount" from="ec.l10n.roundCurrency(toDecimal(amount), financialAccount.currencyUomId || null)"/>
             <set field="preBalance" from="toDecimal(financialAccount.actualBalance ?? 0)"/>
 
             <set field="postBalance" from="preBalance.add(amount)"/>
@@ -458,11 +458,11 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/AccountingPolicy.js').requirePersonFinancialAccount(finAccountId)</script>
             <if condition="amount.compare(0) &lt; 0"><return error="true" message="Cannot deposit negative amount ${amount}, do a withdraw instead"/></if>
 
-            <set field="amount" from="toDecimal(amount).setScale(2, 'HALF_UP')"/>
             <set field="performedByUserId" from="ec.user.userId"/>
 
             <!-- do a for-update query to lock the FinancialAccount record -->
             <entity-find-one entity-name="mantle.account.financial.FinancialAccount" value-field="financialAccount" for-update="true"/>
+            <set field="amount" from="ec.l10n.roundCurrency(toDecimal(amount), financialAccount.currencyUomId || null)"/>
             <set field="preBalance" from="toDecimal(financialAccount.actualBalance ?? 0)"/>
 
             <if condition="!fromPartyId"><set field="fromPartyId" from="financialAccount.organizationPartyId"/></if>
@@ -508,18 +508,18 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.resource.script('component://mr-mantle/service/mantle/ledger/AccountingPolicy.js').requirePersonFinancialAccount(finAccountId)</script>
             <if condition="amount.compare(0) &lt; 0"><return error="true" message="Cannot withdraw negative amount ${amount}, do a deposit instead"/></if>
 
-            <set field="amount" from="toDecimal(amount).setScale(2, 'HALF_UP')"/>
             <set field="performedByUserId" from="ec.user.userId"/>
 
             <!-- do a for-update query to lock the FinancialAccount record -->
             <entity-find-one entity-name="mantle.account.financial.FinancialAccount" value-field="financialAccount" for-update="true"/>
+            <set field="amount" from="ec.l10n.roundCurrency(toDecimal(amount), financialAccount.currencyUomId || null)"/>
             <set field="preBalance" from="toDecimal(financialAccount.actualBalance ?? 0)"/>
 
             <!-- check actual balance for sufficient amount -->
             <set field="balancePlusCredit" from="preBalance.add(financialAccount.negativeBalanceLimit ?? 0)"/>
             <if condition="balancePlusCredit.compare(amount) &lt; 0">
                 <set field="responseCode" value="nsf"/>
-                <set field="responseMessage" value="Insufficient funds: ${ec.l10n.format(balancePlusCredit, '0.00')} can be withdrawn, withdraw amount ${ec.l10n.format(amount, '0.00')}"/>
+                <set field="responseMessage" value="Insufficient funds: ${ec.l10n.formatCurrency(balancePlusCredit, financialAccount.currencyUomId)} can be withdrawn, withdraw amount ${ec.l10n.formatCurrency(amount, financialAccount.currencyUomId)}"/>
                 <return/>
             </if>
 
@@ -551,7 +551,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <return error="true" message="Error withdrawing from financial account ${ec.resource.expand('FinancialAccountNameTemplate','',financialAccount)}, pre balance ${preBalance} and post balance ${postBalance} differ by ${differAmount} and not by transaction amount ${withdrawAmount}"/></if>
 
             <set field="responseCode" value="success"/>
-            <set field="responseMessage" value="Withdrew ${ec.l10n.format(amount, '0.00')} from account ${ec.resource.expand('FinancialAccountNameTemplate','',financialAccount)}"/>
+            <set field="responseMessage" value="Withdrew ${ec.l10n.formatCurrency(amount, financialAccount.currencyUomId)} from account ${ec.resource.expand('FinancialAccountNameTemplate','',financialAccount)}"/>
         </actions>
     </service>
     <service verb="transfer" noun="FinancialAccount">
@@ -687,7 +687,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- check available balance for sufficient amount -->
             <if condition="preAvailableBalance.compare(amount) &lt; 0">
                 <set field="responseCode" value="nsf"/>
-                <set field="responseMessage" value="Insufficient funds: ${ec.l10n.format(preAvailableBalance, '0.00')} available, authorize amount ${ec.l10n.format(amount, '0.00')}"/>
+                <set field="responseMessage" value="Insufficient funds: ${ec.l10n.formatCurrency(preAvailableBalance, financialAccount.currencyUomId)} available, authorize amount ${ec.l10n.formatCurrency(amount, financialAccount.currencyUomId)}"/>
                 <return/>
             </if>
 
@@ -707,7 +707,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <return error="true" message="Error in authorization for financial account ${ec.resource.expand('FinancialAccountNameTemplate','',financialAccount)}, pre balance ${preAvailableBalance} and post balance ${postAvailableBalance} differ by [${differAmount}] and not by auth amount ${amount}"/></if>
 
             <set field="responseCode" value="success"/>
-            <set field="responseMessage" value="Authorized ${ec.l10n.format(amount, '0.00')} for account ${ec.resource.expand('FinancialAccountNameTemplate','',financialAccount)}"/>
+            <set field="responseMessage" value="Authorized ${ec.l10n.formatCurrency(amount, financialAccount.currencyUomId)} for account ${ec.resource.expand('FinancialAccountNameTemplate','',financialAccount)}"/>
         </actions>
     </service>
     <service verb="expire" noun="FinancialAccountAuth">
@@ -837,14 +837,16 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.account.invoice.InvoiceItem" value-field="invoiceItem" for-update="true"/>
             <set field="finAccountId" from="invoiceItem.finAccountId"/>
             <if condition="!finAccountId"><return/></if>
-            <set field="amount" from="toDecimal(invoiceItem.quantity ?? 1).multiply(invoiceItem.amount ?? 0)"/>
+            <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice"/>
+            <!-- what the line comes to in the invoice's total -->
+            <set field="invoiceRounding" from="ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceRounding.js')"/>
+            <set field="amount" from="invoiceRounding.lineTotal(invoiceItem, invoiceRounding.lineDigits(invoiceId, invoice?.currencyUomId))"/>
             <if condition="amount.isZero()"><return/></if>
             <if condition="invoiceItem.finAccountTransId">
                 <set field="finAccountTransId" from="invoiceItem.finAccountTransId"/>
                 <return/>
             </if>
 
-            <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="invoice"/>
             <entity-find-one entity-name="mantle.account.financial.FinancialAccount" value-field="financialAccount"/>
             <!-- is this a deposit, withdrawal, or invalid  -->
             <set field="organizationPartyId" from="financialAccount.organizationPartyId"/>

@@ -50,9 +50,9 @@ const {blank, textOrNull: text, yes: flag, statusText, enumText} = ec.resource.s
     "component://framework/service/org/moqui/ScriptLib.js"
 )
 const factory = () => ec.entity.conditionFactory
-const like = (field, term) =>
+const containsText = (field, term) =>
     factory()
-        .makeCondition(field, "like", "%" + String(term).replace(/[\\%_]/g, c => "\\" + c) + "%")
+        .makeCondition(field, "contains", String(term))
         .ignoreCase()
 const anyOf = conditions => factory().makeCondition(conditions, "or")
 const today = () => ec.l10n.format(ec.user.nowTimestamp, "yyyy-MM-dd")
@@ -221,10 +221,12 @@ function findEquipment(p) {
                 ])
             )
         if (!blank(p.text)) {
-            const alternatives = ["assetId", "assetName", "serialNumber", "softIdentifier"].map(field => like(field, p.text))
+            const alternatives = ["assetId", "assetName", "serialNumber", "softIdentifier"].map(field =>
+                containsText(field, p.text)
+            )
             const registered = Array.from(
                 find(REGISTRATION)
-                    .condition(anyOf([like("registrationNumber", p.text), like("licenseNumber", p.text)]))
+                    .condition(anyOf([containsText("registrationNumber", p.text), containsText("licenseNumber", p.text)]))
                     .selectField("assetId")
                     .limit(100)
                     .list()
@@ -353,7 +355,8 @@ function findFacilities(p) {
     const filtered = () => {
         let query = scoped(find(FACILITY))
         if (!blank(p.facilityId)) query = query.condition("facilityId", p.facilityId)
-        if (!blank(p.text)) query = query.condition(anyOf([like("facilityId", p.text), like("facilityName", p.text)]))
+        if (!blank(p.text))
+            query = query.condition(anyOf([containsText("facilityId", p.text), containsText("facilityName", p.text)]))
         if (!blank(p.facilityTypeEnumId)) query = query.condition("facilityTypeEnumId", p.facilityTypeEnumId)
         if (flag(p.bookable)) query = query.condition("bookable", "Y")
         if (!blank(p.minCapacity)) query = query.condition("capacity", "greater-equals", toDecimal(p.minCapacity))

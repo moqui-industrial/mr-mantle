@@ -1007,7 +1007,7 @@ along with this software (see the LICENSE.md file). If not, see
                 changes only while proposed or promised, a refund's within what its original has left, and its methods only while proposed, promised or authorized, the
                 paying one of its stored from party, the receiving one of its stored to party (an outgoing payment's the
                 payee's current bank account, which a bank file credits) (PaymentRuns.js requirePersonUpdate; mr-moqui
-                plans/Big-Reviews1.md 2.1) -->
+                plans/archive/Big-Reviews1.md 2.1) -->
             <script>if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())
                 ec.resource.script('component://mr-mantle/service/mantle/account/PaymentRuns.js').requirePersonUpdate(payment,
                     context)
@@ -3484,7 +3484,8 @@ along with this software (see the LICENSE.md file). If not, see
         <implements service="mantle.account.PaymentServices.define#SettlementScope"/>
         <in-parameters>
             <parameter name="sourceKind"/>
-            <parameter name="dueBucket"/>
+            <parameter name="dueBucket"><description>overdue: the invoices past due, by their due date, an unpaid earlier instalment
+                or, with no due date, their invoice day; current: every other invoice, and the credits.</description></parameter>
             <parameter name="text"/>
             <parameter name="pageIndex" type="Integer"/>
             <parameter name="pageSize" type="Integer"/>
@@ -3554,7 +3555,6 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="organizationIds"
                     from="ec.resource.script(policy).organizationChain(scope.organizationPartyId, effectiveDate)"/>
             <set field="pageSize" from="Math.min(100, Math.max(1, pageSize || 20))"/>
-            <set field="searchText" from="text ? '%' + text + '%' : null"/>
             <entity-find entity-name="mantle.ledger.account.GlAccountAndOrganization" list="rows" distinct="true"
                     disable-authz="true">
                 <search-form-inputs input-fields-map="{pageIndex:pageIndex, pageSize:pageSize}"
@@ -3563,12 +3563,9 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="disallowPosting" operator="not-equals" value="Y" or-null="true"/>
                 <date-filter valid-date="effectiveDate"/>
                 <econditions combine="or">
-                    <econdition field-name="glAccountId" operator="like" from="searchText" ignore-case="true"
-                            ignore="!searchText"/>
-                    <econdition field-name="accountCode" operator="like" from="searchText" ignore-case="true"
-                            ignore="!searchText"/>
-                    <econdition field-name="accountName" operator="like" from="searchText" ignore-case="true"
-                            ignore="!searchText"/>
+                    <econdition field-name="glAccountId" operator="contains" from="text" ignore-case="true" ignore="!text"/>
+                    <econdition field-name="accountCode" operator="contains" from="text" ignore-case="true" ignore="!text"/>
+                    <econdition field-name="accountName" operator="contains" from="text" ignore-case="true" ignore="!text"/>
                 </econditions>
                 <select-field field-name="glAccountId"/>
                 <select-field field-name="accountCode"/>
@@ -4018,7 +4015,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <return error="true" message="Internal methods use the transfer or intercompany workflow"/>
                 </if>
             </if>
-            <set field="searchLike" from="'%' + String(text || '').trim().slice(0, 200) + '%'"/>
+            <set field="searchText" from="String(text || '').trim().slice(0, 200)"/>
             <entity-find entity-name="mantle.account.method.PaymentMethod" list="methodList" disable-authz="true"
                     offset="pageIndex * pageSize" limit="pageSize">
                 <econdition field-name="ownerPartyId"/>
@@ -4028,8 +4025,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="fromDate" operator="less-equals" from="startedBy" or-null="true"/>
                 <econdition field-name="thruDate" operator="greater" from="endsAfter" or-null="true"/>
                 <econditions combine="or">
-                    <econdition field-name="paymentMethodId" operator="like" from="searchLike" ignore-case="true"/>
-                    <econdition field-name="description" operator="like" from="searchLike" ignore-case="true"/>
+                    <econdition field-name="paymentMethodId" operator="contains" from="searchText" ignore-case="true"/>
+                    <econdition field-name="description" operator="contains" from="searchText" ignore-case="true"/>
                 </econditions>
                 <order-by field-name="description,paymentMethodId"/>
             </entity-find>
@@ -4041,8 +4038,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="fromDate" operator="less-equals" from="startedBy" or-null="true"/>
                 <econdition field-name="thruDate" operator="greater" from="endsAfter" or-null="true"/>
                 <econditions combine="or">
-                    <econdition field-name="paymentMethodId" operator="like" from="searchLike" ignore-case="true"/>
-                    <econdition field-name="description" operator="like" from="searchLike" ignore-case="true"/>
+                    <econdition field-name="paymentMethodId" operator="contains" from="searchText" ignore-case="true"/>
+                    <econdition field-name="description" operator="contains" from="searchText" ignore-case="true"/>
                 </econditions>
             </entity-find-count>
             <set field="selectedIdList" from="[...new Set(Array.from(selectedPaymentMethodIdList || []).map(String))]"/>
@@ -5425,7 +5422,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="thruDate" from="throughDay ? ec.l10n.parseTimestamp(throughDay + ' 23:59:59.999',
                     'yyyy-MM-dd HH:mm:ss.SSS', null, ec.resource.script('component://mr-mantle/service/mantle/party/TimeZones.js')
                         .organizationZone(organizationPartyId)) : null"/>
-            <set field="searchLike" from="'%' + String(text || '').trim().slice(0, 200) + '%'"/>
+            <set field="searchText" from="String(text || '').trim().slice(0, 200)"/>
             <set field="systemAdmin" from="ec.resource.script('component://mr-mantle/service/mantle/product/ProductAccess.js')
                     .systemAdmin()"/>
             <entity-find entity-name="mantle.account.method.PaymentGatewayResponseFinance" list="responseList"
@@ -5462,10 +5459,10 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="transactionDate" operator="greater-equals" from="fromDate" ignore-if-empty="true"/>
                 <econdition field-name="transactionDate" operator="less-equals" from="thruDate" ignore-if-empty="true"/>
                 <econditions combine="or">
-                    <econdition field-name="paymentGatewayResponseId" operator="like" from="searchLike" ignore-case="true"/>
-                    <econdition field-name="paymentId" operator="like" from="searchLike" ignore-case="true"/>
-                    <econdition field-name="referenceNum" operator="like" from="searchLike" ignore-case="true"/>
-                    <econdition field-name="responseCode" operator="like" from="searchLike" ignore-case="true"/>
+                    <econdition field-name="paymentGatewayResponseId" operator="contains" from="searchText" ignore-case="true"/>
+                    <econdition field-name="paymentId" operator="contains" from="searchText" ignore-case="true"/>
+                    <econdition field-name="referenceNum" operator="contains" from="searchText" ignore-case="true"/>
+                    <econdition field-name="responseCode" operator="contains" from="searchText" ignore-case="true"/>
                 </econditions>
                 <order-by field-name="-transactionDate"/>
                 <order-by field-name="-paymentGatewayResponseId"/>
@@ -5655,7 +5652,7 @@ along with this software (see the LICENSE.md file). If not, see
                     if (classIdList.includes(row.parentEnumId) &amp;&amp; !classIdList.includes(row.enumId))
                         classIdList.push(row.enumId)
             }</script>
-            <set field="searchLike" from="'%' + String(text || '').trim().slice(0, 200) + '%'"/>
+            <set field="searchText" from="String(text || '').trim().slice(0, 200)"/>
             <set field="selectedIdList" from="[...new Set(Array.from(selectedIdList || []).map(String))]"/>
             <if condition="selectedIdList.length &gt; 200">
                 <return error="true" message="Select at most two hundred accounts"/>
@@ -5667,9 +5664,9 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="disallowPosting" operator="not-equals" value="Y" or-null="true"/>
                 <date-filter valid-date="effectiveDate"/>
                 <econditions combine="or">
-                    <econdition field-name="glAccountId" operator="like" from="searchLike" ignore-case="true"/>
-                    <econdition field-name="accountCode" operator="like" from="searchLike" ignore-case="true"/>
-                    <econdition field-name="accountName" operator="like" from="searchLike" ignore-case="true"/>
+                    <econdition field-name="glAccountId" operator="contains" from="searchText" ignore-case="true"/>
+                    <econdition field-name="accountCode" operator="contains" from="searchText" ignore-case="true"/>
+                    <econdition field-name="accountName" operator="contains" from="searchText" ignore-case="true"/>
                 </econditions>
                 <select-field field-name="glAccountId,accountCode,accountName"/>
                 <order-by field-name="accountCode,glAccountId"/>
@@ -5681,9 +5678,9 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="disallowPosting" operator="not-equals" value="Y" or-null="true"/>
                 <date-filter valid-date="effectiveDate"/>
                 <econditions combine="or">
-                    <econdition field-name="glAccountId" operator="like" from="searchLike" ignore-case="true"/>
-                    <econdition field-name="accountCode" operator="like" from="searchLike" ignore-case="true"/>
-                    <econdition field-name="accountName" operator="like" from="searchLike" ignore-case="true"/>
+                    <econdition field-name="glAccountId" operator="contains" from="searchText" ignore-case="true"/>
+                    <econdition field-name="accountCode" operator="contains" from="searchText" ignore-case="true"/>
+                    <econdition field-name="accountName" operator="contains" from="searchText" ignore-case="true"/>
                 </econditions>
                 <select-field field-name="glAccountId"/>
             </entity-find>
@@ -6136,7 +6133,7 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="mantle.account.ReconciliationServices.check#BankAccess" out-map="access"
                     in-map="{paymentMethodId:paymentMethodId, need:'deposit'}"/>
             <entity-find-one entity-name="mantle.account.method.PaymentMethod" value-field="method" disable-authz="true"/>
-            <set field="searchLike" from="'%' + String(text || '').trim().slice(0, 200) + '%'"/>
+            <set field="searchText" from="String(text || '').trim().slice(0, 200)"/>
             <set field="selectedIdList" from="[...new Set(Array.from(selectedIdList || []).map(String))].slice(0, 200)"/>
             <set field="selectedPaymentIds" from="selectedIdList.map((key) =&gt; key.split(':')[0])"/>
             <set field="movedCondition" from="ec.resource.script('component://mr-mantle/service/mantle/account/BankLegs.js').movedCondition()"/>
@@ -6154,8 +6151,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="paymentDepositId" from="null"/>
                 <econdition field-name="reconcileStatusId" operator="not-equals" value="PmtrRec" or-null="true"/>
                 <econditions combine="or">
-                    <econdition field-name="paymentId" operator="like" from="searchLike" ignore-case="true"/>
-                    <econdition field-name="paymentRefNum" operator="like" from="searchLike" ignore-case="true"/>
+                    <econdition field-name="paymentId" operator="contains" from="searchText" ignore-case="true"/>
+                    <econdition field-name="paymentRefNum" operator="contains" from="searchText" ignore-case="true"/>
                     <econdition field-name="paymentId" operator="in" from="selectedPaymentIds" ignore-if-empty="true"/>
                 </econditions>
                 <order-by field-name="movementDate,paymentId,paymentLegId"/>
@@ -6172,8 +6169,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="paymentDepositId" from="null"/>
                 <econdition field-name="reconcileStatusId" operator="not-equals" value="PmtrRec" or-null="true"/>
                 <econditions combine="or">
-                    <econdition field-name="paymentId" operator="like" from="searchLike" ignore-case="true"/>
-                    <econdition field-name="paymentRefNum" operator="like" from="searchLike" ignore-case="true"/>
+                    <econdition field-name="paymentId" operator="contains" from="searchText" ignore-case="true"/>
+                    <econdition field-name="paymentRefNum" operator="contains" from="searchText" ignore-case="true"/>
                 </econditions>
             </entity-find-count>
             <set field="entityLib" from="ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')"/>

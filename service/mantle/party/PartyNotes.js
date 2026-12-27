@@ -17,7 +17,7 @@
 // (requireNewParty), but for a customer, a supplier or a contact, which anyone who may make a party makes.
 //
 // A party's contact information is changed by a person (requirePartyEdit; each ContactServices create#, update#, store#,
-// delete# and undelete# for a party, mr-moqui plans/Big-Reviews1.md 2.1) on their own party and their own personal contact;
+// delete# and undelete# for a party, mr-moqui plans/archive/Big-Reviews1.md 2.1) on their own party and their own personal contact;
 // another user's party only by the account administrator or a contact admin (ADMIN_IDENTITY_MANAGE or CONTACT_ADMIN, the
 // owner's call; and not an account holding access the user lacks); any other party they read (PARTY_UNAVAILABLE): an internal organization or a unit under one by its settings
 // manager who works in it (ADMIN_SETTINGS_MANAGE, as BOSS's check#ContactAccess and MapPlaces.partyAccess), a shared party

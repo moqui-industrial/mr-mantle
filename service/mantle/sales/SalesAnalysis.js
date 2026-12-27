@@ -32,7 +32,7 @@ function salesTypes() {
 }
 
 const zero = () => toDecimal(0)
-const dec = value => toDecimal(value ?? 0)
+const {dec} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 function inChunks(ids, read) {
     const out = []
     for (let index = 0; index < ids.length; index += 500) out.push(...read(ids.slice(index, index + 500)))

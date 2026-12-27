@@ -42,10 +42,15 @@ const approvalModes = ["RbamAutomatic", "RbamApprovers"]
 const requestedStatuses = ["WefRequested", "WeaaRequested"]
 const assignedStatuses = ["WefAssigned", "WeaaAssigned"]
 
-const {blank, textOrNull: text, yes, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
-const nowMs = () => ms(ec.user.nowTimestamp)
+const {
+    blank,
+    textOrNull: text,
+    yes,
+    enumText,
+    nowMillis: nowMs,
+    dayKey: dayText
+} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const dateText = value => (value == null || value === "" ? "" : lib.dateText(value))
-const dayText = millis => ec.l10n.format(String(millis), "yyyy-MM-dd")
 const ids = list => Array.from(new Set(list.filter(Boolean)))
 const minutesText = minutes => (minutes % 60 === 0 ? minutes / 60 + (minutes === 60 ? " hour" : " hours") : minutes + " minutes")
 
@@ -843,8 +848,9 @@ function storeApprover(p) {
 }
 // find#BookableResources: the bookable equipment and facilities of the user's scope (a policy reader or resource reader; a booking
 // approver, the resources they approve), with their policy in words, approvers, capacity and features, what blocks them now and
-// how many requests wait. Filters: resourceType (asset or facility), text, facilityId (that facility and those inside it, and the
-// equipment there), managed (Y or N).
+// how many requests wait. Filters: resourceType (asset or facility), text (each word in the name or the name of the site: what the
+// facility is inside, where the equipment is), minCapacity (facilities that hold as many), facilityId (that facility and those
+// inside it, and the equipment there), managed (Y or N), assetIdList and facilityIdList (with either, only those).
 function findBookable(p) {
     if (!ec.user.userId) denied("PERMISSION_DENIED", "Sign in to find resources")
     const userScope = maintenanceAccess.scope()
@@ -853,8 +859,25 @@ function findBookable(p) {
     if (!broad && !caps.bookingViewAssigned)
         denied("PERMISSION_DENIED", "A resource policy, resource or booking approval view is required")
     const f = ec.entity.conditionFactory
-    const like = value => "%" + String(value).replace(/[\\%_]/g, character => "\\" + character) + "%"
-    const term = text(p.text)
+    // in the finds, before their limit
+    const words = (text(p.text) || "").split(/\s+/).filter(Boolean)
+    const minCapacity = Number(p.minCapacity) || 0
+    const named = p.assetIdList || p.facilityIdList
+    const narrowed = (query, idField, nameField, siteField, idList) => {
+        if (named) query = query.condition(idField, "in", idList?.length ? Array.from(idList) : ["_NA_"])
+        for (const word of words) {
+            const siteIds = Array.from(
+                find(FACILITY)
+                    .condition(f.makeCondition("facilityName", "contains", word).ignoreCase())
+                    .selectField("facilityId")
+                    .list()
+            ).map(row => row.facilityId)
+            const either = [f.makeCondition(nameField, "contains", word).ignoreCase()]
+            if (siteIds.length) either.push(f.makeCondition(siteField, "in", siteIds))
+            query = query.condition(f.makeCondition(either, "or"))
+        }
+        return query
+    }
     const within = text(p.facilityId) ? outages().subtreeIds(text(p.facilityId)) : null
     // an approver without a broad read: only the resources they approve now
     let approvedFacilities = null
@@ -876,7 +899,8 @@ function findBookable(p) {
     const found = []
     if (p.resourceType !== "asset") {
         let query = find(FACILITY, {bookable: "Y"}).condition("closedDate", "is-null", null).orderBy("facilityName").limit(300)
-        if (term) query = query.condition(f.makeCondition("facilityName", "like", like(term)).ignoreCase())
+        query = narrowed(query, "facilityId", "facilityName", "parentFacilityId", p.facilityIdList)
+        if (minCapacity > 0) query = query.condition("capacity", "greater-equals", minCapacity)
         if (within) query = query.condition("facilityId", "in", within)
         if (approvedFacilities)
             query = query.condition("facilityId", "in", approvedFacilities.length ? approvedFacilities : ["_NA_"])
@@ -890,7 +914,7 @@ function findBookable(p) {
             .condition(f.makeCondition("assetTypeEnumId", "not-in", stockTypes, true))
             .orderBy("assetName")
             .limit(300)
-        if (term) query = query.condition(f.makeCondition("assetName", "like", like(term)).ignoreCase())
+        query = narrowed(query, "assetId", "assetName", "facilityId", p.assetIdList)
         if (within) query = query.condition("facilityId", "in", within)
         if (approvedAssets) query = query.condition("assetId", "in", approvedAssets.length ? approvedAssets : ["_NA_"])
         for (const row of Array.from(query.list())) {

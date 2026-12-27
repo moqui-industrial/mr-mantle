@@ -59,8 +59,7 @@ const settledPaymentStatuses = ["PmntVoid", "PmntCancelled", "PmntDeclined"]
 const DAY_MS = 86400000
 
 // ===== values =====
-const {text, dec} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
-const nowMs = () => ms(ec.user.nowTimestamp)
+const {text, dec, nowMillis: nowMs} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const quantityText = value => String(Number(String(value ?? 0)))
 function refuse(kind, code, message, field) {
     const error = new Error(code + (field ? "[" + field + "]" : "") + ": " + message)

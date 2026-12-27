@@ -13,7 +13,7 @@ const REQUEST = "mantle.shipment.carrier.ShippingGatewayRequest"
 const LABEL = SHIPMENT + "PackageLabel"
 const PART = "mantle.order.OrderPart"
 const internal = partyId => partyId && one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"}) ? partyId : null
-const unique = list => [...new Set(list.filter(Boolean))]
+const {unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const single = list => {
     const ids = unique(list)
     return ids.length === 1 ? ids[0] : null

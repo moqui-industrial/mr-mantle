@@ -33,7 +33,7 @@ const REQUEST = "mantle.request.Request",
     PAGE = "moqui.resource.wiki.WikiPage",
     FEEDBACK = "mantle.request.support.ArticleFeedback"
 const SHARED = "RqCntCustomerShared"
-const openStatuses = ["ReqSubmitted", "ReqReviewed", "ReqInProgress", "ReqWaitingCustomer", "ReqOnHold"]
+const {openStatuses} = ec.resource.script("component://mr-mantle/service/mantle/request/CaseStatuses.js")
 // the customer's words for a case's status when its workflow's mapping has no customer label
 const customerTexts = {
     ReqSubmitted: "Received",
@@ -54,12 +54,11 @@ const POST_LIMIT = 30,
     CODE_ORDER_LIMIT = 5
 const dayMs = 86400000
 
-const {blank, textOrNull: text, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {blank, textOrNull: text, enumText, dayText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const now = () => ec.user.nowTimestamp
 const nowMs = () => Number(ms(now()))
 const L = words => ec.l10n.localize(words)
 const dateText = value => (value == null || value === "" ? "" : ec.l10n.format(new Date(Number(ms(value))), "d MMM yyyy HH:mm"))
-const dayText = value => (value == null || value === "" ? "" : ec.l10n.format(new Date(Number(ms(value))), "d MMM yyyy"))
 const plain = value =>
     StringUtilities.stripTags(String(value ?? ""), " ")
         .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "")

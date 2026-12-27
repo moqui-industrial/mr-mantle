@@ -26,12 +26,10 @@ const closedItemStatuses = ["ReturnCancelled"]
 const issuableStatuses = ["AstAvailable", "AstOnHold", "AstQuarantine"]
 const shippedStatuses = ["ShipPacked", "ShipShipped", "ShipDelivered", "ShipRejected", "ShipCancelled"]
 const zero = () => toDecimal(0)
-const dec = value => toDecimal(value ?? 0)
-const {blank} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {blank, dec, unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const text = value => (dec(value).compare(0) === 0 ? "0" : String(dec(value).toNumber()))
 const sum = (list, field) => list.reduce((total, row) => total.add(dec(row[field])), zero())
 const min = (a, b) => (a.compare(b) <= 0 ? a : b)
-const unique = values => [...new Set(values.filter(value => value != null && value !== ""))]
 
 // ===== the customer return receipt =====
 // The return shipment, locked: a customer return still being received, at a facility of the user's organizations (its last

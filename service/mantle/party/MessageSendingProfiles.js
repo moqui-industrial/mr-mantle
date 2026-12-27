@@ -32,8 +32,7 @@ const channels = {MdcEmail: "Email", MdcSms: "Text message"}
 // P22: an SMS profile's number, readiness and estimate
 const sms = () => ec.resource.script("component://mr-mantle/service/mantle/party/MessageSms.js")
 const bounceLocal = "bounces"
-const {text, blank, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
-const nowMs = () => ms(ec.user.nowTimestamp)
+const {text, blank, enumText, nowMillis: nowMs} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const emailPattern = /^[^\s@<>,;"]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/
 const domainPattern = /^(?=.{3,253}$)([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,}$/
 const timePattern = /^([01]\d|2[0-3]):[0-5]\d$/

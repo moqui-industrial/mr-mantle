@@ -29,10 +29,9 @@ const partFields = [
 ]
 const readPermissions = ["PURCHASE_ORDER_EDIT", "PURCHASE_APPROVE", "PURCHASE_ORDER_APPROVE"]
 const sendStatuses = ["OrderApproved", "OrderSent"]
-const {blank, statusText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {blank, statusText, quantityText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const partyName = partyId => lib.partyNames([partyId])[partyId] || partyId || ""
 const uomText = uomId => (uomId ? one("moqui.basic.Uom", {uomId})?.abbreviation || uomId : "")
-const quantityText = value => (value == null ? "" : ec.l10n.format(toDecimal(value), "#,##0.###"))
 
 // ===== as of a time =====
 // A field's value at a time: the old value of its first change after the time, else the value now. Each log row is

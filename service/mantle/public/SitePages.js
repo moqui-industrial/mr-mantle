@@ -86,9 +86,8 @@ const sitePathPattern = /^\/(?:[A-Za-z0-9._~-]+(?:\/[A-Za-z0-9._~-]+)*)?\/?$/
 const pastSlackMs = 60 * 1000
 
 // ===== values =====
-const {text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {text, nowMillis: nowMs} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const ms = lib.ms
-const nowMs = () => ms(ec.user.nowTimestamp)
 const given = (p, name) => p[name] !== undefined && p[name] !== null
 function refuse(code, message, kind) {
     const error = new Error(code + ": " + message)
@@ -522,12 +521,11 @@ function findSitePages(p) {
         let query = find(PAGE).condition(ofMounts)
         const term = text(p.term)
         if (term) {
-            const like = "%" + term.replace(/[\\%_]/g, c => "\\" + c) + "%"
             query = query.condition(
                 factory.makeCondition(
                     [
-                        factory.makeCondition("title", "like", like).ignoreCase(),
-                        factory.makeCondition("routePath", "like", like).ignoreCase()
+                        factory.makeCondition("title", "contains", term).ignoreCase(),
+                        factory.makeCondition("routePath", "contains", term).ignoreCase()
                     ],
                     "or"
                 )
