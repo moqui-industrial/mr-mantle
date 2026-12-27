@@ -280,12 +280,14 @@ function findEmployees(p) {
     const factory = ec.entity.conditionFactory
     const all = list => factory.makeCondition(list.filter(Boolean), "and")
     const dated = factory.makeConditionDate("fromDate", "thruDate", people.stamp(asOf))
+    // of the last 30 days, as Home counts them: the employments that began, or that ended, whatever became of them since
+    const change = hr && ["joined", "left"].includes(p.change) ? people.changedCondition(p.change, asOf) : null
     const reach = []
     const employerIds = p.organizationPartyId ? [p.organizationPartyId] : Array.from(userScope.organizationPartyIds || [])
     if (caps.staff && employerIds.length)
-        reach.push(all([factory.makeCondition("toPartyId", "in", employerIds), includeEnded ? null : dated]))
+        reach.push(all([factory.makeCondition("toPartyId", "in", employerIds), change || (includeEnded ? null : dated)]))
     // the caller's own employments with self-service, and a report's at the employers of the caller's line to them (F86)
-    if (!p.organizationPartyId) {
+    if (!p.organizationPartyId && !change) {
         if (caps.self && userScope.partyId)
             reach.push(all([factory.makeCondition("fromPartyId", "equals", userScope.partyId), dated]))
         for (const [reportPartyId, lineEmployers] of Object.entries(userScope.reportLines || {}))

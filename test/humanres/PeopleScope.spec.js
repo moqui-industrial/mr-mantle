@@ -261,9 +261,20 @@ feature(
             const reader = run(state.reader, S + "get#Home")
             const other = run(state.hr, S + "get#Home", {organizationPartyId: orgB})
             const editOnly = run(state.editOnly, S + "get#Home")
-            return {hr, both, reader, other, editOnly}
+            const changed = (userId, change) => run(userId, S + "find#Employees", {change, organizationPartyId: orgA})
+            const lists = {
+                joined: changed(state.hr, "joined"),
+                left: changed(state.hr, "left"),
+                all: run(state.reader, S + "find#Employees", {organizationPartyId: orgA}),
+                asReader: changed(state.reader, "joined")
+            }
+            return {hr, both, reader, other, editOnly, lists}
         },
-        then({hr, both, reader, other, editOnly}) {
+        then({hr, both, reader, other, editOnly, lists}) {
+            // who joined and who left are found as they are counted; who reads no dates gets the directory
+            lists.joined.employees.map(row => row.partyId) == [state.JOINED]
+            lists.left.employeesCount == 1 && lists.left.employees[0].stateText != ""
+            lists.asReader.employeesCount == lists.all.employeesCount
             hr.error == ""
             // P8: the vacant seats too (none: the spec makes no position)
             hr.counts == {headcount: 5, employments: 5, joins: 1, exits: 1, vacancies: 0}
