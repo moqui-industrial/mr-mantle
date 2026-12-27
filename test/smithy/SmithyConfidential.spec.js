@@ -243,6 +243,20 @@ feature("in Projects the task of a confidential issue is hidden from the project
             })
         ids.activity = {manager: activityOf("SMC_PM"), owner: activityOf("SMC_STAFF_OWNER")}
         lib.run("delete#mantle.work.effort.WorkEffortParty", {workEffortPartyId: managing.workEffortPartyId})
+        // a request in the project of the confidential issues is its Owners', one in the tracker's own project its manager's
+        const requestSeen = (username, projectId) => {
+            const {requestId} = lib.make("mantle.request.Request", {
+                requestTypeEnumId: "RqtBugFix",
+                statusId: "ReqSubmitted",
+                requestName: "Confidential report",
+                rootWorkEffortId: projectId
+            })
+            const row = lib.row("mantle.request.Request", {requestId})
+            return lib.as(username, () =>
+                ec.resource.script("component://mr-mantle/service/mantle/request/RequestScope.js").visible(row)
+            )
+        }
+        ids.requests = [requestSeen("SMC_STAFF_OWNER", rootWorkEffortId), requestSeen("SMC_PM", ids.projectId)]
         return {
             task,
             manager: visible("SMC_PM"),
@@ -258,6 +272,7 @@ feature("in Projects the task of a confidential issue is hidden from the project
         ids.timeline.hidden != ""
         ids.timeline.open == ""
         ids.activity == {manager: ["", 0, false, true], owner: ["", 0, true, true]}
+        ids.requests == [true, true]
         // the manager manages the project and still does not see this task
         manager.managedProjectIds.includes(ids.projectId) == true
         manager.hiddenItemIds.includes(task) == true
