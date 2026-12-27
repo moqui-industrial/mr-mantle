@@ -149,8 +149,13 @@ const skipTexts = {
     WAITING: "Waits for the automation's next run"
 }
 
-const {text, blank, statusText, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
-const nowMs = () => ms(ec.user.nowTimestamp)
+const {
+    text,
+    blank,
+    statusText,
+    enumText,
+    nowMillis: nowMs
+} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const organizationName = partyId => (partyId ? one("mantle.party.Organization", {partyId})?.organizationName || partyId : "")
 const reasonText = code => (code ? endTexts[code] || skipTexts[code] || eligibility.reasonTexts[code] || code : "")
 const label = row => row.automationName || row.marketingAutomationId

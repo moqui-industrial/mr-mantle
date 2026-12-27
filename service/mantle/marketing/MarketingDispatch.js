@@ -82,8 +82,7 @@ const skipTexts = {
     ALREADY_SENT: "Sent this send already"
 }
 
-const {text, blank} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
-const nowMs = () => ms(ec.user.nowTimestamp)
+const {text, blank, nowMillis: nowMs} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const eventPrefix = campaignSendId => "CampaignSend:" + campaignSendId + ":"
 const eventKeyOf = recipient => eventPrefix(recipient.campaignSendId) + recipient.executionKey
 // a remote server's diagnostic often names the address: never in an answer

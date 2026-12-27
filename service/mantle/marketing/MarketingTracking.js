@@ -59,8 +59,7 @@ const MINUTES_10 = 600000
 const HOUR = 3600000
 const DAY = 86400000
 
-const {text, blank, yes} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
-const nowMs = () => ms(ec.user.nowTimestamp)
+const {text, blank, yes, nowMillis: nowMs} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const fail = (kind, message) => {
     const error = new Error(message)
     error.moquiErrorKind = kind
