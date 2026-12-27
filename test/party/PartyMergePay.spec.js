@@ -457,3 +457,22 @@ feature("a pay rate of somebody with several employers names the one it is of", 
         named == orgs.B
     }
 })
+
+feature("a pay rate for two employers in turn does not come to pay at a third", {
+    when() {
+        const pairOf = (n, employer) => {
+            const [a, b] = two(n)
+            employ(a, "C", "2025-01-01", "2025-06-01")
+            employ(a, "A", "2025-06-01")
+            employ(b, employer, "2025-08-01", "2025-12-01")
+            rate(a, 20)
+            const {reasonCode} = call("mantle.party.DuplicateServices.check#PartyMerge", {fromPartyId: a, toPartyId: b})
+            return [reasonCode, merge(a, b)]
+        }
+        return {third: pairOf("THIRD_", "B"), among: pairOf("AMONG_", "C")}
+    },
+    then({third, among}) {
+        third[0] == "RATE_CONFLICT" && third[1].includes("RATE_CONFLICT")
+        among == [null, ""]
+    }
+})

@@ -148,6 +148,14 @@ function employerOf(rate, employments) {
     const another = employments.some(row => row.fromPartyId !== rate.partyId && row.toPartyId !== ids[0])
     return ids.length === 1 && another ? ids[0] : null
 }
+// Whether a pay rate that names no employer covered several of its person's, so that it cannot name one, and would pay at an employer
+// of the other person that is none of them.
+function paysAtThird(rate, employments) {
+    if (rate.organizationPartyId) return false
+    const during = employments.filter(row => overlaps(row, rate))
+    const ids = unique(during.filter(row => row.fromPartyId === rate.partyId).map(row => row.toPartyId))
+    return ids.length > 1 && during.some(row => row.fromPartyId !== rate.partyId && !ids.includes(row.toPartyId))
+}
 // Before the relationships move, so that nobody is paid otherwise after the merge: writes on each hour of a day on which the other
 // person was employed whose it is (hourOf), and on each pay rate its employer (employerOf).
 function nameEmployments(toPartyId, fromPartyId) {
@@ -287,6 +295,12 @@ function conflicts(toPartyId, fromPartyId) {
         denied("PAYSLIP_PERIOD", "Both have a payslip of one pay period. Pay history does not change, so the two are not merged")
     if (clash(rates, (a, b) => ratesTogether(a, b, employments) && !same(a, b, ["rateAmount", "rateCurrencyUomId"])))
         denied("RATE_CONFLICT", "The two have different rates at one time. End one where the other begins before merging")
+    if (rates.filter(paysBy).some(rate => paysAtThird(rate, employments)))
+        denied(
+            "RATE_CONFLICT",
+            "A pay rate of one of the two is for more than one employer, and the other works for another one. " +
+                "End it where that employment begins, and add one for each employer before merging"
+        )
     const [ourTax, theirTax] = parties.map(partyId => one(EMPLOYEE, {partyId}))
     if (
         ourTax &&
