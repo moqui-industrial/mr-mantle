@@ -654,6 +654,9 @@ Rules that change what some people can do from the day of the upgrade. No data h
   permissions of HR, or leave those merges to HR.
 - `TimeEntry` has a new field `partyRelationshipId`, the employment that an hour is of. A merge alone writes it, for the days on
   which both people were employed, and payroll reads it. The time services do not take it.
+- What a step of a request remembers of an approval rule for one person (`ApprovalPolicy.subjectPartyId`) no longer says for whom, so that it holds after
+  a merge. A request that waits at the upgrade and was asked under such a rule before asks that rule's approver again, also where they
+  had approved it. Decide these requests before the upgrade, or tell their approvers.
 - With a cutoff, `prepare#Inputs` goes by when a week was approved (the audit log of its status) and by when a day of attendance
   was corrected or last recorded, no longer by when the row changed last. A row with none of these still goes by its last change.
 - A merge done before the upgrade moved the employments of a person and left the rest. To find it:
