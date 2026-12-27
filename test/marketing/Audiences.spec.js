@@ -152,6 +152,7 @@ feature("a request is pending without confirmation; one without an address is re
         status(listId, party.Oli) == null
         out.refusal == ""
         outcomes(out) == ["pending:", "pending:", "refused:MISSING_DESTINATION"]
+        Array.from(out.results)[2].reasonText == "No address of the list's channel"
         status(listId, party.Ana) == "CLPT_PENDING" && status(listId, party.Ben) == "CLPT_PENDING"
         // each request recorded, the repeated one too (ALREADY_PENDING)
         rows("mantle.marketing.contact.SubscriptionRequest", {contactListId: listId}).length == 4

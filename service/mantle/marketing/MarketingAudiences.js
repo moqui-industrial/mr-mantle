@@ -582,6 +582,7 @@ function requestRow(row) {
         statusText: row.statusId ? one("moqui.basic.StatusItem", {statusId: row.statusId})?.description || row.statusId : "",
         statusColor: row.statusId === "SrsAccepted" ? "positive" : row.statusId === "SrsPending" ? "warning" : "grey-7",
         reasonCode: row.reasonCode || "",
+        reasonText: reasonText(row.reasonCode),
         askText: messages().askLine(row.askCode),
         askUntilText: row.askCode === "ASKED" && row.statusId === "SrsPending" ? lib.dateText(row.expireDate) : "",
         sourceText: enumText(row.sourceEnumId),
@@ -802,6 +803,22 @@ function requireOwnAccept(list, partyId) {
     if (rows(CLP, {contactListId: list.contactListId, partyId}).some(row => lib.active(row) && subscribed.includes(row.statusId))) return
     requireStaffAccept(list, currentPolicy(list.contactListId))
 }
+// The words of a request's reasonCode, for the screens and the import's rows.
+const reasonTexts = {
+    SUPPRESSED: "The address is suppressed and stays so",
+    ALREADY_MEMBER: "Already on the list",
+    WITHDRAWN: "Withdrawn after the evidence: not regranted",
+    CONSENT_WITHDRAWN: "The person withdrew the purpose: only their own confirmation renews it",
+    MISSING_DESTINATION: "No address of the list's channel",
+    MISSING_CONTACT: "It has no contact",
+    RECORD_UNAVAILABLE: "The contact is not available",
+    PERSONAL_CONTACT: "Your own personal contact: a list takes contacts of the directory only",
+    ALREADY_PENDING: "Already pending confirmation",
+    CONFIRMATION_REQUIRED: "Each person confirms for this list: staff accept nobody",
+    OFFER_CLOSED: "The list was not offered any more",
+    FAILED: "Failed: retry it"
+}
+const reasonText = code => (code ? (reasonTexts[code] ? ec.l10n.localize(reasonTexts[code]) : code) : "")
 // One request, decided and recorded: {partyId, outcome (pending, accepted, existing, refused), reasonCode, askCode, suppressed,
 // subscriptionRequestId}. P7 (MarketingPortal.js): request.extra adds a public request's fields (site, group, request key,
 // expiry) to the row; request.subscriptionRequestId decides that pending row (the recipient's confirmation) instead of recording a
@@ -1112,6 +1129,7 @@ function requestSubscriptions(p) {
     for (const result of results) {
         result.partyName = result.partyId ? names[result.partyId] || result.partyId : ""
         result.askText = messages().askText(result.askCode)
+        result.reasonText = reasonText(result.reasonCode)
     }
     const count = outcome => results.filter(result => result.outcome === outcome).length
     return {
@@ -1281,6 +1299,7 @@ const operations = {
         recordLeft,
         recordJoined,
         askSummary,
+        reasonText,
         fileApart,
         addressText,
         statusColors,
