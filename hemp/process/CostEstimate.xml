@@ -14,8 +14,8 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Work out and approve a standard cost" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/PriceProducts#ackea"/>
-    <link type="designs" ref="story/PriceProducts#aaij9"/>
+    <link type="designs" ref="story/PriceProducts#ackea" pin="a9b486ce"/>
+    <link type="designs" ref="story/PriceProducts#aaij9" pin="188255c2"/>
     <link type="implements" artifact="service:mantle.product.CostServices.preview#ProductCostRollup"/>
     <link type="implements" artifact="service:mantle.product.CostServices.save#ProductCostRollup"/>
     <link type="implements" artifact="service:mantle.product.CostServices.approve#ProductStandardCost"/>

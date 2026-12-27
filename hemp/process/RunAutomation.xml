@@ -14,7 +14,7 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Send messages that follow an event" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/RunCampaigns#appcg"/>
+    <link type="designs" ref="story/RunCampaigns#appcg" pin="46dc7877"/>
     <link type="implements" artifact="service:mantle.marketing.AutomationServices.activate#Automation"/>
     <link type="implements" artifact="service:mantle.marketing.AutomationServices.run#AutomationAdmission"/>
     <link type="implements" artifact="service:mantle.marketing.AutomationServices.admit#SourceEvent"/>

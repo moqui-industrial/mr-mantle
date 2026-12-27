@@ -14,8 +14,8 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Deliver what is downloaded" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/ShopOnline#a7axm"/>
-    <link type="designs" ref="story/ShopOnline#ayvey"/>
+    <link type="designs" ref="story/ShopOnline#a7axm" pin="9f280ccb"/>
+    <link type="designs" ref="story/ShopOnline#ayvey" pin="14eb9d2f"/>
     <link type="implements" artifact="service:mantle.product.ShopFulfillmentServices.fulfill#ShopOrder"/>
     <link type="implements" artifact="service:mantle.product.ShopFulfillmentServices.fulfill#StoreItems"/>
     <link type="implements" artifact="service:mantle.product.ShopFulfillmentServices.issue#Download"/>

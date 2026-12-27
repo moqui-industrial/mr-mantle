@@ -17,11 +17,11 @@ along with this software (see the LICENSE.md file). If not, see
     <description>Only for a group that is live. Of what comes with Mantle this is a group whose pay an outside
         provider works out (PayrollExchange); a group calculated here needs a localization for its country that someone
         adds.</description>
-    <link type="designs" ref="story/PayEmployees#ai58y"/>
-    <link type="designs" ref="story/PayEmployees#aqqpr"/>
-    <link type="designs" ref="story/PayEmployees#ap3xv"/>
-    <link type="designs" ref="story/PayEmployees#arhc8"/>
-    <link type="designs" ref="story/BusinessByTheClock#aftuc"/>
+    <link type="designs" ref="story/PayEmployees#ai58y" pin="3324c2ba"/>
+    <link type="designs" ref="story/PayEmployees#aqqpr" pin="fc5b04f9"/>
+    <link type="designs" ref="story/PayEmployees#ap3xv" pin="c9578d85"/>
+    <link type="designs" ref="story/PayEmployees#arhc8" pin="f8671c13"/>
+    <link type="designs" ref="story/BusinessByTheClock#aftuc" pin="3324c2ba"/>
     <link type="implements" artifact="service:mantle.humanres.PayrollRunServices.finalize#Run"/>
     <link type="implements" artifact="service:mantle.humanres.PayrollResultServices.issue#Payslip"/>
     <link type="code" file="service/mantle/humanres/PayrollObligations.js"/>

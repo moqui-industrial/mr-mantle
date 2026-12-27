@@ -14,8 +14,8 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="A task that comes back is made again" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/PlanWork#a6npx"/>
-    <link type="designs" ref="story/PlanWork#abkl1"/>
+    <link type="designs" ref="story/PlanWork#a6npx" pin="78855106"/>
+    <link type="designs" ref="story/PlanWork#abkl1" pin="c01d943f"/>
     <link type="implements" artifact="service:mantle.work.TaskServices.set#TaskRecurrence"/>
     <link type="implements" artifact="service:mantle.work.TaskServices.make#NextRecurringTask"/>
     <trigger>A task that repeats is completed or cancelled.</trigger>

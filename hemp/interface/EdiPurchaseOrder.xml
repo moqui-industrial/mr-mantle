@@ -16,9 +16,9 @@ along with this software (see the LICENSE.md file). If not, see
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
     <description>A customer's purchase order comes in and becomes one placed sales order; the seller's decision on
         it goes back. docs/EdiX12.md.</description>
-    <link type="designs" ref="story/PlaceOrder#atikl"/>
-    <link type="designs" ref="story/PlaceOrder#amrqm"/>
-    <link type="designs" ref="story/PlaceOrder#a66lr"/>
+    <link type="designs" ref="story/PlaceOrder#atikl" pin="429e75bb"/>
+    <link type="designs" ref="story/PlaceOrder#amrqm" pin="a8b06306"/>
+    <link type="designs" ref="story/PlaceOrder#a66lr" pin="5540399b"/>
     <link type="implements" artifact="service:mantle.edi.EdiServices.receive#X12Interchange"/>
     <link type="implements" artifact="service:mantle.edi.EdiServices.consume#X12Interchange"/>
     <link type="implements" artifact="service:mantle.edi.EdiServices.validate#InboundDocument"/>

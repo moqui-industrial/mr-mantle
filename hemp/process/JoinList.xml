@@ -14,12 +14,12 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Join a list" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/KeepLists#aboxp"/>
-    <link type="designs" ref="story/KeepLists#aly3k"/>
-    <link type="designs" ref="story/KeepLists#az6q2"/>
-    <link type="designs" ref="story/KeepLists#aunlp"/>
-    <link type="designs" ref="story/KeepLists#a41wp"/>
-    <link type="designs" ref="story/KeepLists#az64u"/>
+    <link type="designs" ref="story/KeepLists#aboxp" pin="3ccfbf7b"/>
+    <link type="designs" ref="story/KeepLists#aly3k" pin="2beb4ebd"/>
+    <link type="designs" ref="story/KeepLists#az6q2" pin="b26d3d05"/>
+    <link type="designs" ref="story/KeepLists#aunlp" pin="71f8af25"/>
+    <link type="designs" ref="story/KeepLists#a41wp" pin="ecd5eabe"/>
+    <link type="designs" ref="story/KeepLists#az64u" pin="816c2f96"/>
     <link type="implements" artifact="service:mantle.marketing.MarketingPortalServices.request#Subscription"/>
     <link type="implements" artifact="service:mantle.marketing.MarketingPortalServices.verify#Subscription"/>
     <link type="implements" artifact="service:mantle.marketing.AudienceServices.request#Subscriptions"/>

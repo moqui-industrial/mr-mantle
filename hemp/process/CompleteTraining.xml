@@ -14,13 +14,13 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="A course ends with a qualification" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/DevelopPeople#a3sfi"/>
-    <link type="designs" ref="story/DevelopPeople#adr0c"/>
-    <link type="designs" ref="story/DevelopPeople#afmnd"/>
-    <link type="designs" ref="story/DevelopPeople#axvn9"/>
-    <link type="designs" ref="story/DevelopPeople#apqex"/>
-    <link type="designs" ref="story/DevelopPeople#ahiv9"/>
-    <link type="designs" ref="story/BusinessByTheClock#axrp1"/>
+    <link type="designs" ref="story/DevelopPeople#a3sfi" pin="0add5ead"/>
+    <link type="designs" ref="story/DevelopPeople#adr0c" pin="c960afcd"/>
+    <link type="designs" ref="story/DevelopPeople#afmnd" pin="364ce1d5"/>
+    <link type="designs" ref="story/DevelopPeople#axvn9" pin="69cad666"/>
+    <link type="designs" ref="story/DevelopPeople#apqex" pin="99ee5d14"/>
+    <link type="designs" ref="story/DevelopPeople#ahiv9" pin="2a8200d3"/>
+    <link type="designs" ref="story/BusinessByTheClock#axrp1" pin="99e6b850"/>
     <link type="implements" artifact="service:mantle.humanres.DevelopmentServices.enroll#Training"/>
     <link type="implements" artifact="service:mantle.humanres.DevelopmentServices.decide#Enrollment"/>
     <link type="implements" artifact="service:mantle.humanres.DevelopmentServices.mark#TrainingAttendance"/>

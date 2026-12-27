@@ -16,10 +16,10 @@ along with this software (see the LICENSE.md file). If not, see
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
     <description>The rules around every payment processor. What is sent to each of them is told by its
         interface.</description>
-    <link type="designs" ref="story/CollectPayments#ar93c"/>
-    <link type="designs" ref="story/CollectPayments#a1xas"/>
-    <link type="designs" ref="story/CollectPayments#afnoq"/>
-    <link type="designs" ref="story/CollectPayments#awm19"/>
+    <link type="designs" ref="story/CollectPayments#ar93c" pin="a5c6e6ac"/>
+    <link type="designs" ref="story/CollectPayments#a1xas" pin="e3d99033"/>
+    <link type="designs" ref="story/CollectPayments#afnoq" pin="1aa36127"/>
+    <link type="designs" ref="story/CollectPayments#awm19" pin="bb553d30"/>
     <link type="implements" artifact="service:mantle.account.PaymentServices.authorize#OrderPayments"/>
     <link type="implements" artifact="service:mantle.account.PaymentServices.authorize#SinglePayment"/>
     <link type="implements" artifact="service:mantle.account.PaymentServices.capture#SinglePayment"/>

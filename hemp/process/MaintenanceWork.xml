@@ -14,15 +14,15 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Report and carry out maintenance" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/MaintainAssets#azvbk"/>
-    <link type="designs" ref="story/MaintainAssets#ae4kw"/>
-    <link type="designs" ref="story/MaintainAssets#axthm"/>
-    <link type="designs" ref="story/MaintainAssets#ae4cd"/>
-    <link type="designs" ref="story/MaintainAssets#ax0gp"/>
-    <link type="designs" ref="story/MaintainAssets#aww92"/>
-    <link type="designs" ref="story/MaintainAssets#ayalo"/>
-    <link type="designs" ref="story/MaintainAssets#av398"/>
-    <link type="designs" ref="story/MaintainAssets#ahjw3"/>
+    <link type="designs" ref="story/MaintainAssets#azvbk" pin="93a3266f"/>
+    <link type="designs" ref="story/MaintainAssets#ae4kw" pin="b3a55e07"/>
+    <link type="designs" ref="story/MaintainAssets#axthm" pin="90fa6709"/>
+    <link type="designs" ref="story/MaintainAssets#ae4cd" pin="0c1a1ed0"/>
+    <link type="designs" ref="story/MaintainAssets#ax0gp" pin="40058a73"/>
+    <link type="designs" ref="story/MaintainAssets#aww92" pin="9cdaa0a7"/>
+    <link type="designs" ref="story/MaintainAssets#ayalo" pin="663af200"/>
+    <link type="designs" ref="story/MaintainAssets#av398" pin="66c4f9b4"/>
+    <link type="designs" ref="story/MaintainAssets#ahjw3" pin="c6095626"/>
     <link type="implements" artifact="service:mantle.work.MaintenanceServices.report#MaintenanceProblem"/>
     <link type="implements" artifact="service:mantle.work.MaintenanceServices.triage#MaintenanceRequest"/>
     <link type="implements" artifact="service:mantle.work.MaintenanceServices.schedule#MaintenanceWorkOrder"/>

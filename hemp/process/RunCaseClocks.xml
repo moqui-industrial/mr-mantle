@@ -14,10 +14,10 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Measure how soon a case is answered and settled" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/SetUpService#aq1zp"/>
-    <link type="designs" ref="story/SetUpService#a8y1r"/>
-    <link type="designs" ref="story/SetUpService#au9n8"/>
-    <link type="designs" ref="story/HandleRequests#aargd"/>
+    <link type="designs" ref="story/SetUpService#aq1zp" pin="89b21e6e"/>
+    <link type="designs" ref="story/SetUpService#a8y1r" pin="92060ac6"/>
+    <link type="designs" ref="story/SetUpService#au9n8" pin="9b33fdac"/>
+    <link type="designs" ref="story/HandleRequests#aargd" pin="df35642a"/>
     <link type="implements" artifact="service:mantle.request.SlaServices.start#CaseEpisode"/>
     <link type="implements" artifact="service:mantle.request.SlaServices.record#CaseEvent"/>
     <link type="implements" artifact="service:mantle.request.SlaServices.scan#CaseSla"/>

@@ -14,10 +14,10 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="A sales tax statement is made for a period" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/HandleTaxes#atwb5"/>
-    <link type="designs" ref="story/HandleTaxes#a4mlv"/>
-    <link type="designs" ref="story/BusinessByTheClock#azhyp"/>
-    <link type="designs" ref="story/BusinessByTheClock#ac7ja"/>
+    <link type="designs" ref="story/HandleTaxes#atwb5" pin="64ecbbda"/>
+    <link type="designs" ref="story/HandleTaxes#a4mlv" pin="f6f2b5e0"/>
+    <link type="designs" ref="story/BusinessByTheClock#azhyp" pin="48286dda"/>
+    <link type="designs" ref="story/BusinessByTheClock#ac7ja" pin="6362a1aa"/>
     <link type="implements" artifact="service:mantle.other.TaxServices.find#SalesTaxLines"/>
     <link type="implements" artifact="service:mantle.other.TaxServices.create#SalesTaxStatement"/>
     <link type="implements" artifact="service:mantle.other.TaxServices.export#Statement"/>

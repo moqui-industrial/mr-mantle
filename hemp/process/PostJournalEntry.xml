@@ -14,12 +14,12 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Accountant posts and reverses an entry" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/PostToLedger#aobnm"/>
-    <link type="designs" ref="story/PostToLedger#aus40"/>
-    <link type="designs" ref="story/PostToLedger#a79sy"/>
-    <link type="designs" ref="story/PostToLedger#af4co"/>
-    <link type="designs" ref="story/PostToLedger#ao5oe"/>
-    <link type="designs" ref="story/ClosePeriod#ad1zy"/>
+    <link type="designs" ref="story/PostToLedger#aobnm" pin="65b53735"/>
+    <link type="designs" ref="story/PostToLedger#aus40" pin="a38f97f4"/>
+    <link type="designs" ref="story/PostToLedger#a79sy" pin="e452471e"/>
+    <link type="designs" ref="story/PostToLedger#af4co" pin="5278ca8a"/>
+    <link type="designs" ref="story/PostToLedger#ao5oe" pin="1bd8ed01"/>
+    <link type="designs" ref="story/ClosePeriod#ad1zy" pin="c7b3c79d"/>
     <link type="implements" artifact="service:mantle.ledger.JournalServices.store#DraftEntry"/>
     <link type="implements" artifact="service:mantle.ledger.JournalServices.create#FromTemplate"/>
     <link type="implements" artifact="service:mantle.ledger.JournalServices.preview#Entry"/>

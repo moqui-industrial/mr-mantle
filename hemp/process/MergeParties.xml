@@ -14,10 +14,10 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Find and merge duplicate parties" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/ManageParties#aw6rl"/>
-    <link type="designs" ref="story/ManageParties#ai8w5"/>
-    <link type="designs" ref="story/ManageParties#a3pd4"/>
-    <link type="designs" ref="story/ManageParties#awlyy"/>
+    <link type="designs" ref="story/ManageParties#aw6rl" pin="ec5e0034"/>
+    <link type="designs" ref="story/ManageParties#ai8w5" pin="03bba8fb"/>
+    <link type="designs" ref="story/ManageParties#a3pd4" pin="ce9fd707"/>
+    <link type="designs" ref="story/ManageParties#awlyy" pin="680b07d1"/>
     <link type="implements" artifact="service:mantle.party.DuplicateServices.find#PartyDuplicateMatches"/>
     <link type="implements" artifact="service:mantle.party.DuplicateServices.find#PartyDuplicates"/>
     <link type="implements" artifact="service:mantle.party.DuplicateServices.mark#PartyNotDuplicate"/>

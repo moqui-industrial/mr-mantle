@@ -16,52 +16,52 @@ along with this software (see the LICENSE.md file). If not, see
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
     <statement id="donki">
         <text>Lead and opportunity are one record: a lead becomes an opportunity when it is qualified.</text>
-        <link type="designs" ref="story/WinCustomers#aen43"/>
-        <link type="designs" ref="story/WinCustomers#a0a4h"/>
+        <link type="designs" ref="story/WinCustomers#aen43" pin="02c9e696"/>
+        <link type="designs" ref="story/WinCustomers#a0a4h" pin="09317d73"/>
         <link type="implements" artifact="entity:mantle.sales.opportunity.SalesOpportunity"/>
         <link type="implements" artifact="field:mantle.sales.opportunity.SalesOpportunity.typeEnumId"/>
     </statement>
     <statement id="do8ev">
         <text>Opportunity is with one account; a lead needs none.</text>
-        <link type="designs" ref="story/WinCustomers#a0a4h"/>
+        <link type="designs" ref="story/WinCustomers#a0a4h" pin="09317d73"/>
         <link type="implements" artifact="field:mantle.sales.opportunity.SalesOpportunity.accountPartyId"/>
     </statement>
     <statement id="dbwns">
         <text>Opportunity is in one stage of a pipeline; each stage has a default probability.</text>
-        <link type="designs" ref="story/WinCustomers#acyiz"/>
-        <link type="designs" ref="story/WinCustomers#a731h"/>
+        <link type="designs" ref="story/WinCustomers#acyiz" pin="ab247ee6"/>
+        <link type="designs" ref="story/WinCustomers#a731h" pin="8323801a"/>
         <link type="implements" artifact="entity:mantle.sales.opportunity.SalesPipeline"/>
         <link type="implements" artifact="entity:mantle.sales.opportunity.SalesOpportunityStage"/>
     </statement>
     <statement id="dhpvf">
         <text>Opportunity has an estimated amount, a probability and an expected date, and can have an amount that
             comes back each period.</text>
-        <link type="designs" ref="story/WinCustomers#acyiz"/>
-        <link type="designs" ref="story/WinCustomers#a2li2"/>
+        <link type="designs" ref="story/WinCustomers#acyiz" pin="ab247ee6"/>
+        <link type="designs" ref="story/WinCustomers#a2li2" pin="0d81244a"/>
         <link type="implements" artifact="field:mantle.sales.opportunity.SalesOpportunity.estimatedAmount"/>
         <link type="implements" artifact="field:mantle.sales.opportunity.SalesOpportunity.estimatedProbability"/>
         <link type="implements" artifact="field:mantle.sales.opportunity.SalesOpportunity.estimatedCloseDate"/>
     </statement>
     <statement id="dgkt8">
         <text>Opportunity has one main owner at a time, one team and any number of contacts, each for a time.</text>
-        <link type="designs" ref="story/WinCustomers#au34v"/>
-        <link type="designs" ref="story/WinCustomers#ae9p7"/>
+        <link type="designs" ref="story/WinCustomers#au34v" pin="ded11195"/>
+        <link type="designs" ref="story/WinCustomers#ae9p7" pin="63f52437"/>
         <link type="implements" artifact="entity:mantle.sales.opportunity.SalesOpportunityParty"/>
     </statement>
     <statement id="dvv3o">
         <text>Opportunity can have competitors, each with strengths and weaknesses.</text>
-        <link type="designs" ref="story/WinCustomers#au34v"/>
+        <link type="designs" ref="story/WinCustomers#au34v" pin="ded11195"/>
         <link type="implements" artifact="entity:mantle.sales.opportunity.SalesOpportunityCompetitor"/>
     </statement>
     <statement id="ddouh">
         <text>Intake keeps what someone gave when they asked, and where they came from; one or more intakes lead to
             one lead.</text>
-        <link type="designs" ref="story/WinCustomers#aen43"/>
+        <link type="designs" ref="story/WinCustomers#aen43" pin="02c9e696"/>
         <link type="implements" artifact="entity:mantle.sales.opportunity.SalesLeadIntake"/>
     </statement>
     <statement id="daqgq">
         <text>Lost opportunity has a reason.</text>
-        <link type="designs" ref="story/WinCustomers#akugo"/>
+        <link type="designs" ref="story/WinCustomers#akugo" pin="c0f953af"/>
         <link type="implements" artifact="field:mantle.sales.opportunity.SalesOpportunity.lostReasonEnumId"/>
     </statement>
 </data-concept>

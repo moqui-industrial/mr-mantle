@@ -16,45 +16,45 @@ along with this software (see the LICENSE.md file). If not, see
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
     <statement id="d3kqd">
         <text>Forum category is a contact list that is bound to one site, and can be below another category.</text>
-        <link type="designs" ref="story/ModerateForum#awojp"/>
+        <link type="designs" ref="story/ModerateForum#awojp" pin="15039dbd"/>
         <link type="implements" artifact="entity:mantle.forum.ForumCategory"/>
     </statement>
     <statement id="dam08">
         <text>Category says who may read it: anyone, members of the site, members of the category, or each member
             only their own topics.</text>
-        <link type="designs" ref="story/ModerateForum#awojp"/>
+        <link type="designs" ref="story/ModerateForum#awojp" pin="15039dbd"/>
         <link type="implements" artifact="field:mantle.forum.ForumCategory.visibilityEnumId"/>
     </statement>
     <statement id="dky7v">
         <text>Topic is a thread of communication events. It is in a category, is a private conversation, or belongs
             to a record such as an issue.</text>
-        <link type="designs" ref="story/DiscussInForum#ajg1k"/>
-        <link type="designs" ref="story/DiscussInForum#auqjm"/>
+        <link type="designs" ref="story/DiscussInForum#ajg1k" pin="ded6fea1"/>
+        <link type="designs" ref="story/DiscussInForum#auqjm" pin="69635bad"/>
         <link type="implements" artifact="entity:mantle.forum.ForumTopic"/>
         <link type="implements" artifact="entity:mantle.forum.ForumParticipant"/>
     </statement>
     <statement id="dcdu3">
         <text>Post is a communication event with its number in the topic, its state and all its revisions.</text>
-        <link type="designs" ref="story/DiscussInForum#alsfo"/>
-        <link type="designs" ref="story/DiscussInForum#are5a"/>
+        <link type="designs" ref="story/DiscussInForum#alsfo" pin="95b1c64a"/>
+        <link type="designs" ref="story/DiscussInForum#are5a" pin="674dc443"/>
         <link type="implements" artifact="entity:mantle.forum.ForumPostState"/>
         <link type="implements" artifact="entity:mantle.forum.ForumPostRevision"/>
     </statement>
     <statement id="dbc90">
         <text>Topic can have one reply as its accepted answer.</text>
-        <link type="designs" ref="story/DiscussInForum#advio"/>
+        <link type="designs" ref="story/DiscussInForum#advio" pin="4e2766be"/>
         <link type="implements" artifact="field:mantle.forum.ForumTopic.acceptedAnswerId"/>
     </statement>
     <statement id="dna61">
         <text>Member chooses for the site, a category or a topic what to follow and what comes by mail.</text>
-        <link type="designs" ref="story/DiscussInForum#ate5i"/>
-        <link type="designs" ref="story/DiscussInForum#a1pbl"/>
+        <link type="designs" ref="story/DiscussInForum#ate5i" pin="d9a59f19"/>
+        <link type="designs" ref="story/DiscussInForum#a1pbl" pin="c487c77d"/>
         <link type="implements" artifact="entity:mantle.forum.ForumPreference"/>
     </statement>
     <statement id="dk5lx">
         <text>Member can react to a post, vote in a poll and keep a post with a date to be reminded.</text>
-        <link type="designs" ref="story/DiscussInForum#a04pc"/>
-        <link type="designs" ref="story/DiscussInForum#aq184"/>
+        <link type="designs" ref="story/DiscussInForum#a04pc" pin="357d0b71"/>
+        <link type="designs" ref="story/DiscussInForum#aq184" pin="0285eba0"/>
         <link type="implements" artifact="entity:mantle.forum.ForumReaction"/>
         <link type="implements" artifact="entity:mantle.forum.ForumPoll"/>
         <link type="implements" artifact="entity:mantle.forum.ForumPollVote"/>
@@ -62,13 +62,13 @@ along with this software (see the LICENSE.md file). If not, see
     </statement>
     <statement id="d2zcq">
         <text>Mail route leads an address to a category, or to where reports are filed.</text>
-        <link type="designs" ref="story/DiscussInForum#a1pbl"/>
-        <link type="designs" ref="story/HostCode#agfu4"/>
+        <link type="designs" ref="story/DiscussInForum#a1pbl" pin="c487c77d"/>
+        <link type="designs" ref="story/HostCode#agfu4" pin="b62384a5"/>
         <link type="implements" artifact="entity:mantle.forum.ForumMailRoute"/>
     </statement>
     <statement id="dsvuw">
         <text>Held mail waits for its sender to confirm the address it came from.</text>
-        <link type="designs" ref="story/DiscussInForum#abist"/>
+        <link type="designs" ref="story/DiscussInForum#abist" pin="1f44b1e8"/>
         <link type="implements" artifact="entity:mantle.forum.ForumHeldMail"/>
     </statement>
 </data-concept>

@@ -14,8 +14,8 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Hand out or erase a member's data" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/DiscussInForum#adnav"/>
-    <link type="designs" ref="story/ModerateForum#ajtir"/>
+    <link type="designs" ref="story/DiscussInForum#adnav" pin="1c97a1cf"/>
+    <link type="designs" ref="story/ModerateForum#ajtir" pin="0ba04c08"/>
     <link type="implements" artifact="service:mantle.forum.OperationServices.request#PersonalDataAction"/>
     <link type="implements" artifact="service:mantle.forum.OperationServices.decide#DataRequest"/>
     <link type="code" file="service/mantle/forum/ForumOperations.js"/>

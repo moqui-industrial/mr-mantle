@@ -14,11 +14,11 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="People are invited to a meeting and reminded" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/PlanWork#axz4k"/>
-    <link type="designs" ref="story/PlanWork#adagy"/>
-    <link type="designs" ref="story/PlanWork#a3shg"/>
-    <link type="designs" ref="story/PlanWork#a5r0j"/>
-    <link type="designs" ref="story/BusinessByTheClock#aiaaz"/>
+    <link type="designs" ref="story/PlanWork#axz4k" pin="a0c04c48"/>
+    <link type="designs" ref="story/PlanWork#adagy" pin="9d17d1af"/>
+    <link type="designs" ref="story/PlanWork#a3shg" pin="a690826b"/>
+    <link type="designs" ref="story/PlanWork#a5r0j" pin="dbd8ecd5"/>
+    <link type="designs" ref="story/BusinessByTheClock#aiaaz" pin="a5fb957c"/>
     <link type="implements" artifact="service:mantle.work.EventServices.create#Event"/>
     <link type="implements" artifact="service:mantle.work.EventServices.send#EventInvitations"/>
     <link type="implements" artifact="service:mantle.work.EventServices.respond#EventInvitation"/>

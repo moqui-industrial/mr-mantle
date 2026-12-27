@@ -16,7 +16,7 @@ along with this software (see the LICENSE.md file). If not, see
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
     <description>Products, prices, identifiers and the other kinds of the catalog; each kind names its columns and
         what checks and stores a row.</description>
-    <link type="designs" ref="story/ManageProducts#aed4s"/>
+    <link type="designs" ref="story/ManageProducts#aed4s" pin="2d2c5bfb"/>
     <link type="implements" artifact="service:mantle.product.ProductImportServices.stage#CatalogImport"/>
     <link type="implements" artifact="service:mantle.product.ProductImportServices.configure#CatalogImport"/>
     <link type="implements" artifact="service:mantle.product.ProductImportServices.validate#CatalogImport"/>

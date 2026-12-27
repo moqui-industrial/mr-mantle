@@ -14,8 +14,8 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Exchange rates are proposed and accepted" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/SetUpAccounting#a9iwm"/>
-    <link type="designs" ref="story/BusinessByTheClock#a9n8p"/>
+    <link type="designs" ref="story/SetUpAccounting#a9iwm" pin="8053304d"/>
+    <link type="designs" ref="story/BusinessByTheClock#a9n8p" pin="417e7e75"/>
     <link type="implements" artifact="service:mantle.ledger.CurrencyServices.run#RateFetch"/>
     <link type="implements" artifact="service:mantle.ledger.CurrencyServices.refresh#Rates"/>
     <link type="implements" artifact="service:mantle.ledger.CurrencyServices.accept#RateProposals"/>

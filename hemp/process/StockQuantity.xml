@@ -15,12 +15,12 @@ along with this software (see the LICENSE.md file). If not, see
 <process-outline title="Keep the quantity of an asset" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
     <description>The quantity of an asset is never set. It is the sum of its details, each with its cause.</description>
-    <link type="designs" ref="story/KeepStock#a3g32"/>
-    <link type="designs" ref="story/KeepStock#aj5i4"/>
-    <link type="designs" ref="story/KeepStock#aqeu3"/>
-    <link type="designs" ref="story/KeepStock#auoo0"/>
-    <link type="designs" ref="story/KeepStock#aewjy"/>
-    <link type="designs" ref="story/KeepStock#a23um"/>
+    <link type="designs" ref="story/KeepStock#a3g32" pin="d6e04090"/>
+    <link type="designs" ref="story/KeepStock#aj5i4" pin="133286f0"/>
+    <link type="designs" ref="story/KeepStock#aqeu3" pin="e1a23d12"/>
+    <link type="designs" ref="story/KeepStock#auoo0" pin="5caa9f20"/>
+    <link type="designs" ref="story/KeepStock#aewjy" pin="4a7b01ff"/>
+    <link type="designs" ref="story/KeepStock#a23um" pin="f5f41f6d"/>
     <link type="implements" artifact="eeca:component://mr-mantle/entity/ProductAsset.eecas.xml#AssetDetailUpdateAsset"/>
     <link type="implements" artifact="service:mantle.product.AssetServices.update#AssetFromDetail"/>
     <link type="implements" artifact="service:mantle.shipment.WarehouseTaskServices.move#Stock"/>

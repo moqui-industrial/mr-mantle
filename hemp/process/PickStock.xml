@@ -14,10 +14,10 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Pick the stock of a shipment" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/FulfillOrder#akdx2"/>
-    <link type="designs" ref="story/FulfillOrder#auuaf"/>
-    <link type="designs" ref="story/FulfillOrder#apzzc"/>
-    <link type="designs" ref="story/FulfillOrder#annca"/>
+    <link type="designs" ref="story/FulfillOrder#akdx2" pin="ef0593b3"/>
+    <link type="designs" ref="story/FulfillOrder#auuaf" pin="ac8a51bd"/>
+    <link type="designs" ref="story/FulfillOrder#apzzc" pin="5b9fbb5e"/>
+    <link type="designs" ref="story/FulfillOrder#annca" pin="0b83e4da"/>
     <link type="implements" artifact="service:mantle.shipment.WarehouseTaskServices.pick#ShipmentStock"/>
     <link type="implements" artifact="service:mantle.shipment.WarehouseTaskServices.record#ShortPick"/>
     <link type="implements" artifact="service:mantle.shipment.WarehouseTaskServices.reverse#Pick"/>

@@ -14,9 +14,9 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Customer pays an invoice on the organization's site" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/BillCustomers#axkcr"/>
-    <link type="designs" ref="story/CollectPayments#acagh"/>
-    <link type="designs" ref="story/BusinessByTheClock#anu15"/>
+    <link type="designs" ref="story/BillCustomers#axkcr" pin="76c06c99"/>
+    <link type="designs" ref="story/CollectPayments#acagh" pin="fec74877"/>
+    <link type="designs" ref="story/BusinessByTheClock#anu15" pin="806e5bed"/>
     <link type="implements" artifact="service:mantle.account.PortalServices.issue#InvoiceAccess"/>
     <link type="implements" artifact="service:mantle.account.PortalServices.get#Invoice"/>
     <link type="implements" artifact="service:mantle.account.PortalServices.start#InvoicePayment"/>

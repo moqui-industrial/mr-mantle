@@ -14,9 +14,9 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Write an article from a case and learn from its readers" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/HandleRequests#aetuw"/>
-    <link type="designs" ref="story/SetUpService#avxrk"/>
-    <link type="designs" ref="story/SetUpService#aaovj"/>
+    <link type="designs" ref="story/HandleRequests#aetuw" pin="008e2b56"/>
+    <link type="designs" ref="story/SetUpService#avxrk" pin="d2c16cff"/>
+    <link type="designs" ref="story/SetUpService#aaovj" pin="ada2138e"/>
     <link type="implements" artifact="service:mantle.request.KnowledgeServices.find#ArticleSuggestions"/>
     <link type="implements" artifact="service:mantle.request.KnowledgeServices.create#ArticleFromCase"/>
     <link type="implements" artifact="service:mantle.request.KnowledgeServices.save#ServiceKnowledgeSource"/>

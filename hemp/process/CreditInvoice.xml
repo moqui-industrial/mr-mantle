@@ -14,7 +14,7 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="A credit memo corrects an invoice" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/BillCustomers#aff4z"/>
+    <link type="designs" ref="story/BillCustomers#aff4z" pin="73360943"/>
     <link type="implements" artifact="service:mantle.account.InvoiceServices.create#InvoiceCreditMemo"/>
     <link type="implements" artifact="service:mantle.account.PaymentServices.apply#InvoiceToInvoice"/>
     <link type="code" file="service/mantle/account/InvoiceWorkflow.js"/>

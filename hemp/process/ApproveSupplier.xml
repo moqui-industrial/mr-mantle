@@ -14,11 +14,11 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Approve and rate a supplier" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/QualifySuppliers#anxl8"/>
-    <link type="designs" ref="story/QualifySuppliers#a0q0m"/>
-    <link type="designs" ref="story/QualifySuppliers#as924"/>
-    <link type="designs" ref="story/QualifySuppliers#awffo"/>
-    <link type="designs" ref="story/QualifySuppliers#alyny"/>
+    <link type="designs" ref="story/QualifySuppliers#anxl8" pin="a848b1c8"/>
+    <link type="designs" ref="story/QualifySuppliers#a0q0m" pin="9162df44"/>
+    <link type="designs" ref="story/QualifySuppliers#as924" pin="19da8754"/>
+    <link type="designs" ref="story/QualifySuppliers#awffo" pin="6b7babbc"/>
+    <link type="designs" ref="story/QualifySuppliers#alyny" pin="e85975ba"/>
     <link type="implements" artifact="service:mantle.party.SupplierServices.create#Supplier"/>
     <link type="implements" artifact="service:mantle.order.PurchaseServices.submit#SupplierApproval"/>
     <link type="implements" artifact="service:mantle.order.PurchaseServices.decide#SupplierApproval"/>

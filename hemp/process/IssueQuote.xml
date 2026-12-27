@@ -14,13 +14,13 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Approve and issue a quote" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/QuotePrices#aw1hv"/>
-    <link type="designs" ref="story/QuotePrices#a1gmc"/>
-    <link type="designs" ref="story/QuotePrices#agw4g"/>
-    <link type="designs" ref="story/QuotePrices#a6onj"/>
-    <link type="designs" ref="story/QuotePrices#a25gx"/>
-    <link type="designs" ref="story/QuotePrices#a353a"/>
-    <link type="designs" ref="story/QuotePrices#alme6"/>
+    <link type="designs" ref="story/QuotePrices#aw1hv" pin="69155325"/>
+    <link type="designs" ref="story/QuotePrices#a1gmc" pin="9d87713a"/>
+    <link type="designs" ref="story/QuotePrices#agw4g" pin="a922f6db"/>
+    <link type="designs" ref="story/QuotePrices#a6onj" pin="50107669"/>
+    <link type="designs" ref="story/QuotePrices#a25gx" pin="17a7e084"/>
+    <link type="designs" ref="story/QuotePrices#a353a" pin="d4397791"/>
+    <link type="designs" ref="story/QuotePrices#alme6" pin="95bfabb7"/>
     <link type="implements" artifact="service:mantle.order.SalesQuoteServices.create#Quote"/>
     <link type="implements" artifact="service:mantle.order.SalesQuoteServices.store#QuoteLine"/>
     <link type="implements" artifact="service:mantle.order.SalesApprovalServices.preview#Quote"/>

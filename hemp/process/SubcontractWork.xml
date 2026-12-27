@@ -14,8 +14,8 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Have a supplier do an operation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/MakeProducts#a2l05"/>
-    <link type="designs" ref="story/BuyProducts#awzbs"/>
+    <link type="designs" ref="story/MakeProducts#a2l05" pin="6f6092c5"/>
+    <link type="designs" ref="story/BuyProducts#awzbs" pin="86175a9e"/>
     <link type="implements" artifact="service:mantle.work.ProductionServices.request#SubcontractService"/>
     <link type="implements" artifact="service:mantle.shipment.WarehouseTaskServices.dispatch#SubcontractStock"/>
     <link type="implements" artifact="service:mantle.work.ProductionServices.receive#SubcontractOutput"/>

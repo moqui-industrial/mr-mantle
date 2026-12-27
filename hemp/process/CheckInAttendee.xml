@@ -14,9 +14,9 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Check in an attendee" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/HoldEvents#abifr"/>
-    <link type="designs" ref="story/HoldEvents#alswx"/>
-    <link type="designs" ref="story/HoldEvents#an9k9"/>
+    <link type="designs" ref="story/HoldEvents#abifr" pin="e1f201b2"/>
+    <link type="designs" ref="story/HoldEvents#alswx" pin="a88f572d"/>
+    <link type="designs" ref="story/HoldEvents#an9k9" pin="6fef962f"/>
     <link type="implements" artifact="service:mantle.work.EventRegistrationServices.resolve#EntryCode"/>
     <link type="implements" artifact="service:mantle.work.EventRegistrationServices.preview#CheckIn"/>
     <link type="implements" artifact="service:mantle.work.EventRegistrationServices.checkIn#Registration"/>

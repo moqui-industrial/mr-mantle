@@ -14,10 +14,10 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Approved time and expenses become an invoice" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/BillCustomers#auro8"/>
-    <link type="designs" ref="story/BillCustomers#amjy9"/>
-    <link type="designs" ref="story/RunProjects#aoxog"/>
-    <link type="designs" ref="story/ClaimExpenses#ah9og"/>
+    <link type="designs" ref="story/BillCustomers#auro8" pin="1102bf04"/>
+    <link type="designs" ref="story/BillCustomers#amjy9" pin="9b80bf46"/>
+    <link type="designs" ref="story/RunProjects#aoxog" pin="de150082"/>
+    <link type="designs" ref="story/ClaimExpenses#ah9og" pin="cb014ff8"/>
     <link type="implements" artifact="service:mantle.account.InvoiceServices.find#ApprovedTimeBilling"/>
     <link type="implements" artifact="service:mantle.account.InvoiceServices.create#InvoiceFromApprovedTime"/>
     <link type="implements" artifact="service:mantle.account.InvoiceServices.create#ProjectInvoiceItems"/>

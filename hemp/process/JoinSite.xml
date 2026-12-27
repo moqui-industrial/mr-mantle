@@ -14,10 +14,10 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Join a community" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/DiscussInForum#a1uiu"/>
-    <link type="designs" ref="story/PublishSite#aobx6"/>
-    <link type="designs" ref="story/PublishSite#afb3r"/>
-    <link type="designs" ref="story/PublishSite#apl19"/>
+    <link type="designs" ref="story/DiscussInForum#a1uiu" pin="77b0ab71"/>
+    <link type="designs" ref="story/PublishSite#aobx6" pin="eebb511c"/>
+    <link type="designs" ref="story/PublishSite#afb3r" pin="a6398c01"/>
+    <link type="designs" ref="story/PublishSite#apl19" pin="930c7c99"/>
     <link type="implements" artifact="service:mantle.public.SiteServices.join#Site"/>
     <link type="implements" artifact="service:mantle.public.SiteServices.update#MembershipPolicy"/>
     <link type="implements" artifact="service:mantle.public.SiteServices.create#Invitation"/>

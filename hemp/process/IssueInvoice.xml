@@ -14,10 +14,10 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="A draft invoice is finalized and sent" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/BillCustomers#ayvvr"/>
-    <link type="designs" ref="story/BillCustomers#abci4"/>
-    <link type="designs" ref="story/BillCustomers#a3omt"/>
-    <link type="designs" ref="story/BillCustomers#ao3y7"/>
+    <link type="designs" ref="story/BillCustomers#ayvvr" pin="37566d0e"/>
+    <link type="designs" ref="story/BillCustomers#abci4" pin="be276043"/>
+    <link type="designs" ref="story/BillCustomers#a3omt" pin="49efee31"/>
+    <link type="designs" ref="story/BillCustomers#ao3y7" pin="99c5dd2d"/>
     <link type="implements" artifact="service:mantle.account.InvoiceServices.change#InvoiceState"/>
     <link type="implements" artifact="service:mantle.account.InvoiceServices.request#InvoiceApproval"/>
     <link type="implements" artifact="service:mantle.account.InvoiceServices.send#Invoice"/>

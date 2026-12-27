@@ -14,12 +14,12 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Publish products and reviews in a store" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/RunStore#amso3"/>
-    <link type="designs" ref="story/RunStore#au89t"/>
-    <link type="designs" ref="story/RunStore#algsa"/>
-    <link type="designs" ref="story/ShopOnline#a4rr2"/>
-    <link type="designs" ref="story/ShopOnline#a21r5"/>
-    <link type="designs" ref="story/ShopOnline#abm0q"/>
+    <link type="designs" ref="story/RunStore#amso3" pin="e0d57621"/>
+    <link type="designs" ref="story/RunStore#au89t" pin="226e2990"/>
+    <link type="designs" ref="story/RunStore#algsa" pin="5d6e2341"/>
+    <link type="designs" ref="story/ShopOnline#a4rr2" pin="da9aa253"/>
+    <link type="designs" ref="story/ShopOnline#a21r5" pin="d98653da"/>
+    <link type="designs" ref="story/ShopOnline#abm0q" pin="4039079d"/>
     <link type="implements" artifact="service:mantle.product.StoreMerchandisingServices.preview#Publication"/>
     <link type="implements" artifact="service:mantle.product.StoreMerchandisingServices.publish#StoreProduct"/>
     <link type="implements" artifact="service:mantle.product.StoreMerchandisingServices.moderate#Review"/>

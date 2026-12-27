@@ -16,10 +16,10 @@ along with this software (see the LICENSE.md file). If not, see
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
     <description>A reservation is a promise of a quantity of an asset to an order item. What is not there yet is
         promised too, and waits.</description>
-    <link type="designs" ref="story/PlaceOrder#all7a"/>
-    <link type="designs" ref="story/SetUpFacilities#amamx"/>
-    <link type="designs" ref="story/ManageOrders#ageeo"/>
-    <link type="designs" ref="story/ReceiveShipments#aq0b6"/>
+    <link type="designs" ref="story/PlaceOrder#all7a" pin="e0cc5eeb"/>
+    <link type="designs" ref="story/SetUpFacilities#amamx" pin="71ff93d0"/>
+    <link type="designs" ref="story/ManageOrders#ageeo" pin="1fb1016c"/>
+    <link type="designs" ref="story/ReceiveShipments#aq0b6" pin="59160a29"/>
     <link type="implements" artifact="service:mantle.product.AssetServices.reserve#AssetsForOrder"/>
     <link type="implements" artifact="service:mantle.product.AssetServices.reserve#AssetForOrderItem"/>
     <link type="implements" artifact="service:mantle.product.AssetServices.reserve#IncreasedAsset"/>

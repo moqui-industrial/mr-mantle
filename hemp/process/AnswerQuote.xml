@@ -14,9 +14,9 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Take the customer's answer to a quote" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/QuotePrices#ai78n"/>
-    <link type="designs" ref="story/QuotePrices#abz9s"/>
-    <link type="designs" ref="story/QuotePrices#ai66l"/>
+    <link type="designs" ref="story/QuotePrices#ai78n" pin="ebf49753"/>
+    <link type="designs" ref="story/QuotePrices#abz9s" pin="8bac9e69"/>
+    <link type="designs" ref="story/QuotePrices#ai66l" pin="c1c060de"/>
     <link type="implements" artifact="service:mantle.order.SalesQuoteIssueServices.respond#Quote"/>
     <link type="implements" artifact="service:mantle.order.SalesPortalServices.respond#CustomerQuote"/>
     <link type="implements" artifact="service:mantle.order.OrderServices.place#Order"/>

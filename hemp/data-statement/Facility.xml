@@ -16,7 +16,7 @@ along with this software (see the LICENSE.md file). If not, see
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
     <statement id="dvq28">
         <text>Facility has one owner, and can be part of another facility.</text>
-        <link type="designs" ref="story/SetUpFacilities#afv2t"/>
+        <link type="designs" ref="story/SetUpFacilities#afv2t" pin="c766fbe7"/>
         <link type="implements" artifact="entity:mantle.facility.Facility"/>
         <link type="implements" artifact="field:mantle.facility.Facility.ownerPartyId"/>
         <link type="implements" artifact="field:mantle.facility.Facility.parentFacilityId"/>
@@ -24,58 +24,58 @@ along with this software (see the LICENSE.md file). If not, see
     <statement id="dvaxh">
         <text>Facility has Locations, each named by its area, aisle, section, level and position; one that is no
             longer used is closed on a date.</text>
-        <link type="designs" ref="story/SetUpFacilities#a6v0t"/>
-        <link type="designs" ref="story/SetUpFacilities#ab063"/>
+        <link type="designs" ref="story/SetUpFacilities#a6v0t" pin="1d1fb25a"/>
+        <link type="designs" ref="story/SetUpFacilities#ab063" pin="33174fec"/>
         <link type="implements" artifact="entity:mantle.facility.FacilityLocation"/>
         <link type="implements" artifact="field:mantle.facility.FacilityLocation.thruDate"/>
     </statement>
     <statement id="dj6nf">
         <text>Location has a type, such as for picking, for storage, for receiving or for quarantine, and a place in
             the pick sequence.</text>
-        <link type="designs" ref="story/SetUpFacilities#a6v0t"/>
-        <link type="designs" ref="story/FulfillOrder#akdx2"/>
+        <link type="designs" ref="story/SetUpFacilities#a6v0t" pin="1d1fb25a"/>
+        <link type="designs" ref="story/FulfillOrder#akdx2" pin="ef0593b3"/>
         <link type="implements" artifact="field:mantle.facility.FacilityLocation.locationTypeEnumId"/>
         <link type="implements" artifact="field:mantle.facility.FacilityLocation.sequenceNum"/>
     </statement>
     <statement id="d4uz7">
         <text>Product can have Locations in a facility, with the least to keep there and how much to move at a
             time.</text>
-        <link type="designs" ref="story/SetUpFacilities#anu99"/>
-        <link type="designs" ref="story/KeepStock#afofr"/>
+        <link type="designs" ref="story/SetUpFacilities#anu99" pin="c2f0bac0"/>
+        <link type="designs" ref="story/KeepStock#afofr" pin="517ec97d"/>
         <link type="implements" artifact="entity:mantle.facility.ProductFacilityLocation"/>
     </statement>
     <statement id="dtfbr">
         <text>Product has for each facility the least and the most to keep, and how much to order at once.</text>
-        <link type="designs" ref="story/PlanSupply#a1kyc"/>
-        <link type="designs" ref="story/PlanSupply#a33ka"/>
+        <link type="designs" ref="story/PlanSupply#a1kyc" pin="465f1b09"/>
+        <link type="designs" ref="story/PlanSupply#a33ka" pin="3e2a26dd"/>
         <link type="implements" artifact="entity:mantle.facility.ProductFacility"/>
         <link type="implements" artifact="field:mantle.facility.ProductFacility.minimumStock"/>
         <link type="implements" artifact="field:mantle.facility.ProductFacility.maximumStock"/>
     </statement>
     <statement id="diq09">
         <text>Putaway Rule leads stock of a product or category to a location or a kind of location, for a time.</text>
-        <link type="designs" ref="story/SetUpFacilities#assrq"/>
-        <link type="designs" ref="story/ReceiveShipments#a8n7p"/>
+        <link type="designs" ref="story/SetUpFacilities#assrq" pin="6ef4f19b"/>
+        <link type="designs" ref="story/ReceiveShipments#a8n7p" pin="fc27e6f7"/>
         <link type="implements" artifact="entity:mantle.facility.PutawayRule"/>
     </statement>
     <statement id="dquun">
         <text>Warehouse Policy holds for an organization, a facility or a product, for a time: how stock is tracked,
             received, shipped and reserved.</text>
-        <link type="designs" ref="story/SetUpFacilities#ax2d7"/>
-        <link type="designs" ref="story/SetUpFacilities#amamx"/>
+        <link type="designs" ref="story/SetUpFacilities#ax2d7" pin="2f3b5ff4"/>
+        <link type="designs" ref="story/SetUpFacilities#amamx" pin="71ff93d0"/>
         <link type="implements" artifact="entity:mantle.facility.WarehousePolicy"/>
         <link type="implements" artifact="field:mantle.facility.WarehousePolicy.receiptSteps"/>
         <link type="implements" artifact="field:mantle.facility.WarehousePolicy.reservationAutoEnumId"/>
     </statement>
     <statement id="dq44i">
         <text>Facility can have certificates with their dates.</text>
-        <link type="designs" ref="story/SetUpFacilities#a16lr"/>
+        <link type="designs" ref="story/SetUpFacilities#a16lr" pin="a143709a"/>
         <link type="implements" artifact="entity:mantle.facility.FacilityCertification"/>
     </statement>
     <statement id="d3gpq">
         <text>Party can have a role at a facility for a time, such as the supplier who keeps an organization's stock
             there.</text>
-        <link type="designs" ref="story/MakeProducts#a2l05"/>
+        <link type="designs" ref="story/MakeProducts#a2l05" pin="6f6092c5"/>
         <link type="implements" artifact="entity:mantle.facility.FacilityParty"/>
     </statement>
 </data-concept>

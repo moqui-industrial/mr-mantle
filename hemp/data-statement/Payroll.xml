@@ -17,7 +17,7 @@ along with this software (see the LICENSE.md file). If not, see
     <statement id="d1vvd">
         <text>A component is an earning, a deduction, something the employer adds or a figure in between; from a day
             on it is a fixed amount or a formula, checked by examples.</text>
-        <link type="designs" ref="story/PayEmployees#alpl0"/>
+        <link type="designs" ref="story/PayEmployees#alpl0" pin="4c7d1d77"/>
         <link type="implements" artifact="entity:mantle.humanres.payroll.PayrollComponent"/>
         <link type="implements" artifact="entity:mantle.humanres.payroll.PayrollComponentTerm"/>
         <link type="implements" artifact="entity:mantle.humanres.payroll.PayrollComponentExample"/>
@@ -26,7 +26,7 @@ along with this software (see the LICENSE.md file). If not, see
     </statement>
     <statement id="dgcyz">
         <text>A pay structure puts components together, and each employee has one from a day on.</text>
-        <link type="designs" ref="story/PayEmployees#alpl0"/>
+        <link type="designs" ref="story/PayEmployees#alpl0" pin="4c7d1d77"/>
         <link type="implements" artifact="entity:mantle.humanres.payroll.PayrollStructure"/>
         <link type="implements" artifact="entity:mantle.humanres.payroll.PayrollStructureComponent"/>
         <link type="implements" artifact="entity:mantle.humanres.payroll.PayrollAssignment"/>
@@ -34,7 +34,7 @@ along with this software (see the LICENSE.md file). If not, see
     <statement id="deg86">
         <text>A pay group is paid in one currency for the same periods, by timesheets or by attendance; until it is
             live its results are only a preview.</text>
-        <link type="designs" ref="story/PayEmployees#a4hr6"/>
+        <link type="designs" ref="story/PayEmployees#a4hr6" pin="62e0c565"/>
         <link type="implements" artifact="entity:mantle.humanres.payroll.PayrollGroup"/>
         <link type="implements" artifact="entity:mantle.humanres.payroll.PayrollGroupPeriod"/>
         <link type="implements" artifact="field:mantle.humanres.payroll.PayrollGroup.timeBasisEnumId"/>
@@ -43,8 +43,8 @@ along with this software (see the LICENSE.md file). If not, see
     <statement id="dwsk2">
         <text>An input is a quantity or an amount of one employee for a period, with the time, leave or claim it
             comes from; each of these is paid once.</text>
-        <link type="designs" ref="story/PayEmployees#ay89u"/>
-        <link type="designs" ref="story/PayEmployees#akcp5"/>
+        <link type="designs" ref="story/PayEmployees#ay89u" pin="80fe94af"/>
+        <link type="designs" ref="story/PayEmployees#akcp5" pin="c42d6867"/>
         <link type="implements" artifact="entity:mantle.humanres.payroll.PayrollInput"/>
         <link type="implements" artifact="entity:mantle.humanres.payroll.PayrollInputSource"/>
         <link type="implements" artifact="field:mantle.humanres.payroll.PayrollInput.activeEntitlementKey"/>
@@ -52,8 +52,8 @@ along with this software (see the LICENSE.md file). If not, see
     <statement id="d1p5x">
         <text>A pay run is of one group for one period, and keeps for each employee the lines of the calculation
             with an explanation, or why there are none.</text>
-        <link type="designs" ref="story/PayEmployees#ao14t"/>
-        <link type="designs" ref="story/PayEmployees#apdw4"/>
+        <link type="designs" ref="story/PayEmployees#ao14t" pin="4791af9f"/>
+        <link type="designs" ref="story/PayEmployees#apdw4" pin="e45bc072"/>
         <link type="implements" artifact="entity:mantle.humanres.payroll.PayrollRun"/>
         <link type="implements" artifact="entity:mantle.humanres.payroll.PayrollRunEmployment"/>
         <link type="implements" artifact="entity:mantle.humanres.payroll.PayrollRunResult"/>
@@ -61,8 +61,8 @@ along with this software (see the LICENSE.md file). If not, see
     </statement>
     <statement id="dwds9">
         <text>A pay slip has its lines, the gross and the net pay; one that corrects another names it.</text>
-        <link type="designs" ref="story/PayEmployees#aqqpr"/>
-        <link type="designs" ref="story/PayEmployees#arhc8"/>
+        <link type="designs" ref="story/PayEmployees#aqqpr" pin="fc5b04f9"/>
+        <link type="designs" ref="story/PayEmployees#arhc8" pin="f8671c13"/>
         <link type="implements" artifact="entity:mantle.humanres.payroll.Payslip"/>
         <link type="implements" artifact="entity:mantle.humanres.payroll.PayslipItem"/>
         <link type="implements" artifact="field:mantle.humanres.payroll.Payslip.netAmount"/>
@@ -71,15 +71,15 @@ along with this software (see the LICENSE.md file). If not, see
     </statement>
     <statement id="d2omj">
         <text>What a run made owed is kept with the invoice for it: net pay, claims, and what goes to others.</text>
-        <link type="designs" ref="story/PayEmployees#ai58y"/>
-        <link type="designs" ref="story/PayEmployees#ap3xv"/>
+        <link type="designs" ref="story/PayEmployees#ai58y" pin="3324c2ba"/>
+        <link type="designs" ref="story/PayEmployees#ap3xv" pin="c9578d85"/>
         <link type="implements" artifact="entity:mantle.humanres.payroll.PayrollObligation"/>
         <link type="implements" artifact="field:mantle.humanres.payroll.PayrollObligation.obligationKindEnumId"/>
         <link type="implements" artifact="field:mantle.humanres.payroll.PayrollObligation.invoiceId"/>
     </statement>
     <statement id="d3ui5">
         <text>What someone was paid for a day is kept with its taxable part and the sum of the year.</text>
-        <link type="designs" ref="story/PayEmployees#adfn7"/>
+        <link type="designs" ref="story/PayEmployees#adfn7" pin="68275f84"/>
         <link type="implements" artifact="entity:mantle.humanres.employment.EmploymentPayHistory"/>
         <link type="implements" artifact="field:mantle.humanres.employment.EmploymentPayHistory.netPayAmount"/>
         <link type="implements" artifact="field:mantle.humanres.employment.EmploymentPayHistory.taxableYtdIncome"/>

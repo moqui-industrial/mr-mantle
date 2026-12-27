@@ -15,10 +15,10 @@ along with this software (see the LICENSE.md file). If not, see
 <process-outline title="Approve an order" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
     <description>Without a person where nothing stands against it, otherwise by one.</description>
-    <link type="designs" ref="story/ManageOrders#aqxjt"/>
-    <link type="designs" ref="story/ManageOrders#asi4k"/>
-    <link type="designs" ref="story/ManageOrders#a5hay"/>
-    <link type="designs" ref="story/ManageOrders#asmd1"/>
+    <link type="designs" ref="story/ManageOrders#aqxjt" pin="d95ba698"/>
+    <link type="designs" ref="story/ManageOrders#asi4k" pin="d6f84c65"/>
+    <link type="designs" ref="story/ManageOrders#a5hay" pin="018612e7"/>
+    <link type="designs" ref="story/ManageOrders#asmd1" pin="8ca17c7e"/>
     <link type="implements" artifact="service:mantle.order.OrderServices.autoApprove#Order"/>
     <link type="implements" artifact="service:mantle.order.OrderServices.autoApprove#OrdersDelayed"/>
     <link type="implements" artifact="service:mantle.order.OrderServices.approve#Order"/>

@@ -14,9 +14,9 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="File an issue" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/HostCode#a8qvw"/>
-    <link type="designs" ref="story/HostCode#agfu4"/>
-    <link type="designs" ref="story/HostCode#ai9w5"/>
+    <link type="designs" ref="story/HostCode#a8qvw" pin="90757a4c"/>
+    <link type="designs" ref="story/HostCode#agfu4" pin="b62384a5"/>
+    <link type="designs" ref="story/HostCode#ai9w5" pin="6a880685"/>
     <link type="implements" artifact="service:mantle.smithy.SmithyIssueServices.create#Issue"/>
     <link type="implements" artifact="service:mantle.smithy.SmithyIssueServices.ensure#Issue"/>
     <link type="implements" artifact="service:mantle.smithy.SmithyIssueServices.note#TaskStatus"/>

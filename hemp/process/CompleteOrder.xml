@@ -14,9 +14,9 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Cancel or complete an order" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/ManageOrders#al05s"/>
-    <link type="designs" ref="story/FulfillOrder#annca"/>
-    <link type="designs" ref="story/ManageOrders#a0c8p"/>
+    <link type="designs" ref="story/ManageOrders#al05s" pin="449327da"/>
+    <link type="designs" ref="story/FulfillOrder#annca" pin="0b83e4da"/>
+    <link type="designs" ref="story/ManageOrders#a0c8p" pin="8a6a2b5a"/>
     <link type="implements" artifact="service:mantle.order.OrderServices.cancel#Order"/>
     <link type="implements" artifact="service:mantle.order.OrderServices.cancel#OrderItem"/>
     <link type="implements" artifact="service:mantle.order.OrderServices.checkComplete#OrderPart"/>

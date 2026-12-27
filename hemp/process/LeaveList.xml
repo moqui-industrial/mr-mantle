@@ -14,9 +14,9 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Leave a list" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/KeepLists#addnu"/>
-    <link type="designs" ref="story/KeepLists#aspzt"/>
-    <link type="designs" ref="story/KeepLists#a5cs7"/>
+    <link type="designs" ref="story/KeepLists#addnu" pin="ce5897fa"/>
+    <link type="designs" ref="story/KeepLists#aspzt" pin="62441957"/>
+    <link type="designs" ref="story/KeepLists#a5cs7" pin="1244ae55"/>
     <link type="implements" artifact="service:mantle.party.ConsentServices.create#UnsubscribeToken"/>
     <link type="implements" artifact="service:mantle.party.ConsentServices.unsubscribe#ContactListParty"/>
     <link type="implements" artifact="service:mantle.party.ConsentServices.process#UnsubscribeEmail"/>

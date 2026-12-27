@@ -14,8 +14,8 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="What people do is posted to the ledger" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/PostToLedger#at94c"/>
-    <link type="designs" ref="story/PostToLedger#amhj1"/>
+    <link type="designs" ref="story/PostToLedger#at94c" pin="2bdcf4e3"/>
+    <link type="designs" ref="story/PostToLedger#amhj1" pin="775793ab"/>
     <link type="implements" artifact="service:mantle.ledger.InvoiceAutoPostServices.post#Invoice"/>
     <link type="implements" artifact="service:mantle.ledger.PaymentAutoPostServices.post#Payment"/>
     <link type="implements" artifact="service:mantle.ledger.PaymentAutoPostServices.post#PaymentApplication"/>

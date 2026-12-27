@@ -14,10 +14,10 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="A fixed asset is taken on, adjusted and taken off the books" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/AccountForAssets#aamgk"/>
-    <link type="designs" ref="story/AccountForAssets#aleng"/>
-    <link type="designs" ref="story/AccountForAssets#aol97"/>
-    <link type="designs" ref="story/AccountForAssets#av9gf"/>
+    <link type="designs" ref="story/AccountForAssets#aamgk" pin="1f9b5afa"/>
+    <link type="designs" ref="story/AccountForAssets#aleng" pin="2a897585"/>
+    <link type="designs" ref="story/AccountForAssets#aol97" pin="7c79247b"/>
+    <link type="designs" ref="story/AccountForAssets#av9gf" pin="3b9a209f"/>
     <link type="implements" artifact="service:mantle.ledger.AssetBookServices.store#Class"/>
     <link type="implements" artifact="service:mantle.ledger.AssetBookServices.capitalize#Asset"/>
     <link type="implements" artifact="service:mantle.ledger.AssetBookServices.adjust#AssetBook"/>

@@ -16,9 +16,9 @@ along with this software (see the LICENSE.md file). If not, see
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
     <description>What a bank reports of an account. Whatever the format, the lines come out the same, and a line
         that was taken in before is not taken in again.</description>
-    <link type="designs" ref="story/ManageCash#ac7rm"/>
-    <link type="designs" ref="story/ManageCash#apv80"/>
-    <link type="designs" ref="story/BusinessByTheClock#a4ni9"/>
+    <link type="designs" ref="story/ManageCash#ac7rm" pin="a11955bd"/>
+    <link type="designs" ref="story/ManageCash#apv80" pin="865c2804"/>
+    <link type="designs" ref="story/BusinessByTheClock#a4ni9" pin="e939114a"/>
     <link type="implements" artifact="service:mantle.account.ReconciliationServices.preview#CsvStatement"/>
     <link type="implements" artifact="service:mantle.account.ReconciliationServices.review#StatementImport"/>
     <link type="implements" artifact="service:mantle.account.ReconciliationServices.commit#StatementImport"/>

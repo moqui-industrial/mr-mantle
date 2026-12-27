@@ -17,12 +17,12 @@ along with this software (see the LICENSE.md file). If not, see
     <description>From the organization's own components. The only rules for tax and social security that come with
         Mantle are a demonstration, so a group that uses them stays in preview: it gets results and slips to look at,
         and nothing is owed or paid.</description>
-    <link type="designs" ref="story/PayEmployees#ay89u"/>
-    <link type="designs" ref="story/PayEmployees#akcp5"/>
-    <link type="designs" ref="story/PayEmployees#ao14t"/>
-    <link type="designs" ref="story/PayEmployees#apdw4"/>
-    <link type="designs" ref="story/PayEmployees#a70c6"/>
-    <link type="designs" ref="story/PayEmployees#arhc8"/>
+    <link type="designs" ref="story/PayEmployees#ay89u" pin="80fe94af"/>
+    <link type="designs" ref="story/PayEmployees#akcp5" pin="c42d6867"/>
+    <link type="designs" ref="story/PayEmployees#ao14t" pin="4791af9f"/>
+    <link type="designs" ref="story/PayEmployees#apdw4" pin="e45bc072"/>
+    <link type="designs" ref="story/PayEmployees#a70c6" pin="b6510050"/>
+    <link type="designs" ref="story/PayEmployees#arhc8" pin="f8671c13"/>
     <link type="implements" artifact="service:mantle.humanres.PayrollInputServices.prepare#Inputs"/>
     <link type="implements" artifact="service:mantle.humanres.PayrollInputServices.decide#Adjustment"/>
     <link type="implements" artifact="service:mantle.humanres.PayrollRunServices.create#Run"/>

@@ -14,7 +14,7 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="A payment above an amount is approved by a second person" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/PayBills#aq7vd"/>
+    <link type="designs" ref="story/PayBills#aq7vd" pin="62c01568"/>
     <link type="implements" artifact="service:mantle.account.PaymentServices.request#PaymentApproval"/>
     <link type="implements" artifact="service:mantle.account.PaymentServices.approve#Payment"/>
     <link type="implements" artifact="service:mantle.account.PaymentServices.deliver#RefundPayment"/>

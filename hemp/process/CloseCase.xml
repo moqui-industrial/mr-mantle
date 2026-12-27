@@ -14,15 +14,15 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Settle, join and close cases" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/HandleRequests#a9ts1"/>
-    <link type="designs" ref="story/HandleRequests#ar2o0"/>
-    <link type="designs" ref="story/HandleRequests#a5nd0"/>
-    <link type="designs" ref="story/HandleRequests#adg6j"/>
-    <link type="designs" ref="story/SetUpService#arj4y"/>
-    <link type="designs" ref="story/SetUpService#a3l1p"/>
-    <link type="designs" ref="story/SetUpService#al093"/>
-    <link type="designs" ref="story/HandleRequests#axfst"/>
-    <link type="designs" ref="story/HandleRequests#ay8t0"/>
+    <link type="designs" ref="story/HandleRequests#a9ts1" pin="cef7e2d5"/>
+    <link type="designs" ref="story/HandleRequests#ar2o0" pin="e16efaca"/>
+    <link type="designs" ref="story/HandleRequests#a5nd0" pin="c9373ff6"/>
+    <link type="designs" ref="story/HandleRequests#adg6j" pin="610c5dd4"/>
+    <link type="designs" ref="story/SetUpService#arj4y" pin="037662ee"/>
+    <link type="designs" ref="story/SetUpService#a3l1p" pin="20edb0b2"/>
+    <link type="designs" ref="story/SetUpService#al093" pin="83b06927"/>
+    <link type="designs" ref="story/HandleRequests#axfst" pin="0c2157ef"/>
+    <link type="designs" ref="story/HandleRequests#ay8t0" pin="f2de52b1"/>
     <link type="implements" artifact="service:mantle.request.SupportCaseServices.transition#Case"/>
     <link type="implements" artifact="service:mantle.request.SupportCaseServices.merge#Cases"/>
     <link type="implements" artifact="service:mantle.request.SupportCaseServices.split#Case"/>

@@ -15,7 +15,7 @@ along with this software (see the LICENSE.md file). If not, see
 <process-outline title="Create picklists" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
     <description>A picklist is a shipment load: a work effort with the shipments to be picked together.</description>
-    <link type="designs" ref="story/FulfillOrder#apofn"/>
+    <link type="designs" ref="story/FulfillOrder#apofn" pin="ab546793"/>
     <link type="implements" artifact="service:mantle.work.ShipmentWorkServices.preview#ShipmentLoadsForOrders"/>
     <link type="implements" artifact="service:mantle.work.ShipmentWorkServices.create#ShipmentLoadsForOrders"/>
     <link type="implements" artifact="service:mantle.work.ShipmentWorkServices.create#ShipmentLoadGroup"/>

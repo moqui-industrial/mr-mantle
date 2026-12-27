@@ -16,8 +16,8 @@ along with this software (see the LICENSE.md file). If not, see
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
     <description>A placed, processing or held order is changed at once by who may edit it; an approved one, on hold too, takes
         a proposed change.</description>
-    <link type="designs" ref="story/ManageOrders#aw3ed"/>
-    <link type="designs" ref="story/ManageOrders#a0c8p"/>
+    <link type="designs" ref="story/ManageOrders#aw3ed" pin="d55aa3dd"/>
+    <link type="designs" ref="story/ManageOrders#a0c8p" pin="8a6a2b5a"/>
     <link type="implements" artifact="service:mantle.order.SalesOrderServices.store#SalesOrderLine"/>
     <link type="implements" artifact="service:mantle.order.SalesOrderServices.add#SalesOrderLines"/>
     <link type="implements" artifact="service:mantle.order.SalesOrderServices.delete#SalesOrderLine"/>

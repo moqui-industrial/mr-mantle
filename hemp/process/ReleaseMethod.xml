@@ -14,12 +14,12 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Release a bill of materials or a routing" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/DefineProduction#a4lyq"/>
-    <link type="designs" ref="story/DefineProduction#a6216"/>
-    <link type="designs" ref="story/DefineProduction#a1tt7"/>
-    <link type="designs" ref="story/DefineProduction#an10m"/>
-    <link type="designs" ref="story/DefineProduction#az1b0"/>
-    <link type="designs" ref="story/DefineProduction#aq85z"/>
+    <link type="designs" ref="story/DefineProduction#a4lyq" pin="1d1c783e"/>
+    <link type="designs" ref="story/DefineProduction#a6216" pin="d54ec722"/>
+    <link type="designs" ref="story/DefineProduction#a1tt7" pin="04732165"/>
+    <link type="designs" ref="story/DefineProduction#an10m" pin="5a40f2a6"/>
+    <link type="designs" ref="story/DefineProduction#az1b0" pin="9732686f"/>
+    <link type="designs" ref="story/DefineProduction#aq85z" pin="199742bc"/>
     <link type="implements" artifact="service:mantle.product.BomServices.request#BomRelease"/>
     <link type="implements" artifact="service:mantle.product.BomServices.release#BomDraft"/>
     <link type="implements" artifact="service:mantle.work.RoutingServices.request#RoutingRelease"/>

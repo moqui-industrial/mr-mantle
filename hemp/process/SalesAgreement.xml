@@ -14,8 +14,8 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Bring a customer agreement into effect" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/ManageParties#abn9j"/>
-    <link type="designs" ref="story/BusinessByTheClock#a0m31"/>
+    <link type="designs" ref="story/ManageParties#abn9j" pin="9369d6ee"/>
+    <link type="designs" ref="story/BusinessByTheClock#a0m31" pin="24f265d6"/>
     <link type="implements" artifact="service:mantle.party.SalesAgreementServices.create#SalesAgreement"/>
     <link type="implements" artifact="service:mantle.party.SalesAgreementServices.store#SalesAgreement"/>
     <link type="implements" artifact="service:mantle.party.SalesAgreementServices.store#AgreementItem"/>

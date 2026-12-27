@@ -14,8 +14,8 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Earned leave is added" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/TakeLeave#a09go"/>
-    <link type="designs" ref="story/BusinessByTheClock#aneqp"/>
+    <link type="designs" ref="story/TakeLeave#a09go" pin="54d93bd3"/>
+    <link type="designs" ref="story/BusinessByTheClock#aneqp" pin="913727df"/>
     <link type="implements" artifact="service:mantle.humanres.LeaveServices.run#AccrualJob"/>
     <link type="implements" artifact="service:mantle.humanres.LeaveServices.run#Accrual"/>
     <link type="implements" artifact="service:mantle.humanres.LeaveServices.accrue#Assignment"/>

@@ -14,7 +14,7 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Keep stock for some customers or stores" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/KeepStock#ac36e"/>
+    <link type="designs" ref="story/KeepStock#ac36e" pin="7f2daf7b"/>
     <link type="implements" artifact="service:mantle.product.AssetPoolServices.store#AssetPool"/>
     <link type="implements" artifact="service:mantle.product.AssetPoolServices.store#AssetPoolParty"/>
     <link type="implements" artifact="service:mantle.product.AssetPoolServices.store#AssetPoolStore"/>

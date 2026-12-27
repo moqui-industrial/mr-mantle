@@ -14,9 +14,9 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Request and source a purchase" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/BuyProducts#a5b27"/>
-    <link type="designs" ref="story/BuyProducts#a4jja"/>
-    <link type="designs" ref="story/BuyProducts#at2n4"/>
+    <link type="designs" ref="story/BuyProducts#a5b27" pin="35fce254"/>
+    <link type="designs" ref="story/BuyProducts#a4jja" pin="86600868"/>
+    <link type="designs" ref="story/BuyProducts#at2n4" pin="af6239e6"/>
     <link type="implements" artifact="service:mantle.request.PurchaseRequestServices.create#PurchaseRequest"/>
     <link type="implements" artifact="service:mantle.request.PurchaseRequestServices.submit#PurchaseRequest"/>
     <link type="implements" artifact="service:mantle.request.PurchaseRequestServices.decide#PurchaseRequestApproval"/>

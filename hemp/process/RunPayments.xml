@@ -14,12 +14,12 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Suppliers are paid in one run" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/PayBills#akx9g"/>
-    <link type="designs" ref="story/PayBills#an70q"/>
-    <link type="designs" ref="story/PayBills#am20v"/>
-    <link type="designs" ref="story/PayBills#a9fqb"/>
-    <link type="designs" ref="story/PayBills#azvg1"/>
-    <link type="designs" ref="story/BusinessByTheClock#ap2l9"/>
+    <link type="designs" ref="story/PayBills#akx9g" pin="1c31921e"/>
+    <link type="designs" ref="story/PayBills#an70q" pin="a62afb7d"/>
+    <link type="designs" ref="story/PayBills#am20v" pin="12c35ea4"/>
+    <link type="designs" ref="story/PayBills#a9fqb" pin="8fe52def"/>
+    <link type="designs" ref="story/PayBills#azvg1" pin="515ebbf4"/>
+    <link type="designs" ref="story/BusinessByTheClock#ap2l9" pin="99b6d3e8"/>
     <link type="implements" artifact="service:mantle.account.PaymentRunServices.select#Bills"/>
     <link type="implements" artifact="service:mantle.account.PaymentRunServices.approve#Run"/>
     <link type="implements" artifact="service:mantle.account.PaymentRunServices.execute#Run"/>

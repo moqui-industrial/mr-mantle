@@ -16,7 +16,7 @@ along with this software (see the LICENSE.md file). If not, see
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
     <statement id="dav1a">
         <text>A tax authority collects a kind of tax in an area.</text>
-        <link type="designs" ref="story/HandleTaxes#a2jdc"/>
+        <link type="designs" ref="story/HandleTaxes#a2jdc" pin="19244d48"/>
         <link type="implements" artifact="entity:mantle.other.tax.TaxAuthority"/>
         <link type="implements" artifact="field:mantle.other.tax.TaxAuthority.taxAuthGeoId"/>
         <link type="implements" artifact="field:mantle.other.tax.TaxAuthority.taxAuthorityTypeEnumId"/>
@@ -24,8 +24,8 @@ along with this software (see the LICENSE.md file). If not, see
     <statement id="d52c3">
         <text>From a day on an organization has to collect its tax, or a customer is exempt from it, each with their
             tax number.</text>
-        <link type="designs" ref="story/HandleTaxes#a2jdc"/>
-        <link type="designs" ref="story/HandleTaxes#aewp5"/>
+        <link type="designs" ref="story/HandleTaxes#a2jdc" pin="19244d48"/>
+        <link type="designs" ref="story/HandleTaxes#aewp5" pin="c843c441"/>
         <link type="implements" artifact="entity:mantle.other.tax.TaxAuthorityParty"/>
         <link type="implements" artifact="field:mantle.other.tax.TaxAuthorityParty.isNexus"/>
         <link type="implements" artifact="field:mantle.other.tax.TaxAuthorityParty.isExempt"/>
@@ -34,7 +34,7 @@ along with this software (see the LICENSE.md file). If not, see
     <statement id="dctt9">
         <text>A rate holds from a day until another, for everything or for a store or product category; a changed
             rate is a new one.</text>
-        <link type="designs" ref="story/HandleTaxes#aqefk"/>
+        <link type="designs" ref="story/HandleTaxes#aqefk" pin="53977320"/>
         <link type="implements" artifact="entity:mantle.other.tax.TaxAuthorityRate"/>
         <link type="implements" artifact="field:mantle.other.tax.TaxAuthorityRate.taxPercentage"/>
         <link type="implements" artifact="field:mantle.other.tax.TaxAuthorityRate.fromDate"/>
@@ -43,16 +43,16 @@ along with this software (see the LICENSE.md file). If not, see
     <statement id="dfkk9">
         <text>A tax on an invoice is an item that names its authority, its rate and the amount it was worked out
             from.</text>
-        <link type="designs" ref="story/HandleTaxes#awp81"/>
-        <link type="designs" ref="story/HandleTaxes#atwb5"/>
+        <link type="designs" ref="story/HandleTaxes#awp81" pin="865b58f9"/>
+        <link type="designs" ref="story/HandleTaxes#atwb5" pin="64ecbbda"/>
         <link type="implements" artifact="field:mantle.account.invoice.InvoiceItem.taxAuthorityId"/>
         <link type="implements" artifact="field:mantle.account.invoice.InvoiceItem.taxAuthorityRateId"/>
         <link type="implements" artifact="field:mantle.account.invoice.InvoiceItem.taxableAmount"/>
     </statement>
     <statement id="d4u22">
         <text>A tax statement keeps what was reported for a period, and when it was given out.</text>
-        <link type="designs" ref="story/HandleTaxes#atwb5"/>
-        <link type="designs" ref="story/HandleTaxes#a4mlv"/>
+        <link type="designs" ref="story/HandleTaxes#atwb5" pin="64ecbbda"/>
+        <link type="designs" ref="story/HandleTaxes#a4mlv" pin="f6f2b5e0"/>
         <link type="implements" artifact="entity:mantle.other.tax.TaxStatement"/>
         <link type="implements" artifact="field:mantle.other.tax.TaxStatement.taxAmount"/>
         <link type="implements" artifact="field:mantle.other.tax.TaxStatement.exportedDate"/>

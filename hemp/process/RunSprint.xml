@@ -14,9 +14,9 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Work is done in sprints and releases" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/RunProjects#ayju7"/>
-    <link type="designs" ref="story/RunProjects#a0ta6"/>
-    <link type="designs" ref="story/RunProjects#adjvp"/>
+    <link type="designs" ref="story/RunProjects#ayju7" pin="5ca181cd"/>
+    <link type="designs" ref="story/RunProjects#a0ta6" pin="e51fbaa4"/>
+    <link type="designs" ref="story/RunProjects#adjvp" pin="0fac48d0"/>
     <link type="implements" artifact="service:mantle.work.ProjectServices.start#Sprint"/>
     <link type="implements" artifact="service:mantle.work.ProjectServices.complete#Sprint"/>
     <link type="implements" artifact="service:mantle.work.ProjectServices.release#Release"/>

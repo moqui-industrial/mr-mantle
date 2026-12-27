@@ -14,14 +14,14 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Publish the pages and looks of a site" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/PublishSite#aebp1"/>
-    <link type="designs" ref="story/PublishSite#ayque"/>
-    <link type="designs" ref="story/PublishSite#ahhvc"/>
-    <link type="designs" ref="story/PublishSite#a9xtv"/>
-    <link type="designs" ref="story/PublishSite#azxsc"/>
-    <link type="designs" ref="story/PublishSite#aez94"/>
-    <link type="designs" ref="story/PublishSite#axwa8"/>
-    <link type="designs" ref="story/PublishSite#aik4a"/>
+    <link type="designs" ref="story/PublishSite#aebp1" pin="6d2dd2ed"/>
+    <link type="designs" ref="story/PublishSite#ayque" pin="26bdf2f0"/>
+    <link type="designs" ref="story/PublishSite#ahhvc" pin="98b3793c"/>
+    <link type="designs" ref="story/PublishSite#a9xtv" pin="d309f3e2"/>
+    <link type="designs" ref="story/PublishSite#azxsc" pin="207e4bcf"/>
+    <link type="designs" ref="story/PublishSite#aez94" pin="8711af0f"/>
+    <link type="designs" ref="story/PublishSite#axwa8" pin="ea7f5ea1"/>
+    <link type="designs" ref="story/PublishSite#aik4a" pin="a2726424"/>
     <link type="implements" artifact="service:mantle.public.SiteServices.update#Site"/>
     <link type="implements" artifact="service:mantle.public.SiteServices.publish#SitePage"/>
     <link type="implements" artifact="service:mantle.public.SiteServices.store#Mounts"/>

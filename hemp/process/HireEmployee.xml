@@ -14,13 +14,13 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="An accepted offer becomes employment" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/HirePeople#acfrm"/>
-    <link type="designs" ref="story/HirePeople#ay478"/>
-    <link type="designs" ref="story/HirePeople#azfvj"/>
-    <link type="designs" ref="story/HirePeople#aovi4"/>
-    <link type="designs" ref="story/HirePeople#a8e57"/>
-    <link type="designs" ref="story/EmployPeople#a4c14"/>
-    <link type="designs" ref="story/EmployPeople#a2eso"/>
+    <link type="designs" ref="story/HirePeople#acfrm" pin="be9c7df9"/>
+    <link type="designs" ref="story/HirePeople#ay478" pin="970c92e2"/>
+    <link type="designs" ref="story/HirePeople#azfvj" pin="ee70866e"/>
+    <link type="designs" ref="story/HirePeople#aovi4" pin="7002aadb"/>
+    <link type="designs" ref="story/HirePeople#a8e57" pin="b4207829"/>
+    <link type="designs" ref="story/EmployPeople#a4c14" pin="4ec8c920"/>
+    <link type="designs" ref="story/EmployPeople#a2eso" pin="ff3f15e3"/>
     <link type="implements" artifact="service:mantle.humanres.RecruitingServices.change#OfferState"/>
     <link type="implements" artifact="service:mantle.humanres.PeopleServices.preview#Hire"/>
     <link type="implements" artifact="service:mantle.humanres.PeopleServices.hire#Employee"/>

@@ -16,47 +16,47 @@ along with this software (see the LICENSE.md file). If not, see
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
     <statement id="deng2">
         <text>Group holds repositories and other groups, and has members in roles.</text>
-        <link type="designs" ref="story/HostCode#a5hku"/>
-        <link type="designs" ref="story/HostCode#a2y1k"/>
+        <link type="designs" ref="story/HostCode#a5hku" pin="126af9c2"/>
+        <link type="designs" ref="story/HostCode#a2y1k" pin="df0f53f3"/>
         <link type="implements" artifact="entity:mantle.smithy.SmithyGroup"/>
         <link type="implements" artifact="entity:mantle.smithy.SmithyGroupParty"/>
     </statement>
     <statement id="dvybg">
         <text>Repository belongs to a group or to one member, can be seen by no more people than its group, and has
             a project for its work.</text>
-        <link type="designs" ref="story/HostCode#ac8wm"/>
+        <link type="designs" ref="story/HostCode#ac8wm" pin="b0c12153"/>
         <link type="implements" artifact="entity:mantle.smithy.SmithyRepository"/>
     </statement>
     <statement id="drdv6">
         <text>Issue is a task of that project with a number in the repository and a conversation; it can be
             confidential.</text>
-        <link type="designs" ref="story/HostCode#a8qvw"/>
-        <link type="designs" ref="story/HostCode#agfu4"/>
-        <link type="designs" ref="story/HostCode#ai9w5"/>
+        <link type="designs" ref="story/HostCode#a8qvw" pin="90757a4c"/>
+        <link type="designs" ref="story/HostCode#agfu4" pin="b62384a5"/>
+        <link type="designs" ref="story/HostCode#ai9w5" pin="6a880685"/>
         <link type="implements" artifact="entity:mantle.smithy.SmithyIssue"/>
     </statement>
     <statement id="di96f">
         <text>Merge request has a conversation, and whether everyone who wrote it signed the agreement.</text>
-        <link type="designs" ref="story/HostCode#a4cnb"/>
-        <link type="designs" ref="story/HostCode#a79yi"/>
-        <link type="designs" ref="story/HostCode#ad3j8"/>
+        <link type="designs" ref="story/HostCode#a4cnb" pin="1cc0f36c"/>
+        <link type="designs" ref="story/HostCode#a79yi" pin="b2f0851c"/>
+        <link type="designs" ref="story/HostCode#ad3j8" pin="f8b91f5e"/>
         <link type="implements" artifact="entity:mantle.smithy.SmithyMergeRequest"/>
     </statement>
     <statement id="d2gvm">
         <text>Signature is a line in the agreement file of the repository, added by a commit of the one who
             signs.</text>
-        <link type="designs" ref="story/HostCode#ad3j8"/>
+        <link type="designs" ref="story/HostCode#ad3j8" pin="f8b91f5e"/>
         <link type="implements" artifact="entity:mantle.smithy.SmithyAgreementSignature"/>
     </statement>
     <statement id="d1gw5">
         <text>Release is a release of the project linked to a tag, with files.</text>
-        <link type="designs" ref="story/HostCode#aymlw"/>
+        <link type="designs" ref="story/HostCode#aymlw" pin="aa25f1b4"/>
         <link type="implements" artifact="entity:mantle.smithy.SmithyReleaseAsset"/>
     </statement>
     <statement id="dofba">
         <text>Import keeps how far it came, and for each item of the source what was made of it.</text>
-        <link type="designs" ref="story/HostCode#ac8wm"/>
-        <link type="designs" ref="story/HostCode#agtnr"/>
+        <link type="designs" ref="story/HostCode#ac8wm" pin="b0c12153"/>
+        <link type="designs" ref="story/HostCode#agtnr" pin="3b4ac67b"/>
         <link type="implements" artifact="entity:mantle.smithy.SmithyImportRun"/>
         <link type="implements" artifact="entity:mantle.smithy.SmithyImportMap"/>
     </statement>

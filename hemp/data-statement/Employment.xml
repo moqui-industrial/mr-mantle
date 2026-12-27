@@ -17,17 +17,17 @@ along with this software (see the LICENSE.md file). If not, see
     <statement id="dvv12">
         <text>A person can be employed by more than one organization of the group, and again after they left; each
             is an employment of its own, from its first to its last day.</text>
-        <link type="designs" ref="story/EmployPeople#a4c14"/>
-        <link type="designs" ref="story/EmployPeople#au4nn"/>
+        <link type="designs" ref="story/EmployPeople#a4c14" pin="4ec8c920"/>
+        <link type="designs" ref="story/EmployPeople#au4nn" pin="b9b56322"/>
         <link type="implements" artifact="entity:mantle.humanres.employment.Employment"/>
         <link type="implements" artifact="entity:mantle.party.PartyRelationship"/>
     </statement>
     <statement id="d6yqx">
         <text>An assignment says from when until when someone works in which department and position, for which
             manager, at which place and hours.</text>
-        <link type="designs" ref="story/EmployPeople#a4c14"/>
-        <link type="designs" ref="story/EmployPeople#aei48"/>
-        <link type="designs" ref="story/EmployPeople#a15t5"/>
+        <link type="designs" ref="story/EmployPeople#a4c14" pin="4ec8c920"/>
+        <link type="designs" ref="story/EmployPeople#aei48" pin="7842144b"/>
+        <link type="designs" ref="story/EmployPeople#a15t5" pin="3d5d3f3c"/>
         <link type="implements" artifact="entity:mantle.humanres.employment.EmploymentAssignment"/>
         <link type="implements" artifact="field:mantle.humanres.employment.EmploymentAssignment.departmentPartyId"/>
         <link type="implements" artifact="field:mantle.humanres.employment.EmploymentAssignment.managerPartyId"/>
@@ -36,31 +36,31 @@ along with this software (see the LICENSE.md file). If not, see
     <statement id="dek8j">
         <text>Each hire, transfer, change of pay, leave of absence and end is a change with its day, its reason and
             who asked for it.</text>
-        <link type="designs" ref="story/EmployPeople#aei48"/>
-        <link type="designs" ref="story/EmployPeople#a8leu"/>
+        <link type="designs" ref="story/EmployPeople#aei48" pin="7842144b"/>
+        <link type="designs" ref="story/EmployPeople#a8leu" pin="573baca3"/>
         <link type="implements" artifact="entity:mantle.humanres.employment.EmploymentChange"/>
         <link type="implements" artifact="field:mantle.humanres.employment.EmploymentChange.changeKindEnumId"/>
         <link type="implements" artifact="field:mantle.humanres.employment.EmploymentChange.effectiveDate"/>
     </statement>
     <statement id="d7we8">
         <text>A salary holds from a day on, for a year, a month or another period.</text>
-        <link type="designs" ref="story/EmployPeople#a4c14"/>
-        <link type="designs" ref="story/PayEmployees#ao14t"/>
+        <link type="designs" ref="story/EmployPeople#a4c14" pin="4ec8c920"/>
+        <link type="designs" ref="story/PayEmployees#ao14t" pin="4791af9f"/>
         <link type="implements" artifact="entity:mantle.humanres.employment.EmploymentSalary"/>
         <link type="implements" artifact="field:mantle.humanres.employment.EmploymentSalary.amount"/>
         <link type="implements" artifact="field:mantle.humanres.employment.EmploymentSalary.timePeriodTypeId"/>
     </statement>
     <statement id="dotwq">
         <text>A letter about a change is kept as it was given.</text>
-        <link type="designs" ref="story/EmployPeople#a31yr"/>
+        <link type="designs" ref="story/EmployPeople#a31yr" pin="b84923ec"/>
         <link type="implements" artifact="entity:mantle.humanres.employment.EmploymentLetter"/>
         <link type="implements" artifact="field:mantle.humanres.employment.EmploymentLetter.contentLocation"/>
     </statement>
     <statement id="dybz0">
         <text>A checklist for those who start, move or leave is a set of tasks made from a template, each for
             someone and with a day.</text>
-        <link type="designs" ref="story/EmployPeople#a2eso"/>
-        <link type="designs" ref="story/EmployPeople#aopdj"/>
+        <link type="designs" ref="story/EmployPeople#a2eso" pin="ff3f15e3"/>
+        <link type="designs" ref="story/EmployPeople#aopdj" pin="f66584ac"/>
         <link type="implements" artifact="entity:mantle.humanres.checklist.ChecklistTemplate"/>
         <link type="implements" artifact="entity:mantle.humanres.checklist.EmploymentChecklist"/>
         <link type="implements" artifact="field:mantle.humanres.checklist.ChecklistTemplate.lifecycleKindEnumId"/>

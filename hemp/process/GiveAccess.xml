@@ -15,7 +15,7 @@ along with this software (see the LICENSE.md file). If not, see
 <process-outline title="Staff get an account and lose it" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
     <description>Contacts of customers and suppliers are told in Join a community.</description>
-    <link type="designs" ref="story/EmployPeople#aj4wt"/>
+    <link type="designs" ref="story/EmployPeople#aj4wt" pin="7842643f"/>
     <link type="implements" artifact="service:mantle.party.IdentityServices.invite#User"/>
     <link type="implements" artifact="service:mantle.party.IdentityServices.accept#Invitation"/>
     <link type="implements" artifact="service:mantle.party.IdentityServices.resend#Invitation"/>

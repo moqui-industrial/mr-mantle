@@ -14,8 +14,8 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Revise a purchase order that was sent" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/BuyProducts#ahhar"/>
-    <link type="designs" ref="story/BuyProducts#azqfv"/>
+    <link type="designs" ref="story/BuyProducts#ahhar" pin="fe8544c5"/>
+    <link type="designs" ref="story/BuyProducts#azqfv" pin="4b084eb2"/>
     <link type="implements" artifact="service:mantle.order.PurchaseRevisionServices.start#PurchaseRevision"/>
     <link type="implements" artifact="service:mantle.order.PurchaseRevisionServices.preview#PurchaseRevision"/>
     <link type="implements" artifact="service:mantle.order.PurchaseRevisionServices.apply#PurchaseRevision"/>

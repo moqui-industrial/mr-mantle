@@ -14,14 +14,14 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Receive a purchase into stock" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/ReceiveShipments#achmk"/>
-    <link type="designs" ref="story/ReceiveShipments#azyi2"/>
-    <link type="designs" ref="story/ReceiveShipments#ag9g5"/>
-    <link type="designs" ref="story/ReceiveShipments#az1bj"/>
-    <link type="designs" ref="story/ReceiveShipments#aoanf"/>
-    <link type="designs" ref="story/ReceiveShipments#aenzt"/>
-    <link type="designs" ref="story/ReceiveShipments#aq0b6"/>
-    <link type="designs" ref="story/SetUpFacilities#ax2d7"/>
+    <link type="designs" ref="story/ReceiveShipments#achmk" pin="63051212"/>
+    <link type="designs" ref="story/ReceiveShipments#azyi2" pin="b13fdd14"/>
+    <link type="designs" ref="story/ReceiveShipments#ag9g5" pin="9eeca387"/>
+    <link type="designs" ref="story/ReceiveShipments#az1bj" pin="74b860bc"/>
+    <link type="designs" ref="story/ReceiveShipments#aoanf" pin="63002434"/>
+    <link type="designs" ref="story/ReceiveShipments#aenzt" pin="1b5baed9"/>
+    <link type="designs" ref="story/ReceiveShipments#aq0b6" pin="59160a29"/>
+    <link type="designs" ref="story/SetUpFacilities#ax2d7" pin="2f3b5ff4"/>
     <link type="implements" artifact="service:mantle.shipment.WarehouseTaskServices.receive#AdHocStock"/>
     <link type="implements" artifact="service:mantle.shipment.WarehouseTaskServices.ensure#PurchaseReceipt"/>
     <link type="implements" artifact="service:mantle.shipment.WarehouseTaskServices.receive#ShipmentStock"/>

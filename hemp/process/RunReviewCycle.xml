@@ -14,13 +14,13 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="A round of reviews is held" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/DevelopPeople#a6f8q"/>
-    <link type="designs" ref="story/DevelopPeople#aqotv"/>
-    <link type="designs" ref="story/DevelopPeople#az8l5"/>
-    <link type="designs" ref="story/DevelopPeople#a0teo"/>
-    <link type="designs" ref="story/DevelopPeople#akj6l"/>
-    <link type="designs" ref="story/DevelopPeople#aotj7"/>
-    <link type="designs" ref="story/BusinessByTheClock#a4ejc"/>
+    <link type="designs" ref="story/DevelopPeople#a6f8q" pin="2cead273"/>
+    <link type="designs" ref="story/DevelopPeople#aqotv" pin="b7225cdb"/>
+    <link type="designs" ref="story/DevelopPeople#az8l5" pin="32420714"/>
+    <link type="designs" ref="story/DevelopPeople#a0teo" pin="4264f784"/>
+    <link type="designs" ref="story/DevelopPeople#akj6l" pin="39b2375b"/>
+    <link type="designs" ref="story/DevelopPeople#aotj7" pin="c3c3ffda"/>
+    <link type="designs" ref="story/BusinessByTheClock#a4ejc" pin="886e3cfc"/>
     <link type="implements" artifact="service:mantle.humanres.ReviewServices.start#Cycle"/>
     <link type="implements" artifact="service:mantle.humanres.ReviewServices.store#Assessment"/>
     <link type="implements" artifact="service:mantle.humanres.ReviewServices.submit#Feedback"/>

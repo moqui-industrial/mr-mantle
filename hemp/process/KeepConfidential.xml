@@ -14,7 +14,7 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Handle a confidential case" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/HandleRequests#abtmr"/>
+    <link type="designs" ref="story/HandleRequests#abtmr" pin="21298756"/>
     <link type="implements" artifact="service:mantle.request.PeopleCaseServices.create#PeopleCase"/>
     <link type="implements" artifact="service:mantle.request.PeopleCaseServices.change#PeopleCase"/>
     <link type="implements" artifact="service:mantle.request.PeopleCaseServices.assign#PeopleCaseHandler"/>

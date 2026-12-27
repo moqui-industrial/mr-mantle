@@ -16,14 +16,14 @@ along with this software (see the LICENSE.md file). If not, see
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
     <statement id="duh5c">
         <text>A budget is of one organization for one period, usually a year, in one currency.</text>
-        <link type="designs" ref="story/PlanBudgets#a7gvb"/>
+        <link type="designs" ref="story/PlanBudgets#a7gvb" pin="0c4f716a"/>
         <link type="implements" artifact="entity:mantle.other.budget.Budget"/>
         <link type="implements" artifact="field:mantle.other.budget.Budget.timePeriodId"/>
     </statement>
     <statement id="ddzf8">
         <text>It has an amount for each account, and can divide it over months or quarters.</text>
-        <link type="designs" ref="story/PlanBudgets#a7gvb"/>
-        <link type="designs" ref="story/PlanBudgets#alfyr"/>
+        <link type="designs" ref="story/PlanBudgets#a7gvb" pin="0c4f716a"/>
+        <link type="designs" ref="story/PlanBudgets#alfyr" pin="ee72d5bf"/>
         <link type="implements" artifact="entity:mantle.other.budget.BudgetItem"/>
         <link type="implements" artifact="field:mantle.other.budget.BudgetItem.glAccountId"/>
         <link type="implements" artifact="field:mantle.other.budget.BudgetItem.subTimePeriodId"/>
@@ -31,8 +31,8 @@ along with this software (see the LICENSE.md file). If not, see
     <statement id="dmfdk">
         <text>Each revision after the approval keeps the amounts it changed and why, so the budget can be read as it
             was at any time.</text>
-        <link type="designs" ref="story/PlanBudgets#aofxe"/>
-        <link type="designs" ref="story/PlanBudgets#a4ct7"/>
+        <link type="designs" ref="story/PlanBudgets#aofxe" pin="087f8af7"/>
+        <link type="designs" ref="story/PlanBudgets#a4ct7" pin="08a4f358"/>
         <link type="implements" artifact="entity:mantle.other.budget.BudgetRevision"/>
         <link type="implements" artifact="entity:mantle.other.budget.BudgetRevisionImpact"/>
         <link type="implements" artifact="field:mantle.other.budget.BudgetRevisionImpact.revisedAmount"/>
@@ -40,13 +40,13 @@ along with this software (see the LICENSE.md file). If not, see
     <statement id="drq8w">
         <text>A revision that raises the approved total waits, with its amounts and reason, until someone else approves
             it.</text>
-        <link type="designs" ref="story/PlanBudgets#aofxe"/>
+        <link type="designs" ref="story/PlanBudgets#aofxe" pin="087f8af7"/>
         <link type="implements" artifact="entity:mantle.other.budget.BudgetRevisionRequest"/>
     </statement>
     <statement id="dfop3">
         <text>A policy says what happens when spending passes a percentage of the budget: nothing, a warning or a
             stop.</text>
-        <link type="designs" ref="story/PlanBudgets#acnm4"/>
+        <link type="designs" ref="story/PlanBudgets#acnm4" pin="280b642b"/>
         <link type="implements" artifact="entity:mantle.other.budget.BudgetControlPolicy"/>
         <link type="implements" artifact="field:mantle.other.budget.BudgetControlPolicy.thresholdPercent"/>
         <link type="implements" artifact="field:mantle.other.budget.BudgetControlPolicy.actionEnumId"/>
@@ -54,8 +54,8 @@ along with this software (see the LICENSE.md file). If not, see
     <statement id="dg4f4">
         <text>A commitment holds the amount of a requested or ordered item until the bill takes its place or it is
             released.</text>
-        <link type="designs" ref="story/PlanBudgets#a9uj6"/>
-        <link type="designs" ref="story/PlanBudgets#amzjg"/>
+        <link type="designs" ref="story/PlanBudgets#a9uj6" pin="2354fb56"/>
+        <link type="designs" ref="story/PlanBudgets#amzjg" pin="fe34d5c0"/>
         <link type="implements" artifact="entity:mantle.other.budget.BudgetCommitment"/>
         <link type="implements" artifact="field:mantle.other.budget.BudgetCommitment.statusId"/>
         <link type="implements" artifact="field:mantle.other.budget.BudgetCommitment.convertedFromId"/>

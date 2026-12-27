@@ -15,8 +15,8 @@ along with this software (see the LICENSE.md file). If not, see
 <process-outline title="Working schedules, holidays and shifts are set" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
     <description>Leave, attendance and pay count from these hours.</description>
-    <link type="designs" ref="story/EmployPeople#a15t5"/>
-    <link type="designs" ref="story/RecordAttendance#a89ov"/>
+    <link type="designs" ref="story/EmployPeople#a15t5" pin="3d5d3f3c"/>
+    <link type="designs" ref="story/RecordAttendance#a89ov" pin="a5ecd75f"/>
     <link type="implements" artifact="service:mantle.humanres.ScheduleServices.store#Schedule"/>
     <link type="implements" artifact="service:mantle.humanres.ScheduleServices.store#ScheduleLine"/>
     <link type="implements" artifact="service:mantle.humanres.ScheduleServices.assign#Schedule"/>

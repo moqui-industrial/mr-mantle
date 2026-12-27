@@ -14,8 +14,8 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Apply promotions to an order" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/RunStore#ajgx7"/>
-    <link type="designs" ref="story/ShopOnline#a34mf"/>
+    <link type="designs" ref="story/RunStore#ajgx7" pin="bd03aa3e"/>
+    <link type="designs" ref="story/ShopOnline#a34mf" pin="a0bf546d"/>
     <link type="implements" artifact="service:mantle.product.PromotionServices.apply#OrderPromotions"/>
     <link type="implements" artifact="service:mantle.product.PromotionServices.add#OrderPromoCode"/>
     <link type="implements" artifact="service:mantle.product.StorePromotionServices.check#OrderPromotionLimits"/>

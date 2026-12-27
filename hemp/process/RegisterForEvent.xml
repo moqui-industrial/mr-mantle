@@ -14,17 +14,17 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Register for an event" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/HoldEvents#a4nhs"/>
-    <link type="designs" ref="story/HoldEvents#aazmu"/>
-    <link type="designs" ref="story/HoldEvents#aa6ao"/>
-    <link type="designs" ref="story/HoldEvents#akh3w"/>
-    <link type="designs" ref="story/HoldEvents#a6s2t"/>
-    <link type="designs" ref="story/HoldEvents#aj3ox"/>
-    <link type="designs" ref="story/HoldEvents#a8ccu"/>
-    <link type="designs" ref="story/HoldEvents#anz9y"/>
-    <link type="designs" ref="story/HoldEvents#a6f1e"/>
-    <link type="designs" ref="story/HoldEvents#aghbj"/>
-    <link type="designs" ref="story/HoldEvents#asp3s"/>
+    <link type="designs" ref="story/HoldEvents#a4nhs" pin="552680ac"/>
+    <link type="designs" ref="story/HoldEvents#aazmu" pin="556bed0b"/>
+    <link type="designs" ref="story/HoldEvents#aa6ao" pin="c08996fe"/>
+    <link type="designs" ref="story/HoldEvents#akh3w" pin="ba42c71a"/>
+    <link type="designs" ref="story/HoldEvents#a6s2t" pin="d0f99f94"/>
+    <link type="designs" ref="story/HoldEvents#aj3ox" pin="f2c0911f"/>
+    <link type="designs" ref="story/HoldEvents#a8ccu" pin="6e36af1c"/>
+    <link type="designs" ref="story/HoldEvents#anz9y" pin="d728c036"/>
+    <link type="designs" ref="story/HoldEvents#a6f1e" pin="0ddd5a13"/>
+    <link type="designs" ref="story/HoldEvents#aghbj" pin="ff961e76"/>
+    <link type="designs" ref="story/HoldEvents#asp3s" pin="91b2f958"/>
     <link type="implements" artifact="service:mantle.work.EventRegistrationServices.publish#Registration"/>
     <link type="implements" artifact="service:mantle.work.EventRegistrationServices.reserve#Registration"/>
     <link type="implements" artifact="service:mantle.work.EventRegistrationServices.complete#Registration"/>

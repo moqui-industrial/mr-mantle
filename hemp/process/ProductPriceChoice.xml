@@ -16,11 +16,11 @@ along with this software (see the LICENSE.md file). If not, see
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
     <description>The one price for a product, a quantity, a date, a seller and a customer. Purchase prices never
         come from selling prices, nor the other way round.</description>
-    <link type="designs" ref="story/PriceProducts#amh4g"/>
-    <link type="designs" ref="story/PriceProducts#al9y1"/>
-    <link type="designs" ref="story/PriceProducts#anv1u"/>
-    <link type="designs" ref="story/PriceProducts#aadn0"/>
-    <link type="designs" ref="story/PlaceOrder#a8xhk"/>
+    <link type="designs" ref="story/PriceProducts#amh4g" pin="7909df77"/>
+    <link type="designs" ref="story/PriceProducts#al9y1" pin="4dba8017"/>
+    <link type="designs" ref="story/PriceProducts#anv1u" pin="d4248418"/>
+    <link type="designs" ref="story/PriceProducts#aadn0" pin="884a5fcc"/>
+    <link type="designs" ref="story/PlaceOrder#a8xhk" pin="7e4c9e23"/>
     <link type="implements" artifact="service:mantle.product.PriceServices.get#ProductPrice"/>
     <link type="implements" artifact="service:mantle.product.PriceServices.get#OrderProductPrice"/>
     <link type="implements" artifact="service:mantle.product.PriceServices.modify#ProductPriceList"/>

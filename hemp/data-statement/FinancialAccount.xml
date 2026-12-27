@@ -18,7 +18,7 @@ along with this software (see the LICENSE.md file). If not, see
         is no bank account.</description>
     <statement id="d9ryc">
         <text>An organization keeps a financial account for its owner, of one type and in one currency.</text>
-        <link type="designs" ref="story/ManageCash#a5yeg"/>
+        <link type="designs" ref="story/ManageCash#a5yeg" pin="841d54c5"/>
         <link type="implements" artifact="entity:mantle.account.financial.FinancialAccount"/>
         <link type="implements" artifact="field:mantle.account.financial.FinancialAccount.organizationPartyId"/>
         <link type="implements" artifact="field:mantle.account.financial.FinancialAccount.ownerPartyId"/>
@@ -27,15 +27,15 @@ along with this software (see the LICENSE.md file). If not, see
     <statement id="dln8m">
         <text>Each deposit, withdrawal and adjustment is a transaction of the account with its reason; a wrong one
             is reversed by another.</text>
-        <link type="designs" ref="story/ManageCash#a5yeg"/>
+        <link type="designs" ref="story/ManageCash#a5yeg" pin="841d54c5"/>
         <link type="implements" artifact="entity:mantle.account.financial.FinancialAccountTrans"/>
         <link type="implements" artifact="field:mantle.account.financial.FinancialAccountTrans.finAccountTransTypeEnumId"/>
         <link type="implements" artifact="field:mantle.account.financial.FinancialAccountTrans.reverseOfTransId"/>
     </statement>
     <statement id="dxq6d">
         <text>What is available is the balance less what was authorized for payments that are still to come.</text>
-        <link type="designs" ref="story/ManageCash#a5yeg"/>
-        <link type="designs" ref="story/CollectPayments#ar93c"/>
+        <link type="designs" ref="story/ManageCash#a5yeg" pin="841d54c5"/>
+        <link type="designs" ref="story/CollectPayments#ar93c" pin="a5c6e6ac"/>
         <link type="implements" artifact="entity:mantle.account.financial.FinancialAccountAuth"/>
         <link type="implements" artifact="field:mantle.account.financial.FinancialAccount.availableBalance"/>
         <link type="implements" artifact="field:mantle.account.financial.FinancialAccount.actualBalance"/>

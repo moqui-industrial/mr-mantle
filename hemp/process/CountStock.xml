@@ -14,10 +14,10 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Count stock" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/KeepStock#a7oje"/>
-    <link type="designs" ref="story/KeepStock#azhw9"/>
-    <link type="designs" ref="story/KeepStock#ak8k2"/>
-    <link type="designs" ref="story/KeepStock#aj5i4"/>
+    <link type="designs" ref="story/KeepStock#a7oje" pin="f32f72c5"/>
+    <link type="designs" ref="story/KeepStock#azhw9" pin="163dbae2"/>
+    <link type="designs" ref="story/KeepStock#ak8k2" pin="35509e78"/>
+    <link type="designs" ref="story/KeepStock#aj5i4" pin="133286f0"/>
     <link type="implements" artifact="service:mantle.product.InventoryCountServices.find#DueCounts"/>
     <link type="implements" artifact="service:mantle.product.InventoryCountServices.notify#DueCounts"/>
     <link type="implements" artifact="service:mantle.product.InventoryCountServices.create#Count"/>

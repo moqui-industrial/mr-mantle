@@ -14,7 +14,7 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="File mail on the records it is about" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/ManageParties#acm9x"/>
+    <link type="designs" ref="story/ManageParties#acm9x" pin="2de35e45"/>
     <link type="implements" artifact="service:mantle.party.CommunicationServices.file#ReceivedEmail"/>
     <link type="implements" artifact="service:mantle.party.CommunicationServices.file#SentEmail"/>
     <link type="implements" artifact="service:mantle.party.CommunicationServices.link#CommunicationEventRecord"/>

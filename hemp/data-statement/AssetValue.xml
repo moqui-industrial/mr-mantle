@@ -17,7 +17,7 @@ along with this software (see the LICENSE.md file). If not, see
     <statement id="dyp0m">
         <text>A class of fixed assets sets for an organization how long they are used, what is left at the end, how
             they are depreciated and their accounts, from a day on.</text>
-        <link type="designs" ref="story/AccountForAssets#aamgk"/>
+        <link type="designs" ref="story/AccountForAssets#aamgk" pin="1f9b5afa"/>
         <link type="implements" artifact="entity:mantle.product.asset.FixedAssetClass"/>
         <link type="implements" artifact="field:mantle.product.asset.FixedAssetClass.usefulLifeYears"/>
         <link type="implements" artifact="field:mantle.product.asset.FixedAssetClass.salvagePercent"/>
@@ -25,8 +25,8 @@ along with this software (see the LICENSE.md file). If not, see
     </statement>
     <statement id="dtt91">
         <text>An asset has the cost it was acquired for, in one currency; for stock this is the cost of one unit.</text>
-        <link type="designs" ref="story/AccountForAssets#awryc"/>
-        <link type="designs" ref="story/AccountForAssets#aleng"/>
+        <link type="designs" ref="story/AccountForAssets#awryc" pin="c78571de"/>
+        <link type="designs" ref="story/AccountForAssets#aleng" pin="2a897585"/>
         <link type="implements" artifact="entity:mantle.product.asset.Asset"/>
         <link type="implements" artifact="field:mantle.product.asset.Asset.acquireCost"/>
         <link type="implements" artifact="field:mantle.product.asset.Asset.acquireCostUomId"/>
@@ -34,24 +34,24 @@ along with this software (see the LICENSE.md file). If not, see
     <statement id="d146u">
         <text>Each change of its value in the books is kept with its day, its reason and its transaction: taken on,
             adjusted, revalued, disposed of or reversed.</text>
-        <link type="designs" ref="story/AccountForAssets#aol97"/>
-        <link type="designs" ref="story/AccountForAssets#a9zp8"/>
-        <link type="designs" ref="story/AccountForAssets#av9gf"/>
-        <link type="designs" ref="story/AccountForAssets#azqby"/>
+        <link type="designs" ref="story/AccountForAssets#aol97" pin="7c79247b"/>
+        <link type="designs" ref="story/AccountForAssets#a9zp8" pin="b73754cf"/>
+        <link type="designs" ref="story/AccountForAssets#av9gf" pin="3b9a209f"/>
+        <link type="designs" ref="story/AccountForAssets#azqby" pin="df884ae0"/>
         <link type="implements" artifact="entity:mantle.product.asset.AssetBookEvent"/>
         <link type="implements" artifact="field:mantle.product.asset.AssetBookEvent.eventTypeEnumId"/>
         <link type="implements" artifact="field:mantle.product.asset.AssetBookEvent.acctgTransId"/>
     </statement>
     <statement id="dqhlz">
         <text>What it lost in value is kept for each period.</text>
-        <link type="designs" ref="story/AccountForAssets#aq10d"/>
+        <link type="designs" ref="story/AccountForAssets#aq10d" pin="ac8be232"/>
         <link type="implements" artifact="entity:mantle.product.asset.AssetDepreciation"/>
         <link type="implements" artifact="field:mantle.product.asset.AssetDepreciation.monthlyDepreciation"/>
     </statement>
     <statement id="dds2t">
         <text>What of a freight or duty bill was put on each receipt is kept, with the unit cost before and
             after.</text>
-        <link type="designs" ref="story/AccountForAssets#arskq"/>
+        <link type="designs" ref="story/AccountForAssets#arskq" pin="ea5d66ea"/>
         <link type="implements" artifact="entity:mantle.account.invoice.LandedCostAllocation"/>
         <link type="implements" artifact="field:mantle.account.invoice.LandedCostAllocation.previousUnitCost"/>
         <link type="implements" artifact="field:mantle.account.invoice.LandedCostAllocation.newUnitCost"/>

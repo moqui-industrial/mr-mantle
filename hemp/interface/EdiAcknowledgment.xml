@@ -16,7 +16,7 @@ along with this software (see the LICENSE.md file). If not, see
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
     <description>Each side tells the other which documents it could read. It does not say that an order is accepted.
         docs/EdiX12.md.</description>
-    <link type="designs" ref="story/PlaceOrder#atikl"/>
+    <link type="designs" ref="story/PlaceOrder#atikl" pin="429e75bb"/>
     <link type="implements" artifact="service:mantle.edi.EdiServices.record#GroupAcknowledgment"/>
     <link type="implements" artifact="service:mantle.edi.EdiServices.produce#FunctionalAck"/>
     <link type="implements" artifact="service:mantle.edi.EdiServices.apply#FunctionalAck"/>

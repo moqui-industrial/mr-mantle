@@ -17,9 +17,9 @@ along with this software (see the LICENSE.md file). If not, see
     <description>For a pay group whose wages an outside provider works out, and to take over earlier pay when an
         organization starts. A batch is previewed, compared with the totals the sender signed off, and only then carried
         out; while they differ nothing is done.</description>
-    <link type="designs" ref="story/PayEmployees#aklw2"/>
-    <link type="designs" ref="story/PayEmployees#ai58y"/>
-    <link type="designs" ref="story/PayEmployees#adfn7"/>
+    <link type="designs" ref="story/PayEmployees#aklw2" pin="9060dee9"/>
+    <link type="designs" ref="story/PayEmployees#ai58y" pin="3324c2ba"/>
+    <link type="designs" ref="story/PayEmployees#adfn7" pin="68275f84"/>
     <link type="implements" artifact="service:mantle.humanres.PayrollExchangeServices.preview#Batch"/>
     <link type="implements" artifact="service:mantle.humanres.PayrollExchangeServices.reconcile#Batch"/>
     <link type="implements" artifact="service:mantle.humanres.PayrollExchangeServices.execute#Batch"/>

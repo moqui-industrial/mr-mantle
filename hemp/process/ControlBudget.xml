@@ -14,10 +14,10 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Spending is held against a budget" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/PlanBudgets#a9uj6"/>
-    <link type="designs" ref="story/PlanBudgets#amzjg"/>
-    <link type="designs" ref="story/PlanBudgets#acnm4"/>
-    <link type="designs" ref="story/PlanBudgets#a4ct7"/>
+    <link type="designs" ref="story/PlanBudgets#a9uj6" pin="2354fb56"/>
+    <link type="designs" ref="story/PlanBudgets#amzjg" pin="fe34d5c0"/>
+    <link type="designs" ref="story/PlanBudgets#acnm4" pin="280b642b"/>
+    <link type="designs" ref="story/PlanBudgets#a4ct7" pin="08a4f358"/>
     <link type="implements" artifact="service:mantle.other.BudgetServices.store#Policy"/>
     <link type="implements" artifact="service:mantle.other.BudgetServices.reserve#Commitment"/>
     <link type="implements" artifact="service:mantle.other.BudgetServices.convert#Commitment"/>

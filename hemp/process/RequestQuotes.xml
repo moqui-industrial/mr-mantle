@@ -14,10 +14,10 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <process-outline title="Ask suppliers for quotes and award them" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
-    <link type="designs" ref="story/QualifySuppliers#amz1r"/>
-    <link type="designs" ref="story/QualifySuppliers#aipta"/>
-    <link type="designs" ref="story/QualifySuppliers#a1bhx"/>
-    <link type="designs" ref="story/QualifySuppliers#az890"/>
+    <link type="designs" ref="story/QualifySuppliers#amz1r" pin="7c5264bd"/>
+    <link type="designs" ref="story/QualifySuppliers#aipta" pin="2c259e3f"/>
+    <link type="designs" ref="story/QualifySuppliers#a1bhx" pin="d2181c78"/>
+    <link type="designs" ref="story/QualifySuppliers#az890" pin="a05a1c5b"/>
     <link type="implements" artifact="service:mantle.order.SourcingServices.create#QuoteRequest"/>
     <link type="implements" artifact="service:mantle.order.SourcingServices.store#QuoteInvitation"/>
     <link type="implements" artifact="service:mantle.order.SourcingServices.send#QuoteRequest"/>

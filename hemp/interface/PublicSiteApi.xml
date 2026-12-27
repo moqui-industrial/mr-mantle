@@ -16,10 +16,10 @@ along with this software (see the LICENSE.md file). If not, see
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
     <description>What the public pages (mr-pass) call when they run on another server than Mantle. That server has
         none of the business data, and each call is for one site.</description>
-    <link type="designs" ref="story/PublishSite#aik4a"/>
-    <link type="designs" ref="story/ShopOnline#aqya0"/>
-    <link type="designs" ref="story/DiscussInForum#alsfo"/>
-    <link type="designs" ref="story/HandleRequests#a72oi"/>
+    <link type="designs" ref="story/PublishSite#aik4a" pin="a2726424"/>
+    <link type="designs" ref="story/ShopOnline#aqya0" pin="af6e5143"/>
+    <link type="designs" ref="story/DiscussInForum#alsfo" pin="95b1c64a"/>
+    <link type="designs" ref="story/HandleRequests#a72oi" pin="e2032fd0"/>
     <link type="implements" artifact="service:mantle.pass.PassAuthorityServices.handle#Call"/>
     <format>JSON: the input and the result of a named operation. Only operations on a fixed list can be called, no
         service or entity by its name.</format>

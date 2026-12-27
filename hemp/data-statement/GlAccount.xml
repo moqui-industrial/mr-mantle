@@ -17,7 +17,7 @@ along with this software (see the LICENSE.md file). If not, see
     <statement id="dk2dq">
         <text>An account has a code, a name and a class such as asset, liability, income or expense, and can be part
             of another account.</text>
-        <link type="designs" ref="story/SetUpAccounting#afb1d"/>
+        <link type="designs" ref="story/SetUpAccounting#afb1d" pin="26aa9707"/>
         <link type="implements" artifact="entity:mantle.ledger.account.GlAccount"/>
         <link type="implements" artifact="field:mantle.ledger.account.GlAccount.accountCode"/>
         <link type="implements" artifact="field:mantle.ledger.account.GlAccount.glAccountClassEnumId"/>
@@ -26,15 +26,15 @@ along with this software (see the LICENSE.md file). If not, see
     <statement id="dyg6f">
         <text>Organizations can share accounts; each has its own balance, and the days from which and until which it
             uses the account.</text>
-        <link type="designs" ref="story/SetUpAccounting#afb1d"/>
+        <link type="designs" ref="story/SetUpAccounting#afb1d" pin="26aa9707"/>
         <link type="implements" artifact="entity:mantle.ledger.account.GlAccountOrganization"/>
         <link type="implements" artifact="field:mantle.ledger.account.GlAccountOrganization.postedBalance"/>
         <link type="implements" artifact="field:mantle.ledger.account.GlAccountOrganization.fromDate"/>
     </statement>
     <statement id="d9dyj">
         <text>For each period it keeps what was debited and credited and the balance at its start and end.</text>
-        <link type="designs" ref="story/ClosePeriod#ay1uv"/>
-        <link type="designs" ref="story/PostToLedger#ar854"/>
+        <link type="designs" ref="story/ClosePeriod#ay1uv" pin="42223dfd"/>
+        <link type="designs" ref="story/PostToLedger#ar854" pin="71f9a3fa"/>
         <link type="implements" artifact="entity:mantle.ledger.account.GlAccountOrgTimePeriod"/>
         <link type="implements" artifact="field:mantle.ledger.account.GlAccountOrgTimePeriod.beginningBalance"/>
         <link type="implements" artifact="field:mantle.ledger.account.GlAccountOrgTimePeriod.endingBalance"/>
@@ -42,7 +42,7 @@ along with this software (see the LICENSE.md file). If not, see
     <statement id="dsymj">
         <text>For each organization it is set which account an item type, a payment type, an asset type, a product,
             a category or a tax authority posts to.</text>
-        <link type="designs" ref="story/SetUpAccounting#amhvk"/>
+        <link type="designs" ref="story/SetUpAccounting#amhvk" pin="cfaa2fc1"/>
         <link type="implements" artifact="entity:mantle.ledger.config.ItemTypeGlAccount"/>
         <link type="implements" artifact="entity:mantle.ledger.config.PaymentTypeGlAccount"/>
         <link type="implements" artifact="entity:mantle.ledger.config.AssetTypeGlAccount"/>

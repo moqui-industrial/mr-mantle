@@ -15,8 +15,8 @@ along with this software (see the LICENSE.md file). If not, see
 <process-outline title="Depreciation of a period is calculated and posted" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
     <description>The same steps post the cost of project time.</description>
-    <link type="designs" ref="story/AccountForAssets#aq10d"/>
-    <link type="designs" ref="story/BusinessByTheClock#aljr5"/>
+    <link type="designs" ref="story/AccountForAssets#aq10d" pin="ac8be232"/>
+    <link type="designs" ref="story/BusinessByTheClock#aljr5" pin="13129a9b"/>
     <link type="implements" artifact="service:mantle.ledger.PeriodRunServices.preview#Run"/>
     <link type="implements" artifact="service:mantle.ledger.PeriodRunServices.post#Run"/>
     <link type="implements" artifact="service:mantle.ledger.AssetBookServices.calculate#DepreciationRun"/>

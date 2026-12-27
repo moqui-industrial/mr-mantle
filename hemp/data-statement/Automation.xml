@@ -16,22 +16,22 @@ along with this software (see the LICENSE.md file). If not, see
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-hemp.xsd">
     <statement id="d72o5">
         <text>Automation belongs to a campaign and starts by one kind of event.</text>
-        <link type="designs" ref="story/RunCampaigns#appcg"/>
+        <link type="designs" ref="story/RunCampaigns#appcg" pin="46dc7877"/>
         <link type="implements" artifact="entity:mantle.marketing.automation.MarketingAutomation"/>
     </statement>
     <statement id="d3mxz">
         <text>Automation has steps in an order: wait, check a condition or send.</text>
-        <link type="designs" ref="story/RunCampaigns#appcg"/>
+        <link type="designs" ref="story/RunCampaigns#appcg" pin="46dc7877"/>
         <link type="implements" artifact="entity:mantle.marketing.automation.MarketingAutomationStep"/>
     </statement>
     <statement id="dhx5k">
         <text>Enrollment is one person's way through an automation, with the next step and when it is due.</text>
-        <link type="designs" ref="story/RunCampaigns#appcg"/>
+        <link type="designs" ref="story/RunCampaigns#appcg" pin="46dc7877"/>
         <link type="implements" artifact="entity:mantle.marketing.automation.AutomationEnrollment"/>
     </statement>
     <statement id="dbmnx">
         <text>Each step is carried out once for an enrollment.</text>
-        <link type="designs" ref="story/RunCampaigns#appcg"/>
+        <link type="designs" ref="story/RunCampaigns#appcg" pin="46dc7877"/>
         <link type="implements" artifact="entity:mantle.marketing.automation.AutomationStepExecution"/>
     </statement>
 </data-concept>
