@@ -35,9 +35,9 @@ along with this software (see the LICENSE.md file). If not, see
             const step = {providerKey: 'spec.calendars', ownerApp: 'Spec', requiredPermission}
             if (owned.length) participantSteps.push({...step, title: 'Calendars paused', action: 'pause',
                 actionService: 'mantle.leavertest.LeaverTestServices.pause#Calendars'})
-            for (const {resourceId, resourceName, organizationPartyId} of owned.filter(row => row.transferable))
+            for (const {resourceId, resourceName, organizationPartyId, ofPerson} of owned.filter(row => row.transferable))
                 participantSteps.push({...step, title: 'Calendars', action: 'transfer', resourceKind: 'calendar', resourceId, resourceName,
-                    actionService: 'mantle.work.CalendarServices.transfer#CalendarOwner', resourceParameter: 'calendarId', organizationPartyId})
+                    actionService: 'mantle.work.CalendarServices.transfer#CalendarOwner', resourceParameter: 'calendarId', organizationPartyId, ofPerson})
         ]]></script></actions>
     </service>
     <service verb="find" noun="Unanswered" authenticate="anonymous-all" allow-remote="false">

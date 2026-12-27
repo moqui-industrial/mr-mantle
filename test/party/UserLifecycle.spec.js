@@ -172,6 +172,12 @@ feature("two internal organizations, their operators, staff with sessions and ke
             calendarKindEnumId: "CalkShared",
             isDefault: "N"
         }).calendarId
+        call("create#mantle.work.calendar.CalendarShare", {
+            calendarId,
+            userGroupId: "ULC_STAFF",
+            permissionEnumId: "CalpView",
+            fromDate: effectiveTime - dayMillis
+        })
     },
     then() {
         users.Operator && users.Shared && calendarId
@@ -322,6 +328,7 @@ feature("a leaver's own calendars that are shared go to a new owner as shared on
             alone: calendar("Own alone", {}, [{userId: users.Shared}]),
             linked: calendar("Own with a link", {}, [{publishToken: "ulc-link-" + run}]),
             ended: calendar("Own shared before", {}, [{...heir, thruDate: effectiveTime - dayMillis}]),
+            left: calendar("Own for who left", {calendarKindEnumId: "CalkShared"}, [{userId: users.Broken}, {partyId: parties.Broken}]),
             hours: calendar("Own hours", {calendarKindEnumId: "CalkResource"}),
             van: calendar("Own van", {calendarKindEnumId: "CalkResource", createdDate: effectiveTime - 1000})
         }
@@ -329,24 +336,30 @@ feature("a leaver's own calendars that are shared go to a new owner as shared on
         const colleagues = calendar("Of the heir", {ownerPartyId: parties.Heir, calendarKindEnumId: "CalkShared"}, [
             {userId: users.Shared, permissionEnumId: "CalpManage"}
         ])
+        // of somebody who left, whom the leaver managed calendars for: the main one stays theirs
+        const [leftMain, leftTeam] = [["Of who left, main", {isDefault: "Y"}], ["Of who left, team", {}]].map(([name, fields]) =>
+            calendar(name, {ownerPartyId: parties.Broken, ...fields}, [{userId: users.Shared, permissionEnumId: "CalpManage"}, heir])
+        )
         const nameOf = calendarId => one("mantle.work.calendar.Calendar", {calendarId}).calendarName
+        call("update#moqui.security.UserAccount", {userId: users.Broken, disabled: "Y"})
         const out = as(operator(), () => {
             const hand = calendarId =>
                 result(CALENDARS + "transfer#CalendarOwner", {calendarId, fromUserId: users.Shared, toUserId: users.Heir})
             const listed = Array.from(result(CALENDARS + "find#OwnedCalendars", {userId: users.Shared}).resourceList)
                 .map(row => row.resourceName)
                 .filter(name => /^O[wf]/.test(name))
-            const stay = [own.main, own.alone, own.linked, own.ended, own.hours, colleagues].map(hand)
+            const stay = [own.main, own.alone, own.linked, own.ended, own.left, own.hours, colleagues, leftMain].map(hand)
             const go = [own.shared, own.group, own.van].map(hand)
             return {listed, stay, go}
         })
         ec.user.internalLoginUser("ulc.heir." + run)
         const heirsMain = result(CALENDARS + "ensure#UserDefaultCalendar")
         login("john.doe")
+        call("update#moqui.security.UserAccount", {userId: users.Broken, disabled: "N"})
         return {...out, own, heirsMain, nameOf}
     },
     then({listed, stay, go, own, heirsMain, nameOf}) {
-        listed == ["Own for a group", "Own shared", "Own van"]
+        listed == ["Own for a group", "Own shared", "Own van", "Of who left, team"]
         stay.every(out => !out.transferred && out.error.includes("stays with its"))
         go.every(out => out.transferred == true && out.error == "")
         for (const calendarId of [own.shared, own.group, own.van]) {

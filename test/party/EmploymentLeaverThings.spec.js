@@ -474,7 +474,7 @@ feature("a thing stops waiting when its owner says it is no longer theirs, not w
     then(out) {
         out.notAsked === "Asked plans:Waiting,pause:Scheduled"
         out.handedOn === "Asked plans:Skipped,pause:Scheduled"
-        out.reason === "No longer theirs"
+        out.reason.startsWith("Nothing to hand on any more")
     }
 })
 

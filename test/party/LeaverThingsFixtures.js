@@ -29,13 +29,14 @@
             ownerPartyId: organizationPartyId || who.partyId,
             createdDate: ec.user.nowTimestamp
         })
-        if (organizationPartyId)
-            call("create#mantle.work.calendar.CalendarShare", {
-                calendarId,
-                userId: who.userId,
-                permissionEnumId: "CalpManage",
-                fromDate: ec.user.nowTimestamp
-            })
+        // one of the person's own goes on as others use it
+        call("create#mantle.work.calendar.CalendarShare", {
+            calendarId,
+            ...(organizationPartyId
+                ? {userId: who.userId, permissionEnumId: "CalpManage"}
+                : {userGroupId: prefix + "_OWNERS", permissionEnumId: "CalpView"}),
+            fromDate: ec.user.nowTimestamp
+        })
         return calendarId
     }
     const stepsOf = operationId =>

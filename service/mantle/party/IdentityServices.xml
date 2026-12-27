@@ -737,7 +737,9 @@ along with this software (see the LICENSE.md file). If not, see
             theirs. A person who works on for another internal organization keeps all but the employer's own things; one the
             employer has back keeps everything. An owner that could not be asked is a failed step, tried again, and told when it
             fails once the date has come. The identity operators are told of what waits; People shows the HR editor its kinds
-            alone. With partyRelationshipId in place of operationId, the hand-over of a fixed term that ended while the person works
+            alone. For a disable an operator asked for in Admin it finds, once its date has come, what is not theirs any more and,
+            for one asked for ahead, what they got since; what is the person's stays with one who has another open account. With
+            partyRelationshipId in place of operationId, the hand-over of a fixed term that ended while the person works
             on for another internal organization: an operation of the employer's own things alone (UlkHandOver), made when some
             wait, which changes nothing of the account, its access or the other organization. With operationId and
             organizationPartyId, the hand-over of that third organization's own things of the operation's leaver, which this
@@ -757,8 +759,8 @@ along with this software (see the LICENSE.md file). If not, see
         <description>The app's service that asks the owners it has registered what userId owns, for read#LeaverResources, which
             calls it as the system: each owner in the login of the first of askUserIds who holds the owner's permission and gets
             an answer. participantSteps as start#Lifecycle takes them, a pause only for an owner with something of the person's,
-            each with requiredPermission (who lacks it reads no name) and, where the owner names it, organizationPartyId, the
-            organization the thing belongs to. One that only the owner's staff may move (movedByStaff of the lookup) is a step too.
+            each with requiredPermission (who lacks it reads no name), ofPerson as the lookup says it and, where the owner names
+            it, organizationPartyId, the organization the thing belongs to. One that only the owner's staff may move (movedByStaff of the lookup) is a step too.
             answeredList, each {participantKey, resourceIdList}: every thing an owner named, with a step or without; a waiting thing
             that its owner names no more is no longer the person's. unansweredList, each {participantKey, title} that could not be
             asked. otherOrganizationIdList: the organizations of the things that were found and that the one asked may not hand on.</description>

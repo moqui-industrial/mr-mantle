@@ -379,7 +379,7 @@ function findOwnedAssignments(p) {
             organizationPartyId: shared ? null : owner
         })
     }
-    return {resourceList}
+    return {resourceList: resourceList.map(resource => ({...resource, ofPerson: true}))}
 }
 // The new owner: an enabled account with a party who works for the record's organization now.
 function newOwner(toUserId, organizationPartyId) {

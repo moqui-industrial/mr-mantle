@@ -500,7 +500,12 @@ feature("a merged person's calendars are the survivor's: their links end with th
             calendar(fromPartyId, fromPartyId === over.fromPartyId ? {terminateDate: now - 86400000} : {})
             calendar(toPartyId)
         }
-        const refusal = merge(open) + merge(over)
+        // the merged one's of the first pair is shared, and is no default one any more
+        call("create#" + SHARE, {calendarId: open.fromPartyId, userGroupId: "ADMIN", permissionEnumId: "CalpFreeBusy", fromDate: 0})
+        const refusal = merge(open)
+        const told = () => Array.from(ec.message.getMessages()).filter(text => text.includes("no longer a default")).length
+        const first = told()
+        const second = merge(over)
         const calendars = [open, over].map(({toPartyId}) =>
             Array.from(ec.entity.find(CALENDAR).condition({ownerPartyId: toPartyId}).orderBy("calendarId").useCache(false).list())
                 .map(row => row.calendarId.slice(-1) + row.isDefault)
@@ -508,10 +513,10 @@ feature("a merged person's calendars are the survivor's: their links end with th
         )
         const merged = [open.fromPartyId, open.toPartyId, over.fromPartyId, over.toPartyId].map(link)
         for (const userId of [open.fromPartyId, open.toPartyId]) call("update#" + ACCOUNT, {userId, disabled: "Y"})
-        return {refusal, calendars, merged, closed: [link(open.fromPartyId), link(open.toPartyId)]}
+        return {refusal: refusal + second, told: [first, told()], calendars, merged, closed: [link(open.fromPartyId), link(open.toPartyId)]}
     },
-    then({refusal, calendars, merged, closed}) {
-        refusal == ""
+    then({refusal, told, calendars, merged, closed}) {
+        refusal == "" && told == [1, 1]
         calendars == ["AN,BY", "AN,BY"]
         merged == ["open,false", "open,false", "ended,true", "open,false"]
         closed == ["ended,true", "ended,true"]

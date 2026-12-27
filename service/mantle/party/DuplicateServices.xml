@@ -1062,8 +1062,9 @@ along with this software (see the LICENSE.md file). If not, see
 
                 // Calendar, before the accounts: a link that a closed account ended stays ended, and one that is open ends with the
                 // kept party's accounts from now on (CalendarLinks.js)
-                const calendarCount = ec.resource.script('component://mr-mantle/service/mantle/work/CalendarLinks.js').merge(toPartyId, fromPartyId)
-                if (calendarCount) ec.message.addMessage(`Moved ${calendarCount} Calendars from Party ${fromPartyId} to ${toPartyId}`)
+                const calendars = ec.resource.script('component://mr-mantle/service/mantle/work/CalendarLinks.js').merge(toPartyId, fromPartyId)
+                if (calendars.count) ec.message.addMessage(`Moved ${calendars.count} Calendars from Party ${fromPartyId} to ${toPartyId}`)
+                for (const calendarName of calendars.others) ec.message.addMessage(ec.resource.expand('Calendar ${calendarName} is no longer a default calendar. As it is shared, it goes to a new owner when the person leaves.', '', {calendarName}))
                 // the work it owns: as the organizer of an event, whose event it is, and its tasks, holidays and working hours
                 const hoursLeft = ec.resource.script('component://mr-mantle/service/mantle/work/BusinessTime.js').mergeWorkingHours(toPartyId, fromPartyId)
                 const ownWorkCount = moveAll("mantle.work.effort.WorkEffort", "ownerPartyId", "ownerPartyId", work => hoursLeft.includes(work.workEffortId))

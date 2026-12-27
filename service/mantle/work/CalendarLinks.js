@@ -70,12 +70,15 @@ const opensFor = partyId => !ownerClosed(partyId)
 // account of either ended stays ended, whatever accounts the kept party has then, and its own default calendar stays the default. A
 // party's working hours are on the first made of its resource calendars (TimeZones.js scheduleCalendarId), and the kept one's stay its
 // own: a resource calendar of the merged one that was made before is a shared one from then on.
+// {count, others}: how many went there, and of these the names of the former default calendars that go to a new owner when the person
+// leaves, as a default one does not (CalendarOwners.js).
 function merge(toPartyId, fromPartyId) {
     for (const partyId of [toPartyId, fromPartyId]) if (ownerClosed(partyId)) endLinksOf(partyId)
     const hasDefault = find(CALENDAR, {ownerPartyId: toPartyId, isDefault: "Y"}).count() > 0
     const hoursId = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js").scheduleCalendarId(toPartyId)
     const hoursMade = hoursId ? timeOf(find(CALENDAR, {calendarId: hoursId}).one().createdDate) : null
     const calendars = Array.from(find(CALENDAR, {ownerPartyId: fromPartyId}).list())
+    const former = hasDefault ? calendars.filter(calendar => calendar.isDefault === "Y") : []
     for (const calendar of calendars) {
         calendar.set("ownerPartyId", toPartyId)
         if (calendar.calendarKindEnumId === "CalkResource" && hoursMade != null && timeOf(calendar.createdDate) <= hoursMade)
@@ -84,7 +87,9 @@ function merge(toPartyId, fromPartyId) {
         calendar.update()
     }
     mergeShares(toPartyId, fromPartyId)
-    return calendars.length
+    const {goesOn} = ec.resource.script("component://mr-mantle/service/mantle/work/CalendarOwners.js")
+    const others = former.filter(row => goesOn(row)).map(({calendarName, calendarId}) => calendarName || calendarId)
+    return {count: calendars.length, others}
 }
 // The calendars shared with the merged party by name are shared with the kept one. A share that another covers, with the same or a
 // higher permission for as long, ends, so two of one calendar may stay (share#Calendar makes them one). A person needs none for a
@@ -143,4 +148,4 @@ function accountChanged(value, before) {
     }
 }
 
-;({read, openShare, accountChanged, opensFor, looksAfterOwn, merge})
+;({read, openShare, accountChanged, opensFor, isClosed, isOrganization, looksAfterOwn, merge})
