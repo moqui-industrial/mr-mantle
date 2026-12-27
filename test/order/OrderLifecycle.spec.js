@@ -373,3 +373,22 @@ feature("invoices posted at two digits before lines rounded by currency keep the
         review.invoiceRows.some(row => row.invoiceId == discounted.invoiceId && row.lineDigits == 2 && row.differs == false)
     },
 })
+
+feature("the 50/50 split of an order's payment is halves in the order's currency, whatever decimals the amount is written with", {
+    when() {
+        const split = (currencyUomId, amount) => {
+            const { orderId, orderPartSeqId } = call("mantle.order.OrderServices.create#Order", { vendorPartyId, customerPartyId, facilityId, currencyUomId })
+            call("mantle.order.OrderServices.create#OrderPayments50Split", { orderId, orderPartSeqId, amount, fromPartyId: customerPartyId, toPartyId: vendorPartyId,
+                    paymentInstrumentEnumId: "PiCompanyCheck" })
+            return Array.from(ec.entity.find("mantle.account.payment.Payment").condition("orderId", orderId).orderBy("paymentId").list())
+                .map(payment => payment.amountUomId + " " + Number(String(payment.amount)))
+        }
+        return { usd: split("USD", 101), cent: split("USD", "0.05"), jpy: split("JPY", "101.00"), kwd: split("KWD", "1.01") }
+    },
+    then({ usd, cent, jpy, kwd }) {
+        usd == ["USD 50.5", "USD 50.5"]
+        cent == ["USD 0.03", "USD 0.02"]
+        jpy == ["JPY 51", "JPY 50"]
+        kwd == ["KWD 0.505", "KWD 0.505"]
+    },
+})

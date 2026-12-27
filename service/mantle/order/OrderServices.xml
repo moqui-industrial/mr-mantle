@@ -1428,7 +1428,9 @@ General Order Placement and eCommerce Usage
             <set field="amount" from="toDecimal(amount ?? orderPart?.partTotal ?? 0)"/>
             <if condition="amount.isZero()"><return message="Amount is 0.00, not creating Payments"/></if>
 
-            <set field="advanceAmount" from="amount.divide(2).setScale(amount.scale(), 'HALF_UP')"/>
+            <!-- halves in the order's currency, whatever decimals the amount is written with -->
+            <entity-find-one entity-name="mantle.order.OrderHeader" value-field="orderHeader"/>
+            <set field="advanceAmount" from="ec.l10n.roundCurrency(amount.divide(2), orderHeader?.currencyUomId || null)"/>
             <set field="remainingAmount" from="amount.subtract(advanceAmount)"/>
 
             <service-call name="mantle.account.PaymentServices.create#Payment" out-map="advanceOut"
