@@ -408,7 +408,7 @@ along with this software (see the LICENSE.md file). If not, see
             (issueFailedCount) and left final. A retry finds what was made (each obligation's unique key) and finishes the rest; a
             finalized run answers as it is (repeated), issuing any statement still not issued. No ledger
             entry, approval for payment or payment is made here. Refuses a run not approved (NOT_APPROVED), a pay group that is not
-            live (NOT_LIVE, naming each reason: every group of this build, the demonstration localization never being live), and
+            live (NOT_LIVE, naming each reason: every group calculated here, the demonstration localization never being live), and
             another employer's run (RECORD_UNAVAILABLE).</description>
         <in-parameters>
             <parameter name="payrollRunId" required="true"/>

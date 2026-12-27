@@ -1520,8 +1520,12 @@ The ledger account a user gives to a payment method of an internal organization 
   none of it approves it (`decide#BudgetRevision`); `revise#Budget` answers `waiting`. Amounts move within the total as before. A
   budget has one line of an account and period; several made before count as their sum.
 - Who changed a submitted purchase request does not approve it.
-- One's own manager is set by another HR editor, and one's own pay rate and the worker rate of one's own time by another payroll
-  editor. In a company with one such editor an administrator does it, or a second person is given the permission for a day.
+- An approval names the revision its approver read, and one that names none is refused (`REVISION_REQUIRED`), where it decided the
+  current one before: `orderRevision` for a purchase order and `agreementRevision` for an agreement in `decide#PurchaseApproval`,
+  `sourceRevision` in `decide#SupplierApproval` and `decide#ReturnException`. The pages of BOSS and Marble send it; a screen, a script
+  or an agent of your own has to.
+- One's own manager is set by another HR editor, and one's own pay rate, the bank account one's own pay goes to and the worker rate
+  of one's own time by another payroll editor. In a company with one such editor an administrator does it, or a second person is given the permission for a day.
 - A recurring invoice schedule whose template invoice was pointed to another customer or supplier makes no more drafts: each period
   fails and its billers are told (`RecurringInvoiceFailed`). End the schedule and add a new one from an invoice of the other party. A
   schedule keeps its side (`InvoiceSchedule.isPayable`) from when it is made; one made before has its template's.
@@ -1588,6 +1592,36 @@ and tax records and their file (`PayrollDocumentServices`) are refused without `
 The People and Payroll pages, an own payslip and a payroll run are as before. A report, a data document or an integration of your own
 that reads pay needs a user with `PAYROLL_VIEW`. On a database made before, with the server stopped, load
 `data/15-seed-initial/OrganizationFilters.xml` (Organization filters, above); until then these are found as before.
+
+## The taxpayer numbers of a W-2 and a 1099 (December 2026)
+
+The taxpayer numbers of both parties on a wage statement (W-2) and on a 1099 are stored encrypted, by a mark on the fields of the two
+forms (`DbFormField.isRestricted`). The forms are install data, which an upgrade does not load on its own:
+
+```sh
+./moqui load location=components/mr-mantle/data/20-install/TaxForms.xml
+```
+
+It writes the fields of the forms as shipped. A statement made before the load keeps its numbers unencrypted. One that was not
+exported can be deleted and made again after it; an exported one is kept as it is.
+
+## Whole card, account and identity numbers are asked for one at a time (December 2026)
+
+Every read answers these numbers masked, also to a user who may see them: `get#PartyPaymentMethodInfo` and its list, the REST resource
+`paymentMethods/info` among them, have `mayShowNumber` in place of `fullNumbers`, and no `cardNumber` or `accountNumber`. The whole number of one
+record is asked for by itself: `get#PaymentMethodNumber` (REST `paymentMethods/number`), `get#FinancialAccountNumber` or
+`get#QualificationNumber`. Each takes a sign-in of the last five minutes, which a login key or an API key never is (mr-moqui
+`docs/security/Recent-Auth.md`), so an integration that reads whole numbers with a key gets none.
+
+`GET /rest/s1/mantle/lookup` answers the id of each record found and the few fields that name and place it (name or subject, type,
+status, date), no longer the whole row. Read an amount, a note or the like from the record's own services. `lookup#ById`, for
+screens and scripts, is as before.
+
+## Who works for an organization and for its child (December 2026)
+
+A user finds the records of the organizations they work for and of those one level below them. Somebody who works for an organization and
+also for its child now has the child's own children too; before, that depended on the order in which the relationships were read. To see
+whom it concerns, look for a person with a current `PrtEmployee`, `PrtAgent` or `PrtMember` relationship to both.
 
 ## A held message is decided by who may work in its queue (December 2026)
 
