@@ -681,14 +681,11 @@ const todaySources = [
                 .slice(0, 20)
                 .map(found => ({
                     kind: "marketingRegistration",
-                    title:
-                        found.kindText +
-                        ": " +
-                        found.openCount +
-                        " " +
-                        L(found.openCount === 1 ? "registration still open" : "registrations still open") +
-                        " · " +
-                        found.title,
+                    title: ec.resource.expand("${kind}. Registrations still open: ${count} · ${title}", "", {
+                        kind: found.kindText,
+                        count: found.openCount,
+                        title: found.title
+                    }),
                     dueDate: ec.user.nowTimestamp,
                     recordKind: "event",
                     recordId: found.workEffortId,

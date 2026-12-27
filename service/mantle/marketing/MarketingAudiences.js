@@ -746,7 +746,7 @@ function requireStaffAccept(list, policy) {
             (list.contactListName || list.contactListId) +
             ", so staff accept nobody. " +
             (canAsk
-                ? "Add them without accepting: each gets the list's confirmation message. Who left the list before comes back only by signing up themselves"
+                ? "Add them without accepting: each gets the list's confirmation message. People who left the list before come back only by signing up themselves"
                 : "They can be added and wait, but are not asked yet. " + reasonText)
     )
 }

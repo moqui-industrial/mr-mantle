@@ -49,7 +49,7 @@ const askTexts = {
     ASK_SUPPRESSED: "Their address is suppressed",
     ASK_WITHDREW: "They left before, so only they can come back",
     ASK_STANDING: "Asked already, and the link still works",
-    ASK_LIMIT: "Their address got its confirmation messages of today"
+    ASK_LIMIT: "Their address has had all the confirmation messages it may get today"
 }
 
 const {textOrNull: text, nowMillis: nowMs} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")

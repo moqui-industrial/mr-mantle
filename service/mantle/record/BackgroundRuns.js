@@ -13,10 +13,10 @@ const rowsKept = "What it had done was kept: start it again for the rest."
 // Who of an import's or a merge's people were asked to confirm by the list's message, and why the others who wait were not.
 const asked = out => [
     out.askedCount
-        ? expand("${count} are asked to confirm by email; the messages go out over the next minutes", {count: out.askedCount})
+        ? expand("Asked to confirm by email: ${count}. The messages go out over the next minutes", {count: out.askedCount})
         : null,
     out.notAskedCount
-        ? expand("${count} wait and were not asked. ${why}", {count: out.notAskedCount, why: out.notAskedText})
+        ? expand("Waiting, and not asked: ${count}. ${why}", {count: out.notAskedCount, why: out.notAskedText})
         : null
 ]
 // service; entity and field: the record it is for, by the parameter that names it (one run at a time for each); title: what its
@@ -97,20 +97,20 @@ const kinds = {
         check: p => script("work/EventRegistrationsCalledOff.js").execute("checkCancel", p),
         told: out => ({
             message: [
-                expand("${cancelled} registrations cancelled", {cancelled: out.cancelledCount}),
-                out.refundCount ? expand("${refunds} refunds handed to Accounting", {refunds: out.refundCount}) : null,
+                expand("Registrations cancelled: ${cancelled}", {cancelled: out.cancelledCount}),
+                out.refundCount ? expand("Refunds handed to Accounting: ${refunds}", {refunds: out.refundCount}) : null,
                 out.refundFailedCount
-                    ? expand("${count} refunds not confirmed: their registrations are cancelled, and the page says which refunds can be sent again", {
+                    ? expand("Refunds not confirmed: ${count}. Their registrations are cancelled, and the page says which refunds can be sent again", {
                           count: out.refundFailedCount
                       })
                     : null,
                 out.attendedCount
-                    ? expand("${count} checked in to a date that had begun: their registrations are left as they are", {
+                    ? expand("Checked in to a date that had begun: ${count}. Their registrations are left as they are", {
                           count: out.attendedCount
                       })
                     : null,
                 out.restored
-                    ? expand("The event was restored meanwhile: ${left} registrations are left as they are", {
+                    ? expand("The event was restored meanwhile. Registrations left as they are: ${left}", {
                           left: out.leftCount
                       })
                     : null,

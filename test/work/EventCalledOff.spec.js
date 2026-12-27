@@ -595,7 +595,7 @@ feature(
         then(r) {
             r.confirmed == "EvrConfirmed"
             r.run.hasProblems
-            r.run.resultMessage.includes("1 registrations cancelled") && r.run.resultMessage.includes("1 refunds not confirmed")
+            r.run.resultMessage.includes("Registrations cancelled: 1") && r.run.resultMessage.includes("Refunds not confirmed: 1")
             states(r.entered.registrationIds) == "EvrCancelled" && refunds(r.entered.registrationIds) == "ErfFailed"
             r.found.openCount == 0 && r.found.refundFailedCount == 1
             // it is Accounting's to finish: not asked for again
