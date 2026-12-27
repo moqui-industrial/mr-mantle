@@ -5,13 +5,7 @@
 const DEFAULT_LINK_DAYS = 365
 const UNDO_MS = 86400000
 
-const toMillis = value => {
-    if (value == null || value === "") return null
-    if (typeof value === "number") return value
-    if (value instanceof Date) return value.getTime()
-    const number = Number(value)
-    return Number.isNaN(number) ? new Date(String(value)).getTime() : number
-}
+const {toMillis} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const idsOf = tokenRow =>
     String(tokenRow?.unsubscribedListIds || "")
         .split(",")

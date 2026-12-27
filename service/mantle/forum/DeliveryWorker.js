@@ -15,8 +15,7 @@ const F = 'mantle.forum.',
 // the ledger's sources of the forum's mail
 const SOURCES = { notice: 'MdsrcForumNotice', digest: 'MdsrcForumDigest' }
 const FORUM_SOURCES = [SOURCES.notice, SOURCES.digest]
-const find = (n, p) => ec.entity.find(n).condition(p || {})
-const one = (n, p) => find(n, p).one()
+const { checkedFind: find, checkedOne: one } = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
 const write = (n, p) => {
     const v = ec.entity.makeValue(n)
     for (const [k, x] of Object.entries(p)) v.set(k, x)

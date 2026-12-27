@@ -42,10 +42,15 @@ const approvalModes = ["RbamAutomatic", "RbamApprovers"]
 const requestedStatuses = ["WefRequested", "WeaaRequested"]
 const assignedStatuses = ["WefAssigned", "WeaaAssigned"]
 
-const {blank, textOrNull: text, yes, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
-const nowMs = () => ms(ec.user.nowTimestamp)
+const {
+    blank,
+    textOrNull: text,
+    yes,
+    enumText,
+    nowMillis: nowMs,
+    dayKey: dayText
+} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const dateText = value => (value == null || value === "" ? "" : lib.dateText(value))
-const dayText = millis => ec.l10n.format(String(millis), "yyyy-MM-dd")
 const ids = list => Array.from(new Set(list.filter(Boolean)))
 const minutesText = minutes => (minutes % 60 === 0 ? minutes / 60 + (minutes === 60 ? " hour" : " hours") : minutes + " minutes")
 
@@ -854,7 +859,6 @@ function findBookable(p) {
     if (!broad && !caps.bookingViewAssigned)
         denied("PERMISSION_DENIED", "A resource policy, resource or booking approval view is required")
     const f = ec.entity.conditionFactory
-    const like = value => "%" + String(value).replace(/[\\%_]/g, character => "\\" + character) + "%"
     // in the finds, before their limit
     const words = (text(p.text) || "").split(/\s+/).filter(Boolean)
     const minCapacity = Number(p.minCapacity) || 0
@@ -863,9 +867,12 @@ function findBookable(p) {
         if (named) query = query.condition(idField, "in", idList?.length ? Array.from(idList) : ["_NA_"])
         for (const word of words) {
             const siteIds = Array.from(
-                find(FACILITY).condition(f.makeCondition("facilityName", "like", like(word)).ignoreCase()).selectField("facilityId").list()
+                find(FACILITY)
+                    .condition(f.makeCondition("facilityName", "contains", word).ignoreCase())
+                    .selectField("facilityId")
+                    .list()
             ).map(row => row.facilityId)
-            const either = [f.makeCondition(nameField, "like", like(word)).ignoreCase()]
+            const either = [f.makeCondition(nameField, "contains", word).ignoreCase()]
             if (siteIds.length) either.push(f.makeCondition(siteField, "in", siteIds))
             query = query.condition(f.makeCondition(either, "or"))
         }

@@ -1,8 +1,7 @@
 /* Disabled-site, checkpointed legacy metadata conversion. Each root is its own transaction. */
 const F = 'mantle.forum.',
     E = 'mantle.party.communication.'
-const find = (n, p) => ec.entity.find(n).condition(p || {})
-const one = (n, p) => find(n, p).one()
+const { checkedFind: find, checkedOne: one } = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
 const create = (n, p) => {
     const v = ec.entity.makeValue(n)
     for (const [k, x] of Object.entries(p)) v.set(k, x)

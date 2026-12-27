@@ -1354,14 +1354,7 @@ along with this software (see the LICENSE.md file). If not, see
             planItemList = []
             const ids = workEffortIds == null ? [] : (typeof workEffortIds === 'string' ? workEffortIds.split(',') : Array.from(workEffortIds))
                     .map((id) => String(id).trim()).filter((id) => id)
-            const toMillis = (value) => {
-                if (value == null || value === '') return null
-                if (typeof value === 'number') return value
-                const text = String(value)
-                if (/^-?\d+$/.test(text)) return Number(text)
-                const parsed = Date.parse(text)
-                return Number.isNaN(parsed) ? null : parsed
-            }
+            const {toMillis} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             const dayOf = (value) => toMillis(value) == null ? null : ec.l10n.format(String(toMillis(value)), 'yyyy-MM-dd')
             const doneStatus = (statusId) => ['WeComplete', 'WeClosed'].includes(statusId)
             const rows = ids.length ? Array.from(ec.service.sync().name('mantle.work.ProjectServices.get#WorkItemTree').parameters({workEffortIds: ids,
@@ -1628,10 +1621,10 @@ along with this software (see the LICENSE.md file). If not, see
                     <!-- a personal contact only for its owner -->
                     <econdition field-name="privateOwnerUserId" from="ec.user.userId" or-null="true"/>
                     <econditions combine="or">
-                        <econdition field-name="firstName" operator="like" value="${term}%" ignore-case="true" ignore="!term"/>
-                        <econdition field-name="lastName" operator="like" value="${term}%" ignore-case="true" ignore="!term"/>
-                        <econdition field-name="organizationName" operator="like" value="${term}%" ignore-case="true" ignore="!term"/>
-                        <econdition field-name="pseudoId" operator="like" value="${term}%" ignore-case="true" ignore="!term"/>
+                        <econdition field-name="firstName" operator="begins" from="term" ignore-case="true" ignore="!term"/>
+                        <econdition field-name="lastName" operator="begins" from="term" ignore-case="true" ignore="!term"/>
+                        <econdition field-name="organizationName" operator="begins" from="term" ignore-case="true" ignore="!term"/>
+                        <econdition field-name="pseudoId" operator="begins" from="term" ignore-case="true" ignore="!term"/>
                     </econditions>
                     <order-by field-name="^firstName,^lastName,^organizationName"/>
                 </entity-find>
@@ -1811,7 +1804,7 @@ along with this software (see the LICENSE.md file). If not, see
                     .condition('workEffortTypeEnumId', 'WetRelease').condition('workEffortName', name).disableAuthz().count() > 0) {
                 ec.message.addError(ec.resource.expand('The project has a release ${name} already', '', {name})); return
             }
-            const millis = (value) => value == null || value === '' ? null : (/^-?\d+$/.test(String(value)) ? Number(String(value)) : Date.parse(String(value)))
+            const {toMillis: millis} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             if (estimatedStartDate != null && estimatedCompletionDate != null && millis(estimatedCompletionDate) < millis(estimatedStartDate)) {
                 ec.message.addError(ec.l10n.localize('The due date is not before the start')); return
             }
@@ -1935,10 +1928,10 @@ along with this software (see the LICENSE.md file). If not, see
             const clear = (clearFields == null || clearFields === '' ? [] : typeof clearFields === 'string' ? clearFields.split(',') : Array.from(clearFields))
                     .map((name) => String(name).trim())
             for (const name of clear) if (['description', 'estimatedStartDate', 'estimatedCompletionDate'].includes(name)) fields[name] = null
-            const millis = (value) => value == null || value === '' ? null : (/^-?\d+$/.test(String(value)) ? Number(String(value)) : Date.parse(String(value)))
+            const {toMillis: millis} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             const start = millis('estimatedStartDate' in fields ? fields.estimatedStartDate : plan.estimatedStartDate)
             const end = millis('estimatedCompletionDate' in fields ? fields.estimatedCompletionDate : plan.estimatedCompletionDate)
-            if (start != null && end != null && !Number.isNaN(start) && !Number.isNaN(end) && end < start) { ec.message.addError(ec.l10n.localize('The due date is not before the start')); return }
+            if (start != null && end != null && end < start) { ec.message.addError(ec.l10n.localize('The due date is not before the start')); return }
             if (statusId && statusId !== plan.statusId) {
                 // a gated milestone is reached only while its approval holds (approve#MilestoneApproval; R14: checked at the action)
                 if (plan.workEffortTypeEnumId === 'WetMilestone' && ['WeComplete', 'WeClosed'].includes(statusId) && !['WeComplete', 'WeClosed'].includes(plan.statusId)
@@ -2035,7 +2028,7 @@ along with this software (see the LICENSE.md file). If not, see
             const workAccess = ec.resource.script('component://mr-mantle/service/mantle/work/WorkAccess.js')
             if (release == null || release.workEffortTypeEnumId !== 'WetRelease' || !workAccess.seenWork([workEffortId]).size) { ec.message.addError(ec.resource.expand('Release ${workEffortId} not found', '', {workEffortId})); return }
             const L = (text) => ec.l10n.localize(text)
-            const toMillis = (value) => value == null || value === '' ? null : (/^-?\d+$/.test(String(value)) ? Number(String(value)) : Date.parse(String(value)))
+            const {toMillis} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             const dayOf = (value) => toMillis(value) == null ? '' : ec.l10n.format(String(toMillis(value)), 'yyyy-MM-dd')
             // text in markdown: no html, no emphasis or links by accident
             const md = (text) => String(text == null ? '' : text).replace(/[\\`*_\[\]<>]/g, (ch) => '\\' + ch).replace(/\s+/g, ' ').trim()
@@ -2224,7 +2217,7 @@ along with this software (see the LICENSE.md file). If not, see
                 if (ec.message.hasError()) return
             }
             const body = String(notesText).replace(/\r\n/g, '\n').trim()
-            const toMillis = (value) => value == null || value === '' ? null : (/^-?\d+$/.test(String(value)) ? Number(String(value)) : Date.parse(String(value)))
+            const {toMillis} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             const released = ['WeComplete', 'WeClosed'].includes(release.statusId)
             const when = released ? (release.actualCompletionDate || ec.user.nowTimestamp) : release.estimatedCompletionDate
             const dateText = toMillis(when) == null ? '' : ec.l10n.format(String(toMillis(when)), 'yyyy-MM-dd')
@@ -2604,15 +2597,7 @@ along with this software (see the LICENSE.md file). If not, see
             while (ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortId', rootWorkEffortId + '-SP-' + sprintNumber).disableAuthz().count() > 0) sprintNumber++
             workEffortId = rootWorkEffortId + '-SP-' + sprintNumber
             workEffortName = ec.resource.expand('Sprint ${sprintNumber}', '', {sprintNumber})
-            const toMillis = (value) => {
-                if (value == null || value === '') return null
-                if (typeof value === 'number') return value
-                const text = String(value)
-                if (/^-?\d+$/.test(text)) return Number(text)
-                const parsed = Date.parse(text)
-                return Number.isNaN(parsed) ? null : parsed
-            }
-            const dayText = (millis) => ec.l10n.format(String(millis), 'yyyy-MM-dd')
+            const {toMillis, dayKey: dayText} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             const dayMillis = (text) => toMillis(ec.l10n.parseTimestamp(text + ' 00:00:00.000', 'yyyy-MM-dd HH:mm:ss.SSS'))
             const addDays = (text, days) => { const d = new Date(text + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + days); return d.toISOString().substring(0, 10) }
             const weekday = (text) => new Date(text + 'T12:00:00Z').getUTCDay()
@@ -2658,7 +2643,7 @@ along with this software (see the LICENSE.md file). If not, see
             if (project == null || project.workEffortTypeEnumId !== 'WetProject') { ec.message.addError(ec.resource.expand('Project ${rootWorkEffortId} not found', '', {rootWorkEffortId})); return }
             const defaults = ec.service.sync().name('mantle.work.ProjectServices.get#SprintDefaults').parameters({rootWorkEffortId: rootWorkEffortId}).call() || {}
             const day = (text) => ec.l10n.parseTimestamp(text + ' 00:00:00.000', 'yyyy-MM-dd HH:mm:ss.SSS')
-            const millis = (value) => value == null || value === '' ? null : (/^-?\d+$/.test(String(value)) ? Number(String(value)) : Date.parse(String(value)))
+            const {toMillis: millis} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             const start = estimatedStartDate || day(defaults.startDay)
             const end = estimatedCompletionDate || day(defaults.endDay)
             if (start != null && end != null && millis(end) < millis(start)) { ec.message.addError(ec.l10n.localize('A sprint ends after it starts')); return }
@@ -2695,10 +2680,10 @@ along with this software (see the LICENSE.md file). If not, see
             if (description != null) fields.description = String(description)
             if (estimatedStartDate != null) fields.estimatedStartDate = estimatedStartDate
             if (estimatedCompletionDate != null) fields.estimatedCompletionDate = estimatedCompletionDate
-            const millis = (value) => value == null || value === '' ? null : (/^-?\d+$/.test(String(value)) ? Number(String(value)) : Date.parse(String(value)))
+            const {toMillis: millis} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             const start = millis(fields.estimatedStartDate ?? sprint.estimatedStartDate)
             const end = millis(fields.estimatedCompletionDate ?? sprint.estimatedCompletionDate)
-            if (start != null && end != null && !Number.isNaN(start) && !Number.isNaN(end) && end < start) { ec.message.addError(ec.l10n.localize('A sprint ends after it starts')); return }
+            if (start != null && end != null && end < start) { ec.message.addError(ec.l10n.localize('A sprint ends after it starts')); return }
             if (capacity != null) {
                 const text = String(capacity).trim()
                 const number = text === '' ? null : Number(text)

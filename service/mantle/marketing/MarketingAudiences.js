@@ -70,9 +70,8 @@ const memberStatusFilters = {
 }
 const batchCap = 500
 
-const {text, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {text, enumText, nowMillis: nowMs} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const blank = value => value == null || value === ""
-const nowMs = () => lib.ms(ec.user.nowTimestamp)
 const organizationName = partyId => (partyId ? one("mantle.party.Organization", {partyId})?.organizationName || partyId : "")
 const listOf = value =>
     value == null
@@ -219,7 +218,7 @@ function findLists(p) {
         query = query.condition(
             factory.makeCondition(
                 ["contactListId", "contactListName", "description"].map(field =>
-                    factory.makeCondition(field, "like", "%" + text(p.text) + "%").ignoreCase()
+                    factory.makeCondition(field, "contains", text(p.text)).ignoreCase()
                 ),
                 "or"
             )

@@ -79,7 +79,7 @@ function query(entityName, conditions) {
 }
 const listOf = (entityName, conditions) => Array.from(query(entityName, conditions).list())
 const ms = value => lib.ms(value)
-const nowMs = () => ms(ec.user.nowTimestamp)
+const {nowMillis: nowMs} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const current = row => lib.active(row)
 function refuse(reason, message) {
     const error = new Error(reason + ": " + message)

@@ -21,19 +21,18 @@ let ef = ec.entity.find("mantle.party.FindPartyView").distinct(true)
 ef = ef.selectField("partyId")
 
 const cf = ec.entity.conditionFactory
-const wildcard = leadingWildcard ? "%" : ""
-// a LIKE condition on the field with the value and a trailing wildcard, optionally ignoring case
-const like = (field, value, ignoreCase = true) =>
-        cf.makeActionConditionDirect(field, "like", wildcard + value + "%", null, null, ignoreCase)
+// the field starts with the value, or has it anywhere with a leadingWildcard, optionally ignoring case
+const textIn = (field, value, ignoreCase = true) =>
+        cf.makeCondition(field, leadingWildcard ? "contains" : "begins", value, false, ignoreCase)
 
-if (partyId) ef = ef.condition(like("partyId", partyId))
-if (pseudoId) ef = ef.condition(like("pseudoId", pseudoId))
+if (partyId) ef = ef.condition(textIn("partyId", partyId))
+if (pseudoId) ef = ef.condition(textIn("pseudoId", pseudoId))
 if (partyTypeEnumId) ef = ef.condition("partyTypeEnumId", partyTypeEnumId)
 if (disabled) ef = ef.condition("disabled", disabled)
 if (customerStatusId) ef = ef.condition("customerStatusId", customerStatusId)
 if (hasDuplicates) ef = ef.condition("hasDuplicates", hasDuplicates)
 if (roleTypeId) ef = ef.condition("roleTypeId", roleTypeId)
-if (username) ef = ef.condition(like("username", username))
+if (username) ef = ef.condition(textIn("username", username))
 
 if (combinedName) {
     // support splitting by just one space for first/last names
@@ -43,14 +42,14 @@ if (combinedName) {
         fnSplit = combinedName.substring(0, combinedName.indexOf(" "))
         lnSplit = combinedName.substring(combinedName.indexOf(" ") + 1)
     }
-    const cnCondList = [like("organizationName", combinedName), like("firstName", fnSplit), like("lastName", lnSplit)]
+    const cnCondList = [textIn("organizationName", combinedName), textIn("firstName", fnSplit), textIn("lastName", lnSplit)]
     ef = ef.condition(cf.makeCondition(cnCondList, "or"))
 }
 
-if (organizationName) ef = ef.condition(like("organizationName", organizationName))
-if (firstName) ef = ef.condition(like("firstName", firstName))
-if (lastName) ef = ef.condition(like("lastName", lastName))
-if (suffix) ef = ef.condition(like("suffix", suffix))
+if (organizationName) ef = ef.condition(textIn("organizationName", organizationName))
+if (firstName) ef = ef.condition(textIn("firstName", firstName))
+if (lastName) ef = ef.condition(textIn("lastName", lastName))
+if (suffix) ef = ef.condition(textIn("suffix", suffix))
 
 // The address, phone and email criteria. An employee is not found by a private contact the user is not shown
 // (PersonPrivacy.js): searchLimits adds the condition, over the same criteria.
@@ -64,41 +63,41 @@ const addContactCriteria = (criteria, purposeField) => {
 const equal = (field, value) => cf.makeCondition(field, "equals", value)
 
 const postalCriteria = []
-if (address1) postalCriteria.push(like("address1", address1))
-if (address2) postalCriteria.push(like("address2", address2))
-if (city) postalCriteria.push(like("city", city))
+if (address1) postalCriteria.push(textIn("address1", address1))
+if (address2) postalCriteria.push(textIn("address2", address2))
+if (city) postalCriteria.push(textIn("city", city))
 if (stateProvinceGeoId) postalCriteria.push(equal("stateProvinceGeoId", stateProvinceGeoId))
-if (postalCode) postalCriteria.push(like("postalCode", postalCode))
+if (postalCode) postalCriteria.push(textIn("postalCode", postalCode))
 addContactCriteria(postalCriteria, "postalContactMechPurposeId")
 
 const telecomCriteria = []
 if (countryCode) telecomCriteria.push(equal("countryCode", countryCode))
 if (areaCode) telecomCriteria.push(equal("areaCode", areaCode))
-if (contactNumber) telecomCriteria.push(like("contactNumber", contactNumber, false))
+if (contactNumber) telecomCriteria.push(textIn("contactNumber", contactNumber, false))
 addContactCriteria(telecomCriteria, "telecomContactMechPurposeId")
 
-if (emailAddress) addContactCriteria([like("emailAddress", emailAddress)], "emailContactMechPurposeId")
+if (emailAddress) addContactCriteria([textIn("emailAddress", emailAddress)], "emailContactMechPurposeId")
 
-if (assetSerialNumber) ef = ef.condition(like("assetSerialNumber", assetSerialNumber))
+if (assetSerialNumber) ef = ef.condition(textIn("assetSerialNumber", assetSerialNumber))
 
 const userId = ec.user.userId || null
 
 // one text against the names, emails, phones and organizations, as one or-condition so the count stays exact
 const anyText = anyField == null ? "" : String(anyField).trim()
 if (anyText) {
-    const branches = [like("organizationName", anyText), like("firstName", anyText), like("lastName", anyText)]
+    const branches = [textIn("organizationName", anyText), textIn("firstName", anyText), textIn("lastName", anyText)]
     // first and last name in either order, split at each space ("Mary Ann Lee": "Mary" + "Ann Lee", "Mary Ann" + "Lee")
     const words = anyText.replace(/,/g, " ").split(/\s+/).filter((word) => word)
     for (let split = 1; split < words.length; split++) {
         const head = words.slice(0, split).join(" ")
         const rest = words.slice(split).join(" ")
-        branches.push(cf.makeCondition([like("firstName", head), like("lastName", rest)], "and"))
-        branches.push(cf.makeCondition([like("lastName", head), like("firstName", rest)], "and"))
+        branches.push(cf.makeCondition([textIn("firstName", head), textIn("lastName", rest)], "and"))
+        branches.push(cf.makeCondition([textIn("lastName", head), textIn("firstName", rest)], "and"))
     }
     if (!/\s/.test(anyText)) {
-        branches.push(cf.makeCondition([like("emailAddress", anyText), cf.makeCondition("emailContactMechTypeEnumId", "equals", "CmtEmailAddress"),
+        branches.push(cf.makeCondition([textIn("emailAddress", anyText), cf.makeCondition("emailContactMechTypeEnumId", "equals", "CmtEmailAddress"),
             cf.makeConditionDate("emailFromDate", "emailThruDate", null)].concat(contactPrivacy.searchLimits((find) =>
-                find.condition(like("emailAddress", anyText)).condition("contactMechTypeEnumId", "CmtEmailAddress"),
+                find.condition(textIn("emailAddress", anyText)).condition("contactMechTypeEnumId", "CmtEmailAddress"),
                 "emailContactMechPurposeId")), "and"))
     }
     // the parties found apart and added by id (an organization's people, phones by their digits), up to maxIds each, a
@@ -111,7 +110,7 @@ if (anyText) {
     }
     // the people whose current contact or employee relationship is to an organization of that name the user may see
     const orgIds = Array.from(ec.entity.find("mantle.party.PartyDetail").condition("partyTypeEnumId", "PtyOrganization")
-            .condition(like("organizationName", anyText)).condition(cf.makeCondition("disabled", "not-equals", "Y", true))
+            .condition(textIn("organizationName", anyText)).condition(cf.makeCondition("disabled", "not-equals", "Y", true))
             .condition(cf.makeCondition([cf.makeCondition("privateOwnerUserId", "equals", null),
                 cf.makeCondition("privateOwnerUserId", "equals", userId ?? "_NA_")], "or"))
             .selectField("partyId").limit(maxIds).list()).map((org) => org.partyId)

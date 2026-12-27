@@ -82,8 +82,7 @@ const newAttemptKey = () =>
         .replace(/[^A-Za-z0-9]/g, "")
         .slice(0, 20) || ec.user.randomCode(20)
 const seqOf = count => String(count).padStart(3, "0")
-const {text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
-const nowMs = () => ms(ec.user.nowTimestamp)
+const {text, nowMillis: nowMs} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 
 // queue: one delivery per event, recipient, channel and template key (an existing one is answered, never a second);
 // sendNow tries it at once in its own transaction. {deliveryId, created, statusId}.

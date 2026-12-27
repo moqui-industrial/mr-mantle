@@ -18,9 +18,7 @@ const WORK = "mantle.work.effort.WorkEffort",
     ASSET = "mantle.product.asset.Asset",
     PRODUCT = "mantle.product.Product",
     FACILITY = "mantle.facility.Facility",
-    UOM = "moqui.basic.Uom",
-    ENUM = "moqui.basic.Enumeration",
-    STATUS = "moqui.basic.StatusItem"
+    UOM = "moqui.basic.Uom"
 const releasedStatuses = ["WeApproved", "WeInProgress"]
 const openStatuses = ["WeInPlanning", "WeApproved", "WeInProgress", "WeOnHold"]
 // held stock by status, never from available to promise (R-MFG-24): a held asset keeps its ATP
@@ -29,16 +27,13 @@ const materialTypes = ["PtAsset"]
 const optionLimit = 20
 const shortageRunLimit = 100
 const zero = () => toDecimal(0)
-const dec = value => toDecimal(value ?? 0)
-const {blank, yes} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {blank, yes, dec, enumText, statusText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const str = value => (blank(value) ? null : String(value))
 const text = value => (value == null ? null : dec(value).compare(0) === 0 ? "0" : String(dec(value).toNumber()))
 const production = () => ec.resource.script("component://mr-mantle/service/mantle/work/Production.js")
 const orders = () => ec.resource.script("component://mr-mantle/service/mantle/work/ProductionOrders.js")
 const productionPolicy = () => ec.resource.script("component://mr-mantle/service/mantle/work/ProductionPolicy.js")
 const payables = () => ec.resource.script("component://mr-mantle/service/mantle/account/Payables.js")
-const enumText = enumId => (enumId ? one(ENUM, {enumId})?.description || enumId : "")
-const statusText = statusId => (statusId ? one(STATUS, {statusId})?.description || statusId : "")
 // a work order's status in Manufacturing's words (StatusLabels.js productionRun)
 const statusLabels = () => ec.resource.script("component://mr-mantle/service/mantle/other/StatusLabels.js")
 const runText = statusId => statusLabels().statusLabel(statusId, "productionRun")

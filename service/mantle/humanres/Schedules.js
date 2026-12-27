@@ -54,8 +54,7 @@ const stateTexts = {current: "In effect", future: "Coming", ended: "Ended"}
 const previewDays = 62
 
 const ms = lib.ms
-const nowMs = () => ms(ec.user.nowTimestamp)
-const {text, yes: truthy} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {text, yes: truthy, nowMillis: nowMs} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const unique = people.unique
 const round = value => Math.round(value * 100) / 100
 const stamp = millis => (millis == null ? null : new Date(millis))

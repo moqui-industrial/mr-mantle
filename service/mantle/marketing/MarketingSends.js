@@ -89,8 +89,13 @@ const openStatuses = ["CsDraft", "CsAwaitingApproval", "CsApproved", "CsSchedule
 const privateLink =
     /(href|src|background)\s*=\s*["']?\s*(\/(qapps|apps|vapps|rest|tools|system|m)\/|[a-z]+:\/\/[^"'\s>]*\/(qapps|apps|vapps|rest)\/|(dbresource|component|file|content):)/i
 
-const {text, blank, statusText, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
-const nowMs = () => ms(ec.user.nowTimestamp)
+const {
+    text,
+    blank,
+    statusText,
+    enumText,
+    nowMillis: nowMs
+} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const listOf = value =>
     value == null || value === ""
         ? []
@@ -501,10 +506,11 @@ function findSends(p) {
     if (!blank(p.rangeThru)) query = query.condition("scheduledDate", "less", p.rangeThru)
     if (!blank(p.text)) {
         const factory = ec.entity.conditionFactory
-        const like = "%" + text(p.text).replace(/[\\%_]/g, c => "\\" + c) + "%"
         query = query.condition(
             factory.makeCondition(
-                ["campaignSendId", "sendName", "subject"].map(field => factory.makeCondition(field, "like", like).ignoreCase()),
+                ["campaignSendId", "sendName", "subject"].map(field =>
+                    factory.makeCondition(field, "contains", text(p.text)).ignoreCase()
+                ),
                 "or"
             )
         )

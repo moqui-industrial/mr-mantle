@@ -64,8 +64,7 @@ const receiptNames = /\.(png|jpe?g|gif|webp|heic|heif|pdf|txt)$/i
 const receiptName = name => receiptNames.test(String(name || ""))
 
 const ms = lib.ms
-const nowMs = () => ms(ec.user.nowTimestamp)
-const {text, yes: truthy} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {text, yes: truthy, nowMillis: nowMs} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const unique = people.unique
 const first = query => Array.from(query.limit(1).list())[0] || null
 const zero = () => toDecimal(0)

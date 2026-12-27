@@ -1590,7 +1590,7 @@ along with this software (see the LICENSE.md file). If not, see
                         .orderBy('-lastUpdatedDate').limit(max - resultList.length).disableAuthz().list())
             } else {
                 rows = Array.from(ec.entity.find('moqui.resource.GitMergeRequest').condition('repositoryId', 'in', visible)
-                        .condition(ec.entity.conditionFactory.makeCondition('title', 'like', '%' + words + '%').ignoreCase())
+                        .condition(ec.entity.conditionFactory.makeCondition('title', 'contains', words).ignoreCase())
                         .orderBy('-lastUpdatedDate').limit(max - resultList.length).disableAuthz().list())
             }
             for (const mr of rows) resultList.push({kind: 'mergeRequest', repositoryId: mr.repositoryId, mergeRequestId: mr.mergeRequestId,

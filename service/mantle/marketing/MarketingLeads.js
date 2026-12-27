@@ -97,11 +97,15 @@ const RULE_FIELDS = [
 const DAY = 86400000
 const emailPattern = /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/
 
-const {blank, textOrNull: text, yes, statusText, enumText} = ec.resource.script(
-    "component://framework/service/org/moqui/ScriptLib.js"
-)
+const {
+    blank,
+    textOrNull: text,
+    yes,
+    statusText,
+    enumText,
+    nowMillis: nowMs
+} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const limited = (value, length) => (blank(value) ? null : String(value).trim().substring(0, length))
-const nowMs = () => Number(ms(ec.user.nowTimestamp))
 const L = words => ec.l10n.localize(words)
 const listOf = value =>
     value == null

@@ -57,9 +57,7 @@ const WORK = "mantle.work.effort.WorkEffort",
     ASSET = "mantle.product.asset.Asset",
     OUTAGE = "mantle.work.effort.ResourceUnavailability",
     FACILITY = "mantle.facility.Facility",
-    PRODUCT = "mantle.product.Product",
-    STATUS = "moqui.basic.StatusItem",
-    ENUM = "moqui.basic.Enumeration"
+    PRODUCT = "mantle.product.Product"
 const runStatuses = ["WeApproved", "WeInProgress", "WeOnHold"]
 const blockedEquipment = ["AstDeactivated", "AstOnHold", "AstDelivered"]
 const stockTypes = ["AstTpInventory", "AstTpSupplies"]
@@ -75,8 +73,7 @@ const groups = [
 ]
 
 const zero = () => toDecimal(0)
-const dec = value => toDecimal(value ?? 0)
-const {blank, yes} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {blank, yes, dec, statusText, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const str = value => (blank(value) ? null : String(value).trim())
 const text = value => (value == null ? null : dec(value).compare(0) === 0 ? "0" : String(dec(value).toNumber()))
 const when = value => lib.dateText(value)
@@ -85,14 +82,12 @@ const orders = () => ec.resource.script("component://mr-mantle/service/mantle/wo
 const quantities = () => ec.resource.script("component://mr-mantle/service/mantle/work/ProductionQuantities.js")
 const quality = () => ec.resource.script("component://mr-mantle/service/mantle/work/ProductionQuality.js")
 const productionPolicy = () => ec.resource.script("component://mr-mantle/service/mantle/work/ProductionPolicy.js")
-const statusText = statusId => (statusId ? one(STATUS, {statusId})?.description || statusId : "")
 // a work order's and an operation's status in Manufacturing's words (StatusLabels.js): an operation On hold is Paused, one not
 // started is Ready or Blocked when its readiness is known
 const statusLabels = () => ec.resource.script("component://mr-mantle/service/mantle/other/StatusLabels.js")
 const runText = statusId => statusLabels().statusLabel(statusId, "productionRun")
 const opText = (statusId, ready) => statusLabels().statusLabel(statusId, "productionOperation", ready == null ? {} : {ready})
 const groupLabel = group => opText(group.statusId, group.ready)
-const enumText = enumId => (enumId ? one(ENUM, {enumId})?.description || enumId : "")
 const productName = productId => (productId ? one(PRODUCT, {productId})?.productName || productId : "")
 const facilityName = facilityId => {
     const facility = facilityId ? one(FACILITY, {facilityId}) : null

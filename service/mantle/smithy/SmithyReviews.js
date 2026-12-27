@@ -423,7 +423,7 @@ kit => {
         if (p.reviewerHandle) filters.push(cond("reviewerUserId", "equals", userOf(p.reviewerHandle)))
         if (p.targetRef) filters.push(cond("targetRef", "equals", text(p.targetRef).replace(/^refs\/heads\//, "")))
         if (p.query)
-            filters.push(cf().makeCondition("title", "like", "%" + text(p.query).replace(/[%_\\]/g, "_") + "%", false, true))
+            filters.push(cf().makeCondition("title", "contains", text(p.query), false, true))
         const source = p.reviewerHandle ? M + "SmithyAssignedReview" : p.groupId ? M + "SmithyGroupReview" : GMR
         const base = () => {
             let query = find(source)

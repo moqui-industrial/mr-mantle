@@ -462,12 +462,7 @@ along with this software (see the LICENSE.md file). If not, see
             if (!partyId) partyId = userId ? ec.entity.find('moqui.security.UserAccount').condition('userId', userId).disableAuthz().one()?.partyId
                     : ec.user.userAccount?.partyId
             if (!partyId) return
-            const toMillis = (value) => {
-                if (value == null || value === '') return null
-                if (value instanceof Date) return value.getTime()
-                const text = String(value)
-                return /^-?\d+$/.test(text) ? Number(text) : Date.parse(text)
-            }
+            const {toMillis} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             if (!fromDate || !thruDate) {
                 const today = ec.user.getPeriodRange('day', '0', String(toMillis(ec.user.nowTimestamp)))
                 if (!fromDate) fromDate = today[0]

@@ -44,8 +44,7 @@ const maxDepth = 50
 const pageCap = 2000
 
 const ms = lib.ms
-const nowMs = () => ms(ec.user.nowTimestamp)
-const {text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {text, nowMillis: nowMs} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const unique = people.unique
 const openAt = lib.active
 const stateOf = (row, at) =>

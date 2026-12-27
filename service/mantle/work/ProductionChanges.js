@@ -43,14 +43,11 @@ const WORK = "mantle.work.effort.WorkEffort",
     ASSOC = "mantle.product.ProductAssoc",
     BOM_ITEM = "mantle.product.bom.ProductBomItem",
     SUPPLY = "mantle.request.requirement.RequirementSupply",
-    FACILITY = "mantle.facility.Facility",
-    STATUS = "moqui.basic.StatusItem",
-    ENUM = "moqui.basic.Enumeration"
+    FACILITY = "mantle.facility.Facility"
 const openStatuses = ["WeInPlanning", "WeApproved", "WeInProgress", "WeOnHold"]
 const releasedStatuses = ["WeApproved", "WeInProgress", "WeOnHold"]
 const zero = () => toDecimal(0)
-const dec = value => toDecimal(value ?? 0)
-const {blank, yes} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {blank, yes, dec, statusText, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const str = value => (blank(value) ? null : String(value).trim())
 const text = value => (value == null ? null : dec(value).compare(0) === 0 ? "0" : String(dec(value).toNumber()))
 const atLeastZero = value => (value.compare(0) > 0 ? value : zero())
@@ -62,12 +59,10 @@ const payables = () => ec.resource.script("component://mr-mantle/service/mantle/
 const approvals = () => ec.resource.script("component://mr-mantle/service/mantle/work/ProductionApprovals.js")
 // a change's kind of approval (the one approval model, ProductionApprovals.js): a substitution's, an amendment's
 const kindOfChange = change => (change.changeTypeEnumId === "PchtAmendment" ? "WakAmendment" : "WakSubstitution")
-const statusText = statusId => (statusId ? one(STATUS, {statusId})?.description || statusId : "")
 // a work order's and an operation's status in Manufacturing's words (StatusLabels.js productionRun, productionOperation)
 const statusLabels = () => ec.resource.script("component://mr-mantle/service/mantle/other/StatusLabels.js")
 const runText = statusId => statusLabels().statusLabel(statusId, "productionRun")
 const opText = statusId => statusLabels().statusLabel(statusId, "productionOperation")
-const enumText = enumId => (enumId ? one(ENUM, {enumId})?.description || enumId : "")
 const productName = productId => (productId ? one(PRODUCT, {productId})?.productName || productId : "")
 const sum = (list, value) => list.reduce((total, row) => total.add(dec(value(row))), zero())
 
