@@ -323,10 +323,13 @@ const meaningFields = [
     "separateApprover",
     "expiryDays"
 ]
-const meaningOf = row =>
-    ec.resource
-        .digestText(JSON.stringify(meaningFields.map(field => (row[field] == null ? null : String(row[field])))), "sha256")
-        .slice(0, 32)
+// A rule for one person says so and not for whom: the only one it can fit is the request's own, whose id a party merge changes.
+const meaningOf = row => {
+    const values = meaningFields.map(field =>
+        row[field] == null ? null : field === "subjectPartyId" ? "person" : String(row[field])
+    )
+    return ec.resource.digestText(JSON.stringify(values), "sha256").slice(0, 32)
+}
 // Whether an amount band matches the request: a row with no band matches any; a band in another currency, or a request with
 // no amount, matches none.
 function inBand(row, facts) {

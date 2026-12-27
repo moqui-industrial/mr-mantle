@@ -339,8 +339,10 @@ along with this software (see the LICENSE.md file). If not, see
             const at = new Date(Number.isNaN(asMillis) ? (text ? Number(String(range.fromDate)) + 3.5 * 86400000 : Number(String(ec.user.nowTimestamp))) : asMillis)
             const wasDisabled = ec.artifactExecution.disableAuthz()
             try {
-                let found = Array.from(ec.entity.find('mantle.work.time.Timesheet').condition('partyId', partyId)
-                        .condition('fromDate', 'less-equals', at).condition('thruDate', 'greater-than', at).orderBy('fromDate').limit(1).list())[0]
+                // a person has two of one week only by a party merge: the one still open is the one to work on
+                const inIt = Array.from(ec.entity.find('mantle.work.time.Timesheet').condition('partyId', partyId)
+                        .condition('fromDate', 'less-equals', at).condition('thruDate', 'greater-than', at).orderBy('fromDate,timesheetId').list())
+                let found = inIt.find((row) => !['TmshCompleted', 'TmshApproved'].includes(row.statusId)) || inIt[0]
                 if (!found) found = Array.from(ec.entity.find('mantle.work.time.Timesheet').condition('partyId', partyId)
                         .condition('fromDate', range.fromDate).limit(1).list())[0]
                 if (found) { timesheetId = found.timesheetId; timesheet = found.getMap(); return }
@@ -899,6 +901,8 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="partyId"><description>Default the user's party</description></parameter>
             <parameter name="date"><description>A day of the week; default today</description></parameter>
+            <parameter name="timesheetId"><description>The person's timesheet of the week to read, where they have two (two merged
+                people may); default the one get#PartyTimesheet finds</description></parameter>
             <parameter name="extraWorkEffortIds" type="List"/>
         </in-parameters>
         <out-parameters><parameter name="week" type="Map"/></out-parameters>
@@ -923,7 +927,9 @@ along with this software (see the LICENSE.md file). If not, see
             const policy = policyOut.policy || {}
             const range = ec.service.sync().name('mantle.work.TimesheetServices.get#WeekRange').parameters({date: date ?? null, weekStart: policy.weekStart || 1}).call()
             const fromMs = toMillis(range.fromDate), thruMs = toMillis(range.thruDate)
-            const sheetOut = ec.service.sync().name('mantle.work.TimesheetServices.get#PartyTimesheet').parameters({partyId: person, date: range.weekStartDay, make: false}).call() || {}
+            const asked = timesheetId ? ec.entity.find('mantle.work.time.Timesheet').condition('timesheetId', timesheetId).disableAuthz().one() : null
+            const sheetOut = asked?.partyId === person ? {timesheetId: asked.timesheetId, timesheet: asked.getMap()}
+                    : ec.service.sync().name('mantle.work.TimesheetServices.get#PartyTimesheet').parameters({partyId: person, date: range.weekStartDay, make: false}).call() || {}
             const access = ec.service.sync().name('mantle.work.TimesheetServices.get#TimesheetAccess').parameters(sheetOut.timesheetId
                     ? {timesheetId: sheetOut.timesheetId} : {partyId: person, date: range.weekStartDay}).call() || {}
             if (!access.canView) { ec.message.addError(L('This week is not available')); return }
@@ -1062,7 +1068,7 @@ along with this software (see the LICENSE.md file). If not, see
             const access = ec.service.sync().name('mantle.work.TimesheetServices.get#TimesheetAccess').parameters({timesheetId: timesheetId}).call() || {}
             if (!access.canView) { ec.message.addError(ec.resource.expand('Timesheet ${timesheetId} not found', '', {timesheetId})); return }
             const sheet = access.timesheet
-            const week = ec.service.sync().name('mantle.work.TimesheetServices.get#PartyWeek').parameters({partyId: sheet.partyId,
+            const week = ec.service.sync().name('mantle.work.TimesheetServices.get#PartyWeek').parameters({partyId: sheet.partyId, timesheetId: sheet.timesheetId,
                 date: ec.l10n.format(String(Number(String(sheet.fromDate)) + 3.5 * 86400000), 'yyyy-MM-dd')}).call()?.week
             if (!week) return
             const round = (value) => Math.round(value * 100) / 100

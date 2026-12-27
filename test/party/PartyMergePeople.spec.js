@@ -4,7 +4,8 @@
 // Run: ./moq test mr-mantle --spec PartyMergePeople
 const H = "mantle.humanres."
 const org = "PMPL_ORG",
-    other = "PMPL_OTHER"
+    other = "PMPL_OTHER",
+    third = "PMPL_THIRD"
 const day = 86400000
 const now = Date.now()
 const make = (entity, values) => call("create#" + entity, values)
@@ -42,8 +43,9 @@ function employ(partyId, values = {}) {
     make(H + "employment.Employment", {partyRelationshipId})
     return partyRelationshipId
 }
-// an account of a person who may decide requests
+// a person who works for the employer and has an account that may decide requests
 function decider(partyId) {
+    employ(partyId)
     make("moqui.security.UserAccount", {
         userId: partyId,
         username: partyId,
@@ -52,13 +54,58 @@ function decider(partyId) {
         passwordHashType: "SHA"
     })
     make("moqui.security.UserGroupMember", {userId: partyId, userGroupId: "PMPL_DECIDERS", fromDate: 0})
+    return partyId
 }
+const LEAVE = H + "leave.LeaveRequest",
+    APPROVAL = "mantle.approval.Approval"
+const leaveRule = values =>
+    make("mantle.approval.ApprovalPolicy", {
+        organizationPartyId: org,
+        approvalKindEnumId: "PakLeave",
+        sequenceNum: 1,
+        approverRoleEnumId: "AprParty",
+        fromDate: 0,
+        ...values
+    })
+// leave of the person that waits for a decision
+function askLeave(partyId, partyRelationshipId) {
+    const {leaveRequestId} = make(LEAVE, {
+        partyRelationshipId,
+        partyId,
+        organizationPartyId: org,
+        statusId: "LrsRequested",
+        fromDay: "2027-03-01",
+        thruDay: "2027-03-02"
+    })
+    const {approvalId} = ec.transaction.runRequireNew(null, "", () =>
+        ec.resource.script("component://mr-mantle/service/mantle/approval/Approvals.js").request({
+            approvalKindEnumId: "PakLeave",
+            recordId: leaveRequestId,
+            organizationPartyId: org,
+            subjectPartyId: partyId
+        })
+    )
+    return {leaveRequestId, approvalId}
+}
+// the decision of a user of the request as it is now: why it was refused, or nothing
+function decide(username, approvalId) {
+    const {recordRevision} = one(APPROVAL, {approvalId})
+    login(username)
+    ec.artifactExecution.disableAuthz()
+    try {
+        return refused(H + "PeopleApprovalServices.record#Decision", {approvalId, recordRevision})
+    } finally {
+        login("john.doe")
+        ec.artifactExecution.disableAuthz()
+    }
+}
+const unread = userId => rows("moqui.security.user.NotificationMessageUser", {userId, viewedDate: null}).length
 
 spec({
     setupSpec() {
         login("john.doe")
         ec.artifactExecution.disableAuthz()
-        for (const partyId of [org, other]) {
+        for (const partyId of [org, other, third]) {
             make("mantle.party.Party", {partyId, partyTypeEnumId: "PtyOrganization", ownerPartyId: partyId})
             make("mantle.party.Organization", {partyId, organizationName: partyId})
             make("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
@@ -101,10 +148,11 @@ feature("each record of People, time and approvals that names the merged person 
         const names = Array.from(ec.entity.getAllEntityNames("mantle\\.(humanres|approval)\\..*", false)).concat([
             "mantle.work.time.Timesheet",
             "mantle.work.time.TimeEntry",
+            "mantle.work.effort.WorkEffortAllocation",
             "mantle.party.PartyBadge",
             "mantle.other.tax.TaxStatement"
         ])
-        const elsewhere = ["organizationPartyId", "departmentPartyId", "teamPartyId", "clientPartyId", "vendorPartyId"]
+        const elsewhere = ["organizationPartyId", "departmentPartyId", "teamPartyId"]
         const lines = names
             .map(entity => ({entity, definition: ec.entity.getEntityDefinition(entity)}))
             .filter(({entity, definition}) => !definition.isViewEntity && !/\.EmplPosition(Class)?Party$/.test(entity))
@@ -209,8 +257,18 @@ feature("a skill, a reminder, the tax details and an open week that both have ar
             [toPartyId, "02", 0]
         ])
             make(REMINDER, {workEffortId, partyId, reminderSeqId, offsetMinutes, methodEnumId: "WermNotification"})
-        make(EMPLOYEE, {partyId: fromPartyId, taxFederalAllowances: 2, taxYtdPriorIncome: 1200.5})
-        make(EMPLOYEE, {partyId: toPartyId, taxFederalAllowances: 2, taxStateAllowances: 1})
+        make(EMPLOYEE, {
+            partyId: fromPartyId,
+            taxFederalAllowances: 2,
+            taxYtdPriorIncome: 1200.5,
+            taxName: "Theirs",
+            taxLastName: "Theirs"
+        })
+        make(EMPLOYEE, {partyId: toPartyId, taxFederalAllowances: 2, taxStateAllowances: 1, taxLastName: "Ours"})
+        // where the survivor's row has no name, it is the merged one's
+        const named = pair("NAME")
+        make(EMPLOYEE, {partyId: named.fromPartyId, taxName: "Given", taxLastName: "Family"})
+        make(EMPLOYEE, {partyId: named.toPartyId, taxStateAllowances: 1})
         const week = {fromDate: now - 5 * day, thruDate: now + 2 * day, statusId: "TmshInProcess"}
         const theirs = make(SHEET, {...week, partyId: fromPartyId, comments: "Add the missing day"}).timesheetId
         const ours = make(SHEET, {...week, partyId: toPartyId}).timesheetId
@@ -228,7 +286,11 @@ feature("a skill, a reminder, the tax details and an open week that both have ar
             make(SOURCE, {payrollInputId, recordEntityName: ENTRY, recordId: timeEntryId, recordRevision})
             return timeEntryId
         })
-        const error = merge(parties)
+        const error = merge(parties) + merge(named)
+        const names = [toPartyId, named.toPartyId].map(partyId => {
+            const {taxName, taxLastName} = one(EMPLOYEE, {partyId})
+            return (taxName ?? "") + "," + taxLastName
+        })
         const [paid, changedSince] = entries.map(timeEntryId => {
             const entry = one(ENTRY, {timeEntryId})
             const [source] = rows(SOURCE, {recordEntityName: ENTRY, recordId: timeEntryId})
@@ -241,6 +303,7 @@ feature("a skill, a reminder, the tax details and an open week that both have ar
             ours,
             paid,
             changedSince,
+            names,
             skills: rows(SKILL, {partyId: toPartyId})
                 .map(row => row.skillTypeEnumId.slice(-1) + row.skillLevel + (row.yearsExperience ?? ""))
                 .join(),
@@ -257,11 +320,12 @@ feature("a skill, a reminder, the tax details and an open week that both have ar
             )
         }
     },
-    then({error, toPartyId, ours, paid, changedSince, skills, reminders, tax, sheets, left}) {
+    then({error, toPartyId, ours, paid, changedSince, names, skills, reminders, tax, sheets, left}) {
         error == ""
         skills == "A43,B3,C1"
         reminders == "01:10,02:0,03:60"
         tax == "2,1,1200.5"
+        names == [",Ours", "Given,Family"]
         sheets == ours + ":Add the missing day"
         paid.entry.partyId == toPartyId && paid.entry.timesheetId == ours
         paid.entry.hours.toNumber() == 8 && paid.entry.vendorHourRate.toNumber() == 30.25
@@ -279,11 +343,7 @@ feature("the scorecards an interviewer still has to answer are the survivor's, o
             APPLICATION = H + "employment.EmploymentApplication"
         const applyingPartyId = person("PMPL_PANEL_APPLICANT")
         const {employmentApplicationId} = make(APPLICATION, {applyingPartyId, organizationPartyId: org})
-        for (const [partyId, contextRecordId] of [
-            [fromPartyId, "PMPL_FIRST"],
-            [toPartyId, "PMPL_FIRST"],
-            [fromPartyId, "PMPL_SECOND"]
-        ])
+        const ask = (partyId, contextRecordId, values = {}) =>
             make(FORM, {
                 partyId,
                 organizationPartyId: org,
@@ -292,25 +352,51 @@ feature("the scorecards an interviewer still has to answer are the survivor's, o
                 recordEntityName: APPLICATION,
                 recordId: employmentApplicationId,
                 invitationKey: "interview:" + contextRecordId + ":" + partyId,
-                statusId: "FinSent"
-            })
+                statusId: "FinSent",
+                ...values
+            }).formInvitationId
+        ask(fromPartyId, "PMPL_FIRST")
+        ask(toPartyId, "PMPL_FIRST")
+        ask(fromPartyId, "PMPL_SECOND")
+        // answered by the merged one: the survivor's is not asked for any more
+        ask(fromPartyId, "PMPL_THIRD", {statusId: "FinResponded"})
+        ask(toPartyId, "PMPL_THIRD")
+        // a form about the person that somebody else answers, and one whose mailed link opens for the merged one alone
+        const about = ask(applyingPartyId, "PMPL_FOURTH", {contactPartyId: fromPartyId})
+        const {formPublicationId} = make("mantle.party.FormPublication", {organizationPartyId: org})
+        const mailed = ask(fromPartyId, "PMPL_FIFTH", {formPublicationId})
         const error = merge({fromPartyId, toPartyId})
         const open = rows(FORM, {partyId: toPartyId, statusId: "FinSent"}).map(row => row.contextRecordId)
-        return {error, open: open.sort().join(), left: rows(FORM, {partyId: fromPartyId}).length}
+        return {
+            error,
+            open: open.sort().join(),
+            isAboutKept: one(FORM, {formInvitationId: about}).contactPartyId === toPartyId,
+            isOnlyMailedLeft:
+                rows(FORM, {partyId: fromPartyId})
+                    .map(row => row.formInvitationId)
+                    .join() === mailed
+        }
     },
-    then({error, open, left}) {
+    then({error, open, isAboutKept, isOnlyMailedLeft}) {
         error == ""
         open == "PMPL_FIRST,PMPL_SECOND"
-        left == 0
+        isAboutKept && isOnlyMailedLeft
     }
 })
 
 feature("leave that waits for a decision goes on waiting, for somebody else than the survivor it is about now", {
     when() {
         const {fromPartyId, toPartyId} = pair("WAIT")
-        const alternate = person("PMPL_WAIT_ALTERNATE")
-        const REQUEST = H + "leave.LeaveRequest"
-        const approvals = ec.resource.script("component://mr-mantle/service/mantle/approval/Approvals.js")
+        const alternate = decider(person("PMPL_WAIT_ALTERNATE"))
+        // the survivor decides the leave of all others, as somebody who works for the employer by another relationship
+        make("moqui.security.UserAccount", {
+            userId: toPartyId,
+            username: toPartyId,
+            partyId: toPartyId,
+            currentPassword: "16ac58bbfa332c1c55bd98b53e60720bfa90d394",
+            passwordHashType: "SHA"
+        })
+        make("moqui.security.UserGroupMember", {userId: toPartyId, userGroupId: "PMPL_DECIDERS", fromDate: 0})
         make("mantle.party.PartyRelationship", {
             relationshipTypeEnumId: "PrtAgent",
             fromPartyId: toPartyId,
@@ -318,56 +404,203 @@ feature("leave that waits for a decision goes on waiting, for somebody else than
             toRoleTypeId: "OrgInternal",
             fromDate: 0
         })
-        employ(alternate)
-        for (const partyId of [toPartyId, alternate]) decider(partyId)
-        // the survivor is the one who decides the leave of all others
-        make("mantle.approval.ApprovalPolicy", {
-            organizationPartyId: org,
-            approvalKindEnumId: "PakLeave",
-            sequenceNum: 1,
-            approverRoleEnumId: "AprParty",
-            approverPartyId: toPartyId,
-            alternatePartyId: alternate,
-            fromDate: 0
-        })
-        const {leaveRequestId} = make(REQUEST, {
-            partyRelationshipId: employ(fromPartyId),
-            partyId: fromPartyId,
-            organizationPartyId: org,
-            statusId: "LrsRequested",
-            fromDay: "2027-03-01",
-            thruDay: "2027-03-02"
-        })
-        const {approvalId} = ec.transaction.runRequireNew(null, "", () =>
-            approvals.request({
-                approvalKindEnumId: "PakLeave",
-                recordId: leaveRequestId,
-                organizationPartyId: org,
-                subjectPartyId: fromPartyId
-            })
-        )
+        leaveRule({approverPartyId: toPartyId, alternatePartyId: alternate})
+        const employment = employ(fromPartyId)
+        const {approvalId} = askLeave(fromPartyId, employment)
+        // the days of another request changed after it was asked for: nobody was asked for those, before the merge or after
+        const stale = askLeave(fromPartyId, employment)
+        call("update#" + LEAVE, {leaveRequestId: stale.leaveRequestId, thruDay: "2027-03-09"})
+        const revision = () => one(APPROVAL, {approvalId: stale.approvalId}).recordRevision
+        const staleBefore = revision()
         const error = merge({fromPartyId, toPartyId})
-        const read = () => one("mantle.approval.Approval", {approvalId})
-        const waiting = read()
-        const decide = username => {
-            login(username)
-            ec.artifactExecution.disableAuthz()
-            try {
-                return refused(H + "PeopleApprovalServices.record#Decision", {approvalId, recordRevision: waiting.recordRevision})
-            } finally {
-                login("john.doe")
-                ec.artifactExecution.disableAuthz()
-            }
+        const waiting = one(APPROVAL, {approvalId})
+        return {
+            error,
+            waiting,
+            toPartyId,
+            isStaleAsItWas: revision() === staleBefore,
+            own: decide(toPartyId, approvalId),
+            decided: decide(alternate, approvalId),
+            after: one(APPROVAL, {approvalId}).statusId
         }
-        const own = decide(toPartyId)
-        return {error, waiting, toPartyId, own, decided: decide(alternate), after: read().statusId}
     },
-    then({error, waiting, toPartyId, own, decided, after}) {
+    then({error, waiting, toPartyId, isStaleAsItWas, own, decided, after}) {
         error == ""
         waiting.statusId == "ApvPending" && waiting.subjectPartyId == toPartyId
+        isStaleAsItWas
         own.includes("SELF_APPROVAL")
         decided == ""
         after == "ApvApproved"
+    }
+})
+
+feature("a step decided by a rule for the merged person stays decided, and who decides now is told", {
+    when() {
+        const {fromPartyId, toPartyId} = pair("RULE")
+        const [first, second] = ["FIRST", "SECOND"].map(name => decider(person("PMPL_RULE_" + name)))
+        leaveRule({subjectPartyId: fromPartyId, approverPartyId: first})
+        leaveRule({subjectPartyId: fromPartyId, approverPartyId: second, sequenceNum: 2})
+        // the leave of a colleague is the merged one's to decide, who has no account: it waits for nobody, then for the survivor
+        const colleague = person("PMPL_RULE_COLLEAGUE")
+        leaveRule({subjectPartyId: colleague, approverPartyId: fromPartyId})
+        askLeave(colleague, employ(colleague))
+        make("moqui.security.UserAccount", {
+            userId: toPartyId,
+            username: toPartyId,
+            partyId: toPartyId,
+            currentPassword: "16ac58bbfa332c1c55bd98b53e60720bfa90d394",
+            passwordHashType: "SHA"
+        })
+        make("moqui.security.UserGroupMember", {userId: toPartyId, userGroupId: "PMPL_DECIDERS", fromDate: 0})
+        const {approvalId} = askLeave(fromPartyId, employ(fromPartyId))
+        const decidedFirst = decide(first, approvalId)
+        const toldBefore = [first, second, toPartyId].map(unread)
+        const error = merge({fromPartyId, toPartyId})
+        return {
+            errors: [decidedFirst, error],
+            toldBefore,
+            told: [first, second, toPartyId].map(unread),
+            decidedSecond: decide(second, approvalId),
+            after: one(APPROVAL, {approvalId}).statusId
+        }
+    },
+    then({errors, toldBefore, told, decidedSecond, after}) {
+        errors == ["", ""]
+        toldBefore == [0, 1, 0]
+        told == [0, 1, 1]
+        decidedSecond == ""
+        after == "ApvApproved"
+    }
+})
+
+feature("an hour and a pay rate of two people employed at one time say of which employment they are", {
+    when() {
+        const {fromPartyId, toPartyId} = pair("TWO")
+        const ENTRY = "mantle.work.time.TimeEntry",
+            RATE = H + "rate.RateAmount"
+        const theirs = employ(fromPartyId, {toPartyId: other, fromDate: now - 100 * day})
+        const ours = employ(toPartyId)
+        const second = employ(toPartyId, {toPartyId: third, fromDate: now - 50 * day})
+        const hour = (partyId, days, values = {}) =>
+            make(ENTRY, {partyId, hours: 8, fromDate: now - days * day, ...values}).timeEntryId
+        const hours = [
+            hour(fromPartyId, 30),
+            hour(toPartyId, 70),
+            hour(toPartyId, 30, {vendorPartyId: third}),
+            // of two employments of one person nothing tells which, and before the other one was employed there is one alone
+            hour(toPartyId, 30),
+            hour(toPartyId, 200)
+        ]
+        const rate = (partyId, rateAmount, values = {}) =>
+            make(RATE, {partyId, rateAmount, ratePurposeEnumId: "RaprVendor", timePeriodUomId: "TF_hr", ...values}).rateAmountId
+        const rates = [
+            rate(fromPartyId, 30, {fromDate: now - 90 * day}),
+            rate(toPartyId, 40, {fromDate: now - 900 * day, thruDate: now - 60 * day}),
+            rate(fromPartyId, 90, {fromDate: now - 90 * day, ratePurposeEnumId: "RaprClient"})
+        ]
+        const error = merge({fromPartyId, toPartyId})
+        return {
+            error,
+            hours: hours.map(timeEntryId => one(ENTRY, {timeEntryId}).partyRelationshipId),
+            wanted: [theirs, ours, second, null, null],
+            employers: rates.map(rateAmountId => one(RATE, {rateAmountId}).organizationPartyId)
+        }
+    },
+    then({error, hours, wanted, employers}) {
+        error == ""
+        hours == wanted
+        employers == [other, org, null]
+    }
+})
+
+feature("of two weeks of one time that stay two, each is read by itself, and the one still open is the one to work on", {
+    when() {
+        const {fromPartyId, toPartyId} = pair("WEEKS")
+        const SHEET = "mantle.work.time.Timesheet",
+            FOLLOWER = "mantle.record.RecordFollower",
+            T = "mantle.work.TimesheetServices."
+        const {weekStartDay} = call(T + "get#PartyTimesheet", {partyId: toPartyId, date: "2026-03-04", make: false})
+        const range = call(T + "get#WeekRange", {date: weekStartDay})
+        const sheet = (partyId, statusId, hours, weeksLater = 0) => {
+            const [fromDate, thruDate] = [range.fromDate, range.thruDate].map(date => Number(date) + weeksLater * 7 * day)
+            const {timesheetId} = make(SHEET, {partyId, statusId, fromDate, thruDate})
+            const start = fromDate + 2.5 * day
+            if (hours)
+                make("mantle.work.time.TimeEntry", {
+                    partyId,
+                    timesheetId,
+                    hours,
+                    fromDate: start,
+                    thruDate: start + (hours * day) / 24
+                })
+            return timesheetId
+        }
+        const sheets = [sheet(fromPartyId, "TmshApproved", 8), sheet(toPartyId, "TmshApproved", 6)]
+        // an open week with nothing on it goes, beside a closed one of the same dates, which gets who followed it
+        const closed = sheet(fromPartyId, "TmshApproved", 7, 1)
+        const empty = sheet(toPartyId, "TmshInProcess", 0, 1)
+        make(FOLLOWER, {recordEntityName: SHEET, recordId: empty, userId: ec.user.userId})
+        const error = merge({fromPartyId, toPartyId})
+        const read = sheets.map(timesheetId => call(T + "get#TimesheetSummary", {timesheetId}).summary.hours)
+        const found = sheets.map(timesheetId => {
+            call("update#" + SHEET, {timesheetId, statusId: "TmshInProcess"})
+            const open = call(T + "get#PartyTimesheet", {partyId: toPartyId, date: weekStartDay, make: false}).timesheetId
+            call("update#" + SHEET, {timesheetId, statusId: "TmshCompleted"})
+            return open
+        })
+        return {
+            error,
+            read,
+            sheets,
+            found,
+            isEmptyGone: !one(SHEET, {timesheetId: empty}),
+            followed: rows(FOLLOWER, {recordEntityName: SHEET, userId: ec.user.userId}).some(row => row.recordId === closed)
+        }
+    },
+    then({error, read, sheets, found, isEmptyGone, followed}) {
+        error == ""
+        read == [8, 6]
+        found == sheets
+        isEmptyGone && followed
+    }
+})
+
+feature("who takes cases, stands in for an agent or is under a hold is the survivor", {
+    when() {
+        const {fromPartyId, toPartyId} = pair("OTHER")
+        const SETTING = "mantle.party.PartySetting",
+            PARTICIPATION = "mantle.request.support.ServiceTeamParticipation",
+            HOLD = H + "employment.PersonnelRecordHold"
+        const agentPartyId = person("PMPL_AGENT")
+        const setting = {partyId: org, partySettingTypeId: "PeopleCaseIntake"}
+        make(SETTING, {...setting, settingValue: agentPartyId + "," + fromPartyId + "," + toPartyId})
+        const [own, stood] = [
+            [fromPartyId, toPartyId],
+            [agentPartyId, fromPartyId]
+        ].map(([partyId, substitutePartyId]) => make(PARTICIPATION, {partyId, substitutePartyId}).serviceTeamParticipationId)
+        for (const partyId of [fromPartyId, toPartyId]) make(HOLD, {partyId, organizationPartyId: org, reason: partyId})
+        const error = merge({fromPartyId, toPartyId})
+        const agent = serviceTeamParticipationId => {
+            const {partyId, substitutePartyId} = one(PARTICIPATION, {serviceTeamParticipationId})
+            return [partyId, substitutePartyId]
+        }
+        return {
+            error,
+            toPartyId,
+            agentPartyId,
+            intake: one(SETTING, setting).settingValue,
+            own: agent(own),
+            stood: agent(stood),
+            holds: rows(HOLD, {partyId: toPartyId}).length
+        }
+    },
+    then({error, toPartyId, agentPartyId, intake, own, stood, holds}) {
+        error == ""
+        intake == agentPartyId + "," + toPartyId
+        // nobody stands in for themselves
+        own == [toPartyId, null]
+        stood == [agentPartyId, toPartyId]
+        holds == 2
     }
 })
 
@@ -397,8 +630,30 @@ feature("two records that cannot be one person's refuse the preview and the merg
         const payRun = (partyId, liveEnabled, statusId) => {
             const {payrollGroupId} = make(H + "payroll.PayrollGroup", {organizationPartyId: org, groupName: partyId, liveEnabled})
             const {payrollRunId} = make(H + "payroll.PayrollRun", {organizationPartyId: org, payrollGroupId, statusId})
-            make(H + "payroll.PayrollRunEmployment", {payrollRunId, partyId})
+            make(H + "payroll.PayrollRunEmployment", {payrollRunId, partyId, partyRelationshipId: employ(partyId)})
+            return payrollRunId
         }
+        // somebody paid what an employer holds back from pay, with a run of the employer being paid
+        const payee = partyId => {
+            const {payrollComponentId} = make(H + "payroll.PayrollComponent", {organizationPartyId: third})
+            make(H + "payroll.PayrollComponentTerm", {payrollComponentId, payeePartyId: partyId})
+            const {payrollGroupId} = make(H + "payroll.PayrollGroup", {organizationPartyId: third, liveEnabled: "Y"})
+            make(H + "payroll.PayrollRun", {organizationPartyId: third, payrollGroupId, statusId: "PrnApproved"})
+        }
+        const payRate = (partyId, rateAmount, more = {}) => rate(partyId, rateAmount, {ratePurposeEnumId: "RaprVendor", ...more})
+        const taxNumber = (partyId, idValue, more = {}) =>
+            make("mantle.party.PartyIdentification", {partyId, partyIdTypeEnumId: "PtidSsn", idValue, ...more})
+        const payAccount = (partyId, thruDate = null) =>
+            make("mantle.account.method.PaymentMethod", {
+                ownerPartyId: partyId,
+                paymentMethodTypeEnumId: "PmtBankAccount",
+                purposeEnumId: "PmpPayroll",
+                fromDate: 0,
+                thruDate
+            })
+        const rule = (subjectPartyId, approverPartyId, more = {}) => leaveRule({subjectPartyId, approverPartyId, ...more})
+        const session = "PMPL_SESSION",
+            trained = "PMPL_TRAINED"
         const review = (partyId, answeredBy) => {
             const {performanceReviewId} = make(H + "ability.PerformanceReview", {
                 partyId,
@@ -407,23 +662,61 @@ feature("two records that cannot be one person's refuse the preview and the merg
             })
             make(H + "ability.PerformanceReviewStep", {performanceReviewId, partyId: answeredBy, statusId: "RssWaiting"})
         }
-        const session = "PMPL_SESSION"
-        make("mantle.work.effort.WorkEffort", {workEffortId: session, workEffortTypeEnumId: "WetEvent"})
-        make(H + "ability.TrainingSession", {workEffortId: session, organizationPartyId: org})
+        for (const workEffortId of [session, trained]) {
+            make("mantle.work.effort.WorkEffort", {workEffortId, workEffortTypeEnumId: "WetEvent"})
+            make(H + "ability.TrainingSession", {workEffortId, organizationPartyId: org})
+        }
         const cases = [
             ["EMPLOYMENT_OVERLAP", "both work for one employer", p => both(p, id => employ(id))],
             [null, "worked for it at one time", p => both(p, (id, i) => employ(id, {thruDate: now - (i + 1) * 100 * day}))],
             [null, "work for two employers", p => both(p, (id, i) => employ(id, {toPartyId: i ? org : other}))],
             ["PAYSLIP_PERIOD", "both were paid for one period", p => both(p, id => slip(id))],
+            [
+                null,
+                "a payslip that its correction took back",
+                p => {
+                    const {payslipId} = slip(p.fromPartyId, {grossAmount: 100, netAmount: 80})
+                    const back = {runKindEnumId: "PrkCorrection", correctsPayslipId: payslipId}
+                    slip(p.fromPartyId, {...back, grossAmount: -100, netAmount: -80})
+                    slip(p.toPartyId, {grossAmount: 100, netAmount: 80})
+                }
+            ],
+            [
+                null,
+                "hired again within the period",
+                p =>
+                    both(p, (id, i) =>
+                        slip(id, {partyRelationshipId: employ(id, i ? {fromDate: now - 9 * day} : {thruDate: now - 20 * day})})
+                    )
+            ],
             [null, "paid by two employers", p => both(p, (id, i) => slip(id, {organizationPartyId: i ? org : other}))],
             ["RATE_CONFLICT", "two rates", p => both(p, (id, i) => rate(id, 30 + i))],
             [null, "one rate twice", p => both(p, id => rate(id, 30))],
-            [null, "a rate that ended", p => both(p, (id, i) => rate(id, 30 + i, i ? {} : {thruDate: now - day}))],
+            [
+                "RATE_CONFLICT",
+                "a pay rate that ended",
+                p => both(p, (id, i) => payRate(id, 30 + i, i ? {} : {thruDate: now - day}))
+            ],
+            [
+                "RATE_CONFLICT",
+                "one pay rate says that it is an hour's",
+                p => both(p, (id, i) => payRate(id, 30 + i, i ? {timePeriodUomId: "TF_hr"} : {}))
+            ],
+            [null, "a client's rate that ended", p => both(p, (id, i) => rate(id, 30 + i, i ? {} : {thruDate: now - day}))],
             [
                 "TAX_DETAILS_CONFLICT",
                 "two numbers of allowances",
                 p => both(p, (partyId, i) => make(H + "employment.Employee", {partyId, taxFederalAllowances: i}))
             ],
+            ["TAX_DETAILS_CONFLICT", "two tax numbers", p => both(p, (id, i) => taxNumber(id, "123-45-678" + i))],
+            [null, "one tax number, written twice", p => both(p, (id, i) => taxNumber(id, i ? "123-45-6789" : "123456789"))],
+            [
+                null,
+                "a tax number that expired",
+                p => both(p, (id, i) => taxNumber(id, "123-45-678" + i, i ? {} : {expireDate: "2020-01-01"}))
+            ],
+            ["PAY_ACCOUNT_CONFLICT", "two bank accounts for pay", p => both(p, id => payAccount(id))],
+            [null, "one bank account for pay that ended", p => both(p, (id, i) => payAccount(id, i ? null : now - day))],
             [
                 "TIMESHEET_CONFLICT",
                 "a week approved and open",
@@ -435,7 +728,30 @@ feature("two records that cannot be one person's refuse the preview and the merg
                 p => both(p, (id, i) => week(id, i ? "TmshInProcess" : "TmshApproved", i ? 0 : 8))
             ],
             [null, "a week approved twice", p => both(p, id => week(id, "TmshApproved", 8))],
-            ["PAY_RUN_OPEN", "a run being paid", p => payRun(p.toPartyId, "Y", "PrnApproved")],
+            ["PAY_RUN_OPEN", "a run being paid", p => payRun(p.fromPartyId, "Y", "PrnApproved")],
+            [null, "a contact with nothing, into one in a run being paid", p => payRun(p.toPartyId, "Y", "PrnApproved")],
+            [
+                "PAY_RUN_OPEN",
+                "a pay rate, into one in a run being paid",
+                p => {
+                    payRun(p.toPartyId, "Y", "PrnApproved")
+                    payRate(p.fromPartyId, 30)
+                }
+            ],
+            [
+                "PAY_RUN_OPEN",
+                "a run that waits for approval",
+                p =>
+                    make(APPROVAL, {
+                        approvalKindEnumId: "PakPayrollRun",
+                        recordEntityName: H + "payroll.PayrollRun",
+                        recordId: payRun(p.fromPartyId, "Y", "PrnReview"),
+                        organizationPartyId: org,
+                        statusId: "ApvPending"
+                    })
+            ],
+            ["PAY_RUN_OPEN", "the payee of a run being paid", p => payee(p.fromPartyId)],
+            [null, "a contact, into the payee of a run being paid", p => payee(p.toPartyId)],
             [null, "a run nobody was asked to approve", p => payRun(p.fromPartyId, "Y", "PrnReview")],
             [null, "a run that pays nobody", p => payRun(p.fromPartyId, "N", "PrnApproved")],
             [
@@ -449,6 +765,33 @@ feature("two records that cannot be one person's refuse the preview and the merg
                         fromDate: now - 9 * day
                     })
             ],
+            [
+                "PEOPLE_LINE_CONFLICT",
+                "one is the other's manager by their relationship",
+                p =>
+                    make("mantle.party.PartyRelationship", {
+                        relationshipTypeEnumId: "PrtManager",
+                        fromPartyId: p.toPartyId,
+                        fromRoleTypeId: "Manager",
+                        toPartyId: p.fromPartyId,
+                        toRoleTypeId: "Employee",
+                        fromDate: now - 9 * day
+                    })
+            ],
+            [
+                "PEOPLE_LINE_CONFLICT",
+                "one reviews the other",
+                p =>
+                    make(H + "ability.PerformanceReview", {
+                        partyId: p.fromPartyId,
+                        managerPartyId: p.toPartyId,
+                        organizationPartyId: org,
+                        statusId: "PrvInProgress"
+                    })
+            ],
+            ["PEOPLE_LINE_CONFLICT", "a rule has one decide for the other", p => rule(p.fromPartyId, p.toPartyId)],
+            ["APPROVAL_RULE_CONFLICT", "a rule of each for one step", p => both(p, id => rule(id, "PMPL_RULE_FIRST"))],
+            [null, "a rule of each for two steps", p => both(p, (id, i) => rule(id, "PMPL_RULE_FIRST", {sequenceNum: i + 1}))],
             ["PEOPLE_LINE_CONFLICT", "one is asked about the other", p => review(p.toPartyId, p.fromPartyId)],
             [null, "somebody answers for themselves", p => review(p.fromPartyId, p.fromPartyId)],
             [
@@ -458,6 +801,14 @@ feature("two records that cannot be one person's refuse the preview and the merg
                     both(p, partyId =>
                         make(H + "ability.PersonTraining", {partyId, workEffortId: session, statusId: "PtsEnrolled"})
                     )
+            ],
+            [
+                "TRAINING_CONFLICT",
+                "one trains the other",
+                p => {
+                    call("update#" + H + "ability.TrainingSession", {workEffortId: trained, trainerPartyId: p.toPartyId})
+                    make(H + "ability.PersonTraining", {partyId: p.fromPartyId, workEffortId: trained, statusId: "PtsEnrolled"})
+                }
             ]
         ]
         const wrong = cases
@@ -473,9 +824,110 @@ feature("two records that cannot be one person's refuse the preview and the merg
                 return right ? null : name + ": " + told + " " + error
             })
             .filter(Boolean)
+        // a request of a run with no period cannot be read: none is left for the lists of the specs after this one
+        find(APPROVAL, {recordEntityName: H + "payroll.PayrollRun", organizationPartyId: org}).deleteAll()
         return {wrong}
     },
     then({wrong}) {
         wrong == []
+    }
+})
+
+feature("a department is not merged, nor what an employer holds back from pay into the employer itself", {
+    when() {
+        const organization = partyId => {
+            make("mantle.party.Party", {partyId, partyTypeEnumId: "PtyOrganization"})
+            make("mantle.party.Organization", {partyId, organizationName: partyId})
+            return partyId
+        }
+        const [union, department, kept] = ["PMPL_UNION", "PMPL_DEPARTMENT", "PMPL_KEPT"].map(organization)
+        const {payrollComponentId} = make(H + "payroll.PayrollComponent", {organizationPartyId: other})
+        make(H + "payroll.PayrollComponentTerm", {payrollComponentId, payeePartyId: union})
+        make("mantle.party.PartyRole", {partyId: department, roleTypeId: "OrgDepartment"})
+        return {
+            codes: [
+                {fromPartyId: union, toPartyId: other},
+                {fromPartyId: department, toPartyId: kept},
+                {fromPartyId: union, toPartyId: kept}
+            ].map(parties => preview(parties) ?? null)
+        }
+    },
+    then({codes}) {
+        codes == ["PAYEE_INVALID", "DEPARTMENT_PARTY", null]
+    }
+})
+
+feature("HR merges somebody it employs, and payroll whom it pays what is held back from pay, with no right to change contacts", {
+    when() {
+        const staff = (name, toPartyId, permissions) => {
+            const id = person("PMPL_" + name)
+            employ(id, {toPartyId})
+            make("moqui.security.UserGroup", {userGroupId: id, description: name})
+            for (const userPermissionId of permissions)
+                make("moqui.security.UserGroupPermission", {userGroupId: id, userPermissionId, fromDate: 0})
+            make("moqui.security.UserAccount", {
+                userId: id,
+                username: id,
+                partyId: id,
+                currentPassword: "16ac58bbfa332c1c55bd98b53e60720bfa90d394",
+                passwordHashType: "SHA"
+            })
+            for (const userGroupId of [id, "PMPL_GRANT"])
+                make("moqui.security.UserGroupMember", {userId: id, userGroupId, fromDate: 0})
+            return id
+        }
+        // the services themselves, as an app's screens give them
+        const grant = "PMPL_GRANT"
+        make("moqui.security.UserGroup", {userGroupId: grant, description: "Merge services"})
+        make("moqui.security.ArtifactGroup", {artifactGroupId: grant, description: "Merge services"})
+        make("moqui.security.ArtifactGroupMember", {
+            artifactGroupId: grant,
+            artifactName: "mantle.party.DuplicateServices.*",
+            nameIsPattern: "Y",
+            artifactTypeEnumId: "AT_SERVICE",
+            inheritAuthz: "Y"
+        })
+        make("moqui.security.ArtifactAuthz", {
+            artifactAuthzId: grant,
+            userGroupId: grant,
+            artifactGroupId: grant,
+            authzTypeEnumId: "AUTHZT_ALLOW",
+            authzActionEnumId: "AUTHZA_ALL"
+        })
+        const hr = staff("HR", org, ["PEOPLE_HR_VIEW", "PEOPLE_HR_EDIT"])
+        const payroll = staff("PAYROLL", other, ["PEOPLE_DIRECTORY_VIEW", "PAYROLL_CONFIGURE"])
+        const [left, paid, both] = [pair("LEFT"), pair("PAID"), pair("BOTH")]
+        // two of the employer's people: one who left and was hired again as somebody else
+        employ(left.fromPartyId, {thruDate: now - 100 * day})
+        employ(left.toPartyId, {fromDate: now - 50 * day})
+        // HR reads why two of its people are not merged
+        for (const partyId of [both.fromPartyId, both.toPartyId]) employ(partyId)
+        const {payrollComponentId} = make(H + "payroll.PayrollComponent", {organizationPartyId: other})
+        make(H + "payroll.PayrollComponentTerm", {payrollComponentId, payeePartyId: paid.fromPartyId})
+        const as = (username, action) => {
+            login(username)
+            ec.artifactExecution.enableAuthz()
+            try {
+                return action()
+            } finally {
+                login("john.doe")
+                ec.artifactExecution.disableAuthz()
+            }
+        }
+        const asked = parties => call("mantle.party.DuplicateServices.check#PartyMerge", parties)
+        const check = parties => asked(parties).admittedBy
+        return {
+            admitted: [as(hr, () => check(left)), as(payroll, () => check(paid))],
+            reason: as(hr, () => asked(both).reasonCode),
+            error: as(hr, () => merge(left)),
+            left,
+            mergedInto: one("mantle.party.Party", {partyId: left.fromPartyId}).mergedToPartyId
+        }
+    },
+    then({admitted, reason, error, left, mergedInto}) {
+        admitted == ["people", "people"]
+        reason == "EMPLOYMENT_OVERLAP"
+        error == ""
+        mergedInto == left.toPartyId
     }
 })

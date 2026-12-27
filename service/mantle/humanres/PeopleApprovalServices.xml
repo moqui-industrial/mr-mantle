@@ -219,6 +219,20 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/MergeParties -->
+    <service verb="reroute" noun="MergedParty" authenticate="anonymous-all" allow-remote="false" transaction="ignore">
+        <description>Routes the waiting requests of approval again where a person that another was merged into works, or is named by a
+            rule: who decides them may be another now (PeopleMerge.js routeAgain, which merge#Parties runs once it is committed). Each
+            organization's have a transaction of their own, and a failure is logged.</description>
+        <in-parameters><parameter name="partyId" required="true"/></in-parameters>
+        <actions><script><![CDATA[
+            const wasDisabled = ec.artifactExecution.disableAuthz()
+            try {
+                ec.resource.script('component://mr-mantle/service/mantle/humanres/PeopleMerge.js').routeAgain(partyId)
+            } finally { if (!wasDisabled) ec.artifactExecution.enableAuthz() }
+        ]]></script></actions>
+    </service>
+
     <!-- People's lifecycle participant (design-admin §14; impl-people P5, §4): the waiting decisions and the rules that name a
         user, on the framework's owned-resource contract -->
     <service verb="find" noun="OwnedApprovals" allow-remote="false">

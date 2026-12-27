@@ -854,7 +854,7 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="check" noun="PartyMerge" read-only="true">
         <description>Whether the caller may merge fromPartyId into toPartyId, as merge#Parties' guards would decide, without failing
             (mantle/party/PartyMerge.js; impl-sales P3, X15): allowed, how the caller is admitted (system, contactAdmin, owner,
-            sales) and, when refused, the reason code and message. Commons' Compare asks it before it offers a merge. With it, whether
+            sales, people: HR for one who is or was an employee, payroll for a payee of deductions) and, when refused, the reason code and message. Commons' Compare asks it before it offers a merge. With it, whether
             the caller may mark the pair not duplicates or undo it (notDuplicateAllowed), which Marble's Find Duplicates asks.</description>
         <in-parameters><parameter name="toPartyId" required="true"/><parameter name="fromPartyId" required="true"/></in-parameters>
         <out-parameters>
@@ -885,7 +885,9 @@ along with this software (see the LICENSE.md file). If not, see
             it has as an employee: assignments, pay, time, leave, reviews, holds (humanres/PeopleMerge.js). The guards are here, so every caller meets them
             (mantle/party/PartyMerge.js; design-drawers-commons §6, design-sales §4, X15; impl-sales P3): a caller that disabled
             authorization or runs as the system, a contact administrator (CONTACT_ADMIN), the owner of a personal contact merging
-            it, or, for an account of their organization, a Sales manager or administrator; for anyone but the system never the
+            it, for an account of their organization a Sales manager or administrator, or HR or payroll for the next; for anyone
+            but the system, one who is or was an employee is merged into another by HR of each of those employers and one who is
+            paid what is held back from pay by payroll of each such employer (PEOPLE_RIGHTS), and never the
             user's own party (OWN_PARTY) and, where either party has a user account, an account administrator who could be given
             all it holds and administers each organization an account would gain (ACCOUNT_MERGE, IDENTITY_PRIVILEGED,
             IDENTITY_ORGANIZATION); two parties of one kind and one owner
@@ -894,8 +896,10 @@ along with this software (see the LICENSE.md file). If not, see
             DEPENDENCY_UNAVAILABLE); Marketing's (impl-marketing P19): an active automation enrollment, a live registration of an
             occurrence not ended or a recipient waiting in a send of the merged party (ENROLLMENT_ACTIVE, ENROLLMENT_CONFLICT,
             REGISTRATION_ACTIVE, RECIPIENT_PENDING); People's (humanres/PeopleMerge.js): two records that one person cannot have
-            (EMPLOYMENT_OVERLAP, PAYSLIP_PERIOD, RATE_CONFLICT, TAX_DETAILS_CONFLICT, TIMESHEET_CONFLICT, PEOPLE_LINE_CONFLICT,
-            TRAINING_CONFLICT) or a pay run being approved or paid (PAY_RUN_OPEN); its list memberships and consent move with a withdrawal kept where the two
+            (EMPLOYMENT_OVERLAP, PAYSLIP_PERIOD, RATE_CONFLICT, TAX_DETAILS_CONFLICT, PAY_ACCOUNT_CONFLICT, TIMESHEET_CONFLICT,
+            PEOPLE_LINE_CONFLICT, APPROVAL_RULE_CONFLICT, TRAINING_CONFLICT), a pay run being approved or paid (PAY_RUN_OPEN) or an
+            employer that would be its own payee (PAYEE_INVALID), each told to HR alone where the kept one is an employee; a department (DEPARTMENT_PARTY); an approved payment run that pays
+            the merged party (PAYMENT_RUN_OPEN); its list memberships and consent move with a withdrawal kept where the two
             parties disagree.</description>
         <in-parameters><parameter name="toPartyId" required="true"/><parameter name="fromPartyId" required="true"/>
             <parameter name="claimRegistration" type="Boolean"><description>A verified account's claim of the person a public
@@ -961,6 +965,8 @@ along with this software (see the LICENSE.md file). If not, see
                 // the requests that wait for a decision on a record moved below go on waiting (bound to it again at the end)
                 const people = ec.resource.script('component://mr-mantle/service/mantle/humanres/PeopleMerge.js')
                 const bindApprovals = people.holdApprovals(fromPartyId)
+                // which employment an hour and a rate are of, while the employments still tell the two people apart
+                people.nameEmployments(toPartyId, fromPartyId)
                 // TODO: the Groovy original disabled entity ECAs for the merge (disableEntityEca and
                 //     enableEntityEca on the artifact execution facade), the script runtime does not have them so they run here
 
@@ -1080,7 +1086,7 @@ along with this software (see the LICENSE.md file). If not, see
                         }
                 // what it has as an employee, a manager, an approver or a payee, beside the employments (relationships) moved above
                 const peopleCount = people.move(toPartyId, fromPartyId)
-                if (peopleCount) ec.message.addMessage(`Moved ${peopleCount} People records from Party ${fromPartyId} to ${toPartyId}`)
+                if (peopleCount) ec.message.addMessage(`Moved the employment, pay and approval records of Party ${fromPartyId} to ${toPartyId}`)
                 // an end of an employment that is set already is of the other's account too
                 ec.resource.script('component://mr-mantle/service/mantle/party/Lifecycle.js').endsToCome(toPartyId)
 
@@ -1092,6 +1098,8 @@ along with this software (see the LICENSE.md file). If not, see
                 // PaymentMethod
                 methodCount = moveAll("mantle.account.method.PaymentMethod", "ownerPartyId", "ownerPartyId")
                 if (methodCount) ec.message.addMessage(`Moved ${methodCount} Payment Methods from Party ${fromPartyId} to ${toPartyId}`)
+                // its bills in the payment runs that are not approved yet, now that its bank accounts are the kept party's
+                ec.resource.script('component://mr-mantle/service/mantle/account/PaymentRuns.js').mergePayee(toPartyId, fromPartyId, true)
                 // a card still being added becomes the kept party's
                 moveAll("mantle.account.method.PaymentCardEntry", "partyId", "partyId")
 
@@ -1269,6 +1277,8 @@ along with this software (see the LICENSE.md file). If not, see
                     row.delete()
                 }
                 bindApprovals()
+                if (peopleCount) ec.service.special().name('mantle.humanres.PeopleApprovalServices.reroute#MergedParty')
+                        .parameters({partyId: toPartyId}).runOnCommit()
                 } finally {
                     endPeriodMerge()
                     if (!mergeAuthzWasDisabled) ec.artifactExecution.enableAuthz()

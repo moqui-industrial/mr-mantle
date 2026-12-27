@@ -640,24 +640,50 @@ Rules that change what some people can do from the day of the upgrade. No data h
   - Choose the fallback and the team of a queue, and the other settings named here, again on their pages.
 - A merge of two people also gives the kept one what the merged one has as an employee, a manager, an approver or a payee
   (`service/mantle/humanres/PeopleMerge.js`), and `check#PartyMerge` refuses two who cannot be one, with a code of its own:
-  `EMPLOYMENT_OVERLAP`, `PAY_RUN_OPEN`, `PAYSLIP_PERIOD`, `RATE_CONFLICT`, `TAX_DETAILS_CONFLICT`, `TIMESHEET_CONFLICT`,
-  `PEOPLE_LINE_CONFLICT` and `TRAINING_CONFLICT`. An app that merges parties itself shows the text of the refusal. A merge done
-  before the upgrade moved the employments and left the rest. To find it:
+  `EMPLOYMENT_OVERLAP`, `PAY_RUN_OPEN`, `PAYSLIP_PERIOD`, `RATE_CONFLICT`, `TAX_DETAILS_CONFLICT`, `PAY_ACCOUNT_CONFLICT`,
+  `TIMESHEET_CONFLICT`, `PEOPLE_LINE_CONFLICT`, `APPROVAL_RULE_CONFLICT` and `TRAINING_CONFLICT`. Of any two parties it now
+  refuses `PAYMENT_RUN_OPEN` (an approved payment run pays the one to be merged), `DEPARTMENT_PARTY` and `PAYEE_INVALID` (an
+  employer would be its own payee). An app that merges parties itself shows the text of the refusal.
+- Who may merge people changes. A party that is or was an employee is merged into another by HR of each of its employers
+  (`PEOPLE_HR_VIEW` and `PEOPLE_HR_EDIT`), and a payee of what is held back from pay by payroll of each employer that pays it
+  (`PAYROLL_CONFIGURE`), neither with a need for `CONTACT_ADMIN`. Anyone else, a contact administrator and a Sales manager too,
+  is refused with `PEOPLE_RIGHTS`; they go on merging everybody else, a mere contact into an employee too, where a conflict of the
+  two people's records is told to HR alone and to them as `PEOPLE_RIGHTS`. `check#PartyMerge` answers `admittedBy` `people` for HR and
+  payroll. Where a user account is one of the two, an account administrator is needed as before. The system's own merges and those
+  of an app that turns authorization off are not asked. Give a contact administrator who merged employees until now the
+  permissions of HR, or leave those merges to HR.
+- `TimeEntry` has a new field `partyRelationshipId`, the employment that an hour is of. A merge alone writes it, for the days on
+  which both people were employed, and payroll reads it. The time services do not take it.
+- With a cutoff, `prepare#Inputs` goes by when a week was approved (the audit log of its status) and by when a day of attendance
+  was corrected or last recorded, no longer by when the row changed last. A row with none of these still goes by its last change.
+- A merge done before the upgrade moved the employments of a person and left the rest. To find it:
   - The merged people are the parties with a `mergedToPartyId`. The entities and fields to look in are the table `MOVED` of
-    `PeopleMerge.js`; look in `PartySkill`, `WorkEffortReminder`, `Employee`, `TimeEntry` and `FormInvitation` by `partyId` too.
-    One of them in SQL:
+    `PeopleMerge.js`; look in `PartySkill`, `WorkEffortReminder`, `Employee` and `TimeEntry` by `partyId` too, and in
+    `FormInvitation` by `partyId` and `contactPartyId`, there only in the rows with no `formPublicationId`: the link mailed for
+    one that has it opens only for the party it was mailed to. One of them in SQL:
     `select a.* from employment_assignment a join party p on p.party_id = a.party_id where p.merged_to_party_id is not null`.
   - Set the field to the `mergedToPartyId`, and follow it further where that party was merged too. Change no amount and no date.
     Begin with `EmploymentAssignment` (`partyId` and `managerPartyId`), which most People pages read, and
     `PersonnelRecordHold`: until it is set, the purges do not see the hold for the kept person.
-  - The tables with the party in their key (`PartySkill`, `WorkEffortReminder`, `Employee`) take a new row for the kept party,
-    unless it has one, and lose the old one. Of two timesheets of one week, move the entries of the open one.
+  - The tables with the party in their key (`PartySkill`, `WorkEffortReminder`, `Employee`) take a new row for the kept party and
+    lose the old one. Where the kept party has a row, first fill its empty fields from the old one. Ask the person about a tax
+    field of `Employee` that differs. Of a skill keep the level that was evaluated before one that was declared, then the later
+    one.
+  - Of two timesheets of one week that are both open, move the entries of one to the other and delete the empty one. Where one is
+    submitted or approved and the other is open with time on it, submit the open one or return the other first: an entry counts as
+    approved by its week, so never move one to a week that is submitted or approved. Two that are submitted or approved stay two.
+  - A pay input keeps the person and the week of each time entry it took. For the entries you change, change both in
+    `PayrollInputSource.recordRevision` too (`recordEntityName` `mantle.work.time.TimeEntry`, `recordId` the entry), which ends
+    with `|<party>|<timesheet>`. Otherwise a paid hour looks changed since it was paid.
+  - Choose who takes confidential cases (`PeopleCaseIntake`) again in People's preferences where a merged person was named.
   - Do it while no pay run of theirs is approved or being paid. Calculate a run in preparation again afterwards, and prepare
     the inputs of its time again. A request that waits for approval has to be asked for again when the `lastUpdatedStamp` of its
     record changes, as it does unless you write it in SQL.
-- `run#Vendor1099Statements` makes one statement a year for a party. Where a year's statement was made for one of two duplicates
-  and not for the other, make the other's before you merge them. After the merge the kept one has a statement of that year, so
-  the run makes none for the rest. With none made for either, merge first: one statement then has the payments of both.
+- `run#Vendor1099Statements` makes one statement a year for a party, and none for the rest once there is one. It now names among
+  its `failures` a party that was paid more than its statement reports (`STATEMENT_INCOMPLETE`), as after a merge or a later
+  payment; until now it was among those skipped. Where one of two duplicates has the year's statement and the other was paid too, delete the statement
+  if it was not exported and run the year again after the merge: one statement then has the payments of both. If it was exported,
+  run the year for the other before the merge, with a threshold (`amountThreshold`) no higher than what they were paid.
 - An approval of a merge request names the commit its reviewer read: `expectedHeadCommitId` of the code and Smithy services,
   `commit_id` of Smithy's Forgejo API (422 without it).
 - Tools › Data › Load, an entity sync, the generic REST, the entity tools and an ETL no longer write the tables that carry a

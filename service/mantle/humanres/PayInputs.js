@@ -58,6 +58,8 @@ const EMPLOYMENT = "mantle.humanres.employment.Employment"
 const TIME_ENTRY = "mantle.work.time.TimeEntry"
 const TIMESHEET = "mantle.work.time.Timesheet"
 const ATTENDANCE_DAY = "mantle.humanres.attendance.AttendanceDay"
+const ATTENDANCE_CORRECTION = "mantle.humanres.attendance.AttendanceCorrection"
+const ATTENDANCE_PUNCH = "mantle.humanres.attendance.AttendancePunch"
 const LEAVE_REQUEST = "mantle.humanres.leave.LeaveRequest"
 const LEAVE_SEGMENT = "mantle.humanres.leave.LeaveRequestSegment"
 const LEAVE_POLICY = "mantle.humanres.leave.LeavePolicy"
@@ -300,11 +302,14 @@ const hasPieces = entry => entry.pieceCount != null && decimalOf(entry.pieceCoun
 function personEmployments(partyId) {
     return Array.from(find(RELATIONSHIP).condition({fromPartyId: partyId, relationshipTypeEnumId: "PrtEmployee"}).list())
 }
-// Which employment a day's entry is: the one employment then, else the one of the entry's employer (vendorPartyId), else none.
+// Which employment a day's entry is: the one employment then, else the one a party merge wrote on it (PeopleMerge.js), else the one
+// of the entry's employer (vendorPartyId), else none.
 function ownerOf(entry, dayText, member, employments, zone) {
     const noon = dayStart(dayText, zone) + day / 2
     const open = employments.filter(row => !voided(row) && openAt(row, noon))
     if (open.length <= 1) return "ours"
+    if (open.some(row => row.partyRelationshipId === entry.partyRelationshipId))
+        return entry.partyRelationshipId === member.partyRelationshipId ? "ours" : "theirs"
     const matching = open.filter(row => row.toPartyId === entry.vendorPartyId)
     if (matching.length === 1) return matching[0].partyRelationshipId === member.partyRelationshipId ? "ours" : "theirs"
     return "ambiguous"
@@ -490,6 +495,30 @@ function resolvedDays(member) {
     )
 }
 
+// When payroll could first take what an input is made of, which a cutoff is measured by: a week from its last approval, a day of
+// attendance from its approved correction or its last punch. The change of a row says less: a party merge changes it too, and so does
+// the job that gives a week its organization. It counts only for a row with none of these.
+function approvedDates(timesheetIds) {
+    const dates = {}
+    for (let i = 0; i < timesheetIds.length; i += 500)
+        for (const log of Array.from(
+            find("moqui.entity.EntityAuditLog")
+                .condition({changedEntityName: TIMESHEET, changedFieldName: "statusId", newValueText: "TmshApproved"})
+                .condition("pkPrimaryValue", "in", timesheetIds.slice(i, i + 500))
+                .orderBy("changedDate")
+                .list()
+        ))
+            dates[log.pkPrimaryValue] = ms(log.changedDate)
+    return dates
+}
+function recordedAt(attendanceDay) {
+    const {attendanceCorrectionId, attendanceDayId} = attendanceDay
+    const correction = attendanceCorrectionId ? one(ATTENDANCE_CORRECTION, {attendanceCorrectionId}) : null
+    if (correction?.decidedDate) return ms(correction.decidedDate)
+    const punches = rows(ATTENDANCE_PUNCH, {attendanceDayId}).map(punch => ms(punch.recordedDate) ?? 0)
+    return Math.max(0, ...punches) || stampOf(attendanceDay)
+}
+
 // ===== the plan =====
 // What a period pays an employment: the planned inputs (each an entitlement with its sources), what blocks it and what is only
 // said. With a cutoff, an entitlement not yet prepared whose sources changed after it waits for the next preparation.
@@ -505,6 +534,8 @@ function planOf(group, period, zone, member, cutoffMs = null) {
     const planned = []
     const prid = member.partyRelationshipId
     const after = stamp => cutoffMs != null && stamp > cutoffMs
+    const approved = cutoffMs == null ? {} : approvedDates(Object.keys(sheets.sheets))
+    const approvedAfter = entry => after(approved[entry.timesheetId] ?? stampOf(sheets.sheets[entry.timesheetId]))
     // the timesheet weeks that block: every unapproved week on the timesheet basis (a day payroll resolved blocks nothing), a week
     // with pieces on any basis (P24 review: pieces are paid from approved weeks alone, so one not approved waited unseen)
     const blockingWeeks = Object.values(sheets.unapproved)
@@ -533,11 +564,9 @@ function planOf(group, period, zone, member, cutoffMs = null) {
             code: "WORKER_INVOICED",
             text: "Time entries on a worker invoice: " + unique(invoiced.map(found => found.entry.timeEntryId)).join(", ")
         })
-    if (sheets.ambiguous.length && basis === "PtbTimesheets")
-        problems.push({
-            code: "EMPLOYMENT_AMBIGUOUS",
-            text: "Time of another employment too on " + unique(sheets.ambiguous.map(found => found.day)).join(", ")
-        })
+    const ambiguousDays = unique(sheets.ambiguous.map(found => found.day)).filter(dayText => !resolved.has(dayText))
+    if (ambiguousDays.length && basis === "PtbTimesheets")
+        problems.push({code: "EMPLOYMENT_AMBIGUOUS", text: "Time of another employment too on " + ambiguousDays.join(", ")})
     const unresolvedDays = attendance.unresolved.filter(dayText => !resolved.has(dayText))
     if (basis === "PtbAttendance" && unresolvedDays.length)
         problems.push({code: "ATTENDANCE_UNRESOLVED", text: "Attendance to resolve on " + unresolvedDays.join(", ")})
@@ -561,7 +590,7 @@ function planOf(group, period, zone, member, cutoffMs = null) {
                 quantity,
                 quantityUomId: "TF_hr",
                 rateAmount: rates.length === 1 && rates[0] !== "" ? toDecimal(rates[0]) : null,
-                deferred: entries.some(entry => after(stampOf(sheets.sheets[entry.timesheetId]))),
+                deferred: entries.some(approvedAfter),
                 sources: entries.map(entry => ({
                     recordEntityName: TIME_ENTRY,
                     recordId: entry.timeEntryId,
@@ -581,7 +610,7 @@ function planOf(group, period, zone, member, cutoffMs = null) {
                 inputDate: dayText,
                 quantity: found.hours,
                 quantityUomId: "TF_hr",
-                deferred: after(stampOf(found.row)),
+                deferred: cutoffMs != null && after(recordedAt(found.row)),
                 sources: [
                     {
                         recordEntityName: ATTENDANCE_DAY,
@@ -603,7 +632,7 @@ function planOf(group, period, zone, member, cutoffMs = null) {
             quantity: decimalOf(entry.pieceCount),
             quantityUomId: "OTH_ea",
             rateAmount: entry.vendorPieceRate == null ? null : toDecimal(entry.vendorPieceRate),
-            deferred: after(stampOf(sheets.sheets[entry.timesheetId])),
+            deferred: approvedAfter(entry),
             sources: [
                 {
                     recordEntityName: TIME_ENTRY,

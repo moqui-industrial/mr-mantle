@@ -10,24 +10,32 @@
 //   relationship but as a contact, no orders, invoices, payments, opportunities or agreements;
 // - for an account of their organization, a Sales manager or administrator: SALES_ACCOUNT_EDIT with SALES_TEAM_MANAGE or
 //   SALES_CONFIGURE, both parties a Sales account or a contact of one in their sales scope, owned by the same organization of it
-//   (SalesAccess.js mergesFor; the user's call, impl-sales §4). No new permission.
+//   (SalesAccess.js mergesFor; the user's call, impl-sales §4). No new permission;
+// - HR of every employer that the merged person has or had, and payroll of every employer that pays the merged party what it holds back
+//   from pay (humanres/PeopleMerge.js admits), of two parties they may read. For anyone but the system such a merge is theirs alone,
+//   however else one is admitted (requireRights, PEOPLE_RIGHTS). A mere contact is merged into an employee by a contact
+//   administrator; where their records do not go together, only HR reads why.
 // A merge moves the accounts of the merged party to the kept one, and what a party holds (its organizations, projects, approvals,
 // pay) is what its accounts may do. So for anyone but the system (accounts):
 // - the user's own party is never one of the two (OWN_PARTY);
 // - where either party has a user account, the user is an account administrator (ADMIN_IDENTITY_MANAGE, ACCOUNT_MERGE), no account
 //   holds what the user does not (heldBeyond: IDENTITY_PRIVILEGED), and no account gains an organization the user does not
-//   administer (IDENTITY_ORGANIZATION).
+//   administer (IDENTITY_ORGANIZATION): one it works for, or was employed by, as its records there are the account's to read.
 // What any merge must be (rules):
-// - two parties, both found (another user's personal contact is not found), the merged one not an internal organization;
+// - two parties, both found (another user's personal contact is not found), the merged one not an internal organization nor a
+//   department (INTERNAL_PARTY, DEPARTMENT_PARTY);
 // - of one kind, a person with a person and an organization with an organization;
 // - of one owner organization: two parties owned by different organizations (Party.ownerPartyId, neither _NA_) are refused;
 // - the merged party's opportunities and agreements of the owner organization only (a cross-organization dependency is refused,
 //   never moved), and for a Sales merger its orders with the organizations of their scope only;
 // - the records of the two as employees can be one person's (humanres/PeopleMerge.js, which also moves them): no two employments
-//   with one employer from now on, payslips of one period, rates for the same work, tax details that differ or weeks of time of
-//   which one is closed, no pay run being approved or paid, neither the other's manager or reviewer, and not both in one training
-//   session (EMPLOYMENT_OVERLAP, PAYSLIP_PERIOD, RATE_CONFLICT, TAX_DETAILS_CONFLICT, TIMESHEET_CONFLICT, PAY_RUN_OPEN,
-//   PEOPLE_LINE_CONFLICT, TRAINING_CONFLICT);
+//   with one employer from now on, payslips of one period for employments at one time, rates that differ at one time, tax details or
+//   tax numbers that differ, bank accounts for pay of both, or weeks of time of which one is closed; no pay run being approved or
+//   paid; neither manages, reviews or decides for the other, or approved what is not finished of the other; no rule of approval of
+//   each for one step; and not both in one training session (EMPLOYMENT_OVERLAP, PAYSLIP_PERIOD, RATE_CONFLICT, TAX_DETAILS_CONFLICT,
+//   PAY_ACCOUNT_CONFLICT, TIMESHEET_CONFLICT, PAY_RUN_OPEN, PEOPLE_LINE_CONFLICT, APPROVAL_RULE_CONFLICT, TRAINING_CONFLICT). A payee
+//   of what is held back from pay is not merged into the employer itself (PAYEE_INVALID);
+// - no approved payment run pays the merged party (account/PaymentRuns.js mergePayee: PAYMENT_RUN_OPEN);
 // - no active automation enrollment, live event registration of an occurrence not ended or recipient waiting in a send of the
 //   merged party (impl-marketing P19, F82: ENROLLMENT_ACTIVE, ENROLLMENT_CONFLICT, REGISTRATION_ACTIVE, RECIPIENT_PENDING;
 //   mantle/marketing/MarketingPartyMerge.js, which also moves Marketing's rows after merge#Parties' own moves). A system merge
@@ -41,6 +49,7 @@ const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/Enti
 const {one, denied} = lib
 const access = lib.access
 const salesAccess = () => ec.resource.script("component://mr-mantle/service/mantle/sales/SalesAccess.js")
+const peopleMerge = () => ec.resource.script("component://mr-mantle/service/mantle/humanres/PeopleMerge.js")
 const marketingMerge = () => ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingPartyMerge.js")
 
 const sharedOwner = "_NA_"
@@ -79,6 +88,15 @@ function admits(to, from, options = {}) {
         if (salesAccess().mergesFor(userScope, owner) && salesParty(userScope, to.partyId) && salesParty(userScope, from.partyId))
             return {by: "sales", userScope}
     }
+    // HR and payroll, two parties that they may read (PartyReach.js: no applicant of another's, say)
+    const {visibleParties} = ec.resource.script("component://mr-mantle/service/mantle/party/PartyReach.js")
+    if (
+        !to.privateOwnerUserId &&
+        !from.privateOwnerUserId &&
+        peopleMerge().admits(to.partyId, from.partyId) &&
+        visibleParties([to.partyId, from.partyId], true).length === 2
+    )
+        return {by: "people"}
     denied("PERMISSION_DENIED", "You may not merge these parties")
 }
 // Whether a personal contact is no more than one: nothing of its own that a merge would carry to another party.
@@ -108,6 +126,17 @@ function membershipsOf(partyId) {
     const {internalAbove} = ec.resource.script("component://mr-mantle/service/mantle/party/PartyNotes.js")
     return Array.from(new Set(rows.flatMap(row => internalAbove(row.toPartyId))))
 }
+// The internal organizations whose records an account of the party reads as its own: where it works, and every employer it had, as
+// what somebody was paid stays theirs to read.
+function recordsOf(partyId) {
+    const employerIds = distinctOf(
+        "mantle.party.PartyRelationship",
+        {fromPartyId: partyId, relationshipTypeEnumId: "PrtEmployee"},
+        "toPartyId"
+    )
+    const {internalAbove} = ec.resource.script("component://mr-mantle/service/mantle/party/PartyNotes.js")
+    return Array.from(new Set(membershipsOf(partyId).concat(employerIds.flatMap(id => internalAbove(id)))))
+}
 // What a merge by anyone but the system asks for the accounts it moves or adds to (see the head of this file).
 function accounts(to, from) {
     const own = ec.user.userAccount?.partyId
@@ -126,8 +155,8 @@ function accounts(to, from) {
     }
     const toOrganizations = membershipsOf(to.partyId)
     const fromOrganizations = membershipsOf(from.partyId)
-    const gained = (fromAccounts.length ? toOrganizations.filter(id => !fromOrganizations.includes(id)) : []).concat(
-        toAccounts.length ? fromOrganizations.filter(id => !toOrganizations.includes(id)) : []
+    const gained = (fromAccounts.length ? recordsOf(to.partyId).filter(id => !fromOrganizations.includes(id)) : []).concat(
+        toAccounts.length ? recordsOf(from.partyId).filter(id => !toOrganizations.includes(id)) : []
     )
     if (!gained.length || access.systemAdmin()) return
     const administered = ec.resource.script("component://mr-mantle/service/mantle/party/Identity.js").scope().organizationIds
@@ -147,6 +176,13 @@ function comparable(to, from) {
 // The rules every merge meets, then for a Sales merger the documents it moves.
 function rules(to, from, admitted, options = {}) {
     comparable(to, from)
+    // A department's people, positions, rules and history name it in fields that no merge moves. In rules and not in comparable, so
+    // that two departments can be marked as not duplicates.
+    if (unfiltered("mantle.party.PartyRole", {partyId: from.partyId, roleTypeId: "OrgDepartment"}).one())
+        denied(
+            "DEPARTMENT_PARTY",
+            "Party " + from.partyId + " is a department and is not merged. Close it in Organization, which moves its people"
+        )
     if (admitted.by !== "system") accounts(to, from)
     const toOwner = ownerOf(to)
     const fromOwner = ownerOf(from)
@@ -171,7 +207,9 @@ function rules(to, from, admitted, options = {}) {
     ec.resource.script("component://mr-mantle/service/mantle/request/RequestPartyPeriods.js").checkMerge(to.partyId, from.partyId)
     ec.resource.script("component://mr-mantle/service/mantle/party/PartyPeriodMerge.js")
         .check(to.partyId, from.partyId, admitted.by === "system")
-    ec.resource.script("component://mr-mantle/service/mantle/humanres/PeopleMerge.js").check(to.partyId, from.partyId)
+    if (admitted.by !== "system") peopleMerge().requireRights(from.partyId)
+    peopleMerge().check(to.partyId, from.partyId, admitted.by === "system")
+    ec.resource.script("component://mr-mantle/service/mantle/account/PaymentRuns.js").mergePayee(to.partyId, from.partyId)
     // Marketing P19 (impl-marketing F82; design-marketing §10): an active enrollment, a live registration of an occurrence not ended
     // and a recipient still waiting in a send refuse the merge, naming the record (MarketingPartyMerge.js)
     marketingMerge().refusals(from.partyId, to.partyId, {
