@@ -354,23 +354,33 @@ feature("an un-delivered shipment sends no Shipped email, nor a Delivered one wh
 })
 
 // Big-Reviews1 D-11: beside the Shipped email, on the same rule
-feature("the customer who agreed to texts gets one when the order ships, none after an Un-deliver and none when it ships again", {
+feature("the customer who agreed to texts gets one a shipment, not while it is back at packed, and none after an Un-deliver", {
     when() {
         const shipmentId = "WUS_MAIL_PACKED"
         const shipped = textsOf(shipmentId)
         unship("wus_supervisor", {operationKey: "wus-11", shipmentId, reason: "Truck missed"})
         const packed = statusOf(shipmentId)
+        // as after quiet hours, in which the shipment was taken back
+        const attempt = () => {
+            invoke("mantle.party.MessageServices.attempt#Delivery", {deliveryId: shipped[0].messageDeliveryId})
+            return textsOf(shipmentId)[0]
+        }
+        const held = attempt()
         call("update#mantle.shipment.Shipment", {shipmentId, statusId: "ShipShipped"})
         drain()
-        return {shipped, packed, again: textsOf(shipmentId), undelivered: textsOf("WUS_MAIL_DELIVERED")}
+        const again = textsOf(shipmentId)
+        return {shipped, packed, held, again, tried: attempt(), undelivered: textsOf("WUS_MAIL_DELIVERED")}
     },
-    then({shipped, packed, again, undelivered}) {
+    then({shipped, packed, held, again, tried, undelivered}) {
         shipped.length == 1
         shipped[0].toAddress == "+15550108301"
         shipped[0].messageSendingProfileId == "WUS_TEXTS"
         JSON.parse(shipped[0].parametersJson).smsText == "Unship store: your order WUS_MAIL_PACKED_SO has shipped\nReply STOP to opt out"
         packed == "ShipPacked"
-        again.length == 1
+        held.statusId == "MdsSuppressed" && held.lastError == "The shipment is not shipped"
+        again.length == 1 && again[0].statusId == "MdsQueued"
+        // handed off, to the closed port
+        tried.statusId == "MdsRetry" && Number(tried.attemptCount) == 2
         undelivered.length == 0
     }
 })

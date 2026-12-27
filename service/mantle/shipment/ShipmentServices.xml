@@ -2766,8 +2766,9 @@ along with this software (see the LICENSE.md file). If not, see
         <description>Tells the customer of a store's order by text that it shipped (Big-Reviews1 D-11), beside the store's email.
             Called by the rule in Shipment.secas.xml on tx-commit. The text is from the store's organization, once a shipment,
             and only with its transactional sending profile for texts and the customer's consent
-            (mantle.party.MessageSmsServices.queue#NoticeText, whose answer this gives). A shipment without a store's order
-            queues nothing.</description>
+            (mantle.party.MessageSmsServices.queue#NoticeText, whose answer this gives). One that waited is not sent while the
+            shipment is back at Packed (build#NoticeText), but when it ships again. A shipment without a store's order queues
+            nothing.</description>
         <in-parameters><parameter name="shipmentId" required="true"/></in-parameters>
         <out-parameters>
             <parameter name="queued" type="Boolean"/>

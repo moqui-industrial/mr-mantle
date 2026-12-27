@@ -30,6 +30,7 @@ const suppressions = ec.resource.script("component://mr-mantle/service/mantle/pa
 const profiles = () => ec.resource.script("component://mr-mantle/service/mantle/party/MessageSendingProfiles.js")
 const NUMBER = "moqui.call.PhoneNumber"
 const BRIDGE = "moqui.chat.ChatBridge"
+const DELIVERY = "mantle.party.MessageDelivery"
 const {text, blank} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const fixRoutes = {profile: "marketingSendingProfiles", numbers: "voiceNumbers"}
 
@@ -283,7 +284,11 @@ function consent(p) {
 // SMS_UNAVAILABLE when none of them is ready.
 function noticeProfile(organizationPartyId) {
     const rows = Array.from(
-        find("mantle.party.MessageSendingProfile", {organizationPartyId, channelEnumId: "MdcSms", purposeEnumId: "MtpTransactional"})
+        find("mantle.party.MessageSendingProfile", {
+            organizationPartyId,
+            channelEnumId: "MdcSms",
+            purposeEnumId: "MtpTransactional"
+        })
             .conditionDate("fromDate", "thruDate", ec.user.nowTimestamp)
             .orderBy("messageSendingProfileId")
             .list()
@@ -308,7 +313,8 @@ const noticeNumbersOf = partyId =>
 // email, by the organization's sending profile (else nothing is queued: NO_PROFILE, SMS_UNAVAILABLE), only when the recipient has a
 // mobile number (NO_NUMBER) and has recorded consent to texts with the organization for it (PcpSms granted, not withdrawn;
 // NO_CONSENT), and the number is not suppressed for it (SUPPRESSED). The ledger checks the consent again when it hands the text off,
-// outside the profile's quiet hours and within its throttle. {queued, reasonCode, deliveryId, statusId}
+// outside the profile's quiet hours and within its throttle. A text of the event that was suppressed was not sent, so it is put back
+// (a shipment taken back while its text waited ships again). {queued, reasonCode, deliveryId, statusId}
 function queueNotice(p) {
     const recipientPartyId = text(p.recipientPartyId)
     const organizationPartyId = text(p.organizationPartyId)
@@ -338,7 +344,41 @@ function queueNotice(p) {
         recordId: text(p.recordId) || null,
         sendNow: p.sendNow === true || p.sendNow === "true"
     })
-    return {queued: true, reasonCode: null, deliveryId: out.deliveryId, statusId: out.statusId}
+    const statusId = out.created
+        ? out.statusId
+        : putBack(out.deliveryId, {
+              toAddress: number,
+              messageSendingProfileId: profile.messageSendingProfileId,
+              parametersJson: JSON.stringify({smsText: withOptOut(smsText)})
+          })
+    return {queued: true, reasonCode: null, deliveryId: out.deliveryId, statusId}
+}
+// A suppressed notice queued again with what its event tells now; one in any other state is left as it is. Under the delivery's lock,
+// as an attempt may be suppressing it now.
+function putBack(messageDeliveryId, values) {
+    return ec.transaction.runRequireNew(null, "The text " + messageDeliveryId + " was not queued again", () => {
+        const delivery = find(DELIVERY, {messageDeliveryId}).forUpdate(true).one()
+        if (delivery?.statusId !== "MdsSuppressed") return delivery?.statusId || null
+        const statusId = "MdsQueued"
+        uncheckedCall("update#" + DELIVERY, {
+            ...values,
+            messageDeliveryId,
+            statusId,
+            nextAttemptDate: ec.user.nowTimestamp,
+            lastError: null
+        })
+        return statusId
+    })
+}
+// build#NoticeText, the ledger's at each attempt: the text as queued, or suppress when what it tells holds no longer: a shipment
+// taken back from shipped while the text waited for the end of the quiet hours.
+function buildNotice(p) {
+    const delivery = one(DELIVERY, {messageDeliveryId: p.deliveryId})
+    if (delivery?.recordEntityName === "mantle.shipment.Shipment") {
+        const statusId = one(delivery.recordEntityName, {shipmentId: delivery.recordId})?.statusId
+        if (!["ShipShipped", "ShipDelivered"].includes(statusId)) return {suppress: "The shipment is not shipped"}
+    }
+    return {smsText: lib.json(delivery?.parametersJson, {}).smsText}
 }
 
 // ===== STOP =====
@@ -395,7 +435,7 @@ function noteKeyword(p) {
     smsConsentWith,
     consentCountsFor,
     execute: (op, parameters) => {
-        const operations = {consent, noteKeyword, queueNotice, estimate: p => estimate(p.body, null, null)}
+        const operations = {consent, noteKeyword, queueNotice, buildNotice, estimate: p => estimate(p.body, null, null)}
         if (!Object.hasOwn(operations, op)) throw new Error("Unknown text message operation " + op)
         return operations[op](parameters || {})
     }

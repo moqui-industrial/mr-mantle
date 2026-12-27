@@ -27,7 +27,8 @@
             number of the recipient's that allows solicitation (NO_NUMBER), with their recorded consent to texts with the
             organization for that number, or for none by name (PcpSms granted and not withdrawn, of the organization else global:
             NO_CONSENT), to a number not suppressed for it (SUPPRESSED). The ledger checks the consent again at the hand-off and
-            sends it as a non-promotional text. Internal: no permission is asked, so only Mantle sources call it, on or after
+            sends it as a non-promotional text. An event has one text: asked for again, the one that is there is answered, and put
+            back in the queue if it was suppressed, as it was not sent. Internal: no permission is asked, so only Mantle sources call it, on or after
             the commit of what they tell.</description>
         <in-parameters>
             <parameter name="eventKey" required="true"/>
@@ -46,6 +47,20 @@
             <parameter name="statusId"/>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/MessageSms.js').execute('queueNotice', context))</script></actions>
+    </service>
+    <service verb="build" noun="NoticeText" allow-remote="false">
+        <description>The ledger's MdsrcNoticeText build, at each attempt: the text as queued; suppressed when the shipment it tells of
+            is no longer shipped.</description>
+        <in-parameters>
+            <parameter name="deliveryId" required="true"/>
+            <parameter name="eventKey"/>
+            <parameter name="recipientPartyId"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="smsText"/>
+            <parameter name="suppress"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/MessageSms.js').execute('buildNotice', context))</script></actions>
     </service>
     <!-- hemp: mr-mantle:process/LeaveList -->
     <service verb="note" noun="SmsKeyword" allow-remote="false">

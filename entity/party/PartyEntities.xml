@@ -687,6 +687,8 @@ along with this software (see the LICENSE.md file). If not, see
       <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MdsUncertain" toStatusId="MdsSuppressed" transitionName="Suppress"/>
       <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MdsUncertain" toStatusId="MdsQueued" transitionName="Put Back"/>
       <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MdsFailed" toStatusId="MdsQueued" transitionName="Queue Again"/>
+      <!-- a notice whose event holds again (MessageSms.js queueNotice) -->
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MdsSuppressed" toStatusId="MdsQueued" transitionName="Queue Again"/>
       <moqui.basic.EnumerationType description="Message delivery channel" enumTypeId="MessageDeliveryChannel"/>
       <moqui.basic.Enumeration enumId="MdcEmail" description="Email" sequenceNum="1" enumTypeId="MessageDeliveryChannel"/>
       <moqui.basic.EnumerationType description="Message delivery source" enumTypeId="MessageDeliverySource"/>

@@ -27,7 +27,8 @@ changes: prepare it again.
 
 An email or a text whose sending profile has ended, or is not ready, at its first try is tried five times in about half an hour, and
 then fails with the reason. Until now that first try ended in an error, and it was made again at each run until the profile was
-ready, perhaps weeks later. This needs a status change that is seed data. With the server stopped:
+ready, perhaps weeks later. This needs a status change that is seed data, and so does the check that a shipment is still
+shipped when its text goes out after quiet hours. With the server stopped:
 
 ```
 moqui load types=seed
