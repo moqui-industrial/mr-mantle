@@ -971,14 +971,13 @@ function withStates(requirements, approval) {
         })
     })
 }
+const ownersOf = quote =>
+    rows(PART_PARTY, {orderId: quote.order.orderId, roleTypeId: salesAccess.quoteRoles.owner}).map(row => row.partyId)
 // The parties and users who may not approve a quote's requirement unless its rule allows it: its owner, who asked for its approval at
 // the revision, who priced the lines it names, and who entered or changed them (for an amount rule, any line) since the last
 // approval (lineEditors, SEC-BAP-113).
 function authorsOf(quote, requirement) {
-    const owner = rows(PART_PARTY, {orderId: quote.order.orderId, roleTypeId: salesAccess.quoteRoles.owner}).map(
-        row => row.partyId
-    )
-    return {partyIds: owner, userIds: [requirement.requestedByUserId].concat(requirement.authorUserIds).filter(Boolean)}
+    return {partyIds: ownersOf(quote), userIds: [requirement.requestedByUserId].concat(requirement.authorUserIds).filter(Boolean)}
 }
 const isMember = (userGroupId, userId) =>
     rows("moqui.security.UserGroupMember", {userGroupId, userId}).some(row => lib.active(row))
@@ -1233,7 +1232,34 @@ function decide(p) {
         approved: after.every(row => row.state === "approved")
     }
     if (operation) lib.complete(operation, ORDER, quote.order.orderId, result)
+    if (decision === "refuse" || result.approved) notifyDecision(quote, one(APPROVAL, {approvalId: approval.approvalId}), decision, reason)
     return Object.assign(result, {alreadyApplied: false})
+}
+// The decision on the desk of who asked for it and of the quote's owner (SalesQuoteDecision), but not of who decided: a refusal, or
+// the approval that leaves nothing open. It names the quote, the customer and the reason, never an amount.
+function notifyDecision(quote, approval, decision, reason) {
+    try {
+        const accounts = ownersOf(quote).flatMap(partyId => rows("moqui.security.UserAccount", {partyId}))
+        if (approval?.requestedByUserId) accounts.push(...rows("moqui.security.UserAccount", {userId: approval.requestedByUserId}))
+        const told = accounts.filter(row => row.disabled !== "Y" && row.userId !== ec.user.userId)
+        const userIds = [...new Set(told.map(row => row.userId))]
+        if (!userIds.length) return
+        ec.makeNotificationMessage()
+            .topic("SalesQuoteDecision")
+            .message({
+                orderId: quote.order.orderId,
+                quoteName: quote.order.orderName || "",
+                customerName: partyName(quote.part.customerPartyId),
+                decision: L(decision === "refuse" ? "refused" : "approved"),
+                decidedByName: userName(ec.user.userId),
+                reasonSuffix: reason ? ": " + reason : ""
+            })
+            .record(ORDER, quote.order.orderId)
+            .userIds(userIds)
+            .send()
+    } catch (error) {
+        ec.logger.error("The decision on quote " + quote.order.orderId + " was not sent to who asked for it: " + error.message)
+    }
 }
 // A list of rule keys or step ids (a List parameter or a message's array), or null.
 function keysOf(value) {
