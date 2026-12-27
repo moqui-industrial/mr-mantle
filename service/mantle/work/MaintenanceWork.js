@@ -393,11 +393,14 @@ function requireTeam(organizationPartyId, partyId) {
     return partyId
 }
 const {requireMember} = maintenanceAccess
+// Who is on work and has not declined it or been taken off it: a condition of a find of its parties. One who declined leaves it
+// without a technician everywhere: in its count, its list, on its row and to who may take it.
+const stillOn = () => factory().makeCondition("statusId", "not-in", ["WeptDeclined", "WeptUnassigned"], true)
 function currentParties(workEffortId, roleTypeId) {
     return Array.from(
         find(PARTY, {workEffortId, roleTypeId})
             .conditionDate("fromDate", "thruDate", ec.user.nowTimestamp)
-            .condition(factory().makeCondition("statusId", "not-in", ["WeptDeclined", "WeptUnassigned"], true))
+            .condition(stillOn())
             .list()
     )
 }
@@ -1070,7 +1073,7 @@ function scheduleWorkOrder(p) {
 // ===== take#MaintenanceWorkOrder =====
 // The caller made the technician of an open work order that has none, checked as schedule's additions are: of the organization,
 // and on the work's qualifications. The work order's row is locked first and the technicians read after it, so of two who
-// take one at once the second is told who has it.
+// take one at once the second is told that it has a technician.
 function takeWorkOrder(p) {
     const userScope = scopeWithAny(["execute"])
     const partyId = userScope.partyId
@@ -1092,7 +1095,8 @@ function takeWorkOrder(p) {
     const current = currentParties(id, assigneeRole)
     if (current.some(row => row.partyId === partyId)) denied("WORK_YOURS", "Work order " + id + " is yours already")
     if (current.length) denied("WORK_TAKEN", "Work order " + id + " has a technician now")
-    if (!maintenanceAccess.freeWork(userScope, [id]).length) denied("WORK_OF_TEAM", "Work order " + id + " is for its team's members to take")
+    if (!maintenanceAccess.freeWork(userScope, [id]).length)
+        denied("WORK_OF_TEAM", "Work order " + id + " is for its team's members to take")
     requireRevision(order, p.expectedRevision)
     maintenanceAccess.requireMember(organizationPartyId, partyId)
     const now = ec.user.nowTimestamp
@@ -1731,7 +1735,7 @@ function assignedRootIds(partyId, roleTypeId = assigneeRole) {
         Array.from(
             find(PARTY, {partyId, roleTypeId})
                 .conditionDate("fromDate", "thruDate", ec.user.nowTimestamp)
-                .condition(factory().makeCondition("statusId", "not-in", ["WeptDeclined", "WeptUnassigned"], true))
+                .condition(stillOn())
                 .selectField("workEffortId")
                 .list()
         ).map(row => row.workEffortId)
@@ -1793,7 +1797,7 @@ function scopedQuery(userScope, p) {
                       find(PARTY, {roleTypeId: assigneeRole})
                           .condition("workEffortId", "in", candidates)
                           .conditionDate("fromDate", "thruDate", ec.user.nowTimestamp)
-                          .condition(factory().makeCondition("statusId", "not-in", ["WeptDeclined", "WeptUnassigned"], true))
+                          .condition(stillOn())
                           .selectField("workEffortId")
                           .list()
                   ).map(row => row.workEffortId)
@@ -1831,6 +1835,7 @@ function displayRows(rowsList, userScope) {
                   .condition("workEffortId", "in", workIds)
                   .condition("roleTypeId", "in", [assigneeRole, teamRole])
                   .conditionDate("fromDate", "thruDate", ec.user.nowTimestamp)
+                  .condition(stillOn())
                   .list()
           )
         : []
@@ -1932,6 +1937,7 @@ function home(p) {
                   .condition("workEffortId", "in", workIds)
                   .condition("roleTypeId", "in", [assigneeRole, teamRole])
                   .conditionDate("fromDate", "thruDate", ec.user.nowTimestamp)
+                  .condition(stillOn())
                   .list()
           )
         : []

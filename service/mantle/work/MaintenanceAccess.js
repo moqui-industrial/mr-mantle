@@ -17,7 +17,8 @@
 // - Assignment is a current WorkEffortParty row of the caller's party on the root, or on the step or the root for a step.
 // - Work to take: an open work order with no technician is there to be taken by the technicians of its organization, and one
 //   given to a team by that team's members (freeWork). A technician with the assigned view reads it as their own, so that they
-//   know what they take; take#MaintenanceWorkOrder makes it theirs.
+//   know what they take, and may note it as any reader of a record may; the services that work on it ask for the assignment,
+//   which take#MaintenanceWorkOrder gives them.
 // - Refusals carry reason codes (EntityLib.js denied): a record that does not exist and one outside the scope alike
 //   RECORD_UNAVAILABLE, an organization outside it ORGANIZATION_DENIED, a missing permission PERMISSION_DENIED, an unassigned
 //   technician NOT_ASSIGNED.
@@ -200,7 +201,9 @@ function freeWork(userScope, workEffortIds = null) {
     if (workEffortIds) orders.condition("workEffortId", "in", workEffortIds)
     if (userScope.organizationPartyIds != null)
         orders.condition("organizationPartyId", "in", Array.from(userScope.organizationPartyIds).concat(["_NA_"]))
-    const open = Array.from(orders.selectField("workEffortId").orderBy("workEffortId").limit(freeLimit).list()).map(row => row.workEffortId)
+    const open = Array.from(orders.selectField("workEffortId").orderBy("workEffortId").limit(freeLimit).list()).map(
+        row => row.workEffortId
+    )
     if (!open.length) return []
     const now = ec.user.nowTimestamp
     const parties = Array.from(

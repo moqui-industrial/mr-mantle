@@ -116,6 +116,12 @@ spec({
         state.tech = user("TECH", ["MAINTENANCE_ASSIGNED_VIEW", "MAINTENANCE_EXECUTE"], orgA)
         state.tech2 = user("TECH2", ["MAINTENANCE_ASSIGNED_VIEW", "MAINTENANCE_EXECUTE"], orgA)
         state.otherPlanner = user("OTHER", ["MAINTENANCE_VIEW", "MAINTENANCE_PLAN"], orgB)
+        // one who sees A's work as a member of it, and is neither its employee nor its agent
+        state.guest = user("GUEST", ["MAINTENANCE_ASSIGNED_VIEW", "MAINTENANCE_EXECUTE"], orgA)
+        ec.entity
+            .find("mantle.party.PartyRelationship")
+            .condition("fromPartyId", state.GUEST_PARTY)
+            .updateAll({relationshipTypeEnumId: "PrtMember"})
         // a team of A
         call("create#mantle.party.Party", {partyId: prefix + "_TEAM", partyTypeEnumId: "PtyOrganization", ownerPartyId: orgA})
         call("create#mantle.party.Organization", {partyId: prefix + "_TEAM", organizationName: "Work orders team"})
@@ -348,12 +354,26 @@ feature("A technician sees the work nobody has and takes it: for themself, once,
             assetId: prefix + "_OTHER_PUMP",
             workEffortName: "Other pump hums"
         }).workEffortId
+        // one who declined it leaves the survey without a technician: in Home's count as in the list the count opens
+        const {workEffortPartyId} = call("create#mantle.work.effort.WorkEffortParty", {
+            workEffortId: state.survey,
+            partyId: state.TECH2_PARTY,
+            roleTypeId: "Assignee",
+            fromDate: since,
+            statusId: "WeptDeclined"
+        })
+        const without = {
+            counted: as(state.planner, "mantle.work.MaintenanceReportServices.get#MaintenanceHome", {}).counters.unassignedCount,
+            listed: list(state.planner, {unassigned: "Y"})
+        }
+        call("delete#mantle.work.effort.WorkEffortParty", {workEffortPartyId})
         const before = list(state.tech, {unassigned: "Y"})
         const readBefore = as(state.tech, S + "get#MaintenanceWorkOrder", {workEffortId: state.room})
         const startBefore = as(state.tech, S + "transition#MaintenanceWorkOrder", {workEffortId: state.room, action: "start"})
         const stale = take(state.tech, state.room, {expectedRevision: revision(state.room) + 1})
         const planner = take(state.planner, state.room)
         const outsider = take(state.tech, other)
+        const guest = take(state.guest, state.room)
         const notMember = [ids(before).includes(teams), take(state.tech, teams)]
         const taken = take(state.tech, state.room, {expectedRevision: revision(state.room)})
         const second = take(state.tech2, state.room)
@@ -368,6 +388,28 @@ feature("A technician sees the work nobody has and takes it: for themself, once,
             fromDate: since
         })
         const member = [ids(list(state.tech2, {unassigned: "Y"})).includes(teams), take(state.tech2, teams).workEffortId]
+        // two take one at once: each keeps its transaction open a while, so the second comes while the first is not done
+        const wanted = make("Fan belt squeals")
+        const raced = parallel(
+            2,
+            (thread, {users, service, workEffortId}) => {
+                login(users[thread])
+                ec.artifactExecution.disableAuthz()
+                try {
+                    return ec.transaction.runRequireNew(null, "Work not taken", () => {
+                        call(service, {workEffortId})
+                        for (const until = Date.now() + 150; Date.now() < until; );
+                        return "taken"
+                    })
+                } catch (error) {
+                    return /[A-Z]+_[A-Z]+/.exec(String(error.message))?.[0]
+                } finally {
+                    ec.message.clearErrors()
+                }
+            },
+            {users: [state.tech, state.tech2], service: S + "take#MaintenanceWorkOrder", workEffortId: wanted},
+            {transaction: false, timeout: 30}
+        )
         const closed = make("Fan switch sticks")
         as(state.supervisor, S + "transition#MaintenanceWorkOrder", {
             workEffortId: closed,
@@ -404,6 +446,13 @@ feature("A technician sees the work nobody has and takes it: for themself, once,
             teams,
             closed,
             assignees,
+            without: {
+                counted: without.counted,
+                ids: ids(without.listed),
+                allFree: Array.from(without.listed.workOrderList).every(row => row.unassigned)
+            },
+            guest,
+            raced: raced.sort(),
             closedStatus: work(closed).statusId,
             closedTake: take(state.tech, closed)
         }
@@ -422,12 +471,19 @@ feature("A technician sees the work nobody has and takes it: for themself, once,
         member,
         teams,
         assignees,
+        without,
+        guest,
+        raced,
         closedStatus,
         closedTake
     }) {
+        without.ids.includes(state.survey) && without.ids.length == without.counted
+        without.allFree == true
+        guest == "ASSIGNEE_UNAVAILABLE"
+        raced == ["WORK_TAKEN", "taken"]
         read.beforeIds.includes(state.room) && read.beforeIds.includes(state.survey)
         read.canTake == true
-        // it is read as their own would be, and nothing is done on it before it is theirs
+        // it is read as their own would be, and not worked on before it is theirs
         readBefore.canTake == true && readBefore.assigned == false && readBefore.canLogTime == false
         startBefore == "NOT_ASSIGNED"
         stale == "RECORD_CHANGED"

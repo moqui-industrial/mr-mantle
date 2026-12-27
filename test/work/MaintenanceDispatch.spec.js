@@ -211,6 +211,7 @@ spec({
         // the qualified technician's own account, a technician (assigned view) and, for the away one, no Maintenance permission
         state.tech = user("TECH", ["MAINTENANCE_ASSIGNED_VIEW", "MAINTENANCE_EXECUTE"], orgA, state.qualified)
         state.member = user("MEMBER", [], orgA, state.away)
+        state.lapsed = user("LAPSED", ["MAINTENANCE_ASSIGNED_VIEW", "MAINTENANCE_EXECUTE"], orgA, state.expired)
         // the compressor's service in the window, its skill at level 3 proved by the certificate; a pump job; B's work
         const made = as(state.planner, S + "create#MaintenanceWorkOrder", {
             assetId: prefix + "_COMP",
@@ -275,18 +276,25 @@ feature("the planner's picker ranks a technician on leave below the free ones an
     }
 })
 
-feature("assigning the expired technician warns; under the block policy it is refused and Start rechecks the assignees", {
+feature("the expired technician is assigned or takes the work with a warning; under the block policy refused, as is Start", {
     when() {
+        const take = () => as(state.lapsed, S + "take#MaintenanceWorkOrder", {workEffortId: state.compressor})
+        const free = () =>
+            as(state.planner, S + "schedule#MaintenanceWorkOrder", {workEffortId: state.compressor, assigneePartyIds: []})
+        const taken = take()
+        free()
         const warned = as(state.planner, S + "schedule#MaintenanceWorkOrder", {
             workEffortId: state.compressor,
             assigneePartyIds: [state.expired]
         })
-        const policy = as(state.supervisor, T + "store#MaintenancePolicy", {organizationPartyId: orgA, qualificationBlocks: "Y"})
+        as(state.supervisor, T + "store#MaintenancePolicy", {organizationPartyId: orgA, qualificationBlocks: "Y"})
         const read = as(state.supervisor, T + "get#MaintenancePolicy", {organizationPartyId: orgA}).policy
         const startBlocked = as(state.supervisor, S + "transition#MaintenanceWorkOrder", {
             workEffortId: state.compressor,
             action: "start"
         })
+        free()
+        const takeBlocked = take()
         const replaced = as(state.planner, S + "schedule#MaintenanceWorkOrder", {
             workEffortId: state.compressor,
             assigneePartyIds: [state.qualified]
@@ -312,9 +320,11 @@ feature("assigning the expired technician warns; under the block policy it is re
             assigneePartyIds: [state.expired]
         })
         as(state.supervisor, T + "store#MaintenancePolicy", {organizationPartyId: orgA, qualificationBlocks: "N"})
-        return {warned, policy, read, startBlocked, replaced, blocked, assignees: assigneeIds, started, unchecked}
+        return {taken, takeBlocked, warned, read, startBlocked, replaced, blocked, assignees: assigneeIds, started, unchecked}
     },
-    then({warned, read, startBlocked, replaced, blocked, assignees, started, unchecked}) {
+    then({taken, takeBlocked, warned, read, startBlocked, replaced, blocked, assignees, started, unchecked}) {
+        taken.qualificationWarnings.map(row => [row.partyId, row.state]) == [[state.expired, "expired"]]
+        takeBlocked == "QUALIFICATION_BLOCKED"
         warned.qualificationWarnings.length == 1
         warned.qualificationWarnings[0].partyId == state.expired && warned.qualificationWarnings[0].state == "expired"
         read.qualificationBlocks == true
