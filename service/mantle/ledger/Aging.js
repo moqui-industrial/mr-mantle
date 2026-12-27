@@ -126,7 +126,8 @@ function overdueNow(invoices) {
 // their organization's today, or due later and overdue by an earlier portion of their due schedule, or with no
 // due date and overdue by their invoice day. Credits are never overdue (as dunning has it). The invoices due later are
 // only those with a portion before the day, read in SQL with the unpaid ones of the organizations (InvoiceDuePortionOpen),
-// at most INVOICE_LIMIT, and those with no due date at most INVOICE_LIMIT; past either, incomplete is true. openFind makes
+// at most INVOICE_LIMIT, and those with no due date at most INVOICE_LIMIT; past either, incomplete is true. ids are those due
+// later or with no due date that are overdue, for a list of what is not. openFind makes
 // a new find of the open invoices to look at (unpaid, of the organizations given); with more than one organization its
 // entity has organizationPartyId. options.direction (receivable or payable) and options.statuses (the issued ones by
 // default) narrow both reads.
@@ -195,6 +196,8 @@ function overdue(openFind, organizationPartyIds, options = {}) {
         ids.push(...Object.keys(overdueNow(batch)))
     }
     return {
+        // the invoices overdue though not by their due date
+        ids,
         condition: ids.length ? cf.makeCondition([byDueDate, cf.makeCondition("invoiceId", "in", ids)], "or") : byDueDate,
         incomplete
     }

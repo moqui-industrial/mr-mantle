@@ -141,15 +141,6 @@ function query(scope, kind, filters = {}) {
                   )
                 : q.condition("effectiveDate", "less-equals", end)
         }
-        const today = lib.policy.todayOf(org)
-        if (filters.dueBucket === "overdue" && invoice) q = q.condition("dueDate", "less", today)
-        if (filters.dueBucket === "current" && invoice)
-            q = q.condition(
-                cf.makeCondition(
-                    [cf.makeCondition("dueDate", "greater-equals", today), cf.makeCondition("dueDate", "is-null", null)],
-                    "or"
-                )
-            )
         if (filters.text)
             q = q.condition(
                 cf.makeCondition(
@@ -161,6 +152,35 @@ function query(scope, kind, filters = {}) {
             )
     }
     return q
+}
+// The Due filter of open items (dueBucket overdue or current) for a kind, as a condition of its query, or null when it leaves
+// all: the overdue invoices as Aging.overdue has them, by an earlier instalment or the invoice day too, and as current every
+// other one. A credit is never overdue. incomplete as Aging.overdue's.
+function dueFilter(scope, kind, filters) {
+    const bucket = filters.dueBucket
+    if (!["overdue", "current"].includes(bucket) || !["invoice", "credit"].includes(kind)) return null
+    if (kind === "credit" && bucket === "current") return null
+    const overdue = ec.resource
+        .script("component://mr-mantle/service/mantle/ledger/Aging.js")
+        .overdue(() => query(scope, kind, filters), scope.organizationPartyId, {
+            direction: scope.direction,
+            statuses: invoiceStatuses(scope.direction, kind)
+        })
+    if (bucket === "overdue") return overdue
+    const cf = ec.entity.conditionFactory
+    const notDue = cf.makeCondition(
+        [
+            cf.makeCondition("dueDate", "greater-equals", lib.policy.todayOf(scope.organizationPartyId)),
+            cf.makeCondition("dueDate", "is-null", null)
+        ],
+        "or"
+    )
+    return {
+        condition: overdue.ids.length
+            ? cf.makeCondition([notDue, cf.makeCondition("invoiceId", "not-in", overdue.ids)], "and")
+            : notDue,
+        incomplete: overdue.incomplete
+    }
 }
 function applications(records) {
     const invoiceIds = records.filter(row => row.invoiceId).map(row => row.invoiceId),
@@ -311,9 +331,12 @@ function openItems(p) {
         const paging = Object.assign({}, p, p.pageByKind?.[kind] || {})
         const filters = Object.assign({}, p, {asOfDate: result.selectionThroughDate})
         try {
-            const count = query(scope, kind, filters).count()
+            const due = dueFilter(scope, kind, filters)
+            if (due?.incomplete) result.incomplete = true
+            const open = () => (due ? query(scope, kind, filters).condition(due.condition) : query(scope, kind, filters))
+            const count = open().count()
             const page = lib.page(
-                query(scope, kind, filters).orderBy(
+                open().orderBy(
                     kind === "invoice" || kind === "credit" ? "dueDate,invoiceDate,invoiceId" : "effectiveDate,paymentId"
                 ),
                 paging,

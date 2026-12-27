@@ -3484,7 +3484,8 @@ along with this software (see the LICENSE.md file). If not, see
         <implements service="mantle.account.PaymentServices.define#SettlementScope"/>
         <in-parameters>
             <parameter name="sourceKind"/>
-            <parameter name="dueBucket"/>
+            <parameter name="dueBucket"><description>overdue: the invoices past due, by their due date, an unpaid earlier instalment
+                or, with no due date, their invoice day; current: every other invoice, and the credits.</description></parameter>
             <parameter name="text"/>
             <parameter name="pageIndex" type="Integer"/>
             <parameter name="pageSize" type="Integer"/>

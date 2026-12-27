@@ -35,6 +35,12 @@ they have. A caller of `get#ShipLabelMarkup` with a `baseAmount` passes its `cur
 **Tax, garnishments and claims.** The tax base of a line of an order without a store and a garnishment's limit have their currency's digits,
 and an expense claim's approval request names its total with them. Orders taxed, pay runs and requests from before keep what they have.
 
+## The Due filter of open items (December 2026)
+
+The **Due** filter of the settlement workbench (`find#OpenItems`, `dueBucket`) goes by the rule of the overdue queues: an invoice is
+**Overdue** also by an unpaid earlier instalment, or, with no due date, by its invoice day. Every other one is **Not overdue**, as every credit
+is: an old credit was listed as overdue. With more than 5,000 invoices to check, the answer is `incomplete`.
+
 ## A page tells a refusal in words (December 2026)
 
 A refused form of BOSS or Marble, in the browser and in the terminal, showed the refusal's code before its words ("Error: STATUS_FLOW_MISSING:
