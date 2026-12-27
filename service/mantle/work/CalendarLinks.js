@@ -31,6 +31,8 @@ function ownerClosed(partyId) {
     const accounts = partyId ? accountsOf(partyId) : []
     return accounts.length > 0 && accounts.every(isClosed) && !isOrganization(partyId)
 }
+// Whether the party is a person who can sign in, and so looks after their calendars themselves
+const looksAfterOwn = partyId => !!partyId && !isOrganization(partyId) && !accountsOf(partyId).every(isClosed)
 // The link a token opens: {share, calendar, ended}, null for a token that is no link's. ended: over, not begun, or of a calendar that is
 // gone or whose person's account is closed. forUpdate holds the share's row.
 function read(token, {forUpdate = false} = {}) {
@@ -141,4 +143,4 @@ function accountChanged(value, before) {
     }
 }
 
-;({read, openShare, accountChanged, opensFor, merge})
+;({read, openShare, accountChanged, opensFor, looksAfterOwn, merge})

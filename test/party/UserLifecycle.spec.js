@@ -292,6 +292,76 @@ feature("the calendars a leaver alone manages: an organization's, or its departm
     }
 })
 
+// CalendarOwners.js: what others use goes on, what is the person's alone stays
+feature("a leaver's own calendars that are shared go to a new owner as shared ones; the main one, the unshared and the working hours stay", {
+    when() {
+        const CALENDARS = "mantle.work.CalendarServices."
+        const calendar = (calendarName, fields = {}, shares = []) => {
+            const {calendarId} = call("create#mantle.work.calendar.Calendar", {
+                calendarName,
+                ownerPartyId: parties.Shared,
+                calendarKindEnumId: "CalkPersonal",
+                isDefault: "N",
+                createdDate: effectiveTime - dayMillis,
+                ...fields
+            })
+            for (const share of shares)
+                call("create#mantle.work.calendar.CalendarShare", {
+                    calendarId,
+                    permissionEnumId: "CalpView",
+                    fromDate: effectiveTime - 2 * dayMillis,
+                    ...share
+                })
+            return calendarId
+        }
+        const heir = {userId: users.Heir}
+        const own = {
+            main: calendar("Own main", {isDefault: "Y"}, [heir]),
+            shared: calendar("Own shared", {}, [heir]),
+            group: calendar("Own for a group", {}, [{userGroupId: "ULC_STAFF"}]),
+            alone: calendar("Own alone", {}, [{userId: users.Shared}]),
+            linked: calendar("Own with a link", {}, [{publishToken: "ulc-link-" + run}]),
+            ended: calendar("Own shared before", {}, [{...heir, thruDate: effectiveTime - dayMillis}]),
+            hours: calendar("Own hours", {calendarKindEnumId: "CalkResource"}),
+            van: calendar("Own van", {calendarKindEnumId: "CalkResource", createdDate: effectiveTime - 1000})
+        }
+        // the heir's own, which the leaver was let to manage
+        const colleagues = calendar("Of the heir", {ownerPartyId: parties.Heir, calendarKindEnumId: "CalkShared"}, [
+            {userId: users.Shared, permissionEnumId: "CalpManage"}
+        ])
+        const nameOf = calendarId => one("mantle.work.calendar.Calendar", {calendarId}).calendarName
+        const out = as(operator(), () => {
+            const hand = calendarId =>
+                result(CALENDARS + "transfer#CalendarOwner", {calendarId, fromUserId: users.Shared, toUserId: users.Heir})
+            const listed = Array.from(result(CALENDARS + "find#OwnedCalendars", {userId: users.Shared}).resourceList)
+                .map(row => row.resourceName)
+                .filter(name => /^O[wf]/.test(name))
+            const stay = [own.main, own.alone, own.linked, own.ended, own.hours, colleagues].map(hand)
+            const go = [own.shared, own.group, own.van].map(hand)
+            return {listed, stay, go}
+        })
+        ec.user.internalLoginUser("ulc.heir." + run)
+        const heirsMain = result(CALENDARS + "ensure#UserDefaultCalendar")
+        login("john.doe")
+        return {...out, own, heirsMain, nameOf}
+    },
+    then({listed, stay, go, own, heirsMain, nameOf}) {
+        listed == ["Own for a group", "Own shared", "Own van"]
+        stay.every(out => !out.transferred && out.error.includes("stays with its"))
+        go.every(out => out.transferred == true && out.error == "")
+        for (const calendarId of [own.shared, own.group, own.van]) {
+            const row = one("mantle.work.calendar.Calendar", {calendarId})
+            row.ownerPartyId == parties.Heir && row.calendarKindEnumId == "CalkShared" && row.isDefault == "N"
+        }
+        one("mantle.work.calendar.Calendar", {calendarId: own.main}).ownerPartyId == parties.Shared
+        // who owns it needs no share of it, and the others keep theirs
+        rows("mantle.work.calendar.CalendarShare", {calendarId: own.shared, thruDate: null}).length == 0
+        rows("mantle.work.calendar.CalendarShare", {calendarId: own.group, thruDate: null}).length == 1
+        // the new owner's own events do not go to what they took over
+        heirsMain.created == true && nameOf(heirsMain.calendarId) == "Heir Lifecycle"
+    }
+})
+
 feature("a future end date is the account's terminateDate, so sign-in stops at that date with no job, and a pause waits for it", {
     when() {
         const jobsBefore = rows("moqui.service.job.ServiceJob", {}).length

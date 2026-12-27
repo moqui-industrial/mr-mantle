@@ -632,6 +632,13 @@ Rules that change what some people can do from the day of the upgrade. No data h
   (`resourcesWaitText` of `get#Employee360`). An app's own `mantle@leaver-resources-service` answers the new
   `otherOrganizationIdList`; without it no third organization is told of what the one asked may not hand on.
 - A calendar handed to a new owner (`transfer#CalendarOwner`) loses its publish link. The new owner makes a new one.
+- What waits for a new owner when a person leaves (`find#OwnedCalendars`, `service/mantle/work/CalendarOwners.js`) has their
+  personal calendars too that are shared with somebody else, but for the main one. The new owner reads and changes all of the
+  events, also those private to the people on them. A calendar handed on is a shared one from then on (`CalkShared`), so it never
+  becomes the new owner's main calendar or working hours. The calendar of the leaver's own working hours waits for nobody any more
+  unless it is shared, and a colleague's own calendar that the leaver managed stays the colleague's. The operation of a
+  separation of the last 90 days gets such a calendar with the next run of the daily job. For a person who left before, or whose
+  account was disabled in Admin, set `Calendar.ownerPartyId` to the new owner's party and `calendarKindEnumId` to `CalkShared`.
 - The publish links of a person's calendars end when the person's account is closed for good: disabled, or past its end date
   (`service/mantle/work/CalendarLinks.js`). Those of accounts closed before the upgrade open nothing from then on. A lock after
   failed sign-ins ends none, and neither does the closing of one of two accounts. The link of an organization's calendar goes
