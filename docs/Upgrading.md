@@ -688,9 +688,19 @@ Rules that change what some people can do from the day of the upgrade. No data h
 - A merge done before the upgrade moved the employments of a person and left the rest. To find it:
   - The merged people are the parties with a `mergedToPartyId`. The entities and fields to look in are the table `MOVED` of
     `PeopleMerge.js`; look in `PartySkill`, `WorkEffortReminder`, `Employee` and `TimeEntry` by `partyId` too, and in
+    `TimeEntry` by `clientPartyId` and `vendorPartyId`, in `Timesheet` by `clientPartyId`, and in
     `FormInvitation` by `partyId` and `contactPartyId`, there only in the rows with no `formPublicationId`: the link mailed for
     one that has it opens only for the party it was mailed to. One of them in SQL:
     `select a.* from employment_assignment a join party p on p.party_id = a.party_id where p.merged_to_party_id is not null`.
+  - Where the kept person was employed too, first write whose employment the hours and the pay rates are of, while their `partyId`
+    still tells the two people apart; payroll cannot tell it afterwards. The employments of the merged person are the
+    `partyRelationshipId` of the `EmploymentAssignment` rows that still name them.
+    - Time entries of the days on which both were employed: set `partyRelationshipId`, on those of the merged person to their
+      employment and on those of the kept person to theirs. Entries of a day on which their person had no employment and the other
+      had one: set `isOutsideEmployment` to `Y` where they are on a worker's bill or for an employer that does not employ the
+      other. Write it with the new `partyId` in one write, or in SQL, as a change of the person alone clears both.
+    - Pay rates (`RateAmount` with `ratePurposeEnumId` `RaprVendor`) with no `workEffortId` and no `organizationPartyId`: set the
+      employer as `organizationPartyId`, where the two worked for different ones.
   - Set the field to the `mergedToPartyId`, and follow it further where that party was merged too. Change no amount and no date.
     Begin with `EmploymentAssignment` (`partyId` and `managerPartyId`), which most People pages read, and
     `PersonnelRecordHold`: until it is set, the purges do not see the hold for the kept person.
