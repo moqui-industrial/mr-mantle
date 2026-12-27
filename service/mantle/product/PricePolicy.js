@@ -177,7 +177,7 @@ function validate(r, ignoreIds = []) {
     if (toDecimal(r.minQuantity || 0).compare(0) < 0) throw new Error("Minimum quantity cannot be negative")
     const from = ms(r.fromDate),
         thru = ms(r.thruDate)
-    if (from == null || !Number.isFinite(from) || (thru != null && (!Number.isFinite(thru) || thru <= from)))
+    if (from == null || (r.thruDate && (thru == null || thru <= from)))
         throw new Error("End must follow a valid price start")
     if (r.quantityUomId) {
         const u = one("moqui.basic.Uom", {uomId: r.quantityUomId})

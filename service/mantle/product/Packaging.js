@@ -130,7 +130,7 @@ function store(p) {
     const scheduled = history.filter(r => ms(r.fromDate) < (ms(r.thruDate) ?? Infinity))
     const next = scheduled.filter(r => ms(r.fromDate) > date).sort((a, b) => ms(a.fromDate) - ms(b.fromDate))[0],
         end = p.thruDate ? ms(p.thruDate) : next ? ms(next.fromDate) : null
-    if (end != null && (!Number.isFinite(end) || end <= date)) throw new Error("Packaging end must follow its start")
+    if ((p.thruDate && end == null) || (end != null && end <= date)) throw new Error("Packaging end must follow its start")
     if (next && end > ms(next.fromDate)) throw new Error("Packaging end overlaps the next scheduled definition")
     if (scheduled.some(r => ms(r.fromDate) === date))
         throw new Error("A packaging definition already starts on this date; choose a later start")
