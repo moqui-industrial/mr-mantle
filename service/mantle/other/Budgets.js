@@ -328,6 +328,15 @@ function answerKind(p) {
     throw new Error("Unknown approval hook operation " + p.hookOperation)
 }
 
+// Why the user does not approve a draft: they wrote it, and the organization allows no self-approval; null when that is no reason.
+function ownRefusal(budget, organizationPartyId) {
+    const created = budget.createdByUserId === ec.user.userId
+    if (!created && !approvals().contributorsOf(BUDGET, budget.budgetId).includes(ec.user.userId)) return null
+    if (policy.preference(organizationPartyId).allowAccountingSelfApproval === "Y") return null
+    return created
+        ? "Another finance approver must approve this budget"
+        : "You changed this budget; another finance approver must approve it"
+}
 // approve: BUDGET_APPROVE in the budget's organization, a draft with an amount for at least one account whose sub periods add
 // up; the approval is the engine's: asked by the budget itself (no requester: a draft is approved, not submitted) and decided
 // by the caller, who must be a candidate of its step waiting (a holder of BUDGET_APPROVE among the organization's users or an
@@ -340,16 +349,8 @@ function approve(p) {
     const items = rows(ITEM, {budgetId: p.budgetId}).filter(row => row.glAccountId && row.amount != null)
     if (!items.length) denied("BUDGET_EMPTY", "A budget needs an amount for at least one account")
     requireDistribution(items, scope.budget.currencyUomId)
-    const preference = policy.preference(scope.organizationPartyId)
-    const writers = approvals().contributorsOf(BUDGET, p.budgetId)
-    const created = scope.budget.createdByUserId === ec.user.userId
-    if ((created || writers.includes(ec.user.userId)) && preference.allowAccountingSelfApproval !== "Y")
-        denied(
-            "SELF_APPROVAL_DENIED",
-            created
-                ? "Another finance approver must approve this budget"
-                : "You changed this budget; another finance approver must approve it"
-        )
+    const own = ownRefusal(scope.budget, scope.organizationPartyId)
+    if (own) denied("SELF_APPROVAL_DENIED", own)
     const engine = approvals()
     const asked = engine.summary(KIND, p.budgetId, scope.organizationPartyId)
     const approvalId =
@@ -2002,5 +2003,6 @@ const operations = {
     },
     commitPermissions,
     readPermissions,
-    readScope
+    readScope,
+    ownRefusal
 })

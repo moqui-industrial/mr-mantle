@@ -243,6 +243,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="quantity" type="BigDecimal"/>
             <parameter name="quantityUomId"/>
             <parameter name="unitAmount" type="BigDecimal"/>
+            <parameter name="priceOverrideReason"><description>Why the price given replaces the supplier's, kept on the line; without a
+                price given it is not read</description></parameter>
             <parameter name="itemTypeEnumId"/>
             <parameter name="itemDescription"/>
             <parameter name="requiredByDate" type="Timestamp"/>

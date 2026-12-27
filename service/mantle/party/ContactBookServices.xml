@@ -715,7 +715,9 @@ along with this software (see the LICENSE.md file). If not, see
                 // the members matching by name, or by a current email or phone (one view row per contact mechanism)
                 const like = (field, value) => cf.makeCondition(field, 'like', `%${value}%`, false, true)
                 const currentPcm = cf.makeConditionDate('pcmFromDate', 'pcmThruDate', null)
-                const textConditions = ['firstName', 'lastName', 'nickname', 'organizationName', 'pseudoId'].map((field) => like(field, words))
+                const named = ec.resource.script('component://mr-mantle/service/mantle/party/PartyNames.js')
+                        .nameCondition(['firstName', 'lastName', 'nickname', 'organizationName', 'pseudoId'], words)
+                const textConditions = [named]
                 textConditions.push(cf.makeCondition([cf.makeCondition('contactMechTypeEnumId', 'equals', 'CmtEmailAddress'),
                     like('infoString', words), currentPcm].concat(personPrivacy.searchLimits((find) =>
                         find.condition(like('emailAddress', words)).condition('contactMechTypeEnumId', 'CmtEmailAddress'),
@@ -735,8 +737,7 @@ along with this software (see the LICENSE.md file). If not, see
                     const byName = new Set()
                     let nameFind = ec.entity.find('mantle.party.contact.ContactBookPartyDetail').selectField('partyId')
                     for (const condition of memberConditions) nameFind = nameFind.condition(condition)
-                    nameFind = nameFind.condition(cf.makeCondition(['firstName', 'lastName', 'nickname', 'organizationName', 'pseudoId']
-                            .map((field) => like(field, words)), 'or'))
+                    nameFind = nameFind.condition(named)
                     for (const row of nameFind.list()) byName.add(row.partyId)
                     const matchedPrivacy = personPrivacy.contactPrivacy(matched)
                     matched = matched.filter((id) => {

@@ -268,12 +268,7 @@ function candidatesOf(door, term) {
     )
     const people = Array.from(
         find("mantle.party.PartyDetail")
-            .condition(
-                factory.makeCondition(
-                    ["firstName", "lastName"].map(field => factory.makeCondition(field, "like", like).ignoreCase()),
-                    "or"
-                )
-            )
+            .condition(lib.nameCondition(["firstName", "lastName"], words))
             .condition(visible)
             .selectField("partyId")
             .limit(500)

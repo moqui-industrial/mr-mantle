@@ -676,6 +676,11 @@ feature("update#Case, its moves and tags: another agent's case a manager's only;
     when() {
         const outsideTeam = run(state.agent, S + "update#Case", {requestId: state.case, assigneePartyId: state.reader})
         const toAgent2 = run(state.agent, S + "update#Case", {requestId: state.case, assigneePartyId: state.agent2, priority: 2})
+        // one notice of the assignment to the new assignee: the feed's notice of the changed request leaves them out
+        ec.factory.waitWorkerPoolEmpty(100)
+        const told = rows("moqui.security.user.NotificationMessageByUser", {userId: state.agent2})
+            .filter(row => JSON.parse(row.messageJson).requestId === state.case)
+            .map(row => row.topic)
         const notMine = run(state.agent, S + "update#Case", {requestId: state.case, priority: 3})
         // the same rule on a move and the tags: the case is agent2's now
         const notMineMove = run(state.agent, S + "transition#Case", {requestId: state.case, toStatusId: "ReqWaitingCustomer"})
@@ -712,6 +717,7 @@ feature("update#Case, its moves and tags: another agent's case a manager's only;
             typeAfter,
             outsideTeam,
             toAgent2,
+            told,
             notMine,
             notMineMove,
             notMineTags,
@@ -725,6 +731,7 @@ feature("update#Case, its moves and tags: another agent's case a manager's only;
     then(r) {
         code(r.outsideTeam) == "ASSIGNEE_UNAVAILABLE"
         r.toAgent2.error == ""
+        r.told.join() == "SupportCaseAssigned"
         code(r.notMine) == "CASE_NOT_YOURS"
         code(r.notMineMove) == "CASE_NOT_YOURS"
         code(r.notMineTags) == "CASE_NOT_YOURS"

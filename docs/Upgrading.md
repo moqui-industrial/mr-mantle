@@ -400,6 +400,19 @@ moqui load location=runtime/components/addon/mr-mantle/data/15-seed-initial/Acco
 and with MR BOSS its `data/BossAccountingSetupData.xml` after it, which has the notice's link. Mantle's file writes its accounting
 topics, its accounting jobs and the payment reminder's email as shipped, so redo a deployment's own changes to them afterwards.
 
+## Who asked for a quote's approval hears the decision (December 2026)
+
+A refused quote, and one with nothing left to approve, is told to who asked and to the quote's owner. The topic of that notice,
+`SalesQuoteDecision`, is initial data. On a database made before it, load it with the server stopped:
+
+```
+moqui load location=runtime/components/addon/mr-mantle/data/15-seed-initial/Notifications.xml
+```
+
+and with MR BOSS its `data/BossSetupSalesData.xml` after it, which has the notice's link. Mantle's file writes its topics, its email
+templates (calendar, project, invoice and statement) and the job end_LostRuns as shipped, so redo a deployment's own changes to them
+afterwards.
+
 ## A person's orders by REST follow the discount rule (December 2026)
 
 An order that a person writes with `PUT /rest/s1/mantle/orders` (`OrderBulkServices.store#Order`), new or revised, is judged by the

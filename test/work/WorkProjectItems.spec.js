@@ -440,9 +440,20 @@ feature("a party assigned to a task of a project is told on WorkItemAssigned, no
         const mine = task("PWI", "For me", { assignToPartyId: "EX_JOHN_DOE" })
         // a notice is sent by a worker after the commit
         assert(ec.factory.waitWorkerPoolEmpty(50), "The notices were not sent")
-        return { toWendy: about(assigned), toMe: about(mine) }
+        // the feed's notice of the changed task goes to its other parties: not to who changed it, nor to the assignee once more
+        const topic = "MantleTask", other = "PWI_OTHER", name = "Fed for Wendy"
+        if (!ec.entity.find("moqui.security.user.NotificationTopic").condition({ topic }).one())
+            call("create#moqui.security.user.NotificationTopic", { topic, persistOnSend: "Y" })
+        call("create#mantle.party.Party", { partyId: other, partyTypeEnumId: "PtyPerson" })
+        call("create#moqui.security.UserAccount", { userId: other, username: other, partyId: other })
+        const partyList = [parties.Wendy, "EX_JOHN_DOE", other].map((partyId) => ({ partyId }))
+        call("mantle.party.PartyServices.send#DataDocumentNotifications", { documentList: [{ _type: topic, _id: assigned, name, partyList }] })
+        const fed = Array.from(ec.entity.find("moqui.security.user.NotificationMessageByUser").condition({ topic }).list())
+            .filter((row) => JSON.parse(row.messageJson).name === name)
+        return { toWendy: about(assigned), toMe: about(mine), fed: fed.map((row) => row.userId) }
     },
-    then({ toWendy, toMe }) {
+    then({ toWendy, toMe, fed }) {
+        fed == ["PWI_OTHER"]
         toWendy.length == 1
         toWendy[0].titleText.includes("For Wendy")
         toWendy[0].recordId == toWendy[0].recordId

@@ -288,6 +288,7 @@ function storeItem(p) {
             changes.itemTypeEnumId = requireItemType(text(p.itemTypeEnumId), charge ? chargeTypes : productTypes)
         if (!blank(p.quantity)) changes.quantity = decimal(p.quantity, "quantity", false)
         if (unitAmount != null) Object.assign(changes, {unitAmount, isModifiedPrice: "Y"})
+        if (unitAmount != null && !blank(p.priceOverrideReason)) changes.priceOverrideReason = text(p.priceOverrideReason)
         if (!blank(p.quantityUomId)) changes.quantityUomId = String(p.quantityUomId)
         if (lib.given(p, "itemDescription") && (!charge || !blank(p.itemDescription)))
             changes.itemDescription = text(p.itemDescription)
@@ -328,7 +329,7 @@ function storeItem(p) {
         requiredByDate: blank(p.requiredByDate) ? null : p.requiredByDate,
         costCenterId
     }
-    if (unitAmount != null) Object.assign(line, {unitAmount, isModifiedPrice: "Y"})
+    if (unitAmount != null) Object.assign(line, {unitAmount, isModifiedPrice: "Y", priceOverrideReason: text(p.priceOverrideReason)})
     else {
         const price = call("mantle.product.PriceServices.get#ProductPrice", {
             productId,

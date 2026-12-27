@@ -88,13 +88,6 @@ function notPrivate(field = "privateOwnerUserId") {
         "or"
     )
 }
-function textCondition(text, fields) {
-    const cf = factory()
-    return cf.makeCondition(
-        fields.map(field => cf.makeCondition(field, "contains", text).ignoreCase()),
-        "or"
-    )
-}
 // The current relationships of a kind to the parties, by the to party: {toPartyId: [row]}.
 function currentTo(relationshipTypeEnumId, partyIds) {
     const out = {}
@@ -163,7 +156,7 @@ function findAccounts(p) {
     const internal = internalIds()
     if (internal.length) query = query.condition("partyId", "not-in", internal)
     const text = String(p.text || "").trim()
-    if (text) query = query.condition(textCondition(text, ["partyId", "pseudoId", "organizationName", "firstName", "lastName"]))
+    if (text) query = query.condition(lib.nameCondition(["partyId", "pseudoId", "organizationName", "firstName", "lastName"], text))
     if (p.partyTypeEnumId) query = query.condition("partyTypeEnumId", p.partyTypeEnumId)
     const managerPartyId = p.mine === "Y" || p.mine === true ? userScope.partyId || "_NA_" : p.managerPartyId
     if (managerPartyId) {
@@ -297,7 +290,7 @@ function findContacts(p) {
     const text = String(p.text || "").trim()
     if (text)
         query = query.condition(
-            textCondition(text, ["contactPartyId", "contactPseudoId", "firstName", "lastName", "accountOrganizationName"])
+            lib.nameCondition(["contactPartyId", "contactPseudoId", "firstName", "lastName", "accountOrganizationName"], text)
         )
     query = query
         .selectField("partyRelationshipId")
