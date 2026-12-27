@@ -27,7 +27,7 @@ const bridge = prefix + "_BRIDGE"
 const OURS = "+15550007100",
     BARE = "+15550007101",
     STRAY = "+15550007102"
-const numbers = {Ann: "+15550107111", Bob: "+15550107112", Cal: "+15550107113"}
+const numbers = {Ann: "+15550107111", Bob: "+15550107112", Cal: "+15550107113", Dee: "+15550107114", DeeOther: "+15550107115"}
 const users = {}
 const ids = {}
 const dayMs = 86400000
@@ -50,8 +50,8 @@ const consentRows = (partyId, statusId) =>
     rows("mantle.party.PartyConsent", {partyId, purposeEnumId: "PcpSms", statusId}).filter(r => !r.contactListId)
 const stopBlocks = destinationKey =>
     rows("mantle.party.MessageSuppression", {channelEnumId: "MdcSms", destinationKey, reasonEnumId: "MsrSmsStop"})
-function phone(partyId, number, organizationPartyId = null) {
-    const contactMechId = partyId + "_TN"
+function phone(partyId, number, organizationPartyId = null, suffix = "_TN") {
+    const contactMechId = partyId + suffix
     make("mantle.party.contact.ContactMech", {contactMechId, contactMechTypeEnumId: "CmtTelecomNumber"})
     make("mantle.party.contact.TelecomNumber", {
         contactMechId,
@@ -401,15 +401,35 @@ feature("an uncertain text is never handed off again", {
     }
 })
 
-feature("Mantle's sms-consent answers no for a number with consent to another organization only", {
+feature("Mantle's sms-consent answers no for a number with consent to another organization only, or for another number", {
     when() {
+        // Dee granted PcpSms with orgA for her mobile, and has another number
+        system(() => {
+            const partyId = prefix + "_DEE"
+            make("mantle.party.Party", {partyId, partyTypeEnumId: "PtyPerson", ownerPartyId: orgA})
+            make("mantle.party.Person", {partyId, firstName: "Dee", lastName: "Smsspec"})
+            const mobile = phone(partyId, numbers.Dee)
+            phone(partyId, numbers.DeeOther, null, "_TN2")
+            make("mantle.party.PartyConsent", {
+                partyId,
+                contactMechId: mobile,
+                purposeEnumId: "PcpSms",
+                organizationPartyId: orgA,
+                statusId: "PconGranted",
+                consentDate: ago(10),
+                sourceEnumId: "PcsForm",
+                evidenceText: "Spec text sign-up"
+            })
+        })
         const ask = (fromNumber, toNumber) =>
             system(() => run("mantle.party.MessageSmsServices.check#SmsConsent", {fromNumber, toNumber})).consent
         return {
             ann: ask(OURS, numbers.Ann),
             cal: ask(OURS, numbers.Cal),
             bob: ask(OURS, numbers.Bob),
-            stray: ask(STRAY, numbers.Ann)
+            stray: ask(STRAY, numbers.Ann),
+            dee: ask(OURS, numbers.Dee),
+            deeOther: ask(OURS, numbers.DeeOther)
         }
     },
     then(r) {
@@ -418,6 +438,8 @@ feature("Mantle's sms-consent answers no for a number with consent to another or
         r.bob == false
         // a number no organization owns
         r.stray == false
+        r.dee == true
+        r.deeOther == false
     }
 })
 

@@ -8,8 +8,9 @@
         <description>The sms-consent provider (org.moqui.comms.ProviderInterfaces sms#Consent), asked by the framework for every
             sender of a promotional text, the system included: consent true only when a party holding toNumber has PcpSms granted
             with an internal organization that owns fromNumber (one of its current telecom numbers; that organization's row, else the
-            global one, neither withdrawn) and toNumber has no SMS suppression of every organization or that one; false otherwise. The
-            topic is the ledger's to check, not this hook's. Reads only, with authorization disabled.</description>
+            global one, neither withdrawn; a consent given for a number is for that number only) and toNumber has no SMS
+            suppression of every organization or that one; false otherwise. The topic is the ledger's to check, not this hook's.
+            Reads only, with authorization disabled.</description>
         <in-parameters>
             <parameter name="fromNumber" required="true"/>
             <parameter name="toNumber" required="true"/>
@@ -22,9 +23,9 @@
             MdcSms (source MdsrcNoticeText, the text in its parameters) beside the notice's email, for its source to call with the
             event, the recipient, the organization it is from and the words. Off unless the install can text (the framework's
             check#SystemSender: SMS_UNAVAILABLE, nothing queued); only to the recipient's current mobile number that allows
-            solicitation (NO_NUMBER), with their recorded consent to texts with the organization (PcpSms granted and not
-            withdrawn, of the organization else global: NO_CONSENT), to a number not suppressed for it (SUPPRESSED). The ledger
-            checks the consent again at the hand-off and sends it as a non-promotional text. Internal: no permission is asked,
+            solicitation (NO_NUMBER), with their recorded consent to texts with the organization for that number, or for none
+            by name (PcpSms granted and not withdrawn, of the organization else global: NO_CONSENT), to a number not
+            suppressed for it (SUPPRESSED). The ledger checks the consent again at the hand-off and sends it as a non-promotional text. Internal: no permission is asked,
             so only Mantle sources call it. Unwired on purpose: no notice calls it yet, as which notices go by text and how they are
             throttled is the owner's decision (Big-Reviews1 6.11).</description>
         <in-parameters>

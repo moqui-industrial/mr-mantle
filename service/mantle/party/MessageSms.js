@@ -14,8 +14,8 @@
  *   it for every sender, a campaign's dispatch running as the system included; mr-moqui docs/tools/Comms.md "Provider hooks"): the hook
  *   carries the two numbers only, so the topic is the ledger's to check (MessageDeliveries.js consentOf); this answers yes only when a
  *   party holding toNumber has PcpSms granted with an organization that owns fromNumber (its organization's row, else the global one,
- *   or one of its topics' latest rows; no global or organization withdrawal) and the number has no SMS suppression of every
- *   organization or that one; no otherwise.
+ *   or one of its topics' latest rows; no global or organization withdrawal; a consent given for a number is for that number only)
+ *   and the number has no SMS suppression of every organization or that one; no otherwise.
  * - STOP (note#SmsKeyword, the EECA SmsOptOut.eecas.xml on the framework's moqui.call.SmsOptOut): a STOP to one of an organization's
  *   numbers withdraws PcpSms with that organization for every party holding the number (once: a party already withdrawn there is left)
  *   and adds an SMS suppression of the number for it (never doubled). A START ends neither: new consent needs new evidence.
@@ -66,6 +66,8 @@ function e164Of(number) {
     if (local.trim().startsWith("+")) return e164Text(local)
     return e164Text(digits)
 }
+// The number of a contact mechanism in E.164.
+const numberOf = contactMechId => e164Of(one("mantle.party.contact.TelecomNumber", {contactMechId}))
 // The parties with a current telecom number that is phoneNumber (E.164): candidates by its last seven digits, as stored or written
 // 123-4567 (much of Mantle's data has the dash), kept when the whole number is it.
 function partiesWith(phoneNumber) {
@@ -220,14 +222,18 @@ const withOptOut = body => {
 // ===== the sms-consent answer =====
 // The PcpSms state of a party with an organization from its rows newest first: withdrawn when its latest global row or its latest row
 // of the organization withdraws; granted when not withdrawn and the organization's row (else the global one) grants, or the latest
-// row of one of the organization's topics (a list it owns) grants.
-function smsConsentWith(partyId, organizationPartyId) {
+// row of one of the organization's topics (a list it owns) grants. For a text to phoneNumber, a grant given for another number is
+// left out (Big-Reviews1 D-11), while a withdrawal counts whatever its number; with no phoneNumber the rows count as they are.
+function smsConsentWith(partyId, organizationPartyId, phoneNumber = null) {
+    const to = e164Text(phoneNumber)
+    const forNumber = row =>
+        !phoneNumber || row.statusId !== "PconGranted" || !row.contactMechId || (!!to && numberOf(row.contactMechId) === to)
     const all = Array.from(
         find("mantle.party.PartyConsent", {partyId, purposeEnumId: "PcpSms"})
             .orderBy("-consentDate")
             .orderBy("-partyConsentId")
             .list()
-    ).filter(row => (ms(row.consentDate) ?? 0) <= ms(ec.user.nowTimestamp))
+    ).filter(row => (ms(row.consentDate) ?? 0) <= ms(ec.user.nowTimestamp) && forNumber(row))
     const rows = all.filter(row => !row.contactListId)
     const global = rows.find(row => !row.organizationPartyId) || null
     const scoped = rows.find(row => row.organizationPartyId === organizationPartyId) || null
@@ -253,7 +259,7 @@ function consent(p) {
     const holders = partiesWith(to)
     for (const org of owners) {
         if (suppressions.suppressedOf("MdcSms", [to], org, false).suppressed.length) continue
-        if (holders.some(partyId => smsConsentWith(partyId, org).granted)) return {consent: true}
+        if (holders.some(partyId => smsConsentWith(partyId, org, to).granted)) return {consent: true}
     }
     return {consent: false}
 }
@@ -268,22 +274,23 @@ function textingAvailable() {
         return false
     }
 }
-// The number a party's notices are texted to: their current mobile number (PhoneMobile) that does not refuse solicitation, as
-// E.164; null without one.
-function noticeNumberOf(partyId) {
-    const rows = Array.from(
+// The numbers a party's notices may be texted to: their current mobile numbers (PhoneMobile) that do not refuse solicitation, as
+// E.164, the newest first.
+const noticeNumbersOf = partyId =>
+    Array.from(
         find("mantle.party.contact.PartyContactMechTelecomNumber", {partyId, contactMechPurposeId: "PhoneMobile"})
             .conditionDate("fromDate", "thruDate", ec.user.nowTimestamp)
             .orderBy("-fromDate")
             .list()
     )
-    for (const row of rows) if (row.allowSolicitation !== "N" && e164Of(row)) return e164Of(row)
-    return null
-}
+        .filter(row => row.allowSolicitation !== "N")
+        .map(e164Of)
+        .filter(Boolean)
 // queue#NoticeText: a transactional notice (a party's own order, invoice or case) as a text through the delivery ledger, beside its
 // email, only when the install can text (else SMS_UNAVAILABLE, nothing queued), the recipient has a mobile number (NO_NUMBER) and
-// has recorded consent to texts with the organization (PcpSms granted, not withdrawn; NO_CONSENT), and the number is not suppressed
-// for it (SUPPRESSED). The ledger checks the consent again when it hands the text off. {queued, reasonCode, deliveryId, statusId}
+// has recorded consent to texts with the organization for it (PcpSms granted, not withdrawn; NO_CONSENT), and the number is not
+// suppressed for it (SUPPRESSED). The ledger checks the consent again when it hands the text off.
+// {queued, reasonCode, deliveryId, statusId}
 // Unwired on purpose: no notice calls it yet; which notices go by text, and their throttling, are the owner's to decide.
 function queueNotice(p) {
     const recipientPartyId = text(p.recipientPartyId)
@@ -292,9 +299,10 @@ function queueNotice(p) {
     if (!text(p.eventKey) || !recipientPartyId || !organizationPartyId || !smsText)
         throw new Error("A notice's text needs its event, recipient, organization and text")
     if (!textingAvailable()) return {queued: false, reasonCode: "SMS_UNAVAILABLE"}
-    const number = noticeNumberOf(recipientPartyId)
-    if (!number) return {queued: false, reasonCode: "NO_NUMBER"}
-    if (!smsConsentWith(recipientPartyId, organizationPartyId).granted) return {queued: false, reasonCode: "NO_CONSENT"}
+    const numbers = noticeNumbersOf(recipientPartyId)
+    if (!numbers.length) return {queued: false, reasonCode: "NO_NUMBER"}
+    const number = numbers.find(value => smsConsentWith(recipientPartyId, organizationPartyId, value).granted)
+    if (!number) return {queued: false, reasonCode: "NO_CONSENT"}
     if (suppressions.suppressedOf("MdcSms", [number], organizationPartyId, false).suppressed.length)
         return {queued: false, reasonCode: "SUPPRESSED"}
     const out = call("mantle.party.MessageServices.queue#Delivery", {

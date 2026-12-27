@@ -7,7 +7,7 @@ const prefix = "NTXT"
 const org = prefix + "_ORG"
 const bridge = prefix + "_BRIDGE"
 const OURS = "+15550008100"
-const numbers = {Ann: "+15550108111", Bob: "+15550108112"}
+const numbers = {Ann: "+15550108111", Bob: "+15550108112", Dee: "+15550108113"}
 const ids = {}
 const S = "mantle.party.MessageSmsServices."
 let systemNumberBefore = null
@@ -42,8 +42,7 @@ function run(service, parameters) {
         ec.message.popErrors()
     }
 }
-function mobile(partyId, number) {
-    const contactMechId = partyId + "_TN"
+function mobile(partyId, number, contactMechId = partyId + "_TN", days = 30) {
     make("mantle.party.contact.ContactMech", {contactMechId, contactMechTypeEnumId: "CmtTelecomNumber"})
     make("mantle.party.contact.TelecomNumber", {
         contactMechId,
@@ -55,9 +54,21 @@ function mobile(partyId, number) {
         partyId,
         contactMechId,
         contactMechPurposeId: "PhoneMobile",
-        fromDate: ago(30)
+        fromDate: ago(days)
     })
+    return contactMechId
 }
+const consent = (partyId, statusId, days, fields = {}) =>
+    make("mantle.party.PartyConsent", {
+        partyId,
+        purposeEnumId: "PcpSms",
+        organizationPartyId: org,
+        statusId,
+        consentDate: ago(days),
+        sourceEnumId: "PcsForm",
+        evidenceText: "Spec consent to order texts",
+        ...fields
+    })
 const systemNumber = number =>
     sys(() => {
         const policy = ec.entity.find("moqui.call.VoicePolicy").condition("voicePolicyId", "DEFAULT").one()
@@ -89,22 +100,16 @@ spec({
             configJson: JSON.stringify({apiKey: "spec-key", apiBaseUrl: "http://127.0.0.1:9", allowInternalAddresses: true})
         })
         make("moqui.call.PhoneNumber", {phoneNumber: OURS, messagingBridgeId: bridge, description: "Notice texts spec"})
-        // Ann has a mobile number and consented to texts with the organization; Bob has a mobile number and no consent; Cal no mobile
-        for (const name of ["Ann", "Bob", "Cal"]) {
+        // Ann has a mobile number and consented to texts with the organization; Bob has a mobile number and no consent; Cal no
+        // mobile; Dee consented for the number she has
+        for (const name of ["Ann", "Bob", "Cal", "Dee"]) {
             ids[name] = prefix + "_" + name.toUpperCase()
             make("mantle.party.Party", {partyId: ids[name], partyTypeEnumId: "PtyPerson"})
             make("mantle.party.Person", {partyId: ids[name], firstName: name, lastName: "Noticetext"})
             if (numbers[name]) mobile(ids[name], numbers[name])
         }
-        make("mantle.party.PartyConsent", {
-            partyId: ids.Ann,
-            purposeEnumId: "PcpSms",
-            organizationPartyId: org,
-            statusId: "PconGranted",
-            consentDate: ago(10),
-            sourceEnumId: "PcsForm",
-            evidenceText: "Spec sign-up for order texts"
-        })
+        consent(ids.Ann, "PconGranted", 10)
+        consent(ids.Dee, "PconGranted", 10, {contactMechId: ids.Dee + "_TN"})
     },
     cleanupSpec() {
         systemNumber(systemNumberBefore)
@@ -139,15 +144,7 @@ feature("a notice's text is queued only when the install can text, to a mobile n
 feature("a queued notice's text whose recipient withdrew consent is suppressed at the hand-off, never sent", {
     when() {
         const queued = run(S + "queue#NoticeText", Object.assign(notice("Ann"), {eventKey: prefix + ":withdrawn"}))
-        make("mantle.party.PartyConsent", {
-            partyId: ids.Ann,
-            purposeEnumId: "PcpSms",
-            organizationPartyId: org,
-            statusId: "PconWithdrawn",
-            consentDate: ago(0.001),
-            sourceEnumId: "PcsForm",
-            evidenceText: "Spec: no more texts"
-        })
+        consent(ids.Ann, "PconWithdrawn", 0.001)
         run("mantle.party.MessageServices.attempt#Delivery", {deliveryId: queued.deliveryId})
         return {queued, delivery: one("mantle.party.MessageDelivery", {messageDeliveryId: queued.deliveryId || "-"})}
     },
@@ -155,5 +152,37 @@ feature("a queued notice's text whose recipient withdrew consent is suppressed a
         queued.queued == true
         delivery.statusId == "MdsSuppressed"
         delivery.lastError == "No recorded consent to texts"
+    }
+})
+
+// the consent is for the number it was given for, whatever its record's id; a withdrawal is for the whole party
+feature("a consent given for a number allows texts to that number, not to the next one, and a withdrawal for one stops them all", {
+    when() {
+        const ask = name => run(S + "queue#NoticeText", Object.assign(notice("Dee"), {eventKey: prefix + ":" + name}))
+        const deliveryOf = out => one("mantle.party.MessageDelivery", {messageDeliveryId: out.deliveryId || "-"})
+        const given = ask("given")
+        // the number she had ends, and she has another
+        sys(() =>
+            ec.entity
+                .find("mantle.party.contact.PartyContactMech")
+                .condition({partyId: ids.Dee, contactMechId: ids.Dee + "_TN"})
+                .updateAll({thruDate: ago(5)})
+        )
+        const next = mobile(ids.Dee, "+15550108114", ids.Dee + "_TN2", 4)
+        const other = ask("other")
+        // the first one again, as another record
+        mobile(ids.Dee, numbers.Dee, ids.Dee + "_TN3", 6)
+        const same = ask("same")
+        consent(ids.Dee, "PconWithdrawn", 2, {contactMechId: next})
+        const withdrawn = ask("withdrawn")
+        run("mantle.party.MessageServices.attempt#Delivery", {deliveryId: same.deliveryId})
+        return {given: deliveryOf(given), other, same: deliveryOf(same), withdrawn}
+    },
+    then({given, other, same, withdrawn}) {
+        given.toAddress == numbers.Dee
+        other.queued == false && other.reasonCode == "NO_CONSENT"
+        same.toAddress == numbers.Dee
+        withdrawn.queued == false && withdrawn.reasonCode == "NO_CONSENT"
+        same.statusId == "MdsSuppressed"
     }
 })
