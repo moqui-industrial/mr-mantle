@@ -3414,7 +3414,7 @@ along with this software (see the LICENSE.md file). If not, see
                         || project.costUomId || currencyOfOrg(parties.vendor) || 'USD'
                     for (const entry of byProject[projectId] || []) {
                         const hours = toDecimal(entry.hours ?? 0)
-                        const rateAmount = entry.clientHourRate == null ? rateOf(entry.rateAmountId) : null
+                        const rateAmount = rateAmountOf(entry)
                         const rate = entry.clientHourRate != null ? toDecimal(entry.clientHourRate) : (rateAmount?.rateAmount != null ? toDecimal(rateAmount.rateAmount) : null)
                         const amount = rate == null ? null : ec.l10n.roundCurrency(hours.multiply(rate), row.currencyUomId)
                         const status = entry.timesheetId ? (sheetStatus[entry.timesheetId] || 'TmshInProcess') : 'TmshInProcess'
@@ -4077,7 +4077,7 @@ along with this software (see the LICENSE.md file). If not, see
                 const walk = (parentId, level) => {
                     for (const item of (children[parentId] || []).slice().sort(order)) {
                         const hours = hoursOf(item)
-                        const amount = rate != null ? hours.multiply(rate).setScale(2, 'HALF_UP') : null
+                        const amount = rate != null ? ec.l10n.roundCurrency(hours.multiply(rate), uom) : null
                         lines.push({workEffortId: item.workEffortId, workEffortName: item.workEffortName || item.workEffortId, level: level, hours: hours,
                             hoursText: fmtHours(hours), amount: amount, amountText: money(amount)})
                         if (level < levels) walk(item.workEffortId, level + 1)
@@ -4085,7 +4085,7 @@ along with this software (see the LICENSE.md file). If not, see
                 }
                 walk('', 1)
                 const totalHours = (children[''] || []).reduce((total, item) => total.add(hoursOf(item)), toDecimal(0))
-                const totalAmount = rate != null ? totalHours.multiply(rate).setScale(2, 'HALF_UP') : null
+                const totalAmount = rate != null ? ec.l10n.roundCurrency(totalHours.multiply(rate), uom) : null
                 const milestones = Array.from(ec.entity.find('mantle.work.effort.WorkEffort').condition('rootWorkEffortId', workEffortId).condition('workEffortTypeEnumId', 'WetMilestone')
                         .condition('statusId', 'not-equals', 'WeCancelled').orderBy('estimatedCompletionDate').list()).map((row) => ({workEffortId: row.workEffortId,
                     workEffortName: row.workEffortName || row.workEffortId, dueText: row.estimatedCompletionDate != null ? ec.l10n.format(row.estimatedCompletionDate, 'MMM d, yyyy') : ''}))
@@ -4094,7 +4094,7 @@ along with this software (see the LICENSE.md file). If not, see
                     const item = ec.entity.find('mantle.order.OrderItem').condition({orderId: link.orderId, orderItemSeqId: link.orderItemSeqId}).one()
                     if (!item) continue
                     const header = ec.entity.find('mantle.order.OrderHeader').condition('orderId', link.orderId).one()
-                    const total = toDecimal(item.quantity ?? 1).multiply(toDecimal(item.unitAmount ?? 0)).setScale(2, 'HALF_UP')
+                    const total = ec.service.sync().name('mantle.order.OrderServices.get#OrderItemTotal').parameters({orderItem: item, currencyUomId: header?.currencyUomId || uom}).call().itemTotal
                     orderLines.push({orderId: link.orderId, orderItemSeqId: link.orderItemSeqId, description: item.itemDescription || link.orderId,
                         quantityText: ec.l10n.format(item.quantity ?? 1, '#,##0.##'), total: total, totalText: ec.l10n.formatCurrency(total, header?.currencyUomId || uom)})
                 }
@@ -4304,7 +4304,7 @@ along with this software (see the LICENSE.md file). If not, see
             each OrderItemWorkEffort of a milestone (one milestone by workEffortId, a project's by rootWorkEffortId, an order's by orderId)
             with invoicePercent or invoiceAmount: the milestone (name, status, reached date, gate required and approved), the order line
             (orderId, orderItemSeqId, description, its total, currency, the order's status), the share (percent, amount: the fixed amount,
-            else the percent of the line's total, rounded to the cent), billed (invoiceId, invoiceItemSeqId, invoice status: a
+            else the percent of the line's total, rounded to the digits of the order's currency), billed (invoiceId, invoiceItemSeqId, invoice status: a
             WorkEffortBilling not cancelled with the line's OrderItemBilling) and due (reached, its gate approved when required, not
             billed). lineList: the order lines linked to the project or the milestones (orderId, orderItemSeqId, description, total,
             sharedPercent, sharedAmount, billedAmount). For those who manage money (ADMIN, TIME_ENTRY_RATE) and see the project; else an
@@ -4344,13 +4344,15 @@ along with this software (see the LICENSE.md file). If not, see
                 const itemOf = (link) => { const key = link.orderId + ' ' + link.orderItemSeqId; return key in items ? items[key]
                     : (items[key] = ec.entity.find('mantle.order.OrderItem').condition({orderId: link.orderId, orderItemSeqId: link.orderItemSeqId}).one()) }
                 const headerOf = (id) => id in headers ? headers[id] : (headers[id] = ec.entity.find('mantle.order.OrderHeader').condition('orderId', id).one())
-                const lineTotal = (item) => toDecimal(item.quantity ?? 1).multiply(toDecimal(item.unitAmount ?? 0)).setScale(2, 'HALF_UP')
+                // the line's total as the order counts it
+                const lineTotal = (item, currencyUomId) => ec.service.sync().name('mantle.order.OrderServices.get#OrderItemTotal')
+                    .parameters({orderItem: item, currencyUomId}).call().itemTotal
                 const statusText = (id) => id ? (ec.entity.find('moqui.basic.StatusItem').condition('statusId', id).useCache(true).one()?.description || id) : ''
                 const lines = {}
                 const lineEntry = (link, item, header) => {
                     const key = link.orderId + ' ' + link.orderItemSeqId
                     return lines[key] || (lines[key] = {orderId: link.orderId, orderItemSeqId: link.orderItemSeqId, description: item.itemDescription || '',
-                        total: lineTotal(item), currencyUomId: header?.currencyUomId || 'USD', orderStatusId: header?.statusId || null, orderStatusText: statusText(header?.statusId),
+                        total: lineTotal(item, header?.currencyUomId || 'USD'), currencyUomId: header?.currencyUomId || 'USD', orderStatusId: header?.statusId || null, orderStatusText: statusText(header?.statusId),
                         sharedPercent: toDecimal(0), sharedAmount: toDecimal(0), billedAmount: toDecimal(0), projectIds: [], shareCount: 0})
                 }
                 for (const link of links) {
@@ -4365,8 +4367,8 @@ along with this software (see the LICENSE.md file). If not, see
                     if (!line.projectIds.includes(projectId)) line.projectIds.push(projectId)
                     if (effort.workEffortTypeEnumId !== 'WetMilestone' || (link.invoicePercent == null && link.invoiceAmount == null)) continue
                     const total = line.total
-                    const amount = link.invoiceAmount != null ? toDecimal(link.invoiceAmount).setScale(2, 'HALF_UP')
-                        : total.multiply(toDecimal(link.invoicePercent)).divide(toDecimal(100)).setScale(2, 'HALF_UP')
+                    const share = link.invoiceAmount != null ? toDecimal(link.invoiceAmount) : total.multiply(toDecimal(link.invoicePercent)).divide(toDecimal(100))
+                    let amount = ec.l10n.roundCurrency(share, line.currencyUomId)
                     const percent = link.invoicePercent != null ? toDecimal(link.invoicePercent) : (total.isZero() ? toDecimal(0) : amount.multiply(toDecimal(100)).divide(total).setScale(2, 'HALF_UP'))
                     // billed: a WorkEffortBilling of the milestone not cancelled whose invoice item bills this line
                     let billed = null
@@ -4378,6 +4380,12 @@ along with this software (see the LICENSE.md file). If not, see
                         const invoice = ec.entity.find('mantle.account.invoice.Invoice').condition('invoiceId', web.invoiceId).one()
                         if (!invoice || invoice.statusId === 'InvoiceCancelled') continue
                         billed = {invoiceId: web.invoiceId, invoiceItemSeqId: web.invoiceItemSeqId, statusId: invoice.statusId, statusText: statusText(invoice.statusId)}
+                        // in a currency of more or fewer than two digits, one billed before shares rounded by it was billed at two: it is
+                        // what its invoice line says
+                        if (ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceRounding.js').digitsOf(line.currencyUomId) !== 2) {
+                            const billedItem = ec.entity.find('mantle.account.invoice.InvoiceItem').condition({invoiceId: web.invoiceId, invoiceItemSeqId: web.invoiceItemSeqId}).one()
+                            if (billedItem?.amount != null) amount = toDecimal(billedItem.quantity ?? 1).multiply(billedItem.amount)
+                        }
                         break
                     }
                     const settings = {}
@@ -4455,10 +4463,12 @@ along with this software (see the LICENSE.md file). If not, see
                 if (hasPercent === hasAmount) { ec.message.addError(L('Give the share as a percent or as an amount')); return }
                 if (hasPercent && (toDecimal(invoicePercent).compare(0) <= 0 || toDecimal(invoicePercent).compare(100) > 0)) { ec.message.addError(L('A percent is over 0 and at most 100')); return }
                 if (hasAmount && toDecimal(invoiceAmount).compare(0) <= 0) { ec.message.addError(L('An amount is over 0')); return }
-                const total = toDecimal(item.quantity ?? 1).multiply(toDecimal(item.unitAmount ?? 0)).setScale(2, 'HALF_UP')
-                const amount = hasAmount ? toDecimal(invoiceAmount).setScale(2, 'HALF_UP') : total.multiply(toDecimal(invoicePercent)).divide(toDecimal(100)).setScale(2, 'HALF_UP')
+                // the line's total and the share as get#MilestoneBilling counts them
+                const currencyUomId = line?.currencyUomId || ec.entity.find('mantle.order.OrderHeader').condition('orderId', orderId).one()?.currencyUomId || 'USD'
+                const total = ec.service.sync().name('mantle.order.OrderServices.get#OrderItemTotal').parameters({orderItem: item, currencyUomId}).call().itemTotal
+                const amount = ec.l10n.roundCurrency(hasAmount ? toDecimal(invoiceAmount) : total.multiply(toDecimal(invoicePercent)).divide(toDecimal(100)), currencyUomId)
                 const others = (line ? toDecimal(line.sharedAmount) : toDecimal(0)).subtract(mine ? toDecimal(mine.amount) : toDecimal(0))
-                if (others.add(amount).compare(total) > 0) { ec.message.addError(ec.resource.expand('The shares of the line pass its total (${total})', '', {total: ec.l10n.formatCurrency(total, line?.currencyUomId || 'USD')})); return }
+                if (others.add(amount).compare(total) > 0) { ec.message.addError(ec.resource.expand('The shares of the line pass its total (${total})', '', {total: ec.l10n.formatCurrency(total, currencyUomId)})); return }
                 const fields = {orderId: orderId, orderItemSeqId: orderItemSeqId, workEffortId: workEffortId, invoicePercent: hasPercent ? toDecimal(invoicePercent) : null,
                     invoiceAmount: hasAmount ? toDecimal(invoiceAmount) : null}
                 ec.service.sync().name(current ? 'update#mantle.order.OrderItemWorkEffort' : 'create#mantle.order.OrderItemWorkEffort').parameters(fields).call()

@@ -35,7 +35,7 @@ spec({
     cleanupSpec() {
         ec.artifactExecution.disableAuthz()
         try {
-            for (const link of ec.entity.find("mantle.work.effort.WorkEffortInvoice").condition("workEffortId", "TMS").list()) {
+            for (const link of ec.entity.find("mantle.work.effort.WorkEffortInvoice").condition("workEffortId", "in", ["TMS", "TMK"]).list()) {
                 const invoice = one("mantle.account.invoice.Invoice", { invoiceId: link.invoiceId })
                 if (invoice && invoice.statusId !== "InvoiceCancelled") call("update#mantle.account.invoice.Invoice", {
                     invoiceId: invoice.invoiceId,
@@ -43,9 +43,14 @@ spec({
                     statusId: "InvoiceCancelled"
                 })
             }
-            for (const rate of ec.entity.find("mantle.humanres.rate.RateAmount").condition("workEffortId", "TMS").list()) { rate.thruDate = rate.fromDate; rate.update() }
-            const project = one("mantle.work.effort.WorkEffort", { workEffortId: "TMS" })
-            if (project) { project.statusId = "WeCancelled"; project.update() }
+            // shares in dinars still due would leave Home's unbilled amount, in one currency only, without a total
+            ec.entity.find("mantle.order.OrderItemWorkEffort").condition("workEffortId", "in", Array.from(ec.entity.find("mantle.work.effort.WorkEffort")
+                .condition("rootWorkEffortId", "TMK").list(), (row) => row.workEffortId).concat("TMK")).deleteAll()
+            for (const rate of ec.entity.find("mantle.humanres.rate.RateAmount").condition("workEffortId", "in", ["TMS", "TMK"]).list()) { rate.thruDate = rate.fromDate; rate.update() }
+            for (const workEffortId of ["TMS", "TMK"]) {
+                const project = one("mantle.work.effort.WorkEffort", { workEffortId })
+                if (project) { project.statusId = "WeCancelled"; project.update() }
+            }
         } finally { ec.artifactExecution.enableAuthz() }
         ec.user.setEffectiveTime(null)
     },
@@ -386,5 +391,46 @@ feature("cancelling the invoice makes Design's share due again and frees the tim
         share.due == true && share.billed == false
         entry.invoiceId == null
         row.milestoneDueCount == 2 && dec(row.milestoneDueAmount) == "10000.00" && row.readyCount == 1
+    },
+})
+
+// Big-Reviews1 3.6: a client in dinars is billed in fils, not in hundredths of a dinar
+feature("a project in dinars: the estimate, the order line, its shares and the invoice agree to three decimals", {
+    when() {
+        call(`${PROJECT}.create#Project`, { workEffortId: "TMK", workEffortName: "Dinar walk", visibilityEnumId: "WevWorkGroup" })
+        call("update#mantle.work.effort.WorkEffort", { workEffortId: "TMK", statusId: "WeInProgress", ownerPartyId: "ORG_ZIZI_SERVICES", costUomId: "KWD" })
+        for (const [partyId, roleTypeId] of [["EX_JOHN_DOE", "ProjectManager"], ["ORG_ZIZI_SERVICES", "Vendor"], [CLIENT, "Customer"]])
+            call("create#mantle.work.effort.WorkEffortParty", { workEffortId: "TMK", partyId, roleTypeId, fromDate: at(1, 1, 0), statusId: "WeptAssigned" })
+        call("mantle.work.TaskServices.create#Task", { rootWorkEffortId: "TMK", workEffortName: "Design", estimatedWorkTime: 0.5 })
+        call("mantle.humanres.RateServices.create#RateAmount", { workEffortId: "TMK", ratePurposeEnumId: "RaprClient", rateTypeEnumId: "RatpStandard",
+            timePeriodUomId: "TF_hr", rateCurrencyUomId: "KWD", rateAmount: "12.345", fromDate: at(1, 1, 0) })
+        const { orderId } = call("mantle.order.OrderServices.create#Order", { customerPartyId: CLIENT, vendorPartyId: "ORG_ZIZI_SERVICES", currencyUomId: "KWD", orderName: "Dinar walk" })
+        // 3 of 0.61725 for each of 2: 3.7035, a total of 3.704
+        const { orderItemSeqId } = call("mantle.order.OrderServices.create#OrderItem", { orderId, orderPartSeqId: one("mantle.order.OrderPart", { orderId }).orderPartSeqId,
+            itemTypeEnumId: "ItemServiceProduct", itemDescription: "Dinar walk, fixed fee", quantity: 3, unitAmount: "0.61725", selectedAmount: 2 })
+        call(`${PROJECT}.link#ProjectOrderItem`, { workEffortId: "TMK", orderId, orderItemSeqId })
+        const { estimate } = call(`${PROJECT}.get#ProjectEstimate`, { workEffortId: "TMK" })
+        const [first, rest] = ["First", "Rest"].map((workEffortName) => call(`${PROJECT}.create#Milestone`, { rootWorkEffortId: "TMK", workEffortName, statusId: "WeInProgress" }).workEffortId)
+        call(`${PROJECT}.store#MilestoneShare`, { workEffortId: first, orderId, orderItemSeqId, invoicePercent: 30 })
+        // the line's last fils and no more
+        const over = errorOf(`${PROJECT}.store#MilestoneShare`, { workEffortId: rest, orderId, orderItemSeqId, invoiceAmount: "2.594" })
+        call(`${PROJECT}.store#MilestoneShare`, { workEffortId: rest, orderId, orderItemSeqId, invoiceAmount: "2.593" })
+        const line = billing({ orderId }).lineList[0]
+        call(`${PROJECT}.update#Milestone`, { workEffortId: first, statusId: "WeComplete" })
+        const { invoiceId } = call(`${INVOICE}.create#MilestoneInvoiceItems`, { workEffortId: first, invoiceDate: NOW })
+        const invoice = one("mantle.account.invoice.Invoice", { invoiceId })
+        const billed = shareOf(first)
+        // as a share was billed before, at two digits: it keeps them, and so does what is billed of the line
+        const item = one("mantle.account.invoice.InvoiceItem", { invoiceId })
+        call(`${INVOICE}.update#InvoiceItem`, { invoiceId, invoiceItemSeqId: item.invoiceItemSeqId, amount: "1.11", lastUpdatedStamp: item.lastUpdatedStamp })
+        return { estimate, over, line, invoice, billed, kept: shareOf(first), keptLine: billing({ orderId }).lineList[0] }
+    },
+    then({ estimate, over, line, invoice, billed, kept, keptLine }) {
+        toDecimal(estimate.lineList[0].amount).eq("6.173") && toDecimal(estimate.totalAmount).eq("6.173")
+        toDecimal(estimate.orderLineList[0].total).eq("3.704")
+        over.includes("pass its total")
+        toDecimal(line.total).eq("3.704") && toDecimal(line.sharedAmount).eq("3.704")
+        toDecimal(billed.amount).eq("1.111") && toDecimal(invoice.invoiceTotal).eq("1.111")
+        toDecimal(kept.amount).eq("1.11") && toDecimal(keptLine.billedAmount).eq("1.11")
     },
 })
