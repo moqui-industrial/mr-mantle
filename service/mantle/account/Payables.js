@@ -741,6 +741,8 @@ function notify(p) {
         .record(p.recordEntityName || I, p.recordId || p.invoiceId)
         .actorUserId(ec.user.userId)
         .userIds(userIds)
+    // approval for a request to decide something, which the lists of notifications find by
+    if (p.reason) notification.reason(p.reason)
     notification.send()
     return {notificationMessageId: notification.getNotificationMessageId(), notifiedCount: userIds.length}
 }

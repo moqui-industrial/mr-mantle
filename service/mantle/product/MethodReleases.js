@@ -57,6 +57,7 @@ function request(p, kind) {
     approvals().withdraw(kinds[kind], found.recordId, "Asked again")
     const asked = approvals().ask(kinds[kind], found.recordId, why)
     const sent = payables().execute("notify", {
+        reason: "approval",
         topic: topics[kind],
         permission: "METHOD_APPROVE",
         organizationPartyId: found.organizationPartyId,

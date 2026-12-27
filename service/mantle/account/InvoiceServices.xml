@@ -5342,7 +5342,7 @@ along with this software (see the LICENSE.md file). If not, see
                         lastUpdatedStamp:lastUpdatedStamp, changeReason:'Sent for approval'}"/>
             <set field="statusId" from="changed.statusId"/>
             <set field="payables" value="component://mr-mantle/service/mantle/account/Payables.js"/>
-            <set field="notified" from="ec.resource.script(payables).execute('notify', {topic:'BillApproval',
+            <set field="notified" from="ec.resource.script(payables).execute('notify', {topic:'BillApproval', reason:'approval',
                 permission:'INVOICE_APPROVE', organizationPartyId:scope.organizationPartyId, invoiceId:invoiceId,
                 message:{invoiceId:invoiceId, organizationPartyId:scope.organizationPartyId,
                     amount:String(scope.record.invoiceTotal ?? 0), currencyUomId:scope.record.currencyUomId}})"/>
@@ -5464,7 +5464,7 @@ along with this software (see the LICENSE.md file). If not, see
                         releaseRequestedDate:ec.user.nowTimestamp, releaseRequestNote:releaseRequestNote}"/>
             <set field="invoiceId" from="hold.invoiceId"/>
             <set field="payables" value="component://mr-mantle/service/mantle/account/Payables.js"/>
-            <set field="notified" from="ec.resource.script(payables).execute('notify', {topic:'BillHoldRelease',
+            <set field="notified" from="ec.resource.script(payables).execute('notify', {topic:'BillHoldRelease', reason:'approval',
                 permission:'INVOICE_HOLD_RELEASE', organizationPartyId:scope.organizationPartyId, invoiceId:invoiceId,
                 message:{invoiceId:invoiceId, invoiceHoldId:invoiceHoldId, organizationPartyId:scope.organizationPartyId,
                     note:releaseRequestNote}})"/>
