@@ -785,6 +785,9 @@ function scopedOperation(operationId, userScope = identityLib.scope()) {
     if (!visible) denied("RECORD_UNAVAILABLE", "Lifecycle operation " + text(operationId) + " is not available")
     return row
 }
+// Whom or what a waiting step waits for: only a transfer waits for a new owner, and a person is told with their invitation
+const waitsFor = step =>
+    step.reasonCode === "OPERATOR_REQUIRED" ? "an identity operator" : step.stepKind === "notify" ? "the invitation" : "a new owner"
 // requiredPermission: who may not read the owner's records reads the kind of the thing, not its name
 function stepView(step, canManage) {
     const retryable = canManage && (step.statusId === "UlstFailed" || step.statusId === "UlstWaiting")
@@ -799,10 +802,7 @@ function stepView(step, canManage) {
         resourceName: named ? step.resourceName || "" : "",
         nameWithheld: !named && !!step.resourceName,
         statusId: step.statusId,
-        statusText:
-            step.statusId === "UlstWaiting" && step.reasonCode === "OPERATOR_REQUIRED"
-                ? "Waiting for an identity operator"
-                : stepNames[step.statusId] || step.statusId,
+        statusText: step.statusId === "UlstWaiting" ? "Waiting for " + waitsFor(step) : stepNames[step.statusId] || step.statusId,
         attemptCount: Number(step.attemptCount || 0),
         reasonCode: step.reasonCode || null,
         // an owner's refusal may name what it is about
@@ -818,8 +818,8 @@ function stepView(step, canManage) {
 function operationView(row, steps) {
     const done = steps.filter(step => step.statusId === "UlstDone" || step.statusId === "UlstSkipped").length
     const failed = steps.filter(step => step.statusId === "UlstFailed").length
-    const waiting = steps.filter(step => step.statusId === "UlstWaiting").length
-    const operatorWaits = steps.filter(step => step.statusId === "UlstWaiting" && step.reasonCode === "OPERATOR_REQUIRED").length
+    const waiting = steps.filter(step => step.statusId === "UlstWaiting").map(waitsFor)
+    const waitCount = whom => waiting.filter(name => name === whom).length
     return {
         operationId: row.userLifecycleOperationId,
         userId: row.userId,
@@ -841,15 +841,13 @@ function operationView(row, steps) {
         stepCount: steps.length,
         doneCount: done,
         failedCount: failed,
-        waitingCount: waiting,
+        waitingCount: waiting.length,
         progressText: done + " of " + steps.length + " done",
         nextText: failed
             ? failed + " failed: retry"
-            : [
-                  operatorWaits ? operatorWaits + " waiting for an identity operator" : "",
-                  waiting > operatorWaits ? waiting - operatorWaits + " waiting for a new owner" : ""
-              ]
-                  .filter(Boolean)
+            : ["an identity operator", "the invitation", "a new owner"]
+                  .filter(waitCount)
+                  .map(whom => waitCount(whom) + " waiting for " + whom)
                   .join(", "),
         accountRevision: row.accountRevision || "",
         revision: stamp(row)
