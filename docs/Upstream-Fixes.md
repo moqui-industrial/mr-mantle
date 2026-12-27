@@ -4,6 +4,17 @@ Defects found here in behaviour that Mantle carries over from the Java component
 [mantle-udm](https://github.com/moqui/mantle-udm) and [mantle-usl](https://github.com/moqui/mantle-usl), with what was
 changed here. Each is a candidate to take back upstream. Add one entry per fix, newest first.
 
+## Invoice adjustments and grouped time were not rounded, financial accounts to two decimals (Dec 27, 2026)
+
+- **Behavior:** `post#InvoiceAdjustment` posted quantity times amount unrounded and counted a quantity of 0 as 1, while
+  `get#InvoiceTotal` rounds the line and counts nothing, so the receivable and the invoice could differ. `create#TimeEntryInvoiceItems`
+  added unrounded entries when it billed them in one line. `deposit#`, `withdraw#` and `adjust#FinancialAccount` rounded to two decimals
+  in every currency, and `create#OrderPayments50Split` to as many as the amount given had (101 became 51 and 50).
+- **Fixed here:** an adjustment is posted at what the invoice's total counts for it, each entry is rounded by the invoice's currency
+  and then added, a financial account rounds by its own currency and the split by its order's.
+- **Verification:** Mantle `InvoicePaymentMisc`, `OrderLifecycle`, `WorkManualTimeBilling` and `FinancialAccountServices`.
+- **Upstream candidate:** round by `ec.l10n.roundCurrency` at these sites; no schema change.
+
 ## Order and invoice lines rounded to two decimals in every currency (Dec 17, 2026)
 
 - **Behavior:** an order's and an invoice's line amounts rounded to a literal two decimals in every currency (the
@@ -19,8 +30,7 @@ changed here. Each is a candidate to take back upstream. Add one entry per fix, 
   so its total stays its posted receivable (`account/InvoiceRounding.js`; docs/Upgrading.md). A new `get#OrderTotals`
   gives an order's totals by kind over `get#OrderItemTotal`; the shop's checkout asks that total, which a price of three
   decimals had left a cent from the order's own.
-- **Not changed:** shipping rate markups (`CarrierServices`, `ShipmentInfoServices`), time entry and project billing
-  amounts (`InvoiceServices` time entries, `ProjectServices`) and asset depreciation still round to two.
+- **Not changed:** shipping rate markups (`CarrierServices`, `ShipmentInfoServices`) and asset depreciation still round to two.
 - **Verification:** Mantle `OrderLifecycle` (a three-decimal price in USD with its print, a KWD order and invoice, a KWD
   order with a discount shipped, invoiced and paid, an invoice posted at two digits) and `ShopCheckout` (the checkout's
   due amount and payment equal to the order's total).

@@ -895,6 +895,24 @@ each currency whose digits are not two, the invoices with a posting (stored, rec
 lines keep) and the orders whose stored total is not their lines' total. Run it after the upgrade; review an order it
 names before changing its lines, and settle a difference against its payment by hand.
 
+## Adjustments, time in one line and project billing round as the invoice does (Big-Reviews1 3.6, December 2026)
+
+These amounts now round as the lines of the invoice do. Nothing stored is changed. In every currency, USD too:
+
+- **An adjustment is posted at the amount the invoice's total counts.** Its quantity times its amount was posted unrounded, so 3 at 0.335
+  put 1.005 in the receivable and 1.01 in the invoice's total. An adjustment of quantity 0 is posted nowhere; it was posted as one of
+  quantity 1, while the total counted nothing. An adjustment posted before keeps its entries until
+  `mantle.ledger.InvoiceAutoPostServices.repost#InvoiceAdjustment` is run for it.
+- **Time billed in one line, for all or for each worker, adds rounded entries.** Each entry is rounded and then added, as the unbilled list and the
+  invoice's time detail add them; the unrounded amounts were added before, so a new invoice can differ by a cent or more from what one of
+  the same time came to.
+- **The two payments of a 50/50 split are halves in the order's currency.** An amount given as `101` was split into 51 and 50, not 50.50 twice.
+- **A project's order line counts its selected amount**, in its estimate and its milestones' shares, as the order does.
+
+In a currency of three digits or none, milestone shares, the project estimate, unbilled time, an invoice's time detail and the deposits,
+withdrawals and adjustments of a financial account round to its digits, where they rounded to two. A milestone's share already billed stays what
+its invoice line says, and the movements a financial account has keep their amounts.
+
 ## Data model review changes (December 2026)
 
 The data model review's December changes (mr-moqui `plans/archive/Data-Model-Review.md`, Steps 4 to 6) give dated associations
