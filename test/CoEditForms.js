@@ -33,9 +33,11 @@ const keyFaults = (screen, form, name) => {
         .filter(key => !fields.has(key) || (fields.get(key) && fields.get(key) !== key))
         .map(key => "its key field " + key + " is no field of the form by that name, nor a parameter of the screen")
 }
-// Whether the page of a screen names its record: in its own file, in a template that includes, or in a screen it is under.
+// Whether the page of a screen names its record, and shows who has it open: in its own file, in a template that includes, or in
+// a screen it is under.
 const namesRecord = (location, screen) => {
-    const named = node => node.descendants("context").some(context => context.attribute("record-entity") && context.attribute("record-id"))
+    const named = node => node.descendants("context").some(context => context.attribute("record-entity") && context.attribute("record-id")
+        && context.attribute("viewers") !== "false")
     if (named(screen)) return true
     const included = Array.from(new Set(screen.descendants("section-include").map(include => include.attribute("location"))))
     if (included.some(from => from && !from.includes("${") && MNode.parse(from) && named(MNode.parse(from)))) return true
@@ -46,7 +48,7 @@ const namesRecord = (location, screen) => {
 // What is wrong with the declared forms of a screen or template, how many it has, and the fields they leave to their user.
 function check(location, screen) {
     const forms = screen.descendants("form-single").filter(form => (form.attribute("co-edit") || "").includes("."))
-    const record = forms.length && !namesRecord(location, screen) ? ["its page names no record (<context record-entity record-id>)"] : []
+    const record = forms.length && !namesRecord(location, screen) ? ["its page names no record whose viewers are shown (<context record-entity record-id>)"] : []
     return {
         count: forms.length,
         left: forms.flatMap(form => form.children("field").filter(field => field.attribute("co-edit") === "false")
