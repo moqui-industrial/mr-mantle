@@ -413,3 +413,21 @@ feature("a workbook's sheet is previewed as its CSV would be, each row named by 
         problems[0].lineNumber == 4
     }
 })
+
+feature("a file that names a person by the id they had before they were merged records the time of who they are now", {
+    when() {
+        const before = person("ANA_BEFORE")
+        call("update#mantle.party.Party", {partyId: before, mergedToPartyId: state.ana, disabled: "Y"})
+        const preview = importOf(file([before + ",2026-03-12 08:00,in,M1,door"]))
+        const rows = ec.entity
+            .find("mantle.humanres.attendance.AttendanceImportRow")
+            .condition({attendanceImportId: preview.attendanceImportId})
+            .disableAuthz()
+            .list()
+        return {preview, partyIds: Array.from(rows, row => row.partyId)}
+    },
+    then({preview, partyIds}) {
+        preview.error == "" && preview.readyCount == 1
+        partyIds == [state.ana]
+    }
+})
