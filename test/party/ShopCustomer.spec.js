@@ -655,7 +655,8 @@ feature("a site's preferences page shows and ends only the lists of the organiza
             list("mantle.marketing.contact.ContactListParty", {contactListId, partyId: ids.buyer}).some(
                 row => !row.thruDate && row.statusId === "CLPT_ACCEPTED"
             )
-        return {lists, shown, ended, own: current(lists.own), elsewhere: current(lists.elsewhere)}
+        const sources = list("mantle.party.PartyConsent", {partyId: ids.buyer, contactListId: lists.own}).map(row => row.sourceEnumId)
+        return {lists, shown, ended, own: current(lists.own), elsewhere: current(lists.elsewhere), sources}
     },
     then(r) {
         r.shown.includes(r.lists.own) && r.shown.includes(r.lists.shared)
@@ -663,6 +664,8 @@ feature("a site's preferences page shows and ends only the lists of the organiza
         !r.ended.error
         r.own == false
         r.elsewhere == true
+        // their own act, not staff's
+        r.sources.join() === "PcsForm"
     }
 })
 

@@ -1253,7 +1253,7 @@ along with this software (see the LICENSE.md file). If not, see
                 try {
                     ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingAccess.js').requireConsentChange(partyId, ownerList?.ownerPartyId || null)
                 } catch (error) { ec.message.addError(String(error.message)); return }
-                if (!sourceEnumId) sourceEnumId = 'PcsStaff'
+                if (!sourceEnumId) sourceEnumId = partyId === (ec.user.userAccount?.partyId || null) ? 'PcsForm' : 'PcsStaff'
             }
             const sameOwner = (list) => tokenList == null || (list.ownerPartyId ?? null) === (tokenList.ownerPartyId ?? null)
 
