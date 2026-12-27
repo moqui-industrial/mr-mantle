@@ -655,6 +655,8 @@ Rules that change what some people can do from the day of the upgrade. No data h
   - Do it while no pay run of theirs is approved or being paid. Calculate a run in preparation again afterwards, and prepare
     the inputs of its time again. A request that waits for approval has to be asked for again when the `lastUpdatedStamp` of its
     record changes, as it does unless you write it in SQL.
+- With a cutoff, `prepare#Inputs` goes by when a week was approved (the audit log of its status) and by when a day of attendance
+  was corrected or last recorded, no longer by when the row changed last. A row with none of these still goes by its last change.
 - `run#Vendor1099Statements` makes one statement a year for a party, and none for the rest once there is one. It now names among
   its `failures` a party that was paid more than its statement reports (`STATEMENT_INCOMPLETE`), as after a merge or a later
   payment; until now it was among those skipped. Where one of two duplicates has the year's statement and the other was paid too, delete the statement
