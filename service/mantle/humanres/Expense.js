@@ -488,10 +488,10 @@ function storeClaimItem(p) {
 }
 
 // ===== read#Receipt =====
-// Values proposed from a receipt's text, nothing saved: the text given (typed or pasted), else the text of the line's receipt
-// file (a PDF or a text file; a photo has no text the server reads), passed to org.moqui.agent.AiTaskServices.run#Extract, which
-// wraps it as untrusted. The claimant reviews the proposal before store#ClaimItem saves it. available is false, with why, when
-// there is no text or no model answers.
+// Values proposed from a receipt, nothing saved: the text given (typed or pasted), else the text of the line's receipt file (a PDF or
+// a text file), else its photo itself, passed to org.moqui.agent.AiTaskServices.run#Extract, which reads it as untrusted. A photo
+// goes only to the model bound to documents (DocumentModel.js), as a supplier's bill does. The claimant reviews the proposal before
+// store#ClaimItem saves it. available is false, with why, when there is nothing to read or no model answers.
 const extractFields = {
     itemDate: "The day of the purchase, as yyyy-MM-dd",
     amount: "The total paid, as a number with a decimal point and no currency symbol",
@@ -504,24 +504,32 @@ function readReceipt(p) {
     const userScope = expenseScope()
     const {claim} = changeableClaim(userScope, p.invoiceId)
     let receiptText = text(p.receiptText)
+    let photo = null
     if (!receiptText && text(p.invoiceItemSeqId)) {
         const extension = one(CLAIM_ITEM, {invoiceId: claim.invoiceId, invoiceItemSeqId: text(p.invoiceItemSeqId)})
         const content = extension?.receiptContentId ? one(CONTENT, {recordContentId: extension.receiptContentId}) : null
         if (content)
             try {
                 receiptText = text(receipts.extract(claim.invoiceId,content))
+                if (!receiptText) photo = receipts.photo(claim.invoiceId, content)
             } catch (error) {
                 ec.logger.warn(
                     "Receipt " + content.recordContentId + " of claim " + claim.invoiceId + " has no text: " + error.message
                 )
             }
     }
-    if (!receiptText)
+    if (!receiptText && !photo)
         return {available: false, message: "The receipt has no text to read: type or paste what it says", proposal: {}}
+    if (photo && ec.resource.script("component://mr-mantle/service/mantle/record/DocumentModel.js").missing())
+        return {
+            available: false,
+            message: "The receipt is a photo, and no model is set up to read documents: type or paste what it says",
+            proposal: {}
+        }
     let values = {}
     try {
         const out = lib.probe("org.moqui.agent.AiTaskServices.run#Extract", {
-            text: receiptText.substring(0, 8000),
+            ...(photo ? {file: photo} : {text: receiptText.substring(0, 8000)}),
             fieldMap: extractFields,
             allowInTransaction: true
         })
