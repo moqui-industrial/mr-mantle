@@ -1670,8 +1670,8 @@ function planningReport(p) {
 // ===== get#ProductionDashboard =====
 // The Kpis of a plant (or the user's organizations) over a period (this month to now by default), each read on its own:
 // value is a fraction or count, valueText its display ("Not calculable", "Unavailable" when its source failed, never zero
-// for a missing figure), and reportName and parameters the report it opens with the same filters: the period as the days
-// of the report's date-period field (<field>_from and <field>_thru, thru inclusive).
+// for a missing figure), and reportName and parameters the report it opens with the same filters (Capacity for utilization):
+// the period as the days of the report's date-period field (<field>_from and <field>_thru, thru inclusive).
 function dashboard(p) {
     requireView()
     const now = ec.user.nowTimestamp
@@ -1737,8 +1737,10 @@ function dashboard(p) {
                 .join(" · ")
         }
     })
-    // utilization as Capacity reads it (get#WorkCenterLoad): booked hours over available hours, not OEE
-    kpi("utilization", "Utilization", "OperationPerformanceReport", days("eventDate"), () => {
+    // utilization as Capacity reads it (get#WorkCenterLoad): booked hours over available hours, not OEE. It opens Capacity, which has
+    // them by work center for the same days and names its filters otherwise: no report has them
+    const capacityFilters = {organizationPartyId: null, facilityId: null, plantId: filters.facilityId, ...days("loadDate")}
+    kpi("utilization", "Utilization", "Capacity", capacityFilters, () => {
         const facility = report.facility
         const center = facility ? one(CENTER, {facilityId: facility.facilityId}) : null
         const load = planningLoad().execute("load", {
