@@ -41,6 +41,12 @@ The **Due** filter of the settlement workbench (`find#OpenItems`, `dueBucket`) g
 **Overdue** also by an unpaid earlier instalment, or, with no due date, by its invoice day. Every other one is **Not overdue**, as every credit
 is: an old credit was listed as overdue. With more than 5,000 invoices to check, the answer is `incomplete`.
 
+## Ending a rule, a level or a policy with true (December 2026)
+
+`store#Rule` of the bank rules, `store#Level`, and `store#Policy` and `store#Defaults` of customer credit take `ended`, and `store#Promise` takes
+`cancel`, as true as well as `Y`. True was taken as not given, so the call was refused or saved a change instead of the end. Where a
+service of yours sent it, look at what is still in effect, and end it.
+
 ## A page tells a refusal in words (December 2026)
 
 A refused form of BOSS or Marble, in the browser and in the terminal, showed the refusal's code before its words ("Error: STATUS_FLOW_MISSING:

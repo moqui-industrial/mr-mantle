@@ -172,7 +172,8 @@ feature("a promise to pay is open until its day and cannot be dated in the past;
             organizationPartyId: f.org,
             customerPartyId: f.customer,
             collectionPromiseId: promise.collectionPromiseId,
-            cancel: "Y"
+            // as Y does
+            cancel: true
         })
         collections("record#Activity", {
             organizationPartyId: f.org,
@@ -232,7 +233,13 @@ feature("the finance admin sets the dunning levels; AR cannot, and two levels ca
             description: "Second reminder, please pay",
             changeReason: "Clearer wording"
         })
+        // a level ended with true, as Y does, has no successor
+        const third = collections("store#Level", Object.assign({description: "Last reminder", daysOverdueFrom: 90}, level))
+        collections("store#Level", {organizationPartyId: f.org, dunningLevelId: third.dunningLevelId, ended: true, changeReason: "Two are enough"})
+        const levels = rows("mantle.account.invoice.DunningLevel", {organizationPartyId: f.org})
         return {
+            ended3: levels.find(row => row.dunningLevelId == third.dunningLevelId),
+            successor3: levels.some(row => row.previousLevelId == third.dunningLevelId),
             denied,
             first,
             secondLevel,
@@ -241,7 +248,8 @@ feature("the finance admin sets the dunning levels; AR cannot, and two levels ca
             successor: one("mantle.account.invoice.DunningLevel", {dunningLevelId: changed.dunningLevelId})
         }
     },
-    then({denied, first, secondLevel, duplicate, ended, successor}) {
+    then({denied, first, secondLevel, duplicate, ended, successor, ended3, successor3}) {
+        ended3.thruDate != null && successor3 == false
         denied.includes("PERMISSION_DENIED")
         !!first.dunningLevelId
         ended.sequenceNum == 2

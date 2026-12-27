@@ -284,7 +284,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="organizationPartyId" required="true"/>
             <parameter name="customerPartyId" required="true"/>
             <parameter name="collectionPromiseId"/>
-            <parameter name="cancel" default-value="N"/>
+            <parameter name="cancel" type="Boolean"/>
             <parameter name="currencyUomId"/>
             <parameter name="amount" type="BigDecimal"/>
             <parameter name="promisedDate" type="Date"/>
@@ -379,7 +379,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="excludeDisputed"><description>Y for a new level; a change keeps its own when not
                 given</description></parameter>
             <parameter name="changeReason"/>
-            <parameter name="ended" default-value="N"/>
+            <parameter name="ended" type="Boolean"/>
         </in-parameters>
         <out-parameters><parameter name="dunningLevelId"/></out-parameters>
         <actions>

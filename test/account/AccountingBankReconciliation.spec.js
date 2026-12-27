@@ -297,7 +297,8 @@ feature("a rule applies only an exact unambiguous match; an ambiguous rule sugge
             withSuggestions: true,
             pageSize: 100
         }).lineRows
-        native("store#Rule", {organizationPartyId: f.org, bankMatchRuleId: rule.bankMatchRuleId, ended: "Y"})
+        // true ends it as Y does
+        native("store#Rule", {organizationPartyId: f.org, bankMatchRuleId: rule.bankMatchRuleId, ended: true})
         return {
             exactPayment,
             twins: [twinA, twinB],
