@@ -530,16 +530,14 @@ function getAccountHistory(p) {
                 pkPrimaryValue: relationship.partyRelationshipId
             })
         )
-    // a date's audit text is its millis: shown as a time
+    // a date's audit text is its millis, or the text it was written with: shown as a time of the user's
     const dateFields = ["fromDate", "thruDate", "terminateDate"]
-    const shown = (name, value) =>
-        value == null || value === ""
-            ? ""
-            : dateFields.includes(name) && /^-?\d+$/.test(String(value))
-              ? Number(value) === 0
-                  ? "the start"
-                  : new Date(Number(value)).toISOString().slice(0, 16).replace("T", " ")
-              : String(value)
+    const shown = (name, value) => {
+        const words = String(value ?? "")
+        if (!words || !dateFields.includes(name)) return words
+        const time = /^-?\d+$/.test(words) ? Number(words) : Date.parse(words)
+        return time === 0 ? "the start" : Number.isFinite(time) ? ec.l10n.format(time, "yyyy-MM-dd HH:mm") : words
+    }
     for (const row of audits) {
         const field = fieldNames[row.changedFieldName] || row.changedFieldName
         const subject =
