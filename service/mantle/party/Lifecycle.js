@@ -69,6 +69,11 @@ const stepNames = {
     UlstSkipped: "Skipped",
     UlstScheduled: "On the date"
 }
+// What a failed step says of its error, without the "Error: " that a call's errors thrown again begin with
+const reasonOf = error =>
+    String(error.message)
+        .replace(/^(Error: )+/, "")
+        .slice(0, 1000)
 // the steps that close the account of a separated person (closingSteps, requestAccessEnd)
 const closingKinds = ["revokeAccess", "disableAccount", "endDate"]
 const stepTitles = {
@@ -593,7 +598,7 @@ function runIdentityStep(operation, stepKind, reasonText, previousEnds = null) {
         outcome = {
             statusId: "UlstFailed",
             reasonCode: error.stepCode || "STEP_FAILED",
-            reason: String(error.message).slice(0, 1000)
+            reason: reasonOf(error)
         }
     }
     if (earlierEnd != null && outcome.statusId === "UlstDone") outcome.resourceId = String(earlierEnd)
@@ -609,7 +614,7 @@ function runPause(operation, step, reasonText) {
         return {statusId: "UlstDone", reason: Number(out.pausedCount || 0) + " paused"}
     } catch (error) {
         ec.logger.error("Lifecycle " + operation.userLifecycleOperationId + " pause " + step.providerKey + " failed: " + error.message)
-        return {statusId: "UlstFailed", reasonCode: "STEP_FAILED", reason: String(error.message).slice(0, 1000)}
+        return {statusId: "UlstFailed", reasonCode: "STEP_FAILED", reason: reasonOf(error)}
     }
 }
 function refreshStatus(operationId) {
@@ -1007,7 +1012,7 @@ function retryLifecycleStep(p) {
                 ec.logger.error(
                     "Lifecycle " + operation.userLifecycleOperationId + " transfer of " + step.resourceId + " failed: " + error.message
                 )
-                outcome = {statusId: "UlstFailed", reasonCode: "STEP_FAILED", reason: String(error.message).slice(0, 1000)}
+                outcome = {statusId: "UlstFailed", reasonCode: "STEP_FAILED", reason: reasonOf(error)}
             }
     }
     const value = ec.entity.makeValue(STEP)
@@ -2406,7 +2411,7 @@ function closeDueAccount(operation) {
                 outcome =
                     step.stepKind === "endMemberships"
                         ? waiting()
-                        : {statusId: "UlstFailed", reasonCode: "STEP_FAILED", reason: String(error.message).slice(0, 1000)}
+                        : {statusId: "UlstFailed", reasonCode: "STEP_FAILED", reason: reasonOf(error)}
             }
         const tries = Number(step.attemptCount || 0) + 1
         if (!answer && outcome.statusId === "UlstFailed" && tries >= MOST_TRIES)
