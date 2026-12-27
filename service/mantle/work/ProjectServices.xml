@@ -3154,10 +3154,10 @@ along with this software (see the LICENSE.md file). If not, see
             const templateIds = Array.from(ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortTypeEnumId', 'WetProject')
                     .condition('isTemplate', 'Y').selectField('workEffortId').list()).map((row) => row.workEffortId)
             const nowMillis = Number(String(ec.user.nowTimestamp))
-            const today = ec.user.getPeriodRange('day', '0')
+            const today = ec.user.getPeriodRange('day', '0', ec.user.nowTimestamp)
             const todayStart = today ? Number(String(today[0])) : nowMillis
             // the last seven calendar days in the user's zone: from the start of the day six days ago, through now
-            const recentDay = ec.user.getPeriodRange('day', '-6')
+            const recentDay = ec.user.getPeriodRange('day', '-6', ec.user.nowTimestamp)
             const recentStart = recentDay ? Number(String(recentDay[0])) : todayStart - 6 * 86400000
             const open = ['WeComplete', 'WeClosed', 'WeCancelled']
 
@@ -3237,10 +3237,12 @@ along with this software (see the LICENSE.md file). If not, see
                 })
                 part('milestonesSoon', () => {
                     const ids = projects().map((project) => project.workEffortId)
+                    // fourteen calendar days in the user's zone, whose clock may change among them
+                    const soonEnd = ec.user.getPeriodRange('day', '13', ec.user.nowTimestamp)[1]
                     counts.milestonesSoon = !ids.length ? 0 : ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortTypeEnumId', 'WetMilestone')
                             .condition('rootWorkEffortId', 'in', ids).condition(cf.makeCondition('statusId', 'not-in', open, true))
                             .condition('estimatedCompletionDate', 'greater-equals', new Date(todayStart))
-                            .condition('estimatedCompletionDate', 'less-than', new Date(todayStart + 14 * 86400000)).count()
+                            .condition('estimatedCompletionDate', 'less-than', soonEnd).count()
                 })
                 // impl-projects.md P7: the requested allocations, for those who decide them (null for a manager who does not)
                 part('allocationRequests', () => {
