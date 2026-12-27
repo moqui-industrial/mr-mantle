@@ -581,22 +581,8 @@ along with this software (see the LICENSE.md file). If not, see
                                     productStoreId:productStoreId, vendorPartyId:orderPart.vendorPartyId,
                                     currencyUomId:orderHeader.currencyUomId}"/>
                     <iterate list="bulkOut.shippingRateInfoList" entry="shippingRateInfo">
-                        <if condition="productStore?.markupOrderShipLabels === 'Y' || ec.user.getPreference('AllStoresMarkupLabelOrder') === 'true'">
-                            <service-call name="mantle.shipment.CarrierServices.get#ShipLabelMarkup" out-map="markupOut" out-map-add-to-existing="false"
-                                    in-map="{productStoreId:productStore.productStoreId, carrierPartyId:shippingRateInfo.carrierPartyId,
-                                        shipmentMethodEnumId:shippingRateInfo.shipmentMethodEnumId}"/>
-
-                            <set field="markupAmount" from="toDecimal(markupOut?.markupAmount ?? 0)"/>
-                            <set field="markupMultiplier" from="toDecimal(markupOut?.markupMultiplier ?? 0)"/>
-
-                            <if condition="(!markupMultiplier.isZero() || !markupAmount.isZero()) &amp;&amp; shippingRateInfo.shippingTotal != null &amp;&amp; !toDecimal(shippingRateInfo.shippingTotal).isZero()">
-                                <set field="shippingRateInfo.shippingTotal" from="ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipLabelMarkup.js')
-                                        .markedUp(shippingRateInfo.shippingTotal, markupAmount, markupMultiplier,
-                                            shippingRateInfo.currency || orderHeader.currencyUomId)"/>
-                            </if>
-                        </if>
-
-                        <script>shippingRateInfoList.push(shippingRateInfo)</script>
+                        <script>shippingRateInfoList.push(ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipLabelMarkup.js')
+                                .markUpQuote(shippingRateInfo, productStore, orderHeader.currencyUomId))</script>
                     </iterate>
 
 
@@ -618,8 +604,9 @@ along with this software (see the LICENSE.md file). If not, see
                                     postalContactMechId:postalContactMechId, packageInfoList:packageInfoList}"/>
                         <!-- <log message="${shippingGatewayConfigId} - ${shippingGatewayConfig.getOrderRateServiceName} singleOut ${singleOut}"/> -->
                         <!-- a method the store's local rates do not deliver has no rate (impl-commerce P6), so it is left out -->
-                        <script>if (!singleOut.rateUnavailable) shippingRateInfoList.push(Object.assign({}, singleOut, {carrierPartyId:curCarrierMethod.carrierPartyId,
-                                shipmentMethodEnumId:curCarrierMethod.shipmentMethodEnumId}))</script>
+                        <script>if (!singleOut.rateUnavailable) shippingRateInfoList.push(ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipLabelMarkup.js')
+                                .markUpQuote(Object.assign({}, singleOut, {carrierPartyId:curCarrierMethod.carrierPartyId,
+                                    shipmentMethodEnumId:curCarrierMethod.shipmentMethodEnumId}), productStore, orderHeader.currencyUomId))</script>
                     </iterate>
                 </if>
             </iterate>

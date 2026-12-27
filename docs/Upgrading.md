@@ -4,6 +4,13 @@ The table check adds new tables and columns on start, but never changes a primar
 `docs/Run-Deploy.md`, Upgrading). A Mantle entity whose key changed needs its table rebuilt once on a database made
 before the change. A new database needs nothing.
 
+## Shipping quotes include the store's label markup (December 2026)
+
+A store that marks up its orders' shipping (`ProductStore.markupOrderShipLabels`) quoted some delivery options without the markup and then
+charged them with it: those of a gateway asked for one method at a time, such as the local rates. The quote is now what the order is
+charged, so customers of such a store see higher delivery prices at the checkout. The charges are the same as before. A caller of
+`get#OrderShippingRatesBulk` or `get#StoreShippingOptions` that added the markup to these quotes itself stops doing so.
+
 ## BAI2 bank files in currencies without two decimals (December 2026)
 
 An amount in a BAI2 file has no decimal point, and the currency of the account's record says how many of its digits are

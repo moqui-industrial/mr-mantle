@@ -4,6 +4,15 @@ Defects found here in behaviour that Mantle carries over from the Java component
 [mantle-udm](https://github.com/moqui/mantle-udm) and [mantle-usl](https://github.com/moqui/mantle-usl), with what was
 changed here. Each is a candidate to take back upstream. Add one entry per fix, newest first.
 
+## Delivery quotes without the store's label markup (Dec 27, 2026)
+
+- **Behavior:** `get#OrderShippingRatesBulk` added the store's markup to the rates of a gateway's bulk service, not to those it asks
+  for one method at a time (`getOrderRateServiceName`, as the local gateway has), though `calculate#OrderPartShipping` charges it: a
+  quote of 1.005 was charged as 1.106.
+- **Fixed here:** one function (`shipment/ShipLabelMarkup.js`, `markUpQuote`) marks up both.
+- **Verification:** Mantle `StoreShippingRates` (the quote, the charge and its line, in dinars and dollars) and `CarrierServices`.
+- **Upstream candidate:** the same markup in the loop over the single methods; no schema change.
+
 ## Invoice adjustments and grouped time were not rounded, financial accounts to two decimals (Dec 27, 2026)
 
 - **Behavior:** `post#InvoiceAdjustment` posted quantity times amount unrounded and counted a quantity of 0 as 1, while

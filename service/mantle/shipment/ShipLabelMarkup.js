@@ -9,4 +9,21 @@ function markedUp(baseAmount, markupAmount, markupMultiplier, currencyUomId) {
         currencyUomId || null
     )
 }
-;({markedUp})
+
+// Adds the store's markup to an order's shipping quote (its carrierPartyId, shipmentMethodEnumId, shippingTotal and, when the
+// gateway names one, currency), when the store marks up its orders' shipping: the quote is then what the order is charged.
+function markUpQuote(quote, productStore, orderCurrencyUomId) {
+    if (productStore?.markupOrderShipLabels !== "Y" && ec.user.getPreference("AllStoresMarkupLabelOrder") !== "true") return quote
+    if (quote.shippingTotal == null || toDecimal(quote.shippingTotal).isZero()) return quote
+    const markup = ec.service.sync().name("mantle.shipment.CarrierServices.get#ShipLabelMarkup").parameters({
+        productStoreId: productStore.productStoreId,
+        carrierPartyId: quote.carrierPartyId,
+        shipmentMethodEnumId: quote.shipmentMethodEnumId
+    }).call()
+    const amount = toDecimal(markup?.markupAmount ?? 0),
+        multiplier = toDecimal(markup?.markupMultiplier ?? 0)
+    if (!amount.isZero() || !multiplier.isZero())
+        quote.shippingTotal = markedUp(quote.shippingTotal, amount, multiplier, quote.currency || orderCurrencyUomId)
+    return quote
+}
+;({markedUp, markUpQuote})

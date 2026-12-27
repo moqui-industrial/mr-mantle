@@ -433,7 +433,7 @@ feature("a change of a rate in effect ends it and starts its successor; an ended
 })
 
 // Big-Reviews1 3.6: a store's label markup on its orders' shipping
-feature("a store's markup on an order's shipping has the order currency's digits, in the charge and on its line", {
+feature("a store's markup on an order's shipping has the order currency's digits, in the quote, the charge and its line", {
     when() {
         const marked = localStore("Rates marked up")
         const rates = [["KWD", "1.005"], ["USD", "1.01"]].map(([currencyUomId, shippingAmount]) =>
@@ -444,15 +444,17 @@ feature("a store's markup on an order's shipping has the order currency's digits
         })
         const charge = currencyUomId => {
             const orderId = order(marked, "USA_TX", "USA", 1, 20, ids.product, currencyUomId)
+            const quote = run("john.doe", C + "get#OrderShippingRatesBulk", {orderId, orderPartSeqId: "01"}).shippingRateInfoList
+                .find(info => info.shipmentMethodEnumId == "ShMthGround")
             const out = run("john.doe", C + "calculate#OrderPartShipping", {orderId, orderPartSeqId: "01"})
             const items = list("mantle.order.OrderItem", {orderId, itemTypeEnumId: "ItemShipping"})
-            return [out.shippingTotal, ...items.map(row => row.unitAmount)].map(num).join()
+            return [quote.shippingTotal, out.shippingTotal, ...items.map(row => row.unitAmount)].map(num).join()
         }
         return {rates, dinar: charge("KWD"), dollar: charge("USD")}
     },
     then({rates, dinar, dollar}) {
         rates == ["", ""]
-        dinar == "1.106,1.106"
-        dollar == "1.11,1.11"
+        dinar == "1.106,1.106,1.106"
+        dollar == "1.11,1.11,1.11"
     }
 })
