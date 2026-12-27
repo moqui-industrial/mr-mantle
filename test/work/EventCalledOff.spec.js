@@ -282,6 +282,9 @@ feature(
             )
             cancelInCalendar(workEffortId, {scope: "following", instanceStart: day(3)})
             const kinds = calledOff(workEffortId).map(found => found.kind + found.openCount)
+            const gone = Array.from(must(manager(E + "get#EventSetup", {workEffortId})).offers)
+                .map(offer => offer.occurrenceText)
+                .filter(shown => shown.includes("No longer an occurrence"))
             const live = step(workEffortId, {eventRegistrationOfferId: offers[0]})
             const certain = step(workEffortId)
             const afterCertain = states(entered)
@@ -293,6 +296,7 @@ feature(
             return {
                 ticket,
                 kinds,
+                gone,
                 live,
                 certain,
                 afterCertain,
@@ -305,6 +309,8 @@ feature(
         then(r) {
             r.ticket.statusId == "MdsSuppressed" && r.ticket.lastError == "The event is cancelled"
             r.kinds.join() == "occurrence1,occurrence1"
+            // each offer of a cancelled date still says which date it was
+            r.gone.length == 2 && r.gone.every(shown => /^\d{4}-\d\d-\d\d \d\d:\d\d · /.test(shown)) && r.gone[0] != r.gone[1]
             code(r.live) == "EVENT_NOT_CANCELLED"
             r.certain.cancelledCount == 2
             r.afterCertain == "EvrConfirmed,EvrCancelled,EvrConfirmed,EvrCancelled"

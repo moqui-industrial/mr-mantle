@@ -632,7 +632,7 @@ function offerView(offer, workEffort, canManage) {
         occurrenceStart: ms(offer.occurrenceStart),
         occurrenceText: occurrence
             ? zoneText(occurrence.start, zone) + " – " + zoneText(occurrence.end, zone, "HH:mm")
-            : L("No longer an occurrence of the event"),
+            : zoneText(ms(offer.occurrenceStart), zone) + " · " + L("No longer an occurrence of the event"),
         timeZone: zone,
         publicTitle: offer.publicTitle || "",
         publicDescription: offer.publicDescription || "",
