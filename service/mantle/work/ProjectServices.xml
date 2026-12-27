@@ -3408,12 +3408,15 @@ along with this software (see the LICENSE.md file). If not, see
                         row.milestoneDueAmount = row.milestoneDueAmount.add(share.amount)
                         if (!row.currencyUomId) row.currencyUomId = share.currencyUomId
                     }
+                    // the row's currency, to which its amounts round: a share's, else its first rate's, else the project's or its vendor's
+                    const rateAmountOf = (entry) => entry.clientHourRate == null ? rateOf(entry.rateAmountId) : null
+                    if (!row.currencyUomId) row.currencyUomId = (byProject[projectId] || []).map(rateAmountOf).find((rate) => rate?.rateCurrencyUomId)?.rateCurrencyUomId
+                        || project.costUomId || currencyOfOrg(parties.vendor) || 'USD'
                     for (const entry of byProject[projectId] || []) {
                         const hours = toDecimal(entry.hours ?? 0)
                         const rateAmount = entry.clientHourRate == null ? rateOf(entry.rateAmountId) : null
                         const rate = entry.clientHourRate != null ? toDecimal(entry.clientHourRate) : (rateAmount?.rateAmount != null ? toDecimal(rateAmount.rateAmount) : null)
-                        if (rateAmount?.rateCurrencyUomId && !row.currencyUomId) row.currencyUomId = rateAmount.rateCurrencyUomId
-                        const amount = rate == null ? null : hours.multiply(rate).setScale(2, 'HALF_UP')
+                        const amount = rate == null ? null : ec.l10n.roundCurrency(hours.multiply(rate), row.currencyUomId)
                         const status = entry.timesheetId ? (sheetStatus[entry.timesheetId] || 'TmshInProcess') : 'TmshInProcess'
                         // time that names another vendor is not the project's to invoice (create#TimeEntryInvoiceItems)
                         const otherVendor = !!entry.vendorPartyId && !!parties.vendor && entry.vendorPartyId !== parties.vendor
@@ -3436,7 +3439,6 @@ along with this software (see the LICENSE.md file). If not, see
                             thruDate: entry.thruDate == null ? null : Number(String(entry.thruDate)), hours: hours, rate: rate, amount: amount, ready: ready,
                             sheetStatusId: status, comments: entry.comments || '', missingRate: rate == null})
                     }
-                    if (!row.currencyUomId) row.currencyUomId = project.costUomId || currencyOfOrg(parties.vendor) || 'USD'
                     // the project's invoices: the latest client invoice, its drafts, and its expenses not billed through
                     for (const inv of ec.entity.find('mantle.account.invoice.WorkEffortInvoiceBook').condition('workEffortId', projectId).condition('organizationPartyId', parties.vendor)
                             .condition('statusId', 'not-equals', 'InvoiceCancelled').orderBy('-invoiceDate').list()) {
