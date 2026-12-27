@@ -881,7 +881,8 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- hemp: mr-mantle:process/MergeParties -->
     <service verb="merge" noun="Parties">
         <description>Merges fromPartyId into toPartyId: the merged party is disabled (mergedToPartyId) and its contact information,
-            roles, relationships, accounts, calendars, events, tasks, documents and history move to the kept one. The guards are here, so every caller meets them
+            roles, relationships, accounts, calendars, events, tasks, documents and history move to the kept one, and what
+            it has as an employee: assignments, pay, time, leave, reviews, holds (humanres/PeopleMerge.js). The guards are here, so every caller meets them
             (mantle/party/PartyMerge.js; design-drawers-commons §6, design-sales §4, X15; impl-sales P3): a caller that disabled
             authorization or runs as the system, a contact administrator (CONTACT_ADMIN), the owner of a personal contact merging
             it, or, for an account of their organization, a Sales manager or administrator; for anyone but the system never the
@@ -892,7 +893,9 @@ along with this software (see the LICENSE.md file). If not, see
             (PERMISSION_DENIED, PARTY_KIND_MISMATCH, ORGANIZATION_MISMATCH, DEPENDENCY_OTHER_ORGANIZATION,
             DEPENDENCY_UNAVAILABLE); Marketing's (impl-marketing P19): an active automation enrollment, a live registration of an
             occurrence not ended or a recipient waiting in a send of the merged party (ENROLLMENT_ACTIVE, ENROLLMENT_CONFLICT,
-            REGISTRATION_ACTIVE, RECIPIENT_PENDING); its list memberships and consent move with a withdrawal kept where the two
+            REGISTRATION_ACTIVE, RECIPIENT_PENDING); People's (humanres/PeopleMerge.js): two records that one person cannot have
+            (EMPLOYMENT_OVERLAP, PAYSLIP_PERIOD, RATE_CONFLICT, TAX_DETAILS_CONFLICT, TIMESHEET_CONFLICT, PEOPLE_LINE_CONFLICT,
+            TRAINING_CONFLICT) or a pay run being approved or paid (PAY_RUN_OPEN); its list memberships and consent move with a withdrawal kept where the two
             parties disagree.</description>
         <in-parameters><parameter name="toPartyId" required="true"/><parameter name="fromPartyId" required="true"/>
             <parameter name="claimRegistration" type="Boolean"><description>A verified account's claim of the person a public
@@ -955,6 +958,9 @@ along with this software (see the LICENSE.md file). If not, see
                 // the period guards keep the duplicates' shared past while the moves run (PeriodGuard.js)
                 const endPeriodMerge = ec.resource.script('component://mr-mantle/service/mantle/PeriodGuard.js').beginMerge()
                 try { // the moves, not indented apart from the original
+                // the requests that wait for a decision on a record moved below go on waiting (bound to it again at the end)
+                const people = ec.resource.script('component://mr-mantle/service/mantle/humanres/PeopleMerge.js')
+                const bindApprovals = people.holdApprovals(fromPartyId)
                 // TODO: the Groovy original disabled entity ECAs for the merge (disableEntityEca and
                 //     enableEntityEca on the artifact execution facade), the script runtime does not have them so they run here
 
@@ -1072,8 +1078,9 @@ along with this software (see the LICENSE.md file). If not, see
                             value.partyId = toPartyId
                             value.update()
                         }
-                // the changes of its employments, which HR reads by the person
-                moveAll("mantle.humanres.employment.EmploymentChange", "partyId", "partyId")
+                // what it has as an employee, a manager, an approver or a payee, beside the employments (relationships) moved above
+                const peopleCount = people.move(toPartyId, fromPartyId)
+                if (peopleCount) ec.message.addMessage(`Moved ${peopleCount} People records from Party ${fromPartyId} to ${toPartyId}`)
                 // an end of an employment that is set already is of the other's account too
                 ec.resource.script('component://mr-mantle/service/mantle/party/Lifecycle.js').endsToCome(toPartyId)
 
@@ -1261,6 +1268,7 @@ along with this software (see the LICENSE.md file). If not, see
                     }
                     row.delete()
                 }
+                bindApprovals()
                 } finally {
                     endPeriodMerge()
                     if (!mergeAuthzWasDisabled) ec.artifactExecution.enableAuthz()

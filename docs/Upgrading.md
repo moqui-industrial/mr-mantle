@@ -638,6 +638,26 @@ Rules that change what some people can do from the day of the upgrade. No data h
     `CalendarShare.partyId` and `EmploymentChange.partyId`. Leave the working hours (`WetAvailable`) of a party whose kept one has
     its own.
   - Choose the fallback and the team of a queue, and the other settings named here, again on their pages.
+- A merge of two people also gives the kept one what the merged one has as an employee, a manager, an approver or a payee
+  (`service/mantle/humanres/PeopleMerge.js`), and `check#PartyMerge` refuses two who cannot be one, with a code of its own:
+  `EMPLOYMENT_OVERLAP`, `PAY_RUN_OPEN`, `PAYSLIP_PERIOD`, `RATE_CONFLICT`, `TAX_DETAILS_CONFLICT`, `TIMESHEET_CONFLICT`,
+  `PEOPLE_LINE_CONFLICT` and `TRAINING_CONFLICT`. An app that merges parties itself shows the text of the refusal. A merge done
+  before the upgrade moved the employments and left the rest. To find it:
+  - The merged people are the parties with a `mergedToPartyId`. The entities and fields to look in are the table `MOVED` of
+    `PeopleMerge.js`; look in `PartySkill`, `WorkEffortReminder`, `Employee`, `TimeEntry` and `FormInvitation` by `partyId` too.
+    One of them in SQL:
+    `select a.* from employment_assignment a join party p on p.party_id = a.party_id where p.merged_to_party_id is not null`.
+  - Set the field to the `mergedToPartyId`, and follow it further where that party was merged too. Change no amount and no date.
+    Begin with `EmploymentAssignment` (`partyId` and `managerPartyId`), which most People pages read, and
+    `PersonnelRecordHold`: until it is set, the purges do not see the hold for the kept person.
+  - The tables with the party in their key (`PartySkill`, `WorkEffortReminder`, `Employee`) take a new row for the kept party,
+    unless it has one, and lose the old one. Of two timesheets of one week, move the entries of the open one.
+  - Do it while no pay run of theirs is approved or being paid. Calculate a run in preparation again afterwards, and prepare
+    the inputs of its time again. A request that waits for approval has to be asked for again when the `lastUpdatedStamp` of its
+    record changes, as it does unless you write it in SQL.
+- `run#Vendor1099Statements` makes one statement a year for a party. Where a year's statement was made for one of two duplicates
+  and not for the other, make the other's before you merge them. After the merge the kept one has a statement of that year, so
+  the run makes none for the rest. With none made for either, merge first: one statement then has the payments of both.
 - An approval of a merge request names the commit its reviewer read: `expectedHeadCommitId` of the code and Smithy services,
   `commit_id` of Smithy's Forgejo API (422 without it).
 - Tools › Data › Load, an entity sync, the generic REST, the entity tools and an ETL no longer write the tables that carry a

@@ -23,6 +23,11 @@
 // - of one owner organization: two parties owned by different organizations (Party.ownerPartyId, neither _NA_) are refused;
 // - the merged party's opportunities and agreements of the owner organization only (a cross-organization dependency is refused,
 //   never moved), and for a Sales merger its orders with the organizations of their scope only;
+// - the records of the two as employees can be one person's (humanres/PeopleMerge.js, which also moves them): no two employments
+//   with one employer from now on, payslips of one period, rates for the same work, tax details that differ or weeks of time of
+//   which one is closed, no pay run being approved or paid, neither the other's manager or reviewer, and not both in one training
+//   session (EMPLOYMENT_OVERLAP, PAYSLIP_PERIOD, RATE_CONFLICT, TAX_DETAILS_CONFLICT, TIMESHEET_CONFLICT, PAY_RUN_OPEN,
+//   PEOPLE_LINE_CONFLICT, TRAINING_CONFLICT);
 // - no active automation enrollment, live event registration of an occurrence not ended or recipient waiting in a send of the
 //   merged party (impl-marketing P19, F82: ENROLLMENT_ACTIVE, ENROLLMENT_CONFLICT, REGISTRATION_ACTIVE, RECIPIENT_PENDING;
 //   mantle/marketing/MarketingPartyMerge.js, which also moves Marketing's rows after merge#Parties' own moves). A system merge
@@ -166,6 +171,7 @@ function rules(to, from, admitted, options = {}) {
     ec.resource.script("component://mr-mantle/service/mantle/request/RequestPartyPeriods.js").checkMerge(to.partyId, from.partyId)
     ec.resource.script("component://mr-mantle/service/mantle/party/PartyPeriodMerge.js")
         .check(to.partyId, from.partyId, admitted.by === "system")
+    ec.resource.script("component://mr-mantle/service/mantle/humanres/PeopleMerge.js").check(to.partyId, from.partyId)
     // Marketing P19 (impl-marketing F82; design-marketing §10): an active enrollment, a live registration of an occurrence not ended
     // and a recipient still waiting in a send refuse the merge, naming the record (MarketingPartyMerge.js)
     marketingMerge().refusals(from.partyId, to.partyId, {
