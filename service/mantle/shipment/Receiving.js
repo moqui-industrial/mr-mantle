@@ -225,7 +225,7 @@ function tracking(policy, product, accepted, p, facilityId) {
             )
     }
     const warnings = []
-    if (expirationDate && Number(new Date(expirationDate)) < Number(ec.user.nowTimestamp))
+    if (expirationDate && ec.user.timestampMillis(expirationDate) < Number(ec.user.nowTimestamp))
         warnings.push({code: "EXPIRED", message: "The lot expired on " + lib.calendarDateText(expirationDate)})
     return {serials, serialized, expirationDate, warnings}
 }
