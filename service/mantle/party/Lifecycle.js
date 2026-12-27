@@ -1567,8 +1567,9 @@ function tellOperators(operation, organizationPartyId, fields, waits = false) {
                 value.update()
             })
         const notice = ec.makeNotificationMessage()
-        // found again when the operation waits no more (operatorNoticesRead)
-        if (waits) notice.record(OPERATION, operationId)
+        // found again when the operation waits no more (operatorNoticesRead); one of things to hand on is about what waits for a new
+        // owner, so it stays until it is read
+        if (waits && fields.kind !== "handOver") notice.record(OPERATION, operationId)
         notice
             .topic(OPERATOR_TOPIC)
             .message({

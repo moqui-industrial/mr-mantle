@@ -75,6 +75,11 @@ feature("a fixed term that ends while the person works on elsewhere hands on the
         // the next day
         runDueJob([who])
         out.told = toldOf(operationId).join()
+        // the days that pass do not read the notice for who was told of it
+        out.unread = rows("moqui.security.user.NotificationMessage", {topic: "IdentityOperatorRequest"})
+            .filter(row => JSON.parse(row.messageJson).operationId === operationId)
+            .flatMap(row => rows("moqui.security.user.NotificationMessageUser", {notificationMessageId: row.notificationMessageId}))
+            .every(row => !row.viewedDate)
         const {error} = handOn(operationId, "Worker A")
         out.handed = [error, things(operationId), statusOf(operationId), termText(who)].join("|")
         out.manages = rows("mantle.work.calendar.CalendarShare", {calendarId: ofA, thruDate: null})
@@ -90,6 +95,7 @@ feature("a fixed term that ends while the person works on elsewhere hands on the
         out.made === "UlkHandOver,1,Worker A:Waiting"
         out.hr === waits
         out.told === "Things of a leaver to hand on Hand Over Spec A"
+        out.unread === true
         out.handed === "|Worker A:Done|Completed|"
         out.manages === state.heir.userId
         out.operations === 1
