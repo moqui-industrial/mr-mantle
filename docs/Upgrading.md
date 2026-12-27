@@ -32,8 +32,11 @@ In dollars, euros and other currencies of two decimals only a shipping charge ma
 charge is rounded now, no longer the percentage alone.
 
 **Depreciation.** A month's depreciation of a fixed asset has the digits of its cost's currency: whole yen, three decimals in dinars. The
-months posted before stay as they are. By the straight line, what their decimals left is posted with the last month, which may
-therefore have a fraction of a yen.
+months posted before stay as they are. In a currency without two decimals the last month of an asset's life also takes what the
+rounding of its months left, so the asset ends at its residual value; that month may have a fraction of a yen from the months posted with
+decimals. Only by the sum of the years' digits, for a life that ends in January or on the first or last day of a month, may a rest be left, as
+before. A larger rest, from months that were never posted, is not taken, and an asset whose last month is already posted keeps what it had
+left. In dollars and other currencies of two decimals a few cents may still be left after the last month, as before.
 
 **Shipping markups.** A store's markup of a shipping charge has the digits of the charge's currency. Orders and labels from before keep what
 they have. A caller of `get#ShipLabelMarkup` with a `baseAmount` passes its `currencyUomId`; without one `markedUpAmount` has two decimals.

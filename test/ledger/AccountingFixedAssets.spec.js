@@ -622,3 +622,44 @@ feature("a yen asset depreciates in whole yen and a dinar asset to three decimal
         last == "33333,0.34"
     }
 })
+
+feature("the last month of a yen asset takes what whole yen left of the months before, not of months never posted", {
+    when() {
+        // acquired in June 2026 and ending in June: May of its last year is its last month, the months before are posted
+        const last = (id, acquireCostUomId, acquireCost, years, method, yearBeginDepreciation, depreciation, year = 2026 + years) => {
+            newAsset("P12_" + id, {
+                acquireCost,
+                acquireCostUomId,
+                acquiredDate: ec.l10n.parseTimestamp("2026-06-15 12:00:00", "yyyy-MM-dd HH:mm:ss"),
+                expectedEndOfLife: 2026 + years + "-06-15",
+                depreciationTypeEnumId: method,
+                yearBeginDepreciation,
+                depreciation
+            })
+            const out = call("mantle.ledger.AssetAutoPostServices.calculate#FixedAssetDepreciation", {
+                assetId: "P12_" + id,
+                transactionDate: ec.l10n.parseTimestamp(year + "-05-31 12:00:00", "yyyy-MM-dd HH:mm:ss")
+            })
+            return [out.isLastYearPeriod, toDecimal(out.monthlyDepreciation).toNumber(), toDecimal(out.netBookValue).toNumber()].join()
+        }
+        return {
+            straight: last("YEN_SL", "JPY", "1000000", 9, "DtpStraightLine", "888888", "990713"),
+            declining: last("YEN_DDB", "JPY", "100000", 5, "DtpDoubleDeclining", "87040", "98916"),
+            digits: last("YEN_SYD", "JPY", "1000000", 10, "DtpSumYearsDigits", "981818", "998481"),
+            // declining over two years takes the whole cost in the first
+            twoYears: last("YEN_DDB2", "JPY", "100000", 2, "DtpDoubleDeclining", "0", "91663", 2027),
+            // two months of the last year were not posted
+            missed: last("YEN_MISSED", "JPY", "1000000", 9, "DtpStraightLine", "888888", "972195"),
+            // two decimals: the cents stay
+            dollar: last("DOLLAR_SL", "USD", "1000000", 7, "DtpStraightLine", "857142.84", "988095.08")
+        }
+    },
+    then({straight, declining, digits, twoYears, missed, dollar}) {
+        straight == "true,9287,9287"
+        declining == "true,1084,1084"
+        digits == "true,1519,1519"
+        twoYears == "true,8337,8337"
+        missed == "true,9259,27805"
+        dollar == "true,11904.76,11904.92"
+    }
+})
