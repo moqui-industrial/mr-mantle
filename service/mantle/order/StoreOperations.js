@@ -879,7 +879,7 @@ function findStoreCustomers(p) {
         ids = Array.from(
             find("mantle.party.PartyDetail")
                 .condition("partyId", "in", ids)
-                .condition(termCondition(["partyId", "pseudoId", "organizationName", "firstName", "lastName"], text(p.term)))
+                .condition(lib.nameCondition(["partyId", "pseudoId", "organizationName", "firstName", "lastName"], text(p.term)))
                 .selectField("partyId")
                 .list()
         ).map(row => row.partyId)

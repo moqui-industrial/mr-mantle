@@ -82,7 +82,7 @@ const openingColors = {JoDraft: "warning", JoOpen: "positive", JoClosed: "grey"}
 const listCap = 2000
 const hourMs = 60 * 60 * 1000
 
-const {text, blank, yes: truthy, likeText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {text, blank, yes: truthy} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const nowMs = () => Number(ms(ec.user.nowTimestamp))
 const stamp = millis => (millis == null ? null : new Date(Number(millis)))
 const stampOf = row => ms(row?.lastUpdatedStamp) ?? 0
@@ -529,16 +529,9 @@ function findApplications(p) {
     if (stageIds.length) query = query.condition("statusId", "in", stageIds)
     else if (!truthy(p.includeClosed)) query = query.condition("statusId", "in", openStages)
     if (!blank(p.term)) {
-        const factory = ec.entity.conditionFactory
-        const term = likeText(text(p.term))
         const partyIds = Array.from(
             find("mantle.party.Person")
-                .condition(
-                    factory.makeCondition(
-                        ["firstName", "lastName"].map(field => factory.makeCondition(field, "like", term).ignoreCase()),
-                        "or"
-                    )
-                )
+                .condition(lib.nameCondition(["firstName", "lastName"], text(p.term)))
                 .selectField("partyId")
                 .limit(500)
                 .list()

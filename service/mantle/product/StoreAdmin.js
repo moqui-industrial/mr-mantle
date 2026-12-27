@@ -1695,7 +1695,7 @@ const optionSources = {
         let query = find("mantle.party.PartyDetail")
             .condition("partyId", "in", Array.from(new Set(ids)))
             .condition("partyTypeEnumId", "PtyPerson")
-        if (term) query = query.condition(termCondition(["partyId", "firstName", "lastName"], term))
+        if (term) query = query.condition(lib.nameCondition(["partyId", "firstName", "lastName"], term))
         const found = Array.from(query.orderBy("firstName,lastName").limit(choiceLimit).list())
         const names = partyNames(found.map(row => row.partyId))
         return found.filter(row => names[row.partyId]).map(row => ({value: row.partyId, label: names[row.partyId]}))
