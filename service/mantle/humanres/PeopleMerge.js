@@ -1,7 +1,7 @@
 // The People records of a person in a party merge (mantle.party.DuplicateServices merge#Parties): the surviving person gets those of
 // the merged one.
-// - The preview (party/PartyMerge.js rules, which the merge asks too) runs check. It refuses two records that cannot be one
-//   person's, and changes nothing.
+// - The preview (party/PartyMerge.js, which the merge asks too) runs requireRights, then check. The first refuses who may not merge
+//   such records, before the second says anything of them; that refuses two that cannot be one person's. Neither changes anything.
 // - The merge runs holdApprovals and nameEmployments before its moves, move among them, and at its end the function that
 //   holdApprovals gave. Once it is committed, routeAgain.
 // Most rows name the person beside an employment, which is a PartyRelationship and moves with its id. Their party fields move, and
@@ -183,9 +183,43 @@ function nameEmployments(toPartyId, fromPartyId) {
     }
 }
 
+// ===== who may =====
+// Whose the merge is by what the merged party brings: HR's, the records of an employee, of a former one too; payroll's, what an
+// employer holds back from pay and pays them. The user needs that right at each of those employers. What the kept one has is not asked
+// for here, as nothing of it moves.
+const isEmployer = partyId => !!one("mantle.party.PartyRole", {partyId, roleTypeId: "OrgInternal"})
+const employersOf = partyId => unique(employmentsOf({fromPartyId: partyId}).map(row => row.toPartyId)).filter(isEmployer)
+function rightsMissing(employerIds, payerIds) {
+    if (!employerIds.length && !payerIds.length) return null
+    const {capabilities, organizationPartyIds} = script("humanres/People.js").scopeOf()
+    const isOutside = id => !organizationPartyIds.includes(id)
+    if (employerIds.length && (!capabilities.hrView || !capabilities.hrEdit || employerIds.some(isOutside))) return "hr"
+    return payerIds.length && (!capabilities.payrollConfigure || payerIds.some(isOutside)) ? "payroll" : null
+}
+function requireRights(fromPartyId) {
+    const missing = rightsMissing(employersOf(fromPartyId), payeeAt(fromPartyId))
+    if (missing === "hr")
+        denied("PEOPLE_RIGHTS", "The contact to be merged has records as an employee. HR of their employer merges the two")
+    if (missing)
+        denied(
+            "PEOPLE_RIGHTS",
+            "The one to be merged is paid what is held back from pay. Payroll of that employer merges the two"
+        )
+}
+// Whether those rights alone admit the user to the merge, with no right to change contacts: into a party that is no employer, and, for
+// somebody employed, employed by none that the user does not work for.
+function admits(toPartyId, fromPartyId) {
+    const employerIds = employersOf(fromPartyId),
+        payerIds = payeeAt(fromPartyId)
+    if ((!employerIds.length && !payerIds.length) || isEmployer(toPartyId)) return false
+    if (rightsMissing(employerIds, payerIds)) return false
+    const {organizationPartyIds} = script("humanres/People.js").scopeOf()
+    return employersOf(toPartyId).every(id => organizationPartyIds.includes(id))
+}
+
 // ===== the preview =====
-// What refuses the merge of the two. The one who merges may have no right to read people's records, so a text names no employer, date
-// or amount.
+// What refuses the merge of the two. A contact administrator who merges a mere contact into an employee may have no right to read
+// people's records, so a text names no employer, date or amount.
 function check(toPartyId, fromPartyId) {
     const parties = [toPartyId, fromPartyId]
     // whether the two have a row each that the test finds in each other's way
@@ -657,4 +691,4 @@ function routeAgain(toPartyId) {
     }
 }
 
-;({check, holdApprovals, nameEmployments, move, routeAgain})
+;({admits, requireRights, check, holdApprovals, nameEmployments, move, routeAgain})

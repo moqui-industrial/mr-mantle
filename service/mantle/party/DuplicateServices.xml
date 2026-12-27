@@ -854,7 +854,7 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="check" noun="PartyMerge" read-only="true">
         <description>Whether the caller may merge fromPartyId into toPartyId, as merge#Parties' guards would decide, without failing
             (mantle/party/PartyMerge.js; impl-sales P3, X15): allowed, how the caller is admitted (system, contactAdmin, owner,
-            sales) and, when refused, the reason code and message. Commons' Compare asks it before it offers a merge. With it, whether
+            sales, people: HR for one who is or was an employee, payroll for a payee of deductions) and, when refused, the reason code and message. Commons' Compare asks it before it offers a merge. With it, whether
             the caller may mark the pair not duplicates or undo it (notDuplicateAllowed), which Marble's Find Duplicates asks.</description>
         <in-parameters><parameter name="toPartyId" required="true"/><parameter name="fromPartyId" required="true"/></in-parameters>
         <out-parameters>
@@ -885,7 +885,9 @@ along with this software (see the LICENSE.md file). If not, see
             it has as an employee: assignments, pay, time, leave, reviews, holds (humanres/PeopleMerge.js). The guards are here, so every caller meets them
             (mantle/party/PartyMerge.js; design-drawers-commons §6, design-sales §4, X15; impl-sales P3): a caller that disabled
             authorization or runs as the system, a contact administrator (CONTACT_ADMIN), the owner of a personal contact merging
-            it, or, for an account of their organization, a Sales manager or administrator; for anyone but the system never the
+            it, for an account of their organization a Sales manager or administrator, or HR or payroll for the next; for anyone
+            but the system, one who is or was an employee is merged into another by HR of each of those employers and one who is
+            paid what is held back from pay by payroll of each such employer (PEOPLE_RIGHTS), and never the
             user's own party (OWN_PARTY) and, where either party has a user account, an account administrator who could be given
             all it holds and administers each organization an account would gain (ACCOUNT_MERGE, IDENTITY_PRIVILEGED,
             IDENTITY_ORGANIZATION); two parties of one kind and one owner

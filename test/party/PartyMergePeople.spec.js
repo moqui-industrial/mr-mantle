@@ -856,3 +856,72 @@ feature("a department is not merged, nor what an employer holds back from pay in
         codes == ["PAYEE_INVALID", "DEPARTMENT_PARTY", null]
     }
 })
+
+feature("HR merges somebody it employs, and payroll whom it pays what is held back from pay, with no right to change contacts", {
+    when() {
+        const staff = (name, toPartyId, permissions) => {
+            const id = person("PMPL_" + name)
+            employ(id, {toPartyId})
+            make("moqui.security.UserGroup", {userGroupId: id, description: name})
+            for (const userPermissionId of permissions)
+                make("moqui.security.UserGroupPermission", {userGroupId: id, userPermissionId, fromDate: 0})
+            make("moqui.security.UserAccount", {
+                userId: id,
+                username: id,
+                partyId: id,
+                currentPassword: "16ac58bbfa332c1c55bd98b53e60720bfa90d394",
+                passwordHashType: "SHA"
+            })
+            for (const userGroupId of [id, "PMPL_GRANT"])
+                make("moqui.security.UserGroupMember", {userId: id, userGroupId, fromDate: 0})
+            return id
+        }
+        // the services themselves, as an app's screens give them
+        const grant = "PMPL_GRANT"
+        make("moqui.security.UserGroup", {userGroupId: grant, description: "Merge services"})
+        make("moqui.security.ArtifactGroup", {artifactGroupId: grant, description: "Merge services"})
+        make("moqui.security.ArtifactGroupMember", {
+            artifactGroupId: grant,
+            artifactName: "mantle.party.DuplicateServices.*",
+            nameIsPattern: "Y",
+            artifactTypeEnumId: "AT_SERVICE",
+            inheritAuthz: "Y"
+        })
+        make("moqui.security.ArtifactAuthz", {
+            artifactAuthzId: grant,
+            userGroupId: grant,
+            artifactGroupId: grant,
+            authzTypeEnumId: "AUTHZT_ALLOW",
+            authzActionEnumId: "AUTHZA_ALL"
+        })
+        const hr = staff("HR", org, ["PEOPLE_HR_VIEW", "PEOPLE_HR_EDIT"])
+        const payroll = staff("PAYROLL", other, ["PEOPLE_DIRECTORY_VIEW", "PAYROLL_CONFIGURE"])
+        const [left, paid] = [pair("LEFT"), pair("PAID")]
+        // one who left is HR's too
+        employ(left.fromPartyId, {thruDate: now - 100 * day})
+        const {payrollComponentId} = make(H + "payroll.PayrollComponent", {organizationPartyId: other})
+        make(H + "payroll.PayrollComponentTerm", {payrollComponentId, payeePartyId: paid.fromPartyId})
+        const as = (username, action) => {
+            login(username)
+            ec.artifactExecution.enableAuthz()
+            try {
+                return action()
+            } finally {
+                login("john.doe")
+                ec.artifactExecution.disableAuthz()
+            }
+        }
+        const check = parties => call("mantle.party.DuplicateServices.check#PartyMerge", parties).admittedBy
+        return {
+            admitted: [as(hr, () => check(left)), as(payroll, () => check(paid))],
+            error: as(hr, () => merge(left)),
+            left,
+            mergedInto: one("mantle.party.Party", {partyId: left.fromPartyId}).mergedToPartyId
+        }
+    },
+    then({admitted, error, left, mergedInto}) {
+        admitted == ["people", "people"]
+        error == ""
+        mergedInto == left.toPartyId
+    }
+})
