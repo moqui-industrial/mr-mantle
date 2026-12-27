@@ -540,6 +540,7 @@ feature("each report answers its scope, as-of time and units with the run's figu
         dashboard.error == ""
         dashboard.kpis.map(row => row.kpiId) == ["completed", "onTime", "oee", "utilization", "scrapRate"]
         dashboard.kpis.find(row => row.kpiId == "oee").valueText == "28.6%"
+        dashboard.kpis.every(row => row.complete == dashboard.complete && Number(row.asOf) == Number(dashboard.asOf))
         dashboard.kpis.find(row => row.kpiId == "oee").reportName == "OperationPerformanceReport"
         dashboard.kpis.find(row => row.kpiId == "oee").parameters.facilityId == plant
         // the report opens with the period as the days of its date-period field

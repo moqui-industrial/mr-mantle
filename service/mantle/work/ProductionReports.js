@@ -1686,6 +1686,8 @@ function dashboard(p) {
     const days = field => ({[field + "_from"]: fromDay, [field + "_thru"]: thruDay})
     const kpis = []
     const kpi = (kpiId, title, reportName, parameters, read) => {
+        // whole: none of its figures was left out, its own or those of the report it is taken from
+        const unread = report.partitions.length
         const value = partition(report, title, read)
         kpis.push(
             Object.assign(
@@ -1693,6 +1695,7 @@ function dashboard(p) {
                     kpiId,
                     title,
                     reportName,
+                    complete: report.partitions.length === unread,
                     parameters: Object.fromEntries(
                         Object.entries(Object.assign({}, linkFilters, parameters)).filter(([, v]) => v != null)
                     )
@@ -1801,7 +1804,10 @@ function dashboard(p) {
             }
         })
     else report.withheld.push("WIP value")
-    return finish(report, {kpis, completedCount: completedRuns ? completedRuns.length : null})
+    const answer = finish(report, {kpis, completedCount: completedRuns ? completedRuns.length : null})
+    // each says of when it is, for a reader who takes one of them by itself
+    for (const row of kpis) row.asOf = answer.asOf
+    return answer
 }
 
 const operations = {
