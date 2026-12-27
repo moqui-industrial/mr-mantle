@@ -16,7 +16,7 @@ const maxNodesLimit = 1000
 const maxTreeRows = 500
 
 const number = value => (value == null ? null : Number(String(value)))
-const unique = values => [...new Set(values.filter(value => value != null && value !== ""))]
+const {unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 function rowsIn(entity, field, values, conditions = {}) {
     const distinct = unique(values)
     if (!distinct.length) return []

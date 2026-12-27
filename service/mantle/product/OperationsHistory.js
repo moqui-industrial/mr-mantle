@@ -37,7 +37,7 @@ const midnight = day => ec.l10n.parseTimestamp(day, "yyyy-MM-dd")
 const today = () => ec.l10n.format(ec.user.nowTimestamp, "yyyy-MM-dd")
 const dayOf = value => (value == null ? null : ec.l10n.format(value, "yyyy-MM-dd"))
 const number = value => (value == null ? null : Number(String(value)))
-const unique = values => [...new Set(values.filter(value => value != null && value !== ""))]
+const {unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 function chunks(values) {
     const out = []
     for (let index = 0; index < values.length; index += chunkSize) out.push(values.slice(index, index + chunkSize))

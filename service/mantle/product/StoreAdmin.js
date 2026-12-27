@@ -171,7 +171,7 @@ function organizationOf(s, partyId) {
 }
 
 // ===== values =====
-const {text, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {text, enumText, nowMillis: nowMs} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const uomText = uomId => (uomId ? one("moqui.basic.Uom", {uomId})?.description || uomId : "")
 function checkEnum(enumId, enumTypeId, label) {
     if (enumId && one("moqui.basic.Enumeration", {enumId})?.enumTypeId !== enumTypeId)
@@ -193,7 +193,6 @@ function stale(p, row) {
     if (p.expectedLastUpdatedStamp && ms(p.expectedLastUpdatedStamp) !== ms(row.lastUpdatedStamp))
         denied("STALE_REVISION", "Changed by someone else since it was read (now " + dateText(row.lastUpdatedStamp) + "); reload")
 }
-const nowMs = () => ms(ec.user.nowTimestamp)
 function rowDates(row) {
     const from = ms(row.fromDate)
     const thru = ms(row.thruDate)

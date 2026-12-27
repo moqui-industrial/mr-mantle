@@ -5,15 +5,17 @@ const P = "mantle.product.",
     R = P + "ProductPriceRule",
     A = P + "ProductPriceListParty",
     S = P + "ProductPricingSetting"
-const {checkedRows, find, one, rows, map} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
-const ms = v => (v == null || v === "" ? null : Number.isFinite(Number(String(v))) ? Number(String(v)) : Date.parse(String(v)))
+const {
+    checkedRows,
+    find,
+    one,
+    rows,
+    map,
+    toMillis: ms,
+    uncheckedCall: call
+} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const {active: at, rowInEffect, denied, endRow} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const iso = v => new Date(ms(v)).toISOString()
-const call = (name, params = {}) => {
-    const out = ec.service.sync().name(name).parameters(params).disableAuthz().call() || {}
-    if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
-    return out
-}
 // The services keep the former parameter and answer names (priceListId, priceRuleId, defaultPriceListId); the rows are named
 // for their entities (K3): input gives a request the rows' names, answer gives a row the former ones beside its own.
 const renamed = {priceListId: "productPriceListId", priceRuleId: "productPriceRuleId", defaultPriceListId: "defaultProductPriceListId"}

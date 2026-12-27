@@ -8,15 +8,14 @@ const E = "mantle.facility.",
 const periods = ec.resource.script("component://mr-mantle/service/mantle/PolicyPeriods.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {denied, access} = lib
-const {find, one, rows} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
-const call = (n, p = {}) => {
-    const out = ec.service.sync().name(n).parameters(p).disableAuthz().call() || {}
-    if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
-    return out
-}
-const map = r => (r?.getMap ? r.getMap() : Object.assign({}, r || {})),
-    ms = v => (v == null || v === "" ? null : Number.isFinite(Number(String(v))) ? Number(String(v)) : Date.parse(String(v))),
-    iso = v => new Date(ms(v)).toISOString()
+const {
+    find,
+    one,
+    rows,
+    uncheckedCall: call,
+    map,
+    toMillis: ms
+} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const flags = ["lotRequired", "serialRequired", "expiryBlock", "inspectionRequired"],
     days = ["shelfLifeDays", "nearExpiryDays", "minimumRemainingShelfLifeDays"],
     trackingFields = [...flags, ...days, "serialPattern", "lotPattern"]

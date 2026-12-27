@@ -2,21 +2,17 @@
 const P = "mantle.product.",
     E = P + "ProductPrice",
     PS = P + "PriceServices."
-const {checkedOne, checkedRows, find, one, rows} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
-const map = r => (r.getMap ? r.getMap() : Object.assign({}, r))
-const ms = v => (v == null || v === "" ? null : Number.isFinite(Number(String(v))) ? Number(String(v)) : Date.parse(String(v)))
+const {
+    checkedOne,
+    checkedRows,
+    find,
+    one,
+    rows,
+    map,
+    toMillis: ms,
+    uncheckedCall: call
+} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const {active, rowInEffect, endRow} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const call = (n, p) => {
-    const out =
-        ec.service
-            .sync()
-            .name(n)
-            .parameters(p || {})
-            .disableAuthz()
-            .call() || {}
-    if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
-    return out
-}
 const internal = id => !!id && !!one("mantle.party.PartyRole", {partyId: id, roleTypeId: "OrgInternal"})
 const has = permission => ec.resource.script("component://mr-mantle/service/mantle/product/ProductAccess.js").has(permission)
 const optional = [
