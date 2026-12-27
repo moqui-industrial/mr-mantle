@@ -653,8 +653,8 @@ feature("open items due are overdue by an earlier instalment or the invoice day 
         h.call("create#mantle.party.Party", {partyId, partyTypeEnumId: "PtyOrganization"})
         h.call("create#mantle.party.PartyRole", {partyId, roleTypeId: "Customer"})
         // an issued invoice (or a bill) with the due and book days given and the due schedule of the portions given
-        const made = (dueDate, portions = [], direction = "receivable", accountingDate = today) => {
-            const invoiceId = h.invoice(Object.assign({}, f, {customer: partyId}), "100", direction)
+        const made = (dueDate, portions = [], direction = "receivable", accountingDate = today, customer = partyId) => {
+            const invoiceId = h.invoice(Object.assign({}, f, {customer}), "100", direction)
             const wasDisabled = ec.artifactExecution.disableEntityEca()
             try {
                 const stored = ec.entity.find("mantle.account.invoice.Invoice").condition({invoiceId}).disableAuthz().one()
@@ -681,6 +681,13 @@ feature("open items due are overdue by an earlier instalment or the invoice day 
             undatedNew: made(null)
         }
         const bills = {instalment: made(days(20), [-10, 20], "payable"), later: made(days(20), [], "payable")}
+        // another customer's instalment is not read, so it does not count toward the limit of a counterparty's list
+        made(days(20), [-10, 20], "receivable", today, f.customer)
+        const ofParty = ec.resource.script("component://mr-mantle/service/mantle/ledger/Aging.js")
+            .overdue(() => h.lib.find("mantle.account.invoice.InvoiceAndOrganization", {organizationPartyId: f.org, direction: "receivable"}), f.org, {
+                direction: "receivable",
+                partyId
+            })
         const listed = (dueBucket, direction = "receivable") => {
             login(direction === "receivable" ? f.users.ar : f.users.ap)
             const found = h.native("find#OpenItems", Object.assign(h.scope(f, direction), {partyId, dueBucket, pageSize: 50}))
@@ -694,17 +701,18 @@ feature("open items due are overdue by an earlier instalment or the invoice day 
         const credits = dueBucket =>
             h.native("find#OpenItems", Object.assign(h.scope(f), {partyId, dueBucket, sourceKind: "credit"})).creditRows.map(row => row.sourceId).join()
         return {
-            ids, bills, creditId,
+            ids, bills, creditId, instalmentIds: Array.from(ofParty.ids).filter(id => id !== ids.undatedOld).join(),
             all: listed(""), overdue: listed("overdue"), current: listed("current"),
             billsOverdue: listed("overdue", "payable"), billsCurrent: listed("current", "payable"),
             creditsOverdue: credits("overdue"), creditsCurrent: credits("current")
         }
     },
-    then({ids, bills, creditId, all, overdue, current, billsOverdue, billsCurrent, creditsOverdue, creditsCurrent}) {
+    then({ids, bills, creditId, instalmentIds, all, overdue, current, billsOverdue, billsCurrent, creditsOverdue, creditsCurrent}) {
         all.count == 6
         overdue.ids == [ids.past, ids.instalment, ids.undatedOld].sort().join() && overdue.count == 3
         current.ids == [ids.today, ids.later, ids.undatedNew].sort().join() && current.count == 3
         [overdue, current].every(found => found.complete == true && found.incomplete == false)
+        instalmentIds == ids.instalment
         billsOverdue.ids == bills.instalment && billsCurrent.ids == bills.later
         creditsOverdue == "" && creditsCurrent == creditId
     }

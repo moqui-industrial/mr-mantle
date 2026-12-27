@@ -159,15 +159,20 @@ function query(scope, kind, filters = {}) {
 function dueFilter(scope, kind, filters) {
     const bucket = filters.dueBucket
     if (!["overdue", "current"].includes(bucket) || !["invoice", "credit"].includes(kind)) return null
-    if (kind === "credit" && bucket === "current") return null
+    const cf = ec.entity.conditionFactory
+    // every credit is in the current list and none in the overdue one, so no invoice is read for them
+    if (kind === "credit")
+        return bucket === "current"
+            ? null
+            : {condition: cf.makeCondition("invoiceId", "is-null", null), incomplete: false}
     const overdue = ec.resource
         .script("component://mr-mantle/service/mantle/ledger/Aging.js")
         .overdue(() => query(scope, kind, filters), scope.organizationPartyId, {
             direction: scope.direction,
+            partyId: scope.partyId,
             statuses: invoiceStatuses(scope.direction, kind)
         })
     if (bucket === "overdue") return overdue
-    const cf = ec.entity.conditionFactory
     const notDue = cf.makeCondition(
         [
             cf.makeCondition("dueDate", "greater-equals", lib.policy.todayOf(scope.organizationPartyId)),

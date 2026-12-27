@@ -48,7 +48,7 @@ and an expense claim's approval request names its total with them. Orders taxed,
 
 The **Due** filter of the settlement workbench (`find#OpenItems`, `dueBucket`) goes by the rule of the overdue queues: an invoice is
 **Overdue** also by an unpaid earlier instalment, or, with no due date, by its invoice day. Every other one is **Not overdue**, as every credit
-is: an old credit was listed as overdue. With more than 5,000 invoices to check, the answer is `incomplete`.
+is: an old credit was listed as overdue. With more than 5,000 invoices of the counterparty to check, the answer is `incomplete`.
 
 ## Ending a rule, a level or a policy with true (December 2026)
 

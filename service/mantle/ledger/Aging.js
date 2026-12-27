@@ -130,7 +130,8 @@ function overdueNow(invoices) {
 // later or with no due date that are overdue, for a list of what is not. openFind makes
 // a new find of the open invoices to look at (unpaid, of the organizations given); with more than one organization its
 // entity has organizationPartyId. options.direction (receivable or payable) and options.statuses (the issued ones by
-// default) narrow both reads.
+// default) narrow both reads. options.partyId is the counterparty that openFind is of, when it is of one: without it the
+// first read, and so its limit, is of every counterparty's instalments.
 function overdue(openFind, organizationPartyIds, options = {}) {
     const cf = ec.entity.conditionFactory
     const organizations = [...new Set([].concat(organizationPartyIds ?? []).filter(Boolean))]
@@ -163,6 +164,13 @@ function overdue(openFind, organizationPartyIds, options = {}) {
         .condition(later)
     if (organizations.length) portions = portions.condition("organizationPartyId", "in", organizations)
     if (options.direction) portions = portions.condition("direction", options.direction)
+    if (options.partyId)
+        portions = portions.condition(
+            cf.makeCondition(
+                ["fromPartyId", "toPartyId"].map(field => cf.makeCondition(field, "equals", options.partyId)),
+                "or"
+            )
+        )
     const scheduledIds = Array.from(
         portions
             .selectField("invoiceId")
