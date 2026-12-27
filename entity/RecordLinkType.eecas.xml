@@ -41,4 +41,12 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/record/RecordContent.js')
             .guard(entityValue, originalValue, eecaOperation)</script></actions>
     </eeca>
+    <!-- a file new on a record, or put back from the trash: those who have the record's files open are told -->
+    <eeca id="RecordContentArrived" entity="mantle.record.RecordContent" on-create="true" on-update="true"
+            get-original-value="true" get-entire-entity="true" run-on-error="false">
+        <condition><expression>eecaOperation === 'create' || (originalValue?.thruDate != null
+            &amp;&amp; String(thruDate) !== String(originalValue.thruDate))</expression></condition>
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/record/RecordArrivals.js')
+            .cameTo(recordEntityName, recordId)</script></actions>
+    </eeca>
 </eecas>
