@@ -2761,6 +2761,40 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/ShipShipment -->
+    <service verb="send" noun="ShipmentStoreText" authenticate="anonymous-view" allow-remote="false">
+        <description>Tells the customer of a store's order by text that it shipped (Big-Reviews1 D-11), beside the store's email.
+            Called by the rule in Shipment.secas.xml on tx-commit. The text is from the store's organization, once a shipment,
+            and only with its transactional sending profile for texts and the customer's consent
+            (mantle.party.MessageSmsServices.queue#NoticeText, whose answer this gives). A shipment without a store's order
+            queues nothing.</description>
+        <in-parameters><parameter name="shipmentId" required="true"/></in-parameters>
+        <out-parameters>
+            <parameter name="queued" type="Boolean"/>
+            <parameter name="reasonCode"/>
+            <parameter name="deliveryId"/>
+        </out-parameters>
+        <actions><script><![CDATA[
+            const {one, rows, rowsIn, uncheckedCall} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
+            queued = false
+            const toPartyId = one('mantle.shipment.Shipment', {shipmentId})?.toPartyId
+            const shipped = [...new Set(rows('mantle.shipment.ShipmentItemSource', {shipmentId}).map(row => row.orderId).filter(Boolean))].sort()
+            const orders = rowsIn('mantle.order.OrderHeader', 'orderId', shipped).filter(row => row.productStoreId)
+            const store = orders.length ? one('mantle.product.store.ProductStore', {productStoreId: orders[0].productStoreId}) : null
+            if (!toPartyId || !store?.organizationPartyId) return
+            const orderIds = orders.filter(row => row.productStoreId === store.productStoreId).map(row => row.orderId)
+            // follows from the shipment, whoever ships it: its customer, its store's organization and these words only
+            const out = uncheckedCall('mantle.party.MessageSmsServices.queue#NoticeText', {
+                eventKey: 'shipmentShipped:' + shipmentId, noticeKey: 'shipmentShipped',
+                recipientPartyId: toPartyId, organizationPartyId: store.organizationPartyId,
+                smsText: ec.resource.expand(orderIds.length > 1 ? '${storeName}: your orders ${orderIds} have shipped'
+                    : '${storeName}: your order ${orderIds} has shipped', '', {storeName: store.storeName || store.productStoreId, orderIds: orderIds.join(', ')}),
+                recordEntityName: 'mantle.shipment.Shipment', recordId: shipmentId})
+            queued = out.queued
+            reasonCode = out.reasonCode
+            deliveryId = out.deliveryId
+        ]]></script></actions>
+    </service>
 
     <!-- ============================================== -->
     <!-- ========== ShipmentContent Services ========== -->

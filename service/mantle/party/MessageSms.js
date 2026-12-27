@@ -24,7 +24,7 @@
  * Reads and writes are the authority's own (authorization disabled); only Mantle services and the framework's hook call these.
  */
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
-const {find, one, call, ms} = lib
+const {find, one, call, uncheckedCall, ms} = lib
 const suppressions = ec.resource.script("component://mr-mantle/service/mantle/party/MessageSuppressions.js")
 // loaded when a notice asks for its profile, as that module loads this one for a text message profile
 const profiles = () => ec.resource.script("component://mr-mantle/service/mantle/party/MessageSendingProfiles.js")
@@ -215,7 +215,8 @@ function estimate(body, profile, recipientCount) {
         estimateText: parts.join(", ")
     })
 }
-// The words a promotional text ends with, so the person knows how to stop it (carrier rules); added when the text has no STOP.
+// The words a promotional text and a notice end with, so the person knows how to stop them (carrier rules); added when the text has
+// no STOP.
 const optOutLine = () => ec.l10n.localize("Reply STOP to opt out")
 const withOptOut = body => {
     const value = text(body)
@@ -315,7 +316,7 @@ function queueNotice(p) {
     if (!number) return {queued: false, reasonCode: "NO_CONSENT"}
     if (suppressions.suppressedOf("MdcSms", [number], organizationPartyId, false).suppressed.length)
         return {queued: false, reasonCode: "SUPPRESSED"}
-    const out = call("mantle.party.MessageServices.queue#Delivery", {
+    const out = uncheckedCall("mantle.party.MessageServices.queue#Delivery", {
         eventKey: text(p.eventKey),
         sourceEnumId: "MdsrcNoticeText",
         recipientPartyId,
@@ -325,7 +326,7 @@ function queueNotice(p) {
         organizationPartyId,
         sendingProfileId: profile.messageSendingProfileId,
         transactional: true,
-        bodyParameters: {smsText},
+        bodyParameters: {smsText: withOptOut(smsText)},
         recordEntityName: text(p.recordEntityName) || null,
         recordId: text(p.recordId) || null,
         sendNow: p.sendNow === true || p.sendNow === "true"
