@@ -29,6 +29,9 @@ charge is rounded now, no longer the percentage alone.
 **Depreciation.** A month's depreciation of a fixed asset has the digits of its cost's currency: whole yen, three decimals in dinars. The
 months posted before stay as they are. What their decimals left is posted with the last month, which may therefore have a fraction of a yen.
 
+**Shipping markups.** A store's markup of a shipping charge has the digits of the charge's currency. Orders and labels from before keep what
+they have. A caller of `get#ShipLabelMarkup` with a `baseAmount` passes its `currencyUomId`; without one `markedUpAmount` has two decimals.
+
 ## A page tells a refusal in words (December 2026)
 
 A refused form of BOSS or Marble, in the browser and in the terminal, showed the refusal's code before its words ("Error: STATUS_FLOW_MISSING:

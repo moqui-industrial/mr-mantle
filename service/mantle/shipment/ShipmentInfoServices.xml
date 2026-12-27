@@ -534,7 +534,9 @@ along with this software (see the LICENSE.md file). If not, see
                                     <set field="markupMultiplier" from="toDecimal(markupOut?.markupMultiplier ?? 0)"/>
 
                                     <if condition="(!markupMultiplier.isZero() || !markupAmount.isZero()) &amp;&amp; shippingRateInfo.shippingTotal != null &amp;&amp; !toDecimal(shippingRateInfo.shippingTotal).isZero()">
-                                        <set field="shippingRateInfo.shippingTotal" from="toDecimal(shippingRateInfo.shippingTotal).add(markupAmount).add(markupMultiplier.multiply(shippingRateInfo.shippingTotal).setScale(2, 'HALF_UP'))"/>
+                                        <set field="shippingRateInfo.shippingTotal" from="ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipLabelMarkup.js')
+                                                .markedUp(shippingRateInfo.shippingTotal, markupAmount, markupMultiplier,
+                                                    shippingRateInfo.currency || shipment.costUomId)"/>
                                     </if>
 
                                     <script>newShipOptionList.push(shippingRateInfo)</script>

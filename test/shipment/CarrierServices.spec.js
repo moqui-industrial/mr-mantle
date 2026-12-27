@@ -80,6 +80,60 @@ feature("label markup from the store setting and from a ship option", {
     },
 })
 
+// Big-Reviews1 3.6: a marked up charge has its currency's digits, wherever the markup is added
+feature("a marked up charge is rounded to its currency, quoted for a shipment and on its labels", {
+    when() {
+        const marked = (currencyUomId, baseAmount) => call("mantle.shipment.CarrierServices.get#ShipLabelMarkup",
+            { productStoreId: storeId, carrierPartyId: "_NA_", shipmentMethodEnumId: "ShMthGround", baseAmount, currencyUomId }).markedUpAmount
+        const labels = (costUomId) => {
+            call("update#mantle.shipment.ShipmentRouteSegment", { shipmentId, shipmentRouteSegmentSeqId: segmentSeqId, costUomId })
+            call("update#mantle.shipment.ShipmentPackageRouteSeg", { shipmentId, shipmentPackageSeqId: packageSeqId, shipmentRouteSegmentSeqId: segmentSeqId,
+                    baseAmount: 1.005, estimatedAmount: 1.005, returnBaseAmount: 2.005, returnEstimatedAmount: 2.005 })
+            call("mantle.shipment.CarrierServices.request#ShipmentLabels", { shipmentId, shipmentPackageSeqId: packageSeqId })
+            const { estimatedAmount, returnEstimatedAmount } = packageRouteSeg()
+            return [estimatedAmount, returnEstimatedAmount].map(n).join()
+        }
+        // the rate quoted for the shipment by the test carrier in its cost currency, plain and marked up
+        const quote = (costUomId, markup) => {
+            ec.user.setPreference("AllStoresMarkupLabelShipment", markup)
+            call("update#mantle.shipment.Shipment", { shipmentId, costUomId })
+            const { shippingOptions } = call("mantle.shipment.ShipmentInfoServices.get#ShipmentShippingOptions", { shipmentId, getRates: true, updateAddress: false })
+            return toDecimal(shippingOptions.find(row => row.carrierPartyId == "_NA_" && row.shipmentMethodEnumId == "ShMthGround").shippingTotal)
+        }
+        // a gateway whose label request changes nothing, so the label keeps the charge set here
+        call("create#mantle.shipment.carrier.ShippingGatewayConfig", { shippingGatewayConfigId: "TEST_SHIP_MARKUP", shippingGatewayTypeEnumId: "ShGtwyLocal",
+                description: "Markup gateway", requestLabelsServiceName: "mantle.shipment.CarrierServices.get#ShipmentGatewayDetails",
+                getShippingRatesBulkName: "mantle.shipment.carrier.TestGatewayServices.get#ShippingRatesBulk" })
+        call("create#mantle.shipment.carrier.ShippingGatewayCarrier", { shippingGatewayConfigId: "TEST_SHIP_MARKUP", carrierPartyId: "_NA_" })
+        call("update#mantle.shipment.ShipmentPackage", { shipmentId, shipmentPackageSeqId: packageSeqId, weight: 4, weightUomId: "WT_lb" })
+        const wasCostUomId = ec.entity.find("mantle.shipment.Shipment").condition({ shipmentId }).one().costUomId
+        const before = ec.entity.find("mantle.shipment.ShipmentRouteSegment").condition({ shipmentId, shipmentRouteSegmentSeqId: segmentSeqId }).one().getMap()
+        const storeGateway = ec.entity.find("mantle.product.store.ProductStoreShippingGateway").condition({ productStoreId: storeId, carrierPartyId: "_NA_" }).one()
+        const wasGateway = storeGateway.shippingGatewayConfigId
+        storeGateway.set("shippingGatewayConfigId", "TEST_SHIP_MARKUP").update()
+        ec.user.setPreference("AllStoresMarkupLabelShipment", "true")
+        try {
+            return { dollar: n(marked("USD", 1.005)), none: n(marked(null, 1.005)), dinar: n(marked("KWD", 1.005)), yen: n(marked("JPY", 1005)),
+                dinarLabel: labels("KWD"), dollarLabel: labels("USD"), rate: quote("KWD", "false"), dinarQuote: quote("KWD", "true"), yenQuote: quote("JPY", "true") }
+        } finally {
+            ec.user.setPreference("AllStoresMarkupLabelShipment", "false")
+            storeGateway.set("shippingGatewayConfigId", wasGateway).update()
+            call("update#mantle.shipment.ShipmentRouteSegment", { shipmentId, shipmentRouteSegmentSeqId: segmentSeqId, costUomId: before.costUomId || null })
+            call("update#mantle.shipment.Shipment", { shipmentId, costUomId: wasCostUomId || null })
+        }
+    },
+    then({ dollar, none, dinar, yen, dinarLabel, dollarLabel, rate, dinarQuote, yenQuote }) {
+        // 10% of the store: 1.1055, 1105.5
+        dollar == 1.11 && none == 1.11
+        dinar == 1.106
+        yen == 1106
+        dinarLabel == "1.106,2.206"
+        dollarLabel == "1.11,2.21"
+        dinarQuote.eq(rate.multiply("1.1").setScale(3, "HALF_UP")) && dinarQuote.compare(rate) > 0
+        yenQuote.eq(rate.multiply("1.1").setScale(0, "HALF_UP"))
+    },
+})
+
 feature("labels are requested, refunded and tracked through the gateway the route segment names", {
     when() {
         call("create#mantle.shipment.carrier.ShippingGatewayConfig", { shippingGatewayConfigId: "TEST_SHIP", shippingGatewayTypeEnumId: "ShGtwyLocal", description: "Test gateway",
