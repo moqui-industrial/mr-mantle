@@ -418,6 +418,28 @@ feature(
                 employments(orphan, orgA).length,
                 !!one("mantle.humanres.employment.Employment", {partyRelationshipId: orphanRelationship})
             ]
+            // one completed on a fixed term ends on the day given, as a new one does; it starts when the relationship did
+            const termed = person("TERMED")
+            const termedRelationship = call("create#mantle.party.PartyRelationship", {
+                relationshipTypeEnumId: "PrtEmployee",
+                fromPartyId: termed,
+                fromRoleTypeId: "Employee",
+                toPartyId: orgA,
+                toRoleTypeId: "OrgEmployer",
+                fromDate: "2010-02-01T00:00:00Z"
+            }).partyRelationshipId
+            const ofTerm = {partyId: termed, fromDate: "2010-01-01T00:00:00Z", thruDate: "2010-07-01T00:00:00Z"}
+            const termedPreview = previewHire(ofTerm)
+            hire(ofTerm)
+            const ends = [
+                one("mantle.party.PartyRelationship", {partyRelationshipId: termedRelationship}).thruDate,
+                one("mantle.humanres.employment.Employment", {partyRelationshipId: termedRelationship}).termEndDate
+            ]
+            out.termed = [
+                termedPreview.terms.thruDateText !== "",
+                Array.from(termedPreview.findings).some(row => row.message.includes("The employment starts then, not on")),
+                ...ends.map(end => ms(end) === ms(ofTerm.thruDate))
+            ]
             // a rehire: an ended employment, and a new one beside it
             const leaver = person("REHIRE")
             const old = call("mantle.humanres.EmploymentServices.create#Employment", {
@@ -468,6 +490,7 @@ feature(
             out.owner != orgA
             out.orphanPlan == "complete"
             out.orphan.join() == "true,1,true"
+            out.termed.join() == "true,true,true,true"
             out.rehirePlan == "rehire"
             out.rehire.join() == "true,2,true"
             out.fresh.join() == ",1,_NA_"
