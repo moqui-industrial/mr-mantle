@@ -616,3 +616,56 @@ feature("a measure past its row limit is refused, never counted short", {
         r.refused.includes("TOO_MANY_RECORDS")
     }
 })
+
+feature("a period past the first 200 and a forecast past the first 500 are found by what is typed", {
+    when() {
+        const forecasts = ec.resource.script("component://mr-mantle/service/mantle/sales/SalesForecasts.js")
+        const salesAccess = ec.resource.script("component://mr-mantle/service/mantle/sales/SalesAccess.js")
+        const began = ec.transaction.begin(null)
+        try {
+            system(() => {
+                const run = statement => ec.entity.runSqlStatement("transactional", statement, 1)
+                run(`INSERT INTO time_period (time_period_id, time_period_type_id, party_id, period_name, from_date, thru_date, last_updated_stamp)
+                    SELECT '${prefix}_TP_' || i, 'SalesMonth', '${orgA}', 'Bulk ' || i, date '2090-01-01' + i, date '2090-01-31' + i, now()
+                    FROM generate_series(1, 500) i
+                    UNION ALL SELECT '${prefix}_TP_OLD', 'SalesQuarter', '${orgA}', 'Founding quarter', date '1990-01-01', date '1990-03-31', now()
+                    UNION ALL SELECT '${prefix}_TP_BARE', 'SalesQuarter', '${orgA}', NULL, date '1990-04-01', date '1990-06-30', now()`)
+                run(`INSERT INTO sales_forecast (sales_forecast_id, organization_party_id, internal_party_id, time_period_id, currency_uom_id,
+                        last_updated_stamp)
+                    SELECT '${prefix}_FC_' || i, '${orgA}', '${orgA}', '${prefix}_TP_' || i, 'USD', now() FROM generate_series(1, 500) i`)
+                run(`INSERT INTO sales_forecast (sales_forecast_id, organization_party_id, internal_party_id, time_period_id, currency_uom_id,
+                        last_updated_stamp)
+                    VALUES ('${prefix}_FC_OLD', '${orgA}', '${teams.east}', '${prefix}_TP_OLD', 'EUR', now())`)
+            })
+            login(users.manager)
+            const was = ec.artifactExecution.disableAuthz()
+            try {
+                const userScope = salesAccess.scope()
+                const values = options => options.map(option => option.value).join()
+                return {
+                    period: values(forecasts.periodOptions(orgA, "founding")),
+                    unnamed: values(forecasts.periodOptions(orgA, "1990-04")),
+                    byPeriod: values(forecasts.parentOptions(userScope, orgA, null, "founding")),
+                    byParty: values(forecasts.parentOptions(userScope, orgA, prefix + "_TP_OLD", "team east")),
+                    byLabel: values(forecasts.parentOptions(userScope, orgA, null, "Team east · Founding quarter · EUR")),
+                    none: values(forecasts.parentOptions(userScope, orgA, null, "no such words")),
+                    unsearched: forecasts.parentOptions(userScope, orgA, null, "", 30).length
+                }
+            } finally {
+                if (!was) ec.artifactExecution.enableAuthz()
+            }
+        } finally {
+            ec.transaction.rollback(began, "Forecast spec: the rows past the limits", null)
+            login("john.doe")
+        }
+    },
+    then(r) {
+        r.period == prefix + "_TP_OLD"
+        r.unnamed == prefix + "_TP_BARE"
+        r.byPeriod == prefix + "_FC_OLD"
+        r.byParty == prefix + "_FC_OLD"
+        r.byLabel == prefix + "_FC_OLD"
+        r.none == ""
+        r.unsearched == 30
+    }
+})
