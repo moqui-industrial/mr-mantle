@@ -111,6 +111,12 @@ along with this software (see the LICENSE.md file). If not, see
     <alias entity-alias="P" name="postStatusId" field="statusId"/>
     <alias entity-alias="E" name="subject"/>
     <alias entity-alias="E" name="fromPartyId"/>
+    <!-- what the filters of organizations and of private notes ask of a message -->
+    <alias entity-alias="E" name="audienceEnumId"/>
+    <alias entity-alias="E" name="noteOrderId"/>
+    <alias entity-alias="E" name="noteOrganizationPartyId"/>
+    <alias entity-alias="E" name="noteBuyerOrganizationPartyId"/>
+    <alias entity-alias="E" name="noteWriterOrganizationPartyId"/>
     <entity-condition>
       <econdition entity-alias="R" field-name="reasonEnumId" value="FrrAppeal"/>
       <econdition entity-alias="R" field-name="targetRecordEntityName" value="mantle.party.communication.CommunicationEvent"/>

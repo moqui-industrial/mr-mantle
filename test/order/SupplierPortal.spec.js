@@ -54,6 +54,9 @@ const services = {
 function page(name, input, username = null) {
     if (username) login(username)
     else logout()
+    // a requester of its own: the other specs of a run look tokens up too, and all together pass the limit of one
+    const requester = ec.user.context.passRequester
+    ec.user.context.passRequester = "spec-supplier-portal"
     try {
         return ec.service
             .sync()
@@ -66,6 +69,7 @@ function page(name, input, username = null) {
         ec.message.clearErrors()
         return {errorKind: error.moquiErrorKind || "Error", errorMessage: String(error.message)}
     } finally {
+        ec.user.context.passRequester = requester
         login("john.doe")
         ec.artifactExecution.disableAuthz()
     }

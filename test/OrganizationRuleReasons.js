@@ -176,6 +176,9 @@
         "OrderFinds.js alone reads it, past the filters, with its callers' own scope": ["mantle.order.OrderFindView"],
         "RecordContent.js alone reads it, past the filters: a user's files count toward the limit in every organization": [
             "mantle.record.RecordContentUserTotal"
+        ],
+        "EventRegistrationsCalledOff.js alone reads it, past the filters, with the organizations of its caller's marketing scope": [
+            "mantle.work.registration.EventRegistrationOfferCount"
         ]
     }
 })
