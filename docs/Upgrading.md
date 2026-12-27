@@ -21,6 +21,14 @@ totals came out a hundredth of what they are (5,000 yen as 50.00), and in Kuwait
 - **The balances** of the account (`PaymentMethod.ledgerBalance` and `availableBalance`) are right again with the next newer file.
 - **A file reviewed and not yet imported** keeps the amounts of its review: review it again instead of importing it.
 
+## Depreciation, markups and tax in currencies without two decimals (December 2026)
+
+In dollars, euros and other currencies of two decimals only a shipping charge marked up from an amount of more than two changes: the whole
+charge is rounded now, no longer the percentage alone.
+
+**Depreciation.** A month's depreciation of a fixed asset has the digits of its cost's currency: whole yen, three decimals in dinars. The
+months posted before stay as they are. What their decimals left is posted with the last month, which may therefore have a fraction of a yen.
+
 ## A page tells a refusal in words (December 2026)
 
 A refused form of BOSS or Marble, in the browser and in the terminal, showed the refusal's code before its words ("Error: STATUS_FLOW_MISSING:

@@ -589,3 +589,36 @@ feature("an asset sold on a posted invoice line ends its life and is not depreci
         run.resultCount == 0
     }
 })
+
+// Big-Reviews1 3.6: a month's depreciation has its currency's digits
+feature("a yen asset depreciates in whole yen and a dinar asset to three decimals; what months at two digits left ends at zero", {
+    when() {
+        const month = (id, acquireCostUomId, acquireCost, extra = {}) => {
+            newAsset("P12_" + id, {
+                acquireCost,
+                acquireCostUomId,
+                acquiredDate: f.twoYearsAgo,
+                expectedEndOfLife: yearsLater(f.day, 1),
+                depreciationTypeEnumId: "DtpStraightLine",
+                ...extra
+            })
+            const out = call("mantle.ledger.AssetAutoPostServices.calculate#FixedAssetDepreciation", {assetId: "P12_" + id, transactionDate: f.timestamp})
+            return [out.annualDepreciation, out.monthlyDepreciation].map(value => toDecimal(value).toNumber()).join()
+        }
+        return {
+            yen: month("YEN", "JPY", "100000"),
+            dinar: month("DINAR", "KWD", "100"),
+            dollar: month("DOLLAR", "USD", "100"),
+            // no currency of its own: its owner's, dollars
+            unnamed: month("UNNAMED", null, "100"),
+            // 99,999.66 taken by months at two digits: the last month takes the 0.34 left
+            last: month("YEN_LAST", "JPY", "100000", {depreciation: "99999.66"})
+        }
+    },
+    then({yen, dinar, dollar, unnamed, last}) {
+        yen == "33333,2778"
+        dinar == "33.333,2.778"
+        dollar == "33.33,2.78" && unnamed == dollar
+        last == "33333,0.34"
+    }
+})

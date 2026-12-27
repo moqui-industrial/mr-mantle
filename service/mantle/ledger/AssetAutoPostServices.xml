@@ -603,9 +603,12 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="annualDepreciation != null &amp;&amp; !toDecimal(annualDepreciation).isZero()"><then>
                 <if condition="toDecimal(annualDepreciation).compare(yearBeginNetBookValue) &gt; 0">
                     <set field="annualDepreciation" from="yearBeginNetBookValue"/></if>
-                <set field="annualDepreciation" from="toDecimal(annualDepreciation).setScale(2, 'HALF_UP')"/>
+                <!-- by the digits of the currency it is posted in, the asset's or, when it has none, its owner's -->
+                <set field="depreciationUomId" from="asset.acquireCostUomId || ec.resource.script('component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js')
+                        .postingPreference(asset.ownerPartyId)?.baseCurrencyUomId || null"/>
+                <set field="annualDepreciation" from="ec.l10n.roundCurrency(annualDepreciation, depreciationUomId)"/>
 
-                <set field="monthlyDepreciation" from="annualDepreciation.divide(12).setScale(2, 'HALF_UP')"/>
+                <set field="monthlyDepreciation" from="ec.l10n.roundCurrency(annualDepreciation.divide(12), depreciationUomId)"/>
                 <if condition="monthlyDepreciation.compare(netBookValue) &gt; 0"><set field="monthlyDepreciation" from="netBookValue"/></if>
             </then><else>
                 <set field="annualDepreciation" from="0"/>
