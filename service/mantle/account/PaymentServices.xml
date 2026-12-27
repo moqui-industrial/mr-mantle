@@ -5399,8 +5399,9 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <service-call name="mantle.account.PaymentServices.check#PaymentGatewayAccess"
                     in-map="{organizationPartyId:organizationPartyId}"/>
-            <set field="operationEnums" from="{authorize:'PgoAuthorize', capture:'PgoCapture', release:'PgoRelease',
-                    refund:'PgoRefund', lookup:'PgoTxDetails'}"/>
+            <!-- a payment made on a provider's page is authorized and captured in one operation -->
+            <set field="operationEnums" from="{authorize:['PgoAuthorize', 'PgoAuthAndCapture'], capture:['PgoCapture'],
+                    release:['PgoRelease'], refund:['PgoRefund'], lookup:['PgoTxDetails']}"/>
             <if condition="action &amp;&amp; !operationEnums[action]">
                 <return error="true" message="GATEWAY_ACTION_UNAVAILABLE: Choose a gateway action"/>
             </if>
@@ -5410,7 +5411,7 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="[fromDay, throughDay].some((day) =&gt; day &amp;&amp; !/^\d{4}-\d{2}-\d{2}$/.test(String(day)))">
                 <return error="true" message="DATE_INVALID: Choose a valid gateway date"/>
             </if>
-            <set field="operationEnumId" from="action ? operationEnums[action] : null"/>
+            <set field="operationEnumIds" from="action ? operationEnums[action] : null"/>
             <!-- the days' start and end in the organization's zone -->
             <set field="fromDate" from="fromDay ? ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
                     .dayStartOf(fromDay, organizationPartyId) : null"/>
@@ -5438,7 +5439,7 @@ along with this software (see the LICENSE.md file). If not, see
                     <econdition field-name="toPartyId" from="partyId" ignore="!partyId"/>
                 </econditions>
                 <econdition field-name="paymentGatewayConfigId" ignore-if-empty="true"/>
-                <econdition field-name="paymentOperationEnumId" from="operationEnumId" ignore-if-empty="true"/>
+                <econdition field-name="paymentOperationEnumId" operator="in" from="operationEnumIds" ignore-if-empty="true"/>
                 <econdition field-name="resultSuccess" value="Y" ignore="outcome !== 'accepted'"/>
                 <econdition field-name="resultDeclined" value="Y" ignore="outcome !== 'declined'"/>
                 <econdition field-name="resultError" value="Y" ignore="outcome !== 'failed'"/>
@@ -5463,7 +5464,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <order-by field-name="-paymentGatewayResponseId"/>
             </entity-find>
             <set field="actions"
-                    from="Object.fromEntries(Object.entries(operationEnums).map(([key, value]) =&gt; [value, key]))"/>
+                    from="Object.fromEntries(Object.entries(operationEnums).flatMap(([key, ids]) =&gt; ids.map((id) =&gt; [id, key])))"/>
             <set field="rows" from="Array.from(responseList).map((row) =&gt; ({
                     paymentGatewayResponseId:row.paymentGatewayResponseId, paymentId:row.paymentId,
                     refundPaymentId:row.refundPaymentId, paymentGatewayConfigId:row.paymentGatewayConfigId,
