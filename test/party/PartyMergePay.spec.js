@@ -476,3 +476,27 @@ feature("a pay rate for two employers in turn does not come to pay at a third", 
         among == [null, ""]
     }
 })
+
+feature("an entry of either of two approved weeks of one time takes another rate", {
+    when() {
+        const [a, b] = two("WEEK_")
+        const entries = [a, b].map(partyId => hours(partyId, "2026-03-03", 8))
+        const weeks = () => entries.map(timeEntryId => one(TIME_ENTRY, {timeEntryId}).timesheetId)
+        const before = weeks()
+        const errors = [merge(a, b), ...entries.map(timeEntryId => store({timeEntryId, vendorHourRate: "44"}))]
+        return {
+            errors,
+            before,
+            after: weeks(),
+            rates: entries.map(timeEntryId => Number(String(one(TIME_ENTRY, {timeEntryId}).vendorHourRate))),
+            // what is not the rate stays locked
+            comment: store({timeEntryId: entries[0], comments: "Later"})
+        }
+    },
+    then({errors, before, after, rates, comment}) {
+        errors == ["", "", ""]
+        after == before
+        rates == [44, 44]
+        comment.includes("locked")
+    }
+})

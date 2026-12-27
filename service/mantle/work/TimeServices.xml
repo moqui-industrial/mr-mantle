@@ -691,6 +691,12 @@ along with this software (see the LICENSE.md file). If not, see
         <out-parameters><parameter name="timesheetId"/></out-parameters>
         <actions><script><![CDATA[
             const millis = (value) => value == null || value === '' ? null : Number(String(value))
+            // a stored entry stays on its own week while it is in it: a merge of two people can leave two weeks of one time
+            if (!timesheetId && timeEntry?.timesheetId && partyId && fromDate != null) {
+                const own = ec.entity.find('mantle.work.time.Timesheet').condition('timesheetId', timeEntry.timesheetId).disableAuthz().one()
+                const [at, from, thru] = [fromDate, own?.fromDate, own?.thruDate].map(millis)
+                if (own?.partyId === partyId && from != null && from <= at && (thru == null || at < thru)) timesheetId = own.timesheetId
+            }
             if (!timesheetId && partyId && fromDate != null) {
                 ec.message.pushErrors()
                 try {
