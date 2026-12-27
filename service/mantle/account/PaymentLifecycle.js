@@ -71,29 +71,30 @@ function counterparty(p, org) {
         denied("INTERCOMPANY_EXCLUDED", "Internal parties use the transfer or intercompany workflow")
     return party
 }
-function validateMethod(method, owner, version, currency, date, identities = null) {
+function validateMethod(method, owner, version, currency, span, identities = null) {
     if (!method || method.ownerPartyId !== owner) denied("PAYMENT_METHOD_UNAVAILABLE", "The chosen payment method is unavailable")
     if (methodVersion(method, identities || workflow.methodIdentities(method)) !== version)
         denied("STALE_PAYMENT_METHOD", "The payment method changed; review it again")
-    if (!policy.active(method, date)) denied("PAYMENT_METHOD_INACTIVE", "The payment method is not active on the chosen date")
+    if (!workflow.methodActive(method, span)) denied("PAYMENT_METHOD_INACTIVE", "The payment method is not active on the chosen date")
     if (method.currencyUomId !== currency) denied("CURRENCY_MISMATCH", "The payment method currency does not match the payment")
     return method
 }
-function checkedMethod(id, owner, version, currency, date) {
+function checkedMethod(id, owner, version, currency, span) {
     if (!id || !version) denied("PAYMENT_METHOD_REVIEW_REQUIRED", "Review each chosen payment method")
     return validateMethod(
         find("mantle.account.method.PaymentMethod", {paymentMethodId: id}).one(),
         owner,
         version,
         currency,
-        date
+        span
     )
 }
-function methodEvidence(scope, p, date, lock = false) {
-    date = workflow.methodDate(date, scope.organizationPartyId)
-    checkedMethod(p.organizationPaymentMethodId, scope.organizationPartyId, p.organizationMethodVersion, p.currencyUomId, date)
+// sent: the payment is on its way already, so its methods need not be active now (methodSpan)
+function methodEvidence(scope, p, date, lock = false, sent = false) {
+    const span = workflow.methodSpan(date, scope.organizationPartyId, sent)
+    checkedMethod(p.organizationPaymentMethodId, scope.organizationPartyId, p.organizationMethodVersion, p.currencyUomId, span)
     if (p.counterpartyPaymentMethodId)
-        checkedMethod(p.counterpartyPaymentMethodId, p.partyId, p.counterpartyMethodVersion, p.currencyUomId, date)
+        checkedMethod(p.counterpartyPaymentMethodId, p.partyId, p.counterpartyMethodVersion, p.currencyUomId, span)
     const ids = [...new Set([p.organizationPaymentMethodId, p.counterpartyPaymentMethodId].filter(Boolean))].sort(),
         locked = {}
     if (lock)
@@ -109,8 +110,8 @@ function methodEvidence(scope, p, date, lock = false) {
     // transaction's earlier method/subtype snapshot after waiting on a concurrent credential or mapping edit.
     const selected = (id, owner, version) =>
             lock
-                ? validateMethod(locked[id].method, owner, version, p.currencyUomId, date, locked[id].identities)
-                : checkedMethod(id, owner, version, p.currencyUomId, date),
+                ? validateMethod(locked[id].method, owner, version, p.currencyUomId, span, locked[id].identities)
+                : checkedMethod(id, owner, version, p.currencyUomId, span),
         organizationMethod = selected(p.organizationPaymentMethodId, scope.organizationPartyId, p.organizationMethodVersion),
         counterpartyMethod = p.counterpartyPaymentMethodId
             ? selected(p.counterpartyPaymentMethodId, p.partyId, p.counterpartyMethodVersion)
@@ -542,7 +543,7 @@ function stateNormalized(p, lock = false) {
     if (gatewaySends().everSent(r.paymentId))
         denied("GATEWAY_PAYMENT_MANAGED", "Existing provider instructions require the gateway workflow")
     const methodInput = methodRequest(scope),
-        methods = action === "cancel" ? null : methodEvidence(scope, methodInput, date.timestamp, lock),
+        methods = action === "cancel" ? null : methodEvidence(scope, methodInput, date.timestamp, lock, action === "confirm"),
         gatewayManaged =
             r.paymentGatewayConfigId ||
             methods?.organizationMethod.paymentGatewayConfigId ||

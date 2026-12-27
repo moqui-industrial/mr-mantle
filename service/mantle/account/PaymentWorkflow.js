@@ -963,12 +963,20 @@ function methodScope(p) {
     if (!scope.broad) denied("PERMISSION_DENIED", "Payment method choices require payment view authority")
     return {organizationPartyId: scope.organizationPartyId}
 }
-// The moment a payment's methods must be active: now for a payment of today, whose date is the day's start, so an account or a
-// card added today is there for it; else the payment's own date.
-function methodDate(date, organizationPartyId) {
-    const {bookDay, todayOf} = lib.policy
-    return date && bookDay(null, date, organizationPartyId) === todayOf(organizationPartyId) ? ec.user.nowTimestamp : date
+// When a payment's methods must be active: at some time of the payment's day, as its date is that day's start and an account or a
+// card may be added, or replaced, during the day. One of today must be active now, unless the payment was sent already (sent).
+function methodSpan(date, organizationPartyId, sent = false) {
+    const {bookDay, todayOf, dayStartOf, addDays} = lib.entityLib
+    const now = Number(lib.ms(ec.user.nowTimestamp))
+    const day = date ? bookDay(null, date, organizationPartyId) : todayOf(organizationPartyId)
+    const isToday = day === todayOf(organizationPartyId)
+    return {
+        from: isToday && !sent ? now : Number(lib.ms(dayStartOf(day, organizationPartyId))),
+        thru: isToday ? now : Number(lib.ms(dayStartOf(addDays(day, 1), organizationPartyId))) - 1
+    }
 }
+const methodActive = (method, {from, thru}) =>
+    (lib.ms(method.fromDate) ?? -Infinity) <= thru && (lib.ms(method.thruDate) ?? Infinity) > from
 // Masked rows of the given payment methods, for a service's paymentMethodList.
 function maskedMethods(p) {
     return {methodRows: methodRows(Array.from(p.paymentMethodList || []))}
@@ -1237,7 +1245,8 @@ const paymentDetail = paymentDetailRead
     bankIdentityFields,
     cardIdentityFields,
     methodIdentities,
-    methodDate,
+    methodSpan,
+    methodActive,
     methodRows,
     paymentDetail,
     manualInstruments
