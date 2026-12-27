@@ -108,7 +108,7 @@
             "mantle.smithy.SmithyMergeRequest", "mantle.smithy.SmithyMilestone", "mantle.smithy.SmithyPathRedirect",
             "mantle.smithy.SmithyRedirect", "mantle.smithy.SmithyReleaseAsset", "mantle.smithy.SmithyRepository",
             "mantle.smithy.SmithyRepositoryParty", "mantle.smithy.SmithyRunApproval",
-            "pass.smithy.ReportEvidence", "pass.smithy.ReportReceipt"
+            "pass.smithy.IncidentFiling", "pass.smithy.ReportEvidence", "pass.smithy.ReportReceipt"
         ],
         "the owner is often a person and the shares decide": [
             "mantle.work.calendar.Calendar"
