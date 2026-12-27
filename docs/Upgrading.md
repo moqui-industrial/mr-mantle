@@ -4,6 +4,23 @@ The table check adds new tables and columns on start, but never changes a primar
 `docs/Run-Deploy.md`, Upgrading). A Mantle entity whose key changed needs its table rebuilt once on a database made
 before the change. A new database needs nothing.
 
+## BAI2 bank files in currencies without two decimals (December 2026)
+
+An amount in a BAI2 file has no decimal point, and the currency of the account's record says how many of its digits are
+decimals. Every amount was read as cents. In a bank account in yen or another currency without decimals the lines, balances and control
+totals came out a hundredth of what they are (5,000 yen as 50.00), and in Kuwaiti dinars or another of three decimals ten times as much
+(5.000 as 50.00). They are read by the currency now. The upgrade corrects nothing that is stored:
+
+- **The lines imported before** keep their wrong amounts. They keep their keys too (`fitId`, which begins with `B2`), so importing the file again
+  adds no line and corrects none. To find them, find `mantle.account.method.PaymentMethodTrans` of such an account whose `fitId` begins with
+  `B2`. The right amount is the stored one times 100 without decimals and divided by 10 with three: set it with
+  `update#PaymentMethodTrans` (`transAmount`). It refuses a line that a finished statement cleared: that one stays, so look through what it
+  was agreed with.
+- **What was made from such a line**, a fee, interest or a receipt recorded from it, has the wrong amount as well and is corrected as any
+  payment is.
+- **The balances** of the account (`PaymentMethod.ledgerBalance` and `availableBalance`) are right again with the next newer file.
+- **A file reviewed and not yet imported** keeps the amounts of its review: review it again instead of importing it.
+
 ## A page tells a refusal in words (December 2026)
 
 A refused form of BOSS or Marble, in the browser and in the terminal, showed the refusal's code before its words ("Error: STATUS_FLOW_MISSING:

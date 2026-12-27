@@ -41,11 +41,11 @@ function bankLine(fitId, amount, extra = {}) {
 function csv(rows) {
     return ["Date,Description,Amount,Reference"].concat(rows).join("\n")
 }
-const bai = (reference, amount = "5000") =>
+const bai = (reference, amount = "5000", account = "123456789", currency = "USD") =>
     [
         "01,SENDER,RECEIVER,261020,1200,1,80,,2/",
         "02,111000025,ORIG,1,261020,2359,USD,2/",
-        "03,123456789,USD,015,100000,,,045,100000,,/",
+        `03,${account},${currency},015,100000,,,045,100000,,/`,
         `16,108,${amount},S,2500,2500,Deposit memo,${reference}`,
         "16,475,2000,0,CHK9,1001,Check memo",
         `49,${100000 + 100000 + Number(amount) + 2000},5/`,
@@ -195,6 +195,53 @@ feature("the same BAI2 file imported twice adds nothing the second time, through
         again.newCount == 0 && again.duplicateCount == 2
         after == before
         other.includes("STATEMENT_FILE_INVALID")
+    }
+})
+// a BAI2 amount has no decimal point: the account's currency says how many of its digits are decimals
+feature("a BAI2 file's yen and dinar amounts have their currency's decimals, and the file imported again adds nothing", {
+    when() {
+        const read = (currencyUomId, account) => {
+            const paymentMethodId = "ACCT_P9_BANK_" + currencyUomId
+            call("create#mantle.account.method.PaymentMethod", {
+                paymentMethodId,
+                ownerPartyId: f.org,
+                paymentMethodTypeEnumId: "PmtBankAccount",
+                currencyUomId,
+                fromDate: 0,
+                description: currencyUomId + " bank",
+                glAccountId: "111100000"
+            })
+            call("create#mantle.account.method.BankAccount", {
+                paymentMethodId,
+                bankName: "Fixture bank",
+                typeEnumId: "BatChecking",
+                accountNumber: account,
+                routingNumber: "111000025"
+            })
+            const request = {paymentMethodId, formatEnumId: "SifBai2", statementText: bai("BAI-SCALE", "5001", account, currencyUomId)}
+            const review = native("review#StatementImport", request)
+            native("commit#StatementImport", {statementImportId: review.statementImportId})
+            const stored = Array.from(
+                ec.entity.find("mantle.account.method.PaymentMethodTrans").condition({paymentMethodId}).orderBy("transCode").disableAuthz().list()
+            )
+            call("mantle.ext.account.BaiServices.import#BaiVersion2", {paymentMethodId, baiString: request.statementText})
+            return {
+                warnings: Array.from(review.warnings || []),
+                amounts: stored.map(row => String(toDecimal(row.transAmount).toNumber())).join(),
+                keys: stored.map(row => row.fitId).join(),
+                again: native("review#StatementImport", request),
+                lines: lines(paymentMethodId),
+                balance: ec.entity.find("mantle.account.method.PaymentMethod").condition({paymentMethodId}).disableAuthz().one().ledgerBalance
+            }
+        }
+        return {yen: read("JPY", "223456781"), dinar: read("KWD", "223456782")}
+    },
+    then({yen, dinar}) {
+        yen.amounts == "5001,-2000" && yen.balance == 100000
+        dinar.amounts == "5.001,-2" && dinar.balance == 100
+        [yen, dinar].every(read => read.warnings.length == 0 && read.lines == 2 && read.again.duplicateCount == 2 && read.again.newCount == 0)
+        // the keys the lines had when every amount was read as cents: a file imported before is still known
+        yen.keys == "B271950cd3eca6239f3306a7cffef0d981,B222f588eec1c18232d01cd4fe42d05690" && dinar.keys == yen.keys
     }
 })
 feature("an OFX line is identified by its FIT id; a day without a time is that day; a wrong account is named masked", {
