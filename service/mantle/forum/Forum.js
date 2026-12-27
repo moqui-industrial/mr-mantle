@@ -3261,18 +3261,21 @@ methods.getSiteInfo = (p) => {
         )
             .split(',')
             .filter(Boolean)
-            .filter((flowId) => {
-                const flow = one('moqui.security.sso.AuthFlow', {
-                    authFlowId: flowId,
-                })
-                return (
+            .map((flowId) =>
+                one('moqui.security.sso.AuthFlow', { authFlowId: flowId }),
+            )
+            .filter(
+                (flow) =>
                     flow &&
                     flow.disabled !== 'Y' &&
                     flow.inbound !== 'Y' &&
-                    ['AftOidc', 'AftOauth'].includes(flow.authFlowTypeEnumId)
-                )
-            })
-            .map((flowId) => ({ flowId })),
+                    ['AftOidc', 'AftOauth'].includes(flow.authFlowTypeEnumId),
+            )
+            // the provider's name as the framework's own sign-in page shows it
+            .map((flow) => ({
+                flowId: flow.authFlowId,
+                name: flow.description || flow.authFlowId,
+            })),
         site: {
             ...siteView(s),
             registrationMode: wordOf('registrationMode', s.registrationModeEnumId),

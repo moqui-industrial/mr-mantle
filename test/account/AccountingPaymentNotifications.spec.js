@@ -50,6 +50,15 @@ function decision(notice, extra = {}) {
         extra
     )
 }
+// The messages of a payment's validation notices, one for each copy not read
+const unreadOf = (h, paymentId) =>
+    h.lib
+        .rows("moqui.security.user.NotificationMessage", {topic: "PaymentValidation", recordId: paymentId})
+        .flatMap(row =>
+            h.lib
+                .rows("moqui.security.user.NotificationMessageUser", {notificationMessageId: row.notificationMessageId, viewedDate: null})
+                .map(() => JSON.parse(row.messageJson))
+        )
 feature("a proposed draft's notice goes to the topic's subscribers with the revision to validate", {
     when() {
         const h = helper(),
@@ -69,7 +78,7 @@ feature("a proposed draft's notice goes to the topic's subscribers with the revi
         recipients.map(row => row.userId).includes(f.users.paymentView) == false
     }
 })
-feature("a recipient approves the current revision under their own payment authority, once", {
+feature("a recipient approves the current revision under their own payment authority, once, and its notices wait no more", {
     when() {
         const h = helper(),
             notice = noticed(h)
@@ -77,16 +86,22 @@ feature("a recipient approves the current revision under their own payment autho
         const approved = h.native("approve#PaymentValidationNotice", decision(notice)),
             again = h.rejected("approve#PaymentValidationNotice", decision(notice))
         login("john.doe")
-        return {approved, again, payment: h.lib.one("mantle.account.payment.Payment", {paymentId: notice.created.paymentId})}
+        return {
+            approved,
+            again,
+            payment: h.lib.one("mantle.account.payment.Payment", {paymentId: notice.created.paymentId}),
+            unread: unreadOf(h, notice.created.paymentId)
+        }
     },
-    then({approved, again, payment}) {
+    then({approved, again, payment, unread}) {
+        unread.length == 0
         approved.decision == "approved"
         approved.reasonCode == "PAYMENT_VALIDATION_APPROVED"
         payment.statusId == "PmntPromised"
         again.includes("STALE_REVISION")
     }
 })
-feature("a refusal needs a reason and keeps the payment proposed, and a notice of an edited draft cannot validate", {
+feature("a refusal needs a reason and keeps the payment proposed, and a notice of an edited draft cannot validate: the new one takes its place", {
     when() {
         const h = helper(),
             notice = noticed(h)
@@ -95,10 +110,15 @@ feature("a refusal needs a reason and keeps the payment proposed, and a notice o
             refused = h.native("refuse#PaymentValidationNotice", decision(notice, {reason: "Wrong bank details"}))
         login("john.doe")
         const view = h.detail(f, notice.created.paymentId)
-        h.native(
+        const edited = h.native(
             "store#PaymentDraft",
             Object.assign(h.request(f, {amount: "61"}), {paymentId: notice.created.paymentId, sourceVersion: view.sourceVersion})
         )
+        h.call("mantle.account.PaymentNotificationServices.send#PaymentValidationNotice", {
+            paymentId: notice.created.paymentId,
+            validationEventId: edited.validationEventId,
+            sourceVersion: edited.validationSourceVersion
+        })
         login(f.users.treasury)
         const stale = h.rejected("approve#PaymentValidationNotice", decision(notice))
         login("john.doe")
@@ -106,13 +126,16 @@ feature("a refusal needs a reason and keeps the payment proposed, and a notice o
             noReason,
             refused,
             stale,
+            edited,
+            unread: unreadOf(h, notice.created.paymentId),
             event: h.lib.one("mantle.account.payment.PaymentLifecycleEvent", {
                 paymentLifecycleEventId: refused.paymentLifecycleEventId
             }),
             payment: h.lib.one("mantle.account.payment.Payment", {paymentId: notice.created.paymentId})
         }
     },
-    then({noReason, refused, stale, event, payment}) {
+    then({noReason, refused, stale, edited, unread, event, payment}) {
+        unread.length > 0 && unread.every(message => message.validationEventId == edited.validationEventId)
         noReason.includes("PAYMENT_REASON_REQUIRED")
         refused.decision == "refused"
         event.action == "validationRejected"

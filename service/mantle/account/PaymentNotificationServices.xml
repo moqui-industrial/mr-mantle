@@ -16,8 +16,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="send" noun="PaymentValidationNotice" allow-remote="false" authenticate="anonymous-all">
         <description>Send the PaymentValidation notification of a proposed payment to the topic's subscribers, after its
             draft commits (PaymentValidation.secas.xml). The message carries the revision to validate; a recipient
-            approves or refuses it with approve#/refuse#PaymentValidationNotice. Sends nothing for a payment no longer
-            proposed. It runs after commit without a user; the sender is the user who proposed the payment.</description>
+            approves or refuses it with approve#/refuse#PaymentValidationNotice. The unread notices of an earlier
+            revision, which can no longer be decided, are marked read. Sends nothing for a payment no longer proposed. It runs after commit without a user; the sender is the user who proposed the payment.</description>
         <in-parameters>
             <parameter name="paymentId" required="true"/>
             <parameter name="validationEventId" required="true"/>
@@ -40,6 +40,8 @@ along with this software (see the LICENSE.md file). If not, see
                     validationEventId:validationEventId, sourceVersion:sourceVersion,
                     amount:String(payment.amount ?? 0), currencyUomId:payment.amountUomId}"/>
             <script><![CDATA[
+                ec.resource.script('component://mr-mantle/service/mantle/account/Payables.js').execute('clearNotices',
+                    {topic: 'PaymentValidation', recordEntityName: 'mantle.account.payment.Payment', recordId: paymentId})
                 const notification = ec.makeNotificationMessage().topic('PaymentValidation').message(message)
                     .record('mantle.account.payment.Payment', paymentId).actorUserId(validationEvent?.userId)
                 notification.send()

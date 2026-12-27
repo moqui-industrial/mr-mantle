@@ -81,6 +81,15 @@ feature(
                 as(state.reader.username, S + "request#Provisioning", Object.assign({employmentChangeId: changeId}, proposal))
             )
             const movedId = as(state.hr.username, S + "request#Provisioning", Object.assign({employmentChangeId: moved}, proposal)).operationId
+            const shown = as(state.operator.username, S + "get#Lifecycle", {operationId: movedId})
+            out.shown = [
+                shown.operation?.waitingCount,
+                Array.from(shown.stepList || [])
+                    .filter(step => step.statusId === "UlstWaiting")
+                    .map(step => step.stepKind + ": " + step.statusText)
+                    .join(),
+                shown.operation?.nextText
+            ]
             out.moved = one("mantle.party.UserLifecycleOperationStep", {userLifecycleOperationId: movedId, stepKind: "invite"}).reason
             out.notAsked = code(
                 as(state.hr.username, S + "request#Provisioning", Object.assign({employmentChangeId: plain}, proposal))
@@ -170,6 +179,9 @@ feature(
             out.reader === "RECORD_UNAVAILABLE"
             out.notAsked === "NOT_REQUESTED"
             out.moved.endsWith("is no longer the person's: invite them from Invitations, at their own address")
+            // the person is told with the invitation: no new owner is waited for
+            out.shown[1].includes("notify: Waiting for the invitation")
+            !out.shown.join("|").includes("new owner")
             out.unregistered === "GRANT_INVALID"
             out.notYours === "GRANT_NOT_YOURS"
             out.told.join("|") === "1|An account to set up: Hired Provision (Provision Spec A)|0"

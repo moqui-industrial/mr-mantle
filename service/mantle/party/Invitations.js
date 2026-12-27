@@ -411,7 +411,9 @@ function canSendMail() {
     const server = template?.emailServerId ? one("moqui.basic.email.EmailServer", {emailServerId: template.emailServerId}) : null
     return !!text(server?.smtpHost)
 }
-function acceptUrl(token, baseUrl) {
+// The site an invitation's link goes to: the one given, the mail template's or its server's, else the webapp's own: a link to
+// pass on by hand is a whole address too.
+function siteRoot(baseUrl) {
     let root = text(baseUrl)
     if (!root) {
         const template = one("moqui.basic.email.EmailTemplate", {emailTemplateId: TEMPLATE})
@@ -419,8 +421,10 @@ function acceptUrl(token, baseUrl) {
         else if (template?.emailServerId)
             root = text(one("moqui.basic.email.EmailServer", {emailServerId: template.emailServerId})?.webBaseUrl)
     }
-    return root.replace(/\/+$/, "") + "/i/" + token
+    if (!root && ec.web) root = text(ec.web.getWebappRootUrl(true, null))
+    return root.replace(/\/+$/, "")
 }
+const acceptUrl = (token, baseUrl) => siteRoot(baseUrl) + "/i/" + token
 // The invitation's mail through the outbound ledger (plans/archive/Data-Model-Review.md M7, 12 #41): one delivery a send (its event key the
 // invitation and its send number), queued in the issuing transaction and attempted once it commits; the ledger tries it again and
 // keeps its outcome. The link's token is made by the build at each attempt and only its hash kept, and no stored message keeps it.
@@ -438,7 +442,7 @@ function queueMail(row, baseUrl) {
         recordEntityName: INVITATION,
         recordId: row.userInvitationId,
         inTransaction: true,
-        bodyParameters: {invitationId: row.userInvitationId, sendCount: Number(row.sendCount), baseUrl: text(baseUrl) || null}
+        bodyParameters: {invitationId: row.userInvitationId, sendCount: Number(row.sendCount), baseUrl: siteRoot(baseUrl) || null}
     })
     ec.service
         .special()
@@ -789,15 +793,7 @@ function findInvitations(p) {
         .condition("organizationPartyId", "in", organizationIds.length ? organizationIds : ["_NA_"])
     const term = text(p.text)
     if (term) {
-        const factory = ec.entity.conditionFactory
-        found = found.condition(
-            factory.makeCondition(
-                ["emailAddress", "firstName", "lastName"].map(field =>
-                    factory.makeCondition(field, "contains", term).ignoreCase()
-                ),
-                "or"
-            )
-        )
+        found = found.condition(lib.nameCondition(["emailAddress", "firstName", "lastName"], term))
     }
     const state = text(p.state)
     const at = nowMs()
