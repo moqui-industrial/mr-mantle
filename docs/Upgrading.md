@@ -7,7 +7,8 @@ before the change. A new database needs nothing.
 ## Depreciation years, and the last month of an asset (December 2026)
 
 Some fixed assets post other amounts from the next month on. Months already posted stay as they are. A depreciation year now
-runs between the anniversaries of the asset's expected end of life, in every month and on every day of it. These change:
+runs between the anniversaries of the asset's expected end of life and is counted in months: twelve for each year, on whatever day of
+the month a run is dated. These change:
 
 - **The double declining balance**, for a life that ends in January or on one of the first two or the last few days of a month: the
   year's rate never went down, so each month posted the first year's amount and the asset was at its residual value long before its
@@ -15,15 +16,21 @@ runs between the anniversaries of the asset's expected end of life, in every mon
 - **The sum of the years' digits**, for a life that ends on the first of a month (or on the second, in some years): the last month of
   each year took the next year's smaller amount, and the last month of all nothing. Each now takes its own year's.
 - **The sum of the years' digits after the end of life**: nothing is posted any more. An asset with a rest got negative months from a
-  year after its end on. Straight line and double declining go on after the end of life until the residual value, as before.
+  year after its end on. Straight line and double declining still go on after the end of life, but only while the asset's
+  `yearBeginDepreciation` is below its cost less its residual value.
+- **Months posted on another day than the month's last**, for a life that ends on a later day of the month than the runs are dated: a
+  year could move a month late, or once more in the month acquired. A run of all assets
+  (`calculateAndPost#AllFixedAssetDepreciations`) is dated the day before the month's last for an organization behind UTC. The year now
+  moves with its own last month.
 - **The last month in dollars, euros and other currencies of two decimals** takes the few cents that the rounding of the months before
   left, as in the other currencies.
 
 **An asset in service whose year never moved** is put right by itself: when it has posted months of an earlier depreciation year
-that has no last month (`AssetDepreciation.isLastYearPeriod`), the year begins with what was posted before it, and the next
-month posted stores that as `Asset.yearBeginDepreciation`. By the double declining balance its months become smaller. What it posted
+whose last month is not marked as one (`AssetDepreciation.isLastYearPeriod`), the year begins with what was posted before it, and the
+next month posted stores that as `Asset.yearBeginDepreciation`. By the double declining balance its months become smaller. What it posted
 too much before is not taken back, so it may still end early. An asset without posted months of an earlier year keeps the
-`yearBeginDepreciation` it was given: check it for assets that were imported.
+`yearBeginDepreciation` it was given: check it for assets that were imported. A year whose last month was not posted moves when that
+month is.
 
 **A depreciation run calculated before the upgrade** and not yet posted may have other amounts: calculate it again.
 
@@ -31,8 +38,13 @@ too much before is not taken back, so it may still end early. An asset without p
 
 - *A rest that earlier months left* by the sum of the years' digits (the amounts missing in the years' last months) is not posted by
   itself. Disposing of the asset takes it into the gain or loss, and no longer waits for months that post nothing. If the asset stays in
-  use, set its depreciation type to straight line at its end of life: the months after take the rest. A rest of a few cents stays until the
-  disposal.
+  use, set its depreciation type to straight line at its end of life: the months after take this rest. A rest of a few cents stays until
+  the disposal.
+- *A rest from months never posted*, by any method, is mostly not posted after the last month: the years moved by their whole amounts, so
+  `yearBeginDepreciation` is the whole cost less the residual value and straight line has nothing to take either. The same is so for an
+  asset whose year moved in the month it was acquired, which stops a year early. Dispose of the asset, or correct it after its end of
+  life: have an administrator set `yearBeginDepreciation` to the asset's `depreciation`, and the type to straight line
+  (`update#Asset`). The months after take the rest in about a year.
 - *A negative month already posted* lowered the asset's accumulated depreciation, so the asset has more left than it should. Look for
   rows of `AssetDepreciation` with a `monthlyDepreciation` below zero. A disposal takes that into the gain or loss too. To correct an asset that
   stays, reverse the transaction of each such row (`post#ReverseAcctgTrans`), then have an administrator add what these rows took off

@@ -494,7 +494,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="transactionDate" type="Timestamp"/>
             <parameter name="usefulLifeYears" type="Integer"/>
             <parameter name="yearsRemaining" type="Integer"><description>Years to the expected end of life with the one the
-                transaction is in, 0 from the end of life on</description></parameter>
+                transaction is in, 0 from the month of the end of life on</description></parameter>
             <parameter name="isLastYearPeriod" type="Boolean"><description>The next month is in the next year, or after the end
                 of life</description></parameter>
             <parameter name="annualDepreciation" type="BigDecimal"/>

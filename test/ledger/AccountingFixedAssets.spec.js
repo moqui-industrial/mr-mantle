@@ -666,13 +666,14 @@ feature("an asset's last month takes what rounding left of the months before, no
 feature("a depreciation year runs between the anniversaries of the end of life, wherever it is in the month and the year", {
     when() {
         const {yearOf} = ec.resource.script("component://mr-mantle/service/mantle/ledger/DepreciationYears.js")
-        // the months posted on their last day with each number of years remaining, and the last months of the years
-        const life = (acquiredDay, endDay) => {
+        // the months posted on their last day, or another, with each number of years remaining, and the last months of the years
+        const life = (acquiredDay, endDay, postingDate) => {
             const [year, month] = acquiredDay.split("-").map(Number)
             const months = {},
                 lastMonths = []
             for (let i = 0; i < 40; i++) {
-                const day = new Date(Date.UTC(year, month + i, 0)).toISOString().slice(0, 10)
+                const lastDay = new Date(Date.UTC(year, month + i, 0)).toISOString().slice(0, 10)
+                const day = postingDate ? lastDay.slice(0, 8) + postingDate : lastDay
                 const {yearsRemaining, isLastYearPeriod} = yearOf(acquiredDay, endDay, day)
                 months[yearsRemaining] = (months[yearsRemaining] || 0) + 1
                 if (isLastYearPeriod) lastMonths.push(day.slice(2, 7))
@@ -685,7 +686,8 @@ feature("a depreciation year runs between the anniversaries of the end of life, 
             first: life("2026-07-01", "2029-07-01"),
             last: life("2026-12-31", "2029-12-31"),
             leapDay: life("2029-02-28", "2032-02-29"),
-            fifteenth: yearOf("2026-07-01", "2029-07-01", "2027-06-15")
+            // posted before the day of the month that the asset was acquired on
+            fifteenth: life("2026-06-16", "2029-06-16", "15")
         }
     },
     then({middle, january, first, last, leapDay, fifteenth}) {
@@ -694,7 +696,7 @@ feature("a depreciation year runs between the anniversaries of the end of life, 
         first == "12,12,12,4 27-06,28-06,29-06"
         last == "12,12,12,4 27-11,28-11,29-11"
         leapDay == "12,12,12,4 30-01,31-01,32-01"
-        fifteenth.yearsRemaining == 3 && fifteenth.isLastYearPeriod
+        fifteenth == middle
     }
 })
 
@@ -778,6 +780,63 @@ feature("an asset whose earlier years never moved its year's begin declines from
         moved == "3,1440,120" && given == moved
         toDecimal(posted.yearBeginDepreciation).toNumber() == 8000 && toDecimal(posted.depreciation).toNumber() == 8066.67
         toDecimal(row.yearBeginDepreciation).toNumber() == 8000
+    }
+})
+
+feature("the month acquired and a year's last month posted late move no year twice, on the posting day of a run of all assets", {
+    when() {
+        const org = "P12_MONTHS_ORG"
+        call("create#mantle.party.Party", {partyId: org, partyTypeEnumId: "PtyOrganization"})
+        call("create#mantle.party.Organization", {partyId: org, organizationName: "P12 depreciation months"})
+        call("create#mantle.party.PartyRole", {partyId: org, roleTypeId: "OrgInternal"})
+        // behind UTC the run of all assets is dated the day before the month's last
+        call("create#mantle.party.PartySetting", {
+            partyId: org,
+            partySettingTypeId: "OrganizationTimeZone",
+            settingValue: "America/Chicago"
+        })
+        call("mantle.ledger.LedgerServices.init#PartyAccountingConfiguration", {
+            organizationPartyId: org,
+            sourcePartyId: "DefaultSettings",
+            baseCurrencyUomId: "USD"
+        })
+        const add = (assetId, acquiredDay, expectedEndOfLife, depreciationTypeEnumId, depreciation) =>
+            newAsset(assetId, {
+                ownerPartyId: org,
+                acquireCost: "36000",
+                acquireCostUomId: "USD",
+                acquiredDate: ec.l10n.parseTimestamp(acquiredDay + " 12:00:00", "yyyy-MM-dd HH:mm:ss"),
+                expectedEndOfLife,
+                depreciationTypeEnumId,
+                depreciation
+            })
+        // May is the last month of the first year of one asset, whose ten months before April are posted, and the other is
+        // acquired on the last day of April
+        add("P12_LATE", "2021-06-15", "2024-06-15", "DtpDoubleDeclining", "20000")
+        add("P12_LAST_DAY", "2022-04-30", "2025-04-30", "DtpStraightLine", "0")
+        const posted = {P12_LATE: [], P12_LAST_DAY: []}
+        for (const thruDate of ["2022-04-30", "2022-06-30", "2022-05-31", "2022-07-31"]) {
+            const timePeriodId = "P12_" + thruDate.slice(0, 7)
+            call("create#mantle.party.time.TimePeriod", {
+                timePeriodId,
+                partyId: org,
+                timePeriodTypeId: "FiscalMonth",
+                periodName: timePeriodId,
+                fromDate: thruDate.slice(0, 8) + "01",
+                thruDate,
+                isClosed: "N"
+            })
+            call("mantle.ledger.AssetAutoPostServices.calculateAndPost#AllFixedAssetDepreciations", {timePeriodId})
+            for (const assetId in posted) {
+                const row = one("mantle.product.asset.AssetDepreciation", {assetId, timePeriodId})
+                posted[assetId].push([row.yearsRemaining, row.isLastYearPeriod, toDecimal(row.monthlyDepreciation).toNumber()].join(" "))
+            }
+        }
+        return {late: posted.P12_LATE.join(), lastDay: posted.P12_LAST_DAY.join()}
+    },
+    then({late, lastDay}) {
+        late == "3 N 2000,2 N 2000,3 Y 2000,2 N 666.67"
+        lastDay == "3 N 1000,3 N 1000,3 N 1000,3 N 1000"
     }
 })
 

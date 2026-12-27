@@ -11,10 +11,13 @@ changed here. Each is a candidate to take back upstream. Add one entry per fix, 
   never true for a life that ends in January or on the last days or, but for some leap years, the first of a month, so
   `Asset.yearBeginDepreciation` never moved: double declining kept its first year's amount (an asset of three years was used up
   in 19 months). For an end on the first of a month the sum of the years' digits gave each year's twelfth month the next year's
-  digits, and the last month nothing. In currencies of two decimals the cents that rounding left stayed after the last month.
-- **Fixed here:** a year runs between the anniversaries of the end of life (`ledger/DepreciationYears.js`), `yearsRemaining` is 0
-  from the end of life on, and the last month takes the rounding's rest in every currency. An asset whose earlier years never moved
-  begins its year with what was posted before it. A disposal no longer waits for months that post nothing.
+  digits, and the last month nothing. The day a month was posted on changed the year too: on a day before the one the asset was
+  acquired on, a year moved a month late or once more in the first month. In currencies of two decimals the cents that rounding left
+  stayed after the last month.
+- **Fixed here:** a year runs between the anniversaries of the end of life and is counted in months, on any posting day
+  (`ledger/DepreciationYears.js`), `yearsRemaining` is 0 from the month of the end of life on, and the last month takes the rounding's
+  rest in every currency. An asset with an earlier year whose last month did not move it begins its year with what was posted before it.
+  A disposal no longer waits for months that post nothing.
 - **Not changed:** months posted, and months never posted, which the last month does not catch up. The useful life is still the
   difference of the calendar years, so a life ending on Dec 31 of an asset acquired on Jan 1 counts one year less.
 - **Verification:** Mantle `AccountingFixedAssets`; whole lives of one to ten years by the three methods, month by month against

@@ -995,10 +995,11 @@ retry answers the first.
   refused (rolling back the transaction and its row) when it did not post or its amount changed from the run's. Disposed
   assets, and assets a posted invoice sells (whose posting now ends their life), are left out.
   `post#FixedAssetDepreciation` records no depreciation row or amount for a transaction that did not post, and deletes
-  that transaction (F38, F260). A depreciation year runs between the anniversaries of the expected end of life
-  (`ledger/DepreciationYears.js`): the month acquired is posted and the month of the end of life is not. The last month takes
-  what rounding left. After the end of life the sum of the years' digits posts nothing; the other methods go on to the
-  residual. `preview#Depreciation` (a class or assets), `get#DepreciationPreview` (each asset's
+  that transaction (F38, F260). A depreciation year runs between the anniversaries of the expected end of life, counted in
+  months whatever day a run is dated (`ledger/DepreciationYears.js`): the month acquired is posted and the month of the end of
+  life is not. The last month takes what rounding left, not months never posted. After the end of life the sum of the years'
+  digits posts nothing; the other methods go on only while `Asset.yearBeginDepreciation` is below the cost less the residual.
+  `preview#Depreciation` (a class or assets), `get#DepreciationPreview` (each asset's
   cost, residual, depreciation before, the month and the net book after) and `post#Depreciation` are the screen's calls
   over `PeriodRunServices`.
 - **Seed.** `10-seed/Accounting.xml`: the event types (`AbeCapitalize`, `AbeAdjust`, `AbeDispose`, `AbeReversal`,
