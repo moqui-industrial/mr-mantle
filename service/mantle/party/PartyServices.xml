@@ -660,15 +660,19 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="relationshipTypeEnumId" operator="in" value="PrtAgent,PrtEmployee,PrtMember"/>
                 <econdition field-name="fromPartyId" from="partyId"/>
             </entity-find>
-            <set field="userOrgIds" from="[]"/>
+            <set field="userOrgIds" from="[]"/><set field="workedForOrgIds" from="[]"/>
             <iterate list="userOrgRelList" entry="userOrgRel">
                 <!-- Employment rows normally use OrgEmployer, not OrgInternal, as their relationship role.
                      The target party's actual OrgInternal role is the organization boundary. -->
                 <entity-find-one entity-name="mantle.party.PartyRole" value-field="internalOrgRole" cache="true">
                     <field-map field-name="partyId" from="userOrgRel.toPartyId"/><field-map field-name="roleTypeId" value="OrgInternal"/>
                 </entity-find-one>
-                <if condition="internalOrgRole &amp;&amp; !userOrgIds.includes(userOrgRel.toPartyId)">
-                    <script>userOrgIds.push(userOrgRel.toPartyId)</script>
+                <if condition="internalOrgRole &amp;&amp; !workedForOrgIds.includes(userOrgRel.toPartyId)">
+                    <!-- one may be in the list as a child of another the party works for: its own children are looked for too -->
+                    <script>
+                        workedForOrgIds.push(userOrgRel.toPartyId)
+                        if (!userOrgIds.includes(userOrgRel.toPartyId)) userOrgIds.push(userOrgRel.toPartyId)
+                    </script>
                     <!-- look for direct child orgs and allow them too (rollup rel from child to parent) -->
                     <!-- NOTE: consider making this recursive (inline method or other service) to walk down multiple levels -->
                     <entity-find entity-name="mantle.party.PartyRelationship" list="childRelList" cache="true">
