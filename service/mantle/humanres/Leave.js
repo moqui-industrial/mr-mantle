@@ -65,8 +65,7 @@ const exportCap = 5000
 const accrualLookBackMs = 366 * dayMs
 
 const ms = lib.ms
-const nowMs = () => ms(ec.user.nowTimestamp)
-const {text, yes: truthy} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {text, yes: truthy, nowMillis: nowMs} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const given = value => value != null
 const stamp = millis => (millis == null ? null : new Date(Number(millis)))
 const unique = people.unique

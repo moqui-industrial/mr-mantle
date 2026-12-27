@@ -127,8 +127,7 @@ const matchMinLength = 2
 const maxDepth = 50
 
 const ms = lib.ms
-const nowMs = () => ms(ec.user.nowTimestamp)
-const {text, yes: truthy} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {text, yes: truthy, nowMillis: nowMs} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const unique = people.unique
 // an effective date (now when empty): the start of a date alone, in the user's zone
 const effective = value => (value == null || value === "" ? nowMs() : ec.user.timestampMillis(value))

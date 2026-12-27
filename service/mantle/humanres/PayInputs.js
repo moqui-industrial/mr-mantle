@@ -118,8 +118,7 @@ const basisTexts = {
 const liveStatuses = ["PinProposed", "PinApproved", "PinFinalized"]
 
 const ms = lib.ms
-const {text, blank, yes: truthy} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
-const nowMs = () => ms(ec.user.nowTimestamp)
+const {text, blank, yes: truthy, nowMillis: nowMs} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const unique = people.unique
 const openAt = lib.active
 const voided = row => row.thruDate != null && ms(row.thruDate) <= (ms(row.fromDate) ?? -Infinity)

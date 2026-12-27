@@ -65,11 +65,10 @@ const kindTexts = {
 const routeTexts = {PrcPayroll: "Deducted from the next regular runs", PrcReceivable: "A receivable from the person"}
 const finalSlipStatuses = ["PssFinal", "PssIssued"]
 
-const {text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {text, nowMillis: nowMs} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const unique = people.unique
 const zero = () => toDecimal(0)
 const decimalOf = value => (value == null || value === "" ? zero() : toDecimal(value))
-const nowMs = () => lib.ms(ec.user.nowTimestamp)
 const moneyText = (amount, currencyUomId) =>
     amount == null ? "" : currencyUomId ? ec.l10n.formatCurrency(amount, currencyUomId) : String(amount)
 const rowsIn = (entityName, field, ids) => {
