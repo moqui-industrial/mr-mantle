@@ -27,7 +27,17 @@ const bridge = prefix + "_BRIDGE"
 const OURS = "+15550007100",
     BARE = "+15550007101",
     STRAY = "+15550007102"
-const numbers = {Ann: "+15550107111", Bob: "+15550107112", Cal: "+15550107113"}
+const numbers = {
+    Ann: "+15550107111",
+    Bob: "+15550107112",
+    Cal: "+15550107113",
+    Dee: "+15550107114",
+    DeeOther: "+15550107115",
+    Eve: "+15550107116",
+    EvePrimary: "+15550107117",
+    Fay: "+15550107118",
+    FayPrimary: "+15550107119"
+}
 const users = {}
 const ids = {}
 const dayMs = 86400000
@@ -50,8 +60,15 @@ const consentRows = (partyId, statusId) =>
     rows("mantle.party.PartyConsent", {partyId, purposeEnumId: "PcpSms", statusId}).filter(r => !r.contactListId)
 const stopBlocks = destinationKey =>
     rows("mantle.party.MessageSuppression", {channelEnumId: "MdcSms", destinationKey, reasonEnumId: "MsrSmsStop"})
-function phone(partyId, number, organizationPartyId = null) {
-    const contactMechId = partyId + "_TN"
+function phone(
+    partyId,
+    number,
+    organizationPartyId = null,
+    suffix = "_TN",
+    contactMechPurposeId = organizationPartyId ? "PhonePrimary" : "PhoneMobile",
+    days = 30
+) {
+    const contactMechId = partyId + suffix
     make("mantle.party.contact.ContactMech", {contactMechId, contactMechTypeEnumId: "CmtTelecomNumber"})
     make("mantle.party.contact.TelecomNumber", {
         contactMechId,
@@ -62,8 +79,8 @@ function phone(partyId, number, organizationPartyId = null) {
     make("mantle.party.contact.PartyContactMech", {
         partyId,
         contactMechId,
-        contactMechPurposeId: organizationPartyId ? "PhonePrimary" : "PhoneMobile",
-        fromDate: ago(30)
+        contactMechPurposeId,
+        fromDate: ago(days)
     })
     return contactMechId
 }
@@ -401,15 +418,35 @@ feature("an uncertain text is never handed off again", {
     }
 })
 
-feature("Mantle's sms-consent answers no for a number with consent to another organization only", {
+feature("Mantle's sms-consent answers no for a number with consent to another organization only, or for another number", {
     when() {
+        // Dee granted PcpSms with orgA for her mobile, and has another number
+        system(() => {
+            const partyId = prefix + "_DEE"
+            make("mantle.party.Party", {partyId, partyTypeEnumId: "PtyPerson", ownerPartyId: orgA})
+            make("mantle.party.Person", {partyId, firstName: "Dee", lastName: "Smsspec"})
+            const mobile = phone(partyId, numbers.Dee)
+            phone(partyId, numbers.DeeOther, null, "_TN2")
+            make("mantle.party.PartyConsent", {
+                partyId,
+                contactMechId: mobile,
+                purposeEnumId: "PcpSms",
+                organizationPartyId: orgA,
+                statusId: "PconGranted",
+                consentDate: ago(10),
+                sourceEnumId: "PcsForm",
+                evidenceText: "Spec text sign-up"
+            })
+        })
         const ask = (fromNumber, toNumber) =>
             system(() => run("mantle.party.MessageSmsServices.check#SmsConsent", {fromNumber, toNumber})).consent
         return {
             ann: ask(OURS, numbers.Ann),
             cal: ask(OURS, numbers.Cal),
             bob: ask(OURS, numbers.Bob),
-            stray: ask(STRAY, numbers.Ann)
+            stray: ask(STRAY, numbers.Ann),
+            dee: ask(OURS, numbers.Dee),
+            deeOther: ask(OURS, numbers.DeeOther)
         }
     },
     then(r) {
@@ -418,6 +455,70 @@ feature("Mantle's sms-consent answers no for a number with consent to another or
         r.bob == false
         // a number no organization owns
         r.stray == false
+        r.dee == true
+        r.deeOther == false
+    }
+})
+
+// where a consent recorded with no number goes too (BOSS's record#Consent)
+feature("a campaign's text goes to the mobile before an older primary phone, and a withdrawal for any number leaves the person out", {
+    when() {
+        const both = name => {
+            const partyId = prefix + "_" + name.toUpperCase()
+            make("mantle.party.Party", {partyId, partyTypeEnumId: "PtyPerson", ownerPartyId: orgA})
+            make("mantle.party.Person", {partyId, firstName: name, lastName: "Smsspec"})
+            const primary = phone(partyId, numbers[name + "Primary"], null, "_TNP", "PhonePrimary")
+            const mobile = phone(partyId, numbers[name], null, "_TN", "PhoneMobile", 10)
+            make("mantle.marketing.contact.ContactListParty", {
+                contactListId: topic,
+                partyId,
+                fromDate: ago(5),
+                statusId: "CLPT_ACCEPTED"
+            })
+            return {partyId, primary, mobile}
+        }
+        const consent = (partyId, contactMechId, statusId, days) =>
+            make("mantle.party.PartyConsent", {
+                partyId,
+                contactMechId,
+                purposeEnumId: "PcpSms",
+                statusId,
+                consentDate: ago(days),
+                sourceEnumId: "PcsStaff",
+                evidenceText: "Spec, asked at the till"
+            })
+        const classified = partyId =>
+            Array.from(
+                run("mantle.marketing.SegmentServices.classify#Recipients", {contactListId: topic, partyIdList: [partyId]}).recipientList
+            )[0]
+        return system(() => {
+            const eve = both("Eve"),
+                fay = both("Fay")
+            consent(eve.partyId, eve.mobile, "PconGranted", 4)
+            const granted = classified(eve.partyId)
+            consent(eve.partyId, eve.mobile, "PconWithdrawn", 3)
+            // Fay's withdrawal is for the primary phone, as they were recorded before
+            consent(fay.partyId, fay.mobile, "PconGranted", 4)
+            consent(fay.partyId, fay.primary, "PconWithdrawn", 3)
+            return {
+                mobile: eve.mobile,
+                granted,
+                withdrawn: classified(eve.partyId),
+                otherWithdrawn: classified(fay.partyId),
+                requested: ec.resource
+                    .script("component://mr-mantle/service/mantle/marketing/MarketingAudiences.js")
+                    .audience.destinationOf(eve.partyId, "CmtTelecomNumber", null).contactMechId
+            }
+        })
+    },
+    then({mobile, granted, withdrawn, otherWithdrawn, requested}) {
+        granted.bucket == "eligible"
+        granted.contactMechId == mobile
+        granted.destinationKey == numbers.Eve
+        withdrawn.bucket == "withdrawn"
+        otherWithdrawn.bucket == "withdrawn"
+        otherWithdrawn.destinationKey == numbers.Fay
+        requested == mobile
     }
 })
 

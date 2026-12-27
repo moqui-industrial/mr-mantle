@@ -56,6 +56,39 @@ is: an old credit was listed as overdue. With more than 5,000 invoices of the co
 `cancel`, as true as well as `Y`. True was taken as not given, so the call was refused or saved a change instead of the end. Where a
 service of yours sent it, look at what is still in effect, and end it.
 
+## A shipped order by text, and which number a consent to texts is for (December 2026)
+
+A customer can be told by text that an order shipped, beside the store's email. It is off until the store's organization has a
+sending profile for text messages whose purpose is **Transactional**. **An organization that has a ready one already begins with
+the upgrade**, and each text costs money: before you upgrade, set the profile's quiet hours and throttle, or its purpose to Promotional. One
+with the purpose Promotional, or with none, sends no notices. Use another number than the system's (System, Voice, Fraud), which
+sends the sign-in codes. A text goes only to a mobile number whose holder agreed to texts from the organization (a consent for
+SMS). mr-moqui `docs/interfaces/SMS.md`, The system's texts, has the rest.
+
+A consent for SMS that was recorded with a number now counts for that number only, for notices and campaigns alike. Until now it
+let a text go to any number of the person. One recorded with no number counts for each of them, and a withdrawal for one number
+still stops all texts. Where a person's number changed since, record a consent for the new one if they gave it. To find the
+consents: in Tools, Data, `mantle.party.PartyConsent` with `purposeEnumId` `PcpSms` and `statusId` `PconGranted`, whose
+`contactMechId` is no longer a current `PhoneMobile` of the party in `mantle.party.contact.PartyContactMech`. BOSS put a consent
+recorded with no number chosen on the primary phone; it goes on the mobile phone now.
+
+A campaign's text goes to the mobile phone too, before the primary phone, for a person with both whose membership of the list names no
+number. It went to the one that was recorded first. So a person whose consent is for the primary phone is left out of campaigns (Needs
+evidence) until one for the mobile phone is recorded. A text send that was prepared before the upgrade skips the people whose number
+changes: prepare it again.
+
+An email or a text whose sending profile has ended, or is not ready, at its first try is tried five times in about half an hour, and
+then fails with the reason. Until now that first try ended in an error, and it was made again at each run until the profile was
+ready, perhaps weeks later. This needs a status change that is seed data, and so does the check that a shipment is still
+shipped when its text goes out after quiet hours. With the server stopped:
+
+```
+moqui load types=seed
+```
+
+`queue#NoticeText` of `mantle.party.MessageSmsServices` answers `NO_PROFILE` when the organization has no such profile, and
+`SMS_UNAVAILABLE` when it has one that is not ready. It no longer asks for the system's number.
+
 ## A page tells a refusal in words (December 2026)
 
 A refused form of BOSS or Marble, in the browser and in the terminal, showed the refusal's code before its words ("Error: STATUS_FLOW_MISSING:

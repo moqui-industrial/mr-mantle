@@ -25,6 +25,7 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const marketingAccess = ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingAccess.js")
 const suppressions = ec.resource.script("component://mr-mantle/service/mantle/party/MessageSuppressions.js")
+const {consentCountsFor} = ec.resource.script("component://mr-mantle/service/mantle/party/MessageSms.js")
 const messages = () => ec.resource.script("component://mr-mantle/service/mantle/marketing/SubscriptionMessages.js")
 const {find, one, oneWith, rows, denied, call, uncheckedCall} = lib
 
@@ -652,7 +653,8 @@ function requestableParty(partyId, organizationPartyId = null) {
 // members are read by every audience reader of its organization, so a personal contact on a list would publish it. Another user's
 // is RECORD_UNAVAILABLE (requestableParty); the caller's own PERSONAL_CONTACT.
 const personalContact = party => !!party?.privateOwnerUserId
-// The address of the list's channel a membership sends to: the one named when it is the party's, else the primary, else the first.
+// The address of the list's channel a membership sends to: the one named when it is the party's, else the primary (a mobile phone
+// before the primary one: MarketingEligibility.js classifyPeople), else the first.
 function destinationOf(partyId, channel, contactMechId) {
     const infos = Array.from(
         find("mantle.party.contact.PartyContactMechInfo")
@@ -664,7 +666,9 @@ function destinationOf(partyId, channel, contactMechId) {
     ).filter(info => info.infoString || channel === "CmtTelecomNumber")
     if (contactMechId) return infos.find(info => info.contactMechId === contactMechId) || null
     return (
-        infos.find(info => ["EmailPrimary", "PhoneMobile", "PhonePrimary"].includes(info.contactMechPurposeId)) ||
+        ["EmailPrimary", "PhoneMobile", "PhonePrimary"]
+            .map(purposeId => infos.find(info => info.contactMechPurposeId === purposeId))
+            .find(Boolean) ||
         infos[0] ||
         null
     )
@@ -711,7 +715,7 @@ function withdrawalOf(list, policy, partyId, contactMechId, member = null) {
         row =>
             !row.contactListId &&
             row.purposeEnumId === purposeEnumId &&
-            (!row.contactMechId || row.contactMechId === contactMechId)
+            consentCountsFor(row, contactMechId)
     )
     const globalState = purposeRows.find(row => !row.organizationPartyId) || null
     const scopedState = purposeRows.find(row => row.organizationPartyId === list.ownerPartyId) || null

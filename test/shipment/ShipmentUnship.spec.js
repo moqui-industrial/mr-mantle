@@ -2,7 +2,8 @@
 // to Packed and a delivered one back to Shipped, each with a reason, only for a holder of SHIPMENT_UNSHIP; a holder of
 // SHIPMENT_SHIP alone is refused, another organization's shipment is not available, a packed one is not shipped, and a
 // retry answers the first. The shipments are written directly at their status: the rule is the status step and its
-// guards, not how the shipment got there.
+// guards, not how the shipment got there. What the customer hears of it is here too: the store's emails, and the text of an
+// organization with a sending profile for them, which waits in the delivery ledger (no text is sent).
 const T = "mantle.shipment.WarehouseTaskServices."
 const org = "WUS_ORG",
     other = "WUS_OTHER"
@@ -103,6 +104,53 @@ function storeEmails() {
             emailTemplateId: "WUS_SHIPMENT"
         })
 }
+// the organization's number, on a bridge at a closed loopback port, its profile for transactional texts, and the customer's mobile
+// number with the consent to them
+function storeTexts() {
+    const phone = (partyId, contactNumber, contactMechPurposeId) => {
+        const contactMechId = partyId + "_TN"
+        call("create#mantle.party.contact.ContactMech", {contactMechId, contactMechTypeEnumId: "CmtTelecomNumber"})
+        call("create#mantle.party.contact.TelecomNumber", {contactMechId, countryCode: "1", areaCode: "555", contactNumber})
+        call("create#mantle.party.contact.PartyContactMech", {partyId, contactMechId, contactMechPurposeId, fromDate: since})
+    }
+    call("create#moqui.chat.ChatBridge", {
+        chatBridgeId: "WUS_BRIDGE",
+        typeEnumId: "CbtSms",
+        adapterName: "sms",
+        name: "Unship spec",
+        statusId: "CbsConnected",
+        configJson: JSON.stringify({apiKey: "spec-key", apiBaseUrl: "http://127.0.0.1:9", allowInternalAddresses: true})
+    })
+    call("create#moqui.call.PhoneNumber", {phoneNumber: "+15550008300", messagingBridgeId: "WUS_BRIDGE"})
+    phone(org, "000-8300", "PhonePrimary")
+    phone("WUS_CUST", "010-8301", "PhoneMobile")
+    call("create#mantle.party.PartyConsent", {
+        partyId: "WUS_CUST",
+        contactMechId: "WUS_CUST_TN",
+        purposeEnumId: "PcpSms",
+        organizationPartyId: org,
+        statusId: "PconGranted",
+        consentDate: since,
+        sourceEnumId: "PcsForm"
+    })
+    call("create#mantle.party.MessageSendingProfile", {
+        messageSendingProfileId: "WUS_TEXTS",
+        organizationPartyId: org,
+        profileName: "Unship spec",
+        channelEnumId: "MdcSms",
+        fromPhoneNumber: "+15550008300",
+        purposeEnumId: "MtpTransactional",
+        fromDate: since
+    })
+}
+const textsOf = shipmentId =>
+    Array.from(
+        ec.entity
+            .find("mantle.party.MessageDelivery")
+            .condition({recordEntityName: "mantle.shipment.Shipment", recordId: shipmentId, channelEnumId: "MdcSms"})
+            .disableAuthz()
+            .list()
+    )
 function organization(partyId) {
     call("create#mantle.party.Party", {partyId, partyTypeEnumId: "PtyOrganization"})
     call("create#mantle.party.Organization", {partyId, organizationName: partyId})
@@ -171,6 +219,7 @@ spec({
         // Big-Reviews1 E:C1-6: a delivered and a packed shipment of a store that sends the Shipped and Delivered emails
         capture.enable()
         storeEmails()
+        storeTexts()
         emailedShipment("WUS_MAIL_DELIVERED", "ShipDelivered")
         emailedShipment("WUS_MAIL_PACKED", "ShipPacked")
         // the shipped sales shipment's invoice, which an un-ship leaves as it is
@@ -193,6 +242,7 @@ spec({
     },
     cleanupSpec() {
         capture.reset()
+        ec.entity.find("moqui.call.PhoneNumber").condition("phoneNumber", "+15550008300").disableAuthz().deleteAll()
     }
 })
 
@@ -300,5 +350,37 @@ feature("an un-delivered shipment sends no Shipped email, nor a Delivered one wh
         r.afterUndeliver == 0
         r.afterRedeliver == 0
         r.firstShipped == 1
+    }
+})
+
+// Big-Reviews1 D-11: beside the Shipped email, on the same rule
+feature("the customer who agreed to texts gets one a shipment, not while it is back at packed, and none after an Un-deliver", {
+    when() {
+        const shipmentId = "WUS_MAIL_PACKED"
+        const shipped = textsOf(shipmentId)
+        unship("wus_supervisor", {operationKey: "wus-11", shipmentId, reason: "Truck missed"})
+        const packed = statusOf(shipmentId)
+        // as after quiet hours, in which the shipment was taken back
+        const attempt = () => {
+            invoke("mantle.party.MessageServices.attempt#Delivery", {deliveryId: shipped[0].messageDeliveryId})
+            return textsOf(shipmentId)[0]
+        }
+        const held = attempt()
+        call("update#mantle.shipment.Shipment", {shipmentId, statusId: "ShipShipped"})
+        drain()
+        const again = textsOf(shipmentId)
+        return {shipped, packed, held, again, tried: attempt(), undelivered: textsOf("WUS_MAIL_DELIVERED")}
+    },
+    then({shipped, packed, held, again, tried, undelivered}) {
+        shipped.length == 1
+        shipped[0].toAddress == "+15550108301"
+        shipped[0].messageSendingProfileId == "WUS_TEXTS"
+        JSON.parse(shipped[0].parametersJson).smsText == "Unship store: your order WUS_MAIL_PACKED_SO has shipped\nReply STOP to opt out"
+        packed == "ShipPacked"
+        held.statusId == "MdsSuppressed" && held.lastError == "The shipment is not shipped"
+        again.length == 1 && again[0].statusId == "MdsQueued"
+        // handed off, to the closed port
+        tried.statusId == "MdsRetry" && Number(tried.attemptCount) == 2
+        undelivered.length == 0
     }
 })
