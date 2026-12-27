@@ -896,9 +896,12 @@ feature("HR merges somebody it employs, and payroll whom it pays what is held ba
         })
         const hr = staff("HR", org, ["PEOPLE_HR_VIEW", "PEOPLE_HR_EDIT"])
         const payroll = staff("PAYROLL", other, ["PEOPLE_DIRECTORY_VIEW", "PAYROLL_CONFIGURE"])
-        const [left, paid] = [pair("LEFT"), pair("PAID")]
-        // one who left is HR's too
+        const [left, paid, both] = [pair("LEFT"), pair("PAID"), pair("BOTH")]
+        // two of the employer's people: one who left and was hired again as somebody else
         employ(left.fromPartyId, {thruDate: now - 100 * day})
+        employ(left.toPartyId, {fromDate: now - 50 * day})
+        // HR reads why two of its people are not merged
+        for (const partyId of [both.fromPartyId, both.toPartyId]) employ(partyId)
         const {payrollComponentId} = make(H + "payroll.PayrollComponent", {organizationPartyId: other})
         make(H + "payroll.PayrollComponentTerm", {payrollComponentId, payeePartyId: paid.fromPartyId})
         const as = (username, action) => {
@@ -911,16 +914,19 @@ feature("HR merges somebody it employs, and payroll whom it pays what is held ba
                 ec.artifactExecution.disableAuthz()
             }
         }
-        const check = parties => call("mantle.party.DuplicateServices.check#PartyMerge", parties).admittedBy
+        const asked = parties => call("mantle.party.DuplicateServices.check#PartyMerge", parties)
+        const check = parties => asked(parties).admittedBy
         return {
             admitted: [as(hr, () => check(left)), as(payroll, () => check(paid))],
+            reason: as(hr, () => asked(both).reasonCode),
             error: as(hr, () => merge(left)),
             left,
             mergedInto: one("mantle.party.Party", {partyId: left.fromPartyId}).mergedToPartyId
         }
     },
-    then({admitted, error, left, mergedInto}) {
+    then({admitted, reason, error, left, mergedInto}) {
         admitted == ["people", "people"]
+        reason == "EMPLOYMENT_OVERLAP"
         error == ""
         mergedInto == left.toPartyId
     }

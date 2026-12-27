@@ -12,7 +12,7 @@
 // them (nameEmployments), so that each employment is paid its own hours at its own rate.
 // hemp: mr-mantle:process/MergeParties
 const {find, one, text, unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
-const {ms, denied} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
+const {ms, denied, reasonCode} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const script = path => ec.resource.script("component://mr-mantle/service/mantle/" + path)
 const {overlaps} = script("PeriodGuard.js")
 
@@ -218,9 +218,21 @@ function admits(toPartyId, fromPartyId) {
 }
 
 // ===== the preview =====
-// What refuses the merge of the two. A contact administrator who merges a mere contact into an employee may have no right to read
-// people's records, so a text names no employer, date or amount.
-function check(toPartyId, fromPartyId) {
+// What refuses the merge of the two: its reason for HR of each employer of the one kept, and for the system. Anyone else, such as a
+// contact administrator who merges a mere contact into an employee, is told whose the merge is and nothing of pay, reviews or lines.
+function check(toPartyId, fromPartyId, isSystem = false) {
+    try {
+        conflicts(toPartyId, fromPartyId)
+    } catch (error) {
+        if (isSystem || !reasonCode(error) || rightsMissing(employersOf(toPartyId), []) !== "hr") throw error
+        denied(
+            "PEOPLE_RIGHTS",
+            "The contact to keep has records as an employee that the other's do not go with. HR of their employer can see why, and merges the two"
+        )
+    }
+}
+// Throws the first reason found. A text names no employer, date or amount.
+function conflicts(toPartyId, fromPartyId) {
     const parties = [toPartyId, fromPartyId]
     // whether the two have a row each that the test finds in each other's way
     const clash = (found, test, field = "partyId") => {

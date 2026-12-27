@@ -12,8 +12,9 @@
 //   SALES_CONFIGURE, both parties a Sales account or a contact of one in their sales scope, owned by the same organization of it
 //   (SalesAccess.js mergesFor; the user's call, impl-sales §4). No new permission;
 // - HR of every employer that the merged person has or had, and payroll of every employer that pays the merged party what it holds back
-//   from pay (humanres/PeopleMerge.js admits). For anyone but the system such a merge is theirs alone, however else one is
-//   admitted (requireRights, PEOPLE_RIGHTS).
+//   from pay (humanres/PeopleMerge.js admits), of two parties they may read. For anyone but the system such a merge is theirs alone,
+//   however else one is admitted (requireRights, PEOPLE_RIGHTS). A mere contact is merged into an employee by a contact
+//   administrator; where their records do not go together, only HR reads why.
 // A merge moves the accounts of the merged party to the kept one, and what a party holds (its organizations, projects, approvals,
 // pay) is what its accounts may do. So for anyone but the system (accounts):
 // - the user's own party is never one of the two (OWN_PARTY);
@@ -87,7 +88,15 @@ function admits(to, from, options = {}) {
         if (salesAccess().mergesFor(userScope, owner) && salesParty(userScope, to.partyId) && salesParty(userScope, from.partyId))
             return {by: "sales", userScope}
     }
-    if (!to.privateOwnerUserId && !from.privateOwnerUserId && peopleMerge().admits(to.partyId, from.partyId)) return {by: "people"}
+    // HR and payroll, two parties that they may read (PartyReach.js: no applicant of another's, say)
+    const {visibleParties} = ec.resource.script("component://mr-mantle/service/mantle/party/PartyReach.js")
+    if (
+        !to.privateOwnerUserId &&
+        !from.privateOwnerUserId &&
+        peopleMerge().admits(to.partyId, from.partyId) &&
+        visibleParties([to.partyId, from.partyId], true).length === 2
+    )
+        return {by: "people"}
     denied("PERMISSION_DENIED", "You may not merge these parties")
 }
 // Whether a personal contact is no more than one: nothing of its own that a merge would carry to another party.
@@ -199,7 +208,7 @@ function rules(to, from, admitted, options = {}) {
     ec.resource.script("component://mr-mantle/service/mantle/party/PartyPeriodMerge.js")
         .check(to.partyId, from.partyId, admitted.by === "system")
     if (admitted.by !== "system") peopleMerge().requireRights(from.partyId)
-    peopleMerge().check(to.partyId, from.partyId)
+    peopleMerge().check(to.partyId, from.partyId, admitted.by === "system")
     ec.resource.script("component://mr-mantle/service/mantle/account/PaymentRuns.js").mergePayee(to.partyId, from.partyId)
     // Marketing P19 (impl-marketing F82; design-marketing §10): an active enrollment, a live registration of an occurrence not ended
     // and a recipient still waiting in a send refuse the merge, naming the record (MarketingPartyMerge.js)

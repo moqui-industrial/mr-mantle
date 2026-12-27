@@ -647,7 +647,8 @@ Rules that change what some people can do from the day of the upgrade. No data h
 - Who may merge people changes. A party that is or was an employee is merged into another by HR of each of its employers
   (`PEOPLE_HR_VIEW` and `PEOPLE_HR_EDIT`), and a payee of what is held back from pay by payroll of each employer that pays it
   (`PAYROLL_CONFIGURE`), neither with a need for `CONTACT_ADMIN`. Anyone else, a contact administrator and a Sales manager too,
-  is refused with `PEOPLE_RIGHTS`; they go on merging everybody else. `check#PartyMerge` answers `admittedBy` `people` for HR and
+  is refused with `PEOPLE_RIGHTS`; they go on merging everybody else, a mere contact into an employee too, where a conflict of the
+  two people's records is told to HR alone and to them as `PEOPLE_RIGHTS`. `check#PartyMerge` answers `admittedBy` `people` for HR and
   payroll. Where a user account is one of the two, an account administrator is needed as before. The system's own merges and those
   of an app that turns authorization off are not asked. Give a contact administrator who merged employees until now the
   permissions of HR, or leave those merges to HR.
