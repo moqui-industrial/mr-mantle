@@ -186,7 +186,7 @@ function findThemes(p) {
         const factory = ec.entity.conditionFactory
         query = query.condition(
             factory.makeCondition(
-                ["publicThemeId", "name"].map(field => factory.makeCondition(field, "like", "%" + term + "%").ignoreCase()),
+                ["publicThemeId", "name"].map(field => factory.makeCondition(field, "contains", term).ignoreCase()),
                 "or"
             )
         )

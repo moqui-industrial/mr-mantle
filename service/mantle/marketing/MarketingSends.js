@@ -501,10 +501,11 @@ function findSends(p) {
     if (!blank(p.rangeThru)) query = query.condition("scheduledDate", "less", p.rangeThru)
     if (!blank(p.text)) {
         const factory = ec.entity.conditionFactory
-        const like = "%" + text(p.text).replace(/[\\%_]/g, c => "\\" + c) + "%"
         query = query.condition(
             factory.makeCondition(
-                ["campaignSendId", "sendName", "subject"].map(field => factory.makeCondition(field, "like", like).ignoreCase()),
+                ["campaignSendId", "sendName", "subject"].map(field =>
+                    factory.makeCondition(field, "contains", text(p.text)).ignoreCase()
+                ),
                 "or"
             )
         )

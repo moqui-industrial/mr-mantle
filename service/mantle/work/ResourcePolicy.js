@@ -854,7 +854,6 @@ function findBookable(p) {
     if (!broad && !caps.bookingViewAssigned)
         denied("PERMISSION_DENIED", "A resource policy, resource or booking approval view is required")
     const f = ec.entity.conditionFactory
-    const like = value => "%" + String(value).replace(/[\\%_]/g, character => "\\" + character) + "%"
     // in the finds, before their limit
     const words = (text(p.text) || "").split(/\s+/).filter(Boolean)
     const minCapacity = Number(p.minCapacity) || 0
@@ -863,9 +862,12 @@ function findBookable(p) {
         if (named) query = query.condition(idField, "in", idList?.length ? Array.from(idList) : ["_NA_"])
         for (const word of words) {
             const siteIds = Array.from(
-                find(FACILITY).condition(f.makeCondition("facilityName", "like", like(word)).ignoreCase()).selectField("facilityId").list()
+                find(FACILITY)
+                    .condition(f.makeCondition("facilityName", "contains", word).ignoreCase())
+                    .selectField("facilityId")
+                    .list()
             ).map(row => row.facilityId)
-            const either = [f.makeCondition(nameField, "like", like(word)).ignoreCase()]
+            const either = [f.makeCondition(nameField, "contains", word).ignoreCase()]
             if (siteIds.length) either.push(f.makeCondition(siteField, "in", siteIds))
             query = query.condition(f.makeCondition(either, "or"))
         }

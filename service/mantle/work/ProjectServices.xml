@@ -1628,10 +1628,10 @@ along with this software (see the LICENSE.md file). If not, see
                     <!-- a personal contact only for its owner -->
                     <econdition field-name="privateOwnerUserId" from="ec.user.userId" or-null="true"/>
                     <econditions combine="or">
-                        <econdition field-name="firstName" operator="like" value="${term}%" ignore-case="true" ignore="!term"/>
-                        <econdition field-name="lastName" operator="like" value="${term}%" ignore-case="true" ignore="!term"/>
-                        <econdition field-name="organizationName" operator="like" value="${term}%" ignore-case="true" ignore="!term"/>
-                        <econdition field-name="pseudoId" operator="like" value="${term}%" ignore-case="true" ignore="!term"/>
+                        <econdition field-name="firstName" operator="begins" from="term" ignore-case="true" ignore="!term"/>
+                        <econdition field-name="lastName" operator="begins" from="term" ignore-case="true" ignore="!term"/>
+                        <econdition field-name="organizationName" operator="begins" from="term" ignore-case="true" ignore="!term"/>
+                        <econdition field-name="pseudoId" operator="begins" from="term" ignore-case="true" ignore="!term"/>
                     </econditions>
                     <order-by field-name="^firstName,^lastName,^organizationName"/>
                 </entity-find>

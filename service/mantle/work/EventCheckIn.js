@@ -257,7 +257,6 @@ function deskOf(door) {
 // confirms a hidden name.
 function candidatesOf(door, term) {
     const words = String(term).slice(0, limits.term)
-    const like = "%" + words.replace(/[\\%_]/g, character => "\\" + character) + "%"
     const factory = ec.entity.conditionFactory
     const visible = factory.makeCondition(
         [
@@ -276,7 +275,7 @@ function candidatesOf(door, term) {
     ).map(row => row.partyId)
     const byAddress = Array.from(
         find("mantle.party.contact.PartyContactMechInfo")
-            .condition(factory.makeCondition("infoString", "like", like).ignoreCase())
+            .condition(factory.makeCondition("infoString", "contains", words).ignoreCase())
             .condition("contactMechTypeEnumId", "CmtEmailAddress")
             .selectField("partyId")
             .limit(200)
@@ -285,7 +284,7 @@ function candidatesOf(door, term) {
     const partyIds = [...new Set([...people, ...byAddress])]
     const conditions = [
         factory.makeCondition("eventRegistrationId", "equals", words),
-        factory.makeCondition("attendeeName", "like", like).ignoreCase()
+        factory.makeCondition("attendeeName", "contains", words).ignoreCase()
     ]
     if (partyIds.length) conditions.push(factory.makeCondition("attendeePartyId", "in", partyIds))
     return Array.from(

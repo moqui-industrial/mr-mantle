@@ -987,10 +987,11 @@ function findSchedules(p) {
     }
     if (text(p.text)) {
         const factory = ec.entity.conditionFactory
-        const like = "%" + String(text(p.text)).replace(/[\\%_]/g, character => "\\" + character) + "%"
         query = query.condition(
             factory.makeCondition(
-                ["maintenanceScheduleId", "scheduleName"].map(field => factory.makeCondition(field, "like", like).ignoreCase()),
+                ["maintenanceScheduleId", "scheduleName"].map(field =>
+                    factory.makeCondition(field, "contains", text(p.text)).ignoreCase()
+                ),
                 "or"
             )
         )

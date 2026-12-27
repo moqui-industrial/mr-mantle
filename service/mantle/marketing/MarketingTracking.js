@@ -254,13 +254,13 @@ function findTrackingLinks(p) {
         if (!blank(p.utmMedium)) query = query.condition("utmMedium", text(p.utmMedium))
         if (!blank(p.trackingCodeTypeEnumId)) query = query.condition("trackingCodeTypeEnumId", text(p.trackingCodeTypeEnumId))
         if (!blank(p.term)) {
-            const term = "%" + text(p.term).replace(/[\\%_]/g, c => "\\" + c) + "%"
+            const term = text(p.term)
             query = query.condition(
                 factory.makeCondition(
                     [
-                        factory.makeCondition("description", "like", term).ignoreCase(),
-                        factory.makeCondition("publicCode", "like", term).ignoreCase(),
-                        factory.makeCondition("trackingCodeId", "like", term).ignoreCase()
+                        factory.makeCondition("description", "contains", term).ignoreCase(),
+                        factory.makeCondition("publicCode", "contains", term).ignoreCase(),
+                        factory.makeCondition("trackingCodeId", "contains", term).ignoreCase()
                     ],
                     "or"
                 )

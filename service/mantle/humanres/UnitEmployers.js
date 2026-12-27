@@ -90,10 +90,9 @@ function teamsOf(organizationPartyIds, term = null, at = ms(ec.user.nowTimestamp
         .orderBy("^organizationName")
         .limit(teamCap)
     if (term) {
-        const like = "%" + String(term).replace(/[\\%_]/g, character => "\\" + character) + "%"
         query = query.condition(
             factory.makeCondition(
-                ["partyId", "organizationName"].map(field => factory.makeCondition(field, "like", like).ignoreCase()),
+                ["partyId", "organizationName"].map(field => factory.makeCondition(field, "contains", term).ignoreCase()),
                 "or"
             )
         )

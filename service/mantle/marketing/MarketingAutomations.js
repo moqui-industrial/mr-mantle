@@ -1725,10 +1725,11 @@ function findAutomations(p) {
     if (p.mine === "Y" || p.mine === true) query = query.condition("createdByUserId", ec.user.userId)
     if (!blank(p.text)) {
         const factory = ec.entity.conditionFactory
-        const like = "%" + text(p.text).replace(/[\\%_]/g, c => "\\" + c) + "%"
         query = query.condition(
             factory.makeCondition(
-                ["marketingAutomationId", "automationName"].map(field => factory.makeCondition(field, "like", like).ignoreCase()),
+                ["marketingAutomationId", "automationName"].map(field =>
+                    factory.makeCondition(field, "contains", text(p.text)).ignoreCase()
+                ),
                 "or"
             )
         )

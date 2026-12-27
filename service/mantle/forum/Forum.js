@@ -3884,26 +3884,17 @@ methods.searchForum = (p) =>
                         cf.makeCondition(
                             [
                                 // Replies keep the subject from when they were posted; only the root carries the title.
-                                // Both ignore case, as the literal check below does.
                                 cf.makeCondition(
                                     [
                                         cf
-                                            .makeCondition(
-                                                'subject',
-                                                'like',
-                                                '%' + p.query + '%',
-                                            )
+                                            .makeCondition('subject', 'contains', p.query)
                                             .ignoreCase(),
                                         cf.makeCondition('ordinal', 'equals', 1),
                                     ],
                                     'and',
                                 ),
                                 cf
-                                    .makeCondition(
-                                        'body',
-                                        'like',
-                                        '%' + p.query + '%',
-                                    )
+                                    .makeCondition('body', 'contains', p.query)
                                     .ignoreCase(),
                             ],
                             'or',
@@ -3914,9 +3905,6 @@ methods.searchForum = (p) =>
                     .limit(100)
                     .list(),
             )
-        const literal = /[%_]/.test(p.query)
-            ? String(p.query).toLowerCase()
-            : null
         const list = []
         let offset = pg.offset,
             more = false
@@ -3935,18 +3923,6 @@ methods.searchForum = (p) =>
                 }
                 if (!postVisible(candidate, candidate, out.a)) continue
                 const text = plainText(candidate.body)
-                // LIKE treats % and _ as wildcards; keep only literal matches.
-                if (
-                    literal &&
-                    !(
-                        (Number(candidate.ordinal) === 1 &&
-                            String(out.event.subject || '')
-                                .toLowerCase()
-                                .includes(literal)) ||
-                        text.toLowerCase().includes(literal)
-                    )
-                )
-                    continue
                 if (list.length === pg.limit) {
                     more = true
                     offset--
@@ -4287,11 +4263,7 @@ methods.findTags = (p) =>
         )
         let q = find(F + 'ForumTag', { siteId: p.siteId })
         if (p.query)
-            q = q.condition(
-                'normalizedName',
-                'like',
-                '%' + tagKey(p.query).replace(/[%_\\]/g, '\\$&') + '%',
-            )
+            q = q.condition('normalizedName', 'contains', tagKey(p.query))
         // The tags this reader may see: only another one of them gives a cursor. A page reads at most 1,000 rows for them.
         q = q.orderBy('normalizedName,forumTagId')
         const shown = []

@@ -219,7 +219,7 @@ function findLists(p) {
         query = query.condition(
             factory.makeCondition(
                 ["contactListId", "contactListName", "description"].map(field =>
-                    factory.makeCondition(field, "like", "%" + text(p.text) + "%").ignoreCase()
+                    factory.makeCondition(field, "contains", text(p.text)).ignoreCase()
                 ),
                 "or"
             )

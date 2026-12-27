@@ -859,8 +859,8 @@ function findRegistrations(p) {
                 .condition(
                     cf.makeCondition(
                         [
-                            cf.makeCondition("firstName", "like", "%" + term + "%").ignoreCase(),
-                            cf.makeCondition("lastName", "like", "%" + term + "%").ignoreCase()
+                            cf.makeCondition("firstName", "contains", term).ignoreCase(),
+                            cf.makeCondition("lastName", "contains", term).ignoreCase()
                         ],
                         "or"
                     )
@@ -872,7 +872,7 @@ function findRegistrations(p) {
         const byAddress = Array.from(
             find("mantle.party.contact.PartyContactMechInfo")
                 .condition("contactMechTypeEnumId", "CmtEmailAddress")
-                .condition(cf.makeCondition("infoString", "like", "%" + term + "%").ignoreCase())
+                .condition(cf.makeCondition("infoString", "contains", term).ignoreCase())
                 .selectField("partyId")
                 .limit(500)
                 .list()

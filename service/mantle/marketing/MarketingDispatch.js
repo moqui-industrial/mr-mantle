@@ -890,15 +890,8 @@ function findRecipients(p) {
         query = query.condition("messageDeliveryId", "in", deliveryIds.length ? deliveryIds : ["_none_"])
     } else query = query.condition("statusId", "in", ["CrsSelected", "CrsHandedOff", "CrsSkipped", "CrsCancelled", "CrsHeld"])
     if (!blank(p.skipReasonCode)) query = query.condition("skipReasonCode", text(p.skipReasonCode))
-    if (!blank(p.text) && unmasked) {
-        const like =
-            "%" +
-            text(p.text)
-                .toLowerCase()
-                .replace(/[\\%_]/g, c => "\\" + c) +
-            "%"
-        query = query.condition(ec.entity.conditionFactory.makeCondition("destinationKey", "like", like).ignoreCase())
-    }
+    if (!blank(p.text) && unmasked)
+        query = query.condition(ec.entity.conditionFactory.makeCondition("destinationKey", "contains", text(p.text)).ignoreCase())
     query = query.orderBy("campaignRecipientId")
     const count = query.count()
     const paged = lib.page(query, p, "recipientList", count, {noLimitCap: 5000})

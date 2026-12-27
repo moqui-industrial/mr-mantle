@@ -333,10 +333,11 @@ function findProcesses(p) {
     if (text(p.organizationPartyId)) query = query.condition("ownerPartyId", text(p.organizationPartyId))
     if (text(p.text)) {
         const factory = ec.entity.conditionFactory
-        const like = "%" + text(p.text).replace(/[\\%_]/g, c => "\\" + c) + "%"
         query = query.condition(
             factory.makeCondition(
-                ["workEffortId", "workEffortName"].map(field => factory.makeCondition(field, "like", like).ignoreCase()),
+                ["workEffortId", "workEffortName"].map(field =>
+                    factory.makeCondition(field, "contains", text(p.text)).ignoreCase()
+                ),
                 "or"
             )
         )

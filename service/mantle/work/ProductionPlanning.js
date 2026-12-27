@@ -28,10 +28,7 @@ const maxDayPeriods = 62
 const nextAvailableDays = 60
 const {hourMs, dayMs, blank, rounded} = time
 const decimal = value => toDecimal(value == null || value === "" ? 0 : value)
-const like = (field, term) =>
-    ec.entity.conditionFactory
-        .makeCondition(field, "like", "%" + String(term).replace(/[\\%_]/g, character => "\\" + character) + "%")
-        .ignoreCase()
+const has = (field, term) => ec.entity.conditionFactory.makeCondition(field, "contains", term).ignoreCase()
 const hoursText = value => String(rounded(value))
 const utilizationFormula =
     "Utilization is booked hours over available hours (calendar-adjusted hours less downtime); it is not OEE."
@@ -91,7 +88,7 @@ function centerFind(userScope, p) {
     }
     if (!blank(p.text)) {
         const factory = ec.entity.conditionFactory
-        query = query.condition(factory.makeCondition([like("facilityId", p.text), like("facilityName", p.text)], "or"))
+        query = query.condition(factory.makeCondition([has("facilityId", p.text), has("facilityName", p.text)], "or"))
     }
     return query.orderBy("facilityName").orderBy("facilityId")
 }

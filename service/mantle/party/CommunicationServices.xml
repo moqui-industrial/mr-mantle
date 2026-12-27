@@ -730,8 +730,8 @@ along with this software (see the LICENSE.md file). If not, see
             const threadFilters = []
             let matchesNothing = false
             if (terms) {
-                const like = (field, text) => cf.makeCondition(field, 'like', `%${text}%`, false, true)
-                const notLike = (field, text) => cf.makeCondition(field, 'not-like', `%${text}%`, true, true)
+                const has = (field, text) => cf.makeCondition(field, 'contains', text, false, true)
+                const hasNot = (field, text) => cf.makeCondition(field, 'not-contains', text, true, true)
                 const idsIn = (field, ids) => ids.length ? cf.makeCondition(field, 'in', ids) : null
                 // the parties whose name (every part of the text in a first, last or organization name), user name or email
                 // address has the text; only ids, to match the messages the user sees
@@ -742,16 +742,16 @@ along with this software (see the LICENSE.md file). If not, see
                     const found = new Set()
                     const parts = key.split(/\s+/).filter((part) => part)
                     if (parts.length) {
-                        const nameCondition = cf.makeCondition(parts.map((part) => cf.makeCondition([like('firstName', part), like('lastName', part),
-                            like('organizationName', part)], 'or')), 'and')
+                        const nameCondition = cf.makeCondition(parts.map((part) => cf.makeCondition([has('firstName', part), has('lastName', part),
+                            has('organizationName', part)], 'or')), 'and')
                         for (const row of ec.entity.find('mantle.party.PartyDetail').condition(nameCondition).selectField('partyId').limit(500)
                                 .disableAuthz().list()) found.add(row.partyId)
                     }
-                    for (const row of ec.entity.find('moqui.security.UserAccount').condition(cf.makeCondition([like('username', key),
-                            like('emailAddress', key), like('userFullName', key)], 'or')).condition('partyId', 'not-equals', null)
+                    for (const row of ec.entity.find('moqui.security.UserAccount').condition(cf.makeCondition([has('username', key),
+                            has('emailAddress', key), has('userFullName', key)], 'or')).condition('partyId', 'not-equals', null)
                             .selectField('partyId').limit(500).disableAuthz().list()) found.add(row.partyId)
                     const mechIds = Array.from(ec.entity.find('mantle.party.contact.ContactMech').condition('contactMechTypeEnumId', 'CmtEmailAddress')
-                            .condition(like('infoString', key)).selectField('contactMechId').limit(500).disableAuthz().list()).map((row) => row.contactMechId)
+                            .condition(has('infoString', key)).selectField('contactMechId').limit(500).disableAuthz().list()).map((row) => row.contactMechId)
                     // not by an address an employee keeps private (PersonPrivacy.js)
                     if (mechIds.length) for (const row of ec.resource.script('component://mr-mantle/service/mantle/party/PersonPrivacy.js').shownContacts(
                             ec.entity.find('mantle.party.contact.PartyContactMech').condition('contactMechId', 'in', mechIds)
@@ -806,7 +806,7 @@ along with this software (see the LICENSE.md file). If not, see
                             else matchesNothing = true
                             break
                         }
-                        case 'subject': messageConditions.push(negate ? notLike('subject', value) : like('subject', value)); break
+                        case 'subject': messageConditions.push(negate ? hasNot('subject', value) : has('subject', value)); break
                         case 'before': case 'after': {
                             const day = dayOf(value)
                             if (day == null) { ec.message.addError(`${term.operator}:${value} needs a date, such as ${term.operator}:2026/10/19`); return }
@@ -855,10 +855,10 @@ along with this software (see the LICENSE.md file). If not, see
                 // no -word in either
                 for (const word of Array.from(terms.wordList || [])) {
                     const ids = partiesMatching(word)
-                    messageConditions.push(cf.makeCondition([like('subject', word), like('body', word)].concat(ids.length ? [cf.makeCondition('fromPartyId', 'in', ids)] : []), 'or'))
+                    messageConditions.push(cf.makeCondition([has('subject', word), has('body', word)].concat(ids.length ? [cf.makeCondition('fromPartyId', 'in', ids)] : []), 'or'))
                 }
-                for (const phrase of Array.from(terms.phraseList || [])) messageConditions.push(cf.makeCondition([like('subject', phrase), like('body', phrase)], 'or'))
-                for (const text of Array.from(terms.excludeList || [])) messageConditions.push(cf.makeCondition([notLike('subject', text), notLike('body', text)], 'and'))
+                for (const phrase of Array.from(terms.phraseList || [])) messageConditions.push(cf.makeCondition([has('subject', phrase), has('body', phrase)], 'or'))
+                for (const text of Array.from(terms.excludeList || [])) messageConditions.push(cf.makeCondition([hasNot('subject', text), hasNot('body', text)], 'and'))
             }
             if (!view) view = contactListId ? 'all' : 'received'
             if (!['received', 'sent', 'flagged', 'snoozed', 'archived', 'comments', 'all'].includes(view)) {

@@ -87,10 +87,7 @@ const minuteMs = 60 * 1000
 
 const {blank, textOrNull: text, yes: flag, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const factory = () => ec.entity.conditionFactory
-const like = (field, term) =>
-    factory()
-        .makeCondition(field, "like", "%" + String(term).replace(/[\\%_]/g, c => "\\" + c) + "%")
-        .ignoreCase()
+const has = (field, term) => factory().makeCondition(field, "contains", term).ignoreCase()
 const anyOf = conditions => factory().makeCondition(conditions, "or")
 const nowMs = () => ms(ec.user.nowTimestamp)
 const stamp = millis => (millis == null ? null : new Date(millis))
@@ -1704,7 +1701,7 @@ function scopedQuery(userScope, p) {
     if (!userScope.capabilities.view)
         query = query.condition("workEffortId", "in", assignedRootIds(userScope.partyId).concat(["_NA_"]))
     const term = text(p.text)
-    if (term) query = query.condition(anyOf([like("workEffortId", term), like("workEffortName", term)]))
+    if (term) query = query.condition(anyOf([has("workEffortId", term), has("workEffortName", term)]))
     const organizationId = text(p.organizationPartyId)
     if (organizationId) {
         if (!maintenanceAccess.covers(userScope, organizationId)) query = query.condition("organizationPartyId", "_NA_")

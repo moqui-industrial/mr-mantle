@@ -1287,9 +1287,9 @@ function matchesOf(p, organizationPartyId, userScope) {
     if (text(p.firstName) && text(p.lastName))
         conditions.push(
             factory.makeCondition(
-                factory.makeCondition("firstName", "like", text(p.firstName)).ignoreCase(),
+                factory.makeCondition("firstName", "equals", text(p.firstName)).ignoreCase(),
                 "and",
-                factory.makeCondition("lastName", "like", text(p.lastName)).ignoreCase()
+                factory.makeCondition("lastName", "equals", text(p.lastName)).ignoreCase()
             )
         )
     const byEmail = new Set()

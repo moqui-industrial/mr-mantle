@@ -67,7 +67,7 @@ const blockedReasons = [
 ]
 const zero = () => toDecimal(0)
 const dec = value => toDecimal(value ?? 0)
-const {blank, yes, likeText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {blank, yes} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const str = value => (blank(value) ? null : String(value))
 const text = value => (value == null ? null : dec(value).compare(0) === 0 ? "0" : String(dec(value).toNumber()))
 const when = value => lib.dateText(value)
@@ -957,12 +957,12 @@ function findOrders(p) {
         p.statusId === "all" ? null : !blank(p.statusId) ? String(p.statusId).split(",").filter(Boolean) : openStatuses
     if (statuses) query = query.condition("statusId", "in", statuses)
     if (!blank(p.text)) {
-        const pattern = likeText(String(p.text).trim())
+        const typed = String(p.text).trim()
         query = query.condition(
             factory.makeCondition(
                 [
-                    factory.makeCondition("workEffortId", "like", pattern).ignoreCase(),
-                    factory.makeCondition("workEffortName", "like", pattern).ignoreCase()
+                    factory.makeCondition("workEffortId", "contains", typed).ignoreCase(),
+                    factory.makeCondition("workEffortName", "contains", typed).ignoreCase()
                 ],
                 "or"
             )

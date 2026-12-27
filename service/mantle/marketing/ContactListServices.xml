@@ -332,8 +332,8 @@ along with this software (see the LICENSE.md file). If not, see
             contactListList = []
             let find = ec.entity.find('mantle.marketing.contact.ContactList').disableAuthz().orderBy('contactListName')
             if (contactListTypeEnumId) find = find.condition('contactListTypeEnumId', contactListTypeEnumId)
-            if (searchText) find = find.condition(cf.makeCondition([cf.makeCondition('contactListName', 'like', `%${searchText}%`, false, true),
-                    cf.makeCondition('description', 'like', `%${searchText}%`, false, true)], 'or'))
+            if (searchText) find = find.condition(cf.makeCondition([cf.makeCondition('contactListName', 'contains', searchText, false, true),
+                    cf.makeCondition('description', 'contains', searchText, false, true)], 'or'))
             if (!includeArchived) find = find.condition(cf.makeCondition('archivedDate', 'greater', now, true))
             const lists = Array.from(find.list())
             if (lists.length === 0) return

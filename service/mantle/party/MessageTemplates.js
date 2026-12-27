@@ -320,9 +320,7 @@ function findTemplates(p) {
         query = query.condition(
             factory.makeCondition(
                 ["messageTemplateId", "templateName"].map(field =>
-                    factory
-                        .makeCondition(field, "like", "%" + text(p.text).replace(/[\\%_]/g, ch => "\\" + ch) + "%")
-                        .ignoreCase()
+                    factory.makeCondition(field, "contains", text(p.text)).ignoreCase()
                 ),
                 "or"
             )
