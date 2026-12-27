@@ -279,7 +279,10 @@ function run1099(p) {
                     denied(
                         "STATEMENT_INCOMPLETE",
                         "Its statement reports " + [reported, total].map(value => ec.l10n.formatCurrency(value, currency)).join(" of ") +
-                            " paid. Delete the statement and run again, or correct it by hand"
+                            " paid. " +
+                            (existing.some(row => row.exportedDate)
+                                ? "It was exported, so it is kept: create a new statement to correct it"
+                                : "Delete the statement and run again")
                     )
                 skipped.push({partyId, name, total, reason: "Already has a statement for the period"})
                 continue

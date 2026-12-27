@@ -544,6 +544,8 @@ feature("1099 data is generated per registered vendor from the year's payments, 
         exported.text.includes("700.00")
         const short = more.failures.find(row => row.partyId == "NATIVE_TAX_V_OK")
         short.reasonCode == "STATEMENT_INCOMPLETE" && short.message.includes("$700.00 of $950.00")
+        // it was exported, so it is not one to delete
+        short.message.includes("create a new statement")
         more.created.length == 0
     }
 })
