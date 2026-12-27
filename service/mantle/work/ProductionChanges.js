@@ -690,13 +690,15 @@ function amendmentPlan(run, methodDate) {
     }
     const changes =
         lineRows.filter(row => ["added", "changed", "removed"].includes(row.change)).length +
-        operationRows.filter(row => ["added", "changed", "cancelled"].includes(row.change)).length
+        operationRows.filter(row => ["added", "changed", "cancelled"].includes(row.change)).length +
+        (outputMoves ? 1 : 0)
     const summary = (list, kind) =>
         ["added", "changed", "removed", "cancelled", "kept"]
             .map(change => [change, list.filter(row => row.change === change).length])
             .filter(([, count]) => count)
             .map(([change, count]) => count + " " + kind + (count === 1 ? "" : "s") + " " + change)
     const impact = summary(lineRows, "line").concat(summary(operationRows, "operation"))
+    if (outputMoves) impact.push("output received with the last operation")
     const previewKey = lib.hash({
         workEffortId: run.workEffortId,
         revision: revisionOf(run),
