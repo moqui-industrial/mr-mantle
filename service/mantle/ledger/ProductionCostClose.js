@@ -407,8 +407,15 @@ function overheadOf(run, absorbed, allEvents, policy, currency, warnings) {
                 "Overhead " + text(hours) + " h at " + text(rateAmount) + (rate ? " (work center rate)" : " (policy rate)")
         })
     }
-    for (const id of missing)
-        warnings.push({code: "OVERHEAD_RATE_MISSING", message: "No overhead rate in " + currency + " for work center " + id})
+    for (const facilityId of missing)
+        warnings.push({
+            code: "OVERHEAD_RATE_MISSING",
+            message:
+                "No overhead rate in " +
+                currency +
+                " for work center " +
+                (one("mantle.facility.Facility", {facilityId})?.facilityName || facilityId)
+        })
     return out
 }
 // The sales price of a product in a currency (relative sales value): its list price for customers, in effect now.
