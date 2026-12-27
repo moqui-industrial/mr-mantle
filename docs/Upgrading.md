@@ -903,9 +903,10 @@ These amounts now round as the lines of the invoice do. Nothing stored is change
   put 1.005 in the receivable and 1.01 in the invoice's total. An adjustment of quantity 0 is posted nowhere; it was posted as one of
   quantity 1, while the total counted nothing. An adjustment posted before keeps its entries until
   `mantle.ledger.InvoiceAutoPostServices.repost#InvoiceAdjustment` is run for it.
-- **Time billed in one line, for all or for each worker, adds rounded entries.** Each entry is rounded and then added, as the unbilled list and the
-  invoice's time detail add them; the unrounded amounts were added before, so a new invoice can differ by a cent or more from what one of
-  the same time came to.
+- **Time billed in one line, for all or for each worker, adds rounded entries.** Each entry is rounded and then added, as the unbilled list of
+  projects and the invoice's time detail add them; the unrounded amounts were added before, so a new invoice can differ by a cent or more
+  from what one of the same time came to. The approved time to bill by project and worker (`find#ApprovedTimeBilling`, Accounting's billing
+  queue) adds them so too.
 - **The two payments of a 50/50 split are halves in the order's currency.** An amount given as `101` was split into 51 and 50, not 50.50 twice.
 - **A project's order line counts its selected amount**, in its estimate and its milestones' shares, as the order does.
 - **A milestone's share already billed counts at what its invoice line says**, also after that line is edited, so a share billed before keeps
