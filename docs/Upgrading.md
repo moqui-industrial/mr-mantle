@@ -387,6 +387,19 @@ REST client too: keep it promised, ask with `request#PaymentApproval` and have a
 changed it call `approve#Payment`. A refund above the amount stays promised, asked for, and is delivered by `deliver#RefundPayment`. What
 the amount does not cover is in [AccountingImplementation](AccountingImplementation.md) (Payment approval).
 
+## A customer's invoice is sent for approval (December 2026)
+
+A customer's draft that another person approves is sent to who may approve it (`request#InvoiceApproval`). The topic of that notice,
+`InvoiceApproval`, is initial data. On a database made before it, the notice has no title and opens nothing until the topic is loaded, with
+the server stopped:
+
+```
+moqui load location=runtime/components/addon/mr-mantle/data/15-seed-initial/Accounting.xml
+```
+
+and with MR BOSS its `data/BossAccountingSetupData.xml` after it, which has the notice's link. Mantle's file writes its accounting
+topics, its accounting jobs and the payment reminder's email as shipped, so redo a deployment's own changes to them afterwards.
+
 ## A person's orders by REST follow the discount rule (December 2026)
 
 An order that a person writes with `PUT /rest/s1/mantle/orders` (`OrderBulkServices.store#Order`), new or revised, is judged by the
