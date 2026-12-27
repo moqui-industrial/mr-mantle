@@ -1069,7 +1069,8 @@ const L = (text) => ec.l10n.localize(text)
                 // the open, non-template projects the user sees
                 const projectRows = Array.from((all ? ec.entity.find('mantle.work.effort.WorkEffort') : ec.entity.find('mantle.work.effort.WorkEffort')
                         .condition('workEffortId', 'in', visible.size ? Array.from(visible) : ['_NA_'])).condition('workEffortTypeEnumId', 'WetProject')
-                        .condition('statusId', 'not-in', ['WeClosed', 'WeCancelled']).limit(2000).list()).filter((row) => row.isTemplate !== 'Y')
+                        .condition(cf.makeCondition('isTemplate', 'not-equals', 'Y', true))
+                        .condition('statusId', 'not-in', ['WeClosed', 'WeCancelled']).limit(2000).list())
                 const projectNames = {}
                 for (const row of projectRows) projectNames[row.workEffortId] = row.workEffortName || row.workEffortId
                 const projectIds = Object.keys(projectNames)

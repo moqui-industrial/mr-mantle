@@ -3218,7 +3218,7 @@ along with this software (see the LICENSE.md file). If not, see
                     if (managed != null && !managed.length) return []
                     let find = ec.entity.find('mantle.work.effort.WorkEffort').condition('workEffortTypeEnumId', 'WetProject').condition('statusId', 'not-in', open)
                     if (managed != null) find = find.condition('workEffortId', 'in', managed)
-                    return Array.from(find.limit(1000).list()).filter((row) => row.isTemplate !== 'Y')
+                    return Array.from(find.condition(cf.makeCondition('isTemplate', 'not-equals', 'Y', true)).limit(1000).list())
                 }
                 part('projectsAtRisk', () => {
                     for (const project of projects()) {
