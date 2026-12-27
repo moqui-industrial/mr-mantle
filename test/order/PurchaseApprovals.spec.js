@@ -745,7 +745,7 @@ feature("a user who may both enter and approve a supplier does not approve their
 })
 
 feature(
-    "on the one approval model: with no rule the buying policy's self-approval lets an author approve, marked self-approved; a rule that refuses it, its quorum of two and its expiry: an expired vote no longer counts, and its approver may vote again",
+    "on the one approval model: with no rule the buying policy's self-approval lets an author approve, marked self-approved; a rule that refuses it, its quorum of two and its expiry: an expired vote no longer counts, and its approver may vote again; of a rule that names the author alone the preview says that no one may decide",
     {
         when() {
             const selfOrg = prefix + "_SELF_ORG"
@@ -808,7 +808,19 @@ feature(
             const afterB = rows("mantle.party.supplier.SupplierProfile", {organizationPartyId: selfOrg, supplierPartyId: second})
                 .sort((a, b) => Number(b.fromDate) - Number(a.fromDate))[0].approvalStatusId
             const lastA = decide(voterA, second)
-            return {own, ownDecision, rule, refusedOwn, byA, preview, againA, byB, afterB, lastA}
+            // the rule names the author alone: no one may decide what the author wrote, and the preview says so to everybody
+            const named = run(admin, P + "store#PurchaseApprovalPolicy", {
+                approvalPolicyId: rule.approvalPolicyId,
+                quorum: 1,
+                approverUserId: author,
+                changeReason: "Spec"
+            })
+            const third = supplierOf("Self Spec Supplier Three")
+            const stuck = [author, voterA].map(
+                username =>
+                    run(username, P + "preview#PurchaseApproval", {organizationPartyId: selfOrg, supplierPartyId: third}).preview
+            )
+            return {own, ownDecision, rule, refusedOwn, byA, preview, againA, byB, afterB, lastA, named, stuck}
         },
         then(r) {
             r.own.error == ""
@@ -827,6 +839,8 @@ feature(
             r.afterB == "SupaPending"
             r.lastA.error == ""
             r.lastA.approvalStatusId == "SupaApproved"
+            r.named.error == ""
+            r.stuck.every(preview => !preview.canDecide && preview.refusalText.startsWith("No one may decide step 1 ("))
         }
     }
 )

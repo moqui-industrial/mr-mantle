@@ -318,15 +318,7 @@ function findEmployees(p) {
         )
     }
     const term = String(p.term || "").trim()
-    if (term)
-        query = query.condition(
-            factory.makeCondition(
-                ["fromPartyId", "firstName", "lastName", "nickname"].map(field =>
-                    factory.makeCondition(field, "contains", term).ignoreCase()
-                ),
-                "or"
-            )
-        )
+    if (term) query = query.condition(lib.nameCondition(["fromPartyId", "firstName", "lastName", "nickname"], term))
     query = query
         .selectField([
             "partyRelationshipId",

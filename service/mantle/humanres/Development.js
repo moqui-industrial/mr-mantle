@@ -261,19 +261,11 @@ function populationOf(userScope, p, asOf, withStaff = true) {
 // The people whose names hold a text, ignoring case.
 function peopleNamed(partyIds, term) {
     if (!partyIds.length || !text(term)) return partyIds
-    const factory = ec.entity.conditionFactory
     const found = new Set()
     for (let index = 0; index < partyIds.length; index += 500) {
         const query = find("mantle.party.Person")
             .condition("partyId", "in", partyIds.slice(index, index + 500))
-            .condition(
-                factory.makeCondition(
-                    ["partyId", "firstName", "lastName", "nickname"].map(field =>
-                        factory.makeCondition(field, "contains", text(term)).ignoreCase()
-                    ),
-                    "or"
-                )
-            )
+            .condition(lib.nameCondition(["partyId", "firstName", "lastName", "nickname"], text(term)))
             .selectField("partyId")
         for (const row of Array.from(query.list())) found.add(row.partyId)
     }

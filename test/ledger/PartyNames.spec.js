@@ -82,3 +82,31 @@ feature("English keeps the given name then the surname", {
         r.withMiddle == "伟 三 张"
     }
 })
+
+feature("a name typed as it is shown finds the person: first and last name in either order, and a Chinese name with no space", {
+    when() {
+        const person = (firstName, lastName) => call("mantle.party.PartyServices.create#Person", {firstName, lastName}).partyId
+        const ann = person("Annwalda", "Leestrom")
+        const wei = person("伟明", "欧阳")
+        const found = name =>
+            Array.from(
+                ec.entity
+                    .find("mantle.party.Person")
+                    .condition(lib.nameCondition(["firstName", "lastName"], name))
+                    .selectField("partyId")
+                    .list()
+            ).map(row => row.partyId)
+        return {
+            ann,
+            wei,
+            latin: ["annwalda", "Annwalda Leestrom", "leestrom, ann", "  Annw  Lees "].map(found),
+            chinese: ["欧阳", "欧阳伟明", "欧阳伟"].map(found),
+            none: ["Annwalda Smith", "伟明欧阳", ","].map(found)
+        }
+    },
+    then({ann, wei, latin, chinese, none}) {
+        latin.every(ids => ids.join() === ann)
+        chinese.every(ids => ids.join() === wei)
+        none.every(ids => !ids.includes(ann) && !ids.includes(wei))
+    }
+})

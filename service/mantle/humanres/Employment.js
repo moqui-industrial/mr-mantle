@@ -1283,14 +1283,7 @@ function matchesOf(p, organizationPartyId, userScope) {
     const term = text(p.term)
     const termEmail = isEmail(term) ? term : ""
     if (term.length >= matchMinLength && !termEmail)
-        conditions.push(
-            factory.makeCondition(
-                ["firstName", "lastName", "nickname"].map(field =>
-                    factory.makeCondition(field, "contains", term).ignoreCase()
-                ),
-                "or"
-            )
-        )
+        conditions.push(lib.nameCondition(["firstName", "lastName", "nickname"], term))
     if (text(p.firstName) && text(p.lastName))
         conditions.push(
             factory.makeCondition(
@@ -1611,7 +1604,11 @@ function planHire(p, userScope, lockedOffer = null) {
             findings.push({
                 code: "ORPHAN_COMPLETED",
                 severity: "info",
-                message: "The employee relationship from " + orphan.fromDateText + " is completed; no second one is made"
+                message:
+                    "The employee relationship from " +
+                    orphan.fromDateText +
+                    " is completed; no second one is made" +
+                    (orphan.fromMs > fromMs ? ". The employment starts then, not on " + dateText(fromMs) : "")
             })
         } else if (relationships.some(row => row.kind === "employment" && row.state === "ended")) {
             plan = "rehire"
@@ -1629,13 +1626,15 @@ function planHire(p, userScope, lockedOffer = null) {
                     row.typeText + " since " + row.fromDateText + " (" + row.stateText.toLowerCase() + "); it is left as it is"
             })
     }
+    // the end given is a completed relationship's too, which keeps its own when none is
+    const endMs = orphan ? (thruMs ?? orphan.thruMs) : thruMs
     // the employment the hire makes or completes, for the checks of its terms
     const employment = {
         partyRelationshipId: orphan?.partyRelationshipId || null,
         partyId: person?.partyId || "_NEW_",
         organizationPartyId,
         fromMs: orphan ? orphan.fromMs : fromMs,
-        thruMs: orphan ? orphan.thruMs : thruMs
+        thruMs: endMs
     }
     const assignmentFromMs = orphan ? Math.max(orphan.fromMs ?? -Infinity, fromMs) : fromMs
     const terms = checkTerms(
@@ -1690,6 +1689,7 @@ function planHire(p, userScope, lockedOffer = null) {
         organizationPartyId,
         fromMs,
         thruMs,
+        endMs,
         assignmentFromMs,
         person,
         matches,
@@ -1751,7 +1751,7 @@ function previewHire(p) {
         planText: planTexts[plan.plan],
         terms: Object.assign({}, plan.terms, texts, {
             fromDateText: dateText(plan.assignmentFromMs),
-            thruDateText: plan.thruMs == null ? "" : dateText(plan.thruMs)
+            thruDateText: plan.endMs == null ? "" : dateText(plan.endMs)
         }),
         findings: plan.findings,
         accountAddress: accountAddress(plan, p),
@@ -1823,6 +1823,12 @@ function hireEmployee(p) {
     let partyRelationshipId
     if (plan.orphan) {
         partyRelationshipId = plan.orphan.partyRelationshipId
+        if (plan.endMs !== plan.orphan.thruMs)
+            call("update#" + RELATIONSHIP, {
+                partyRelationshipId,
+                thruDate: stamp(plan.endMs),
+                thruDate_changeReason: reason || null
+            })
         call("create#" + EMPLOYMENT, {partyRelationshipId, termEndDate})
     } else
         partyRelationshipId = call("mantle.humanres.EmploymentServices.create#Employment", {

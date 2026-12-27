@@ -344,7 +344,8 @@ function progress(source) {
             done: !!step.done,
             approverNames: step.approverNames || "",
             eligibleCount: step.done ? null : Array.from(step.approverPartyIds || []).length,
-            callerDecides: !step.done && Array.from(step.approverPartyIds || []).includes(callerPartyId)
+            callerDecides: !step.done && Array.from(step.approverPartyIds || []).includes(callerPartyId),
+            unresolved: !step.done && !!step.unresolved
         }
     })
     const statusId = approval ? summary.statusId : null
@@ -1055,6 +1056,8 @@ function preview(p) {
     const userId = ec.user.userId,
         partyId = ec.user.userAccount?.partyId || null
     const refusal = source.sourceId && state.current ? refusalFor(source, state, userId, partyId) : null
+    // a step whose approvers may not decide this source (its author is the one named) waits for its rule to change
+    const stuck = refusal && state.current.unresolved
     return {
         preview: {
             sourceEntityName: source.sourceEntityName,
@@ -1076,7 +1079,17 @@ function preview(p) {
             refused: state.refused,
             currentStepText: state.current ? stepText(state, state.current) : "",
             canDecide: !!state.current && !state.refused && access.has("PURCHASE_APPROVE") && !refusal,
-            refusalText: refusal ? refusal[1] : "",
+            refusalText: stuck
+                ? "No one may decide step " +
+                  state.current.sequenceNum +
+                  " (" +
+                  approverText(state.current) +
+                  "): it waits until the approval policy of " +
+                  partyName(source.organizationPartyId) +
+                  " names another approver"
+                : refusal
+                  ? refusal[1]
+                  : "",
             stepRows: stepRows(source, state),
             budgetResult: budget.result,
             budgetRows: budget.budgetRows

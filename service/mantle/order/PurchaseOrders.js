@@ -711,7 +711,14 @@ function decide(p) {
     // P9: an order held for a change whose new revision was applied waits for the approval of that revision
     const revisionHold = revisions().awaitingApproval(po)
     if (po.order.statusId !== "OrderPlaced" && !revisionHold)
-        denied("ORDER_NOT_PLACED", "Purchase order " + po.orderId + " is not waiting for approval")
+        denied(
+            "ORDER_NOT_PLACED",
+            "Purchase order " +
+                po.orderId +
+                (po.order.statusId === "OrderHold"
+                    ? " is on hold: it is decided once its hold is released"
+                    : " is not waiting for approval")
+        )
     const revision = revisionOf(po.order)
     if (blank(p.orderRevision))
         denied("REVISION_REQUIRED", "Reload purchase order " + po.orderId + " and try again (revision " + revision + ")")

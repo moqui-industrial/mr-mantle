@@ -427,6 +427,10 @@ feature(
             const parts = partStatuses()
             // the features after this one send the order, which has one part
             find("mantle.order.OrderPart", {orderId, orderPartSeqId}).deleteAll()
+            // an approval of an order on hold names the hold
+            const last = run(state.buyer, O + "hold#Order", {orderId, holdTypeEnumId: "OhtPurchase"})
+            const decidedHeld = run(state.approver, P + "decide#PurchaseApproval", {orderId, orderRevision: 1}).error
+            run(state.approver, O + "release#OrderHold", {orderHoldReasonId: last.orderHoldReasonId, releaseComment: "Done"})
             return {
                 change,
                 changeRefused,
@@ -439,12 +443,14 @@ feature(
                 other: one("mantle.order.OrderHoldReason", {orderHoldReasonId: otherHold}),
                 manual,
                 heldParts,
+                decidedHeld,
                 parts
             }
         },
         then(r) {
             const {held, heldStatus, buyerRelease, released, status, other, manual, change, changeRefused, changeReleased} = r
             r.heldParts == "01OrderHold,02OrderCompleted"
+            r.decidedHeld.includes("is on hold")
             r.parts == "01OrderApproved,02OrderCompleted"
             change.error == "" && changeRefused.error.includes("ORDER_CHANGE_HOLD_RELEASE")
             changeReleased.error == "" && changeReleased.statusId == "OrderApproved"

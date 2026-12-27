@@ -69,6 +69,11 @@ const stepNames = {
     UlstSkipped: "Skipped",
     UlstScheduled: "On the date"
 }
+// What a failed step says of its error, without the "Error: " that a call's errors thrown again begin with
+const reasonOf = error =>
+    String(error.message)
+        .replace(/^(Error: )+/, "")
+        .slice(0, 1000)
 // the steps that close the account of a separated person (closingSteps, requestAccessEnd)
 const closingKinds = ["revokeAccess", "disableAccount", "endDate"]
 const stepTitles = {
@@ -593,7 +598,7 @@ function runIdentityStep(operation, stepKind, reasonText, previousEnds = null) {
         outcome = {
             statusId: "UlstFailed",
             reasonCode: error.stepCode || "STEP_FAILED",
-            reason: String(error.message).slice(0, 1000)
+            reason: reasonOf(error)
         }
     }
     if (earlierEnd != null && outcome.statusId === "UlstDone") outcome.resourceId = String(earlierEnd)
@@ -609,7 +614,7 @@ function runPause(operation, step, reasonText) {
         return {statusId: "UlstDone", reason: Number(out.pausedCount || 0) + " paused"}
     } catch (error) {
         ec.logger.error("Lifecycle " + operation.userLifecycleOperationId + " pause " + step.providerKey + " failed: " + error.message)
-        return {statusId: "UlstFailed", reasonCode: "STEP_FAILED", reason: String(error.message).slice(0, 1000)}
+        return {statusId: "UlstFailed", reasonCode: "STEP_FAILED", reason: reasonOf(error)}
     }
 }
 function refreshStatus(operationId) {
@@ -780,6 +785,9 @@ function scopedOperation(operationId, userScope = identityLib.scope()) {
     if (!visible) denied("RECORD_UNAVAILABLE", "Lifecycle operation " + text(operationId) + " is not available")
     return row
 }
+// Whom or what a waiting step waits for: only a transfer waits for a new owner, and a person is told with their invitation
+const waitsFor = step =>
+    step.reasonCode === "OPERATOR_REQUIRED" ? "an identity operator" : step.stepKind === "notify" ? "the invitation" : "a new owner"
 // requiredPermission: who may not read the owner's records reads the kind of the thing, not its name
 function stepView(step, canManage) {
     const retryable = canManage && (step.statusId === "UlstFailed" || step.statusId === "UlstWaiting")
@@ -794,10 +802,7 @@ function stepView(step, canManage) {
         resourceName: named ? step.resourceName || "" : "",
         nameWithheld: !named && !!step.resourceName,
         statusId: step.statusId,
-        statusText:
-            step.statusId === "UlstWaiting" && step.reasonCode === "OPERATOR_REQUIRED"
-                ? "Waiting for an identity operator"
-                : stepNames[step.statusId] || step.statusId,
+        statusText: step.statusId === "UlstWaiting" ? "Waiting for " + waitsFor(step) : stepNames[step.statusId] || step.statusId,
         attemptCount: Number(step.attemptCount || 0),
         reasonCode: step.reasonCode || null,
         // an owner's refusal may name what it is about
@@ -813,8 +818,8 @@ function stepView(step, canManage) {
 function operationView(row, steps) {
     const done = steps.filter(step => step.statusId === "UlstDone" || step.statusId === "UlstSkipped").length
     const failed = steps.filter(step => step.statusId === "UlstFailed").length
-    const waiting = steps.filter(step => step.statusId === "UlstWaiting").length
-    const operatorWaits = steps.filter(step => step.statusId === "UlstWaiting" && step.reasonCode === "OPERATOR_REQUIRED").length
+    const waiting = steps.filter(step => step.statusId === "UlstWaiting").map(waitsFor)
+    const waitCount = whom => waiting.filter(name => name === whom).length
     return {
         operationId: row.userLifecycleOperationId,
         userId: row.userId,
@@ -836,15 +841,13 @@ function operationView(row, steps) {
         stepCount: steps.length,
         doneCount: done,
         failedCount: failed,
-        waitingCount: waiting,
+        waitingCount: waiting.length,
         progressText: done + " of " + steps.length + " done",
         nextText: failed
             ? failed + " failed: retry"
-            : [
-                  operatorWaits ? operatorWaits + " waiting for an identity operator" : "",
-                  waiting > operatorWaits ? waiting - operatorWaits + " waiting for a new owner" : ""
-              ]
-                  .filter(Boolean)
+            : ["an identity operator", "the invitation", "a new owner"]
+                  .filter(waitCount)
+                  .map(whom => waitCount(whom) + " waiting for " + whom)
                   .join(", "),
         accountRevision: row.accountRevision || "",
         revision: stamp(row)
@@ -1007,7 +1010,7 @@ function retryLifecycleStep(p) {
                 ec.logger.error(
                     "Lifecycle " + operation.userLifecycleOperationId + " transfer of " + step.resourceId + " failed: " + error.message
                 )
-                outcome = {statusId: "UlstFailed", reasonCode: "STEP_FAILED", reason: String(error.message).slice(0, 1000)}
+                outcome = {statusId: "UlstFailed", reasonCode: "STEP_FAILED", reason: reasonOf(error)}
             }
     }
     const value = ec.entity.makeValue(STEP)
@@ -1258,7 +1261,7 @@ function inviteFor(operation) {
             )
             value.update()
         })
-    return "Sent to " + address + (out.linkPending ? "; show its link from Invitations" : "")
+    return out.linkPending ? "Not mailed: Resend in Invitations shows the link to give " + address : "Sent to " + address
 }
 // A step now (an identity operator) or waiting for one; its outcome, never an exception.
 function stepOutcome(operation, stepKind, runNow, reasonText) {
@@ -2406,7 +2409,7 @@ function closeDueAccount(operation) {
                 outcome =
                     step.stepKind === "endMemberships"
                         ? waiting()
-                        : {statusId: "UlstFailed", reasonCode: "STEP_FAILED", reason: String(error.message).slice(0, 1000)}
+                        : {statusId: "UlstFailed", reasonCode: "STEP_FAILED", reason: reasonOf(error)}
             }
         const tries = Number(step.attemptCount || 0) + 1
         if (!answer && outcome.statusId === "UlstFailed" && tries >= MOST_TRIES)
