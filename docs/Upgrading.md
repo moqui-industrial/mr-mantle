@@ -32,6 +32,9 @@ months posted before stay as they are. What their decimals left is posted with t
 **Shipping markups.** A store's markup of a shipping charge has the digits of the charge's currency. Orders and labels from before keep what
 they have. A caller of `get#ShipLabelMarkup` with a `baseAmount` passes its `currencyUomId`; without one `markedUpAmount` has two decimals.
 
+**Tax, garnishments and claims.** The tax base of a line of an order without a store and a garnishment's limit have their currency's digits,
+and an expense claim's approval request names its total with them. Orders taxed, pay runs and requests from before keep what they have.
+
 ## A page tells a refusal in words (December 2026)
 
 A refused form of BOSS or Marble, in the browser and in the terminal, showed the refusal's code before its words ("Error: STATUS_FLOW_MISSING:
