@@ -497,7 +497,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="isLastYearPeriod" type="Boolean"/>
             <parameter name="annualDepreciation" type="BigDecimal"/>
             <parameter name="monthlyDepreciation" type="BigDecimal"><description>Calculated yearDepreciation divided by 12;
-                never greater than net book value (acquireCost - salvageValue - depreciation)</description></parameter>
+                never greater than net book value (acquireCost - salvageValue - depreciation), and all of it in the last
+                month of a currency without two decimals when only the rounding is left</description></parameter>
             <parameter name="netBookValue" type="BigDecimal"/>
             <parameter name="yearBeginNetBookValue" type="BigDecimal"/>
         </out-parameters>
@@ -603,10 +604,23 @@ along with this software (see the LICENSE.md file). If not, see
             <if condition="annualDepreciation != null &amp;&amp; !toDecimal(annualDepreciation).isZero()"><then>
                 <if condition="toDecimal(annualDepreciation).compare(yearBeginNetBookValue) &gt; 0">
                     <set field="annualDepreciation" from="yearBeginNetBookValue"/></if>
-                <set field="annualDepreciation" from="toDecimal(annualDepreciation).setScale(2, 'HALF_UP')"/>
+                <!-- by the digits of the currency it is posted in, the asset's or, when it has none, its owner's -->
+                <set field="depreciationUomId" from="asset.acquireCostUomId || ec.resource.script('component://mr-mantle/service/mantle/ledger/OrganizationPolicies.js')
+                        .postingPreference(asset.ownerPartyId)?.baseCurrencyUomId || null"/>
+                <set field="annualDepreciation" from="ec.l10n.roundCurrency(annualDepreciation, depreciationUomId)"/>
 
-                <set field="monthlyDepreciation" from="annualDepreciation.divide(12).setScale(2, 'HALF_UP')"/>
+                <set field="monthlyDepreciation" from="ec.l10n.roundCurrency(annualDepreciation.divide(12), depreciationUomId)"/>
                 <if condition="monthlyDepreciation.compare(netBookValue) &gt; 0"><set field="monthlyDepreciation" from="netBookValue"/></if>
+                <!-- the last month takes what the rounding of the months before left, at most half a unit for each month and year, and
+                    nothing more, so months never posted are not caught up; in a currency of two decimals the cents stay -->
+                <script><![CDATA[
+                    const digits = ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceRounding.js').digitsOf(depreciationUomId)
+                    const isLastMonth = isLastYearPeriod && (yearsRemaining === 1 || annualDepreciation.eq(yearBeginNetBookValue))
+                    if (digits !== 2 && isLastMonth) {
+                        const roundingLimit = toDecimal(usefulLifeYears).multiply(13).divide(2 * 10 ** digits)
+                        if (netBookValue.subtract(monthlyDepreciation).compare(roundingLimit) <= 0) monthlyDepreciation = netBookValue
+                    }
+                ]]></script>
             </then><else>
                 <set field="annualDepreciation" from="0"/>
                 <set field="monthlyDepreciation" from="0"/>

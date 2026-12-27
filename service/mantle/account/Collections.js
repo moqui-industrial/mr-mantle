@@ -174,7 +174,7 @@ function storePromise(p) {
             promise.customerPartyId !== scope.customerPartyId
         )
             denied("PROMISE_UNAVAILABLE", "The promise is not available")
-        if (p.cancel !== "Y") denied("PROMISE_FIXED", "A promise is cancelled and recorded again, not changed")
+        if (!p.cancel) denied("PROMISE_FIXED", "A promise is cancelled and recorded again, not changed")
         if (promise.statusId === "CprCancelled") return {collectionPromiseId: promise.collectionPromiseId}
         call("update#" + PROMISE, {collectionPromiseId: promise.collectionPromiseId, statusId: "CprCancelled"})
         return {collectionPromiseId: promise.collectionPromiseId}
@@ -519,7 +519,7 @@ function storeLevel(p) {
         lib.policy.audit(["thruDate"], changeReason)
         call("update#" + LEVEL, {dunningLevelId: current.dunningLevelId, thruDate: ec.user.nowTimestamp})
     }
-    if (p.ended === "Y") {
+    if (p.ended) {
         if (!current) denied("LEVEL_UNAVAILABLE", "Choose the level to end")
         end()
         return {dunningLevelId: current.dunningLevelId}

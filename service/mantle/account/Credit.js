@@ -587,7 +587,7 @@ function store(p) {
                 thruDate_changeReason: changeReason
             })
     }
-    if (p.ended === "Y") {
+    if (p.ended) {
         end()
         return {customerCreditPolicyId: null, changed: current.length > 0}
     }

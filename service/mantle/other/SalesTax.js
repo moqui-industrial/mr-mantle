@@ -432,7 +432,10 @@ function order(p) {
             if (quantity.isZero()) continue
             const product = line.productId ? one("mantle.product.Product", {productId: line.productId}) : null
             if (product?.taxable === "N") continue
-            const itemTotal = quantity.multiply(toDecimal(line.unitAmount ?? 0)).setScale(2, "HALF_UP")
+            const itemTotal = ec.l10n.roundCurrency(
+                quantity.multiply(toDecimal(line.unitAmount ?? 0)),
+                header.currencyUomId || null
+            )
             const discountTotal = kept
                 .filter(
                     child =>

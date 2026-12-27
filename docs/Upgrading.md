@@ -4,6 +4,58 @@ The table check adds new tables and columns on start, but never changes a primar
 `docs/Run-Deploy.md`, Upgrading). A Mantle entity whose key changed needs its table rebuilt once on a database made
 before the change. A new database needs nothing.
 
+## BAI2 bank files in currencies without two decimals (December 2026)
+
+An amount in a BAI2 file has no decimal point, and the currency of the account's record says how many of its digits are
+decimals. Every amount was read as cents. In a bank account in yen or another currency without decimals the lines, balances and control
+totals came out a hundredth of what they are (5,000 yen as 50.00), and in Kuwaiti dinars or another of three decimals ten times as much
+(5.000 as 50.00). They are read by the currency now. A file whose currency is not the bank account's is refused, as an OFX file is
+(`STATEMENT_FILE_INVALID`): if your bank's files are refused so, set the bank account's currency right. The upgrade corrects nothing that is stored:
+
+- **The lines imported before** keep their wrong amounts. They keep their keys too (`fitId`, which begins with `B2`), so importing the file again
+  adds no line and corrects none. Correct them before the first import on the new version, when every line of such an account
+  (`mantle.account.method.PaymentMethodTrans`) whose `fitId` begins with `B2` is an old one. The right amount is the stored one times 100 without
+  decimals and divided by 10 with three: set it once with `update#PaymentMethodTrans` (`transAmount`), and note which lines you have
+  corrected. It refuses a line that a finished statement cleared: that one stays, so look through what it was agreed with.
+- **Lines imported since the upgrade** have the same kind of key and the right amount already: leave them as they are. After such an import, a line with a
+  `statementImportId` is an old one if that `StatementImport` has a `createdDate` before the upgrade. One without (from
+  `import#BaiVersion2`) is old if its `lastUpdatedStamp` is before the upgrade; a later stamp may also be of an old line that was reconciled or
+  corrected since, so compare its amount with the bank's file.
+- **What was made from such a line**, a fee, interest or a receipt recorded from it, has the wrong amount as well and is corrected as any
+  payment is.
+- **The balances** of the account (`PaymentMethod.ledgerBalance` and `availableBalance`) are right again with the next newer file.
+- **A file reviewed and not yet imported** keeps the amounts of its review: review it again instead of importing it.
+
+## Depreciation, markups and tax in currencies without two decimals (December 2026)
+
+In dollars, euros and other currencies of two decimals only a shipping charge marked up from an amount of more than two changes: the whole
+charge is rounded now, no longer the percentage alone.
+
+**Depreciation.** A month's depreciation of a fixed asset has the digits of its cost's currency: whole yen, three decimals in dinars. The
+months posted before stay as they are. In a currency without two decimals the last month of an asset's life also takes what the
+rounding of its months left, so the asset ends at its residual value; that month may have a fraction of a yen from the months posted with
+decimals. Only by the sum of the years' digits, for a life that ends in January or on the first or last day of a month, may a rest be left, as
+before. A larger rest, from months that were never posted, is not taken, and an asset whose last month is already posted keeps what it had
+left. In dollars and other currencies of two decimals a few cents may still be left after the last month, as before.
+
+**Shipping markups.** A store's markup of a shipping charge has the digits of the charge's currency. Orders and labels from before keep what
+they have. A caller of `get#ShipLabelMarkup` with a `baseAmount` passes its `currencyUomId`; without one `markedUpAmount` has two decimals.
+
+**Tax, garnishments and claims.** The tax base of a line of an order without a store and a garnishment's limit have their currency's digits,
+and an expense claim's approval request names its total with them. Orders taxed, pay runs and requests from before keep what they have.
+
+## The Due filter of open items (December 2026)
+
+The **Due** filter of the settlement workbench (`find#OpenItems`, `dueBucket`) goes by the rule of the overdue queues: an invoice is
+**Overdue** also by an unpaid earlier instalment, or, with no due date, by its invoice day. Every other one is **Not overdue**, as every credit
+is: an old credit was listed as overdue. With more than 5,000 invoices of the counterparty to check, the answer is `incomplete`.
+
+## Ending a rule, a level or a policy with true (December 2026)
+
+`store#Rule` of the bank rules, `store#Level`, and `store#Policy` and `store#Defaults` of customer credit take `ended`, and `store#Promise` takes
+`cancel`, as true as well as `Y`. True was taken as not given, so the call was refused or saved a change instead of the end. Where a
+service of yours sent it, look at what is still in effect, and end it.
+
 ## A page tells a refusal in words (December 2026)
 
 A refused form of BOSS or Marble, in the browser and in the terminal, showed the refusal's code before its words ("Error: STATUS_FLOW_MISSING:

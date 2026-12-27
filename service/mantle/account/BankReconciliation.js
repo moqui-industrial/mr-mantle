@@ -5,6 +5,7 @@
 const policy = ec.resource.script("component://mr-mantle/service/mantle/ledger/AccountingPolicy.js")
 const lib = policy.lib
 const zones = ec.resource.script("component://mr-mantle/service/mantle/party/TimeZones.js")
+const {digitsOf} = ec.resource.script("component://mr-mantle/service/mantle/account/InvoiceRounding.js")
 const {find, one, rows, denied} = lib
 const TRANS = "mantle.account.method.PaymentMethodTrans"
 const MOVEMENT = "mantle.account.payment.PaymentLegAndPayment"
@@ -93,6 +94,9 @@ const decimalText = value => String(value)
 // BAI2 (Cash Management Balance Reporting Specification 2): the groups (02) of the bank's routing number and the
 // accounts (03) of its account number; each transaction detail (16) and its continuations (88) is a line, keyed by
 // its source row since the format has no transaction id. A control total that does not match is a warning.
+// An amount has no decimal point: the currency of its account's record (03; without one the group's, 02, else the bank
+// account's) says how many of its digits are decimals, two for USD, none for JPY, three for KWD. A file in another currency
+// than the bank account's is refused, as an OFX file is: a bank line has no currency of its own.
 const baiTypes = {
     108: "PMTT_CREDIT",
     409: "PMTT_DEBIT",
@@ -114,10 +118,13 @@ function parseBai2(text, method, bankAccount) {
         while (parts.length > 1 && parts[parts.length - 1] === "") parts.pop()
         return parts
     }
+    let groupCurrency = null,
+        digits = digitsOf(method.currencyUomId)
+    const amountOf = value => toDecimal(value).divide(10 ** digits).setScale(digits, "HALF_UP")
     const statusCodes = {}
     const parseStatusCodes = fields => {
         for (let i = 0; i < fields.length; i += 4) {
-            if (fields[i + 1] && /^-?\d+$/.test(fields[i + 1])) statusCodes[fields[i]] = toDecimal(fields[i + 1]).divide(100)
+            if (fields[i + 1] && /^-?\d+$/.test(fields[i + 1])) statusCodes[fields[i]] = amountOf(fields[i + 1])
         }
     }
     const seen = new Map()
@@ -137,10 +144,11 @@ function parseBai2(text, method, bankAccount) {
             total = total.add(amount.compare(0) < 0 ? amount.multiply(-1) : amount)
         }
         // the as-of day and the bank's reference identify a line; without a reference, its whole record does
-        const parts = [asOfDay, row.transCode, row.transAmount ?? null, row.refNumber || null, row.checkNumber || null]
+        const parts = [asOfDay, row.transCode, row.keyAmount ?? null, row.refNumber || null, row.checkNumber || null]
         if (!row.refNumber) parts.push(row.raw)
         row.fitId = rowKey("B2", parts.concat([occurrence(seen, parts)]))
         delete row.raw
+        delete row.keyAmount
         result.rows.push(row)
     }
     const lines = String(text || "").split(/\r\n|\r|\n/)
@@ -157,7 +165,8 @@ function parseBai2(text, method, bankAccount) {
                 routingNumber = null
             }
             if (fields[3] !== "1") result.fileErrors.push("Only groups of type Update can be processed")
-            if (fields[6]) result.currencyUomId = fields[6]
+            groupCurrency = fields[6] || null
+            if (groupCurrency) result.currencyUomId = groupCurrency
             asOfDay = fields[4]
             // the bank's day and time, in the zone of the organization that owns the bank
             postedDate = ec.l10n.parseTimestamp(
@@ -175,7 +184,13 @@ function parseBai2(text, method, bankAccount) {
                 )
                 accountNumber = null
             }
-            if (fields[2]) result.currencyUomId = fields[2]
+            const currencyUomId = fields[2] || groupCurrency
+            if (accountNumber && currencyUomId && method.currencyUomId && currencyUomId !== method.currencyUomId)
+                result.fileErrors.push(
+                    `BAI currency [${currencyUomId}] does not match the currency ${method.currencyUomId} of ${methodLabel(method)}`
+                )
+            if (currencyUomId) result.currencyUomId = currencyUomId
+            digits = digitsOf(currencyUomId || method.currencyUomId)
             parseStatusCodes(fields.slice(3))
         }
         if (result.fileErrors.length) return
@@ -189,9 +204,10 @@ function parseBai2(text, method, bankAccount) {
             if (!/^\d{3}$/.test(type)) row.error = "The type code " + type + " is not a BAI2 detail type"
             else if (!/^\d+$/.test(amountText)) row.error = "The amount " + amountText + " is not a number"
             else {
-                let amount = toDecimal(amountText).divide(100).setScale(2, "HALF_UP")
-                if (/^[456]/.test(type)) amount = amount.multiply(-1)
-                row.transAmount = decimalText(amount)
+                const signed = amount => decimalText(/^[456]/.test(type) ? amount.multiply(-1) : amount)
+                row.transAmount = signed(amountOf(amountText))
+                // the key keeps the amount as cents, as all were read before, so that a file imported then adds nothing again
+                row.keyAmount = signed(toDecimal(amountText).divide(100).setScale(2, "HALF_UP"))
             }
             const fundType = fields[3]
             let reference
@@ -215,7 +231,7 @@ function parseBai2(text, method, bankAccount) {
             accountNumber = null
             let sum = total
             for (const value of Object.values(statusCodes)) sum = sum.add(value)
-            const control = fields[1] && /^-?\d+$/.test(fields[1]) ? toDecimal(fields[1]).divide(100) : toDecimal(0)
+            const control = fields[1] && /^-?\d+$/.test(fields[1]) ? amountOf(fields[1]) : toDecimal(0)
             if (!sum.eq(control))
                 result.warnings.push(
                     `Control sum ${decimalText(control)} did not match total ${decimalText(sum)} in the BAI file dated ${

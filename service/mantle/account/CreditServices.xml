@@ -28,7 +28,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="overdueDaysLimit" type="Integer"/>
             <parameter name="actionEnumId"><description>CpaWarn or CpaHold; CpaHold for a first policy.</description></parameter>
             <parameter name="changeReason" required="true"/>
-            <parameter name="ended" default-value="N"><description>Y ends the policy in effect.</description></parameter>
+            <parameter name="ended" type="Boolean"><description>Y ends the policy in effect.</description></parameter>
         </in-parameters>
     </service>
     <!-- hemp: mr-mantle:process/CheckCredit -->

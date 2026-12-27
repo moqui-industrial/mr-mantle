@@ -889,3 +889,22 @@ feature("missing and replaced drafts require review and one reviewed file can su
         retained[0].contentHash == retained[1].contentHash
     }
 })
+
+// Big-Reviews1 3.6: what the approver is asked to approve, to the digits of the claim's currency
+feature("a claim's approval request states its total with its currency's decimals", {
+    when() {
+        const {kinds} = ec.resource.script("component://mr-mantle/service/mantle/humanres/PeopleApprovalKinds.js")
+        const asked = (amount, extra) => {
+            const {invoiceId} = newClaim(state.uAna, state.ana, extra)
+            line(state.uAna, invoiceId, amount)
+            const {amount: text, currencyUomId} = kinds.PakExpenseClaim.describe(invoiceId).message
+            return text + " " + currencyUomId
+        }
+        return {dinar: asked("12.345", {currencyUomId: "KWD"}), yen: asked("1200", {currencyUomId: "JPY"}), dollar: asked("40")}
+    },
+    then({dinar, yen, dollar}) {
+        dinar == "12.345 KWD"
+        yen == "1200 JPY"
+        dollar == "40.00 USD"
+    }
+})

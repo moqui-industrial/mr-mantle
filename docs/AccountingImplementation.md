@@ -759,7 +759,10 @@ them `BANK_RECONCILE`, and a deposit `PAYMENT_EDIT` with `PAYMENT_VIEW`. Callers
 check `check#BankAccess` first; those services keep running for the statement message consumers.
 
 - **Line identity.** A bank line's key (`fitId`) is the bank's FIT id in OFX, and a source-row key in BAI2 and CSV
-  (a hash of the row and its occurrence in the file), so a file imported again adds nothing (F33).
+  (a hash of the row and its occurrence in the file), so a file imported again adds nothing (F33). A BAI2 amount has no
+  decimal point and is read by the digits of its account's currency (the 03 record's, else the 02's, else the bank
+  account's), and refused when that is not the bank account's currency; its key keeps the amount as cents, as every
+  currency was read before December 2026.
   `account/BankReconciliation.js` reads the three formats; `import#BaiVersion2` and `import#OfxVersion1` use it and
   skip known lines.
 - **Statement import.** `preview#CsvStatement` shows a CSV with its column mapping. `review#StatementImport` keeps a
@@ -882,7 +885,8 @@ the totals of each currency; and, for one party or with `detail` Y, each invoice
 **Overdue (Big-Reviews1 1.12, 3.1).** One rule, `Aging.js` on `pastDue`: an invoice is overdue when a portion of its due
 schedule was due before its organization's today and is unpaid, so not on its due day, and by an earlier instalment
 though its due date is later; one with no due date by its accounting (or invoice) day; a credit never. `overdueNow` answers it for invoices read (Payables' supplier summary, Projects' chips),
-`overdueCondition` for a list and its count (the Overdue queues of Receivables, Payables and Marble's Find Invoice).
+`overdueCondition` for a list and its count (the Overdue queues of Receivables, Payables and Marble's Find Invoice),
+and `overdue` with the invoices its due dates do not show for `find#OpenItems`, whose Due filter lists the rest as not overdue.
 `CollectionServices.find#CollectionWork` is the collections work list over it, grouped by customer and currency, as
 dunning and the credit check age. `InvoiceAgingSummary` is fixed (F36): H2's day
 sign, the last bucket from 4×periodDays+1 and no party role joins.

@@ -1493,7 +1493,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="amountThru" type="BigDecimal"/>
             <parameter name="partyId"/>
             <parameter name="autoApply" default-value="N"/>
-            <parameter name="ended" default-value="N"/>
+            <parameter name="ended" type="Boolean"/>
             <parameter name="changeReason"/>
         </in-parameters>
         <out-parameters>
@@ -1507,7 +1507,7 @@ along with this software (see the LICENSE.md file). If not, see
                         disable-authz="true"/>
                 <if condition="rule == null || rule.organizationPartyId !== organizationPartyId">
                     <return error="true" message="RULE_UNAVAILABLE: The bank rule is not available"/></if>
-                <if condition="ended === 'Y'">
+                <if condition="ended">
                     <service-call name="update#mantle.account.method.BankMatchRule" disable-authz="true"
                             in-map="{bankMatchRuleId:bankMatchRuleId, thruDate:ec.user.nowTimestamp,
                                 thruDate_changeReason:changeReason || null}"/>

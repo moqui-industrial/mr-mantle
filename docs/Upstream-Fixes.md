@@ -15,6 +15,25 @@ changed here. Each is a candidate to take back upstream. Add one entry per fix, 
 - **Verification:** Mantle `InvoicePaymentMisc`, `OrderLifecycle`, `WorkManualTimeBilling` and `FinancialAccountServices`.
 - **Upstream candidate:** round by `ec.l10n.roundCurrency` at these sites; no schema change.
 
+## Bank files, depreciation and shipping markups at two decimals in every currency (Dec 27, 2026)
+
+- **Behavior:** `import#BaiVersion2` divided every BAI2 amount by 100, though the format has no decimal point and the
+  currency says how many digits are decimals: 5,000 yen became 50.00 and 5.000 dinars 50.00.
+  `calculate#FixedAssetDepreciation` rounded the year and the month to two decimals. A store's shipping markup
+  (`CarrierServices`, `ShipmentInfoServices`, six copies in the first and one in the second) rounded the percentage alone to two
+  decimals and left the rest of the charge as it was.
+- **Fixed here:** a BAI2 amount is read by the digits of its account's currency (`account/BankReconciliation.js`), its key
+  still made of the amount as cents, so a file imported before adds nothing. Depreciation rounds by
+  `ec.l10n.roundCurrency`; in a currency without two decimals the last month takes what the rounding of the months before
+  left (28 yen of 1,000,000 over nine years, by the straight line). One function (`shipment/ShipLabelMarkup.js`) rounds the whole marked
+  up charge to its currency.
+- **Not changed:** in a currency of two decimals the rounding of the months may leave some cents after an asset's last
+  month, as upstream.
+- **Verification:** Mantle `AccountingBankReconciliation` (yen and dinar files, imported again), `AccountingFixedAssets`
+  (yen, dinars and dollars; the last month by each method), `StoreShippingRates` and `CarrierServices` (markups).
+- **Upstream candidate:** the same rounding by currency at these places; lines already imported in such a currency need
+  their amounts corrected (docs/Upgrading.md). No schema change.
+
 ## Order and invoice lines rounded to two decimals in every currency (Dec 17, 2026)
 
 - **Behavior:** an order's and an invoice's line amounts rounded to a literal two decimals in every currency (the
@@ -30,7 +49,8 @@ changed here. Each is a candidate to take back upstream. Add one entry per fix, 
   so its total stays its posted receivable (`account/InvoiceRounding.js`; docs/Upgrading.md). A new `get#OrderTotals`
   gives an order's totals by kind over `get#OrderItemTotal`; the shop's checkout asks that total, which a price of three
   decimals had left a cent from the order's own.
-- **Not changed:** shipping rate markups (`CarrierServices`, `ShipmentInfoServices`) and asset depreciation still round to two.
+- **Changed later:** time entry and project billing amounts, shipping rate markups and asset depreciation (the two entries of
+  Dec 27, 2026).
 - **Verification:** Mantle `OrderLifecycle` (a three-decimal price in USD with its print, a KWD order and invoice, a KWD
   order with a discount shipped, invoiced and paid, an invoice posted at two digits) and `ShopCheckout` (the checkout's
   due amount and payment equal to the order's total).
