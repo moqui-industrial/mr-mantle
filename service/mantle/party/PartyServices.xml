@@ -355,11 +355,9 @@ along with this software (see the LICENSE.md file). If not, see
                 }
                 // each part in a transaction of its own: an error in one marks only its own transaction rollback-only
                 const callService = (name, parameters) => {
-                    const call = ec.service.sync().name(name).parameters(parameters).requireNewTransaction(true)
-                    // The shell publisher requests the recipient's counts. Only an internal caller
-                    // passed the cross-user guard above. Preserve that check on the six fixed reads.
-                    if (wasDisabled && userId !== currentUserId) call.disableAuthz()
-                    const out = call.call()
+                    // The user's own counts, or an internal caller's, who passed the guard above. A nested call asks the user's
+                    // grants again, and the shell counts for everybody, whatever apps they have: the six fixed reads go without.
+                    const out = ec.service.sync().name(name).parameters(parameters).requireNewTransaction(true).disableAuthz().call()
                     if (out == null) throw new Error(`${name} answered nothing`)
                     return out
                 }

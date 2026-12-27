@@ -303,13 +303,19 @@ feature("the shell counts: Today, overdue, unviewed notifications, approvals, un
         const rows = unviewed()
         const counts = as("Ada", () => call(COUNTS, {}))
         const framework = as("Ada", () => call("org.moqui.ui.ShellServices.get#ShellCounts", {}))
+        // the page's own request, by a user whose groups give none of the services that count
+        const shell = as("Ada", () => {
+            ec.artifactExecution.enableAuthz()
+            try { return JSON.parse(ec.screen.makeTest().rootScreen("component://webroot/screen/webroot.xml").render("shellData", {}, null).output) }
+            finally { ec.artifactExecution.disableAuthz() }
+        })
         const internal = call(COUNTS, { userId: user.Ada })
         as("Ada", () => call("mantle.party.CommunicationServices.set#InternalMessageState", { communicationEventId: messageId, read: true }))
         const afterRead = as("Ada", () => call(COUNTS, {}))
         const title = (id) => ec.entity.find("moqui.security.user.NotificationMessage").condition("notificationMessageId", id).one().titleText
-        return { beforeView, afterView, rows, counts, framework, internal, afterRead, mentionTitle: title(mentionId), reminderTitle: title(reminderId) }
+        return { beforeView, afterView, rows, counts, framework, shell, internal, afterRead, mentionTitle: title(mentionId), reminderTitle: title(reminderId) }
     },
-    then({ beforeView, afterView, rows, counts, framework, internal, afterRead, mentionTitle, reminderTitle }) {
+    then({ beforeView, afterView, rows, counts, framework, shell, internal, afterRead, mentionTitle, reminderTitle }) {
         counts.counts.today == 6
         counts.counts.overdue == 1
         // the Notifications and the automatic Updates inbox together are every unviewed row
@@ -322,6 +328,7 @@ feature("the shell counts: Today, overdue, unviewed notifications, approvals, un
         afterView.counts.notifications == beforeView.counts.notifications - 1
         beforeView.counts.messages == 0
         framework.counts == counts.counts
+        shell.counts == counts.counts
         // another user's counts, for internal work (in the session's time zone, which is not Ada's here)
         internal.counts.notifications + internal.counts.updates == rows
         internal.counts.messages == 1
