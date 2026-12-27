@@ -1092,6 +1092,8 @@ along with this software (see the LICENSE.md file). If not, see
                 // PaymentMethod
                 methodCount = moveAll("mantle.account.method.PaymentMethod", "ownerPartyId", "ownerPartyId")
                 if (methodCount) ec.message.addMessage(`Moved ${methodCount} Payment Methods from Party ${fromPartyId} to ${toPartyId}`)
+                // its bills in the payment runs that are not approved yet, now that its bank accounts are the kept party's
+                ec.resource.script('component://mr-mantle/service/mantle/account/PaymentRuns.js').mergePayee(toPartyId, fromPartyId, true)
                 // a card still being added becomes the kept party's
                 moveAll("mantle.account.method.PaymentCardEntry", "partyId", "partyId")
 

@@ -28,6 +28,7 @@
 //   which one is closed, no pay run being approved or paid, neither the other's manager or reviewer, and not both in one training
 //   session (EMPLOYMENT_OVERLAP, PAYSLIP_PERIOD, RATE_CONFLICT, TAX_DETAILS_CONFLICT, TIMESHEET_CONFLICT, PAY_RUN_OPEN,
 //   PEOPLE_LINE_CONFLICT, TRAINING_CONFLICT);
+// - no approved payment run pays the merged party (account/PaymentRuns.js mergePayee: PAYMENT_RUN_OPEN);
 // - no active automation enrollment, live event registration of an occurrence not ended or recipient waiting in a send of the
 //   merged party (impl-marketing P19, F82: ENROLLMENT_ACTIVE, ENROLLMENT_CONFLICT, REGISTRATION_ACTIVE, RECIPIENT_PENDING;
 //   mantle/marketing/MarketingPartyMerge.js, which also moves Marketing's rows after merge#Parties' own moves). A system merge
@@ -172,6 +173,7 @@ function rules(to, from, admitted, options = {}) {
     ec.resource.script("component://mr-mantle/service/mantle/party/PartyPeriodMerge.js")
         .check(to.partyId, from.partyId, admitted.by === "system")
     ec.resource.script("component://mr-mantle/service/mantle/humanres/PeopleMerge.js").check(to.partyId, from.partyId)
+    ec.resource.script("component://mr-mantle/service/mantle/account/PaymentRuns.js").mergePayee(to.partyId, from.partyId)
     // Marketing P19 (impl-marketing F82; design-marketing §10): an active enrollment, a live registration of an occurrence not ended
     // and a recipient still waiting in a send refuse the merge, naming the record (MarketingPartyMerge.js)
     marketingMerge().refusals(from.partyId, to.partyId, {
