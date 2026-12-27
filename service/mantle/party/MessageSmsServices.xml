@@ -21,13 +21,14 @@
     <service verb="queue" noun="NoticeText" allow-remote="false">
         <description>A transactional notice as a text (Big-Reviews1 6.11, Easy-Wins D-11), a delivery of the ledger on the channel
             MdcSms (source MdsrcNoticeText, the text in its parameters) beside the notice's email, for its source to call with the
-            event, the recipient, the organization it is from and the words. Off unless the install can text (the framework's
-            check#SystemSender: SMS_UNAVAILABLE, nothing queued); only to the recipient's current mobile number that allows
-            solicitation (NO_NUMBER), with their recorded consent to texts with the organization for that number, or for none
-            by name (PcpSms granted and not withdrawn, of the organization else global: NO_CONSENT), to a number not
-            suppressed for it (SUPPRESSED). The ledger checks the consent again at the hand-off and sends it as a non-promotional text. Internal: no permission is asked,
-            so only Mantle sources call it. Unwired on purpose: no notice calls it yet, as which notices go by text and how they are
-            throttled is the owner's decision (Big-Reviews1 6.11).</description>
+            event, the recipient, the organization it is from and the words. It goes by the organization's sending profile for
+            texts whose purpose is transactional, which gives the number, the quiet hours and the throttle: with none nothing is
+            queued (NO_PROFILE), nor with none that is ready (SMS_UNAVAILABLE). Only to a current mobile
+            number of the recipient's that allows solicitation (NO_NUMBER), with their recorded consent to texts with the
+            organization for that number, or for none by name (PcpSms granted and not withdrawn, of the organization else global:
+            NO_CONSENT), to a number not suppressed for it (SUPPRESSED). The ledger checks the consent again at the hand-off and
+            sends it as a non-promotional text. Internal: no permission is asked, so only Mantle sources call it, on or after
+            the commit of what they tell.</description>
         <in-parameters>
             <parameter name="eventKey" required="true"/>
             <parameter name="recipientPartyId" required="true"/>

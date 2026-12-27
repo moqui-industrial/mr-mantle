@@ -19,11 +19,15 @@
  * - STOP (note#SmsKeyword, the EECA SmsOptOut.eecas.xml on the framework's moqui.call.SmsOptOut): a STOP to one of an organization's
  *   numbers withdraws PcpSms with that organization for every party holding the number (once: a party already withdrawn there is left)
  *   and adds an SMS suppression of the number for it (never doubled). A START ends neither: new consent needs new evidence.
+ * - Notices (queue#NoticeText, Big-Reviews1 D-11): a transactional text beside a notice's email, for an organization with a ready
+ *   profile for transactional texts.
  * Reads and writes are the authority's own (authorization disabled); only Mantle services and the framework's hook call these.
  */
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {find, one, call, ms} = lib
 const suppressions = ec.resource.script("component://mr-mantle/service/mantle/party/MessageSuppressions.js")
+// loaded when a notice asks for its profile, as that module loads this one for a text message profile
+const profiles = () => ec.resource.script("component://mr-mantle/service/mantle/party/MessageSendingProfiles.js")
 const NUMBER = "moqui.call.PhoneNumber"
 const BRIDGE = "moqui.chat.ChatBridge"
 const {text, blank} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
@@ -265,14 +269,20 @@ function consent(p) {
 }
 
 // ===== Big-Reviews1 6.11 (Easy-Wins D-11): texts for transactional notices =====
-// Whether this install can text at all: the framework's system sender is set up (a number with a messaging bridge that is on).
-function textingAvailable() {
-    try {
-        return call("org.moqui.SmsServices.check#SystemSender", {}).available === true
-    } catch (error) {
-        ec.message.clearErrors()
-        return false
-    }
+// The sending profile an organization's notices go by: {profile}, or the reason there is none. Its number, quiet hours, throttle and
+// cost are the profile's, and having one is how the organization turns these texts on, so one with no purpose set, a campaign's
+// too, does not: a text message profile in effect for transactional messages, ready (readinessOf). NO_PROFILE with none,
+// SMS_UNAVAILABLE when none of them is ready.
+function noticeProfile(organizationPartyId) {
+    const rows = Array.from(
+        find("mantle.party.MessageSendingProfile", {organizationPartyId, channelEnumId: "MdcSms", purposeEnumId: "MtpTransactional"})
+            .conditionDate("fromDate", "thruDate", ec.user.nowTimestamp)
+            .orderBy("messageSendingProfileId")
+            .list()
+    )
+    if (!rows.length) return {reasonCode: "NO_PROFILE"}
+    const profile = rows.find(row => profiles().readinessOf(row).ready)
+    return profile ? {profile} : {reasonCode: "SMS_UNAVAILABLE"}
 }
 // The numbers a party's notices may be texted to: their current mobile numbers (PhoneMobile) that do not refuse solicitation, as
 // E.164, the newest first.
@@ -287,18 +297,18 @@ const noticeNumbersOf = partyId =>
         .map(e164Of)
         .filter(Boolean)
 // queue#NoticeText: a transactional notice (a party's own order, invoice or case) as a text through the delivery ledger, beside its
-// email, only when the install can text (else SMS_UNAVAILABLE, nothing queued), the recipient has a mobile number (NO_NUMBER) and
-// has recorded consent to texts with the organization for it (PcpSms granted, not withdrawn; NO_CONSENT), and the number is not
-// suppressed for it (SUPPRESSED). The ledger checks the consent again when it hands the text off.
-// {queued, reasonCode, deliveryId, statusId}
-// Unwired on purpose: no notice calls it yet; which notices go by text, and their throttling, are the owner's to decide.
+// email, by the organization's sending profile (else nothing is queued: NO_PROFILE, SMS_UNAVAILABLE), only when the recipient has a
+// mobile number (NO_NUMBER) and has recorded consent to texts with the organization for it (PcpSms granted, not withdrawn;
+// NO_CONSENT), and the number is not suppressed for it (SUPPRESSED). The ledger checks the consent again when it hands the text off,
+// outside the profile's quiet hours and within its throttle. {queued, reasonCode, deliveryId, statusId}
 function queueNotice(p) {
     const recipientPartyId = text(p.recipientPartyId)
     const organizationPartyId = text(p.organizationPartyId)
     const smsText = text(p.smsText)
     if (!text(p.eventKey) || !recipientPartyId || !organizationPartyId || !smsText)
         throw new Error("A notice's text needs its event, recipient, organization and text")
-    if (!textingAvailable()) return {queued: false, reasonCode: "SMS_UNAVAILABLE"}
+    const {profile, reasonCode} = noticeProfile(organizationPartyId)
+    if (!profile) return {queued: false, reasonCode}
     const numbers = noticeNumbersOf(recipientPartyId)
     if (!numbers.length) return {queued: false, reasonCode: "NO_NUMBER"}
     const number = numbers.find(value => smsConsentWith(recipientPartyId, organizationPartyId, value).granted)
@@ -313,6 +323,7 @@ function queueNotice(p) {
         channelEnumId: "MdcSms",
         templateKey: text(p.noticeKey) || "notice",
         organizationPartyId,
+        sendingProfileId: profile.messageSendingProfileId,
         transactional: true,
         bodyParameters: {smsText},
         recordEntityName: text(p.recordEntityName) || null,

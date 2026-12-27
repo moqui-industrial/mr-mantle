@@ -1,11 +1,13 @@
 // Texts for transactional notices (Big-Reviews1 6.11, Easy-Wins D-11; MessageSms.js queueNotice, the MdcSms hand-off of
-// MessageDeliveries.js): off unless the install can text (the framework's system sender); only to a mobile number, with the
-// recipient's recorded consent to texts with the organization, checked again at the hand-off. The gateway is a stub: the
-// framework's SMS adapter at a closed loopback port, so nothing leaves the machine. Standalone: spec-local organization, parties
-// and numbers, and the system's number put back after. Run: ./moq test mr-mantle --spec NoticeTexts
+// MessageDeliveries.js): off unless the organization has a ready SMS sending profile for transactional messages, which gives the
+// number, quiet hours and throttle; only to a mobile number, with the recipient's recorded consent to texts with the organization,
+// checked again at the hand-off. The gateway is a stub: the framework's SMS adapter at a closed loopback port, so nothing leaves
+// the machine. Standalone: spec-local organization, parties and numbers, no system number, put back after.
+// Run: ./moq test mr-mantle --spec NoticeTexts
 const prefix = "NTXT"
 const org = prefix + "_ORG"
 const bridge = prefix + "_BRIDGE"
+const profile = prefix + "_PROFILE"
 const OURS = "+15550008100"
 const numbers = {Ann: "+15550108111", Bob: "+15550108112", Dee: "+15550108113"}
 const ids = {}
@@ -42,7 +44,8 @@ function run(service, parameters) {
         ec.message.popErrors()
     }
 }
-function mobile(partyId, number, contactMechId = partyId + "_TN", days = 30) {
+const change = (entity, fields) => sys(() => ec.service.sync().name("update#" + entity).parameters(fields).call())
+function mobile(partyId, number, contactMechId = partyId + "_TN", days = 30, contactMechPurposeId = "PhoneMobile") {
     make("mantle.party.contact.ContactMech", {contactMechId, contactMechTypeEnumId: "CmtTelecomNumber"})
     make("mantle.party.contact.TelecomNumber", {
         contactMechId,
@@ -53,7 +56,7 @@ function mobile(partyId, number, contactMechId = partyId + "_TN", days = 30) {
     make("mantle.party.contact.PartyContactMech", {
         partyId,
         contactMechId,
-        contactMechPurposeId: "PhoneMobile",
+        contactMechPurposeId,
         fromDate: ago(days)
     })
     return contactMechId
@@ -90,6 +93,9 @@ spec({
         systemNumberBefore = one("moqui.call.VoicePolicy", {voicePolicyId: "DEFAULT"})?.smsSystemNumber || null
         make("mantle.party.Party", {partyId: org, partyTypeEnumId: "PtyOrganization"})
         make("mantle.party.Organization", {partyId: org, organizationName: "Notice texts spec"})
+        make("mantle.party.PartyRole", {partyId: org, roleTypeId: "OrgInternal"})
+        // an organization's own number is enough: the install has no system number
+        systemNumber(null)
         // the stub gateway: the framework's SMS adapter at a closed loopback port (nothing is taken)
         make("moqui.chat.ChatBridge", {
             chatBridgeId: bridge,
@@ -100,6 +106,7 @@ spec({
             configJson: JSON.stringify({apiKey: "spec-key", apiBaseUrl: "http://127.0.0.1:9", allowInternalAddresses: true})
         })
         make("moqui.call.PhoneNumber", {phoneNumber: OURS, messagingBridgeId: bridge, description: "Notice texts spec"})
+        mobile(org, OURS, org + "_TN", 30, "PhonePrimary")
         // Ann has a mobile number and consented to texts with the organization; Bob has a mobile number and no consent; Cal no
         // mobile; Dee consented for the number she has
         for (const name of ["Ann", "Bob", "Cal", "Dee"]) {
@@ -117,27 +124,61 @@ spec({
     }
 })
 
-feature("a notice's text is queued only when the install can text, to a mobile number, with the recipient's recorded consent", {
+feature("a notice's text is queued only with a ready transactional profile, to a mobile number, with the recipient's recorded consent", {
     when() {
-        systemNumber(null)
-        const off = run(S + "queue#NoticeText", notice("Ann"))
-        systemNumber(OURS)
-        const ann = run(S + "queue#NoticeText", notice("Ann"))
+        const ask = name => run(S + "queue#NoticeText", notice(name))
+        const none = ask("Ann")
+        make("mantle.party.MessageSendingProfile", {
+            messageSendingProfileId: profile,
+            organizationPartyId: org,
+            profileName: "Notice texts spec",
+            channelEnumId: "MdcSms",
+            fromPhoneNumber: OURS,
+            purposeEnumId: "MtpPromotional",
+            fromDate: ago(30)
+        })
+        const promotional = ask("Ann")
+        const store = fields => change("mantle.party.MessageSendingProfile", {messageSendingProfileId: profile, ...fields})
+        // one whose number is not the organization's is not ready
+        store({purposeEnumId: "MtpTransactional", fromPhoneNumber: "+15550008109"})
+        const notReady = ask("Ann")
+        store({fromPhoneNumber: OURS})
+        const ann = ask("Ann")
         const delivery = one("mantle.party.MessageDelivery", {messageDeliveryId: ann.deliveryId || "-"})
-        return {
-            off,
-            ann,
-            delivery,
-            bob: run(S + "queue#NoticeText", notice("Bob")),
-            cal: run(S + "queue#NoticeText", notice("Cal"))
-        }
+        return {none, promotional, notReady, ann, delivery, bob: ask("Bob"), cal: ask("Cal")}
     },
-    then({off, ann, delivery, bob, cal}) {
-        off.queued == false && off.reasonCode == "SMS_UNAVAILABLE"
+    then({none, promotional, notReady, ann, delivery, bob, cal}) {
+        none.queued == false && none.reasonCode == "NO_PROFILE"
+        promotional.queued == false && promotional.reasonCode == "NO_PROFILE"
+        notReady.queued == false && notReady.reasonCode == "SMS_UNAVAILABLE"
         ann.queued == true
         delivery.channelEnumId == "MdcSms" && delivery.transactional == "Y" && delivery.toAddress == numbers.Ann
+        delivery.messageSendingProfileId == profile
         bob.queued == false && bob.reasonCode == "NO_CONSENT"
         cal.queued == false && cal.reasonCode == "NO_NUMBER"
+    }
+})
+
+feature("a notice's text waits out the profile's quiet hours untried, then is handed off from the profile's number", {
+    when() {
+        const {deliveryId} = run(S + "queue#NoticeText", Object.assign(notice("Ann"), {eventKey: prefix + ":quiet"}))
+        const attempt = () => {
+            run("mantle.party.MessageServices.attempt#Delivery", {deliveryId})
+            return one("mantle.party.MessageDelivery", {messageDeliveryId: deliveryId})
+        }
+        const clock = hours => new Date(Date.now() + hours * 3600000).toISOString().slice(11, 16)
+        const quiet = (quietFrom, quietThru) =>
+            change("mantle.party.MessageSendingProfile", {messageSendingProfileId: profile, quietFrom, quietThru, timeZone: "UTC"})
+        quiet(clock(-1), clock(2))
+        const waiting = attempt()
+        quiet(clock(-3), clock(-1))
+        return {waiting, tried: attempt(), waitMinutes: (Number(waiting.nextAttemptDate) - Date.now()) / 60000}
+    },
+    then({waiting, tried, waitMinutes}) {
+        waiting.statusId == "MdsQueued" && Number(waiting.attemptCount) == 0
+        waitMinutes > 110 && waitMinutes < 125
+        // the closed port: the provider was not reached, so it is tried again
+        tried.statusId == "MdsRetry" && Number(tried.attemptCount) == 1
     }
 })
 
