@@ -456,7 +456,7 @@ const excludedPurposes = ["OrpRecurringTemplate", "OrpSalesQuoteTemplate"]
 const cancellableStatuses = ["OrderPlaced", "OrderProcessing", "OrderApproved", "OrderHold"]
 const issuedInvoices = ec.resource.script("component://mr-mantle/service/mantle/ledger/InvoiceBalances.js").issuedStatuses
 const shownShipments = ["ShipPacked", "ShipShipped", "ShipDelivered"]
-const openCaseStatuses = ["ReqSubmitted", "ReqReviewed", "ReqWaitingCustomer", "ReqInProgress"]
+const {openStatuses: openCaseStatuses} = ec.resource.script("component://mr-mantle/service/mantle/request/CaseStatuses.js")
 const orderStateTexts = {
     OrderPlaced: "Received",
     OrderProcessing: "Received",
