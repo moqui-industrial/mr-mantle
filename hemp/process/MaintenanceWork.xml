@@ -26,6 +26,7 @@ along with this software (see the LICENSE.md file). If not, see
     <link type="implements" artifact="service:mantle.work.MaintenanceServices.report#MaintenanceProblem"/>
     <link type="implements" artifact="service:mantle.work.MaintenanceServices.triage#MaintenanceRequest"/>
     <link type="implements" artifact="service:mantle.work.MaintenanceServices.schedule#MaintenanceWorkOrder"/>
+    <link type="implements" artifact="service:mantle.work.MaintenanceServices.take#MaintenanceWorkOrder"/>
     <link type="implements" artifact="service:mantle.work.MaintenanceServices.transition#MaintenanceWorkOrder"/>
     <link type="implements" artifact="service:mantle.work.ProcessServices.record#ProcessStep"/>
     <link type="implements" artifact="service:mantle.work.MaintenanceExecutionServices.issue#MaintenanceMaterial"/>

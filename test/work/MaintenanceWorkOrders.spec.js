@@ -331,6 +331,122 @@ feature("Start is refused to an unassigned technician; assigned, they start it a
     }
 })
 
+feature("A technician sees the work nobody has and takes it: for themself, once, and a team's only as its member", {
+    when() {
+        const ids = found => Array.from(found.workOrderList || []).map(row => row.workEffortId)
+        const list = (user, parameters = {}) => as(user, S + "find#MaintenanceWorkOrders", parameters)
+        const take = (user, workEffortId, more = {}) =>
+            as(user, S + "take#MaintenanceWorkOrder", Object.assign({workEffortId}, more))
+        const make = (name, more = {}) =>
+            as(
+                state.planner,
+                S + "create#MaintenanceWorkOrder",
+                Object.assign({assetId: prefix + "_FAN", workEffortName: name}, more)
+            ).workEffortId
+        const teams = make("Fan guard rattles", {teamPartyId: prefix + "_TEAM"})
+        const other = as(state.otherPlanner, S + "create#MaintenanceWorkOrder", {
+            assetId: prefix + "_OTHER_PUMP",
+            workEffortName: "Other pump hums"
+        }).workEffortId
+        const before = list(state.tech, {unassigned: "Y"})
+        const readBefore = as(state.tech, S + "get#MaintenanceWorkOrder", {workEffortId: state.room})
+        const startBefore = as(state.tech, S + "transition#MaintenanceWorkOrder", {workEffortId: state.room, action: "start"})
+        const stale = take(state.tech, state.room, {expectedRevision: revision(state.room) + 1})
+        const planner = take(state.planner, state.room)
+        const outsider = take(state.tech, other)
+        const notMember = [ids(before).includes(teams), take(state.tech, teams)]
+        const taken = take(state.tech, state.room, {expectedRevision: revision(state.room)})
+        const second = take(state.tech2, state.room)
+        const again = take(state.tech, state.room)
+        const mine = list(state.tech, {mine: "Y"})
+        const others = list(state.tech2)
+        call("create#mantle.party.PartyRelationship", {
+            relationshipTypeEnumId: "PrtMember",
+            fromPartyId: state.TECH2_PARTY,
+            toPartyId: prefix + "_TEAM",
+            toRoleTypeId: "OrgTeam",
+            fromDate: since
+        })
+        const member = [ids(list(state.tech2, {unassigned: "Y"})).includes(teams), take(state.tech2, teams).workEffortId]
+        const closed = make("Fan switch sticks")
+        as(state.supervisor, S + "transition#MaintenanceWorkOrder", {
+            workEffortId: closed,
+            action: "cancel",
+            cancelReasonEnumId: "McrDuplicate"
+        })
+        const assignees = Array.from(
+            ec.entity
+                .find("mantle.work.effort.WorkEffortParty")
+                .condition({workEffortId: state.room, roleTypeId: "Assignee"})
+                .conditionDate("fromDate", "thruDate", null)
+                .disableAuthz()
+                .list()
+        ).map(row => row.partyId)
+        const read = {
+            beforeIds: ids(before),
+            canTake: Array.from(before.workOrderList).every(row => row.canTake),
+            mineIds: ids(mine),
+            minesTake: Array.from(mine.workOrderList).some(row => row.canTake),
+            otherIds: ids(others)
+        }
+        return {
+            read,
+            readBefore,
+            startBefore,
+            stale,
+            planner,
+            outsider,
+            notMember,
+            taken,
+            second,
+            again,
+            member,
+            teams,
+            closed,
+            assignees,
+            closedStatus: work(closed).statusId,
+            closedTake: take(state.tech, closed)
+        }
+    },
+    then({
+        read,
+        readBefore,
+        startBefore,
+        stale,
+        planner,
+        outsider,
+        notMember,
+        taken,
+        second,
+        again,
+        member,
+        teams,
+        assignees,
+        closedStatus,
+        closedTake
+    }) {
+        read.beforeIds.includes(state.room) && read.beforeIds.includes(state.survey)
+        read.canTake == true
+        // it is read as their own would be, and nothing is done on it before it is theirs
+        readBefore.canTake == true && readBefore.assigned == false && readBefore.canLogTime == false
+        startBefore == "NOT_ASSIGNED"
+        stale == "RECORD_CHANGED"
+        planner == "PERMISSION_DENIED"
+        outsider == "RECORD_UNAVAILABLE"
+        notMember == [false, "NOT_ASSIGNED"]
+        taken.workEffortId == state.room && taken.revision == revision(state.room)
+        second == "WORK_TAKEN"
+        again == "WORK_YOURS"
+        assignees == [state.TECH_PARTY]
+        read.mineIds.includes(state.room)
+        read.minesTake == false
+        !read.otherIds.includes(state.room)
+        member == [true, teams]
+        closedStatus == "WeCancelled"
+        closedTake == "NOT_ASSIGNED"
+    }
+})
+
 feature("Complete is refused with a running timer and writes the entered finish; a supervisor closes the work", {
     when() {
         const timer = as(state.tech, S + "start#MaintenanceTimer", {workEffortId: state.corrective})

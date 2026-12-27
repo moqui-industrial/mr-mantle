@@ -22,7 +22,8 @@ along with this software (see the LICENSE.md file). If not, see
 <services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
     <service verb="find" noun="MaintenanceWorkOrders" allow-remote="false">
         <description>The work orders of the user's maintenance scope (MAINTENANCE_VIEW; with MAINTENANCE_ASSIGNED_VIEW alone, those
-            assigned to the user; PERMISSION_DENIED without), never a template or a step, scoped and filtered in the query before
+            assigned to the user and, with MAINTENANCE_EXECUTE, those they may take (take#MaintenanceWorkOrder; canTake on the
+            row); PERMISSION_DENIED without), never a template or a step, scoped and filtered in the query before
             paging: text (id or name), organization, facility (with those inside it), equipment, status (open by default; done; all;
             or one), kind, source, high priority, overdue, blocked (on hold), mine, an assignee, a team, unassigned, and a window
             (fromDate, thruDate). Ordered by priority and due. Each row carries its target, organization, assignees, team, window,
@@ -91,6 +92,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="blockerList" type="List"/>
             <parameter name="canEdit" type="Boolean"/>
             <parameter name="canSchedule" type="Boolean"/>
+            <parameter name="canTake" type="Boolean"><description>It has no technician and the caller may make it theirs
+                (take#MaintenanceWorkOrder)</description></parameter>
             <parameter name="canLogTime" type="Boolean"/>
             <parameter name="assigned" type="Boolean"/>
             <parameter name="historyList" type="List"/>
@@ -107,6 +110,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="blockerList" from="answer.blockerList"/>
             <set field="canEdit" from="answer.canEdit"/>
             <set field="canSchedule" from="answer.canSchedule"/>
+            <set field="canTake" from="answer.canTake"/>
             <set field="canLogTime" from="answer.canLogTime"/>
             <set field="assigned" from="answer.assigned"/>
             <set field="historyList" from="answer.historyList"/>
@@ -256,6 +260,32 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="revision" from="answer.revision"/>
             <set field="addedPartyIds" from="answer.addedPartyIds"/>
             <set field="removedPartyIds" from="answer.removedPartyIds"/>
+            <set field="qualificationWarnings" from="answer.qualificationWarnings"/>
+        </actions>
+    </service>
+    <!-- hemp: mr-mantle:process/MaintenanceWork -->
+    <service verb="take" noun="MaintenanceWorkOrder" allow-remote="false">
+        <description>The caller takes a work order that has no technician (MAINTENANCE_EXECUTE, with which they record work on it):
+            open work of their organization, and of a team they are a member of when a team has it (WORK_OF_TEAM). They become its
+            one technician, for themself alone; nothing else of the work changes and nobody else's assignment is touched. One that has
+            a technician by then is WORK_TAKEN, or WORK_YOURS, and work the caller may not read is refused as in
+            get#MaintenanceWorkOrder. The person is one of the organization's (ASSIGNEE_UNAVAILABLE) and checked on the work's
+            qualifications as schedule#MaintenanceWorkOrder checks who it assigns (QUALIFICATION_BLOCKED under the policy's
+            block, a warning otherwise). At the revision read, when one is given (RECORD_CHANGED).</description>
+        <in-parameters>
+            <parameter name="workEffortId" required="true"/>
+            <parameter name="expectedRevision"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="workEffortId"/>
+            <parameter name="revision" type="Integer"/>
+            <parameter name="qualificationWarnings" type="List"><description>partyId, personName, state, stateText,
+                explanation</description></parameter>
+        </out-parameters>
+        <actions>
+            <set field="answer" from="ec.resource.script('component://mr-mantle/service/mantle/work/MaintenanceWork.js').execute('takeWorkOrder', context)"/>
+            <set field="workEffortId" from="answer.workEffortId"/>
+            <set field="revision" from="answer.revision"/>
             <set field="qualificationWarnings" from="answer.qualificationWarnings"/>
         </actions>
     </service>

@@ -418,7 +418,8 @@ feature("team membership grants no permission; the team is read with its members
         r.otherProject == "PROJECT_INVALID" && r.unseen == "PROJECT_INVALID"
         r.bySupervisor.defaults.projectName == "Pump hall rebuild"
         r.after.defaults.projectName == prefix + "_PRJ"
-        r.techReads == "NOT_ASSIGNED"
+        // the technician, who holds Execute, reads the team's work nobody has: it is theirs to take, not theirs
+        r.techReads.canTake == true && r.techReads.assigned == false
         const found = r.teams.teamList.find(row => row.teamPartyId == team)
         found.memberCount == 3 && found.leadName.includes("Away")
         found.members.length == 3
