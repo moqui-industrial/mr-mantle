@@ -8,7 +8,7 @@ before the change. A new database needs nothing.
 
 A customer can be told by text that an order shipped, beside the store's email. It is off until the store's organization has a
 sending profile for text messages whose purpose is **Transactional**. **An organization that has a ready one already begins with
-the upgrade**, and each text costs money: before you upgrade, set the profile's quiet hours and throttle, or end the profile. One
+the upgrade**, and each text costs money: before you upgrade, set the profile's quiet hours and throttle, or its purpose to Promotional. One
 with the purpose Promotional, or with none, sends no notices. Use another number than the system's (System, Voice, Fraud), which
 sends the sign-in codes. A text goes only to a mobile number whose holder agreed to texts from the organization (a consent for
 SMS). mr-moqui `docs/interfaces/SMS.md`, The system's texts, has the rest.
