@@ -182,6 +182,28 @@ feature("a notice's text waits out the profile's quiet hours untried, then is ha
     }
 })
 
+feature("a queued notice's text whose profile has ended is tried again later, and fails after its five tries", {
+    when() {
+        const {deliveryId} = run(S + "queue#NoticeText", Object.assign(notice("Ann"), {eventKey: prefix + ":ended"}))
+        const attempt = () => {
+            run("mantle.party.MessageServices.attempt#Delivery", {deliveryId})
+            return one("mantle.party.MessageDelivery", {messageDeliveryId: deliveryId})
+        }
+        change("mantle.party.MessageSendingProfile", {messageSendingProfileId: profile, thruDate: ago(0.01)})
+        const first = attempt()
+        for (let i = 0; i < 3; i++) attempt()
+        const last = attempt()
+        change("mantle.party.MessageSendingProfile", {messageSendingProfileId: profile, thruDate: null})
+        return {first, waits: Number(first.nextAttemptDate) > Date.now(), last}
+    },
+    then({first, waits, last}) {
+        first.statusId == "MdsRetry" && Number(first.attemptCount) == 1
+        waits == true
+        first.lastError.includes("not in effect")
+        last.statusId == "MdsFailed" && Number(last.attemptCount) == 5
+    }
+})
+
 feature("a queued notice's text whose recipient withdrew consent is suppressed at the hand-off, never sent", {
     when() {
         const queued = run(S + "queue#NoticeText", Object.assign(notice("Ann"), {eventKey: prefix + ":withdrawn"}))

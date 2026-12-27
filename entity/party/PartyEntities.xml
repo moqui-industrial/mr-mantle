@@ -668,6 +668,8 @@ along with this software (see the LICENSE.md file). If not, see
       <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MdsFailed" toStatusId="MdsUncertain" transitionName="Question"/>
       <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MdsQueued" toStatusId="MdsSending" transitionName="Send"/>
       <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MdsQueued" toStatusId="MdsSuppressed" transitionName="Suppress"/>
+      <!-- a first attempt that hands nothing off: its sending profile is not ready -->
+      <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MdsQueued" toStatusId="MdsRetry" transitionName="Retry"/>
       <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MdsQueued" toStatusId="MdsFailed" transitionName="Fail"/>
       <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MdsRetry" toStatusId="MdsSending" transitionName="Send"/>
       <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="MdsRetry" toStatusId="MdsSuppressed" transitionName="Suppress"/>

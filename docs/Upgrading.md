@@ -25,6 +25,14 @@ number. It went to the one that was recorded first. So a person whose consent is
 evidence) until one for the mobile phone is recorded. A text send that was prepared before the upgrade skips the people whose number
 changes: prepare it again.
 
+An email or a text whose sending profile has ended, or is not ready, at its first try is tried five times in about half an hour, and
+then fails with the reason. Until now that first try ended in an error, and it was made again at each run until the profile was
+ready, perhaps weeks later. This needs a status change that is seed data. With the server stopped:
+
+```
+moqui load types=seed
+```
+
 `queue#NoticeText` of `mantle.party.MessageSmsServices` answers `NO_PROFILE` when the organization has no such profile, and
 `SMS_UNAVAILABLE` when it has one that is not ready. It no longer asks for the system's number.
 
