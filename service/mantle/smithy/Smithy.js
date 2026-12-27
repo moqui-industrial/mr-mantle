@@ -108,9 +108,8 @@ function scan(build, pg, keep) {
         from += SCAN_BATCH
     }
 }
-/* A typed search as a like pattern: its own '%' and '_' match one character there, and contains() decides. */
-const likeOf = query => "%" + text(query).replace(/[%_\\]/g, "_") + "%"
-const contains = (query, ...values) => values.some(value => text(value).toLowerCase().includes(text(query).toLowerCase()))
+/* The rows with the typed text anywhere in one of the fields. */
+const contains = (query, ...fields) => any(fields.map(field => cf().makeCondition(field, "contains", text(query)).ignoreCase()))
 
 // ===== projections =====
 const handleOf = (siteId, partyId) => (partyId ? one(S + "PublicSiteProfile", {siteId, partyId})?.handle || null : null)
@@ -451,14 +450,11 @@ methods.findGroups = p => {
         if (p.parentGroupId) query = query.condition("parentGroupId", p.parentGroupId)
         else if (!p.query && !mine) query = query.condition("parentGroupId", null)
         if (p.query)
-            query = query.condition(
-                any(["groupPath", "name"].map(field => cf().makeCondition(field, "like", likeOf(p.query)).ignoreCase()))
-            )
+            query = query.condition(contains(p.query, "groupPath", "name"))
         if (mine && !scope.all) query = query.condition("smithyGroupId", "in", scope.groupIds)
         return narrowed(query, scope, "group").orderBy("groupPath")
     }
     const found = scan(build, pg, row => {
-        if (p.query && !contains(p.query, row.groupPath, row.name)) return null
         const r = core.groupRights(row, a)
         return r.canView ? r : null
     })
@@ -559,9 +555,7 @@ methods.findRepositories = p => {
         else if (parent) query = query.condition("smithyGroupId", p.groupId)
         if (ownerPartyId) query = query.condition("ownerPartyId", ownerPartyId)
         if (p.query)
-            query = query.condition(
-                any(["repositoryPath", "name"].map(field => cf().makeCondition(field, "like", likeOf(p.query)).ignoreCase()))
-            )
+            query = query.condition(contains(p.query, "repositoryPath", "name"))
         if (flag(p.pinned)) query = query.condition("pinnedSequence", "not-equals", null)
         if (mine && !scope.all) {
             // the caller's namespace, the repositories it has a row on, and those of the groups it has a row on
@@ -574,7 +568,6 @@ methods.findRepositories = p => {
     }
     const found = scan(build, pg, row => {
         if (!text(row.repositoryPath).startsWith(under)) return null
-        if (p.query && !contains(p.query, row.repositoryPath, row.name)) return null
         const r = core.repositoryRights(row, a)
         return r.canView ? r : null
     })
@@ -1260,7 +1253,6 @@ const kit = {
     scopeOf,
     narrowed,
     scan,
-    likeOf,
     contains,
     // DG5: when an outside pipeline run waits for a Maintainer's approval (SmithySite and SmithyGroup outsideRunApproval)
     OUTSIDE_APPROVALS: ["first", "always", "never"]

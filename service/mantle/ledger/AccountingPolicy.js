@@ -375,7 +375,7 @@ function query(p) {
         const cf = ec.entity.conditionFactory
         q = q.condition(
             cf.makeCondition(
-                (searchFields[p.kind] || [kind[1]]).map(field => cf.makeCondition(field, "like", "%" + text + "%").ignoreCase()),
+                (searchFields[p.kind] || [kind[1]]).map(field => cf.makeCondition(field, "contains", text).ignoreCase()),
                 "or"
             )
         )

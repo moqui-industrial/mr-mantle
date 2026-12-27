@@ -1,8 +1,10 @@
 // Product usability and kit validation shared by the catalog and transaction entry points.
 // hemp: mr-mantle:process/ProductUse
-const find = (entity, fields) => ec.entity.find(entity).condition(fields || {})
-const one = (entity, fields) => find(entity, fields).one()
-const rows = (entity, fields) => Array.from(find(entity, fields).orderByKey().list())
+const {
+    checkedFind: find,
+    checkedOne: one,
+    checkedRows: rows
+} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const call = (name, p) =>
     ec.service
         .sync()

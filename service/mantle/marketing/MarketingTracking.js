@@ -59,8 +59,7 @@ const MINUTES_10 = 600000
 const HOUR = 3600000
 const DAY = 86400000
 
-const {text, blank, yes} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
-const nowMs = () => ms(ec.user.nowTimestamp)
+const {text, blank, yes, nowMillis: nowMs} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const fail = (kind, message) => {
     const error = new Error(message)
     error.moquiErrorKind = kind
@@ -254,13 +253,13 @@ function findTrackingLinks(p) {
         if (!blank(p.utmMedium)) query = query.condition("utmMedium", text(p.utmMedium))
         if (!blank(p.trackingCodeTypeEnumId)) query = query.condition("trackingCodeTypeEnumId", text(p.trackingCodeTypeEnumId))
         if (!blank(p.term)) {
-            const term = "%" + text(p.term).replace(/[\\%_]/g, c => "\\" + c) + "%"
+            const term = text(p.term)
             query = query.condition(
                 factory.makeCondition(
                     [
-                        factory.makeCondition("description", "like", term).ignoreCase(),
-                        factory.makeCondition("publicCode", "like", term).ignoreCase(),
-                        factory.makeCondition("trackingCodeId", "like", term).ignoreCase()
+                        factory.makeCondition("description", "contains", term).ignoreCase(),
+                        factory.makeCondition("publicCode", "contains", term).ignoreCase(),
+                        factory.makeCondition("trackingCodeId", "contains", term).ignoreCase()
                     ],
                     "or"
                 )

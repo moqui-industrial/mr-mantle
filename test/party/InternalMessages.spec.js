@@ -180,11 +180,14 @@ feature("find#InternalThreads: the Inbox leaves out archived and snoozed threads
             coraFlagged: threadIds("Cora", { view: "flagged" }), coraUnread: threadIds("Cora", { unreadOnly: true }),
             danReceived: threadIds("Dan"), danArchived: threadIds("Dan", { view: "archived" }), adaSent: threadIds("Ada", { view: "sent" }),
             adaReceived: threadIds("Ada"), benSearch: threadIds("Ben", { searchText: "quarterly" }), danAll: threadIds("Dan", { view: "all" }),
+            benExcluded: threadIds("Ben", { searchText: "-quarterly" }),
+            // a _ is that character, not any one
+            benUnderscore: threadIds("Ben", { searchText: "quarterl_" }), benNotUnderscore: threadIds("Ben", { searchText: "-quarterl_" }),
             planRow, badView: errorOf(`${COMM}.find#InternalThreads`, { view: "spam" }),
         }
     },
     then({ benReceived, coraReceived, coraSnoozed, coraFlagged, coraUnread, danReceived, danArchived, adaSent, adaReceived, benSearch,
-            danAll, planRow, badView }) {
+            benExcluded, benUnderscore, benNotUnderscore, danAll, planRow, badView }) {
         benReceived == [msg.lunch, msg.plan]
         coraReceived == [msg.plan]
         coraSnoozed == [msg.lunch]
@@ -196,6 +199,9 @@ feature("find#InternalThreads: the Inbox leaves out archived and snoozed threads
         adaSent == [msg.lunch, msg.plan]
         adaReceived.length == 0
         benSearch == [msg.plan]
+        benExcluded == [msg.lunch]
+        benUnderscore == []
+        benNotUnderscore == [msg.lunch, msg.plan]
         planRow.store == "internal"
         planRow.rootCommEventId == msg.plan
         planRow.subject == "Quarterly plan"

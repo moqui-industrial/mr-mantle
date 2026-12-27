@@ -45,8 +45,13 @@ const hourMs = 3600000
 const dayMs = 24 * hourMs
 const scanLimit = 500
 
-const {blank, textOrNull: text, yes, statusText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
-const nowMs = () => ms(ec.user.nowTimestamp)
+const {
+    blank,
+    textOrNull: text,
+    yes,
+    statusText,
+    nowMillis: nowMs
+} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const dateText = value => (value == null || value === "" ? "" : lib.dateText(value))
 
 // ===== the booking =====

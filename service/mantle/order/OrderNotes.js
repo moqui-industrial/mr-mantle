@@ -7,7 +7,7 @@
 // they also need the edit permission of its direction (OrderBatch.js requireEdit: SALES_ORDER_EDIT on a sales part,
 // PURCHASE_ORDER_EDIT on a purchase part, the permission of the user’s own side for two internal organizations). A part's
 // ship-to (set#OrderPartAddress, validate#PostalAddress's correction; store#OrderPartAddress, Order Detail's address
-// dialogs; a person's update#OrderPart and set#OrderBillingShippingInfo, requirePartChange; mr-moqui plans/Big-Reviews1.md
+// dialogs; a person's update#OrderPart and set#OrderBillingShippingInfo, requirePartChange; mr-moqui plans/archive/Big-Reviews1.md
 // 2.1) takes the same checks, a part still editable (editableStatusIds, get#OrderDisplayInfo's) of an order not approved
 // (ApprovedOrders.js) and an address of the part's parties or facility (requireAddress).
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")

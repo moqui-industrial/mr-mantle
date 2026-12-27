@@ -1,6 +1,6 @@
 // An internal note on a record two internal organizations share (an invoice that is one's receivable and the other's
 // payable, a payment between them, an order one sells to the other) is its writer's organization's alone (mr-moqui
-// plans/Big-Reviews1.md 2.6, Q5): the note stores the writer's organization (noteWriterOrganizationPartyId) and the
+// plans/archive/Big-Reviews1.md 2.6, Q5): the note stores the writer's organization (noteWriterOrganizationPartyId) and the
 // organization filters show it to that organization's staff and to a grant with no organization filter (ADMIN's). A
 // note for the other side (RecExternal) and a note with no writer's organization (one written before, or by no user)
 // keep the record's visibility.

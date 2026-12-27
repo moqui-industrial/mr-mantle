@@ -111,7 +111,7 @@ const physicalTypes = ["PtAsset", "PtDigitalAsset", "PtAssetUse", "PtPickAssembl
 const LOCAL_RATE_SERVICE = "mantle.shipment.CarrierServices.get#OrderShippingRateLocal"
 
 // ===== values =====
-const {text, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {text, enumText, nowMillis: nowMs} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const blank = value => value == null || value === ""
 // a number of an entity value (a decimal, which has no valueOf) or a parameter; null when empty
 const num = value =>
@@ -120,7 +120,6 @@ const num = value =>
         : typeof value === "object" && typeof value.toNumber === "function"
           ? value.toNumber()
           : Number(String(value))
-const nowMs = () => ms(ec.user.nowTimestamp)
 const ending = p => p.end === true || p.end === "true" || p.end === "Y"
 const removing = p => p.remove === true || p.remove === "true" || p.remove === "Y"
 function reason(p, required) {
@@ -981,9 +980,8 @@ function getCheckoutSettings(p) {
 // ===== options =====
 const termCondition = (fields, term) => {
     const factory = ec.entity.conditionFactory
-    const like = "%" + String(term).replace(/[\\%_]/g, c => "\\" + c) + "%"
     return factory.makeCondition(
-        fields.map(field => factory.makeCondition(field, "like", like).ignoreCase()),
+        fields.map(field => factory.makeCondition(field, "contains", String(term)).ignoreCase()),
         "or"
     )
 }

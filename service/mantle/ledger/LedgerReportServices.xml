@@ -340,7 +340,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <script><![CDATA[
                 const zero = toDecimal(0)
-                const dec = (value) => toDecimal(value ?? 0)
+                const {dec} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
                 const negated = (value) => value.multiply(-1)
                 // a class total for a time period, zero when there is none
                 const classVal = (classId, totalName, timePeriodId) => dec(classInfoById[classId]?.[totalName]?.[timePeriodId])
@@ -544,7 +544,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="postedNoClosingByTimePeriod" from="{}"/>
             <set field="glAccountInfoMap" from="{}"/>
             <script>
-                const dec = (value) => toDecimal(value ?? 0)
+                const {dec} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
                 const addDec = (key, value, map) => { if (value != null) map[key] = map[key] == null ? toDecimal(value) : toDecimal(map[key]).add(value) }
                 for (const glAccountDetail of glAccountDetailList) {
                     const isDebit = (glAccountDetail.isDebit === 'Y')

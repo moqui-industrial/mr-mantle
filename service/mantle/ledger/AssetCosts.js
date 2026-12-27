@@ -87,7 +87,7 @@ function candidateReceipts(org, text, selectedIds = []) {
         query = query.condition(
             cf.makeCondition(
                 ["assetReceiptId", "shipmentId", "orderId", "productId", "productName"].map(field =>
-                    cf.makeCondition(field, "like", "%" + term + "%").ignoreCase()
+                    cf.makeCondition(field, "contains", term).ignoreCase()
                 ),
                 "or"
             )

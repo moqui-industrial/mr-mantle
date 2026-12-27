@@ -96,7 +96,7 @@ const dayMs = 24 * hourMs
 const notCalculable = "Not calculable"
 
 const zero = () => toDecimal(0)
-const {dec, blank, yes} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {dec, blank, yes, unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const str = value => (blank(value) ? null : String(value).trim())
 const num = value => (value == null ? null : Number(dec(value).toNumber()))
 const round = (value, places = 2) => (value == null ? null : Math.round(value * 10 ** places) / 10 ** places)
@@ -105,7 +105,6 @@ const idList = value =>
     value == null
         ? []
         : (Array.isArray(value) ? value : String(value).split(",")).map(item => String(item).trim()).filter(Boolean)
-const unique = list => Array.from(new Set(list.filter(item => item != null && item !== "")))
 const byId = (list, field) => new Map(list.map(row => [row[field], row]))
 function rowsIn(entity, field, ids, conditions = {}) {
     const values = unique(ids)

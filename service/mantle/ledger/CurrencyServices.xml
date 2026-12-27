@@ -169,7 +169,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="find" noun="PrecisionReviewRecords" allow-remote="false">
         <description>The records an upgrade to rounding by the currency's digits leaves to review (mr-moqui
-            plans/Big-Reviews1.md 3.6; Mantle docs/Upgrading.md): in each currency whose digits are not two (KWD, JPY), the
+            plans/archive/Big-Reviews1.md 3.6; Mantle docs/Upgrading.md): in each currency whose digits are not two (KWD, JPY), the
             invoices with a posting, with their stored and recomputed totals and the digits their lines keep (two for one
             posted at two digits before, which keeps its posted total), and the orders whose stored grand total is not the
             total of their lines rounded by the currency, which the next change of a line moves. At most 1,000 of each,

@@ -2,21 +2,15 @@
 // hemp: mr-mantle:process/ProductPriceChoice
 const P = "mantle.product.",
     E = P + "ProductPrice"
-const {find, one, rows} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
-const ms = v => (v == null || v === "" ? null : Number.isFinite(Number(String(v))) ? Number(String(v)) : Date.parse(String(v)))
+const {
+    find,
+    one,
+    rows,
+    toMillis: ms,
+    uncheckedCall: call
+} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const {active, rowInEffect} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const policy = () => ec.resource.script("component://mr-mantle/service/mantle/product/PriceLists.js")
-const call = (name, p) => {
-    const out =
-        ec.service
-            .sync()
-            .name(name)
-            .parameters(p || {})
-            .disableAuthz()
-            .call() || {}
-    if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
-    return out
-}
 const internal = id => !!id && !!one("mantle.party.PartyRole", {partyId: id, roleTypeId: "OrgInternal"})
 // ===== agreements (impl-sales P15, F20; design-sales §7, Products' owner contract) =====
 // An agreement's price row or list applies only while its agreement does: the agreement active (or outside the status flow, with no

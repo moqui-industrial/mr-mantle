@@ -82,14 +82,20 @@ const attentionFilters = {
 }
 
 // ===== values =====
-const {text, enumText, statusText, rowsIn, maskedAddress} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
-const unique = list => Array.from(new Set(list.filter(Boolean)))
+const {
+    text,
+    enumText,
+    statusText,
+    rowsIn,
+    maskedAddress,
+    unique,
+    quantityText,
+    nowMillis: nowMs
+} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const num = value =>
     value == null || value === "" ? 0 : typeof value?.toNumber === "function" ? value.toNumber() : Number(value)
 const moneyText = (value, currencyUomId) =>
     value == null ? "" : ec.l10n.formatCurrency(ec.l10n.roundCurrency(toDecimal(value), currencyUomId), currencyUomId)
-const quantityText = value => (value == null ? "" : ec.l10n.format(toDecimal(value), "#,##0.###"))
-const nowMs = () => ms(ec.user.nowTimestamp)
 const storeName = productStoreId => one(STORE, {productStoreId})?.storeName || productStoreId || ""
 function termCondition(fields, term) {
     const factory = ec.entity.conditionFactory

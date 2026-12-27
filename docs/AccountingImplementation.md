@@ -759,7 +759,10 @@ them `BANK_RECONCILE`, and a deposit `PAYMENT_EDIT` with `PAYMENT_VIEW`. Callers
 check `check#BankAccess` first; those services keep running for the statement message consumers.
 
 - **Line identity.** A bank line's key (`fitId`) is the bank's FIT id in OFX, and a source-row key in BAI2 and CSV
-  (a hash of the row and its occurrence in the file), so a file imported again adds nothing (F33).
+  (a hash of the row and its occurrence in the file), so a file imported again adds nothing (F33). A BAI2 amount has no
+  decimal point and is read by the digits of its account's currency (the 03 record's, else the 02's, else the bank
+  account's), and refused when that is not the bank account's currency; its key keeps the amount as cents, as every
+  currency was read before December 2026.
   `account/BankReconciliation.js` reads the three formats; `import#BaiVersion2` and `import#OfxVersion1` use it and
   skip known lines.
 - **Statement import.** `preview#CsvStatement` shows a CSV with its column mapping. `review#StatementImport` keeps a
@@ -882,7 +885,8 @@ the totals of each currency; and, for one party or with `detail` Y, each invoice
 **Overdue (Big-Reviews1 1.12, 3.1).** One rule, `Aging.js` on `pastDue`: an invoice is overdue when a portion of its due
 schedule was due before its organization's today and is unpaid, so not on its due day, and by an earlier instalment
 though its due date is later; one with no due date by its accounting (or invoice) day; a credit never. `overdueNow` answers it for invoices read (Payables' supplier summary, Projects' chips),
-`overdueCondition` for a list and its count (the Overdue queues of Receivables, Payables and Marble's Find Invoice).
+`overdueCondition` for a list and its count (the Overdue queues of Receivables, Payables and Marble's Find Invoice),
+and `overdue` with the invoices its due dates do not show for `find#OpenItems`, whose Due filter lists the rest as not overdue.
 `CollectionServices.find#CollectionWork` is the collections work list over it, grouped by customer and currency, as
 dunning and the credit check age. `InvoiceAgingSummary` is fixed (F36): H2's day
 sign, the last bucket from 4×periodDays+1 and no party role joins.
@@ -976,7 +980,7 @@ retry answers the first.
   (else Unreceived Fixed Asset) for an asset not received (a received one is reclassified only when the class's asset
   account differs; one whose receipt has not posted is refused). `adjust#AssetBook` changes cost (posted
   `AttAssetBookAdjust` against the same clearing), life and residual from a day forward. `dispose#Asset` (scrap or sale;
-  refused while a month before it is not depreciated, `DEPRECIATION_DUE`) posts `AttAssetDisposal`: cost and accumulated
+  refused while a month before it that has an amount to post is not depreciated, `DEPRECIATION_DUE`) posts `AttAssetDisposal`: cost and accumulated
   depreciation out, proceeds to the asset's Unissued Fixed Asset account, the gain or loss, and ends the asset's life on
   the day. `reverse#AssetBookEvent` reverses the asset's latest event in force (`post#ReverseAcctgTrans`) and restores
   its basis; a capitalization or adjustment that depreciation used is not reversed (`EVENT_DEPRECIATED`).
@@ -991,7 +995,12 @@ retry answers the first.
   refused (rolling back the transaction and its row) when it did not post or its amount changed from the run's. Disposed
   assets, and assets a posted invoice sells (whose posting now ends their life), are left out.
   `post#FixedAssetDepreciation` records no depreciation row or amount for a transaction that did not post, and deletes
-  that transaction (F38, F260). `preview#Depreciation` (a class or assets), `get#DepreciationPreview` (each asset's
+  that transaction (F38, F260). A depreciation year runs between the anniversaries of the expected end of life, counted in
+  months whatever day a run is dated (`ledger/DepreciationYears.js`): the month acquired is posted and the month of the end of
+  life is not. Fiscal months made by hand with two ends in one calendar month (a 4-4-5 calendar) can move a year twice; the periods made here
+  have one. The last month takes what rounding left, not months never posted. After the end of life the sum of the years'
+  digits posts nothing; the other methods go on only while `Asset.yearBeginDepreciation` is below the cost less the residual.
+  `preview#Depreciation` (a class or assets), `get#DepreciationPreview` (each asset's
   cost, residual, depreciation before, the month and the net book after) and `post#Depreciation` are the screen's calls
   over `PeriodRunServices`.
 - **Seed.** `10-seed/Accounting.xml`: the event types (`AbeCapitalize`, `AbeAdjust`, `AbeDispose`, `AbeReversal`,

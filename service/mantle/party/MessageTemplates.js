@@ -57,8 +57,7 @@ function decodedForLinks(value) {
         .replace(/&(colon|tab|newline|lpar|rpar|sol|nbsp);/gi, (all, name) => named[name.toLowerCase()])
         .replace(/[\u0000-\u0020\u007f-\u00a0\u200b-\u200d\ufeff]+/g, "")
 }
-const {text, blank, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
-const nowMs = () => ms(ec.user.nowTimestamp)
+const {text, blank, enumText, nowMillis: nowMs} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 
 // ===== scope =====
 function scopeOf() {
@@ -320,9 +319,7 @@ function findTemplates(p) {
         query = query.condition(
             factory.makeCondition(
                 ["messageTemplateId", "templateName"].map(field =>
-                    factory
-                        .makeCondition(field, "like", "%" + text(p.text).replace(/[\\%_]/g, ch => "\\" + ch) + "%")
-                        .ignoreCase()
+                    factory.makeCondition(field, "contains", text(p.text)).ignoreCase()
                 ),
                 "or"
             )

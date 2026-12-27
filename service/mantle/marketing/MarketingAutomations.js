@@ -149,8 +149,13 @@ const skipTexts = {
     WAITING: "Waits for the automation's next run"
 }
 
-const {text, blank, statusText, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
-const nowMs = () => ms(ec.user.nowTimestamp)
+const {
+    text,
+    blank,
+    statusText,
+    enumText,
+    nowMillis: nowMs
+} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const organizationName = partyId => (partyId ? one("mantle.party.Organization", {partyId})?.organizationName || partyId : "")
 const reasonText = code => (code ? endTexts[code] || skipTexts[code] || eligibility.reasonTexts[code] || code : "")
 const label = row => row.automationName || row.marketingAutomationId
@@ -1725,10 +1730,11 @@ function findAutomations(p) {
     if (p.mine === "Y" || p.mine === true) query = query.condition("createdByUserId", ec.user.userId)
     if (!blank(p.text)) {
         const factory = ec.entity.conditionFactory
-        const like = "%" + text(p.text).replace(/[\\%_]/g, c => "\\" + c) + "%"
         query = query.condition(
             factory.makeCondition(
-                ["marketingAutomationId", "automationName"].map(field => factory.makeCondition(field, "like", like).ignoreCase()),
+                ["marketingAutomationId", "automationName"].map(field =>
+                    factory.makeCondition(field, "contains", text(p.text)).ignoreCase()
+                ),
                 "or"
             )
         )

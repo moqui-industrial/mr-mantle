@@ -1439,7 +1439,7 @@ function run(op, parameters) {
 }
 // Whether a value is among those given, an empty one (null, as a form's empty field arrives) included.
 const givenIn = (values, name) => values[name] != null || (values[name] === null && name in values)
-// A person's change of a payment's methods (set#OrderBillingShippingInfo, update#Payment; mr-moqui plans/Big-Reviews1.md
+// A person's change of a payment's methods (set#OrderBillingShippingInfo, update#Payment; mr-moqui plans/archive/Big-Reviews1.md
 // 2.1): only while the payment is proposed, promised or authorized (PAYMENT_NOT_EDITABLE); the paying method and the
 // financial account of a payer (payers), the receiving method the payee's, and an outgoing payment's the payee's current
 // bank account (supplierBank), since a bank file credits it (NachaServices); else PAYMENT_METHOD_UNAVAILABLE. payment is the

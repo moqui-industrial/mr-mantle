@@ -217,14 +217,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="dayList" type="List"/>
         </out-parameters>
         <actions><script><![CDATA[
-            const toMillis = (value) => {
-                if (value == null || value === '') return null
-                if (typeof value === 'number') return value
-                const text = String(value)
-                if (/^-?\d+$/.test(text)) return Number(text)
-                const parsed = Date.parse(text)
-                return Number.isNaN(parsed) ? null : parsed
-            }
+            const {toMillis} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             const dayStart = (text) => toMillis(ec.l10n.parseTimestamp(text + ' 00:00:00.000', 'yyyy-MM-dd HH:mm:ss.SSS'))
             const addDays = (text, days) => { const d = new Date(text + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + days); return d.toISOString().substring(0, 10) }
             const text = date == null ? '' : String(date)
@@ -912,16 +905,8 @@ along with this software (see the LICENSE.md file). If not, see
             const me = ec.user.userAccount?.partyId || null
             const person = partyId || me
             if (!person) { ec.message.addError(L('A week is of a person')); return }
-            const toMillis = (value) => {
-                if (value == null || value === '') return null
-                if (typeof value === 'number') return value
-                const text = String(value)
-                if (/^-?\d+$/.test(text)) return Number(text)
-                const parsed = Date.parse(text)
-                return Number.isNaN(parsed) ? null : parsed
-            }
+            const {toMillis, dayKey: dayText} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             const round = (value) => Math.round(value * 100) / 100
-            const dayText = (millis) => ec.l10n.format(String(millis), 'yyyy-MM-dd')
             const addDays = (text, days) => { const d = new Date(text + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + days); return d.toISOString().substring(0, 10) }
             const policyOut = ec.service.sync().name('mantle.work.TimesheetServices.get#TimesheetPolicy').parameters({partyId: person}).call() || {}
             const policy = policyOut.policy || {}
@@ -1220,7 +1205,7 @@ along with this software (see the LICENSE.md file). If not, see
             const L = (text) => ec.l10n.localize(text)
             const me = ec.user.userAccount?.partyId || null
             const isAdmin = ec.resource.script('component://mr-mantle/service/mantle/work/ProjectScope.js').scope().all
-            const toMillis = (value) => value == null || value === '' ? null : (/^-?\d+$/.test(String(value)) ? Number(String(value)) : Date.parse(String(value)))
+            const {toMillis} = ec.resource.script('component://framework/service/org/moqui/ScriptLib.js')
             const round = (value) => Math.round(value * 100) / 100
             const policy = ec.service.sync().name('mantle.work.TimesheetServices.get#TimesheetPolicy').call()?.policy || {}
             const weekOf = (date) => ec.service.sync().name('mantle.work.TimesheetServices.get#WeekRange').parameters({date: date ?? null, weekStart: policy.weekStart || 1}).call()
@@ -1245,14 +1230,13 @@ along with this software (see the LICENSE.md file). If not, see
                 const statusLabels = {TmshInProcess: L('Open'), TmshCompleted: L('Submitted'), TmshApproved: L('Approved')}
                 // the candidate timesheets of the period, each checked
                 // a week's timesheet holds the middle of the week (one made in another time zone starts hours off)
-                const ms = (value) => value instanceof Date ? value.getTime() : toMillis(value)
                 let find = ec.entity.find('mantle.work.time.Timesheet')
                 if (weekDate) {
-                    const middle = new Date(ms(from) + 3.5 * 86400000)
+                    const middle = new Date(toMillis(from) + 3.5 * 86400000)
                     find = find.condition('fromDate', 'less-equals', middle).condition('thruDate', 'greater-than', middle)
                 } else {
-                    if (from) find = find.condition('fromDate', 'greater-equals', new Date(ms(from) - 86400000))
-                    if (thru) find = find.condition('fromDate', 'less-than', new Date(ms(thru) - 86400000))
+                    if (from) find = find.condition('fromDate', 'greater-equals', new Date(toMillis(from) - 86400000))
+                    if (thru) find = find.condition('fromDate', 'less-than', new Date(toMillis(thru) - 86400000))
                 }
                 if (partyId) find = find.condition('partyId', partyId)
                 if (list === 'toApprove') find = find.condition('statusId', 'TmshCompleted')

@@ -147,12 +147,11 @@ function list(p) {
     // Manufacturing's BillsOfMaterials list (P2): its text search, by product, name and method code ignoring case
     const text = String(p.text || "").trim()
     if (text) {
-        const factory = ec.entity.conditionFactory,
-            pattern = "%" + text.replace(/[\\%_]/g, character => "\\" + character) + "%"
+        const factory = ec.entity.conditionFactory
         query = query.condition(
             factory.makeCondition(
                 ["productBomId", "productId", "bomName", "methodCode"].map(field =>
-                    factory.makeCondition(field, "like", pattern).ignoreCase()
+                    factory.makeCondition(field, "contains", text).ignoreCase()
                 ),
                 "or"
             )

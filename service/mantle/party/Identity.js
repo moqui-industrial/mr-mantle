@@ -34,17 +34,14 @@ const GLOBAL = "ADMIN_IDENTITY_GLOBAL"
 // them), and the representative a membership may also be
 const staffRelationships = ["PrtAgent", "PrtEmployee", "PrtMember"]
 const membershipRelationships = staffRelationships.concat(["PrtRepresentative"])
-const ms = value =>
-    value == null || value === ""
-        ? null
-        : value instanceof Date
-          ? value.getTime()
-          : /^-?\d+$/.test(String(value))
-            ? Number(value)
-            : Date.parse(String(value))
-const nowMs = () => ms(ec.user.nowTimestamp)
 const iso = value => (value == null ? null : new Date(value).toISOString())
-const {text, refusal: refused} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {
+    blank,
+    text,
+    refusal: refused,
+    nowMillis: nowMs,
+    toMillis: ms
+} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const stamp = row => String(ms(row?.lastUpdatedStamp) ?? "")
 const openAt = lib.active
 // a framework service called with authorization on, so the EECAs of the security records decide each write
@@ -609,7 +606,7 @@ function storeOrganizationMembership(p, newPerson = false) {
         }
         if ((ms(row.thruDate) ?? Infinity) <= now) return refused("MEMBERSHIP_ENDED", "The membership has already ended")
         const thruDate = p.thruDate != null && p.thruDate !== "" ? ms(p.thruDate) : now
-        if (!Number.isFinite(thruDate) || thruDate < now - 60000) throw new Error("A membership ends now or later")
+        if (thruDate == null || thruDate < now - 60000) throw new Error("A membership ends now or later")
         if (reason) ec.context.putAll({thruDate_changeReason: reason})
         const value = ec.entity.makeValue(RELATIONSHIP)
         value.setFields(
@@ -653,8 +650,8 @@ function storeOrganizationMembership(p, newPerson = false) {
     if (!membershipRelationships.includes(relationshipTypeEnumId))
         throw new Error("A membership is an employee, agent, member or representative relationship")
     const fromDate = p.fromDate != null && p.fromDate !== "" ? ms(p.fromDate) : now
-    const thruDate = p.thruDate != null && p.thruDate !== "" ? ms(p.thruDate) : null
-    if (!Number.isFinite(fromDate) || (thruDate != null && thruDate <= fromDate))
+    const thruDate = ms(p.thruDate)
+    if (fromDate == null || (thruDate == null ? !blank(p.thruDate) : thruDate <= fromDate))
         throw new Error("The membership must end after it starts")
     const overlapping = rows(RELATIONSHIP, {fromPartyId: partyId, toPartyId: organizationPartyId, relationshipTypeEnumId}).some(
         row => (ms(row.fromDate) ?? -Infinity) < (thruDate ?? Infinity) && (ms(row.thruDate) ?? Infinity) > fromDate

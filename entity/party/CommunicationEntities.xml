@@ -40,7 +40,7 @@ along with this software (see the LICENSE.md file). If not, see
             it there (RecordNotes.js writerScope). An internal note with one is seen only by that organization's staff (the
             organization filters); one with none (written before, by no user, or by a writer of none or both of the record's
             organizations) keeps the record's visibility. Two internal organizations share such a record (mr-moqui
-            plans/Big-Reviews1.md 2.6, Q5).</description></field>
+            plans/archive/Big-Reviews1.md 2.6, Q5).</description></field>
         <field name="noteWorkEffortId" type="id"><description>The work item of a private note (audience RecPrivate), which has no
             row of a link to it, so what reads the item's notes by their links finds none (PrivateNotes.js).</description></field>
         <!-- hemp: mr-mantle:data-statement/RecordHistory#dusdv -->

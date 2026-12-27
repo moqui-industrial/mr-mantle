@@ -8,15 +8,14 @@ const E = "mantle.facility.",
 const periods = ec.resource.script("component://mr-mantle/service/mantle/PolicyPeriods.js")
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {denied, access} = lib
-const {find, one, rows} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
-const call = (n, p = {}) => {
-    const out = ec.service.sync().name(n).parameters(p).disableAuthz().call() || {}
-    if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
-    return out
-}
-const map = r => (r?.getMap ? r.getMap() : Object.assign({}, r || {})),
-    ms = v => (v == null || v === "" ? null : Number.isFinite(Number(String(v))) ? Number(String(v)) : Date.parse(String(v))),
-    iso = v => new Date(ms(v)).toISOString()
+const {
+    find,
+    one,
+    rows,
+    uncheckedCall: call,
+    map,
+    toMillis: ms
+} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const flags = ["lotRequired", "serialRequired", "expiryBlock", "inspectionRequired"],
     days = ["shelfLifeDays", "nearExpiryDays", "minimumRemainingShelfLifeDays"],
     trackingFields = [...flags, ...days, "serialPattern", "lotPattern"]
@@ -605,12 +604,12 @@ function facilityValues(p, lock) {
         const snoozeChanged =
             Object.keys(changes).includes("snoozeThruDate") &&
             data.snoozeThruDate != null &&
-            ms(data.snoozeThruDate) !== ms(old?.snoozeThruDate)
+            (ms(data.snoozeThruDate) == null || ms(data.snoozeThruDate) !== ms(old?.snoozeThruDate))
         if (data.snoozeThruDate == null || data.snoozeThruDate === "") {
             data.snoozeThruDate = null
             data.snoozeReason = null
         } else if (snoozeChanged) {
-            if (!Number.isFinite(ms(data.snoozeThruDate)) || ms(data.snoozeThruDate) <= ms(ec.user.nowTimestamp))
+            if (ms(data.snoozeThruDate) == null || ms(data.snoozeThruDate) <= ms(ec.user.nowTimestamp))
                 denied("SNOOZE_INVALID", "A snooze ends after now")
             if (!String(data.snoozeReason || "").trim())
                 denied("SNOOZE_REASON_REQUIRED", "Give the reason for snoozing the reorder rule")

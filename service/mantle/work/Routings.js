@@ -216,11 +216,10 @@ function list(p) {
     // Manufacturing's Routings list (P2): its text search, by id and name ignoring case
     const text = String(p.text || "").trim()
     if (text) {
-        const factory = ec.entity.conditionFactory,
-            pattern = "%" + text.replace(/[\\%_]/g, character => "\\" + character) + "%"
+        const factory = ec.entity.conditionFactory
         query = query.condition(
             factory.makeCondition(
-                ["workEffortId", "workEffortName"].map(field => factory.makeCondition(field, "like", pattern).ignoreCase()),
+                ["workEffortId", "workEffortName"].map(field => factory.makeCondition(field, "contains", text).ignoreCase()),
                 "or"
             )
         )

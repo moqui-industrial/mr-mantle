@@ -60,8 +60,13 @@ const termFields = [
 const renewalStates = ["SrsRetry", "SrsActionRequired", "SrsFailed"]
 
 // ===== values =====
-const {text, yes, enumText, statusText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
-const nowMs = () => ms(ec.user.nowTimestamp)
+const {
+    text,
+    yes,
+    enumText,
+    statusText,
+    nowMillis: nowMs
+} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const uomText = uomId => (uomId ? one("moqui.basic.Uom", {uomId})?.description || uomId : "")
 const moneyText = (value, currencyUomId) =>
     value == null ? "" : ec.l10n.formatCurrency(ec.l10n.roundCurrency(toDecimal(value), currencyUomId), currencyUomId)

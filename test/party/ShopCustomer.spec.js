@@ -262,6 +262,17 @@ feature("a guest's link and a verified account read their own orders; another or
         const takenMechs = list(PCM, {partyId: ids.buyer}).filter(row => !row.thruDate && typed.includes(row.contactMechId))
         const guestMechs = list(PCM, {partyId: state.mine.partyId}).filter(row => typed.includes(row.contactMechId))
         const own = op(ids.buyer, A + "get#Order", {orderId: state.mine.orderId})
+        // a cancellation asked for that staff put on hold is open still
+        const change = system(() => {
+            const {requestId} = make("mantle.request.Request", {requestTypeEnumId: "RqtOrderChange", statusId: "ReqOnHold", ownerPartyId: ids.org})
+            make("mantle.order.OrderChangeRequest", {requestId, orderId: state.mine.orderId, orderChangeKindEnumId: "OckCancel"})
+            return requestId
+        })
+        const held = op(ids.buyer, A + "get#Order", {orderId: state.mine.orderId})
+        system(() => {
+            for (const entity of ["mantle.order.OrderChangeRequest", "mantle.request.Request"])
+                ec.entity.find(entity).condition("requestId", change).deleteAll()
+        })
         const others = op(ids.buyer, A + "get#Order", {orderId: state.other.orderId})
         const invoices = op(ids.buyer, "mantle.account.PortalServices.find#Invoices", {})
         const optInAfter = one("mantle.order.StoreCheckout", {orderId: state.mine.orderId})
@@ -282,6 +293,7 @@ feature("a guest's link and a verified account read their own orders; another or
             unverifiedOrder,
             overview,
             own,
+            held,
             others,
             invoices,
             optInBefore,
@@ -312,6 +324,8 @@ feature("a guest's link and a verified account read their own orders; another or
         r.overview.result.account.orderCount == 1
         r.overview.result.account.recentOrders[0].orderId == state.mine.orderId
         r.own.result.order.documents.length == 1
+        r.own.result.order.actions.cancellationRequested == false
+        r.held.result.order.actions.cancellationRequested == true
         r.others.error.includes("NOT_AVAILABLE")
         // the order's invoice is the account's own in Billing (the self relationship)
         r.invoices.result.invoiceList.length == 1

@@ -326,7 +326,7 @@ function suggestions(p) {
         const pages = find(PAGE, {wikiSpaceId: spaceId})
             .condition(
                 factory.makeCondition(
-                    words.map(word => factory.makeCondition("pagePath", "like", "%" + word + "%").ignoreCase()),
+                    words.map(word => factory.makeCondition("pagePath", "contains", word).ignoreCase()),
                     "or"
                 )
             )

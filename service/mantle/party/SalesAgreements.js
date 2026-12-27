@@ -49,14 +49,18 @@ const states = {
 const expiringDays = 30
 const dayMs = 24 * 60 * 60 * 1000
 
-const {blank, textOrNull: text, yes: flag, enumText, statusText} = ec.resource.script(
-    "component://framework/service/org/moqui/ScriptLib.js"
-)
+const {
+    blank,
+    textOrNull: text,
+    yes: flag,
+    enumText,
+    statusText,
+    dayText
+} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 // a parameter given: null is not given, an empty text clears the field (dates are passed as text, so an empty one clears too)
 const given = (p, field) => p[field] !== undefined && p[field] !== null
 const L = value => ec.l10n.localize(value)
 const now = () => ms(ec.user.nowTimestamp)
-const dayText = value => (value == null || value === "" ? "" : ec.l10n.format(new Date(ms(value)), "d MMM yyyy"))
 const moneyText = (value, currencyUomId) =>
     value == null ? "" : ec.l10n.formatCurrency(ec.l10n.roundCurrency(toDecimal(value), currencyUomId), currencyUomId)
 const partyName = partyId => (partyId ? lib.partyNames([partyId])[partyId] || partyId : "")

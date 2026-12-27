@@ -47,8 +47,7 @@ const discountTypes = [
     "ItemAdjJointAdv"
 ]
 
-const unique = list => Array.from(new Set(list.filter(Boolean)))
-const dec = value => toDecimal(value ?? 0)
+const {unique, dec} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 // a number from a decimal or number (a decimal refuses valueOf, so never Number() of one)
 const num = value =>
     value == null || value === "" ? 0 : typeof value?.toNumber === "function" ? value.toNumber() : Number(value)

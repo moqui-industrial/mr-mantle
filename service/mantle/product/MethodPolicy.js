@@ -1,13 +1,13 @@
 // Shared Manufacturing method policy. Organization membership and grants are checked even for internal callbacks.
-const {find, one, rows} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
-const call = (n, p = {}) => {
-    const out = ec.service.sync().name(n).parameters(p).disableAuthz().call() || {}
-    if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
-    return out
-}
-const map = r => (r?.getMap ? r.getMap() : Object.assign({}, r || {})),
-    ms = v => (v == null || v === "" ? null : Number.isFinite(Number(String(v))) ? Number(String(v)) : Date.parse(String(v))),
-    iso = v => new Date(ms(v)).toISOString()
+const {
+    find,
+    one,
+    rows,
+    uncheckedCall: call,
+    map,
+    toMillis: ms
+} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const iso = v => new Date(ms(v)).toISOString()
 const {active} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const pick = (p, fields) =>
     Object.fromEntries(fields.filter(k => Object.keys(p).includes(k)).map(k => [k, p[k] === "" ? null : p[k]]))

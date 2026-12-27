@@ -35,7 +35,7 @@ const defaultWorkflow = "CwfDefault"
 const MAIL = "moqui.basic.email.EmailMessage"
 const teamRelationship = "PrtServiceTeam"
 const closedStatuses = ["ReqCompleted", "ReqCancelled"]
-const openStatuses = ["ReqSubmitted", "ReqReviewed", "ReqInProgress", "ReqWaitingCustomer", "ReqOnHold"]
+const {openStatuses} = ec.resource.script("component://mr-mantle/service/mantle/request/CaseStatuses.js")
 const visibilities = ["SqvOrganization", "SqvTeam", "SqvRestricted"]
 
 const {blank, textOrNull: text, statusText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")

@@ -127,8 +127,7 @@ const matchMinLength = 2
 const maxDepth = 50
 
 const ms = lib.ms
-const nowMs = () => ms(ec.user.nowTimestamp)
-const {text, yes: truthy} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {text, yes: truthy, nowMillis: nowMs} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const unique = people.unique
 // an effective date (now when empty): the start of a date alone, in the user's zone
 const effective = value => (value == null || value === "" ? nowMs() : ec.user.timestampMillis(value))
@@ -1287,9 +1286,9 @@ function matchesOf(p, organizationPartyId, userScope) {
     if (text(p.firstName) && text(p.lastName))
         conditions.push(
             factory.makeCondition(
-                factory.makeCondition("firstName", "like", text(p.firstName)).ignoreCase(),
+                factory.makeCondition("firstName", "equals", text(p.firstName)).ignoreCase(),
                 "and",
-                factory.makeCondition("lastName", "like", text(p.lastName)).ignoreCase()
+                factory.makeCondition("lastName", "equals", text(p.lastName)).ignoreCase()
             )
         )
     const byEmail = new Set()

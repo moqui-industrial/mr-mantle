@@ -8,11 +8,7 @@ const rows = (name, p) =>
             .condition(p || {})
             .list()
     )
-const one = (name, p) =>
-    ec.entity
-        .find(name)
-        .condition(p || {})
-        .one()
+const {checkedOne: one} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const key = row => row.productFeatureId + " → " + row.toProductFeatureId
 function validateRules(rules) {
     const dependencies = {}

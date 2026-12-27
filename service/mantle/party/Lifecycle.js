@@ -97,17 +97,14 @@ const stepTitles = {
 const contracts = {transfer: [["fromUserId", "toUserId"], ["transferred"]], pause: [["userId"], ["pausedCount"]]}
 const contractNames = ["userId", "fromUserId", "toUserId", "reason"]
 
-const ms = value =>
-    value == null || value === ""
-        ? null
-        : value instanceof Date
-          ? value.getTime()
-          : /^-?\d+$/.test(String(value))
-            ? Number(value)
-            : Date.parse(String(value))
-const nowMs = () => ms(ec.user.nowTimestamp)
 const iso = value => (value == null ? null : new Date(value).toISOString())
-const {text, refusal: refused} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {
+    blank,
+    text,
+    refusal: refused,
+    nowMillis: nowMs,
+    toMillis: ms
+} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const stamp = row => String(ms(row?.lastUpdatedStamp) ?? "")
 const openAt = lib.active
 const timeText = value => (value == null ? "" : ec.l10n.format(Number(value), "yyyy-MM-dd HH:mm"))
@@ -217,8 +214,8 @@ function plan(p) {
     const found = identityLib.identity(p.userId)
     const account = found.account
     const now = nowMs()
-    const effective = p.effectiveDate != null && p.effectiveDate !== "" ? ms(p.effectiveDate) : null
-    if (effective != null && !Number.isFinite(effective)) throw new Error("The effective date is not a date")
+    const effective = ms(p.effectiveDate)
+    if (effective == null && !blank(p.effectiveDate)) throw new Error("The effective date is not a date")
     const future = effective != null && effective > now + 60000
     if (effective != null && effective < now - 60000) throw new Error("A lifecycle operation takes effect now or later")
     const at = future ? effective : now

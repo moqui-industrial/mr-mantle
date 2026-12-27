@@ -38,8 +38,12 @@ const descriptionLimit = 4000
 const projectionLimit = 200
 const assigneeRole = "Assignee"
 
-const {blank, textOrNull: text, yes: truthy} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
-const nowMs = () => ms(ec.user.nowTimestamp)
+const {
+    blank,
+    textOrNull: text,
+    yes: truthy,
+    nowMillis: nowMs
+} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const L = words => ec.l10n.localize(words)
 function signedIn() {
     if (!ec.user.userId) denied("PERMISSION_DENIED", "Sign in first")

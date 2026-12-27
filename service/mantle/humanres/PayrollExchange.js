@@ -94,11 +94,10 @@ const exportColumns = [
 ]
 
 const ms = lib.ms
-const {text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {text, nowMillis: nowMs} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const unique = people.unique
 const zero = () => toDecimal(0)
 const decimalOf = value => (value == null || value === "" ? zero() : toDecimal(value))
-const nowMs = () => ms(ec.user.nowTimestamp)
 const stamp = millis => (millis == null ? null : new Date(Number(millis)))
 const moneyText = (amount, currencyUomId) =>
     amount == null || amount === "" ? "" : currencyUomId ? ec.l10n.formatCurrency(amount, currencyUomId) : String(amount)

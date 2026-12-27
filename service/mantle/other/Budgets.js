@@ -27,7 +27,7 @@ const closedSources = {
 }
 const readPermissions = ["ACCOUNTING_VIEW", "ACCOUNTING_ADMIN"]
 const zero = () => toDecimal(0)
-const dec = value => toDecimal(value ?? 0)
+const {dec} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 
 function requireAny(permissions, label) {
     if (!permissions.some(permission => has(permission))) denied("PERMISSION_DENIED", label + " authority is required")

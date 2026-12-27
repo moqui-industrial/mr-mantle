@@ -1,4 +1,4 @@
-// An order's ship-to and a shipment's addresses change through services of their own (mr-moqui plans/Big-Reviews1.md 2.1,
+// An order's ship-to and a shipment's addresses change through services of their own (mr-moqui plans/archive/Big-Reviews1.md 2.1,
 // G:B2-5; the owner's Q6): the party's contact services (store#PartyContactInfo, create#PostalAddress,
 // update#PartyPostalAddress) change no order or shipment; set#OrderPartAddress takes the order's organization, the edit
 // permission of the part's direction and a part still editable; set#ShipmentAddress a shipment permission, a shipment of a

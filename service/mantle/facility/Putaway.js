@@ -54,8 +54,7 @@ const dimensionTypes = {
 const candidateLimit = 25
 const typeLocationLimit = 50
 
-const {blank, textOrNull: text, yes} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
-const dec = value => toDecimal(value ?? 0)
+const {blank, textOrNull: text, yes, dec} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const num = value => (value == null ? "0" : dec(value).compare(0) === 0 ? "0" : String(dec(value).toNumber()))
 const iso = value => new Date(ms(value)).toISOString()
 const inEffect = lib.active

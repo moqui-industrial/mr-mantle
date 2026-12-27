@@ -247,15 +247,20 @@ along with this software (see the LICENSE.md file). If not, see
         <description>The bookable equipment and facilities (bookable Y; no stock, no closed facility) of the user's maintenance scope
             (design Resources ResourceRows): RESOURCE_POLICY_VIEW or _EDIT or a resource read lists the scope's, a booking approver
             (RESOURCE_BOOKING_VIEW_ASSIGNED) only the resources they approve now (PERMISSION_DENIED without). Filters: resourceType
-            (asset or facility), text (the name), facilityId (that facility, those inside it and the equipment there) and managed (Y:
-            with a policy in force, N: without). Each row: the resource, its type and location, capacity and features, managed and the
+            (asset or facility), text (each word in the name or the name of the site: what a facility is inside, where equipment is),
+            minCapacity (facilities that hold as many; equipment is not narrowed), facilityId (that facility, those inside it and the
+            equipment there), managed (Y: with a policy in force, N: without) and assetIdList and facilityIdList (with either, only
+            those of them the user finds). Each row: the resource, its type and location, capacity and features, managed and the
             policy in words, the longest booking, the approvers, the block in force now or the next within two weeks (blockText), the
             requests waiting (pendingCount) and canEdit.</description>
         <in-parameters>
             <parameter name="resourceType"/>
             <parameter name="text"/>
+            <parameter name="minCapacity" type="Integer"/>
             <parameter name="facilityId"/>
             <parameter name="managed"/>
+            <parameter name="assetIdList" type="List"/>
+            <parameter name="facilityIdList" type="List"/>
             <parameter name="pageIndex" type="Integer"/>
             <parameter name="pageSize" type="Integer"/>
         </in-parameters>

@@ -70,8 +70,13 @@ const stateTexts = {
 }
 
 // ===== values =====
-const {text, dec, enumText, statusText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
-const nowMs = () => ms(ec.user.nowTimestamp)
+const {
+    text,
+    dec,
+    enumText,
+    statusText,
+    nowMillis: nowMs
+} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const yes = value => value === true || value === "true" || value === "Y" || value === "on"
 function refuse(kind, code, message, field) {
     const error = new Error(code + ": " + message)

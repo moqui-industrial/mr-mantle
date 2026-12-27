@@ -8,8 +8,9 @@
         <description>The sms-consent provider (org.moqui.comms.ProviderInterfaces sms#Consent), asked by the framework for every
             sender of a promotional text, the system included: consent true only when a party holding toNumber has PcpSms granted
             with an internal organization that owns fromNumber (one of its current telecom numbers; that organization's row, else the
-            global one, neither withdrawn) and toNumber has no SMS suppression of every organization or that one; false otherwise. The
-            topic is the ledger's to check, not this hook's. Reads only, with authorization disabled.</description>
+            global one, neither withdrawn; a consent given for a number is for that number only) and toNumber has no SMS
+            suppression of every organization or that one; false otherwise. The topic is the ledger's to check, not this hook's.
+            Reads only, with authorization disabled.</description>
         <in-parameters>
             <parameter name="fromNumber" required="true"/>
             <parameter name="toNumber" required="true"/>
@@ -20,13 +21,15 @@
     <service verb="queue" noun="NoticeText" allow-remote="false">
         <description>A transactional notice as a text (Big-Reviews1 6.11, Easy-Wins D-11), a delivery of the ledger on the channel
             MdcSms (source MdsrcNoticeText, the text in its parameters) beside the notice's email, for its source to call with the
-            event, the recipient, the organization it is from and the words. Off unless the install can text (the framework's
-            check#SystemSender: SMS_UNAVAILABLE, nothing queued); only to the recipient's current mobile number that allows
-            solicitation (NO_NUMBER), with their recorded consent to texts with the organization (PcpSms granted and not
-            withdrawn, of the organization else global: NO_CONSENT), to a number not suppressed for it (SUPPRESSED). The ledger
-            checks the consent again at the hand-off and sends it as a non-promotional text. Internal: no permission is asked,
-            so only Mantle sources call it. Unwired on purpose: no notice calls it yet, as which notices go by text and how they are
-            throttled is the owner's decision (Big-Reviews1 6.11).</description>
+            event, the recipient, the organization it is from and the words. It goes by the organization's sending profile for
+            texts whose purpose is transactional, which gives the number, the quiet hours and the throttle: with none nothing is
+            queued (NO_PROFILE), nor with none that is ready (SMS_UNAVAILABLE). Only to a current mobile
+            number of the recipient's that allows solicitation (NO_NUMBER), with their recorded consent to texts with the
+            organization for that number, or for none by name (PcpSms granted and not withdrawn, of the organization else global:
+            NO_CONSENT), to a number not suppressed for it (SUPPRESSED). The ledger checks the consent again at the hand-off and
+            sends it as a non-promotional text. An event has one text: asked for again, the one that is there is answered, and put
+            back in the queue if it was suppressed, as it was not sent. Internal: no permission is asked, so only Mantle sources call it, on or after
+            the commit of what they tell.</description>
         <in-parameters>
             <parameter name="eventKey" required="true"/>
             <parameter name="recipientPartyId" required="true"/>
@@ -44,6 +47,20 @@
             <parameter name="statusId"/>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/MessageSms.js').execute('queueNotice', context))</script></actions>
+    </service>
+    <service verb="build" noun="NoticeText" allow-remote="false">
+        <description>The ledger's MdsrcNoticeText build, at each attempt: the text as queued; suppressed when the shipment it tells of
+            is no longer shipped.</description>
+        <in-parameters>
+            <parameter name="deliveryId" required="true"/>
+            <parameter name="eventKey"/>
+            <parameter name="recipientPartyId"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="smsText"/>
+            <parameter name="suppress"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/MessageSms.js').execute('buildNotice', context))</script></actions>
     </service>
     <!-- hemp: mr-mantle:process/LeaveList -->
     <service verb="note" noun="SmsKeyword" allow-remote="false">

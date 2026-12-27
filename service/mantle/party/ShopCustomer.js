@@ -51,6 +51,7 @@ const statusTexts = {
 }
 
 // ===== values =====
+const {openStatuses: openCaseStatuses} = ec.resource.script("component://mr-mantle/service/mantle/request/CaseStatuses.js")
 const {text, dec, yes, enumText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 function refuse(kind, code, message, field) {
     const error = new Error(code + (field ? "[" + field + "]" : "") + ": " + message)
@@ -297,7 +298,7 @@ function actionsOf(shop, order, via) {
         orderId: order.orderId,
         requestTypeEnumId: "RqtOrderChange",
         orderChangeKindEnumId: "OckCancel"
-    }).some(row => ["ReqSubmitted", "ReqReviewed", "ReqWaitingCustomer", "ReqInProgress"].includes(row.statusId))
+    }).some(row => openCaseStatuses.includes(row.statusId))
     const q = "?orderId=" + encodeURIComponent(order.orderId)
     return {
         requestReturnUrl: supportUrl("/RequestReturn" + q),

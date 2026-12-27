@@ -269,3 +269,33 @@ feature("an invoice posts to its accounts and reverses there in the order of the
         posted[1] < reversed[0] && reversed[0] < reversed[1]
     },
 })
+
+// Big-Reviews1 3.6: an account keeps its currency's digits, as the invoice line that fills it does
+feature("an account in dinars keeps three decimals, in its own transactions and in an invoice line's", {
+    when() {
+        // an organization without books, so that nothing is converted
+        const sellerId = call("mantle.party.PartyServices.create#Organization", { organizationName: "FinAcct Dinar Org", roleTypeId: "Supplier" }).partyId
+        call("create#mantle.party.PartyRole", { partyId: sellerId, roleTypeId: "OrgInternal" })
+        const id = call("mantle.account.FinancialAccountServices.create#FinancialAccount", { finAccountTypeId: "CustomerCredit", finAccountName: "Dinars",
+                organizationPartyId: sellerId, ownerPartyId: ownerId, currencyUomId: "KWD" }).finAccountId
+        const deposit = call("mantle.account.FinancialAccountServices.deposit#FinancialAccount", { finAccountId: id, amount: "1.2344" })
+        const withdrawal = call("mantle.account.FinancialAccountServices.withdraw#FinancialAccount", { finAccountId: id, amount: "0.234" })
+        const adjusted = call("mantle.account.FinancialAccountServices.adjust#FinancialAccount", { finAccountId: id, amount: "-0.005" })
+        const over = call("mantle.account.FinancialAccountServices.withdraw#FinancialAccount", { finAccountId: id, amount: "5.125" })
+        const invoiceId = call("mantle.account.InvoiceServices.create#Invoice", { fromPartyId: sellerId, toPartyId: ownerId, invoiceTypeEnumId: "InvoiceSales",
+                invoiceDate: effectiveTime - 3600000, currencyUomId: "KWD" }).invoiceId
+        const invoiceItemSeqId = call("mantle.account.InvoiceServices.create#InvoiceItem", { invoiceId, itemTypeEnumId: "ItemProduct", finAccountId: id,
+                quantity: 3, amount: "0.1255", description: "credit purchase" }).invoiceItemSeqId
+        const { finAccountTransId } = call("mantle.account.FinancialAccountServices.checkCreate#InvoiceItemTrans", { invoiceId, invoiceItemSeqId })
+        return { deposit, withdrawal, adjusted, over, total: call("mantle.account.InvoiceServices.get#InvoiceTotal", { invoiceId }).invoiceTotal,
+            line: ec.entity.find("mantle.account.financial.FinancialAccountTrans").condition("finAccountTransId", finAccountTransId).one(), balance: account(id).actualBalance }
+    },
+    then({ deposit, withdrawal, adjusted, over, total, line, balance }) {
+        n(deposit.amount) == 1.234 && n(deposit.postBalance) == 1.234
+        n(withdrawal.postBalance) == 1
+        n(adjusted.postBalance) == 0.995
+        over.responseCode == "nsf" && over.responseMessage.includes("0.995") && over.responseMessage.includes("5.125")
+        n(total) == 0.377 && n(line.amount) == 0.377
+        n(balance) == 1.372
+    },
+})

@@ -125,10 +125,9 @@ function findTemplates(p) {
             )
         const text = String(p.text || "").trim()
         if (text) {
-            const pattern = "%" + text.replace(/[\\%_]/g, character => "\\" + character) + "%"
             query = query.condition(
                 factory.makeCondition(
-                    ["workEffortId", "workEffortName"].map(field => factory.makeCondition(field, "like", pattern).ignoreCase()),
+                    ["workEffortId", "workEffortName"].map(field => factory.makeCondition(field, "contains", text).ignoreCase()),
                     "or"
                 )
             )
