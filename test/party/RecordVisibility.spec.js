@@ -278,7 +278,7 @@ feature("an entity that is no registered record type is no record, a mail messag
             const out = ec.service.sync().name(`${COMM}.get#RecordLinkInfo`).parameters(Object.assign({ checkOnly: true }, params)).call()
             const errors = ec.message.hasError() ? ec.message.getErrorsString() : null
             ec.message.clearErrors()
-            return { visible: out?.recordVisible ?? null, reason: out?.notVisibleReason ?? null, errors }
+            return { visible: out?.recordVisible ?? null, known: out?.recordTypeKnown ?? null, reason: out?.notVisibleReason ?? null, errors }
         }
         const mail = ec.entity.find("moqui.basic.email.EmailMessage").selectField("emailMessageId").limit(1).list()[0]?.emailMessageId || "RV-NO-MAIL"
         const asUser = as("rv.oz", () => raw({ recordEntityName: "moqui.basic.email.EmailMessage", recordId: mail }))
@@ -286,17 +286,25 @@ feature("an entity that is no registered record type is no record, a mail messag
         const internal = raw({ recordEntityName: "mantle.humanres.recruitment.EmploymentOffer", recordId: "RV-OFFER" })
         const unchecked = errorOf(`${COMM}.get#RecordLinkInfo`, { recordEntityName: "moqui.basic.email.EmailMessage", recordId: mail, checkRecord: false })
         const request = raw({ recordEntityName: REQUEST, recordId: "RV-R1" })
-        return { asUser, internal, unchecked, request }
+        const noRow = as("rv.oz", () => raw({ recordEntityName: "moqui.resource.wiki.WikiSpace", recordId: "RV-SPACE" }))
+        return { asUser, internal, unchecked, request, noRow }
     },
-    then({ asUser, internal, unchecked, request }) {
+    then({ asUser, internal, unchecked, request, noRow }) {
         asUser.visible == false
         asUser.errors == null
         asUser.reason.includes("is not a record type")
+        // these have a disabled row, which is a refusal; no row at all is no word on who may see it
+        asUser.known == true
         internal.visible == false
+        internal.known == true
         internal.reason.includes("is not a record type")
         unchecked != null
         unchecked.includes("is not a record type")
         request.visible == true
+        request.known == true
+        noRow.visible == false
+        noRow.known == false
+        noRow.errors == null
     },
 })
 
