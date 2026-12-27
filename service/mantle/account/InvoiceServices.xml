@@ -267,7 +267,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <econdition field-name="invoiceId"/></entity-find>
             <!-- each line rounded to the invoice currency's digits, as its order's lines and its GL entries are, so order,
                 invoice and payment agree; one posted at two digits before keeps them (InvoiceRounding.js; mr-moqui
-                plans/Big-Reviews1.md 3.6) -->
+                plans/archive/Big-Reviews1.md 3.6) -->
             <set field="invoiceTotal" from="ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceRounding.js')
                     .sumOf(Array.from(invoiceItemList), ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceRounding.js')
                     .lineDigits(invoiceId, totalInvoice?.currencyUomId, invoiceItemList))"/>
@@ -395,7 +395,7 @@ along with this software (see the LICENSE.md file). If not, see
             </entity-find>
 
             <!-- the rounded lines added, as get#InvoiceTotal adds them, so the print's totals are the invoice's (mr-moqui
-                plans/Big-Reviews1.md 3.6) -->
+                plans/archive/Big-Reviews1.md 3.6) -->
             <script>
                 const invoiceRounding = ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceRounding.js')
                 const lineDigits = invoiceRounding.lineDigits(invoiceId, invoice?.currencyUomId, Array.from(invoiceItemList).concat(Array.from(adjustmentItemList)))
@@ -2314,7 +2314,7 @@ along with this software (see the LICENSE.md file). If not, see
             <entity-find-one entity-name="mantle.party.PartyDetail" value-field="workerParty">
                 <field-map field-name="partyId" from="workerPartyId"/></entity-find-one>
             <!-- time in one line: each entry is rounded, then added, as the unbilled list (get#UnbilledSummary) and the time
-                detail add them (mr-moqui plans/Big-Reviews1.md 3.6) -->
+                detail add them (mr-moqui plans/archive/Big-Reviews1.md 3.6) -->
             <entity-find-one entity-name="mantle.account.invoice.Invoice" value-field="timeInvoice" disable-authz="true">
                 <field-map field-name="invoiceId"/><select-field field-name="currencyUomId"/></entity-find-one>
 

@@ -1,4 +1,4 @@
-// How an invoice's lines round (mr-moqui plans/Big-Reviews1.md 3.6): each line, quantity × amount, half up to the digits
+// How an invoice's lines round (mr-moqui plans/archive/Big-Reviews1.md 3.6): each line, quantity × amount, half up to the digits
 // of the invoice's currency (two for USD and EUR, three for KWD, none for JPY), as its order's lines (get#OrderItemTotal)
 // and its GL item entries are, and the total is the sum of the rounded lines. get#InvoiceTotal, the print's totals
 // (get#InvoicePrintInfo), an adjustment's posting (InvoicePosting.js), the time detail and Marble's line totals read it.

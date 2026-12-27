@@ -244,7 +244,7 @@ feature("Design's gate: the ClientManager approves; reaching it before approval 
         as("joe.developer", () => call(`${PROJECT}.request#MilestoneApproval`, { workEffortId: made.msDesign }))
         const notDue = shareOf(made.msDesign)
         // an approval of another kind on the milestone is no gate's: named by its id, approving or refusing it is refused and
-        // decides nothing (plans/Big-Reviews1.md 1.3)
+        // decides nothing (plans/archive/Big-Reviews1.md 1.3)
         const otherKind = call("create#mantle.approval.Approval", { approvalKindEnumId: "WakDowntime", recordEntityName: "mantle.work.effort.WorkEffort",
             recordId: made.msDesign, statusId: "ApvPending" }).approvalId
         const otherApproved = errorOf(`${PROJECT}.approve#MilestoneApproval`, { approvalId: otherKind })

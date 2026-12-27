@@ -217,7 +217,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- a person's call (Marble's validateAddress) writes the cleansed address for the party or facility: the right to
                 an owner of the address (the party or facility named, which must own it, or with an order or shipment named whose
                 party it is, that order's or shipment's checks; with none named, any of its owners), and a gateway named only one
-                of the shipment's or of the caller's organizations (mr-moqui plans/Big-Reviews1.md 2.1, E:C1-9 NEW-1); asked
+                of the shipment's or of the caller's organizations (mr-moqui plans/archive/Big-Reviews1.md 2.1, E:C1-9 NEW-1); asked
                 before the gateway call -->
             <script><![CDATA[
                 if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())
@@ -278,7 +278,7 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="${validateAddressServiceName}" out-map="context" in-map="context"/>
 
             <!-- a corrected address goes to the order's parts or the shipment's segments that had the original only through
-                their own services, which check the order or the shipment (mr-moqui plans/Big-Reviews1.md 2.1); a closed part
+                their own services, which check the order or the shipment (mr-moqui plans/archive/Big-Reviews1.md 2.1); a closed part
                 or a shipped shipment keeps the address it went to (openOnly), so the cleansing stays -->
             <if condition="contactMechId !== origContactMechId">
                 <if condition="orderId">

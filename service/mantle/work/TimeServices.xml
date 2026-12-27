@@ -527,7 +527,7 @@ along with this software (see the LICENSE.md file). If not, see
                 <service-call name="mantle.work.ProcessServices.check#ManagedWork" in-map="{workEffortId:context.workEffortId}"/>
                 <if condition="ec.message.hasError()"><return/></if>
             </if>
-            <!-- one running entry a person (mr-moqui plans/Big-Reviews1.md 1.14): refused, naming the running one, which stays
+            <!-- one running entry a person (mr-moqui plans/archive/Big-Reviews1.md 1.14): refused, naming the running one, which stays
                 (closing it needs its break and pieces: stop#Timer, the badge scan's clock-out); the person's row locked first, so
                 two clock-ins at once do not both pass -->
             <if condition="partyId">

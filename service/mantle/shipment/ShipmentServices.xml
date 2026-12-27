@@ -76,7 +76,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions>
             <!-- a person's call (Shipment Detail's Update, REST): a warehouse permission and a shipment of the user's
                 organizations; its route segment's addresses and facilities only while unshipped, of its parties or facilities;
-                no status (ShipmentRecords.js requirePersonUpdate; mr-moqui plans/Big-Reviews1.md 2.1) -->
+                no status (ShipmentRecords.js requirePersonUpdate; mr-moqui plans/archive/Big-Reviews1.md 2.1) -->
             <script>ec.resource.script('component://mr-mantle/service/mantle/shipment/ShipmentRecords.js').requirePersonUpdate(context)</script>
             <entity-find-one entity-name="mantle.shipment.Shipment" value-field="shipment"/>
             <if condition="shipment == null"><return error="true" message="Shipment not found for ID ${shipmentId}"/></if>
@@ -118,7 +118,7 @@ along with this software (see the LICENSE.md file). If not, see
             </if>
         </actions>
     </service>
-    <!-- A shipment's origin or destination address (mr-moqui plans/Big-Reviews1.md 2.1, G:B2-5; the owner's Q6: Stock changes
+    <!-- A shipment's origin or destination address (mr-moqui plans/archive/Big-Reviews1.md 2.1, G:B2-5; the owner's Q6: Stock changes
         a shipment's until it ships): the party's contact services no longer change a shipment; Shipment Detail's address
         dialogs and validate#PostalAddress's correction set it here (ShipmentRecords.js setAddress) -->
     <service verb="set" noun="ShipmentAddress" allow-remote="false">

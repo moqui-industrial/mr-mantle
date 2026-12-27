@@ -1007,7 +1007,7 @@ along with this software (see the LICENSE.md file). If not, see
                 changes only while proposed or promised, a refund's within what its original has left, and its methods only while proposed, promised or authorized, the
                 paying one of its stored from party, the receiving one of its stored to party (an outgoing payment's the
                 payee's current bank account, which a bank file credits) (PaymentRuns.js requirePersonUpdate; mr-moqui
-                plans/Big-Reviews1.md 2.1) -->
+                plans/archive/Big-Reviews1.md 2.1) -->
             <script>if (ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js').personCall())
                 ec.resource.script('component://mr-mantle/service/mantle/account/PaymentRuns.js').requirePersonUpdate(payment,
                     context)

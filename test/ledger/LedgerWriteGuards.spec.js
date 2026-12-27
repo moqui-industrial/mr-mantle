@@ -281,7 +281,7 @@ feature("a fiscal year closes in one action, months first and the year last, sto
 
 // a person's closing entries of a period need GL posting and period close (FISCAL_CLOSE) in the organization whose books close:
 // the period's, or one given that rolls up to it; Mantle's period close beneath and a call with no user (a job) are the
-// system's (plans/Big-Reviews1.md 1.4)
+// system's (plans/archive/Big-Reviews1.md 1.4)
 feature(
     "a person's closing entries of a period need GL posting and period close in its organization; a call with no user passes",
     {
