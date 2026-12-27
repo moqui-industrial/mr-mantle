@@ -284,7 +284,13 @@ feature("part of a part is received with one rejected unit and a generated lot r
         Object.assign(firstLot, {rejectionReasonEnumId: "ArjDamaged", lotNumber: values[0]})
         const first = receiveLine(firstLot)
         const again = receiveLine(firstLot)
-        const second = receiveLine({shipmentId, productId: "WHR_LOT", quantityAccepted: 2, lotNumber: values[1]})
+        const second = receiveLine({
+            shipmentId,
+            productId: "WHR_LOT",
+            quantityAccepted: 2,
+            lotNumber: values[1],
+            expirationDate: "2020-01-31"
+        })
         const notices = rows("moqui.security.user.NotificationMessage", {
             topic: "WarehouseReceiptException",
             recordId: shipmentId
@@ -305,6 +311,9 @@ feature("part of a part is received with one rejected unit and a generated lot r
         first.result.remainingQuantity == "6"
         again.result.alreadyApplied == true
         second.result.remainingQuantity == "4"
+        // a lot past its day is received with a word about it, one with a year to go without
+        Array.from(first.result.warnings || []).length == 0
+        Array.from(second.result.warnings).map(warning => warning.code + " " + warning.message) == ["EXPIRED The lot expired on 2020-01-31"]
         // three units accepted and one rejected, then two accepted: the retry wrote nothing
         sum(receipts, "quantityAccepted") == 5
         sum(receipts, "quantityRejected") == 1
