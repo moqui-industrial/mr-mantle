@@ -90,6 +90,7 @@ function checkedMethod(id, owner, version, currency, date) {
     )
 }
 function methodEvidence(scope, p, date, lock = false) {
+    date = workflow.methodDate(date, scope.organizationPartyId)
     checkedMethod(p.organizationPaymentMethodId, scope.organizationPartyId, p.organizationMethodVersion, p.currencyUomId, date)
     if (p.counterpartyPaymentMethodId)
         checkedMethod(p.counterpartyPaymentMethodId, p.partyId, p.counterpartyMethodVersion, p.currencyUomId, date)

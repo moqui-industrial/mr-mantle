@@ -3992,6 +3992,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="masks" value="component://mr-mantle/service/mantle/account/PaymentWorkflow.js"/>
             <!-- refuses an organization the user may not use and a user without payment view authority -->
             <script>ec.resource.script(masks).execute('methodScope', context)</script>
+            <set field="effectiveDate" from="ec.resource.script(masks).methodDate(effectiveDate, organizationPartyId)"/>
             <if condition="!['organization', 'counterparty'].includes(methodRole)">
                 <return error="true" message="Choose the payment method owner"/>
             </if>
